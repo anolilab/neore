@@ -13,6 +13,8 @@ import { precheckFormFromRow, precheckFromForm, precheckIsIncomplete } from "@/f
 import type { TimeZoneMode } from "@/features/time-zone/lib/zones";
 import { isKnownTimeZone } from "@/features/time-zone/lib/zones";
 
+import { parseSchedule } from "./schedule-text";
+
 export type TaskBoard = ReturnOf<ApiTypes["tasks"]["functions"]["getTaskBoard"]>;
 
 export type BoardTask = TaskBoard["tasks"][number];
@@ -333,7 +335,7 @@ export const selectableRelatives = (tasks: ReadonlyArray<BoardTask>, taskId: Id<
 
 // ─── Schedule presets ────────────────────────────────────────────────────────
 
-export type SchedulePresetKey = "none" | "hourly" | "daily" | "weekdays" | "weekly" | "custom";
+export type SchedulePresetKey = "custom" | "daily" | "hourly" | "monthly" | "none" | "weekdays" | "weekly" | "window";
 
 /** Presets in the trigger schedule format (5-field), in the zone the form shows beside them. */
 export const SCHEDULE_PRESETS: ReadonlyArray<{ cron: string; key: Exclude<SchedulePresetKey, "custom" | "none"> }> = [
@@ -341,6 +343,9 @@ export const SCHEDULE_PRESETS: ReadonlyArray<{ cron: string; key: Exclude<Schedu
     { cron: "0 9 * * *", key: "daily" },
     { cron: "0 9 * * 1-5", key: "weekdays" },
     { cron: "0 9 * * 1", key: "weekly" },
+    // The two with fields of their own (`schedule-fields.tsx`): the expression is where they start.
+    { cron: "0 9 1 * *", key: "monthly" },
+    { cron: "0 9-17 * * 1-5", key: "window" },
 ];
 
 export const presetForCron = (cron: string): SchedulePresetKey => {
@@ -348,6 +353,12 @@ export const presetForCron = (cron: string): SchedulePresetKey => {
 
     if (!trimmed) {
         return "none";
+    }
+
+    const kind = parseSchedule(trimmed)?.kind;
+
+    if (kind === "monthly" || kind === "window") {
+        return kind;
     }
 
     return SCHEDULE_PRESETS.find((preset) => preset.cron === trimmed)?.key ?? "custom";

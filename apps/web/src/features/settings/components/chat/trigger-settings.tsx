@@ -48,6 +48,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useShownWebhookSecrets } from "@/features/settings/hooks/use-shown-webhook-secrets";
 import type { FilterOp } from "@/features/settings/lib/trigger-filters";
+import ScheduleFields from "@/features/tasks/components/schedule-fields";
 import ScheduleZoneField from "@/features/time-zone/components/schedule-zone-field";
 import { usePersonZone } from "@/features/time-zone/hooks/use-person-zone";
 import type { TimeZoneMode } from "@/features/time-zone/lib/zones";
@@ -229,6 +230,7 @@ const CRON_PRESETS: { expression: string; label: MessageDescriptor }[] = [
     { expression: "0 */6 * * *", label: msg`Every 6 hours` },
     { expression: "0 0 * * 0", label: msg`Every Sunday at midnight` },
     { expression: "0 9 1 * *", label: msg`First of each month at 9 AM` },
+    { expression: "0 9-17 * * 1-5", label: msg`Hourly from 9 AM to 5 PM on weekdays` },
 ];
 
 const EXECUTION_STATUS_LABELS: Partial<Record<string, MessageDescriptor>> = {
@@ -404,6 +406,10 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                                     {i18n._(preset.label)}
                                 </button>
                             ))}
+                        </div>
+                        {/* Days of the month and hour windows are picked here, and written into the expression above. */}
+                        <div className="max-w-sm pt-2">
+                            <ScheduleFields cron={formData.cronExpression} onChange={(cronExpression) => onChange({ ...formData, cronExpression })} />
                         </div>
                     </SettingsRow>
                     <div className="border-border/50 py-3 not-first:border-t">

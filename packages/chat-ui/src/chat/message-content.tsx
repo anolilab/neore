@@ -249,7 +249,7 @@ const makeDefaultToolCall = (
 
                 {/* MCP App interactive view — shown directly below the header when available */}
                 {hasMcpApp && McpApp && (
-                    <div className="border-border/50 border-t p-3">
+                    <div className="border-border/50 border-t p-3 has-[[data-mcp-app-empty]]:border-0 has-[[data-mcp-app-empty]]:p-0">
                         <McpApp part={part} resourceUri={meta.resourceUri} serverName={meta.serverName} toolName={mcpInfo!.toolName} />
                     </div>
                 )}

@@ -30,6 +30,11 @@ export type EffortCommand = "decreaseEffort" | "increaseEffort";
 
 const EFFORT_COMMANDS: ReadonlySet<string> = new Set(["decreaseEffort", "increaseEffort"]);
 
+const LIST_COMMANDS: ReadonlySet<string> = new Set(["listNext", "listNextFixed", "listPrevious", "listPreviousFixed"]);
+
+/** Whether a command, or a row of the shortcuts sheet, is one of the keys that move through an open menu or list (`list-keys.ts`). */
+export const isListCommand = (command: string): boolean => LIST_COMMANDS.has(command);
+
 /** A registered chord with its modifiers in one order, so `shift+ctrl+n` and `ctrl+shift+n` compare equal. */
 const normalizeChord = (chord: string): string => {
     const parts = chord.split("+");
@@ -58,7 +63,7 @@ export const findEffortConflicts = (
     const decrease = chordsOf(shortcuts.decreaseEffort, convertRecordedShortcutToHotkeysHook(shortcuts.decreaseEffort, platformModifier));
     const increase = chordsOf(shortcuts.increaseEffort, convertRecordedShortcutToHotkeysHook(shortcuts.increaseEffort, platformModifier));
     const others = Object.entries(shortcuts)
-        .filter(([command]) => !EFFORT_COMMANDS.has(command))
+        .filter(([command]) => !EFFORT_COMMANDS.has(command) && !isListCommand(command))
         .flatMap(([, shortcut]) => chordsOf(shortcut, convertShortcutToHotkeysHook(shortcut)));
     const conflicts: Partial<Record<EffortCommand, "command" | "effort">> = {};
 

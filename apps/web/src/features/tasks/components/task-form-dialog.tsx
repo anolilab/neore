@@ -48,6 +48,7 @@ import {
     validateTaskForm,
 } from "../lib/task-board";
 import InstructionsLimitNote from "./instructions-limit-note";
+import ScheduleFields from "./schedule-fields";
 import TaskScopeFields from "./task-scope-fields";
 
 const NONE = "__none__";
@@ -176,9 +177,11 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         custom: t`Custom (cron)`,
         daily: t`Every day at 09:00`,
         hourly: t`Every hour`,
+        monthly: t`On days of the month`,
         none: t`Does not repeat`,
         weekdays: t`Weekdays at 09:00`,
         weekly: t`Mondays at 09:00`,
+        window: t`Every hour in a time window`,
     };
 
     const assigneeLabels: Record<TaskAssignee, string> = {
@@ -684,6 +687,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                             </p>
                                         )}
                                     </div>
+                                )}
+                                {(preset === "monthly" || preset === "window") && (
+                                    <ScheduleFields cron={values.cronExpression} onChange={(cron) => set("cronExpression", cron)} />
                                 )}
                                 {preset !== "none" && (
                                     <ScheduleZoneField

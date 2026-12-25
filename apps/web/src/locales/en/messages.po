@@ -1252,6 +1252,10 @@ msgstr "{count, plural, one {Used # source} other {Used # sources}}"
 msgid "{count} can start now"
 msgstr "{count} can start now"
 
+#: src/features/canvas/components/preview-quote-bar.tsx
+msgid "{count} characters"
+msgstr "{count} characters"
+
 #: src/features/chat/thread/composer-length-notice.tsx
 msgid "{count} characters now."
 msgstr "{count} characters now."
@@ -3053,6 +3057,10 @@ msgstr "A login can name at most {MAX_TEAMMATES} bots."
 msgid "A maintainer hid this comment."
 msgstr "A maintainer hid this comment."
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A menu or a list of choices is open"
+msgstr "A menu or a list of choices is open"
+
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
@@ -3097,6 +3105,10 @@ msgstr "A moment arrives"
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "a month"
 msgstr "a month"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "A month that does not have a chosen day is skipped for that day."
+msgstr "A month that does not have a chosen day is skipped for that day."
 
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "A new agent is waiting for the chat owner to approve."
@@ -5740,6 +5752,7 @@ msgstr "Approvals in Neore: a tool you set to Ask stops before it runs, and you 
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
+#: src/features/develop/components/approve-action.tsx
 #: src/features/develop/components/review-panel.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
@@ -5806,6 +5819,10 @@ msgstr "Approved and not a draft. Branch protection is not checked."
 msgid "Approved automatically — low risk"
 msgstr "Approved automatically — low risk"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Approved by you"
+msgstr "Approved by you"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "approved hosts"
 msgstr "approved hosts"
@@ -5822,6 +5839,7 @@ msgstr "Approved repository setups"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/develop/components/approve-action.tsx
 msgid "Approving…"
 msgstr "Approving…"
 
@@ -8444,6 +8462,14 @@ msgstr "Chat made private"
 msgid "Chat made public"
 msgstr "Chat made public"
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat marked as read"
+msgstr "Chat marked as read"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat marked as unread"
+msgstr "Chat marked as unread"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Chat mode ceiling"
 msgstr "Chat mode ceiling"
@@ -10336,6 +10362,10 @@ msgstr "Configured"
 msgid "Confirm"
 msgstr "Confirm"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Confirm approval"
+msgstr "Confirm approval"
+
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 msgid "Confirm before archiving a chat"
 msgstr "Confirm before archiving a chat"
@@ -11073,6 +11103,10 @@ msgstr "Copied to your chats"
 msgid "Copied!"
 msgstr "Copied!"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "copy"
+msgstr "copy"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
@@ -11473,6 +11507,10 @@ msgstr "Could not compact the conversation. Try again."
 msgid "Could not confirm that {0} was started again. Check on {hostLabel} before you try again."
 msgstr "Could not confirm that {0} was started again. Check on {hostLabel} before you try again."
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Could not confirm that the approval was posted. Check on {hostLabel} before you try again."
+msgstr "Could not confirm that the approval was posted. Check on {hostLabel} before you try again."
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Could not confirm that the bot's tools were saved. Check them and try again."
 msgstr "Could not confirm that the bot's tools were saved. Check them and try again."
@@ -11803,6 +11841,14 @@ msgstr "Could not look for a project with {shown}. The chat starts outside a pro
 #: src/features/projects/components/project-repo-picker.tsx
 msgid "Could not look up this repository's project."
 msgstr "Could not look up this repository's project."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not mark the chat as read. Please try again."
+msgstr "Could not mark the chat as read. Please try again."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not mark the chat as unread. Please try again."
+msgstr "Could not mark the chat as unread. Please try again."
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Could not move the page"
@@ -13005,6 +13051,10 @@ msgstr "Date and time"
 msgid "Day"
 msgstr "Day"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Day {day}"
+msgstr "Day {day}"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Day {monthDay} of every month at {time} ({zone})"
 msgstr "Day {monthDay} of every month at {time} ({zone})"
@@ -13017,6 +13067,10 @@ msgstr "Day {monthDay} of the months that have one, at {time} ({zone})"
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "days"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Days of the month"
+msgstr "Days of the month"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Debate"
@@ -16306,6 +16360,18 @@ msgstr "Every hour"
 msgid "Every hour at minute {minute}"
 msgstr "Every hour at minute {minute}"
 
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every hour from {from} to {to} ({zone})"
+msgstr "Every hour from {from} to {to} ({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every hour from {from} to {to} on weekdays ({zone})"
+msgstr "Every hour from {from} to {to} on weekdays ({zone})"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Every hour in a time window"
+msgstr "Every hour in a time window"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Every maker’s models"
 msgstr "Every maker’s models"
@@ -18545,6 +18611,10 @@ msgstr "Finding, reading and comparing sources."
 msgid "Fine-tune CFG scale, sampler, scheduler, and seed"
 msgstr "Fine-tune CFG scale, sampler, scheduler, and seed"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Finish review"
+msgstr "Finish review"
+
 #. placeholder {0}: pending.name
 #: src/features/skills/components/skill-builder-setup.tsx
 msgid "Finish setting up \"{0}\""
@@ -18585,6 +18655,10 @@ msgstr "Fires when a message lands in it from a sub-agent, a model or another pe
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "First of each month at 9 AM"
 msgstr "First of each month at 9 AM"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "First run"
+msgstr "First run"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -19780,6 +19854,14 @@ msgstr "Go to slide {slideNumber}"
 msgid "Go to step {0}"
 msgstr "Go to step {0}"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Go to the next prompt"
+msgstr "Go to the next prompt"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Go to the previous prompt"
+msgstr "Go to the previous prompt"
+
 #: src/features/chat/requests/request-card.tsx
 msgid "Go to the request"
 msgstr "Go to the request"
@@ -20772,6 +20854,10 @@ msgstr "Hour"
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Hour of the day"
 msgstr "Hour of the day"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Hourly from 9 AM to 5 PM on weekdays"
+msgstr "Hourly from 9 AM to 5 PM on weekdays"
 
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
@@ -23068,6 +23154,7 @@ msgstr "Last message: {lastMessageAt}"
 msgid "Last month"
 msgstr "Last month"
 
+#: src/features/tasks/components/schedule-fields.tsx
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "Last run"
 msgstr "Last run"
@@ -24983,9 +25070,25 @@ msgstr "Mark all read"
 msgid "Mark as favorite"
 msgstr "Mark as favorite"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Mark as read"
+msgstr "Mark as read"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Mark as unread"
+msgstr "Mark as unread"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Mark done"
 msgstr "Mark done"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Mark open chat as unread or read"
+msgstr "Mark open chat as unread or read"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Mark Open Chat as Unread or Read"
+msgstr "Mark Open Chat as Unread or Read"
 
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "Mark the area to edit in white"
@@ -24994,6 +25097,10 @@ msgstr "Mark the area to edit in white"
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "Mark the object to remove in white"
 msgstr "Mark the object to remove in white"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Mark the open chat as unread, or as read when it is unread. Not bound by default."
+msgstr "Mark the open chat as unread, or as read when it is unread. Not bound by default."
 
 #: src/features/workflow/components/nodes/output-node.tsx
 msgid "Markdown"
@@ -26372,6 +26479,10 @@ msgstr "Move {name} up"
 msgid "Move down"
 msgstr "Move down"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Move down in an open menu or list. Arrow Down and Control+N always work. Not bound by default."
+msgstr "Move down in an open menu or list. Arrow Down and Control+N always work. Not bound by default."
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move down one page"
 msgstr "Move down one page"
@@ -26455,6 +26566,10 @@ msgstr "Move to Project"
 #: src/features/pages/components/page-tree-item.tsx
 msgid "Move up"
 msgstr "Move up"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Move up in an open menu or list. Arrow Up and Control+P always work. Not bound by default."
+msgstr "Move up in an open menu or list. Arrow Up and Control+P always work. Not bound by default."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move up one page"
@@ -27336,6 +27451,14 @@ msgstr "Next image"
 msgid "Next item"
 msgstr "Next item"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next item in a menu"
+msgstr "Next item in a menu"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Next Item in Menus"
+msgstr "Next Item in Menus"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -27355,6 +27478,10 @@ msgstr "Next page"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "next prompt"
 msgstr "next prompt"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Next Prompt"
+msgstr "Next Prompt"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "next question"
@@ -28848,6 +28975,10 @@ msgstr "Nothing to stop: that run had already ended."
 msgid "Nothing was archived. Try again."
 msgstr "Nothing was archived. Try again."
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Nothing was posted. Try again in a moment."
+msgstr "Nothing was posted. Try again in a moment."
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
 msgstr "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
@@ -29152,6 +29283,14 @@ msgstr "On {0}"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "On by default"
 msgstr "On by default"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "On days {days} of the month at {time} ({zone})"
+msgstr "On days {days} of the month at {time} ({zone})"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "On days of the month"
+msgstr "On days of the month"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "On disk, but in no saved state"
@@ -31508,6 +31647,10 @@ msgstr "Pika Labs 2.2 — narrative-focused generation"
 msgid "Pika Labs 2.2 — narrative-focused video model with strong storytelling and motion control"
 msgstr "Pika Labs 2.2 — narrative-focused video model with strong storytelling and motion control"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "pin"
+msgstr "pin"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
@@ -32082,6 +32225,10 @@ msgstr "Press keys..."
 msgid "Press Shift+Enter to send"
 msgstr "Press Shift+Enter to send"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
+msgstr "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
+
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
 msgstr "Prev Close"
@@ -32150,6 +32297,10 @@ msgid "Preview of port {port} on your computer"
 msgstr "Preview of port {port} on your computer"
 
 #: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview stopped"
+msgstr "Preview stopped"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Preview width"
 msgstr "Preview width"
 
@@ -32191,6 +32342,14 @@ msgstr "Previous image"
 msgid "Previous item"
 msgstr "Previous item"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Previous item in a menu"
+msgstr "Previous item in a menu"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Previous Item in Menus"
+msgstr "Previous Item in Menus"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -32210,6 +32369,10 @@ msgstr "Previous Opus for long-running coding and knowledge work"
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Previous page"
 msgstr "Previous page"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Previous Prompt"
+msgstr "Previous Prompt"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -33096,6 +33259,10 @@ msgstr "Quick, affordable everyday video generation from ByteDance's Seedance 1.
 msgid "Quick, affordable video generation using Alibaba's Wan model at a fast, lower-quality tier"
 msgstr "Quick, affordable video generation using Alibaba's Wan model at a fast, lower-quality tier"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "quote"
+msgstr "quote"
+
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Quote"
@@ -33105,6 +33272,7 @@ msgstr "Quote"
 msgid "Quote Card"
 msgstr "Quote Card"
 
+#: src/features/canvas/components/preview-quote-bar.tsx
 #: src/features/chat/files/file-quote-bar.tsx
 msgid "Quote in message"
 msgstr "Quote in message"
@@ -35491,6 +35659,7 @@ msgstr "Run \"{0}\""
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "Run a skill, or a model with a system prompt, on each case."
 
+#: src/features/canvas/components/canvas-code-preview.tsx
 #: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
@@ -36245,6 +36414,14 @@ msgstr "Scroll left one page of columns"
 msgid "Scroll right one page of columns"
 msgstr "Scroll right one page of columns"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Scroll the open chat to your next prompt. Not bound by default."
+msgstr "Scroll the open chat to your next prompt. Not bound by default."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Scroll the open chat to your previous prompt. Not bound by default."
+msgstr "Scroll the open chat to your previous prompt. Not bound by default."
+
 #: src/features/chat/thread/thread.tsx
 msgid "Scroll to bottom"
 msgstr "Scroll to bottom"
@@ -36943,6 +37120,14 @@ msgstr "Selected reference"
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Selecting or moving through the chat list"
 msgstr "Selecting or moving through the chat list"
+
+#: src/features/settings/components/account/selection-toolbar-setting.tsx
+msgid "Selecting text in a message shows a small toolbar to pin, quote or copy it. Turn this off to select text without it. Saved in this browser only."
+msgstr "Selecting text in a message shows a small toolbar to pin, quote or copy it. Turn this off to select text without it. Saved in this browser only."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "selection"
+msgstr "selection"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Selection"
@@ -37749,6 +37934,11 @@ msgstr "Show a message in the app when a chat reply finishes."
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Show a message in the app when a chat waits for your answer or your approval."
 msgstr "Show a message in the app when a chat waits for your answer or your approval."
+
+#: src/features/settings/components/account/selection-toolbar-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Show actions for selected text"
+msgstr "Show actions for selected text"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
@@ -39813,6 +40003,10 @@ msgstr "Stop Impersonating"
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Stop listening"
 msgstr "Stop listening"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Stop preview"
+msgstr "Stop preview"
 
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
@@ -43818,6 +44012,14 @@ msgstr "The whole answer, exactly"
 msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
 msgstr "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight into the next day."
+msgstr "The window goes past midnight into the next day."
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "The worker is busy. Your message runs after the earlier ones."
@@ -45150,6 +45352,14 @@ msgstr "This page could not be loaded"
 msgid "This page is not available"
 msgstr "This page is not available"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page is slow to respond. Stop it if it holds up your computer."
+msgstr "This page is slow to respond. Stop it if it holds up your computer."
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page kept sending messages to the app, so its preview was stopped."
+msgstr "This page kept sending messages to the app, so its preview was stopped."
+
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/develop/components/stack-merge.tsx
 msgid "This page may be out of date, so nothing was merged. Reload it and try again."
@@ -45158,6 +45368,10 @@ msgstr "This page may be out of date, so nothing was merged. Reload it and try a
 #: src/features/develop/components/new-comment-card.tsx
 msgid "This page may be out of date, so the comment was not added. Reload it and try again."
 msgstr "This page may be out of date, so the comment was not added. Reload it and try again."
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page stopped responding, so its preview was stopped."
+msgstr "This page stopped responding, so its preview was stopped."
 
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
@@ -45328,6 +45542,10 @@ msgstr "This secret is no longer available."
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."
 msgstr "This selection is too large to import at once. Import fewer files at a time."
+
+#: src/features/canvas/components/preview-quote-bar.tsx
+msgid "This selection is too long to quote. Select less text."
+msgstr "This selection is too long to quote. Select less text."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This server already has its maximum of shared folders. Share a parent folder or remove one in the desktop app."
@@ -45611,6 +45829,10 @@ msgstr "TikTok Video"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Tilt-Shift"
 msgstr "Tilt-Shift"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Time"
+msgstr "Time"
 
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Time to wait"
@@ -46015,6 +46237,10 @@ msgstr "Tool Provider Keys"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Tool results of 64 KB or more, in chats idle at least {0} days"
 msgstr "Tool results of 64 KB or more, in chats idle at least {0} days"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "toolbar"
+msgstr "toolbar"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -48940,6 +49166,10 @@ msgstr "Weekdays at 09:00"
 msgid "Weekdays at 8 AM"
 msgstr "Weekdays at 8 AM"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Weekdays only"
+msgstr "Weekdays only"
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "Weekly Growth"
 msgstr "Weekly Growth"
@@ -50204,6 +50434,10 @@ msgstr "You get a notification when a run finishes, needs your review or fails. 
 msgid "You handed the browser back to the agent."
 msgstr "You handed the browser back to the agent."
 
+#: src/features/develop/components/approve-action.tsx
+msgid "You have a review of this change under way. Finish or discard it first. Nothing was posted."
+msgstr "You have a review of this change under way. Finish or discard it first. Nothing was posted."
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "You have as many suggestions waiting as you can. Withdraw one first."
 msgstr "You have as many suggestions waiting as you can. Withdraw one first."
@@ -50332,6 +50566,10 @@ msgstr "You see how many chats would be deleted, never whose they are or what th
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
 msgstr "You signed in with"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "You stopped this preview."
+msgstr "You stopped this preview."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
@@ -50863,6 +51101,10 @@ msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "Your own Anthropic key. Required to delegate work to Claude Code."
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Your own chat is open"
+msgstr "Your own chat is open"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Your own chat is open, not typing in a field"
 msgstr "Your own chat is open, not typing in a field"
 
@@ -51001,6 +51243,10 @@ msgstr "Your settings could not be loaded, so the time cannot be shown in your t
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Your side question"
 msgstr "Your side question"
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Your sign-in changed before the approval was sent. Nothing was posted."
+msgstr "Your sign-in changed before the approval was sent. Nothing was posted."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."
