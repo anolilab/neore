@@ -32,6 +32,7 @@ const IDLE_SECONDS = Math.round(LOCAL_IDLE_TIMEOUT_MS / 1000);
 
 export type LocalErrorKind =
     | "aborted"
+    | "app-needed"
     | "cors"
     | "empty"
     | "http"
@@ -39,6 +40,8 @@ export type LocalErrorKind =
     | "mixed-content"
     | "not-found"
     | "permission-denied"
+    | "server-busy"
+    | "server-down"
     | "stream"
     | "timeout"
     | "unknown"
@@ -52,6 +55,8 @@ const ADVISED_KINDS: ReadonlySet<LocalErrorKind> = new Set([
     "empty",
     "no-vision",
     "not-found",
+    "server-busy",
+    "server-down",
     "tool-format",
     "unauthorized",
     "unsupported-field",
@@ -99,6 +104,32 @@ export const isSafariUserAgent = (userAgent: string | undefined): boolean => !is
 
 const errorName = (error: unknown): string | undefined => (error && typeof error === "object" && "name" in error ? String(error.name) : undefined);
 
+/** What the Neore app says of a server on the network (`apps/desktop/src/inference/log.ts`), where no other kind has the same words. */
+const NETWORK_CAUSES: ReadonlyMap<string | undefined, LocalErrorKind> = new Map([
+    ["line-full", "server-busy"],
+    ["model-missing", "not-found"],
+    ["unreachable", "server-down"],
+    ["wait-expired", "server-busy"],
+]);
+const REFUSALS: ReadonlySet<string> = new Set(["context-overflow", "no-vision", "tool-format", "unauthorized", "unsupported-field"]);
+
+/** An error sent inside a 200 stream: the app named its cause, or only the server's words can. */
+const streamErrorKind = ({ message, refusal }: LocalStreamError): LocalErrorKind => {
+    const known = NETWORK_CAUSES.get(refusal);
+
+    if (known) {
+        return known;
+    }
+
+    if (refusal !== undefined && REFUSALS.has(refusal)) {
+        return refusal as LocalErrorKind;
+    }
+
+    const read = localRefusalOf(200, message);
+
+    return read && read !== "model-missing" ? read : "stream";
+};
+
 export const classifyLocalError = (error: unknown, context: ClassifyContext): LocalErrorInfo => {
     const name = errorName(error);
 
@@ -121,10 +152,7 @@ export const classifyLocalError = (error: unknown, context: ClassifyContext): Lo
     }
 
     if (error instanceof LocalStreamError) {
-        // Sent inside a 200 stream: only the words can name a cause.
-        const refusal = localRefusalOf(200, error.message);
-
-        return { detail: error.message, kind: refusal && refusal !== "model-missing" ? refusal : "stream" };
+        return { detail: error.message, kind: streamErrorKind(error) };
     }
 
     // Everything below is the opaque network TypeError.
@@ -208,6 +236,9 @@ export const describeLocalError = (info: LocalErrorInfo): MessageDescriptor => {
         case "aborted": {
             return msg`Stopped.`;
         }
+        case "app-needed": {
+            return msg`This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats.`;
+        }
         case "context-overflow": {
             return msg`This chat is longer than the local model can take. Start a new chat, or give the model a larger context window in your server (Ollama: OLLAMA_CONTEXT_LENGTH, llama.cpp: --ctx-size).`;
         }
@@ -245,6 +276,12 @@ export const describeLocalError = (info: LocalErrorInfo): MessageDescriptor => {
         }
         case "repeat-loop": {
             return msg`The local model stopped: it kept repeating the same text. Continue to ask again.`;
+        }
+        case "server-busy": {
+            return msg`Your model server had no free place in time. Try again, or let it take more requests at once in the Neore window of this computer.`;
+        }
+        case "server-down": {
+            return msg`Your model server cannot be reached. Check that it is on and on this network, or pick another model.`;
         }
         case "stream": {
             return info.detail ? msg`The local model reported an error: ${info.detail}` : msg`The local model reported an error.`;

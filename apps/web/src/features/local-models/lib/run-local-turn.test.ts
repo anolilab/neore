@@ -190,6 +190,39 @@ describe(runLocalTurn, () => {
         await expect(runLocalTurn(options)).resolves.toMatchObject(expected);
     });
 
+    it("tells of a wait for a server on the network, and leaves it out of the reply's times", async () => {
+        expect.assertions(2);
+
+        const lines = [
+            '{"neoreWait":{"position":2}}',
+            '{"neoreWait":{"serverDown":"GPU box"}}',
+            '{"neoreWait":{"over":true}}',
+            '{"choices":[{"delta":{"content":"Hi"}}]}',
+            "[DONE]",
+        ];
+        // Request, the two waits, their end, the first token, the end.
+        const now = vi
+            .fn()
+            .mockReturnValueOnce(0)
+            .mockReturnValueOnce(1000)
+            .mockReturnValueOnce(2000)
+            .mockReturnValueOnce(60_000)
+            .mockReturnValueOnce(60_400)
+            .mockReturnValue(61_000);
+        const waits: unknown[] = [];
+        const { options, save } = setup(async () => new Response(lines.map((line) => `data: ${line}\n\n`).join("")), {
+            now,
+            onWait: (wait) => {
+                waits.push(wait);
+            },
+        });
+
+        await runLocalTurn(options);
+
+        expect(waits).toStrictEqual([{ position: 2 }, { serverDown: "GPU box" }, undefined]);
+        expect(save).toHaveBeenCalledWith(expect.objectContaining({ usage: { durationMs: 1000, ttftMs: 400 } }));
+    });
+
     it("saves nothing when the server was never reached, so the prompt can go back to the composer", async () => {
         expect.assertions(2);
 

@@ -29,4 +29,7 @@
 - **Causes** — `localRefusalOf` (`@neore/ai/models`, shared with the desktop) reads a server's status and words; its patterns
   come from real answers of Ollama and llama.cpp, so check a new one against a server. Ollama ends a prompt that fills the
   window with a normal 200 and no text: a reply with no text is `empty`, never `complete`.
+- **Servers on the network** — the desktop app offers them as `local-browser` endpoints at `http://127.0.0.1:<port>/s/<id>/v1`
+  (`network-servers.ts`), so no list of hosts grows. Compare saved endpoints with `endpointKey`, never by URL: the port can
+  change. A wait comes inside the stream (`neoreWait`) and restarts the idle clock and the reply's own time.
 - User docs: `docs/local-models.mdx`.

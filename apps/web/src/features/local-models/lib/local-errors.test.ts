@@ -62,6 +62,20 @@ describe(classifyLocalError, () => {
     });
 });
 
+describe("a server on the network", () => {
+    it.each([
+        ["unreachable", "server-down"],
+        ["wait-expired", "server-busy"],
+        ["line-full", "server-busy"],
+        ["model-missing", "not-found"],
+        ["context-overflow", "context-overflow"],
+        ["dropped", "stream"],
+        [undefined, "stream"],
+    ])("reads the app's cause %s as %s", (cause, kind) => {
+        expect(classifyLocalError(new LocalStreamError("message", cause), { endpointUrl: LOOPBACK, pageProtocol: "https:" }).kind).toBe(kind);
+    });
+});
+
 describe(isSafariUserAgent, () => {
     it("matches desktop Safari only", () => {
         expect.assertions(4);
