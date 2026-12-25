@@ -27,7 +27,7 @@ import { openHost } from "./open-host";
 import { requireComparison } from "./files-read";
 import type { HostRequest } from "./origin-fetch";
 import { HostApiError } from "./origin-fetch";
-import { recordMergedPullRequest } from "./pr-merged";
+import { recordOwnMergedPullRequest } from "./pr-merged";
 import { MERGE_TIME_PRECISION_MS } from "./pr-thread-links";
 import { readFromHost } from "./read-host";
 import { vFailed, vMergeMethod, vPullRequestStack, vWriteFailed } from "./validators";
@@ -296,7 +296,7 @@ export const mergePullRequest = authAction
             // records the merge with the host's time and then counts it.
             const mergedBefore = hostAt === undefined ? requestedAt : hostAt + MERGE_TIME_PRECISION_MS;
 
-            await recordMergedPullRequest(ctx, ctx.user.userId, ref, mergedAt, mergedBefore, hostAt !== undefined);
+            await recordOwnMergedPullRequest(ctx, ctx.user.userId, ref, mergedAt, mergedBefore, hostAt !== undefined);
         }
 
         return outcome;

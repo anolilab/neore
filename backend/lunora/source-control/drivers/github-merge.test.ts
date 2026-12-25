@@ -740,7 +740,18 @@ describe("reading past the first page", () => {
                 { body: { check_runs: runs(1, 100), total_count: 150 } },
                 { body: { check_runs: runs(101, 50, "failure"), total_count: 150 } },
             ],
-            [`${REPO}/commits/${SHA}/status`]: [{ body: { statuses: [], total_count: 0 } }],
+            // A status that still runs has a time too, and has finished nothing.
+            [`${REPO}/commits/${SHA}/status`]: [
+                {
+                    body: {
+                        statuses: [
+                            { context: "ci", state: "success", updated_at: "2026-12-02T10:00:00Z" },
+                            { context: "deploy", state: "pending", updated_at: "2026-12-02T11:00:00Z" },
+                        ],
+                        total_count: 2,
+                    },
+                },
+            ],
             [`${REPO}/pulls/7`]: [{ body: { base: { ref: "main" } } }],
             [`${REPO}/rules/branches/main`]: [{ body: [] }],
         });
@@ -748,8 +759,9 @@ describe("reading past the first page", () => {
         const one = await githubDriver.listChecks(request, REF, SHA);
         const all = await githubDriver.listChecks(request, REF, SHA, 10);
 
-        expect(one.checks).toHaveLength(100);
-        expect(all.checks).toHaveLength(150);
+        expect(one.checks).toHaveLength(102);
+        expect(all.checks).toHaveLength(152);
+        expect(all.finishedAt).toBe(Date.UTC(2026, 11, 2, 10));
         expect(all.checks.filter((check) => check.state === "failure")).toHaveLength(50);
     });
 

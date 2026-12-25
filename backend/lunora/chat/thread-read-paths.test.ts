@@ -206,7 +206,14 @@ describe("vault", () => {
 });
 
 describe("the owner's thread state on the reads a grantee reaches", () => {
-    const OWNER_STATE = { awaitingInput: "approval", lastReplyAt: 11, lastViewedAt: 22, snoozedUntil: 33 } as const;
+    const OWNER_STATE = {
+        awaitingInput: "approval",
+        lastReplyAt: 11,
+        lastViewedAt: 22,
+        snoozedUntil: 33,
+        snoozePullRequestSince: 44,
+        snoozeWake: { at: 55, number: 7, reason: "commit", repository: "octo/hello" },
+    } as const;
     const stateKeys = Object.keys(OWNER_STATE);
 
     const withState = async (harness: ReturnType<typeof lunoraTest>, threadId: string) =>

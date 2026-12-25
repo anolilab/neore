@@ -18,6 +18,7 @@ import { authQuery } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
+import { snoozeUntilPullRequestChange } from "../source-control/pr-snooze";
 import { archiveSkipOf, fileThreads, insertCollection, listUserCollections, requireOwnedCollection } from "./collections/functions";
 import type { ChatMove, MoveRefusal } from "./lib/arrange-chats-input";
 import { arrangeProblem, MAX_CHATS_PER_MOVE, MAX_LISTED_CHATS, MAX_MOVES } from "./lib/arrange-chats-input";
@@ -66,13 +67,22 @@ export const sidebarToolsOffered = internalQuery
     .output(v.boolean())
     .query(async ({ args: { threadId, userId }, ctx }) => (await runChatOf(ctx, threadId, userId, ctx.now)) !== undefined);
 
+/** How the list names a snooze that has not ended: by its time, or by what ends it. */
+const snoozeAsListed = (thread: Pick<Doc<"threads">, "snoozePullRequestSince">, until: number) => {
+    if (thread.snoozePullRequestSince !== undefined) {
+        return "until_pull_request_changes" as const;
+    }
+
+    return until === SNOOZE_NO_END ? ("until_woken" as const) : until;
+};
+
 const vListedChat = v.object({
     archived: v.optional(v.literal(true)),
     collectionId: v.optional(v.string()),
     id: v.string(),
     lastActivityAt: v.number(),
     pinned: v.optional(v.literal(true)),
-    snoozed: v.optional(v.union(v.literal("until_woken"), v.number())),
+    snoozed: v.optional(v.union(v.literal("until_pull_request_changes"), v.literal("until_woken"), v.number())),
     title: v.string(),
 });
 
@@ -142,7 +152,7 @@ export const listSidebarChats = internalQuery
                     id: thread._id as string,
                     lastActivityAt: Math.max(thread.lastReplyAt ?? 0, thread.updatedAt ?? 0, thread._creationTime),
                     ...(typeof thread.pinnedAt === "number" && { pinned: true as const }),
-                    ...(until > ctx.now && { snoozed: until === SNOOZE_NO_END ? ("until_woken" as const) : until }),
+                    ...(until > ctx.now && { snoozed: snoozeAsListed(thread, until) }),
                     title: thread.title ?? "",
                 };
             }),
@@ -216,6 +226,7 @@ const vMove = v.object({
     ),
     newCollection: v.optional(v.object({ color: v.optional(v.string()), name: v.string().max(MAX_LENGTH.short) })),
     until: v.optional(v.string().max(MAX_LENGTH.short)),
+    untilPullRequestChange: v.optional(v.boolean()),
 });
 
 const vArranged = v.object({
@@ -256,7 +267,12 @@ const listableRowsOf = async (
 };
 
 /** One move on one chat that is the owner's own row. Answers why it was left alone, if it was. */
-const applyToChat = async (ctx: MutationCtx, userId: string, thread: Doc<"threads">, { move, until }: ChatMove): Promise<MoveRefusal | undefined> => {
+const applyToChat = async (
+    ctx: MutationCtx,
+    userId: string,
+    thread: Doc<"threads">,
+    { move, until, untilPullRequestChange }: ChatMove,
+): Promise<MoveRefusal | undefined> => {
     const isArchived = thread.status === "archived";
 
     switch (move) {
@@ -295,6 +311,16 @@ const applyToChat = async (ctx: MutationCtx, userId: string, thread: Doc<"thread
         case "wake": {
             if (isArchived) {
                 return "already_archived";
+            }
+
+            if (untilPullRequestChange === true) {
+                const outcome = await snoozeUntilPullRequestChange(ctx, thread, ctx.now);
+
+                if (outcome === "no_open_pull_request") {
+                    return outcome;
+                }
+
+                return outcome === "applied" ? undefined : "newer_choice";
             }
 
             const end = move === "wake" ? undefined : snoozeEnd(until);

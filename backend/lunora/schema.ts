@@ -36,6 +36,7 @@ import { mergedArchiveTriggers } from "./agent/merged-archive-triggers";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
+import { vSnoozeWake } from "./chat/snooze-validators";
 import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
 import { vExecutionStatus, vNodeStatus, vRunOrigin } from "./workflow/validators";
@@ -3842,6 +3843,41 @@ export const schema = defineSchema({
         mergeSettledAt: v.optional(v.number()),
         number: v.number(),
         repository: v.string(),
+        // What the thread's snooze "until its pull request changes" has seen of this one (`source-control/pr-snooze-logic.ts`), and its reads.
+        // Every link of the person that waits on the same pull request holds the same lease and next read, so one read serves them all.
+        // Absent: the thread does not wait on this pull request.
+        snooze: v.optional(
+            v.object({
+                approvals: v.optional(v.string()),
+                checks: v.optional(v.union(v.literal("failed"), v.literal("failing"), v.literal("none"), v.literal("passed"), v.literal("running"))),
+                conflicting: v.optional(v.boolean()),
+                headSha: v.optional(v.string()),
+                // The read under way; its answer lands only while it still matches. Absent: none.
+                lease: v.optional(v.string()),
+                nextReadAt: v.number(),
+                // When the last answer landed, for the spacing of the reads a webhook brings forward.
+                readAt: v.optional(v.number()),
+                // The failures of the last reads in a row, and what the last one was. Absent after a read that landed.
+                readFailure: v.optional(
+                    v.object({
+                        attempts: v.number(),
+                        status: v.union(
+                            v.literal("forbidden"),
+                            v.literal("host_error"),
+                            v.literal("needs_reconnect"),
+                            v.literal("not_connected"),
+                            v.literal("not_found"),
+                            v.literal("rate_limited"),
+                        ),
+                    }),
+                ),
+                reviewAt: v.optional(v.number()),
+                // The chat's `snoozePullRequestSince` this belongs to.
+                since: v.number(),
+            }),
+        ),
+        // True exactly while `snooze` is set, so the links a person's chats wait on are found through an index.
+        snoozeActive: v.optional(v.boolean()),
         // The host's state of the pull request, as the last refresh read it (`source-control/pr-state.ts`). Absent until the
         // first read: an unknown state keeps the thread out of auto-archive, like an open one.
         state: v.optional(v.union(v.literal("open"), v.literal("closed"), v.literal("merged"))),
@@ -4001,6 +4037,7 @@ export const schema = defineSchema({
         // the live leases and not by how many links the thread has.
         .index("by_user_thread_and_wakeLease", ["userId", "threadId", "watchWakeLeaseUntil"])
         .index("by_user_and_watchActive", ["userId", "watchActive"])
+        .index("by_user_and_snoozeActive", ["userId", "snoozeActive"])
         .triggers((t) => pullRequestEventTriggers(t)),
     // A phone's Expo push token (`notifications/native-push.ts`): one row per token, owned by the account signed in on
     // that phone. Global (D1) and keyed by `token`, so a second account signing in on the same phone moves the row in
@@ -5474,6 +5511,12 @@ export const schema = defineSchema({
         snoozeChosenAt: v.optional(v.number()),
         // Hidden from the owner's active list until then. Written by `chat/thread-state.ts`, cleared by a wake (`agent/table-writes.ts#patchThread`).
         snoozedUntil: v.optional(v.number()),
+        // Set while the chat is snoozed until a pull request linked to it changes: when the owner chose it, so only what came after counts.
+        // `snoozedUntil` is then the latest it may stay away. The links it waits on carry the same time (`pullRequestThreads.snooze`), and a
+        // read for a chat that no longer holds it changes nothing (`source-control/pr-snooze-poll.ts`). Owner-only state (`OWNER_STATE_KEYS`).
+        snoozePullRequestSince: v.optional(v.number()),
+        // Why such a snooze ended, until the owner opens the chat or snoozes it again. Owner-only state (`OWNER_STATE_KEYS`).
+        snoozeWake: v.optional(vSnoozeWake),
         source: v.optional(v.string()),
         statelessMode: v.optional(v.boolean()),
         status: v.string(),

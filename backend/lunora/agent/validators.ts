@@ -2,6 +2,7 @@ import type { Infer, Validator } from "lunorash/server";
 import { v } from "lunorash/server";
 
 import { vPinnedGoal } from "../chat/goals/validators";
+import { vSnoozeWake } from "../chat/snooze-validators";
 import { vGroupChat } from "../chat/group/validators";
 import { vSubAgentRoles, vWorkerPolicy } from "../sub-agents/validators";
 import { vAgentRef } from "./agent-switch-validators";
@@ -811,6 +812,10 @@ export const vThreadDocFields = {
     snoozeChosenAt: v.optional(v.number()),
     // Written only by `chat/thread-state.ts` (snooze / unsnooze), which checks the caller owns the thread.
     snoozedUntil: v.optional(v.number()),
+    // Written only by `agent/table-writes.ts#setThreadSnooze` and the wakes, and never on a viewer's read (`OWNER_STATE_KEYS`).
+    snoozePullRequestSince: v.optional(v.number()),
+    // Written only by a wake (`agent/table-writes.ts#wakeSnoozedThread`), and never on a viewer's read (`OWNER_STATE_KEYS`).
+    snoozeWake: v.optional(vSnoozeWake),
     status: vThreadStatus,
     // Written only by `agent/thread-summaries.ts` and `agent/branches.ts` (the edit bumps the epoch).
     summaryEpoch: v.optional(v.number()),

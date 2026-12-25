@@ -23,6 +23,7 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { browserExportUserPrefix } from "../browser/export-pages";
+import { omit } from "../lib/collections";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_WATCHED_REPOSITORIES } from "./freshness-logic";
@@ -352,6 +353,16 @@ export const collectPullRequestThreadsForExport = internalQuery
                     mergeSettledAt: v.optional(v.number()),
                     number: v.number(),
                     repository: v.string(),
+                    snooze: v.optional(
+                        v.object({
+                            approvals: v.optional(v.string()),
+                            checks: v.optional(v.string()),
+                            conflicting: v.optional(v.boolean()),
+                            headSha: v.optional(v.string()),
+                            reviewAt: v.optional(v.number()),
+                            since: v.number(),
+                        }),
+                    ),
                     state: v.optional(v.union(v.literal("open"), v.literal("closed"), v.literal("merged"))),
                     stateCheckedAt: v.optional(v.number()),
                     statusReadAt: v.optional(v.number()),
@@ -428,6 +439,8 @@ export const collectPullRequestThreadsForExport = internalQuery
                     kind: link.kind,
                     number: link.number,
                     repository: link.repository,
+                    // What the thread's snooze has seen of the pull request. When it is read next is the poller's own.
+                    ...(link.snooze !== undefined && { snooze: omit(link.snooze, ["lease", "nextReadAt", "readAt", "readFailure"]) }),
                     ...(link.statusReadAt !== undefined && { statusReadAt: link.statusReadAt }),
                     ...(link.state !== undefined && { state: link.state }),
                     ...(link.stateCheckedAt !== undefined && { stateCheckedAt: link.stateCheckedAt }),

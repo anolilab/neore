@@ -196,6 +196,22 @@ const recordRest = async (
 };
 
 /**
+ * The same for a merge the person made in Neore: a chat snoozed until the pull request changes is not brought back to tell them so, unless
+ * it waited on nothing else (`pr-snooze-poll.ts#endOwnMergedSnoozes`). Never throws, as the recording.
+ */
+export const recordOwnMergedPullRequest = async (...recording: Parameters<typeof recordMergedPullRequest>): Promise<void> => {
+    const [ctx, userId, ref] = recording;
+
+    try {
+        await ctx.runMutation(internal.source_control.pr_snooze_poll.endOwnMergedSnoozes, { ...requireAddress(ref.repository, ref.number), userId });
+    } catch (error) {
+        console.error("[source-control] could not end the snoozes of a merged pull request", error);
+    }
+
+    await recordMergedPullRequest(...recording);
+};
+
+/**
  * Records a merge and archives the chats it owes an archive to. Every caller passes `mergedAt`: the host's merge time, or,
  * when the merge action's follow-up read cannot get it, the time before the merge was requested. `ctx.now` is only the
  * defensive fallback inside the recording. Each chat is attempted on its own: one that fails is logged and left owed, so

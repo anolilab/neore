@@ -19,6 +19,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { notifyQuietly } from "../notifications/notify";
 import { cachedRequestsOf, enteredRequests, nextPollDelay, POLL_LEASE_MS, REFRESH_MIN_AGE_MS, requestDedupeKey } from "./freshness-logic";
 import { driverForRepo } from "./host-drivers";
+import { hurrySnoozedReads } from "./pr-snooze-poll";
 import type { ReadFailure } from "./read-host";
 import { vCachedRequest } from "./validators";
 
@@ -226,8 +227,9 @@ export const getWatchForWebhook = internalQuery
 
 /**
  * A verified delivery. It claims its signature once, and the ONLY thing it does is mark the repository dirty so the
- * next tick polls it: no field of the delivery is read here or anywhere (the handler never parses the body), so
- * nothing a sender can type reaches the cache, a notification or a host call. What changed is read from the host.
+ * next tick polls it, and bring forward the reads of the pull requests a snoozed chat waits on there: no field of the
+ * delivery is read here or anywhere (the handler never parses the body), so nothing a sender can type reaches the cache,
+ * a notification or a host call. What changed is read from the host.
  */
 export const acceptWatchDelivery = internalMutation
     .input({ signature: v.string().max(MAX_LENGTH.short), watchId: v.id("watchedRepositories") })
@@ -248,6 +250,7 @@ export const acceptWatchDelivery = internalMutation
         // A poll in flight keeps its lease; `recordRepoPoll` sees the mark newer than the lease and looks again.
         await ctx.db.patch("watchedRepositories", row._id, { dirtyAt: now, webhookSeenAt: now, ...(!isLeased(row, now) && { nextPollAt: now }) });
         await noteShardDue(ctx, now, row.userId);
+        await hurrySnoozedReads(ctx, row.userId, row.repository);
 
         return "accepted" as const;
     });

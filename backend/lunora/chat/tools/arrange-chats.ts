@@ -69,6 +69,7 @@ const REASONS: Record<string, string> = {
     guest_link: "it is shared by a guest link, which archiving would end: the person archives it themselves",
     locked: "it is locked",
     newer_choice: "the person changed its snooze after asking",
+    no_open_pull_request: "it has no open pull request to wait for",
     not_archived: "it is not archived",
     not_root: "it is a branch or side chat of another chat",
     running: "a reply is still running in it",
@@ -82,7 +83,8 @@ const moveSchema = z
         chatIds: z.array(z.string().min(1).max(MAX_LENGTH.id)).min(1).max(MAX_CHATS_PER_MOVE).meta({ description: "Ids from listChats" }),
         collectionId: z.string().max(MAX_LENGTH.id).optional().meta({ description: "file: an existing collection's id" }),
         move: z.enum(CHAT_MOVES).meta({
-            description: "pin/unpin; file into a collection/unfile out of it; snooze until a time or until woken/wake; archive/restore",
+            description:
+                "pin/unpin; file into a collection/unfile out of it; snooze until a time, until woken or until a pull request changes/wake; archive/restore",
         }),
         newCollection: z
             .object({ color: z.enum(COLLECTION_COLORS).optional(), name: z.string().min(1).max(MAX_LENGTH.short) })
@@ -94,6 +96,10 @@ const moveSchema = z
             .max(MAX_LENGTH.short)
             .optional()
             .meta({ description: "snooze: when they come back, ISO 8601 with offset. Leave it out to snooze until the person wakes them." }),
+        untilPullRequestChange: z.boolean().optional().meta({
+            description:
+                "snooze: true, without `until`: each chat comes back when any open pull request linked to it changes (a commit, review, comment, finished checks, conflict, merge or close). No agent runs then.",
+        }),
     })
     .strict();
 

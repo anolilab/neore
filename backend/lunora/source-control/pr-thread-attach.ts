@@ -17,6 +17,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import type { HostTokenOutcome } from "./host-token";
 import { openHost } from "./open-host";
+import { isOpenLink, pullRequestKeyOf } from "./pr-snooze";
 import { rereadRelinkedLink } from "./pr-state";
 import { linksFor, MAX_THREADS_PER_PULL_REQUEST, partitionLinks, pullRequestUrlOf, requireAddress, toOutput, vPullRequestThread } from "./pr-threads";
 import { readFromHost } from "./read-host";
@@ -295,6 +296,7 @@ export const listForThread = authQuery
  * the threads it shows, and each row reads its number from that one answer. Link rows only, a few per thread, so a
  * change to a thread or its size never re-runs or outgrows it; a thread past the per-thread read is left out, so its
  * badge is never a partial count. A deleted thread is not in the sidebar, and a link its soft delete flagged is not counted.
+ * `open` is how many of them can still change, as far as is known: a chat with none is not offered to be snoozed until one does.
  */
 export const countsForThreads = authQuery
     .input({
@@ -302,9 +304,9 @@ export const countsForThreads = authQuery
             .array(v.string().max(MAX_LENGTH.id))
             .check((value) => value.length <= MAX_COUNT_THREADS, { message: "Ask for at most 200 threads at a time" }),
     })
-    .output(v.array(v.object({ count: v.number(), threadId: v.string() })))
+    .output(v.array(v.object({ count: v.number(), open: v.number(), threadId: v.string() })))
     .query(async ({ args, ctx }) => {
-        const counts: { count: number; threadId: string }[] = [];
+        const counts: { count: number; open: number; threadId: string }[] = [];
 
         const threadIds = new Set(args.threadIds);
 
@@ -320,10 +322,11 @@ export const countsForThreads = authQuery
             }
 
             // A pull request counts once per thread, however many links name it.
-            const distinct = new Set(rows.filter((row) => row.threadDeleted !== true).map((row) => `${row.repository}#${String(row.number)}`));
+            const distinct = new Set(rows.filter((row) => row.threadDeleted !== true).map((row) => pullRequestKeyOf(row)));
+            const open = new Set(rows.filter((row) => isOpenLink(row)).map((row) => pullRequestKeyOf(row)));
 
             if (distinct.size > 0) {
-                counts.push({ count: distinct.size, threadId });
+                counts.push({ count: distinct.size, open: open.size, threadId });
             }
         }
 
