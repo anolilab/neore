@@ -5,13 +5,13 @@ description: Use Neore from scripts and the terminal with API keys, the v1 REST 
 
 # API & CLI
 
-Everything the API exposes (chat, threads, skills, tasks, the knowledge base and memories) is available over a REST API at `/api/v1` on the backend origin, and through the `neore` command-line client. The machine-readable contract is served at **`/api/v1/openapi.json`** (OpenAPI 3.1), and a rendered reference is at **`/api/v1/docs`**.
+Everything the API exposes (chat, threads, skills, tasks, workflows, the knowledge base and memories) is available over a REST API at `/api/v1` on the backend origin, and through the `neore` command-line client. The machine-readable contract is served at **`/api/v1/openapi.json`** (OpenAPI 3.1), and a rendered reference is at **`/api/v1/docs`**.
 
 ## API keys
 
 Create keys in **Settings → API keys**. Each key has:
 
-- **Permissions**: a read and a write scope per resource (`chat`, `threads`, `skills`, `tasks`, `knowledge`, `memories`, `models`, `triggers`, `usage`). Write does not imply read. `triggers` and `usage` are never part of a key's defaults: choose them when you create the key. A key that only posts messages can't list your threads.
+- **Permissions**: a read and a write scope per resource (`chat`, `threads`, `skills`, `tasks`, `knowledge`, `memories`, `models`, `triggers`, `usage`, `workflows`). Write does not imply read. `triggers`, `usage` and `workflows` are never part of a key's defaults: choose them when you create the key. A key that only posts messages can't list your threads.
 - **An expiry** (7 to 365 days, or none).
 - **Last used**: the date and time the key last authenticated a request.
 
@@ -77,6 +77,7 @@ neore skills run summarize "https://example.com/post"
 neore tasks create --title "Weekly digest" --instructions "…" --cron "0 8 * * 1" --timezone Europe/Berlin   # UTC without --timezone; "follow" uses your own zone
 neore tasks create --title "News for me" --instructions "…" --cron "0 8 * * 1" --tools webSearch   # --tools, --files, --collections, --rule-files and --skills limit its runs
 neore tasks run <task-id> && neore tasks status <task-id>
+neore workflows run <workflow-id> topic="spring tides" --wait   # prints the result; exit 0 when it completed
 neore kb upload ./handbook.pdf
 neore kb search "vacation policy"
 neore models

@@ -1,8 +1,10 @@
 import { Trans } from "@lingui/react/macro";
+import type { ObjectSchema } from "@neore/backend/workflow/value-schema";
+import { parseObjectSchema } from "@neore/backend/workflow/value-schema";
 import { isLunoraId } from "@neore/client-runtime";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Loader2, Workflow as WorkflowIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import RouteErrorBoundary from "@/components/error-boundaries/route-error-boundary";
 import {
@@ -15,6 +17,7 @@ import {
     useWorkflowSync,
     WorkflowCanvas,
 } from "@/features/workflow";
+import RunInputsDialog from "@/features/workflow/components/run-inputs-dialog";
 import { useResolveWorkflowImages } from "@/features/workflow/hooks/use-resolve-workflow-images";
 import { startHistoryRecording } from "@/features/workflow/stores/history-store";
 import { useWorkflowStore } from "@/features/workflow/stores/workflow-store";
@@ -40,6 +43,8 @@ const WorkflowPage = () => {
     const { otherUsers, updateCursor, updateSelectedNode, startEditingNode, stopEditingNode } = useWorkflowPresence(workflowId ?? null);
 
     const { cancel, start } = useWorkflowRun(workflowId);
+    // The inputs being asked for before a run, while the dialog is open.
+    const [askedInputs, setAskedInputs] = useState<ObjectSchema>();
 
     if (isLoading) {
         return (
@@ -77,6 +82,15 @@ const WorkflowPage = () => {
     const handleRun = async () => {
         if (useWorkflowStore.getState().isDirty) {
             await save();
+        }
+
+        const { nodes } = useWorkflowStore.getState();
+        const inputs = parseObjectSchema(nodes.find((node) => node.type === "input")?.data["schema"]);
+
+        if (inputs.ok && Object.keys(inputs.value.properties).length > 0) {
+            setAskedInputs(inputs.value);
+
+            return;
         }
 
         await start();
@@ -118,6 +132,19 @@ const WorkflowPage = () => {
                         onStopEditingNode={stopEditingNode}
                     />
                 </div>
+
+                {askedInputs && (
+                    <RunInputsDialog
+                        onClose={() => {
+                            setAskedInputs(undefined);
+                        }}
+                        onStart={(inputs) => {
+                            setAskedInputs(undefined);
+                            void start(inputs);
+                        }}
+                        schema={askedInputs}
+                    />
+                )}
             </>
         </RouteErrorBoundary>
     );

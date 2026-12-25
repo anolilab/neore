@@ -464,6 +464,184 @@ describe("the charge of an agent step", () => {
     });
 });
 
+describe("a run repeated from a step", () => {
+    const finishedChain = async (): Promise<string> => {
+        const id = await start(chain.nodes, chain.edges);
+
+        await work(id, "first", "one", 3);
+        await work(id, "second", "two", 4);
+        jobsQueueMessages.length = 0;
+
+        return id;
+    };
+
+    it("keeps the results before the step, works again from it, and leaves the earlier run as it was", async () => {
+        const earlier = await finishedChain();
+        const id = await start(chain.nodes, chain.edges, { repeat: { executionId: earlier, nodeId: "second" } });
+
+        await expect(statuses(id)).resolves.toStrictEqual({ first: "completed", out: "pending", prompt: "completed", second: "ready" });
+        expect(sent()).toStrictEqual(["second"]);
+
+        await work(id, "second", "two again", 5);
+
+        await expect(execution(id)).resolves.toMatchObject({ result: { out: "two again" }, status: "completed", totalUsage: { totalTokens: 10 } });
+        await expect(execution(earlier)).resolves.toMatchObject({ result: { out: "two" }, totalUsage: { totalTokens: 14 } });
+    });
+
+    it("still takes the inputs of a webhook's run for a stranger's when a person repeats it", async () => {
+        const single = [node("first", "ai")];
+        const earlier = await start(single, [], { inputs: { topic: "tides" }, origin: "webhook" });
+
+        await work(earlier, "first", "one");
+
+        const id = await start(single, [], { inputs: { topic: "tides" }, repeat: { executionId: earlier, nodeId: "first" } });
+        const run = await harness.run(async (ctx: any) => await ctx.runQuery(readStepRun, { executionId: id, nodeId: "first" }));
+
+        expect(run.untrustedInputs).toBe(true);
+    });
+
+    it("goes on from the person's version of a result without running that step", async () => {
+        const id = await start(chain.nodes, chain.edges, { repeat: { executionId: await finishedChain(), nodeId: "first", output: "my own" } });
+
+        await expect(statuses(id)).resolves.toMatchObject({ first: "completed", second: "ready" });
+
+        const run = await harness.run(async (ctx: any) => await ctx.runQuery(readStepRun, { executionId: id, nodeId: "second" }));
+
+        expect(run.outputs.at(-1)).toStrictEqual(["first", "my own"]);
+    });
+
+    it("decides a branch again only when the step is before it", async () => {
+        const check = node("check", "branch", { branches: [{ id: "true", predicate: { left: "ask", op: "eq", right: "yes" } }, { id: "false" }] });
+        const nodes = [node("ask", "ai"), check, node("yes", "ai"), node("no", "ai")];
+        const edges = [edge("ask", "check"), edge("check", "yes", "output-0"), edge("check", "no", "output-1")];
+        const earlier = await start(nodes, edges);
+
+        await work(earlier, "ask", "no");
+        await work(earlier, "no", "done");
+
+        const same = await start(nodes, edges, { repeat: { executionId: earlier, nodeId: "no" } });
+        const turned = await start(nodes, edges, { repeat: { executionId: earlier, nodeId: "ask", output: "yes" } });
+
+        await expect(statuses(same)).resolves.toMatchObject({ no: "ready", yes: "skipped" });
+        await expect(statuses(turned)).resolves.toMatchObject({ no: "skipped", yes: "ready" });
+    });
+});
+
+describe("a run nobody started by hand", () => {
+    it.each([
+        ["success", { output: "done", success: true }],
+        ["failure", { error: "No", success: false }],
+    ])("tells its owner of its %s once, and one started by hand does not", async (outcome, result) => {
+        const single = [node("first", "ai")];
+
+        for (const origin of ["manual", "schedule"]) {
+            const id = await start(single, [], { origin });
+
+            await finish(id, "first", (await claim(id, "first"))!, result);
+        }
+
+        const notices = await harness.run(async (ctx: any) => await ctx.db.query("notifications").collect());
+
+        expect(notices.map((row: any) => [row.type, row.outcome])).toStrictEqual([["trigger", outcome]]);
+    });
+});
+
+describe("limits", () => {
+    const single = { edges: [], nodes: [node("first", "ai")] };
+    const open = async (id: string): Promise<string> => {
+        const { status } = await execution(id);
+
+        return status;
+    };
+
+    it("queues a person's fourth open run, and starts it when one ends", async () => {
+        const ids = [];
+
+        for (let index = 0; index < 4; index += 1) {
+            ids.push(await start(single.nodes, single.edges));
+        }
+
+        await expect(Promise.all(ids.map(async (id) => await open(id)))).resolves.toStrictEqual(["running", "running", "running", "pending"]);
+        await expect(claim(ids[3]!, "first")).resolves.toBeNull();
+
+        // Somebody else on the same database is not held up by it.
+        await expect(start(single.nodes, single.edges, { userId: "user-b" }).then(open)).resolves.toBe("running");
+
+        await work(ids[1]!, "first", "done");
+        await expect(open(ids[3]!)).resolves.toBe("running");
+        await expect(statuses(ids[3]!)).resolves.toStrictEqual({ first: "ready" });
+    });
+
+    it("refuses a run once 20 wait, and a stopped queued run gives its place back", async () => {
+        const ids = [];
+
+        for (let index = 0; index < 23; index += 1) {
+            ids.push(await start(single.nodes, single.edges));
+        }
+
+        await expect(start(single.nodes, single.edges)).rejects.toThrow(STEP_MESSAGES.tooManyQueued);
+
+        await runInternal(cancelRun, { executionId: ids[22]!, userId: USER });
+        await expect(start(single.nodes, single.edges).then(open)).resolves.toBe("pending");
+    });
+
+    it("holds a step whose shared limit is full, and sends it when a step ends", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.insert("workflowPools", { limit: 2, name: "search", userId: USER }));
+
+        const id = await start(
+            ["a", "b", "c", "free"].map((name) => node(name, "ai", name === "free" ? {} : { pool: "search" })),
+            [],
+        );
+        const first = await claim(id, "a");
+
+        await claim(id, "b");
+        await expect(claim(id, "c")).resolves.toBeNull();
+        await expect(statuses(id)).resolves.toMatchObject({ c: "ready" });
+        await expect(claim(id, "free")).resolves.toBeTypeOf("string");
+
+        jobsQueueMessages.length = 0;
+        await finish(id, "a", first!, { output: "done", success: true });
+        expect(sent()).toStrictEqual(["c"]);
+        await expect(claim(id, "c")).resolves.toBeTypeOf("string");
+    });
+
+    it("sends the held step that fits, not an older one that a different limit still holds", async () => {
+        const agents = ["a", "b", "c", "d"].map((name) => node(name, "agent", { prompt: "Go" }));
+        const id = await start([...agents, node("x", "ai", { pool: "one" }), node("y", "ai", { pool: "one" })], []);
+
+        for (const name of ["a", "b", "c"]) {
+            await claim(id, name);
+        }
+
+        const x = await claim(id, "x");
+
+        await expect(claim(id, "d")).resolves.toBeNull();
+        await expect(claim(id, "y")).resolves.toBeNull();
+
+        jobsQueueMessages.length = 0;
+        await finish(id, "x", x!, { output: "done", success: true });
+
+        expect(sent()).toStrictEqual(["y"]);
+    });
+
+    it("runs at most three agent steps at once, and does not charge the one it holds", async () => {
+        const id = await start(
+            ["a", "b", "c", "d"].map((name) => node(name, "agent", { prompt: "Go" })),
+            [],
+        );
+
+        for (const name of ["a", "b", "c"]) {
+            await expect(claim(id, name)).resolves.toBeTypeOf("string");
+        }
+
+        await expect(claim(id, "d")).resolves.toBeNull();
+
+        const left = await harness.run(async (ctx: any) => await createRatelimit("tasks/dailyRuns:free", ctx.db).getRemaining(USER));
+
+        expect(left).toMatchObject({ remaining: 7 });
+    });
+});
+
 describe("stopping and holding", () => {
     it("starts nothing after a cancel, and is cancelled once the running step has finished", async () => {
         const id = await start(chain.nodes, chain.edges);

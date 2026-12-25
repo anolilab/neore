@@ -11,10 +11,13 @@
  * - {@link sweepRuns} covers what a crash leaves: a `ready` step whose job was lost is sent again, a `running` step whose worker
  *   died is failed (it is never run again: it may have paid), and a run past its lifetime is failed.
  *
+ * One person has at most `MAX_ACTIVE_RUNS` open runs; a further one is `pending` and starts when one ends. A step over a limit
+ * (`limits.ts`) stays `ready` and is sent again when a step ends.
+ *
  * A run is failed by its first failed step; steps already running then finish and keep their results, and nothing new starts. The
  * same holds for a cancel, which stays `cancelling` until they have.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -34,7 +37,19 @@ import { MAX_LENGTH } from "../lib/validators";
 import { notifyQuietly } from "../notifications/notify";
 import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds } from "../tasks/account";
 import { accumulateUsage, createBranchRouter, createEmptyUsage, type ExecutionContext, getExecutionOrder, getLastOutput, getSourceNodes } from "./core";
-import { contextOf, resultOf, type RunGraph, runInlineNode, runsInline, type StepResult, type StepState, WAITING_TYPES } from "./graph";
+import {
+    contextOf,
+    MAX_RUN_NODES,
+    resultOf,
+    type RunGraph,
+    runInlineNode,
+    runsInline,
+    stepsFrom,
+    type StepResult,
+    type StepState,
+    WAITING_TYPES,
+} from "./graph";
+import { MAX_ACTIVE_RUNS, MAX_QUEUED_RUNS, MAX_RUNNING_AGENT_STEPS, poolOf, UNKNOWN_POOL_LIMIT } from "./limits";
 import { placeholderValues } from "./placeholder-values";
 import { vRunOrigin, vTokenUsage } from "./validators";
 import { answerOf, type AskStepData, MAX_ANSWER_LENGTH, MAX_CHOICE_LENGTH, questionOf, wakeTimeOf } from "./wait-shape";
@@ -67,6 +82,7 @@ export const STEP_MESSAGES = {
     outputTooLarge: "The step's result is too large to hand on. Make it return less.",
     resultTooLarge: "The run's results are too large together. Hand on less in its output steps.",
     runTooLong: "The run was still open after 7 days and was ended.",
+    tooManyQueued: "Too many workflow runs are waiting to start already. Stop some of them first.",
     tooManyWaiting: "Too many workflow steps are waiting already. Answer or stop some of them first.",
     unanswered: "Nobody answered the question in time.",
 } as const;
@@ -76,6 +92,8 @@ export const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON
 const OPEN_STATUSES = new Set<Step["status"]>(["pending", "ready", "running", "waiting"]);
 
 const isOpen = (step: Pick<Step, "status">): boolean => OPEN_STATUSES.has(step.status);
+
+const runLink = (execution: Execution): string => `/workflow/${execution.projectId}/runs/${execution._id}`;
 
 /** Every step of a run: at most `MAX_RUN_NODES` rows. */
 export const stepsOf = async (db: QueryCtx["db"], executionId: Id<"workflowExecutions">): Promise<Step[]> =>
@@ -115,6 +133,86 @@ const endRun = async (
     }
 
     await ctx.db.patch("workflowExecutions", execution._id, withoutUndefined({ completedAt: ctx.now, error: end.error, status: end.status, totalUsage }));
+
+    if (end.status === "failed") {
+        await tellOwner(ctx, execution, "failure", end.error);
+    }
+
+    await startNextRun(ctx, execution.userId);
+};
+
+const PASSING_FAILURES: ReadonlySet<string> = new Set([
+    STEP_MESSAGES.dailyLimit,
+    STEP_MESSAGES.lost,
+    STEP_MESSAGES.runTooLong,
+    STEP_MESSAGES.tooManyWaiting,
+    STEP_MESSAGES.unanswered,
+]);
+
+/** A run a trigger started has nobody looking at it, so its owner is told how it ended. */
+const tellOwner = async (ctx: MutationCtx, execution: Execution, outcome: "failure" | "success", error?: string): Promise<void> => {
+    if (execution.origin !== "event" && execution.origin !== "schedule" && execution.origin !== "webhook") {
+        return;
+    }
+
+    if (execution.triggerId) {
+        await ctx.scheduler.runAfter(0, internal.triggers.functions.settleWorkflowRun, {
+            // A lost worker, a spent limit and a question nobody answered say nothing about the workflow itself.
+            counts: error === undefined || !PASSING_FAILURES.has(error),
+            ...(error !== undefined && { error }),
+            startedAt: execution.startedAt ?? execution._creationTime,
+            status: outcome === "success" ? "completed" : "failed",
+            triggerId: execution.triggerId,
+            workflowExecutionId: execution._id,
+        });
+    }
+
+    const project = await ctx.db.projects.findFirst({ where: { _id: execution.projectId } });
+
+    await notifyQuietly(ctx, {
+        dedupeKey: `workflow-run:${execution._id}`,
+        link: runLink(execution),
+        outcome,
+        title: project?.title ?? "Workflow",
+        type: "trigger",
+        userId: execution.userId,
+    });
+};
+
+const activeRunsOf = async (ctx: MutationCtx, userId: string): Promise<number> => {
+    const runs = await Promise.all(
+        (["running", "cancelling"] as const).map(
+            async (status) =>
+                await ctx.db
+                    .query("workflowExecutions")
+                    .withIndex("by_user_and_status", (q) => q.eq("userId", userId).eq("status", status))
+                    .take(MAX_ACTIVE_RUNS),
+        ),
+    );
+
+    return runs.flat().length;
+};
+
+/** The runs waiting for a place, oldest first. */
+const queuedRunsOf = async (ctx: MutationCtx, userId: string, limit: number): Promise<Execution[]> =>
+    await ctx.db
+        .query("workflowExecutions")
+        .withIndex("by_user_and_status", (q) => q.eq("userId", userId).eq("status", "pending"))
+        .order("asc")
+        .take(limit);
+
+/** Gives a free place to the run that has waited longest. */
+const startNextRun = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    if ((await activeRunsOf(ctx, userId)) >= MAX_ACTIVE_RUNS) {
+        return;
+    }
+
+    const [next] = await queuedRunsOf(ctx, userId, 1);
+
+    if (next) {
+        await ctx.db.patch("workflowExecutions", next._id, { deadlineAt: ctx.now + RUN_LIFETIME_MS, startedAt: ctx.now, status: "running" });
+        await advanceRun(ctx, next._id);
+    }
 };
 
 const usageOf = (steps: ReadonlyArray<Pick<Step, "usage">>) => {
@@ -236,6 +334,8 @@ export const advanceRun = async (ctx: MutationCtx, executionId: Id<"workflowExec
             status: "completed",
             totalUsage: usageOf(current),
         });
+        await tellOwner(ctx, execution, "success");
+        await startNextRun(ctx, execution.userId);
 
         return;
     }
@@ -293,7 +393,7 @@ const beginWait = async (
         // Neither the question nor the workflow's name: a notice is shown on a lock screen.
         await notifyQuietly(ctx, {
             dedupeKey: `workflow-question:${step._id}`,
-            link: `/workflow/${execution.projectId}/runs/${execution._id}`,
+            link: runLink(execution),
             title: "Workflow",
             type: "ask_user",
             userId: execution.userId,
@@ -340,6 +440,39 @@ const inlineResult = (
     }
 };
 
+/** The finished steps a repeated run takes over: all but the steps it works again. Their usage stays with the run that paid it. */
+const keptSteps = async (
+    ctx: MutationCtx,
+    userId: string,
+    graph: RunGraph,
+    repeat: { executionId: Id<"workflowExecutions">; nodeId: string; output?: unknown },
+): Promise<Map<string, Partial<Step>>> => {
+    const again = stepsFrom(repeat.nodeId, graph.edges);
+    const kept = new Map<string, Partial<Step>>();
+
+    const earlier = await stepsOf(ctx.db, repeat.executionId);
+
+    for (const step of earlier) {
+        if (again.has(step.nodeId) || !isSettled(step)) {
+            continue;
+        }
+
+        const { branchId, output, status, variables } = step;
+
+        kept.set(step.nodeId, withoutUndefined({ branchId, completedAt: ctx.now, output, status, variables }));
+    }
+
+    if (repeat.output !== undefined) {
+        kept.set(repeat.nodeId, {
+            completedAt: ctx.now,
+            output: await ownedStorageRefsInUrlFields(ctx, userId, repeat.output),
+            status: "completed",
+        });
+    }
+
+    return kept;
+};
+
 /** Writes a run over `graph` and starts it. The caller has checked who may run it and that it can run (`launch.ts`). */
 export const startRun = internalMutation
     .input({
@@ -348,28 +481,56 @@ export const startRun = internalMutation
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         origin: vRunOrigin,
         projectId: v.id("projects"),
+        /** Take over the results of an earlier run of the same graph, and work again from one step; with `output`, from the steps after it. */
+        repeat: v.optional(v.object({ executionId: v.id("workflowExecutions"), nodeId: v.string().max(MAX_LENGTH.id), output: v.optional(v.any()) })),
+        triggerId: v.optional(v.id("triggers")),
         userId: v.string().max(MAX_LENGTH.id),
         variables: v.optional(v.record(v.string(), v.string())),
     })
     .output(v.id("workflowExecutions"))
     .mutation(async ({ args, ctx }) => {
-        const { inputs, organizationId, origin, projectId, userId, variables } = args;
+        const { inputs, organizationId, origin, projectId, repeat, triggerId, userId, variables } = args;
         const graph = (await ownedStorageRefsInUrlFields(ctx, userId, args.graph)) as RunGraph;
+        const active = await activeRunsOf(ctx, userId);
+        const queued = active < MAX_ACTIVE_RUNS ? [] : await queuedRunsOf(ctx, userId, MAX_QUEUED_RUNS);
+
+        if (queued.length >= MAX_QUEUED_RUNS) {
+            throw new LunoraError("TOO_MANY_REQUESTS", STEP_MESSAGES.tooManyQueued);
+        }
+
+        const starts = active < MAX_ACTIVE_RUNS;
+        // A run repeated from one a stranger's data started still holds that data, whoever repeats it.
+        const earlier = repeat ? await ctx.db.get("workflowExecutions", repeat.executionId) : null;
+        const untrustedInputs = origin === "webhook" || origin === "event" || earlier?.untrustedInputs === true;
         const executionId = (await ctx.db.insert("workflowExecutions", {
-            deadlineAt: ctx.now + RUN_LIFETIME_MS,
             origin,
             projectId,
-            startedAt: ctx.now,
-            status: "running",
+            status: starts ? "running" : "pending",
+            ...(starts && { deadlineAt: ctx.now + RUN_LIFETIME_MS, startedAt: ctx.now }),
             userId,
             workflowSnapshot: graph,
             ...(inputs && { inputs }),
+            ...(triggerId && { triggerId }),
+            ...(untrustedInputs && { untrustedInputs }),
+            ...(repeat && { repeatOf: { executionId: repeat.executionId, nodeId: repeat.nodeId } }),
             ...(organizationId && { organizationId }),
             ...(variables && { variables }),
         })) as Id<"workflowExecutions">;
 
+        const kept = repeat ? await keptSteps(ctx, userId, graph, repeat) : new Map<string, Partial<Step>>();
+
         for (const node of graph.nodes) {
-            await ctx.db.insert("nodeExecutions", { executionId, nodeId: node.id, nodeType: node.type, status: "pending", userId });
+            const pool = poolOf(node.data);
+
+            await ctx.db.insert("nodeExecutions", {
+                executionId,
+                nodeId: node.id,
+                nodeType: node.type,
+                status: "pending",
+                userId,
+                ...(pool && { pool }),
+                ...kept.get(node.id),
+            });
         }
 
         await advanceRun(ctx, executionId);
@@ -398,6 +559,61 @@ const chargeAgentStep = async (ctx: MutationCtx, userId: string): Promise<{ keys
     const keys = roundQuotaKeys(account);
 
     return { keys, windowEnds: await roundWindowEnds(ctx, userId, keys) };
+};
+
+/** Whether as many steps already run as the person's limits allow beside `step`: agent steps together, and the shared limit it names. */
+const isLimitFull = async (ctx: MutationCtx, step: Step, userId: string): Promise<boolean> => {
+    const isAgent = step.nodeType === "agent";
+
+    if (!isAgent && step.pool === undefined) {
+        return false;
+    }
+
+    // Bounded by the active runs and the steps of each; a row does not carry its result while it runs.
+    const rows = await ctx.db
+        .query("nodeExecutions")
+        .withIndex("by_status_and_dueAt", (q) => q.eq("status", "running"))
+        .take(MAX_ACTIVE_RUNS * MAX_RUN_NODES);
+    const running = rows.filter((other) => other.userId === userId);
+
+    if (isAgent && running.filter((other) => other.nodeType === "agent").length >= MAX_RUNNING_AGENT_STEPS) {
+        return true;
+    }
+
+    if (step.pool === undefined) {
+        return false;
+    }
+
+    const pool = await ctx.db
+        .query("workflowPools")
+        .withIndex("by_user_and_name", (q) => q.eq("userId", userId).eq("name", step.pool!))
+        .first();
+
+    return running.filter((other) => other.pool === step.pool).length >= (pool?.limit ?? UNKNOWN_POOL_LIMIT);
+};
+
+/** A step ended, so a held one may fit now: the longest-held ones are sent, and hold again if they do not. */
+const sendHeldSteps = async (ctx: MutationCtx): Promise<void> => {
+    const ready = await ctx.db
+        .query("nodeExecutions")
+        .withIndex("by_status_and_dueAt", (q) => q.eq("status", "ready"))
+        .take(SWEEP_BATCH * 2);
+
+    let sent = 0;
+
+    // Only ones that fit now: a step held by another limit must not take the place of one this end made room for.
+    for (const step of ready) {
+        if (step.held !== true || step.userId === undefined || (await isLimitFull(ctx, step, step.userId))) {
+            continue;
+        }
+
+        await sendStep(step);
+        sent += 1;
+
+        if (sent >= MAX_RUNNING_AGENT_STEPS) {
+            break;
+        }
+    }
 };
 
 /** Whether a claim still holds its step: an agent asks before each tool call, so one that was given up on does nothing more. */
@@ -456,6 +672,13 @@ export const claimStep = internalMutation
             return null;
         }
 
+        if (await isLimitFull(ctx, step, execution.userId)) {
+            // Not a job lost, so the sweep need not hurry: the next step that ends sends this one (`sendHeldSteps`).
+            await ctx.db.patch("nodeExecutions", step._id, { dueAt: ctx.now + RESEND_AFTER_MS, held: true });
+
+            return null;
+        }
+
         // Charged in the claim's own transaction, so a step is charged once however often its job is delivered.
         const charge = step.nodeType === "agent" ? await chargeAgentStep(ctx, execution.userId) : undefined;
 
@@ -469,7 +692,7 @@ export const claimStep = internalMutation
         const claimId = crypto.randomUUID();
         const dueAt = ctx.now + STEP_DEADLINE_MS;
 
-        await ctx.db.patch("nodeExecutions", step._id, { claimId, dueAt, startedAt: ctx.now, status: "running", ...(charge && { charge }) });
+        await ctx.db.patch("nodeExecutions", step._id, { claimId, dueAt, held: false, startedAt: ctx.now, status: "running", ...(charge && { charge }) });
         await noteShardDue(ctx, dueAt, execution.userId);
 
         return claimId;
@@ -543,6 +766,7 @@ export const finishStep = internalMutation
 
         await ctx.db.patch("nodeExecutions", step._id, await finishedPatch(ctx, execution, result));
         await advanceRun(ctx, executionId);
+        await sendHeldSteps(ctx);
 
         return null;
     });
@@ -667,6 +891,10 @@ export const sweepRuns = internalMutation
         for (const step of lost) {
             await ctx.db.patch("nodeExecutions", step._id, { completedAt: ctx.now, error: STEP_MESSAGES.lost, status: "failed" });
             await advanceRun(ctx, step.executionId);
+        }
+
+        if (lost.length > 0) {
+            await sendHeldSteps(ctx);
         }
 
         const waited = await dueSteps(ctx, "waiting");

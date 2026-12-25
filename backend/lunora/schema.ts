@@ -105,7 +105,16 @@ import {
     vUnavailableTools,
     vVerdict,
 } from "./tasks/validators";
-import { vEventSource, vEventState, vPrecheck, vPrecheckSeen, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
+import {
+    vEventSource,
+    vEventState,
+    vPrecheck,
+    vPrecheckSeen,
+    vPrecheckState,
+    vPrecheckUnreadable,
+    vTriggerWorkflow,
+    vWebhookSignatureScheme,
+} from "./triggers/validators";
 
 /** Hoisted so `streamDeltasFields` is readable as a value, not just a type. */
 export const streamDeltasFields = {
@@ -2695,10 +2704,14 @@ export const schema = defineSchema({
         dueAt: v.optional(v.number()),
         error: v.optional(v.string()),
         executionId: v.id("workflowExecutions"),
+        // The step is `ready` but a limit is full; the next step that ends sends its job (`workflow/engine.ts`).
+        held: v.optional(v.boolean()),
         input: v.optional(v.any()),
         nodeId: v.string(),
         nodeType: v.string(),
         output: v.optional(v.any()),
+        // The person's shared limit this step counts against (`workflowPools`).
+        pool: v.optional(v.string()),
         // An agent step's instructions as they were sent, with secrets redacted, and the chat it ran in.
         prompt: v.optional(v.string()),
         // What an ask step put to its owner, with its placeholders filled.
@@ -5523,6 +5536,8 @@ export const schema = defineSchema({
         status: v.union(v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("filtered")),
         threadId: v.optional(v.string()),
         triggerId: v.id("triggers"),
+        // The workflow run this one started, whose own end is told by `workflow/engine.ts`.
+        workflowExecutionId: v.optional(v.id("workflowExecutions")),
     })
         .index("by_triggerId_startedAt", ["triggerId", "startedAt"])
         // Finds the executions of one firing of an event trigger, however many runs came after it (`isEventRunOutstanding`).
@@ -5621,6 +5636,8 @@ export const schema = defineSchema({
         // How a webhook delivery is signed; unset = "timestamped" (`triggers/http.ts`).
         // A trigger accepts only its own scheme's headers. Widening this union is additive.
         webhookSignatureScheme: v.optional(vWebhookSignatureScheme),
+        // The workflow the trigger starts instead of an agent (`triggers/workflow-target.ts`).
+        workflow: v.optional(vTriggerWorkflow),
     })
         .shardBy("userId")
         .index("by_userId_organizationId", ["userId", "organizationId"])
@@ -6154,11 +6171,17 @@ export const schema = defineSchema({
         organizationId: v.optional(v.string()),
         origin: v.optional(vRunOrigin),
         projectId: v.id("projects"),
+        // The run this one repeats, and the step it starts again from.
+        repeatOf: v.optional(v.object({ executionId: v.id("workflowExecutions"), nodeId: v.string() })),
         // The output steps' results, by name.
         result: v.optional(v.any()),
         startedAt: v.optional(v.number()),
         status: vExecutionStatus,
         totalUsage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
+        // The trigger that started it, whose failure streak its end counts toward.
+        triggerId: v.optional(v.id("triggers")),
+        // The inputs came with a webhook or an event, or this run repeats one whose did: an agent is given them as data.
+        untrustedInputs: v.optional(v.boolean()),
         userId: v.string(),
         variables: v.optional(v.record(v.string(), v.string())),
         workflowSnapshot: v.optional(v.any()),
@@ -6166,9 +6189,13 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user", ["userId"])
         .index("by_status", ["status"])
+        .index("by_user_and_status", ["userId", "status"])
         .index("by_status_and_deadlineAt", ["status", "deadlineAt"])
         .index("by_project", ["projectId"])
         .index("by_project_and_status", ["projectId", "status"]),
+
+    // A limit steps share by naming it: at most `limit` of them run at once, over all of the person's runs.
+    workflowPools: defineTable({ limit: v.number(), name: v.string(), userId: v.string() }).shardBy("userId").index("by_user_and_name", ["userId", "name"]),
 
     workflowPresence: defineTable({
         cursorPosition: v.optional(v.union(v.object({ x: v.number(), y: v.number() }), v.null())),
