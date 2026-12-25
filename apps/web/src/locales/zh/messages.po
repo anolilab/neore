@@ -837,6 +837,12 @@ msgstr "已完成 {0}/{1} 个用例"
 msgid "{0} of {1} conversations imported"
 msgstr "已导入 {0}/{1} 个对话"
 
+#. placeholder {0}: missing.length
+#. placeholder {1}: readiness?.total ?? 0
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "{0} of {1} members have no second factor. They are asked to set one up right away, and their API keys and paired computers stop until they do."
+msgstr ""
+
 #. placeholder {0}: progress.done
 #. placeholder {1}: progress.total
 #: src/features/tasks/components/goal-list.tsx
@@ -1997,6 +2003,16 @@ msgstr "{open, plural, other {至少 # 个未解决的讨论。}}"
 msgid "{openCount} open comments"
 msgstr "{openCount} 条未解决的评论"
 
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
+msgstr ""
+
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "{overflowCount, plural, one {# more user} other {# more users}}"
 msgstr "{overflowCount, plural, other {另外 # 位用户}}"
@@ -3127,6 +3143,10 @@ msgstr "一个登录信息最多可指定 {MAX_TEAMMATES} 个机器人。"
 msgid "A maintainer hid this comment."
 msgstr "维护者隐藏了此评论。"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "A member signs in with an authenticator app, a passkey that checks their face, finger or PIN, or single sign-on. Until they do, Neore asks them to set it up and shows nothing else."
+msgstr ""
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "A menu or a list of choices is open"
 msgstr "菜单或选项列表已打开"
@@ -3914,6 +3934,10 @@ msgstr "添加提醒"
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Add an alert above to be notified when your usage crosses a threshold."
 msgstr "在上方添加提醒，在用量超过阈值时收到通知。"
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Add an authenticator app to your account. You need to have signed in within the last 15 minutes."
+msgstr ""
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
@@ -5756,6 +5780,10 @@ msgstr "适用于"
 msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
 msgstr "适用于属于此组织的聊天，绝不影响成员的个人聊天。成员若选择了更短的时间，则保持不变。每位成员会在聊天删除前一周收到通知。"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Applies to every member's whole account, on the web, in the apps and with API keys."
+msgstr ""
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
 msgstr "适用于此账号每台设备上的推送、手机和桌面提醒。铃铛仍会列出所有通知。"
@@ -6879,6 +6907,10 @@ msgstr "背景移除"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "backup"
 msgstr "备份"
+
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Backup code"
+msgstr ""
 
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
 msgid "Backup Code"
@@ -9605,6 +9637,11 @@ msgstr "代码执行和沙盒文件"
 msgid "Code execution failed"
 msgstr "代码执行失败"
 
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Code from your authenticator app"
+msgstr ""
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Code Highlighting Theme"
 msgstr "代码高亮主题"
@@ -10470,6 +10507,15 @@ msgstr "取消置顶对话前确认"
 msgid "Confirm cleanup"
 msgstr "确认清理"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Confirm code"
+msgstr ""
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/confirm-second-factor-dialog.tsx
+msgid "Confirm it's you"
+msgstr ""
+
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Confirm new password"
@@ -10938,6 +10984,7 @@ msgstr "保留原图的上下文感知编辑"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
 msgstr "继续"
@@ -15918,6 +15965,14 @@ msgstr "回车"
 msgid "Enter {requestNouns} as owner/name#123, or paste their links."
 msgstr "以 owner/name#123 的格式输入{requestNouns}，或粘贴其链接。"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Enter a code first, so this rule does not lock you out yourself."
+msgstr ""
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Enter a code from your authenticator app to disable two-factor authentication"
+msgstr ""
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a date and time."
 msgstr "请输入日期和时间。"
@@ -16477,6 +16532,14 @@ msgstr "任何成员都可以在未经审核的情况下修改此技能给助手
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Every member can read this chat. They cannot change it."
 msgstr "所有成员都可以阅读此聊天，但不能修改。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member has a second factor."
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member now needs two-factor sign-in"
+msgstr ""
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Every member of an organization"
@@ -23506,6 +23569,10 @@ msgctxt "step with a coding agent"
 msgid "Leave"
 msgstr "离开"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave {organizationName}?"
+msgstr ""
+
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/routes/(public)/guest.tsx
 msgid "Leave a message"
@@ -23538,6 +23605,10 @@ msgstr "留空以保留已保存的密码"
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Leave empty to use input from connected node"
 msgstr "留空则使用已连接节点的输入"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave organization"
+msgstr ""
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
@@ -25546,6 +25617,10 @@ msgstr "组织成员"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of your active organization can use it."
 msgstr "你当前组织的成员可以使用它。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Members who are signed in without a second factor are asked for one right away."
+msgstr ""
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "memories"
@@ -28437,6 +28512,14 @@ msgstr "还没有运行记录。开始一次运行来为每个用例评分。"
 msgid "No search"
 msgstr "不搜索"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named}"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named} and {more} more"
+msgstr ""
+
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
 msgstr "未发送任何密钥。"
@@ -29594,6 +29677,7 @@ msgid "One-time password is invalid"
 msgstr "一次性密码无效"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "One-time password is required"
 msgstr "请输入一次性密码"
 
@@ -30059,6 +30143,10 @@ msgstr "打开运行聊天"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Open search"
 msgstr "打开搜索"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Open security settings"
+msgstr ""
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/features/home/components/daily-brief-offer.tsx
@@ -34960,6 +35048,18 @@ msgstr "请求"
 msgid "Requests waiting for you"
 msgstr "等待你处理的请求"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require it"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in?"
+msgstr ""
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "必需"
@@ -36277,6 +36377,10 @@ msgstr "保存技能"
 msgid "Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device."
 msgstr "请将这些备用码保存在安全的地方。如果你丢失了双重验证设备，可以用它们访问你的账号。"
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Save these backup codes now: they are shown once, and each signs you in once if you lose your device."
+msgstr ""
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Save this policy anyway?"
 msgstr "仍要保存此策略吗？"
@@ -36453,6 +36557,10 @@ msgstr "缩放：{scaleLabel}x"
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Scan not working? Copy this code key and enter it manually in your authentication app."
 msgstr "扫描不了？复制此密钥并在身份验证应用中手动输入。"
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Scan this code with your authenticator app, or enter the key by hand."
+msgstr ""
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "scan this QR code. it will generate a 6 digit code for you to enter below."
@@ -37763,6 +37871,14 @@ msgstr ""
 msgid "Set up triggers to automate tasks on a schedule, via webhooks, or in response to events."
 msgstr "设置触发器，按计划、通过 Webhook 或响应事件来自动执行任务。"
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Set up two-factor"
+msgstr ""
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Set up two-factor sign-in"
+msgstr ""
+
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
@@ -38501,6 +38617,7 @@ msgid "Sign in with password"
 msgstr "使用密码登录"
 
 #: src/features/devices/components/agent-sign-in.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Sign out"
 msgstr "退出登录"
 
@@ -38568,6 +38685,10 @@ msgstr "登录进度检查：{count}"
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Sign-in request"
 msgstr "登录请求"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Sign-in security"
+msgstr ""
 
 #: src/features/layout/components/nav-user.tsx
 msgid "Sign-out failed. Please try again."
@@ -46848,6 +46969,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
@@ -47066,6 +47188,10 @@ msgstr "双重验证已启用。登录时需要使用身份验证器应用或备
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Two-factor authentication is currently enabled for your account. This adds an extra layer of security."
 msgstr "你的账号当前已启用双重验证，为账号增加了一层额外的安全保护。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Two-factor sign-in is no longer required"
+msgstr ""
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -48031,6 +48157,10 @@ msgstr "用 {VARIABLE_PLACEHOLDER} 表示技能运行时提供的值。"
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "使用 {VARIABLE_PLACEHOLDER} 语法添加动态内容。示例：“Hello {EXAMPLE_PLACEHOLDER}!”"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use a backup code"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Use a time zone name such as Europe/Berlin or UTC."
@@ -48138,6 +48268,10 @@ msgstr "使用智能体的文本"
 #: src/features/marketing/data/tutorials.ts
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "使用 AI 记忆系统在不同对话间记住偏好、事实和上下文。"
+
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use the authenticator app"
+msgstr ""
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
@@ -49247,6 +49381,10 @@ msgstr "已监视的仓库"
 #: src/features/auth/components/device-approval.tsx
 msgid "We could not check that you are signed in. Try again in a moment."
 msgstr "无法确认你是否已登录，请稍后重试。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "We could not check your sign-in"
+msgstr ""
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
@@ -50635,6 +50773,10 @@ msgstr "你可以评论此页面，但不能编辑。"
 msgid "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
 msgstr "如对你的个人数据、GDPR 权利或隐私有任何疑问，可以联系我们的数据保护官。"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You can continue"
+msgstr ""
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "You can edit the optimized prompt before applying it."
 msgstr "应用前你可以编辑优化后的提示词。"
@@ -50674,6 +50816,10 @@ msgstr "这些是你在智能体构建器中选择的集成。每一个都会先
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You declined this check. The agent will not use this site again in this reply."
 msgstr "你已拒绝此验证。在本次回复中，智能体不会再使用此网站。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You do not want this? Leave {organizationName} and keep using Neore on your own."
+msgstr ""
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
@@ -50779,6 +50925,10 @@ msgstr "你今天的消息额度已用完。请稍后再试。"
 #: src/features/chat/translation/message-translation.tsx
 msgid "You have used today's translations. Try again later."
 msgstr "今天的翻译次数已用完。请稍后再试。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You lose access to what {organizationName} shares with you. An owner has to invite you again to come back."
+msgstr ""
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You marked this check done. The agent looks at the page again before it goes on."
@@ -51311,6 +51461,10 @@ msgstr "无法加载你的消息。它们仍然存在；请稍后再试。"
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "你以前的对话会在 Neore 中打开，你可以用任何模型继续，而不只是一家厂商的模型。"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your organization asks for more before you can continue, but we could not read what."
+msgstr ""
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
 msgstr "你的组织会在 {organizationDays} 天后删除属于组织的已归档聊天。对这些聊天，以较短的时间为准。你的个人聊天不受影响。"
@@ -51349,6 +51503,10 @@ msgstr "无法加载你的概览。"
 msgid "Your own"
 msgstr "你自己的"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Your own account has no second factor, so this would lock you out. Set it up first."
+msgstr ""
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "你自己的 Anthropic 密钥。将工作委派给 Claude Code 时必需。"
@@ -51376,6 +51534,10 @@ msgstr "你自己的 OpenAI 密钥——用于 OpenAI 模型，将工作委派�
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"
 msgstr "你的页面"
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Your password"
+msgstr ""
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Your personalization"
@@ -51500,6 +51662,10 @@ msgstr "你的旁支问题"
 #: src/features/develop/components/approve-action.tsx
 msgid "Your sign-in changed before the approval was sent. Nothing was posted."
 msgstr "在发送批准之前你的登录状态已更改。未发布任何内容。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your sign-in is accepted."
+msgstr ""
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."

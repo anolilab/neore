@@ -190,6 +190,22 @@ describe("grant storage", () => {
         expect(store.value).toBeNull();
     });
 
+    it.each([
+        ["an organization's rule", "organization_rule", ["Acme requires two-factor sign-in. Sign in again."]],
+        ["any other refusal", undefined, []],
+    ])("passes the server's words on for %s", async (_name, reason, expected) => {
+        const heard: string[] = [];
+        const store = memoryStore({ token: "session-1", user: USER });
+        const fetch: Fetch = async () => json({ error: "access_denied", message: "Acme requires two-factor sign-in. Sign in again.", reason }, 403);
+
+        await fetchAccessToken({ fetch, lunoraUrl: LUNORA, onRefusedByOrganization: (message) => {
+            heard.push(message);
+        }, store });
+
+        expect(heard).toEqual(expected);
+        expect(store.value).toBeNull();
+    });
+
     it("a 401 for an old grant keeps the new grant a sign-in stored while it was asked", async () => {
         const store = memoryStore({ token: "session-old", user: USER });
         const fetch: Fetch = async () => {

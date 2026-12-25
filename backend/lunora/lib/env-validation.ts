@@ -161,6 +161,8 @@ const optionalEnvSchema = z.object({
     // Checked by `parseOidcIssuer`, not here: this schema runs per request, and
     // a bad issuer must switch off OIDC alone rather than every route.
     OIDC_ISSUER: z.string().trim().optional(),
+    // Organization security features open to every organization without a flag (`organization-security/features.ts`); unset is none.
+    ORGANIZATION_SECURITY_FEATURES: z.string().trim().optional(),
     // Plugin feature gate (`plugins/gate.ts`): one allowlist of user ids per feature, comma-separated; `*` alone is every
     // signed-in user; unset is off. `PLUGINS_KILL_SWITCH=on` turns every plugin feature off.
     PLUGIN_AUTHORING_ALLOWED_USERS: z.string().trim().optional(),
