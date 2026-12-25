@@ -769,7 +769,7 @@ export const createWorktree = async (request: CreateRequest, dependencies: Workt
 
         // The project's branch can be known here and its files not (a clone that fetches files as they are needed, and no step may fetch):
         // the start goes on from the folder's own commit, as it would without that branch.
-        if (add.code !== 0 && projectStart !== undefined && projectStart !== ownCommit && chosen.isNew) {
+        if (projectStart !== undefined && projectStart !== ownCommit && chosen.isNew && add.code !== 0) {
             await undoAdd(stepIn(folder, context, undefined), chosen, target, false, container);
             chosen = { ...chosen, base: ownCommit };
             add = await addOnce(chosen);
