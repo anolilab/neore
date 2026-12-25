@@ -1,6 +1,7 @@
 /** The switch that lets coding agents on the person's computers use one server: who sees it, and what it sends. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -76,7 +77,7 @@ describe("the coding agents switch", () => {
         const control = await screen.findByRole("switch", { name: "Use in coding agents on my computers" });
 
         expect(control.getAttribute("aria-checked")).toBe("false");
-        fireEvent.click(control);
+        await userEvent.click(control);
         await waitFor(() => expect(harness.sent).toEqual([{ allowed: true, serverKey: KEY }]));
     });
 
@@ -101,7 +102,7 @@ describe("the coding agents switch", () => {
 
         const control = await screen.findByRole("switch");
 
-        fireEvent.click(control);
+        await userEvent.click(control);
         expect(screen.getByText("same address", { exact: false })).toBeTruthy();
         expect(harness.sent).toEqual([]);
     });
