@@ -417,7 +417,7 @@ fn guess_legacy_charset(sample: &[u8], whole: bool) -> Option<&'static Encoding>
         });
     }
 
-    // Half-width katakana are bytes 0xA1 to 0xDF, which chardetng reads as Cyrillic capitals too.
+    // Not a single-byte charset that Shift_JIS could be mistaken for: chardetng's answer stands.
     if ![
         WINDOWS_1252,
         encoding_rs::WINDOWS_1250,
@@ -428,7 +428,12 @@ fn guess_legacy_charset(sample: &[u8], whole: bool) -> Option<&'static Encoding>
         return Some(guess);
     }
 
-    if looks_like_shift_jis(sample) && reads_as_cjk(encoding_rs::SHIFT_JIS, sample) {
+    // Half-width katakana are bytes 0xA1 to 0xDF, the same as Cyrillic capitals in Windows-1251
+    // (`ИВАНОВ`), which cannot be told apart. So where chardetng says Windows-1251 the retry needs
+    // a lead byte in 0x81 to 0x9F, and katakana-only Shift_JIS reads as Cyrillic there.
+    if looks_like_shift_jis(sample, guess != encoding_rs::WINDOWS_1251)
+        && reads_as_cjk(encoding_rs::SHIFT_JIS, sample)
+    {
         return Some(encoding_rs::SHIFT_JIS);
     }
 
@@ -501,14 +506,15 @@ fn reads_as_cjk(encoding: &'static Encoding, sample: &[u8]) -> bool {
 /// pairs of 0xE0 to 0xEA plus a letter also decode as: at least twice as many high bytes as ASCII
 /// letters, and either a lead byte in 0x81 to 0x9F (no Western letter has one in Windows-1252) or
 /// nothing but half-width katakana (0xA1 to 0xDF), at least three of them.
-fn looks_like_shift_jis(sample: &[u8]) -> bool {
+fn looks_like_shift_jis(sample: &[u8], allow_katakana_only: bool) -> bool {
     let high = sample.iter().filter(|byte| **byte >= 0x80).count();
     let letters = sample
         .iter()
         .filter(|byte| byte.is_ascii_alphabetic())
         .count();
     let lead = sample.iter().any(|byte| (0x81..=0x9F).contains(byte));
-    let katakana_only = high >= 3
+    let katakana_only = allow_katakana_only
+        && high >= 3
         && sample
             .iter()
             .filter(|byte| **byte >= 0x80)
@@ -1042,7 +1048,7 @@ mod tests {
                 "shift_jis",
                 "（株）山田商事,〒100-0001 東京都千代田区１－１、ビル",
             ),
-            ("shift_jis", "ﾔﾏﾀﾞ ﾀﾛｳ"),
+            ("shift_jis", "ﾔﾏﾀﾞ ﾀﾛｳ,山田"),
             ("gbk", "北京市（朝阳区），销售部：经理"),
         ] {
             for count in [1, 50] {
@@ -1058,6 +1064,31 @@ mod tests {
                 );
                 assert!(text.starts_with(row), "{row} x{count}: {text}");
             }
+        }
+    }
+
+    #[test]
+    fn reads_all_capital_russian_as_windows_1251() {
+        for row in ["ИВАНОВ,ИВАН,МОСКВА", "ООО РОМАШКА", "ИП СИДОРОВ"]
+        {
+            for count in [1, 50] {
+                let (charset, text) = charset_of(rows("windows-1251", row, count));
+
+                assert_eq!(charset, "windows-1251", "{row} x{count}");
+                assert!(text.starts_with(row), "{row} x{count}: {text}");
+            }
+        }
+    }
+
+    /// Half-width katakana alone are the same bytes as Cyrillic capitals and cannot be told apart
+    /// from them: where chardetng says Windows-1251 the Cyrillic reading wins (a known limit,
+    /// in the README). With a kanji in the file Shift_JIS is found (the CJK test above).
+    #[test]
+    fn reads_katakana_only_shift_jis_as_cyrillic() {
+        for count in [1, 5, 50] {
+            let (charset, _) = charset_of(rows("shift_jis", "ﾔﾏﾀﾞ ﾀﾛｳ", count));
+
+            assert_eq!(charset, "windows-1251", "x{count}");
         }
     }
 

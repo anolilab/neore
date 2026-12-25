@@ -1213,3 +1213,49 @@ fn large_input() {
         size / 1000
     );
 }
+
+/// 65,000 nested elements, then 170,000 `w:vanish`: 2 MB inflated, a few KB compressed. The
+/// comment pass used to scan its whole element stack for each one (8 s).
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn comment_parts_with_deep_nesting_and_many_vanish() {
+    let nested = format!(
+        "{}{}{}",
+        "<a>".repeat(65_000),
+        "<w:vanish/>".repeat(170_000),
+        "</a>".repeat(65_000)
+    );
+    let comment = r#"<w:comment w:id="0"><w:p><w:r><w:t>note</w:t></w:r></w:p></w:comment>"#;
+    let comments = format!(r#"<w:comments xmlns:w="{OOXML_MAIN}">{comment}{nested}</w:comments>"#);
+    let styles = format!(r#"<w:styles xmlns:w="{OOXML_MAIN}">{nested}</w:styles>"#);
+    let plain_styles = format!(r#"<w:styles xmlns:w="{OOXML_MAIN}"/>"#);
+
+    for (name, comments, styles) in [
+        (
+            "deep comments part",
+            comments.as_str(),
+            plain_styles.as_str(),
+        ),
+        (
+            "deep styles part",
+            &format!(r#"<w:comments xmlns:w="{OOXML_MAIN}">{comment}</w:comments>"#),
+            styles.as_str(),
+        ),
+    ] {
+        let docx =
+            test_fixtures::docx(&[("word/comments.xml", comments), ("word/styles.xml", styles)]);
+        let start = Instant::now();
+        let found = super::comments::docx_comment_text(&docx, 10_000);
+        let elapsed = start.elapsed();
+
+        eprintln!("{name:<34} {elapsed:>10.2?}  cut={}", found.cut);
+        assert!(
+            elapsed < Duration::from_millis(500),
+            "{name}: took {elapsed:?}"
+        );
+        assert!(
+            found.cut,
+            "{name}: a part past the nesting limit is reported"
+        );
+    }
+}

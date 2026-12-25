@@ -44,11 +44,14 @@ ingestion.
   text. Other formats keep xberg's own comment handling. A comment is data from the file's
   author, so the author (at most 80 characters) and the text are collapsed to one line without
   control or invisible formatting characters, and a leading `#`, `>`, `-`, `*` or `+` is
-  escaped. Text hidden in a comment is left out by the same rules as in the body (run,
-  character style, paragraph style, `basedOn`, document defaults; `w:vanish` inside a tracked
-  formatting change does not count). The pass reads `word/comments.xml` and `word/styles.xml`,
+  escaped. Text hidden in a comment is left out by the same rules as xberg applies to the body
+  (`w:vanish` is a toggle: a value on the run is final, else the document default is the start
+  and the paragraph style, or the default paragraph style when there is none, and then the
+  character style each flip it when on; `basedOn` is followed; `w:vanish` inside a tracked
+  formatting change does not count). A leading `#`, `>`, `-`, `*`, `+`, `|`, `[`, or a number
+  followed by `.` or `)` on a line is escaped. The pass reads `word/comments.xml` and `word/styles.xml`,
   each at most 1 MB compressed and 2 MB inflated, under the same zip checks as the diagram pass;
-  a part over the cap puts a `comments` entry in `warnings` (and drops the comments if it is
+  a part over the cap, or nested more than 256 levels (read no further), puts a `comments` entry in `warnings` (and drops the comments if it is
   the styles part, which would otherwise let hidden text through).
 - The SmartArt text of a DOCX is appended to `content` under a `Diagram text:`
   line, one diagram point per line, in part-number order (`src/diagrams.rs`).
@@ -135,7 +138,7 @@ ingestion.
   cannot tell a two-line Shift_JIS file from Windows-1250, so Shift_JIS is tried by the same
   test, plus a lead byte in 0x81 to 0x9F (or nothing but half-width katakana) and at least twice
   as many high bytes as ASCII letters, when it answers a Western or Cyrillic single-byte
-  charset (all-capital Cyrillic with no lowercase letter can read as half-width katakana). DOS code page 850 is chosen when Windows-1252 would
+  charset (half-width katakana are the same bytes as Cyrillic capitals, so a Shift_JIS file of nothing but half-width katakana reads as Windows-1251 where chardetng says so, and all-capital Russian reads as Russian; one kanji in the file is enough for Shift_JIS). DOS code page 850 is chosen when Windows-1252 would
   read a letter inside a word as a symbol (`ö` is 0x94, a quote mark, in 1252; an apostrophe, dash or ellipsis does not count) and 850 reads
   none that way; a CP850 file whose only accented letters are also letters in 1252 reads as 1252. A code page 850 body is decoded into a buffer of exactly its UTF-8 size, counted first and refused past the cap, and handed to xberg without a copy. The detected charset is in the response as `metadata.charset` (`utf-8`, `utf-16le`,
   `windows-1252`, `ibm850`, `shift_jis`, and so on). Decoded text
