@@ -9,17 +9,12 @@
 //! output the document gives without the crafted part. The timings only mean
 //! something optimised: `cargo test --release` (CI's `rust-worker` job).
 
-use std::{
-    future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
-use crate::{
+use super::{
     ExtractFailure, extract_document,
     shape::{ContentFormat, DOCX, PPTX},
-    test_fixtures::{self, zip_of},
+    test_fixtures::{self, block_on_counted as block_on, zip_of},
 };
 
 /// A wall-time guard, not the assertion: what the cases assert is the refusal, the skip or the
@@ -37,17 +32,6 @@ const OOXML_MAIN: &str = "http://schemas.openxmlformats.org/wordprocessingml/200
 const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
 const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
-
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
 
 /// ` a0="" a1="" ...`
 fn attributes(count: usize) -> String {
