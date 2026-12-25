@@ -26,6 +26,16 @@ const fetchModels = async (headers: Record<string, string>) => {
     return response;
 };
 
+describe("/v1/models capabilities", () => {
+    it("names the models that hear a recording, and leaves the flag off every other", async () => {
+        const response = await fetchModels({});
+        const { data } = await response.json<{ data: { id: string; supportsAudioInput?: boolean }[] }>();
+
+        expect(data.find((model) => model.id === "google/gemini-3-flash-preview")?.supportsAudioInput).toBe(true);
+        expect(data.filter((model) => model.id.startsWith("anthropic/")).every((model) => !("supportsAudioInput" in model))).toBe(true);
+    });
+});
+
 describe("/v1/models shared caching", () => {
     it("answers every caller with the same body", async () => {
         const anonymous = await fetchModels({});

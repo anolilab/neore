@@ -8,11 +8,9 @@
 import { MODEL_LOOKUP } from "@neore/ai/models";
 import { stripHiddenText } from "@neore/ai/utils";
 
+import { MAX_VOICE_TRANSCRIPT_CHARS } from "../../lib/document-limits";
 import { type NotTypedMarks, statelessPrompt, withNotTypedMarks } from "../../lib/not-typed-text";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
-
-/** The most characters a transcript may hold: well past what is said in the longest note, and no way to send a document. */
-const MAX_VOICE_TRANSCRIPT_CHARS = 10_000;
 
 /** What a model reads in place of a recording it is not sent and that has no transcript. */
 export const UNHEARD_VOICE_NOTE = "[Voice note: the recording is not included here, and it has no transcript]";

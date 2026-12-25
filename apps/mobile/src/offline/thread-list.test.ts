@@ -1,10 +1,20 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createOfflineCache } from "./cache";
 import { createTestDatabase } from "./test-database";
 import type { ThreadPage } from "./thread-list";
 import { combineFirstPage, listNotice, loadCachedThreads, OFFLINE_EMPTY_NOTICE, persistThreadPage, readLiveThreadList } from "./thread-list";
 import type { ThreadRow } from "./types";
+
+const files = vi.hoisted(() => {
+    return {
+        forgetChatFiles: vi.fn<(threadIds: ReadonlyArray<string>) => void>(),
+        keepChatFiles: vi.fn<(threadIds: ReadonlyArray<string>, options: { readStartedAt: number }) => void>(),
+    };
+});
+
+// eslint-disable-next-line no-restricted-syntax -- the phone's files are native modules
+vi.mock(import("../chat/files/file-tools"), () => files as never);
 
 const open: { close: () => void }[] = [];
 
@@ -39,6 +49,19 @@ const row = (id: string, updatedAt: number, syncedAt: number): ThreadRow => {
 const page = (rows: ThreadRow[], overrides: Partial<ThreadPage> = {}): ThreadPage => {
     return { continueCursor: null, isDone: true, lockedIds: new Set(), rows, ...overrides };
 };
+
+describe("the files of a listed chat", () => {
+    it("removes those of locked chats, and of chats a complete list no longer holds, also with no saved copy", () => {
+        persistThreadPage(undefined, page([row("a", 10, 500)], { lockedIds: new Set(["b"]) }), { isComplete: false, startedAt: 500 });
+
+        expect(files.forgetChatFiles).toHaveBeenLastCalledWith(["b"]);
+        expect(files.keepChatFiles).not.toHaveBeenCalled();
+
+        persistThreadPage(undefined, page([row("a", 10, 600)]), { isComplete: true, startedAt: 600 });
+
+        expect(files.keepChatFiles).toHaveBeenLastCalledWith(["a"], { readStartedAt: 600 });
+    });
+});
 
 describe("a live list read that fails", () => {
     it("falls back to the saved rows, whatever the failure", async () => {

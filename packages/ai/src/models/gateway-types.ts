@@ -48,6 +48,8 @@ export interface GatewayModel {
     regions: string[];
     slug?: string;
     supportedFps?: number[];
+    /** Hears a recording sent to it; absent for a model that gets the transcript instead. */
+    supportsAudioInput?: boolean;
     supportsBackgroundRemoval?: boolean;
     supportsCharacterRef?: boolean;
     supportsControlNet?: boolean;

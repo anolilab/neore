@@ -1,5 +1,6 @@
 import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
+import type { Id } from "@neore/backend/dataModel";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
@@ -18,9 +19,11 @@ import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
 import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
+import { gatewaySendHandlers } from "@/storybook/fixtures/gateway";
 import { tasksFixtures } from "@/storybook/fixtures/library";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
+import { uploadHandlers } from "@/storybook/fixtures/uploads";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
@@ -105,6 +108,38 @@ export const Thread: Story = {
             await expect(canvas.queryByRole("button", { name: "Composer options" })).not.toBeInTheDocument();
             await expect(await canvas.findAllByRole("combobox", { name: "Response language: English (US)" }, PAGE_WAIT)).not.toHaveLength(0);
         }
+    },
+};
+
+/** The composer's + menu with its voice note entry, in a chat that takes an upload and a send. */
+export const RecordVoiceNote: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures(),
+                    lunora(api.chat.sensitive_terms_store.getSensitiveTerms, { terms: [] }),
+                    lunora(api.file.finalizeChatUpload, { fileId: "0193c1b2-7d1e-7a3c-9f00-0000000000f1" as Id<"chatFiles">, url: "" }),
+                ),
+                send: gatewaySendHandlers({ messageId: "message_note", streamId: "stream_note", threadId: THREAD_IDS.main }),
+                uploads: uploadHandlers(),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const [add] = await canvas.findAllByRole("button", { name: "Add attachment" }, PAGE_WAIT);
+
+        await userEvent.click(add as HTMLElement);
+
+        const entry = await within(document.body).findByRole("menuitem", { name: "Record voice note" }, PAGE_WAIT);
+
+        // The menu fades in.
+        await waitFor(() => expect(entry).toBeVisible(), PAGE_WAIT);
     },
 };
 
