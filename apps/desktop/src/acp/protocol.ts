@@ -137,6 +137,8 @@ export interface SignInMethod {
     id: string;
     kind: "agent" | "terminal";
     name: string;
+    /** Another device may start it: the agent is known to send a link for it (`remote-sign-in.ts`). Set on a status only. */
+    remote?: true;
 }
 
 /** What a `terminal` method adds to the agent's own launch. Stays in the main process: the window sees only the `SignInMethod`. */
@@ -266,6 +268,8 @@ export const terminalLogins = (authMethods: unknown, taken: ReadonlySet<string> 
 };
 
 export interface Handshake {
+    /** The agent's own `agentInfo.name`, which its display name (`agentName`, the title when it has one) does not replace: the table of methods another device may start is keyed by it. */
+    agentId: string;
     agentName: string;
     agentVersion: string;
     /** What the agent offered to sign in with: its own `agent` methods (`signInMethods`, only when the connection offered `elicitationUrl`), then its `terminal` ones (`terminalLogins`, only for `authTerminal`). */
@@ -354,6 +358,7 @@ export const initialize = async (
     const logins = offers.authTerminal === true ? terminalLogins(response?.authMethods, new Set(agentMethods.map((method) => method.id))) : [];
 
     return {
+        agentId: typeof info.name === "string" ? info.name : "",
         agentName: displayName(info),
         agentVersion: typeof info.version === "string" ? info.version : "",
         authMethods: [...agentMethods, ...logins.map(({ id, name }): SignInMethod => { return { id, kind: "terminal", name }; })],

@@ -12,6 +12,7 @@ import SignInRedirect from "@/features/auth/components/sign-in-redirect";
 import UnauthenticatedGate from "@/features/auth/components/unauthenticated-gate";
 import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import ChatLoadingSkeleton from "@/features/chat/loading/chat-loading-skeleton";
+import RecentChatSwitcher from "@/features/chat/recent/recent-chat-switcher";
 import { chatDefaultOpen, chatSidebarNames, chatSidebarStyle } from "@/features/chat/shell-layout";
 import SignedOutChat from "@/features/chat/signed-out/signed-out-chat";
 import { signedOutViewFor } from "@/features/chat/signed-out/signed-out-view";
@@ -59,6 +60,7 @@ const SignedInLayout = () => {
             <Suspense fallback={null}>
                 <OnboardingDialog />
             </Suspense>
+            <RecentChatSwitcher />
             <KeyboardShortcutsManager onShortcut={handleShortcut}>
                 <ProgrammableSidebarProvider defaultOpen={chatDefaultOpen} sidebarNames={chatSidebarNames} style={chatSidebarStyle}>
                     <Outlet />

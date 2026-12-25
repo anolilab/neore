@@ -33,11 +33,12 @@ const plans: { env: Record<string, string>; folder: string | null; key: string }
 
 const make = (
     env: Record<string, string> = {},
-    options: { cancelGraceMs?: number; onChange?: () => void; onSavedSession?: (id: string) => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
+    options: { cancelGraceMs?: number; freePlaces?: () => Promise<void>; onChange?: () => void; onSavedSession?: (id: string) => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
 ): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: options.cancelGraceMs ?? 400,
+        ...options.freePlaces !== undefined && { freePlaces: options.freePlaces },
         onChange: options.onChange ?? (() => {}),
         ...options.onSavedSession !== undefined && { onSavedSession: options.onSavedSession },
         plan:
@@ -1026,6 +1027,42 @@ describe("keeping the computer awake during a turn", () => {
 });
 
 describe("starts that wait for their plan", () => {
+    it("ask for the places of deleted chats before one is refused, and closing one never cuts a running turn", async () => {
+        let asked = 0;
+        const target = make(
+            {},
+            {
+                freePlaces: async () => {
+                    asked += 1;
+                    await Promise.all(target.summaries().map(async (session) => await target.closeIdle(session.id)));
+                },
+            },
+        );
+
+        try {
+            const ids: string[] = [];
+
+            for (let index = 0; index < 8; index += 1) {
+                // eslint-disable-next-line no-await-in-loop -- one at a time: eight processes at once make a slow machine time out
+                ids.push(await start(target));
+            }
+
+            const [busy = ""] = ids;
+
+            await idle(busy, target);
+            expect(asked).toBe(0);
+            target.send(busy, "perm 1");
+            await expect.poll(() => snapshot(busy, target).status).toBe("busy");
+            await start(target);
+
+            expect(asked).toBe(1);
+            expect(snapshot(busy, target).status).not.toBe("ended");
+            expect(ids.slice(1).every((id) => snapshot(id, target).status === "ended")).toBe(true);
+        } finally {
+            target.killAll();
+        }
+    });
+
     it("hold their place, so overlapping starts cannot pass the session limit together", async () => {
         const target = make({}, { plan: () => new Promise<SpawnPlan>(() => {}) });
 

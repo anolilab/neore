@@ -346,8 +346,7 @@ describe("an approved follow-up, through the real approval path", () => {
 
     it("reads a web result the model's page held, though the proposal saved since pushes it past 100 non-tool rows", async () => {
         // The model read the web result with 98 clean rows (100 in all, ending at the prompt). The proposal is saved under the prompt's own
-        // order, and the merge of the two kinds (`mergedStream` takes the smaller head first) then fills a page of 100 with the clean
-        // rows and the proposal, never reaching the older result.
+        // order, and a page of the newest 100 rows then holds the clean rows and the proposal, never the older result.
         await toolResultRow("webSearch");
 
         await noteRows(98);

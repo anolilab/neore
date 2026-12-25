@@ -12,13 +12,14 @@ const supported = { degradation: "none", supported: true } as const;
 const HOST = {
     capabilities: {
         groups: {
-            checks: { requiredState: supported, rerun: supported },
+            checks: { approveRuns: supported, requiredState: supported, rerun: supported },
             freshness: { conditionalPolling: supported, webhooks: supported },
             inbox: { drafts: supported, mine: supported, needsMyReview: supported, readyToMerge: supported },
             merge: { auto: supported, now: supported, stack: supported },
             pullRequest: {
                 checks: supported,
                 commits: supported,
+                conversation: supported,
                 description: supported,
                 diff: supported,
                 edit: supported,
@@ -27,6 +28,7 @@ const HOST = {
             },
             review: {
                 batchedSubmit: supported,
+                editComments: supported,
                 lineComments: supported,
                 replies: supported,
                 resolveThreads: supported,
@@ -50,6 +52,8 @@ export const HEAD_SHA = "9f2c1d7e4b6a8c0d1e2f3a4b5c6d7e8f9a0b1c2d";
 
 type Files = Extract<ReturnOf<typeof api.source_control.functions.getPullRequestFiles>, { status: "ok" }>["files"];
 type Threads = Extract<ReturnOf<typeof api.source_control.review_functions.getReviewThreads>, { status: "ok" }>["threads"];
+type Discussions = Extract<ReturnOf<typeof api.source_control.conversation_functions.getDiscussions>, { status: "ok" }>["discussions"];
+type HeldRuns = Extract<ReturnOf<typeof api.source_control.conversation_functions.getRunsAwaitingApproval>, { status: "ok" }>["runs"];
 type Checks = Extract<ReturnOf<typeof api.source_control.functions.getPullRequestChecks>, { status: "ok" }>;
 type Commits = Extract<ReturnOf<typeof api.source_control.functions.getPullRequestCommits>, { status: "ok" }>["commits"];
 type Viewed = Extract<ReturnOf<typeof api.source_control.review_functions.getViewedFiles>, { status: "ok" }>;
@@ -298,12 +302,31 @@ export const GUIDE: Guide = {
     },
 };
 
+const discussion = (id: string, authorLogin: string, body: string, age: number, canEdit = false): Discussions[number] => {
+    return {
+        canReply: false,
+        canResolve: false,
+        canUnresolve: false,
+        comments: [{ authorLogin, body, ...(canEdit && { canEdit }), createdAt: ago(age), id }],
+        id,
+        isResolved: false,
+    };
+};
+
+/** The comments on the pull request as a whole: one of them the reader's own. */
+const DISCUSSIONS: Discussions = [
+    discussion("issue-1", "mira-hoffmann", "Does this also cover archived threads? They keep their titles in the search results.", 5 * HOUR),
+    discussion("issue-2", "daniel-okafor", "Yes, they go through the same cache.", 3 * HOUR, true),
+];
+
 export interface DevelopReviewOptions {
     checks?: Checks;
     commits?: Commits;
+    discussions?: Discussions;
     draft?: Draft | null;
     files?: Files;
     guide?: Guide | null;
+    heldRuns?: HeldRuns;
     merge?: Merge;
     threads?: Threads;
 }
@@ -326,6 +349,13 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
         }),
         lunora(api.source_control.functions.getPullRequestCommits, { commits: options.commits ?? COMMITS, hasMore: false, page: 1, status: "ok" }),
         lunora(api.source_control.functions.getPullRequestChecks, options.checks ?? CHECKS),
+        lunora(api.source_control.conversation_functions.getDiscussions, {
+            discussions: options.discussions ?? DISCUSSIONS,
+            endCursor: null,
+            hasMore: false,
+            status: "ok",
+        }),
+        lunora(api.source_control.conversation_functions.getRunsAwaitingApproval, { runs: options.heldRuns ?? [], status: "ok" }),
         lunora(api.source_control.review_functions.getReviewThreads, { endCursor: null, hasMore: false, status: "ok", threads: options.threads ?? THREADS }),
         lunora(api.source_control.review_functions.getViewedFiles, VIEWED),
         lunora(api.source_control.review_drafts.getReviewDraft, options.draft === undefined ? null : options.draft),
