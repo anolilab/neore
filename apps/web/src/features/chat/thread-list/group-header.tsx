@@ -186,7 +186,14 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
                 )}
                 {isCollapsed ? <ChevronRight aria-hidden className="size-3 shrink-0" /> : <ChevronDown aria-hidden className="size-3 shrink-0" />}
             </button>
-            {collection && <CollectionHeaderMenu collection={collection} shown={group.threads.length} title={group.title} />}
+            {collection && (
+                <CollectionHeaderMenu
+                    collection={collection}
+                    hasSnoozed={group.threads.some((thread) => thread.snoozedUntil !== undefined)}
+                    shown={group.threads.length}
+                    title={group.title}
+                />
+            )}
             {isProjectGroup && group.projectId && (
                 <div className="ml-auto">
                     <DropdownMenu>

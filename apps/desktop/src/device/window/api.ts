@@ -21,6 +21,8 @@ import type {
 } from "../../acp/types";
 import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { CleanupView } from "../../acp/worktree-sweep";
+import type { ImportRequest, ImportResult } from "../../browser/import/import-cookies";
+import type { ProfileView } from "../../browser/profiles";
 import type { Availability } from "../../terminal/shell";
 import type { InterruptedRestore, ResumeRequest, ResumeResult } from "../checkpoint-resume";
 import type { TooLargeFolder } from "../checkpoints-too-large";
@@ -111,8 +113,14 @@ export interface DeviceWindowApi {
     /** Development builds only: the cleanup as of this time (epoch milliseconds). Refused in a packaged app. */
     acpWorktreeRunCleanup: (asOf: number) => Promise<CleanupWindow>;
     auditTail: () => Promise<string[]>;
+    /** Signs a browser profile out everywhere, after a native question; `false` when the person says no. */
+    browserClearProfile: (profile: string) => Promise<boolean>;
     /** Whether the browser panel is switched on. */
     browserGet: () => Promise<boolean>;
+    /** Copies the login for one site from another browser here, after a native question; `null` when the person says no. */
+    browserImport: (request: ImportRequest) => Promise<ImportResult | null>;
+    browserImportSources: () => Promise<{ id: string; label: string }[]>;
+    browserProfiles: () => Promise<ProfileView[]>;
     /** Switches it on or off; off closes every page. */
     browserSet: (enabled: boolean) => Promise<boolean>;
     /** Deletes the file checkpoints kept for a folder (and its worktrees); how many stores went. */

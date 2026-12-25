@@ -16,11 +16,12 @@ const stored = { width: 500 };
 const size = () => {
     return { height: 800, width: 1200 };
 };
-const window = { focusAddress: vi.fn(), hide: vi.fn(), show: vi.fn<PanelWindow["show"]>(), size };
+const window = { focusAddress: vi.fn(), focusFind: vi.fn(), hide: vi.fn(), show: vi.fn<PanelWindow["show"]>(), size };
 
 const createPage = (): FakePage => {
-    const shown: PageState = { canGoBack: true, canGoForward: false, loading: false, title: "Title", url: "" };
+    const shown: PageState = { access: { camera: false, microphone: false }, canGoBack: true, canGoForward: false, loading: false, title: "Title", url: "" };
     const page = {
+        answer: vi.fn(),
         close: () => {
             page.closed += 1;
             // As Electron does: the contents report their end after a close from either side.
@@ -39,6 +40,13 @@ const createPage = (): FakePage => {
             await Promise.resolve();
         },
         loads: [] as string[],
+        restart: vi.fn(() => {
+            order.push("ready");
+
+            return () => {
+                order.push("ended");
+            };
+        }),
         state: () => shown,
         view: {},
     } as unknown as FakePage;
@@ -49,15 +57,20 @@ const createPage = (): FakePage => {
 };
 
 const profiles: string[] = [];
+const revoked = vi.fn();
+const closedTabs = vi.fn();
+const order: string[] = [];
 const createPanel = () =>
     new BrowserPanel({
         now: () => clock.now,
         onChange: () => {},
+        onTabClosed: closedTabs,
         openPage: (profile) => {
             profiles.push(profile);
 
             return createPage();
         },
+        revokeAccess: revoked,
         saveWidth: (width) => {
             stored.width = width;
         },
@@ -135,6 +148,73 @@ describe("the browser panel", () => {
         panel.open();
         expect(onScreen()).toBe(pages[1]);
         expect(pages[1]?.loads).toEqual(["https://one.example/"]);
+    });
+
+    it("does not put away a page that waits for an answer, and moves the page down for what the controls show", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://one.example/"));
+        panel.newTab(new URL("https://two.example/"));
+        Object.assign(pages[0]?.state() ?? {}, { question: { id: "q1", kind: "dialog", message: "Hi", site: "https://one.example", type: "alert" } });
+        clock.now = IDLE_TAB_MS;
+        panel.sweep();
+        expect(pages[0]?.closed).toBe(0);
+
+        panel.answer(panel.view().tabs[0]?.id ?? "", "q1", { allow: true });
+        expect(pages[0]?.answer).toHaveBeenCalledWith("q1", { allow: true });
+
+        panel.setControlsHeight(200);
+        expect(window.show.mock.calls.at(-1)?.[0].page).toEqual({ height: 600, width: 500, x: 700, y: 200 });
+        // However much a page writes into its dialog, it keeps the room below it.
+        panel.setControlsHeight(9000);
+        expect(window.show.mock.calls.at(-1)?.[0].controls.height).toBe(420);
+    });
+
+    it("stops every tab of a site when its camera is taken back, and no other site's or profile's", () => {
+        const panel = createPanel();
+        const id = panel.newTab(new URL("https://meet.example/a")) ?? "";
+
+        panel.newTab(new URL("https://meet.example/b"));
+        panel.newTab(new URL("https://other.example/"));
+        panel.newTab(new URL("https://meet.example/c"), "agent-a1");
+        panel.revokeAccess(id);
+        expect(revoked).toHaveBeenCalledWith("person", "https://meet.example");
+        expect(pages.map((page) => vi.mocked(page.restart).mock.calls.length)).toEqual([1, 1, 0, 0]);
+        // Tabs can share a process: none is ended before all are ready to come back.
+        expect(order).toEqual(["ready", "ready", "ended", "ended"]);
+    });
+
+    it("gives an agent a tab beneath the person's, keeps it at work there, and opens its links in place", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://mine.example/"));
+        window.focusAddress.mockClear();
+
+        const agent = panel.agentTab(undefined, "agent-a1");
+
+        // The person's page stays on screen, the agent's lies under it, and the keyboard is where it was.
+        expect(onScreen()).toBe(pages[0]);
+        expect(window.show.mock.calls.at(-1)?.[2]).toEqual([pages[1]]);
+        expect(window.focusAddress).not.toHaveBeenCalled();
+        expect(pages[1]?.events.mayOpen()).toBe("here");
+
+        expect(panel.agentTab(agent?.id, "agent-a1")?.id).toBe(agent?.id);
+        // Another agent does not get that tab, whatever it names.
+        expect(panel.agentTab(agent?.id, "agent-b2")?.id).not.toBe(agent?.id);
+
+        panel.markAgent(agent?.id ?? "", { busy: false, held: true });
+        expect(pages[1]?.events.mayOpen()).toBe(false);
+        panel.closeTab(agent?.id ?? "");
+        expect(closedTabs).toHaveBeenCalledWith(agent?.id);
+    });
+
+    it("opens for an agent when it was closed, and shows its tab", () => {
+        const panel = createPanel();
+
+        panel.agentTab(undefined, "agent-a1");
+        expect(panel.view().open).toBe(true);
+        expect(onScreen()).toBe(pages[0]);
+        expect(window.focusAddress).not.toHaveBeenCalled();
     });
 
     it("gives a popup a tab of its opener's profile, only for the tab on screen and only while there is room", () => {

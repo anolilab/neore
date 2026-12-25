@@ -159,6 +159,35 @@
                     Use the browser panel
                 </label>
                 <p id="browser-error" class="error" role="alert"></p>
+                <div id="browser-more" hidden>
+                    <p id="browser-agents-help" class="muted">
+                        Off by default. When on, an agent in a chat of yours can open pages here, read them, and click and type in them. Every action is shown to you first, in words, and runs only
+                        if you allow it. Each agent has a browser profile of its own, and you can take its page over at any time. What it reads goes to the model of that chat.
+                    </p>
+                    <label class="check touch">
+                        <input type="checkbox" id="browser-agents" aria-describedby="browser-agents-help" disabled />
+                        Let agents use the browser panel, asking me each time
+                    </label>
+                    <p id="browser-agents-error" class="error" hidden></p>
+                    <h3 id="browser-profiles-heading">Browser profiles</h3>
+                    <p class="muted">Each keeps its own logins. Yours is used by the tabs you open; each agent has one of its own and cannot use yours.</p>
+                    <ul id="browser-profiles" aria-labelledby="browser-profiles-heading"></ul>
+                    <h3 id="browser-import-heading">Copy a login from another browser</h3>
+                    <p id="browser-import-help" class="muted">
+                        For one site at a time. You confirm it, then your system may ask for the key that browser encrypts its cookies with. The login goes into the profile you choose on this
+                        computer and nowhere else. On Windows only Firefox can be read: the others lock their cookies to themselves.
+                    </p>
+                    <form id="browser-import" aria-labelledby="browser-import-heading" aria-describedby="browser-import-help" novalidate>
+                        <label for="browser-import-source">From</label>
+                        <select id="browser-import-source"></select>
+                        <label for="browser-import-site">Web site, exactly as you use it there</label>
+                        <input id="browser-import-site" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="253" placeholder="github.com" />
+                        <label for="browser-import-profile">Into the profile</label>
+                        <select id="browser-import-profile"></select>
+                        <button type="submit" id="browser-import-submit">Copy the login…</button>
+                    </form>
+                    <p id="browser-import-status" class="muted" role="status" aria-live="polite"></p>
+                </div>
 
                 <h2 id="sign-in-remote-heading">Sign in to coding agents from my other devices</h2>
                 <p id="sign-in-remote-help" class="muted">
