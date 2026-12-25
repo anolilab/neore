@@ -1056,6 +1056,14 @@ export class AcpManager {
     }
 
     /**
+     * A number that moves whenever the agent's approval, program or variables may have changed. A caller that made a plan or took a decision on an
+     * agent reads it first and compares it again right before it acts, as `planUntilCurrent` does.
+     */
+    public approvalEpoch(agentKey: string): number {
+        return this.revocations.get(agentKey) ?? 0;
+    }
+
+    /**
      * The variables of `agentKey` (or of every agent) changed. The view carries their names only, so a replaced
      * value cannot be seen in it: a plan made before the edit holds the old values (a removed credential among
      * them) and is made again.
