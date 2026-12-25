@@ -27619,10 +27619,6 @@ msgstr "Abrir conectores"
 msgid "Open current URL"
 msgstr "Abrir URL atual"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Develop"
-msgstr "Abrir Develop"
-
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "Abrir diff"
@@ -27630,10 +27626,6 @@ msgstr "Abrir diff"
 #: src/features/chat/pins/document-pin-body.tsx
 msgid "Open document"
 msgstr "Abrir documento"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Evals"
-msgstr "Abrir avaliações"
 
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Open folder {folderLabel}"
@@ -27649,10 +27641,6 @@ msgstr "Imagem Open Graph"
 
 #: src/features/notifications/components/notification-bell.tsx
 msgid "Open home"
-msgstr "Abrir início"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Home"
 msgstr "Abrir início"
 
 #: src/features/slides/components/presentation-slide-card.tsx
@@ -27690,10 +27678,6 @@ msgstr "Abrir menu"
 msgid "Open message"
 msgstr "Abrir mensagem"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open messages"
-msgstr "Abrir mensagens"
-
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open model picker"
 msgstr "Abrir seletor de modelos"
@@ -27720,10 +27704,6 @@ msgstr "Abrir em {0}"
 msgid "Open on {hostLabel}"
 msgstr "Abrir em {hostLabel}"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Pages"
-msgstr "Abrir páginas"
-
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
 msgstr "Abrir PDF"
@@ -27735,10 +27715,6 @@ msgstr "Abrir PDF em uma nova aba para imprimir"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Open preview in new tab"
 msgstr "Abrir pré-visualização em nova aba"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Prompts"
-msgstr "Abrir prompts"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open revert"
@@ -27762,10 +27738,6 @@ msgstr "Abrir configurações"
 msgid "Open Settings"
 msgstr "Abrir configurações"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Skills"
-msgstr "Abrir habilidades"
-
 #: src/features/slides/components/presentation-slide-card.tsx
 msgid "Open slide {slideNumber} in full screen"
 msgstr "Abrir o slide {slideNumber} em tela cheia"
@@ -27785,10 +27757,6 @@ msgstr "Base open source com amplo apoio da comunidade"
 #: src/features/code/components/code-workspace.tsx
 msgid "Open tabs"
 msgstr "Abas abertas"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Tasks"
-msgstr "Abrir tarefas"
 
 #: src/features/code/components/host-details.tsx
 msgid "Open terminal"
@@ -27901,10 +27869,6 @@ msgstr "Abra até três chats lado a lado. Vale apenas para este navegador."
 msgid "Open user menu"
 msgstr "Abrir menu do usuário"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Vault"
-msgstr "Abrir cofre"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights available for private deployment"
 msgstr "Pesos abertos disponíveis para implantação privada"
@@ -27916,10 +27880,6 @@ msgstr "Pesos abertos para implantação flexível"
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights for flexible deployment options"
 msgstr "Pesos abertos para opções de implantação flexíveis"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Workflows"
-msgstr "Abrir fluxos de trabalho"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source access to state-of-the-art Alibaba AI"

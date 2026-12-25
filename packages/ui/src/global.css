@@ -144,6 +144,21 @@
     --attention: #a15c00;
 }
 
+/*
+ * The icon rail's width, the one value its neighbours read: the thread list and its handle start after it, the top bar's logo is
+ * centred over it. The rail shows a name under each page icon on a window taller than 700px, where it keeps its normal spacing
+ * (`rail-names`); on a shorter one the names go and the rail is the 4rem of bare icons.
+ */
+@custom-variant rail-names (@media (height > 700px));
+
+:root {
+    --rail-width: 4rem;
+
+    @variant rail-names {
+        --rail-width: 4.5rem;
+    }
+}
+
 /* A chosen accent is a colour, so its glow can be stronger than the ink's. `:where()` lets high contrast still remove it. */
 :root:where(:not(.dark)[data-accent]:not([data-accent="default"])) {
     --surface-glow: radial-gradient(90% 140% at 0% 0%, color-mix(in oklab, var(--primary) 22%, transparent), transparent 70%);

@@ -28,7 +28,7 @@ type LayoutProps = {
     defaultOpen?: "all" | (typeof NAMES)[number][];
     side?: "left" | "right";
     variant?: "sidebar" | "floating" | "inset";
-    /** Puts a 4rem launcher column at the viewport's edge, with the sidebar starting beside it (the app's layout). */
+    /** Puts a launcher column (the rail's width) at the viewport's edge, with the sidebar starting beside it (the app's layout). */
     withLauncher?: boolean;
     /** Adds the rail that reopens a collapsed sidebar from the viewport's edge. */
     withRail?: boolean;
@@ -36,10 +36,10 @@ type LayoutProps = {
 
 const Layout = ({ collapsible, defaultOpen = "all", side, variant, withLauncher = false, withRail = false }: LayoutProps) => (
     <SidebarProvider className="min-h-80" defaultOpen={defaultOpen} sidebarNames={NAMES}>
-        {withLauncher && <div className="bg-sidebar relative z-20 hidden h-svh w-16 shrink-0 md:block" data-testid="launcher" />}
+        {withLauncher && <div className="bg-sidebar relative z-20 hidden h-svh w-(--rail-width) shrink-0 md:block" data-testid="launcher" />}
         <Sidebar
             aria-label="Workspace"
-            className={withLauncher ? "left-16 [--sidebar-offset:4rem]" : undefined}
+            className={withLauncher ? "left-(--rail-width) [--sidebar-offset:var(--rail-width)]" : undefined}
             collapsible={collapsible}
             name="main"
             rail={withRail ? <SidebarRail name="main" side={side ?? "left"} /> : undefined}
