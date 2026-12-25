@@ -563,6 +563,7 @@
         "backend/lunora/init.ts": 1,
         "backend/lunora/lib/shard-housekeeping.ts": 11,
         "backend/lunora/plugins/update-apply.ts": 1,
+        "backend/lunora/projects/agent-update.ts": 1,
         "backend/lunora/projects/functions.ts": 15,
         "backend/lunora/public-api/events.ts": 1,
         "backend/lunora/skills/bundle.ts": 1,
