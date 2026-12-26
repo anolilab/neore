@@ -697,6 +697,16 @@ const threadRows = async () => await pageOf(async (ctx) => await ctx.db.threads.
 describe("importing an agent's saved session", () => {
     const TURNS = [IMPORT_TURN("fix the bug", "Done.", "thinking"), IMPORT_TURN("and the tests", "Tests too.")];
 
+    it("says nothing of a prompt the transcript has no answer to: nobody knows how that turn ended", async () => {
+        const { threadId } = await importSession(await pair(ownerId), [IMPORT_TURN("fix the bug", ""), IMPORT_TURN("and the tests", "Done.")]);
+
+        expect(await transcriptOf(threadId)).toEqual([
+            ["user", "fix the bug"],
+            ["user", "and the tests"],
+            ["assistant", "Done."],
+        ]);
+    });
+
     it("writes the transcript as a host thread, in order, with the native id on the session", async () => {
         const device = await pair(ownerId);
         const { opened, sent, threadId } = await importSession(device, TURNS, { title: "Fix the bug" });
@@ -1233,6 +1243,27 @@ describe("a host turn", () => {
         // A redelivery of the whole post, and anything after the end, changes nothing.
         await expect(turn(device, threadId, "t1", 0, [START("hello"), TEXT("Done.")])).resolves.toMatchObject({ json: { ended: true }, status: 200 });
         expect(await messagesOf(threadId)).toHaveLength(2);
+    });
+
+    it("answers a prompt the agent refused, or ended without a word, with the reason, in the chat's messages", async () => {
+        const { getThreadUIMessages } = await import("../chat/functions");
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START("one"), { kind: "turn_end", reason: "finished", stop: "refusal" }]);
+        await turn(device, threadId, "t2", 0, [START("two"), { kind: "turn_end", reason: "finished" }]);
+        // A word of a newer desktop does not cost the turn its end.
+        await expect(turn(device, threadId, "t3", 0, [START("three"), { kind: "turn_end", reason: "finished", stop: "the_future" }])).resolves.toMatchObject({
+            json: { ended: true },
+            status: 200,
+        });
+
+        const { page } = (await as(ownerId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 50 }, threadId } as never)) as {
+            page: Record<string, any>[];
+        };
+        const replies = page.filter((message) => message.role === "assistant").toSorted((a, b) => a.order - b.order);
+
+        expect(replies.map((message) => message.hostStop)).toEqual(["refusal", "empty", "empty"]);
     });
 
     it("saves no reply into a thread deleted during the turn, and ends the session when the desktop reopens it", async () => {
@@ -2599,7 +2630,8 @@ describe("a turn the agent began itself", () => {
         await expect(status()).resolves.toBe("archived");
         await turn(device, threadId, "t2", 2, [FINISHED]);
         await expect(status()).resolves.toBe("archived");
-        await expect(assistantRepliesOf(threadId)).resolves.toHaveLength(1);
+        // The reason the first prompt has no answer, and the agent's own turn.
+        await expect(assistantRepliesOf(threadId)).resolves.toHaveLength(2);
 
         await own(device, threadId, "t3", [ASKED]);
 
@@ -3121,13 +3153,16 @@ describe("what a turn changed", () => {
         expect(toUIMessages((await messagesOf(threadId)) as never).find((message) => message.role === "assistant")?.hostChanges).toEqual(SUMMARY);
     });
 
-    it("ignores a summary that lists no file, so a turn that said nothing still saves no reply", async () => {
+    it("ignores a summary that lists no file, so a turn that said nothing saves only the reason", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
 
         await turn(device, threadId, "t1", 0, [START("edit"), { kind: "turn_end", reason: "finished", summary: { files: [] } }]);
 
-        expect(await assistantRepliesOf(threadId)).toHaveLength(0);
+        const [reply] = await assistantRepliesOf(threadId);
+
+        expect(reply?.message.content).toEqual([]);
+        expect(reply?.providerMetadata.neore).toStrictEqual({ billed: false, hostStop: "empty", runtime: "acp-host" });
     });
 
     it("keeps each turn's summary on its own reply, not on the next turn's", async () => {

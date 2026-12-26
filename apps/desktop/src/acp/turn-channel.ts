@@ -1,6 +1,7 @@
 /** One turn's output on its way to the backend, in order, one batch at a time (`ingest.ts` has the rules). */
 import type { HostEvent, PostResult, TurnSummary } from "./host-events";
-import { jitteredBackoff, turnEndEvent, wireBytes } from "./host-events";
+import { jitteredBackoff, reportedStopOf, turnEndEvent, wireBytes } from "./host-events";
+import type { StopReason } from "./types";
 import type { UsageLimit } from "./usage-limit";
 
 /** At most one post per turn in this interval. */
@@ -17,6 +18,9 @@ const MAX_BATCH_BYTES = 200_000;
 const MAX_BATCH_EVENTS = 200;
 /** Unsent output a turn holds while the backend is out of reach; past this, new text is dropped, not the turn. */
 const MAX_PENDING_JSON = 4_000_000;
+
+/** The `error` of a turn that finished although some of the agent's words were dropped: the backend says it when no answer is left. */
+const LOST_TEXT = "The agent's answer was lost: this computer could not reach the server for too long.";
 
 /** The same events with the end of the turn stripped of its summary; undefined when no event carries one. */
 const withoutSummary = (events: HostEvent[]): HostEvent[] | undefined => {
@@ -75,6 +79,9 @@ export class TurnChannel {
     private attempts = 0;
 
     private dropped = 0;
+
+    /** Whether any of the dropped output was the agent's answer. */
+    private droppedText = false;
 
     /** The batch being sent, or waiting for its retry. It is never changed or merged into. */
     private inflight: Inflight | undefined;
@@ -151,6 +158,7 @@ export class TurnChannel {
         // Over the cap while the backend is out of reach: output is dropped, but the turn's own start and end are kept.
         if (event.kind !== "turn_start" && event.kind !== "turn_end" && this.pendingJson > MAX_PENDING_JSON) {
             this.dropped += 1;
+            this.droppedText ||= event.kind === "text";
 
             return false;
         }
@@ -183,13 +191,15 @@ export class TurnChannel {
         }
     }
 
-    /** Queues the end of the turn. The channel takes nothing after it. */
-    public end(reason: "cancelled" | "failed" | "finished" | "interrupted", error?: string, summary?: TurnSummary, usageLimit?: UsageLimit): void {
+    /** Queues the end of the turn, with the agent's own stop reason when it says why there is no whole answer. The channel takes nothing after it. */
+    public end(reason: "cancelled" | "failed" | "finished" | "interrupted", error?: string, summary?: TurnSummary, usageLimit?: UsageLimit, stopReason?: StopReason | "failed"): void {
         if (this.sealed) {
             return;
         }
 
-        this.enqueue(turnEndEvent(reason, error, summary, usageLimit));
+        const lost = reason === "finished" && this.droppedText ? LOST_TEXT : undefined;
+
+        this.enqueue(turnEndEvent(reason, error ?? lost, summary, usageLimit, stopReason && reportedStopOf(stopReason)));
         this.sealed = true;
     }
 

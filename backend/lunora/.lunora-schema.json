@@ -29,6 +29,7 @@
     "add-steer-text-length",
     "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
+    "add-turn-end-stop-persistent-chunks",
     "add-usage-limit-persistent-chunks",
     "add-wait-left-persistent-chunks",
     "add-worktree-persistent-chunks",
@@ -26681,6 +26682,13 @@
                       "literal": "\"interrupted\""
                     }
                   ]
+                },
+                "stop": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
                 },
                 "summary": {
                   "kind": "object",

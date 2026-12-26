@@ -45,7 +45,7 @@ const harness = vi.hoisted(() => {
         /** The screen's live queries, in the order it opened them. */
         live: [] as { name: string; onValue: (value: unknown) => void }[],
         /** Messages the newest page holds after its two. */
-        newerMessages: [] as { _creationTime: number; error?: string; id: string; parts: { text: string; type: string }[]; role: string; status: string }[],
+        newerMessages: [] as { _creationTime: number; error?: string; hostStop?: string; id: string; parts: { text: string; type: string }[]; role: string; status: string }[],
         /** Holds a read of the newest page until it resolves, when a test sets it. */
         newestPageGate: undefined as (() => Promise<void>) | undefined,
         /** Set when a newest page was handed back, after its gate: the read has landed. */
@@ -2122,6 +2122,19 @@ describe("the chat screen of a chat that runs on a computer", () => {
         await open();
 
         expect(content()).toContain("The computer did not answer.");
+    });
+
+    it("says in its own words why an answer is missing or cut off, apart from the agent's", async () => {
+        harness.newerMessages = [
+            { _creationTime: 3, error: "Saved in English.", hostStop: "refusal", id: "a2", parts: [], role: "assistant", status: "failed" },
+            { _creationTime: 4, error: "Saved in English.", hostStop: "max_tokens", id: "a3", parts: [{ text: "Half an ans", type: "text" }], role: "assistant", status: "failed" },
+        ];
+        await open();
+
+        expect(content()).toContain("The agent declined to go on with this message.");
+        expect(content()).toContain("Half an ans");
+        expect(content()).toContain("The agent stopped at its output limit, so its answer may be cut off.");
+        expect(content()).not.toContain("Saved in English.");
     });
 
     it("offers Continue after a turn that was cut off, and leaves the typed text alone", async () => {

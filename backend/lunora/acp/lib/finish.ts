@@ -17,6 +17,7 @@ import { findRunningHostRun } from "../../sub-agents/host-runs";
 import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { HostChanges } from "./changes";
+import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { newestHostStream } from "./host-streams";
 import { readTurnQuestions } from "./question-record";
 import {
@@ -24,6 +25,7 @@ import {
     appendChildEvent,
     appendToTranscript,
     buildHostReply,
+    changesText,
     emptyTranscript,
     isChildEvent,
     isTranscriptFull,
@@ -150,6 +152,7 @@ const saveHostReply = async (
     error: string | undefined,
     changes: HostChanges | undefined,
     usageLimit: HostUsageLimit | undefined,
+    stop: HostStop | undefined,
 ): Promise<{ replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
@@ -163,13 +166,16 @@ const saveHostReply = async (
 
     // The prompt the reply answers is gone (a deleted message): saving would assert, and the reaper would
     // fail the whole shard tick on it.
-    if (stream.messageId && !(await ctx.db.get("messages", stream.messageId as Id<"messages">))) {
+    const opener = stream.messageId ? await ctx.db.get("messages", stream.messageId as Id<"messages">) : null;
+
+    if (stream.messageId && !opener) {
         return { text: hostResultText(transcript, false) };
     }
 
     const session = await sessionOfThread(ctx, threadId);
     const questions = await readTurnQuestions(ctx, stream);
-    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, questions, reason, transcript, usageLimit });
+    const quietIfEmpty = opener !== null && isOwnTurnRow(opener);
+    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, questions, quietIfEmpty, reason, stop, transcript, usageLimit });
 
     if (!reply) {
         return { text: hostResultText(transcript, false) };
@@ -197,10 +203,31 @@ const STATUS_OF: Record<HostReplyReason, "done" | "error" | "timeout"> = {
     timeout: "timeout",
 };
 
-/** What a worker run is told when its host turn ends: the agent's words on success, the reason on a failure. */
-const workerOutcomeOf = (reason: HostReplyReason, error: string | undefined, text: string): SubAgentOutcome => {
+/** How a host turn ended, as the caller that ends it knows it. */
+interface HostTurnEnd {
+    changes?: HostChanges;
+    error?: string;
+    reason: HostReplyReason;
+    stop?: HostStop;
+    usageLimit?: HostUsageLimit;
+}
+
+/**
+ * What a worker run is told when its host turn ends: the agent's words on success, the reason on a failure. A refusal is a failure, also after a few
+ * words, and a turn that ended without a word is told as that, with the files it changed: the lead is never given an empty result.
+ */
+const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: string): SubAgentOutcome => {
+    const stopped = stop && HOST_STOP_TEXT[stop];
+
     if (reason === "finished") {
-        return { kind: "succeeded", result: text };
+        if (stopped !== undefined) {
+            return { error: [stopped, text.trim(), changesText(changes)].filter(Boolean).join("\n\n"), kind: "failed" };
+        }
+
+        return {
+            kind: "succeeded",
+            result: text.trim() === "" ? [error?.trim() || HOST_STOP_TEXT.empty, changesText(changes)].filter(Boolean).join(" ") : text,
+        };
     }
 
     if (reason === "cancelled" || reason === "stopped") {
@@ -213,7 +240,7 @@ const workerOutcomeOf = (reason: HostReplyReason, error: string | undefined, tex
         timeout: "The agent stopped reporting and the turn timed out.",
     };
 
-    return { error: failures[reason] ?? (error?.trim() || "The agent stopped with an error."), kind: "failed" };
+    return { error: failures[reason] ?? (error?.trim() || stopped || "The agent stopped with an error."), kind: "failed" };
 };
 
 /**
@@ -239,17 +266,12 @@ export const settleWorkerRun = async (ctx: MutationCtx, stream: Stream, outcome:
  * session goes idle only when the caller says so (`idle`: a turn's end), not for a revoke, which has ended it. A worker run
  * that sent the turn ends after that, so the line it holds can start the next message on a session that is free.
  */
-export const endHostTurn = async (
-    ctx: MutationCtx,
-    stream: Stream,
-    end: { changes?: HostChanges; error?: string; idle?: boolean; reason: HostReplyReason; usageLimit?: HostUsageLimit },
-    now: number,
-): Promise<boolean> => {
+export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd & { idle?: boolean }, now: number): Promise<boolean> => {
     if (!isLiveStream(stream)) {
         return false;
     }
 
-    const { replyId, text } = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit);
+    const { replyId, text } = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit, end.stop);
 
     await withdrawPermissionAnswers(ctx, stream, now);
     await withdrawQuestionAnswers(ctx, stream, now);
@@ -280,18 +302,14 @@ export const endHostTurn = async (
         }
     }
 
-    await settleWorkerRun(ctx, stream, workerOutcomeOf(end.reason, end.error, text));
+    await settleWorkerRun(ctx, stream, workerOutcomeOf(end, text));
 
     return true;
 };
 
 /** The host's `turn_end` or Stop: {@link endHostTurn}, then the session is free again. */
-export const finishHostTurn = async (
-    ctx: MutationCtx,
-    stream: Stream,
-    end: { changes?: HostChanges; error?: string; reason: HostReplyReason; usageLimit?: HostUsageLimit },
-    now: number,
-): Promise<boolean> => await endHostTurn(ctx, stream, { ...end, idle: true }, now);
+export const finishHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd, now: number): Promise<boolean> =>
+    await endHostTurn(ctx, stream, { ...end, idle: true }, now);
 
 /** Live host streams read per pass by {@link endLiveHostTurns}. A thread runs one turn at a time, so a pass is rarely more than one. */
 export const LIVE_STREAM_BATCH = 50;

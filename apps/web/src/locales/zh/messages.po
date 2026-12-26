@@ -43332,6 +43332,10 @@ msgstr "无法在那台电脑上启动代理。"
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "智能体无法完成登录。它自己的消息显示在电脑上。"
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "代理拒绝继续处理这条消息。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "智能体未接受该更改"
@@ -43356,6 +43360,10 @@ msgstr "代理未能启动。你的下一条消息会再次启动它。"
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "智能体未提供该选项"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "代理结束了本轮，但没有给出回答。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43466,6 +43474,14 @@ msgstr "智能体将开启一个新会话，并附上此聊天的摘要。"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "代理仍然记得整个对话，包括之后的回合。你的下一条消息会告知它文件已被恢复。"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "代理达到单条消息的步骤上限而停止。发送消息即可让它继续。"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "代理达到输出上限而停止，回答可能不完整。"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."

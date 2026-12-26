@@ -14,6 +14,7 @@
     },
     "exports": {
         "./acp/clone-repo": "./lunora/acp/lib/clone-repo.ts",
+        "./acp/host-stop": "./lunora/acp/lib/host-stop.ts",
         "./acp/question-answers": "./lunora/acp/lib/question-answers.ts",
         "./acp/question-draft": "./lunora/acp/lib/question-draft.ts",
         "./acp/question-limits": "./lunora/acp/lib/question-limits.ts",

@@ -1,7 +1,9 @@
 /**
  * The words of a chat that runs on a computer, in the phone's own languages (as `stop-text.ts`). English is the fallback. The keys with an
- * underscore, and the one-word ones beside them, are the refusal codes of `POST /hosts/send` (`HostSendError`).
+ * underscore, and the one-word ones beside them, are the refusal codes of `POST /hosts/send` (`HostSendError`); `stop_` and a word is why a turn
+ * left no whole answer (`HostStop`).
  */
+import type { HostStop } from "@neore/backend/acp/host-stop";
 import type { HostSendError } from "@neore/client-runtime";
 
 import { pickByLocale } from "@/notifications/approval-category";
@@ -34,6 +36,10 @@ const en = {
     session_starting: "The agent is still opening its session. Try again in a moment.",
     signedOut: "The agent is signed out. Open Neore on that computer and sign in under Devices.",
     starting: "Starting",
+    stop_empty: "The agent ended its turn without an answer.",
+    stop_max_tokens: "The agent stopped at its output limit, so its answer may be cut off.",
+    stop_max_turn_requests: "The agent stopped at its limit of steps for one message. Write to it to go on.",
+    stop_refusal: "The agent declined to go on with this message.",
     stopped: "The agent stopped.",
     too_large: "That message is too long to send to the agent.",
     turn_running: "The agent is still working on the last message.",
@@ -42,7 +48,7 @@ const en = {
     waitingForServer: "Waiting for the linked server on your computer",
     worker_thread: "This chat belongs to a worker. Its lead sends it messages.",
     working: "Working",
-} satisfies Record<HostSendError, string> & Record<string, string>;
+} satisfies Record<`stop_${HostStop}` | HostSendError, string> & Record<string, string>;
 
 export type HostRunText = typeof en;
 
@@ -74,6 +80,10 @@ const de: HostRunText = {
     session_starting: "Der Agent öffnet seine Sitzung noch. Versuche es gleich noch einmal.",
     signedOut: "Der Agent ist abgemeldet. Öffne Neore auf dem Computer und melde ihn unter „Geräte“ an.",
     starting: "Startet",
+    stop_empty: "Der Agent hat seinen Durchgang ohne Antwort beendet.",
+    stop_max_tokens: "Der Agent hat an seinem Ausgabelimit angehalten, daher kann seine Antwort abgeschnitten sein.",
+    stop_max_turn_requests: "Der Agent hat an seinem Limit an Schritten für eine Nachricht angehalten. Schreib ihm, damit er weitermacht.",
+    stop_refusal: "Der Agent hat es abgelehnt, mit dieser Nachricht weiterzumachen.",
     stopped: "Der Agent wurde angehalten.",
     too_large: "Diese Nachricht ist zu lang für den Agenten.",
     turn_running: "Der Agent arbeitet noch an der letzten Nachricht.",
@@ -112,6 +122,10 @@ const es: HostRunText = {
     session_starting: "El agente todavía está abriendo su sesión. Inténtalo de nuevo en un momento.",
     signedOut: "El agente no tiene la sesión iniciada. Abre Neore en ese ordenador e inicia sesión en Dispositivos.",
     starting: "Iniciando",
+    stop_empty: "El agente terminó su turno sin una respuesta.",
+    stop_max_tokens: "El agente se detuvo en su límite de salida, así que su respuesta puede estar cortada.",
+    stop_max_turn_requests: "El agente se detuvo en su límite de pasos para un mensaje. Escríbele para que continúe.",
+    stop_refusal: "El agente se negó a continuar con este mensaje.",
     stopped: "El agente se detuvo.",
     too_large: "Ese mensaje es demasiado largo para enviarlo al agente.",
     turn_running: "El agente sigue trabajando en el último mensaje.",
@@ -150,6 +164,10 @@ const fr: HostRunText = {
     session_starting: "L’agent ouvre encore sa session. Réessayez dans un instant.",
     signedOut: "L’agent est déconnecté. Ouvrez Neore sur cet ordinateur et connectez-le dans Appareils.",
     starting: "Démarrage",
+    stop_empty: "L’agent a terminé son tour sans réponse.",
+    stop_max_tokens: "L’agent s’est arrêté à sa limite de sortie, sa réponse est peut-être coupée.",
+    stop_max_turn_requests: "L’agent s’est arrêté à sa limite d’étapes pour un message. Écrivez-lui pour qu’il continue.",
+    stop_refusal: "L’agent a refusé de poursuivre avec ce message.",
     stopped: "L’agent s’est arrêté.",
     too_large: "Ce message est trop long pour être envoyé à l’agent.",
     turn_running: "L’agent travaille encore sur le dernier message.",
@@ -188,6 +206,10 @@ const it: HostRunText = {
     session_starting: "L’agente sta ancora aprendo la sessione. Riprova tra un momento.",
     signedOut: "L’agente non ha effettuato l’accesso. Apri Neore su quel computer e accedi in Dispositivi.",
     starting: "Avvio",
+    stop_empty: "L’agente ha terminato il suo turno senza una risposta.",
+    stop_max_tokens: "L’agente si è fermato al suo limite di output, quindi la risposta potrebbe essere troncata.",
+    stop_max_turn_requests: "L’agente si è fermato al suo limite di passaggi per un messaggio. Scrivigli per farlo continuare.",
+    stop_refusal: "L’agente ha rifiutato di proseguire con questo messaggio.",
     stopped: "L’agente si è fermato.",
     too_large: "Il messaggio è troppo lungo per essere inviato all’agente.",
     turn_running: "L’agente sta ancora lavorando all’ultimo messaggio.",
@@ -226,6 +248,10 @@ const ja: HostRunText = {
     session_starting: "エージェントがセッションを開いている途中です。しばらくしてからもう一度お試しください。",
     signedOut: "エージェントがサインアウトしています。そのコンピューターで Neore を開き、「デバイス」からサインインしてください。",
     starting: "開始中",
+    stop_empty: "エージェントは回答せずにターンを終了しました。",
+    stop_max_tokens: "エージェントは出力の上限で停止したため、回答が途中で切れている可能性があります。",
+    stop_max_turn_requests: "エージェントは 1 件のメッセージで実行できるステップの上限で停止しました。続けるにはメッセージを送ってください。",
+    stop_refusal: "エージェントはこのメッセージへの対応を断りました。",
     stopped: "エージェントが停止しました。",
     too_large: "メッセージが長すぎるため、エージェントに送信できません。",
     turn_running: "エージェントは前のメッセージを処理中です。",
@@ -264,6 +290,10 @@ const pl: HostRunText = {
     session_starting: "Agent nadal otwiera sesję. Spróbuj ponownie za chwilę.",
     signedOut: "Agent jest wylogowany. Otwórz Neore na tym komputerze i zaloguj go w sekcji Urządzenia.",
     starting: "Uruchamianie",
+    stop_empty: "Agent zakończył turę bez odpowiedzi.",
+    stop_max_tokens: "Agent zatrzymał się na limicie danych wyjściowych, więc odpowiedź może być ucięta.",
+    stop_max_turn_requests: "Agent zatrzymał się na limicie kroków dla jednej wiadomości. Napisz do niego, aby kontynuował.",
+    stop_refusal: "Agent odmówił dalszej pracy nad tą wiadomością.",
     stopped: "Agent się zatrzymał.",
     too_large: "Ta wiadomość jest za długa, aby wysłać ją do agenta.",
     turn_running: "Agent nadal pracuje nad ostatnią wiadomością.",
@@ -302,6 +332,10 @@ const pt: HostRunText = {
     session_starting: "O agente ainda está a abrir a sessão. Tente novamente daqui a pouco.",
     signedOut: "O agente não tem sessão iniciada. Abra o Neore nesse computador e inicie sessão em Dispositivos.",
     starting: "A iniciar",
+    stop_empty: "O agente terminou o seu turno sem uma resposta.",
+    stop_max_tokens: "O agente parou no seu limite de saída, por isso a resposta pode estar cortada.",
+    stop_max_turn_requests: "O agente parou no seu limite de passos para uma mensagem. Escreva-lhe para continuar.",
+    stop_refusal: "O agente recusou-se a continuar com esta mensagem.",
     stopped: "O agente parou.",
     too_large: "A mensagem é demasiado longa para enviar ao agente.",
     turn_running: "O agente ainda está a trabalhar na última mensagem.",
@@ -340,6 +374,10 @@ const zh: HostRunText = {
     session_starting: "代理仍在打开会话。请稍后重试。",
     signedOut: "代理已退出登录。请在那台电脑上打开 Neore，并在“设备”中登录。",
     starting: "正在启动",
+    stop_empty: "代理结束了本轮，但没有给出回答。",
+    stop_max_tokens: "代理达到输出上限而停止，回答可能不完整。",
+    stop_max_turn_requests: "代理达到单条消息的步骤上限而停止。发送消息即可让它继续。",
+    stop_refusal: "代理拒绝继续处理这条消息。",
     stopped: "代理已停止。",
     too_large: "消息过长，无法发送给代理。",
     turn_running: "代理仍在处理上一条消息。",

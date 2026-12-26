@@ -331,6 +331,26 @@ describe("a turn's files", () => {
         expect(backend.chunks.get("t1")?.at(-1)).toMatchObject({ kind: "turn_end", reason: "failed" });
     });
 
+    it.each([
+        ["refusal", "", { reason: "finished", stop: "refusal" }],
+        ["refusal", "![a](a.png)", { reason: "finished", stop: "refusal" }],
+        ["max_tokens", "", { reason: "failed", stop: "max_tokens" }],
+        ["max_turn_requests", "", { reason: "failed", stop: "max_turn_requests" }],
+        ["end_turn", "", { reason: "finished" }],
+    ] as const)("tells the backend the stop reason of a turn that ended with %s after the text '%s'", async (reason, text, end) => {
+        const { fetcher } = withUploads();
+        const host = poster(media(async () => PNG), fetcher);
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        host.text("s1", "t1", text);
+        host.turnEnded("s1", "t1", reason);
+        await settle(POST_INTERVAL_MS);
+        await settle(POST_INTERVAL_MS);
+
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ kind: "turn_end", ...end });
+    });
+
     it("ends the turn even when reading throws", async () => {
         const { fetcher } = withUploads();
         const host = poster(
@@ -348,6 +368,30 @@ describe("a turn's files", () => {
         await settle(POST_INTERVAL_MS);
 
         expect(backend.chunks.get("t1")?.at(-1)).toEqual({ kind: "turn_end", reason: "finished" });
+    });
+});
+
+describe("output dropped while the backend is out of reach", () => {
+    it.each([
+        ["the agent's answer", "text", { error: expect.stringContaining("was lost") as string }],
+        ["only its thinking", "thought", {}],
+    ] as const)("ends the turn and says what was lost of %s", async (_case, kind, told) => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        // More than a channel keeps, before anything could be posted.
+        host.thought("s1", "t1", "x".repeat(4_100_000));
+        host[kind]("s1", "t1", "The answer.");
+        host.turnEnded("s1", "t1", "end_turn");
+
+        for (let step = 0; step < 100 && backend.chunks.get("t1")?.at(-1)?.kind !== "turn_end"; step += 1) {
+            // eslint-disable-next-line no-await-in-loop -- each tick must run before the next is armed
+            await settle(POST_INTERVAL_MS);
+        }
+
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ kind: "turn_end", reason: "finished", ...told });
+        expect(backend.texts("t1")).toBe("");
     });
 });
 

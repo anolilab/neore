@@ -1289,7 +1289,8 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
     // shows its error in the chat banner, so repeating it in the thread would show it twice.
     const isLocalReply = message.localReply === true;
 
-    if (message.status === "failed" && !isAnimating && (renderedParts.length === 0 || isLocalReply)) {
+    // A coding agent's stop is worded beside the message (`hostStop`), in the reader's language: its saved error says the same in English.
+    if (message.status === "failed" && message.hostStop === undefined && !isAnimating && (renderedParts.length === 0 || isLocalReply)) {
         // An error that is only an old kind code (`unreachable`) is what older builds saved for a local reply: never show the code.
         // A gateway failure keeps the error it saved, as before.
         const errorMessage =

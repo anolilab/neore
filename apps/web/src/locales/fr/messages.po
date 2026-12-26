@@ -43332,6 +43332,10 @@ msgstr "L'agent n'a pas pu être démarré sur cet ordinateur."
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "L'agent n'a pas pu terminer la connexion. Son propre message est sur l'ordinateur."
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "L'agent a refusé de poursuivre avec ce message."
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "l’agent n’a pas accepté la modification"
@@ -43356,6 +43360,10 @@ msgstr "L'agent n'a pas démarré. Votre prochain message le redémarre."
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "l’agent ne propose pas ce choix"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "L'agent a terminé son tour sans réponse."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43466,6 +43474,14 @@ msgstr "L’agent démarre une nouvelle session avec un résumé de ce chat."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "L'agent se souvient toujours de toute la conversation, y compris des tours suivants. Votre prochain message lui indiquera que des fichiers ont été restaurés."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "L'agent s'est arrêté à sa limite d'étapes pour un message. Écrivez-lui pour qu'il continue."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "L'agent s'est arrêté à sa limite de sortie, sa réponse est peut-être coupée."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."

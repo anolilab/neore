@@ -663,6 +663,8 @@ export const vHostEvent = v.union(
         error: v.optional(v.string().max(1000)),
         kind: v.literal("turn_end"),
         reason: v.union(v.literal("finished"), v.literal("cancelled"), v.literal("failed"), v.literal("interrupted")),
+        // Why the agent stopped without a whole answer (`lib/host-stop.ts#reportedStopOf`). Any string: a word this backend does not know is dropped there.
+        stop: v.optional(v.string().max(64)),
         // What the turn's own tool calls wrote (acp-agent-host.md §4.9). Paths are relative to the approved folder.
         summary: v.optional(
             v.object({

@@ -43332,6 +43332,10 @@ msgstr "Der Agent konnte auf diesem Computer nicht gestartet werden."
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "Der Agent konnte die Anmeldung nicht abschließen. Seine eigene Meldung steht auf dem Computer."
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "Der Agent hat es abgelehnt, mit dieser Nachricht weiterzumachen."
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "der Agent hat die Änderung nicht akzeptiert"
@@ -43356,6 +43360,10 @@ msgstr "Der Agent wurde nicht gestartet. Deine nächste Nachricht startet ihn er
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "der Agent bietet diese Auswahl nicht an"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "Der Agent hat seinen Durchgang ohne Antwort beendet."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43466,6 +43474,14 @@ msgstr "Der Agent startet eine neue Sitzung mit einer Zusammenfassung dieses Cha
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "Der Agent erinnert sich weiterhin an die ganze Unterhaltung, auch an die späteren Durchgänge. Deine nächste Nachricht teilt ihm mit, dass Dateien wiederhergestellt wurden."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "Der Agent hat an seinem Limit an Schritten für eine Nachricht angehalten. Schreib ihm, damit er weitermacht."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "Der Agent hat an seinem Ausgabelimit angehalten, daher kann seine Antwort abgeschnitten sein."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."

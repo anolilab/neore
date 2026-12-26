@@ -414,6 +414,13 @@ describe("neore code", () => {
         expect(code).toBe(1);
     });
 
+    it("exits non-zero and says why when the agent used its model calls", async () => {
+        const { code, stderr } = await runCode(["cap"]);
+
+        expect(code).toBe(1);
+        expect(stderr).toContain("limit of model calls");
+    });
+
     it("refuses an agent that speaks another version of ACP", async () => {
         const { code, stderr } = await runCode(["hello"], { env: { FAKE_PROTOCOL: "2" } });
 
