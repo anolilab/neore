@@ -292,3 +292,7 @@ scripts/profile-worker-startup.ts <dir> <main>`. Local profiles swing ~100 ms (m
   lockfiles and workflows, the bundle budget on what can reach the web client (and not in the merge queue), CodeQL on
   anything but docs, translations and images, plus nightly. A workflow-level `paths:` on a required check would leave
   the pull request waiting; filter inside the workflow with a job that always reports instead.
+- **The desktop dictation matrix** (`dictation-desktop.yml`, six jobs, two on Windows) runs on pull requests that touch
+  dictation or what it imports, on `desktop-v*` tags, by hand, and nightly when something the desktop uses changed since
+  the last successful nightly run. A shell change elsewhere is caught by that nightly run. `desktop.yml` (packaging,
+  signing) is unchanged and runs only on `desktop-v*` tags.
