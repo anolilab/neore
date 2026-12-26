@@ -18,6 +18,7 @@ import { claimLease, releaseClaim } from "../lib/claim-once";
 import { patchBetterAuthRow } from "../lib/better-auth-dates";
 import { adminMutation, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { getMemberByOrganizationAndUser, getOrganization, getUser } from "./lib/better-auth-queries";
+import { isOwnerRole } from "./lib/owner-role";
 import { getUserEffectiveSettings } from "./lib/settings-resolver";
 import { resolveUserPlan } from "./lib/plan";
 import { computeGatewayCredits, vBillingMode } from "./lib/gateway-credits";
@@ -53,11 +54,6 @@ const DEFAULT_ALLOWED_MODELS: Record<BillingTier, string[]> = {
     free: ["gemini-1.5-flash", "claude-3-haiku-20240307"],
     pro: ["gemini-1.5-flash", "gemini-1.5-pro", "claude-3-haiku-20240307", "claude-3-5-sonnet-20241022", "gpt-4o-mini"],
 };
-
-/**
- * Better Auth can store several organization roles comma-joined ("admin,owner"); a member is an owner when one of them is `owner`.
- */
-const isOwnerRole = (role: string | null | undefined): boolean => !!role && role.split(",").some((part) => part.trim() === "owner");
 
 /**
  * Get billing information for the active organization.

@@ -160,7 +160,7 @@ const judgeAddress = ({ ipRanges, isOwner }: OrganizationRules, signIn: SignIn, 
         return null;
     }
 
-    return { reason: "ip_address", ...(account.twoFactorEnabled && { acceptsSecondFactor: true }) };
+    return { acceptsSecondFactor: true, reason: "ip_address" };
 };
 
 /** Whether the sign-in is younger than the organization asks. A key or a computer never signs in, so it has no age. */

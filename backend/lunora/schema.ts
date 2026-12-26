@@ -4340,6 +4340,8 @@ export const schema = defineSchema({
 
     /** The token an organization's directory calls `/scim/v2` with (`scim/`), one each, by its hash alone. */
     scimTokens: defineTable({
+        /** When the directory was connected. A renewed token keeps it: it tells the users of this connection from those of one before. */
+        connectedAt: v.number(),
         createdAt: v.number(),
         lastUsedAt: v.optional(v.number()),
         organizationId: v.string(),

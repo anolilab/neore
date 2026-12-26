@@ -12,6 +12,7 @@ import { useId, useState } from "react";
 
 import type { SettingsCardProperties } from "@/components/settings/settings-card";
 import SettingsCard from "@/components/settings/settings-card";
+import { useOpenSettings } from "@/components/settings/settings-link";
 import SettingsRow from "@/components/settings/settings-row";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -40,6 +41,9 @@ const RefusalMessage = ({ refusal }: { refusal: LimitRefusal }) => {
             case "ip_address": {
                 return t`You are not at one of these addresses yourself, so the list would lock you out. Add the address you are at now.`;
             }
+            case "second_factor": {
+                return t`Your own account has no second factor, so a wrong list would lock you out. Set it up first.`;
+            }
             default: {
                 return t`You signed in longer ago than that, so your own sign-in would end now. Sign out, sign in again and set it then.`;
             }
@@ -61,6 +65,7 @@ const OwnedAccessLimitsCard = ({
     const { t } = useLingui();
     const crpc = useCRPC();
     const id = useId();
+    const openSettings = useOpenSettings();
     const { ipRanges, sessionMaxHours } = security.rules;
     const { data: standing } = useQuery(crpc.organization_security.functions.getMySignInStanding.queryOptions({}, { live: false }));
     const { isSaving, refusal, save, setRefusal } = useAccessLimits(security);
@@ -166,6 +171,11 @@ const OwnedAccessLimitsCard = ({
                             value={text}
                         />
                         {refusal && refusal.kind !== "session_expired" && <RefusalMessage refusal={refusal} />}
+                        {refusal?.kind === "second_factor" && (
+                            <Button className="self-start" onClick={() => openSettings("auth-security")} size="sm" variant="outline">
+                                {t`Open security settings`}
+                            </Button>
+                        )}
                         {place && (
                             <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                                 <span>{t`You are at ${place} now.`}</span>
@@ -183,9 +193,7 @@ const OwnedAccessLimitsCard = ({
                             </p>
                         )}
                         <p className="text-muted-foreground max-w-2xl text-xs text-pretty">
-                            {standing?.twoFactorEnabled === false
-                                ? t`Set up two-factor on your own account first: with a code, an owner can get in from anywhere for an hour and correct this list. Without it, only our support can.`
-                                : t`If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code.`}
+                            {t`If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first.`}
                         </p>
                         <div className="flex gap-2">
                             <Button

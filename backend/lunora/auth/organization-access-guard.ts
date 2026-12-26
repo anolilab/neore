@@ -14,10 +14,11 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 
-import type { AccessReader } from "../organization-security/access-reader";
+import type { AccessReader, AccessVerdict } from "../organization-security/access-reader";
+import { FRESH_PROOF_WINDOW_MS } from "../organization-security/fresh-proof";
 import { addressOfRequest } from "../organization-security/request-address";
 import { accessRefusalMessage, INSTALLATION_SSO_METHOD, ORGANIZATION_ACCESS_REFUSED } from "../organization-security/rules";
-import type { AccessRefusalReason, SecondFactorKind } from "../organization-security/rules";
+import type { AccessRefusal, SecondFactorKind } from "../organization-security/rules";
 import { organizationOfProvider, SSO_OIDC_CALLBACK_PATH, SSO_SAML_CALLBACK_PATH, ssoProviderOf } from "./organization-sso";
 
 /** Setting up two-factor without a password asks for a sign-in this recent: a session left open somewhere cannot do it. */
@@ -99,6 +100,13 @@ const proofOf = (session: Record<string, unknown> | undefined): SessionProof => 
     };
 };
 
+/** A session from before the time of its sign-in was kept: the start of its row. */
+const startOf = ({ createdAt }: Record<string, unknown>): number | undefined => {
+    const start = createdAt instanceof Date || typeof createdAt === "number" || typeof createdAt === "string" ? new Date(createdAt).getTime() : NaN;
+
+    return Number.isNaN(start) ? undefined : start;
+};
+
 /**
  * How a session about to be written was made. A session that already carries its proof (an app's grant, which inherits the
  * approving sign-in's; a session better-auth replaces) keeps it. One made by no sign-in route (a password change that ends the
@@ -130,7 +138,9 @@ export const proofForNewSession = (
     const signInMethod = signInMethodOf(path, providerId);
 
     if (signInMethod === undefined) {
-        return currentSession !== undefined && currentSession.userId === data.userId ? proofOf(currentSession) : {};
+        return currentSession !== undefined && currentSession.userId === data.userId
+            ? { authenticatedAt: startOf(currentSession), ...proofOf(currentSession) }
+            : {};
     }
 
     return {
@@ -187,7 +197,40 @@ export const isOpenToRefusedSession = (path: string): boolean => OPEN_PATHS.some
  */
 const WAYS_AROUND: ReadonlySet<string> = new Set([LEAVE_PATH, TWO_FACTOR_SETUP_PATH]);
 
-const isAboutUse = (reason: AccessRefusalReason): boolean => reason === "ip_address" || reason === "session_expired";
+const refuse = (code: string, message: string): APIError => new APIError("FORBIDDEN", { code, message });
+
+const isAboutUse = ({ reason }: AccessRefusal): boolean => reason === "ip_address" || reason === "session_expired";
+
+const refuseWaysAround = (verdict: AccessVerdict): void => {
+    const refusal = verdict.status === "refused" ? verdict.refusals.find((candidate) => isAboutUse(candidate)) : undefined;
+
+    if (refusal) {
+        throw refuse(ORGANIZATION_ACCESS_REFUSED, accessRefusalMessage(refusal));
+    }
+};
+
+/**
+ * A member is not the organization's to keep: whoever proves a second factor now is not a thief with a sign-in, and may go from wherever they are.
+ * One who has none asks an owner, or support.
+ */
+const mayLeaveFromOutside = (verdict: AccessVerdict, { session, user }: SessionData): boolean => {
+    if (verdict.status !== "refused" || verdict.refusals.some(({ reason }) => reason === "session_expired")) {
+        return false;
+    }
+
+    const { secondFactorAt, secondFactorKind } = proofOf(session);
+    const isProved = secondFactorKind === "passkey" || (secondFactorKind === "totp" && Boolean(user.twoFactorEnabled));
+
+    if (isProved && Date.now() - (secondFactorAt ?? 0) <= FRESH_PROOF_WINDOW_MS) {
+        return true;
+    }
+
+    if (user.twoFactorEnabled && verdict.refusals.some(({ reason }) => reason === "ip_address")) {
+        throw refuse(SECOND_FACTOR_REQUIRED, "Confirm a two-factor code first.");
+    }
+
+    return false;
+};
 
 /** What a password protects on an account that has one. */
 const TWO_FACTOR_SECRET_PATHS: ReadonlySet<string> = new Set([
@@ -221,8 +264,6 @@ interface GuardAdapter {
 
 /** A call our own code makes in process has no request: the door it came through has asked already. */
 const addressOf = async (request: Request | undefined): Promise<string | null | undefined> => request && (await addressOfRequest(request));
-
-const refuse = (code: string, message: string): APIError => new APIError("FORBIDDEN", { code, message });
 
 /** The sign-ins whose passkey checked the person (PIN, face or finger), not only that it was present. */
 const checkedByPasskey = new WeakSet<Request>();
@@ -303,6 +344,9 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
     /** The session a step-up was asked in, by request: after the handler ran, a replaced session is no longer the one asked. */
     const stepUps = new WeakMap<Request, { isSetup: boolean; session: SessionData }>();
 
+    const verdictOn = async (session: SessionData, request: Request | undefined): Promise<AccessVerdict> =>
+        read ? await read({ address: await addressOf(request), kind: "session", sessionId: session.session.id, userId: session.user.id }) : { status: "ok" };
+
     const sessionOf = async (ctx: Parameters<typeof getSessionFromCtx>[0]): Promise<SessionData | null> =>
         (await getSessionFromCtx(ctx, { disableCookieCache: true })) as unknown as SessionData | null;
 
@@ -364,6 +408,9 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
 
                         if (row && row.verified !== false) {
                             await countStepUpAttempt(adapter, row, Date.now());
+                        } else if (row && read) {
+                            // The last step of setting it up, held to what the first one is: a code of a second factor that is on may come from anywhere.
+                            refuseWaysAround(await verdictOn(session, ctx.request));
                         }
 
                         stepUps.set(ctx.request, { isSetup: row?.verified === false, session });
@@ -429,14 +476,13 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                             return;
                         }
 
-                        const verdict = await read({
-                            address: await addressOf(ctx.request),
-                            kind: "session",
-                            sessionId: session.session.id,
-                            userId: session.user.id,
-                        });
+                        const verdict = await verdictOn(session, ctx.request);
 
-                        if (WAYS_AROUND.has(ctx.path ?? "") && !(verdict.status === "refused" && verdict.refusals.some(({ reason }) => isAboutUse(reason)))) {
+                        if (WAYS_AROUND.has(ctx.path ?? "")) {
+                            if (ctx.path !== LEAVE_PATH || !mayLeaveFromOutside(verdict, session)) {
+                                refuseWaysAround(verdict);
+                            }
+
                             return;
                         }
 

@@ -23,9 +23,9 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
 - **The address comes from `request-address.ts` alone**, never from `cf-connecting-ip` or a forwarded header read elsewhere. A Worker of ours that calls the backend for a
   person (the web Worker, the gateway) sends it signed (`packages/client-address`); one that forgets makes its callers unknown, so refused.
 - Length counts from `authenticatedAt`: use, a second factor or a replaced session never extends it, and an app's grant has the time of the sign-in that approved it.
-- Way back in for a wrong list: an owner with a second factor of the last hour, from anywhere, in a session only. So a session refused for its address or age may neither
-  set two-factor up nor leave the organization (`WAYS_AROUND` in the guard): both would undo the rule for a stolen sign-in.
-- A list is saved only from an address in it. The owner sees their own (`clientAddress`, a claim the Worker adds to a web sign-in's identity). Nothing stores or logs it.
+- Way back in for a wrong list: an owner with a second factor of the last hour, from anywhere, in a session only. So a session refused for its address or age may not
+  set two-factor up, and leaves the organization only with a second factor proved now (`WAYS_AROUND` in the guard): both would undo the rule for a stolen sign-in.
+- A list is saved only from an address in it, by an owner with a second factor. The owner sees their own (`clientAddress`, a claim the Worker adds to a web sign-in's identity). Nothing stores or logs it.
 
 ## ANSWERS
 

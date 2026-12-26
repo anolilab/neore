@@ -12,7 +12,7 @@ import { v } from "lunorash/server";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
-import { allowAddress, closeMembership, findMembership, isOnlyOwner, reopenMembership } from "../auth/account-access";
+import { allowAddress, closeMembership, findMembership, hasRoomFor, isOnlyOwner, reopenMembership } from "../auth/account-access";
 import { createRatelimit } from "../lib/rate-limiter";
 import { applyLimit } from "../lib/rate-limiter-mutations";
 import { MAX_LENGTH } from "../lib/validators";
@@ -45,8 +45,28 @@ const vUserRow = v.object({
     userName: v.string(),
 });
 
-/** Why a change was not made: another user has the name or address, the domain is not the organization's, no room, or its only owner. */
-const vRefusal = v.union(v.literal("conflict"), v.literal("domain"), v.literal("full"), v.literal("gone"), v.literal("only_owner"));
+/**
+ * Why a change was not made: another user has the name or address, the directory was disconnected, the domain is not the organization's, no
+ * room for the user or for the member, the user is gone or was changed meanwhile, or it is the organization's only owner.
+ */
+const vRefusal = v.union(
+    v.literal("changed"),
+    v.literal("conflict"),
+    v.literal("disconnected"),
+    v.literal("domain"),
+    v.literal("full"),
+    v.literal("gone"),
+    v.literal("members_full"),
+    v.literal("only_owner"),
+);
+
+/** The connection a request came through, as {@link authenticate} answered it. */
+const vConnection = v.object({ connectedAt: v.number(), organizationId: vOrganizationId });
+
+interface Connection {
+    connectedAt: number;
+    organizationId: string;
+}
 
 const vOutcome = v.union(v.object({ user: vUserRow }), v.object({ refusal: vRefusal }));
 
@@ -77,7 +97,7 @@ const ATTEMPT_LIMIT = "scim/attempt:free";
  */
 export const authenticate = internalMutation
     .input({ caller: v.string().max(MAX_LENGTH.id), tokenHash: v.string().max(MAX_LENGTH.id) })
-    .output(v.union(v.object({ organizationId: v.string() }), v.object({ refusal: v.union(v.literal("limited"), v.literal("unknown")) })))
+    .output(v.union(v.object({ connection: vConnection }), v.object({ refusal: v.union(v.literal("limited"), v.literal("unknown")) })))
     .mutation(async ({ args: { caller, tokenHash }, ctx }) => {
         const { remaining } = await createRatelimit(ATTEMPT_LIMIT, ctx.db).getRemaining(caller);
 
@@ -100,20 +120,34 @@ export const authenticate = internalMutation
             await ctx.db.patch("scimTokens", token._id, { lastUsedAt: ctx.now });
         }
 
-        return { organizationId: token.organizationId };
+        return { connection: { connectedAt: token.connectedAt, organizationId: token.organizationId } };
     });
+
+/** Asked again by every change: one that was on its way while an owner disconnected the directory must close nobody any more. */
+const isConnected = async (ctx: Pick<MutationCtx, "db">, { connectedAt, organizationId }: Connection): Promise<boolean> =>
+    (await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { connectedAt, organizationId } })) !== null;
+
+/** Later than any change before it, also within one millisecond: what tells a change that the user is not the one it read. */
+const changedAt = (ctx: Pick<MutationCtx, "now">, row: Pick<Row, "updatedAt">): number => Math.max(ctx.now, row.updatedAt + 1);
 
 const isOwnDomain = async (ctx: Pick<MutationCtx, "db">, organizationId: string, domain: string | undefined): Promise<boolean> =>
     domain !== undefined &&
     (await ctx.db.organizationDomains.findFirst({ consistency: "primary", where: { organizationId, verifiedDomain: domain } })) !== null;
 
+type Person = Partial<Pick<Row, "active" | "userId">> & Pick<Row, "address" | "organizationId">;
+
 /**
  * The member the row stands for, or `null`. A member of now, found by the address: somebody who left the organization, or was never in it, is
- * not its directory's to close. Nor is an administrator of the installation.
+ * not its directory's to close. Nor is an administrator of the installation. A row that keeps an account closed stands for that account and
+ * no other, whatever address it has by now.
  */
-const memberOf = async (ctx: MutationCtx, row: Pick<Row, "address" | "organizationId">): Promise<{ email: string; userId: string } | null> => {
-    // `emailCanonical` is missing on accounts from before the column.
-    const user = await ctx.db.user.findFirst({ consistency: "primary", where: { OR: [{ emailCanonical: row.address }, { email: row.address }] } });
+const memberOf = async (ctx: MutationCtx, row: Person): Promise<{ email: string; userId: string } | null> => {
+    const closed = row.active === false ? row.userId : undefined;
+    const user = await ctx.db.user.findFirst({
+        consistency: "primary",
+        // `emailCanonical` is missing on accounts from before the column.
+        where: closed === undefined ? { OR: [{ emailCanonical: row.address }, { email: row.address }] } : { _id: ctx.db.asId("user", closed) },
+    });
 
     if (!user || user.role === "admin" || (await findMembership(ctx, row.organizationId, user._id as string)) === null) {
         return null;
@@ -123,11 +157,15 @@ const memberOf = async (ctx: MutationCtx, row: Pick<Row, "address" | "organizati
 };
 
 /** Why the access of this address cannot be closed: it is the organization's only owner's. */
-const closingRefusal = async (ctx: MutationCtx, row: Pick<Row, "address" | "organizationId">): Promise<"only_owner" | undefined> => {
+const closingRefusal = async (ctx: MutationCtx, row: Person): Promise<"only_owner" | undefined> => {
     const member = await memberOf(ctx, row);
 
     return member && (await isOnlyOwner(ctx, row.organizationId, member.userId)) ? "only_owner" : undefined;
 };
+
+/** Why the access of the account the row keeps closed cannot be opened: the organization has all the members it can have. */
+const openingRefusal = async (ctx: MutationCtx, { active, organizationId, userId }: Person): Promise<"members_full" | undefined> =>
+    active === false && userId !== undefined && !(await hasRoomFor(ctx, organizationId, userId)) ? "members_full" : undefined;
 
 /** Closes: the row first, because it is what the access check reads. Said again of somebody who is still a member, it finishes what stopped halfway. */
 const closeAccess = async (ctx: MutationCtx, row: Row): Promise<"only_owner" | undefined> => {
@@ -140,7 +178,7 @@ const closeAccess = async (ctx: MutationCtx, row: Row): Promise<"only_owner" | u
     const member = await memberOf(ctx, row);
 
     if (row.active || member) {
-        await ctx.db.patch("scimUsers", row._id, { active: false, updatedAt: ctx.now, ...(member && { userId: member.userId }) });
+        await ctx.db.patch("scimUsers", row._id, { active: false, updatedAt: changedAt(ctx, row), ...(member && { userId: member.userId }) });
     }
 
     if (member) {
@@ -152,9 +190,15 @@ const closeAccess = async (ctx: MutationCtx, row: Row): Promise<"only_owner" | u
 };
 
 /** Opens again: whoever was closed is a member once more, and the row lets go of the account, so a later closing asks again whose it is. */
-const openAccess = async (ctx: MutationCtx, row: Row): Promise<void> => {
+const openAccess = async (ctx: MutationCtx, row: Row): Promise<"members_full" | undefined> => {
     if (row.active) {
-        return;
+        return undefined;
+    }
+
+    const refusal = await openingRefusal(ctx, row);
+
+    if (refusal) {
+        return refusal;
     }
 
     await allowAddress(ctx, row.organizationId, row.address);
@@ -169,18 +213,13 @@ const openAccess = async (ctx: MutationCtx, row: Row): Promise<void> => {
     }
 
     // Last: until here the account stays closed, so a call that stops halfway is made again.
-    await ctx.db.patch("scimUsers", row._id, { active: true, updatedAt: ctx.now, userId: null as never });
-};
-
-const applyAccess = async (ctx: MutationCtx, row: Row, isActive: boolean): Promise<"only_owner" | undefined> => {
-    if (!isActive) {
-        return await closeAccess(ctx, row);
-    }
-
-    await openAccess(ctx, row);
+    await ctx.db.patch("scimUsers", row._id, { active: true, updatedAt: changedAt(ctx, row), userId: null as never });
 
     return undefined;
 };
+
+const applyAccess = async (ctx: MutationCtx, row: Row, isActive: boolean): Promise<"members_full" | "only_owner" | undefined> =>
+    await (isActive ? openAccess(ctx, row) : closeAccess(ctx, row));
 
 /** Whether another user of the directory has this address or this name. A deleted one keeps its address: the same person comes back to it. */
 const isTaken = async (ctx: MutationCtx, organizationId: string, user: { address: string; userNameKey: string }, own?: Row["_id"]): Promise<boolean> => {
@@ -207,10 +246,16 @@ const readAgain = async (ctx: MutationCtx, row: Row) => {
 
 /** A directory's new user, or one it deleted before and sends again: that person's row is taken up where it was. */
 export const createUser = internalMutation
-    .input({ organizationId: vOrganizationId, user: vUserInput })
+    .input({ connection: vConnection, user: vUserInput })
     .output(vOutcome)
-    .mutation(async ({ args: { organizationId, user }, ctx }) => {
+    .mutation(async ({ args: { connection, user }, ctx }) => {
+        const { organizationId } = connection;
         const { active } = user;
+
+        if (!(await isConnected(ctx, connection))) {
+            return { refusal: "disconnected" as const };
+        }
+
         const domain = domainOfEmail(user.address);
 
         if (domain === undefined || !(await isOwnDomain(ctx, organizationId, domain))) {
@@ -226,18 +271,14 @@ export const createUser = internalMutation
         }
 
         // Asked before anything is written: a user refused halfway would be in the way of the next try.
-        const refusal = active ? undefined : await closingRefusal(ctx, { address, organizationId });
+        const refusal = active ? known && (await openingRefusal(ctx, known)) : await closingRefusal(ctx, known ?? { address, organizationId });
 
         if (refusal) {
             return { refusal };
         }
 
         // The deleted ones are no part of it: they only keep accounts closed.
-        const { page: all } = known
-            ? { page: [] }
-            : await ctx.db.scimUsers.findMany({ limit: MAX_SCIM_USERS, where: { deletedAt: { isNull: true }, organizationId } });
-
-        if (all.length >= MAX_SCIM_USERS) {
+        if ((await ctx.db.scimUsers.count({ deletedAt: { isNull: true }, organizationId })) >= MAX_SCIM_USERS) {
             return { refusal: "full" as const };
         }
 
@@ -248,7 +289,7 @@ export const createUser = internalMutation
                   displayName: user.displayName ?? (null as never),
                   domain,
                   externalId: user.externalId ?? (null as never),
-                  updatedAt: ctx.now,
+                  updatedAt: changedAt(ctx, known),
                   userName: user.userName,
                   userNameKey: usernameKey,
               })
@@ -282,15 +323,26 @@ export const createUser = internalMutation
         return await readAgain(ctx, row);
     });
 
-/** What PUT and PATCH end in: the whole user as it is to be. */
+/** What PUT and PATCH end in: the whole user as it is to be, made from the one of `readAt`. */
 export const saveUser = internalMutation
-    .input({ id: v.string().max(MAX_LENGTH.id), organizationId: vOrganizationId, user: vUserInput })
+    .input({ connection: vConnection, id: v.string().max(MAX_LENGTH.id), readAt: v.number(), user: vUserInput })
     .output(vOutcome)
-    .mutation(async ({ args: { id, organizationId, user }, ctx }) => {
+    .mutation(async ({ args: { connection, id, readAt, user }, ctx }) => {
+        const { organizationId } = connection;
+
+        if (!(await isConnected(ctx, connection))) {
+            return { refusal: "disconnected" as const };
+        }
+
         const row = await findRow(ctx, organizationId, id);
 
         if (!row) {
             return { refusal: "gone" as const };
+        }
+
+        // What it does not say it took from what it read: a closing since then would be undone by a change of the name.
+        if (row.updatedAt !== readAt) {
+            return { refusal: "changed" as const };
         }
 
         const address = addressKey(user.address);
@@ -319,19 +371,30 @@ export const saveUser = internalMutation
             displayName: user.displayName ?? (null as never),
             domain,
             externalId: user.externalId ?? (null as never),
-            updatedAt: ctx.now,
+            updatedAt: changedAt(ctx, row),
             userName: user.userName,
             userNameKey: usernameKey,
         });
+
+        // The person works there under this address too: whoever removed it before, the directory's is the later word.
+        if (user.active && address !== row.address) {
+            await allowAddress(ctx, organizationId, address);
+        }
 
         return await readAgain(ctx, row);
     });
 
 /** Closes the access and hides the user. The row stays, because it is what keeps the account closed. */
 export const deleteUser = internalMutation
-    .input({ id: v.string().max(MAX_LENGTH.id), organizationId: vOrganizationId })
+    .input({ connection: vConnection, id: v.string().max(MAX_LENGTH.id) })
     .output(v.union(vRefusal, v.null()))
-    .mutation(async ({ args: { id, organizationId }, ctx }) => {
+    .mutation(async ({ args: { connection, id }, ctx }) => {
+        const { organizationId } = connection;
+
+        if (!(await isConnected(ctx, connection))) {
+            return "disconnected" as const;
+        }
+
         const row = await findRow(ctx, organizationId, id);
 
         if (!row) {

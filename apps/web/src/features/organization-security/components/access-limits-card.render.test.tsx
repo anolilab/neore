@@ -8,6 +8,7 @@ import AccessLimitsCard from "./access-limits-card";
 
 const state = vi.hoisted(() => {
     return {
+        openSettings: vi.fn(),
         features: { current: { accessLimits: true } },
         rules: { current: {} as Record<string, unknown> },
         setIpRanges: vi.fn(),
@@ -29,6 +30,9 @@ vi.mock("@lingui/react/macro", () => {
 });
 vi.mock("@neore/backend/api", () => {
     return { api: { organization_security: { functions: { setIpRanges: "ranges", setSessionLength: "length" } } } };
+});
+vi.mock("@/components/settings/settings-link", () => {
+    return { useOpenSettings: () => state.openSettings };
 });
 vi.mock("@/lib/toast", () => {
     return { showError: state.showError };
@@ -125,11 +129,18 @@ describe("the card for session length and network", () => {
         expect(state.showError).not.toHaveBeenCalled();
     });
 
-    it("lets an owner without two-factor know that they have no way back in", async () => {
-        state.standing.current = { address: "8.8.8.8", twoFactorEnabled: false };
+    it("sends an owner without a second factor to set one up", async () => {
+        const user = userEvent.setup();
+
+        state.setIpRanges.mockRejectedValue(refusal({ code: "SECOND_FACTOR_NEEDED" }));
         renderCard();
 
-        expect(await screen.findByText("Set up two-factor on your own account first", { exact: false })).toBeDefined();
+        await user.click(await screen.findByRole("button", { name: "Add this address" }));
+        await user.click(screen.getByRole("button", { name: "Save addresses" }));
+        await user.click(await screen.findByRole("button", { name: "Limit addresses" }));
+        await user.click(await screen.findByRole("button", { name: "Open security settings" }));
+
+        expect(state.openSettings).toHaveBeenCalledWith("auth-security");
     });
 
     it("takes an emptied list back without asking, also once the feature is gone", async () => {

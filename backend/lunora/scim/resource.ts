@@ -8,6 +8,7 @@ import type { ScimPatchOperation, ScimResource } from "scim-patch";
 import { patchBodyValidation, scimPatch } from "scim-patch";
 import { array, boolean, enum as zodEnum, object, string, union } from "zod";
 
+import { cutText } from "../lib/cut-text";
 import { isAddress } from "./address";
 
 export const USER_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:User";
@@ -62,11 +63,13 @@ const activeSchema = union([
         .transform((value) => value === "true"),
 ]);
 
+const MAX_NAME = 200;
+
 const text = (max: number) => string().trim().max(max);
 
 const userSchema = object({
     active: activeSchema.nullish(),
-    displayName: text(200).nullish(),
+    displayName: text(MAX_NAME).nullish(),
     emails: array(object({ primary: union([boolean(), string()]).nullish(), value: text(320).nullish() }))
         .max(20)
         .nullish(),
@@ -98,7 +101,7 @@ export const readUser = (body: unknown, isActive = true): ScimUserInput => {
         throw new ScimError(400, "Send an email address as userName or in emails.", "invalidValue");
     }
 
-    const shownName = displayName || name?.formatted || [name?.givenName, name?.familyName].filter(Boolean).join(" ");
+    const shownName = displayName || name?.formatted || cutText([name?.givenName, name?.familyName].filter(Boolean).join(" "), MAX_NAME);
 
     return {
         active: active ?? isActive,
@@ -124,6 +127,23 @@ export const toResource = (row: ScimUserRow, baseUrl: string): object => {
     };
 };
 
+type NamedResource = ScimResource & { displayName?: string; name?: { familyName?: string; formatted?: string; givenName?: string } };
+
+/**
+ * One name is kept of a person, and shown as `displayName` and as `name`. Of a changed resource the one that was changed says what it is: the
+ * other is still made from the old name, and would bring it back.
+ */
+const withOneName = (after: NamedResource, before: NamedResource): NamedResource => {
+    const { displayName, name, ...rest } = after;
+    const isNameNew = JSON.stringify(name) !== JSON.stringify(before.name) && Boolean(name?.formatted || name?.givenName || name?.familyName);
+
+    if (displayName !== before.displayName) {
+        return { ...rest, ...(displayName !== undefined && { displayName }), ...(isNameNew && displayName === undefined && { name }) };
+    }
+
+    return isNameNew ? { ...rest, name } : { ...rest, displayName };
+};
+
 /** Operations one PATCH may hold. */
 const MAX_OPERATIONS = 100;
 
@@ -135,19 +155,14 @@ export const patchUser = (row: ScimUserRow, body: unknown, baseUrl: string): Sci
         throw new ScimError(400, `Send between 1 and ${String(MAX_OPERATIONS)} operations.`, "invalidSyntax");
     }
 
-    const before = toResource(row, baseUrl) as ScimResource & { displayName?: string; name?: { formatted?: string }; userName: string };
+    const before = toResource(row, baseUrl) as NamedResource & { userName: string };
 
     try {
         patchBodyValidation(body as never);
 
         const after = scimPatch(before, operations as ScimPatchOperation[], { mutateDocument: false, treatMissingAsAdd: true });
 
-        // A new `name` alone changes what is shown: the old display name was made from the old one.
-        if (after.displayName === before.displayName && JSON.stringify(after.name) !== JSON.stringify(before.name)) {
-            delete after.displayName;
-        }
-
-        return readUser(after, row.active);
+        return readUser(withOneName(after, before), row.active);
     } catch (error) {
         if (error instanceof ScimError) {
             throw error;

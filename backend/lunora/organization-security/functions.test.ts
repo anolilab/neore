@@ -253,6 +253,25 @@ describe("organization security settings", () => {
             await expect(setRanges(at(address), ["8.8.8.0/24"])).rejects.toMatchObject({ data: { code: "WOULD_LOCK_OUT", reason: "ip_address" } });
         });
 
+        it("needs the owner to have a way back in: two-factor or a passkey", async () => {
+            await t.run(async (ctx: any) => {
+                await ctx.db.patch("user", OWNER, { twoFactorEnabled: false });
+            });
+            await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24"])).rejects.toMatchObject({ data: { code: "SECOND_FACTOR_NEEDED" } });
+
+            await t.run(async (ctx: any) => {
+                await ctx.db.insert("passkey", {
+                    backedUp: false,
+                    counter: 0,
+                    credentialID: "c",
+                    deviceType: "singleDevice",
+                    publicKey: "k",
+                    userId: OWNER,
+                });
+            });
+            await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24"])).resolves.toStrictEqual({ revision: 1 });
+        });
+
         it("names the entry that is no public range", async () => {
             await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24", "10.0.0.0/8"])).rejects.toMatchObject({
                 data: { code: "IP_RANGE_INVALID", entry: "10.0.0.0/8" },

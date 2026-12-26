@@ -91,8 +91,11 @@ describe(judge, () => {
                 ]);
             });
 
-            it("is not told of a second factor they have not set up, and one that was turned off opens nothing", () => {
-                expect(judgeSignIn([OWNED], withCode, { twoFactorEnabled: false }, OUTSIDE)).toStrictEqual([refused]);
+            it("comes in with a passkey as well, and not with a code once two-factor was turned off", () => {
+                const withPasskey = session({ secondFactorAt: NOW, secondFactorKind: "passkey" });
+
+                expect(judgeSignIn([OWNED], withPasskey, { twoFactorEnabled: false }, OUTSIDE)).toStrictEqual([]);
+                expect(judgeSignIn([OWNED], withCode, { twoFactorEnabled: false }, OUTSIDE)).toHaveLength(1);
             });
 
             it("has no such way with a key or a computer", () => {

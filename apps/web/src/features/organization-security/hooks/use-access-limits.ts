@@ -14,14 +14,18 @@ type Change =
     | Omit<ArgsOf<typeof setIpRanges>, "expectedRevision" | "organizationId">
     | Omit<ArgsOf<typeof setSessionLength>, "expectedRevision" | "organizationId">;
 
-/** Why a limit was not saved, where the owner can do something about it: they would be outside it themselves, or an entry is no address. */
-export type LimitRefusal = { entry: string; kind: "entry" } | { kind: "ip_address" | "session_expired" };
+/** Why a limit was not saved, where the owner can do something about it: they would be outside it, have no way back in, or an entry is no address. */
+export type LimitRefusal = { entry: string; kind: "entry" } | { kind: "ip_address" | "second_factor" | "session_expired" };
 
 const refusalOf = (error: unknown): LimitRefusal | undefined => {
     const { code, entry, reason } = ((error as { data?: object } | null)?.data ?? {}) as { code?: unknown; entry?: unknown; reason?: unknown };
 
     if (code === "IP_RANGE_INVALID" && typeof entry === "string") {
         return { entry, kind: "entry" };
+    }
+
+    if (code === "SECOND_FACTOR_NEEDED") {
+        return { kind: "second_factor" };
     }
 
     return code === "WOULD_LOCK_OUT" && (reason === "ip_address" || reason === "session_expired") ? { kind: reason } : undefined;

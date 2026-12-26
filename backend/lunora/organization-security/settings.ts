@@ -28,6 +28,9 @@ export const SSO_NOT_SET_UP = "SSO_NOT_SET_UP";
 /** `BAD_REQUEST` with this in `data.code`, and the entry in `data.entry`: it is no range of public addresses. */
 export const IP_RANGE_INVALID = "IP_RANGE_INVALID";
 
+/** `BAD_REQUEST` with this in `data.code`: the owner has no second factor, the only way in if the list turns out to be wrong. */
+export const SECOND_FACTOR_NEEDED = "SECOND_FACTOR_NEEDED";
+
 /** What a rule the owner's own sign-in would not pass asks of them first. */
 const LOCK_OUT_MESSAGES: Partial<Record<AccessRefusalReason, string>> = {
     ip_address: "You are not at one of these addresses yourself, so the list would lock you out. Add the address you are at now.",
@@ -197,6 +200,18 @@ export const saveRules = internalMutation
         if (refusal) {
             throw new LunoraError("BAD_REQUEST", LOCK_OUT_MESSAGES[refusal.reason] ?? SIGN_IN_LOCK_OUT_MESSAGE, {
                 data: { code: WOULD_LOCK_OUT, reason: refusal.reason },
+            });
+        }
+
+        // Asked last: whoever is not in the list has that to correct first.
+        if (
+            rules.ipRanges !== undefined &&
+            ipRanges !== undefined &&
+            user?.twoFactorEnabled !== true &&
+            (await ctx.db.passkey.findFirst({ consistency: "primary", where: { userId } })) === null
+        ) {
+            throw new LunoraError("BAD_REQUEST", "Set two-factor up on your own account first: it is your way back in if the list is wrong.", {
+                data: { code: SECOND_FACTOR_NEEDED },
             });
         }
 

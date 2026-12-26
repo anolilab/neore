@@ -15,8 +15,9 @@ minutes. The reader needs the session row for the rules anyway, so it now also e
 
 Membership grants nothing by itself, and a chat of an organization lives on its author's shard among that person's other chats. A rule that held only
 while the organization is active would be passed by switching to the personal space and opening the same chat. So a member's whole account is held to
-the rule, the refused screen says so, and leaving the organization is possible from it. Not when it is refused for its address or its age: whoever holds a stolen
-sign-in would leave first and then read the chats. The person can sign in again, connect to the network, or ask an owner to remove them.
+the rule, the refused screen says so, and leaving the organization is possible from it. When it is refused for its address, only with a second factor
+proved in the last 15 minutes, and not at all for its age: whoever holds a stolen sign-in would leave first and then read the chats. The person can sign in again, connect to the network,
+or ask an owner to remove them.
 
 ## Why credentials are judged by the account
 
@@ -46,7 +47,8 @@ from a connected messenger (they come from the platform's servers), and work tha
 ## Why the owner's way back in is an hour
 
 A wrong list, or an office whose provider changed its address, would shut the owner out of the one screen that corrects it. A second factor within the last hour lets an owner in
-from anywhere; without two-factor, an administrator of the installation resets the rules. Setting two-factor up is closed from outside, or a stolen password would open this door.
+from anywhere, so a list is saved only by an owner who has one. An owner who loses it later needs an administrator of the installation (`resetOrganizationSecurity`). Setting two-factor up is
+closed from outside, its last step too, or a stolen password would open this door.
 
 ## Accounts without a password
 
@@ -82,4 +84,4 @@ account was a member, which its holder decided.
 ## Why a closed account is refused by a row
 
 Sessions, keys and computers live in three places (D1, and the person's own shard), and ending them takes several jobs. The access check reads the directory's row on every request, so
-the account is refused from the moment the row is written, whatever the jobs have done by then, and a sign-in made afterwards is refused as well.
+the account is refused within the reader's memory (10 seconds) of the row being written, whatever the jobs have done by then, and a sign-in made afterwards is refused as well.

@@ -7,6 +7,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { sha256Hex } from "../lib/crypto";
 import schema from "../schema";
 import { isAccountClosed, judgeAccount } from "../organization-security/access-rows";
+import { listDirectoryRecordsForExport } from "../organization-security/audit-gdpr";
 import { createScimToken, disconnectScim, getScim } from "./functions";
 import { createScimRouter } from "./http";
 import { authenticate } from "./store";
@@ -186,7 +187,7 @@ describe("user provisioning", () => {
                 await run(async (ctx) => await ctx.runMutation(authenticate, { caller: "192.0.2.1", tokenHash: await sha256Hex(guess) }));
 
             for (let index = 0; index < 130; index += 1) {
-                await expect(attempt(token)).resolves.toStrictEqual({ organizationId: ORG });
+                await expect(attempt(token)).resolves.toStrictEqual({ connection: { connectedAt: expect.any(Number), organizationId: ORG } });
             }
 
             const answers: unknown[] = [];
@@ -435,6 +436,144 @@ describe("user provisioning", () => {
             await expect(rows("member")).resolves.toMatchObject([{ userId: OWNER }]);
         });
 
+        it("counts an owner with several roles as one", async () => {
+            const id = await provision("owner@acme.com");
+
+            await run(async (ctx) => {
+                const row = await ctx.db.member.findFirst({ where: { userId: OWNER } });
+
+                await ctx.db.patch("member", row._id, { role: "admin,owner" });
+            });
+            await expect(call("DELETE", `/Users/${id}`)).resolves.toMatchObject({ status: 400 });
+        });
+
+        it("keeps the member count of a team true", async () => {
+            const id = await provision("ada@acme.com");
+
+            await run(async (ctx) => {
+                await ctx.db.insert("team", { _id: "t1", createdAt: 1, memberCount: 2, name: "T", organizationId: ORG }, { allowExplicitId: true });
+                await ctx.db.insert("teamMember", { createdAt: 1, teamId: "t1", userId: ADA });
+                await ctx.db.insert("teamMember", { createdAt: 1, teamId: "t1", userId: OWNER });
+            });
+            await call("PATCH", `/Users/${id}`, DEACTIVATE);
+            await expect(rows("team")).resolves.toMatchObject([{ memberCount: 1 }]);
+        });
+
+        it("is not hidden by what organizations without the domain still hold of the person", async () => {
+            const id = await provision("ada@acme.com");
+
+            await run(async (ctx) => {
+                for (let index = 0; index < 8; index += 1) {
+                    await ctx.db.insert("scimUsers", {
+                        active: false,
+                        address: "ada@acme.com",
+                        createdAt: 1,
+                        domain: "acme.com",
+                        organizationId: `before-${String(index)}`,
+                        updatedAt: 1,
+                        userId: ADA,
+                        userName: "ada",
+                        userNameKey: "ada",
+                    });
+                }
+            });
+            await expect(verdict()).resolves.toStrictEqual({ status: "ok" });
+            await call("PATCH", `/Users/${id}`, DEACTIVATE);
+            await expect(run(async (ctx) => await isAccountClosed(ctx, ADA))).resolves.toBe(true);
+        });
+
+        it("stays with the account it closed when the address changes, however often that is sent", async () => {
+            await addUser("eve", ORG);
+
+            const id = await provision("ada@acme.com");
+            const moved = { active: false, userName: "eve@acme.com" };
+
+            await expect(call("PUT", `/Users/${id}`, moved)).resolves.toMatchObject({ status: 200 });
+            await expect(call("PUT", `/Users/${id}`, moved)).resolves.toMatchObject({ status: 200 });
+            await expect(verdict()).resolves.toMatchObject({ status: "refused" });
+            await expect(run(async (ctx) => await judgeAccount(ctx, "eve"))).resolves.toStrictEqual({ status: "ok" });
+        });
+
+        it("is not undone by a change that was read before it", async () => {
+            const id = await provision("ada@acme.com");
+            const { page } = await run(async (ctx) => await ctx.db.scimUsers.findMany({ where: {} }));
+            const connection = await run(async (ctx) => await ctx.db.scimTokens.findFirst({ where: { organizationId: ORG } }));
+
+            await call("PATCH", `/Users/${id}`, DEACTIVATE);
+            await expect(
+                run(
+                    async (ctx) =>
+                        await ctx.runMutation(registry.get("scim_store:saveUser"), {
+                            connection: { connectedAt: connection.connectedAt, organizationId: ORG },
+                            id,
+                            readAt: page[0].updatedAt,
+                            user: { active: true, address: "ada@acme.com", displayName: "New", userName: "ada@acme.com" },
+                        }),
+                ),
+            ).resolves.toStrictEqual({ refusal: "changed" });
+            await expect(verdict()).resolves.toMatchObject({ status: "refused" });
+        });
+
+        it("is not opened while the organization is full, and is once there is room", async () => {
+            const id = await provision("ada@acme.com");
+
+            await call("PATCH", `/Users/${id}`, DEACTIVATE);
+            await run(async (ctx) => {
+                for (let index = 0; index < 99; index += 1) {
+                    await ctx.db.insert("member", { createdAt: 1, organizationId: ORG, role: "member", userId: `m-${String(index)}` });
+                }
+            });
+            await expect(call("PATCH", `/Users/${id}`, ACTIVATE)).resolves.toMatchObject({ body: { scimType: "tooMany" }, status: 400 });
+            await expect(verdict()).resolves.toMatchObject({ status: "refused" });
+
+            await call("DELETE", `/Users/${id}`);
+            await expect(call("POST", "/Users", { active: true, userName: "ada@acme.com" })).resolves.toMatchObject({ status: 400 });
+            await run(async (ctx) => {
+                const row = await ctx.db.member.findFirst({ where: { userId: "m-0" } });
+
+                await ctx.db.delete("member", row._id);
+            });
+            await provision("ada@acme.com");
+            await expect(verdict()).resolves.toStrictEqual({ status: "ok" });
+            await expect(rows("member")).resolves.toHaveLength(100);
+        });
+
+        it("closes nobody for a request that was on its way when the directory was disconnected", async () => {
+            const id = await provision("ada@acme.com");
+            const { connectedAt } = await run(async (ctx) => await ctx.db.scimTokens.findFirst({ where: { organizationId: ORG } }));
+            const connection = { connectedAt, organizationId: ORG };
+
+            await as(OWNER).action(disconnectScim as never, { organizationId: ORG } as never);
+            await expect(as(OWNER).query(getScim as never, {} as never)).resolves.toMatchObject({ connection: null, isEnding: true });
+
+            for (const [target, args] of [
+                ["scim_store:deleteUser", { id }],
+                ["scim_store:createUser", { user: { active: false, address: "ada@acme.com", userName: "x" } }],
+            ] as const) {
+                const answered = await run(async (ctx) => await ctx.runMutation(registry.get(target), { connection, ...args }));
+
+                expect(JSON.stringify(answered)).toContain("disconnected");
+            }
+
+            await expect(verdict()).resolves.toStrictEqual({ status: "ok" });
+        });
+
+        it("forgets what a directory before sent, and keeps what the one connected since did", async () => {
+            await provision("old@acme.com");
+            await run(async (ctx) => {
+                const { page } = await ctx.db.scimUsers.findMany({ where: {} });
+
+                await ctx.db.patch("scimUsers", page[0]._id, { updatedAt: 1 });
+            });
+            await as(OWNER).action(disconnectScim as never, { organizationId: ORG } as never);
+            token = await connect();
+            await provision("new@acme.com");
+            // A new token is the same connection.
+            token = await connect();
+            await run(async (ctx) => await ctx.runMutation(registry.get("scim_functions:forgetDirectory"), { organizationId: ORG }));
+            await expect(rows("scimUsers")).resolves.toMatchObject([{ address: "new@acme.com" }]);
+        });
+
         it("opens the accounts again when an owner disconnects the directory, outside the organization", async () => {
             const id = await provision("ada@acme.com");
 
@@ -443,12 +582,41 @@ describe("user provisioning", () => {
             await expect(as(ADA).action(disconnectScim as never, { organizationId: ORG } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
             await as(OWNER).action(disconnectScim as never, { organizationId: ORG } as never);
             await expect(call("GET", "/Users")).resolves.toMatchObject({ status: 401 });
-            await run(async (ctx) => await ctx.runMutation(registry.get("scim_functions:forgetDirectory"), { before: Date.now(), organizationId: ORG }));
+            await run(async (ctx) => await ctx.runMutation(registry.get("scim_functions:forgetDirectory"), { organizationId: ORG }));
             await expect(rows("scimUsers")).resolves.toStrictEqual([]);
             await expect(verdict()).resolves.toStrictEqual({ status: "ok" });
             await expect(rows("member")).resolves.toMatchObject([{ userId: OWNER }]);
             await expect(rows("organizationExclusions")).resolves.toHaveLength(1);
         });
+    });
+
+    it("puts all a directory sent about a person into their data export, by address or by the account it closed", async () => {
+        await provision("ada@acme.com");
+        await provision("other@acme.com");
+        await run(async (ctx) => {
+            await ctx.db.insert("scimUsers", {
+                active: false,
+                address: "former@rival.com",
+                createdAt: 1,
+                domain: "rival.com",
+                organizationId: RIVAL,
+                updatedAt: 1,
+                userId: ADA,
+                userName: "former",
+                userNameKey: "former",
+            });
+        });
+
+        const { isDone, page } = await run(async (ctx) => await ctx.runQuery(listDirectoryRecordsForExport, { cursor: null, userId: ADA }));
+
+        expect(isDone).toBe(true);
+        expect(page.map((record: { sent: object }) => record.sent)).toStrictEqual(
+            expect.arrayContaining([
+                { active: true, address: "ada@acme.com", displayName: "Ada", externalId: "x-ada@acme.com", userName: "ada@acme.com" },
+                { active: false, address: "former@rival.com", userName: "former" },
+            ]),
+        );
+        expect(page).toHaveLength(2);
     });
 
     it("answers what it can do, and that it knows no groups", async () => {

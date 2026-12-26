@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -221,16 +221,33 @@ describe("the screen of a refused sign-in", () => {
         expect(state.navigate).toHaveBeenCalledWith("/auth/sign-out?redirectTo=%2Fchat%2Ft1");
     });
 
-    it("tells a person outside the network where they are, with no way out of the organization and no code to enter", async () => {
+    it("tells a person outside the network where they are, with no code to enter", async () => {
         const user = userEvent.setup();
 
-        state.standing.current = refused("ip_address", { address: "198.51.100.24", twoFactorEnabled: true });
+        state.standing.current = refused("ip_address", { address: "198.51.100.24", twoFactorEnabled: false });
         renderScreen();
 
         await screen.findByText("you are at 198.51.100.24", { exact: false });
         expect(screen.getAllByRole("button").map((button) => button.textContent)).toStrictEqual(["Sign out", "Try again"]);
         await user.click(screen.getByRole("button", { name: "Try again" }));
         expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets a member leave from outside the network with a code", async () => {
+        const user = userEvent.setup();
+
+        state.standing.current = refused("ip_address", { address: null, twoFactorEnabled: true });
+        state.leave.mockRejectedValueOnce({ error: { code: "SECOND_FACTOR_REQUIRED" } }).mockResolvedValueOnce({});
+        state.verifyTotp.mockResolvedValue({});
+        renderScreen();
+
+        await user.click(await screen.findByRole("button", { name: "Leave organization" }));
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave organization" }));
+        await user.type(await screen.findByLabelText("Code from your authenticator app"), "123456");
+        await user.click(screen.getByRole("button", { name: "Confirm code" }));
+
+        await waitFor(() => expect(state.leave).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     });
 
     it("lets an owner in from outside with a code", async () => {

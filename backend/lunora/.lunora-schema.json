@@ -34172,6 +34172,12 @@
     "scimTokens": {
       "commitOrdered": false,
       "fields": {
+        "connectedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
         "createdAt": {
           "kind": "number",
           "nullable": false,

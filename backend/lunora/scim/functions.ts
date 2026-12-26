@@ -10,13 +10,13 @@ import { bytesToBase64, sha256Hex } from "../lib/crypto";
 import type { AuthActionCtx } from "../lib/crpc";
 import { authAction, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { enqueueJob } from "../lib/job-queue";
+import { systemDb } from "../lib/rls/scope";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
 import { recordAuditEvent } from "../organization-security/audit-record";
 import { isSecurityFeatureOn } from "../organization-security/features";
 import { requireOwnSession } from "../organization-security/own-session";
 import { SCIM_PREFIX, SCIM_TOKEN_PREFIX } from "./http";
-import { MAX_SCIM_USERS } from "./store";
 
 const IMPERSONATED = "User provisioning cannot be changed while impersonating";
 const NOT_OWNER = "Only organization owners can manage user provisioning";
@@ -30,6 +30,8 @@ export const getScim = authQuery
                 v.object({ closed: v.number(), createdAt: v.number(), lastUsedAt: v.union(v.number(), v.null()), people: v.number() }),
                 v.null(),
             ),
+            /** Disconnected, but not all it sent is forgotten: accounts it closed may still be closed. Disconnecting again goes on with it. */
+            isEnding: v.boolean(),
         }),
     )
     .query(async ({ ctx }) => {
@@ -43,21 +45,20 @@ export const getScim = authQuery
         const baseUrl = `${PUBLIC_ORIGIN}${SCIM_PREFIX}`;
         const token = await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { organizationId: organization.id } });
 
+        // Past the policies, which cannot count: the role was proved above, and only numbers leave here.
+        const { scimUsers } = systemDb(ctx);
+        const own = { organizationId: organization.id };
+
         if (!token) {
-            return { baseUrl, connection: null };
+            return { baseUrl, connection: null, isEnding: (await scimUsers.count(own)) > 0 };
         }
 
-        const { page: users } = await ctx.db.scimUsers.findMany({ limit: MAX_SCIM_USERS, where: { organizationId: organization.id } });
+        const [closed, people] = await Promise.all([
+            scimUsers.count({ ...own, active: false, userId: { isNull: false } }),
+            scimUsers.count({ ...own, deletedAt: { isNull: true } }),
+        ]);
 
-        return {
-            baseUrl,
-            connection: {
-                closed: users.filter((user) => !user.active && user.userId !== undefined).length,
-                createdAt: token.createdAt,
-                lastUsedAt: token.lastUsedAt ?? null,
-                people: users.filter((user) => user.deletedAt === undefined).length,
-            },
-        };
+        return { baseUrl, connection: { closed, createdAt: token.createdAt, lastUsedAt: token.lastUsedAt ?? null, people }, isEnding: false };
     });
 
 const vOwner = v.object({
@@ -96,7 +97,7 @@ export const saveToken = internalMutation
 
         await (current
             ? ctx.db.patch("scimTokens", current._id, { createdAt: ctx.now, lastUsedAt: null as never, tokenHash })
-            : ctx.db.insert("scimTokens", { createdAt: ctx.now, organizationId, tokenHash }));
+            : ctx.db.insert("scimTokens", { connectedAt: ctx.now, createdAt: ctx.now, organizationId, tokenHash }));
         await recordAuditEvent(ctx, organizationId, { actorId: userId, kind: current ? "scim.token_renewed" : "scim.connected" });
 
         return null;
@@ -129,15 +130,19 @@ export const createScimToken = authAction
 /** Users one run forgets. */
 const FORGET_PAGE = 20;
 
-/** Forgets the users an organization's directory sent until it was disconnected (`before`), a page a run. A directory connected since keeps its own. */
+/**
+ * Forgets the users a directory sent that is not connected any more, a page a run: every user of an organization with no directory, else those
+ * from before the connection it has now. Safe to run at any time.
+ */
 export const forgetDirectory = internalMutation
-    .input({ before: v.number(), organizationId: v.string().max(MAX_LENGTH.id) })
+    .input({ organizationId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
-    .mutation(async ({ args: { before, organizationId }, ctx }) => {
+    .mutation(async ({ args: { organizationId }, ctx }) => {
+        const token = await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { organizationId } });
         const { page } = await ctx.db.scimUsers.findMany({
             consistency: "primary",
             limit: FORGET_PAGE,
-            where: { organizationId, updatedAt: { lte: before } },
+            where: { organizationId, ...(token && { updatedAt: { lt: token.connectedAt } }) },
         });
 
         for (const user of page) {
@@ -145,7 +150,7 @@ export const forgetDirectory = internalMutation
         }
 
         if (page.length === FORGET_PAGE) {
-            await enqueueJob(internal.scim.functions.forgetDirectory, { before, organizationId }, { shardKey: ROOT_SHARD_KEY });
+            await enqueueJob(internal.scim.functions.forgetDirectory, { organizationId }, { shardKey: ROOT_SHARD_KEY });
         }
 
         return null;
@@ -172,7 +177,7 @@ export const removeToken = internalMutation
             await recordAuditEvent(ctx, organizationId, { actorId: userId, kind: "scim.disconnected" });
         }
 
-        await enqueueJob(internal.scim.functions.forgetDirectory, { before: ctx.now, organizationId }, { shardKey: ROOT_SHARD_KEY });
+        await enqueueJob(internal.scim.functions.forgetDirectory, { organizationId }, { shardKey: ROOT_SHARD_KEY });
 
         return null;
     });

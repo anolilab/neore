@@ -53,7 +53,13 @@ const baseUrlOf = (request: Request): string => `${PUBLIC_ORIGIN || new URL(requ
 
 const tooMany = (): ScimError => new ScimError(429, "Too many requests. Try again shortly.");
 
-const authenticate = async (ctx: HttpActionCtx, request: Request): Promise<string> => {
+/** The connection a token speaks for: every change is held to it (`scim/store.ts`). */
+interface Connection {
+    connectedAt: number;
+    organizationId: string;
+}
+
+const authenticate = async (ctx: HttpActionCtx, request: Request): Promise<Connection> => {
     const token = BEARER.exec(request.headers.get("authorization") ?? "")?.[1];
 
     if (!token || !TOKEN.test(token)) {
@@ -66,11 +72,11 @@ const authenticate = async (ctx: HttpActionCtx, request: Request): Promise<strin
     });
 
     if ("refusal" in answered) {
-        throw answered.refusal === "limited" ? tooMany() : new ScimError(401, "This provisioning token is not valid any more.");
+        throw answered.refusal === "limited" ? tooMany() : REFUSALS.disconnected();
     }
 
     const { ok } = await ctx.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, {
-        identifier: answered.organizationId,
+        identifier: answered.connection.organizationId,
         key: "scim/request:free",
     });
 
@@ -78,7 +84,7 @@ const authenticate = async (ctx: HttpActionCtx, request: Request): Promise<strin
         throw tooMany();
     }
 
-    return answered.organizationId;
+    return answered.connection;
 };
 
 const readBody = async (request: Request): Promise<unknown> => {
@@ -95,11 +101,14 @@ const readBody = async (request: Request): Promise<unknown> => {
     }
 };
 
-const REFUSALS: Readonly<Record<"conflict" | "domain" | "full" | "gone" | "only_owner", () => ScimError>> = {
+const REFUSALS: Readonly<Record<"changed" | "conflict" | "disconnected" | "domain" | "full" | "gone" | "members_full" | "only_owner", () => ScimError>> = {
+    changed: () => new ScimError(409, "The user was changed at the same time. Send the change again."),
     conflict: () => new ScimError(409, "Another user of this directory has this user name or address.", "uniqueness"),
+    disconnected: () => new ScimError(401, "This provisioning token is not valid any more."),
     domain: () => new ScimError(400, "The address is not of a domain the organization has verified in Neore.", "invalidValue"),
     full: () => new ScimError(400, "The organization's directory holds the most users Neore takes.", "tooMany"),
     gone: () => new ScimError(404, "There is no such user."),
+    members_full: () => new ScimError(400, "The organization has the most members Neore allows. Make room for this person first.", "tooMany"),
     only_owner: () => new ScimError(400, "This person is the organization's only owner in Neore. Make somebody else an owner first.", "mutability"),
 };
 
@@ -111,7 +120,7 @@ const userOf = (outcome: { refusal: keyof typeof REFUSALS } | { user: ScimUserRo
     return outcome.user;
 };
 
-type Handler = (call: { baseUrl: string; ctx: HttpActionCtx; id: string; organizationId: string; request: Request }) => Promise<Response>;
+type Handler = (call: { baseUrl: string; connection: Connection; ctx: HttpActionCtx; id: string; request: Request }) => Promise<Response>;
 
 /** Any route: who is asking first, and every failure in SCIM's own words. */
 const route =
@@ -120,9 +129,9 @@ const route =
         try {
             const ctx = c.var.lunora;
             const request = c.req.raw;
-            const organizationId = await authenticate(ctx, request);
+            const connection = await authenticate(ctx, request);
 
-            return await handler({ baseUrl: baseUrlOf(request), ctx, id: c.req.param("id") ?? "", organizationId, request });
+            return await handler({ baseUrl: baseUrlOf(request), connection, ctx, id: c.req.param("id") ?? "", request });
         } catch (error) {
             if (error instanceof ScimError) {
                 return answer(errorBody(error), error.status, {
@@ -143,7 +152,7 @@ const numberOf = (value: string | null, fallback: number): number => {
     return Number.isNaN(parsed) ? fallback : parsed;
 };
 
-const listUsers: Handler = async ({ baseUrl, ctx, organizationId, request }) => {
+const listUsers: Handler = async ({ baseUrl, connection: { organizationId }, ctx, request }) => {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("filter");
     const filter = query ? parseUserFilter(query) : undefined;
@@ -166,24 +175,32 @@ const readRow = async (ctx: HttpActionCtx, organizationId: string, id: string): 
     return row;
 };
 
-const createUser: Handler = async ({ baseUrl, ctx, organizationId, request }) => {
-    const user = userOf(await ctx.runMutation(internal.scim.store.createUser, { organizationId, user: readUser(await readBody(request)) }));
+const createUser: Handler = async ({ baseUrl, connection, ctx, request }) => {
+    const user = userOf(await ctx.runMutation(internal.scim.store.createUser, { connection, user: readUser(await readBody(request)) }));
 
     return answer(toResource(user, baseUrl), 201, { location: `${baseUrl}/Users/${user.id}` });
 };
 
-/** PUT replaces the user, PATCH changes it: both end in the whole user as it is to be. */
+/** Tries for a user that two requests change at once: directories send several about one person in a row. */
+const CHANGE_TRIES = 3;
+
+/** PUT replaces the user, PATCH changes it: both end in the whole user as it is to be, made again when it was changed meanwhile. */
 const changeUser =
     (change: (row: ScimUserRow, body: unknown, baseUrl: string) => ScimUserInput): Handler =>
-    async ({ baseUrl, ctx, id, organizationId, request }) => {
-        const row = await readRow(ctx, organizationId, id);
-        const user = change(row, await readBody(request), baseUrl);
+    async ({ baseUrl, connection, ctx, id, request }) => {
+        const body = await readBody(request);
+        const attempt = async (triesLeft: number): Promise<ScimUserRow> => {
+            const row = await readRow(ctx, connection.organizationId, id);
+            const outcome = await ctx.runMutation(internal.scim.store.saveUser, { connection, id, readAt: row.updatedAt, user: change(row, body, baseUrl) });
 
-        return answer(toResource(userOf(await ctx.runMutation(internal.scim.store.saveUser, { id, organizationId, user })), baseUrl));
+            return "refusal" in outcome && outcome.refusal === "changed" && triesLeft > 1 ? await attempt(triesLeft - 1) : userOf(outcome);
+        };
+
+        return answer(toResource(await attempt(CHANGE_TRIES), baseUrl));
     };
 
-const deleteUser: Handler = async ({ ctx, id, organizationId }) => {
-    const refusal = await ctx.runMutation(internal.scim.store.deleteUser, { id, organizationId });
+const deleteUser: Handler = async ({ connection, ctx, id }) => {
+    const refusal = await ctx.runMutation(internal.scim.store.deleteUser, { connection, id });
 
     if (refusal) {
         throw REFUSALS[refusal]();
@@ -231,7 +248,7 @@ export const createScimRouter = (): Hono<ScimEnv> => {
     app.post("/Users", route(createUser));
     app.get(
         "/Users/:id",
-        route(async ({ baseUrl, ctx, id, organizationId }) => answer(toResource(await readRow(ctx, organizationId, id), baseUrl))),
+        route(async ({ baseUrl, connection, ctx, id }) => answer(toResource(await readRow(ctx, connection.organizationId, id), baseUrl))),
     );
     app.put("/Users/:id", route(changeUser((row, body) => readUser(body, row.active))));
     app.patch("/Users/:id", route(changeUser(patchUser)));

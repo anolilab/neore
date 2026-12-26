@@ -419,7 +419,36 @@ describe("the organization access guard", () => {
         await expect(world.post("/sign-out", {}, outside)).resolves.toMatchObject({ status: 200 });
 
         await world.signInByLink();
-        await expect(world.post("/two-factor/enable", { password: PASSWORD }, inside)).resolves.toMatchObject({ status: 200 });
+
+        const started = await world.post("/two-factor/enable", { password: PASSWORD }, inside);
+
+        const secret = new URL(String(started.body?.totpURI)).searchParams.get("secret")!;
+
+        // Begun inside, it is not finished outside either.
+        await expect(world.post("/two-factor/verify-totp", { code: codeOf(secret) }, outside)).resolves.toMatchObject(refused);
+        await expect(world.post("/two-factor/verify-totp", { code: codeOf(secret) }, inside)).resolves.toMatchObject({ status: 200 });
+    });
+
+    it("lets a member leave from anywhere with a second factor they prove now", async () => {
+        const outside = { "cf-connecting-ip": "9.9.9.9" };
+
+        await world.signUp();
+        await world.post("/organization/create", { name: "Acme", slug: "acme" });
+
+        const organizationId = world.database.organization![0]!.id;
+        const code = await enableTwoFactor(world, PASSWORD);
+
+        world.database.member!.push({ createdAt: new Date(), id: "other", organizationId, role: "owner", userId: "someone" });
+        world.rule.ipRanges = ["8.8.8.0/24"];
+        world.forgetCookies();
+        await world.signInByLink();
+
+        await expect(world.post("/organization/leave", { organizationId }, outside)).resolves.toMatchObject({
+            body: { code: "SECOND_FACTOR_REQUIRED" },
+            status: 403,
+        });
+        await world.post("/two-factor/verify-totp", { code: code() }, outside);
+        await expect(world.post("/organization/leave", { organizationId }, outside)).resolves.toMatchObject({ status: 200 });
     });
 });
 

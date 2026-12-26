@@ -57,6 +57,12 @@ describe(readUser, () => {
         ).toStrictEqual({ active: true, address: "ada@acme.com", displayName: "Ada Lovelace", userName: "alovelace" });
     });
 
+    it("keeps a name of long parts within what is stored", () => {
+        const { displayName } = readUser({ name: { familyName: "l".repeat(100), givenName: "a".repeat(100) }, userName: "ada@acme.com" });
+
+        expect(displayName).toHaveLength(200);
+    });
+
     it.each([
         {},
         { userName: "alovelace" },
@@ -84,6 +90,14 @@ describe(patchUser, () => {
         expect(patch({ op: "replace", path: 'emails[type eq "work"].value', value: "king@acme.com" })).toMatchObject({ address: "ada@acme.com" });
         expect(patch({ op: "replace", path: "userName", value: "king@acme.com" })).toMatchObject({ address: "king@acme.com", userName: "king@acme.com" });
         expect(patch({ op: "remove", path: "externalId" })).not.toHaveProperty("externalId");
+    });
+
+    it("removes a name that is removed, and only that", () => {
+        expect(patch({ op: "remove", path: "displayName" })).not.toHaveProperty("displayName");
+        expect(patch({ op: "remove", path: "name" })).toMatchObject({ displayName: "Ada L" });
+        expect(patch({ op: "remove", path: "displayName" }, { op: "replace", path: "name.formatted", value: "Ada King" })).toMatchObject({
+            displayName: "Ada King",
+        });
     });
 
     it("reads the last word of several", () => {
@@ -125,6 +139,16 @@ describe(patchUser, () => {
 
 describe(parseUserFilter, () => {
     const resource = toResource(ROW, BASE);
+
+    it("tells directory ids apart by case, with a lookup or without one", () => {
+        expect(parseUserFilter('externalId eq "X-1"').matches(resource)).toBe(false);
+        expect(parseUserFilter('externalId eq "X-1" and active eq true').matches(resource)).toBe(false);
+        expect(parseUserFilter('userName eq "ADA@acme.com" and active eq true').matches(resource)).toBe(true);
+    });
+
+    it.each(["constructor", "toString"])("looks nothing up by %s", (name) => {
+        expect(parseUserFilter(`${name} eq "x"`)).not.toHaveProperty("lookup");
+    });
 
     it("looks an exact name or directory id up, in any case of the attribute", () => {
         expect(parseUserFilter('userName eq "Ada@acme.com"')).toMatchObject({ lookup: { attribute: "userName", value: "Ada@acme.com" } });

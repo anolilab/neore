@@ -18,6 +18,8 @@ import { MAX_LENGTH } from "../lib/validators";
 import { isClosedByDirectory } from "../organization-security/access-rows";
 import { queueNotePrune } from "../project-notes/sweep";
 import { excludedAddressDigest } from "./lib/excluded-address";
+import { isOwnerRole } from "./lib/owner-role";
+import { syncTeamMemberCount } from "./lib/team-count";
 
 interface Person {
     email: string;
@@ -35,7 +37,8 @@ const queueMembershipJobs = async ({ organizationId, userId }: Person): Promise<
 
 /** Whether the person is the only owner left: an organization without one could never be managed again. */
 export const isOnlyOwner = async (ctx: Pick<MutationCtx, "db">, organizationId: string, userId: string): Promise<boolean> => {
-    const { page: owners } = await ctx.db.member.findMany({ consistency: "primary", limit: 2, where: { organizationId, role: "owner" } });
+    const { page: members } = await ctx.db.member.findMany({ consistency: "primary", where: { organizationId } });
+    const owners = members.filter((member) => isOwnerRole(member.role));
 
     return owners.length === 1 && owners[0]?.userId === userId;
 };
@@ -58,6 +61,7 @@ export const closeMembership = async (ctx: MutationCtx, person: Person): Promise
 
         for (const place of places) {
             await ctx.db.delete("teamMember", place._id);
+            await syncTeamMemberCount(ctx, place.teamId);
         }
     }
 
@@ -89,26 +93,27 @@ export const allowAddress = async (ctx: MutationCtx, organizationId: string, ema
     }
 };
 
-/** Gives a person whose access was closed their membership back. `false`: the organization is full, and they are not a member. */
-export const reopenMembership = async (ctx: MutationCtx, person: Person): Promise<boolean> => {
-    const { email, organizationId, userId } = person;
-
-    await allowAddress(ctx, organizationId, email);
-
+/** Whether the person can be a member: they are one, or there is room for one more. */
+export const hasRoomFor = async (ctx: Pick<MutationCtx, "db">, organizationId: string, userId: string): Promise<boolean> => {
     if ((await findMembership(ctx, organizationId, userId)) !== null) {
         return true;
     }
 
     const { page: members } = await ctx.db.member.findMany({ consistency: "primary", limit: MEMBERSHIP_LIMIT, where: { organizationId } });
 
-    if (members.length >= MEMBERSHIP_LIMIT) {
-        return false;
+    return members.length < MEMBERSHIP_LIMIT;
+};
+
+/** Gives a person whose access was closed their membership back. Ask {@link hasRoomFor} first. */
+export const reopenMembership = async (ctx: MutationCtx, person: Person): Promise<void> => {
+    const { email, organizationId, userId } = person;
+
+    await allowAddress(ctx, organizationId, email);
+
+    if ((await findMembership(ctx, organizationId, userId)) === null) {
+        await ctx.db.insert("member", { createdAt: ctx.now, organizationId, role: "member", userId });
+        await queueMembershipJobs(person);
     }
-
-    await ctx.db.insert("member", { createdAt: ctx.now, organizationId, role: "member", userId });
-    await queueMembershipJobs(person);
-
-    return true;
 };
 
 /** Sessions, or keys, one run ends: a session costs three D1 statements (read, delete, its history row). */

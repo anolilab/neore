@@ -22,6 +22,13 @@ export const sendForVisitor = async (input: RequestInfo | URL, init: RequestInit
 /** `fetch` for a client that runs while a request is being answered (`LunoraClient`, server-side rendering). */
 export const visitorFetch: typeof fetch = async (input, init) => {
     const { getRequestHeaders } = await import("@tanstack/react-start/server");
+    let visitor = new Headers();
 
-    return await sendForVisitor(input, init, new Headers(getRequestHeaders()));
+    try {
+        visitor = new Headers(getRequestHeaders());
+    } catch {
+        // No request is being answered (any more), so there is no visitor to speak for: it goes out without an address.
+    }
+
+    return await sendForVisitor(input, init, visitor);
 };

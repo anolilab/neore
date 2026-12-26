@@ -110,6 +110,28 @@ describe("the provisioning card", () => {
         await screen.findByText("41 people listed, 2 accounts closed. Your directory has not called yet.");
     });
 
+    it("shows a token that was made also when the connection cannot be read after it", async () => {
+        const user = userEvent.setup();
+
+        state.actions.createScimToken!.mockResolvedValue({ token: "scim_secret" });
+        renderCard();
+        await user.click(await screen.findByRole("button", { name: "Connect a directory" }));
+
+        await expect(screen.findByText("scim_secret")).resolves.toBeDefined();
+    });
+
+    it("lets an owner go on with a disconnection that did not finish, without the feature", async () => {
+        const user = userEvent.setup();
+
+        state.features.current = { scim: false };
+        state.scim.current = { baseUrl: BASE, connection: null, isEnding: true };
+        renderCard();
+        await user.click(await screen.findByRole("button", { name: "Disconnect again" }));
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: DISCONNECT }));
+        await waitFor(() => expect(state.actions.disconnectScim).toHaveBeenCalledWith({ organizationId: "org-1" }));
+        expect(screen.queryByRole("button", { name: "Connect a directory" })).toBeNull();
+    });
+
     it("asks for a code when the sign-in is old, and goes on after it", async () => {
         const user = userEvent.setup();
 

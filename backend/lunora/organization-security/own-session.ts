@@ -2,10 +2,8 @@ import { LunoraError } from "lunorash/server";
 
 import type { MutationCtx } from "../_generated/server";
 import { signInStanding } from "../auth/lib/sign-in-standing";
+import { FRESH_PROOF_WINDOW_MS } from "./fresh-proof";
 import type { SessionSignIn } from "./rules";
-
-/** A change that decides who signs in, or whose access is closed, needs a sign-in or a code this recent. */
-export const FRESH_PROOF_WINDOW_MS = 15 * 60 * 1000;
 
 /** `FORBIDDEN` with this in `data.code`: the sign-in is older than that. */
 export const FRESH_SIGN_IN_REQUIRED = "FRESH_SIGN_IN_REQUIRED";
