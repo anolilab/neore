@@ -1528,7 +1528,7 @@ $("steering").addEventListener("change", async (event) => {
         allowed
         && (confirmed === undefined
             || !(await globalThis.neoreDevice.confirm(
-                "Start Neore's own agent with steering? A message you send while it works is added to what it is doing at its next step. It is an experiment; the agent's permissions and the questions it asks you do not change.",
+                "Start Neore's own agent with steering? The web app's \"Add to this turn\" button on a running coding-agent thread then adds your message to what the agent is doing, at its next step. Messages typed anywhere else still wait for the turn to end. It is an experiment; the agent's permissions and the questions it asks you do not change.",
             )))
     ) {
         checkbox.checked = false;

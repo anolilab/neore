@@ -301,10 +301,11 @@
 
                 <h2 id="steering-heading">Send a message to Neore's own agent while it works</h2>
                 <p id="steering-help" class="muted">
-                    Off by default, and an experiment. When on, Neore's own agent on this computer is started with steering: a message you send while it works reaches the model
-                    at its next step, after every tool it asked for has finished, never in the middle of one. A message it cannot take then (the turn ended, you pressed Stop) is
-                    sent as an ordinary message or dropped with the queue. It does not change what the agent may do or ask you about. Turning this off, or pairing or unpairing,
-                    applies to the next agent you start.
+                    Off by default, and an experiment. When on, Neore's own agent on this computer is started with steering, and the web app's "Add to this turn" button on a
+                    running coding-agent thread adds your message to what the agent is doing, at its next step: after every tool it asked for has finished, never in the middle of
+                    one. A message typed anywhere else (this app's own window, your phone) still waits for the turn to end. A message the agent cannot take is sent as an ordinary
+                    message, or dropped if you pressed Stop. It does not change what the agent may do or ask you about. Turning this off, or pairing or unpairing, applies to the next
+                    agent you start.
                 </p>
                 <label class="check touch">
                     <input type="checkbox" id="steering" aria-describedby="steering-help" disabled />
