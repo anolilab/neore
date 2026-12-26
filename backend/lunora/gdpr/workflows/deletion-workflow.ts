@@ -854,6 +854,11 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
             ),
     );
     await drain(
+        "anonymise-admin-audit-log",
+        async (round) =>
+            await context.run(steps.anonymiseAdminAuditLog, { userId: args.userId }, { dedupId: stepDedupId(scope, "anonymise-admin-audit-log", round) }),
+    );
+    await drain(
         "delete-user-browser-data",
         async (round) =>
             await context.run(
