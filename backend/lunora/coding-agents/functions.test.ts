@@ -382,6 +382,45 @@ describe("createRun admission", () => {
     });
 });
 
+describe("createRun in a chat that was deleted", () => {
+    let harness: ReturnType<typeof lunoraTest>;
+
+    beforeEach(() => {
+        harness = lunoraTest(schema as never);
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    const startIn = async (shape: "deleting" | "gone" | "live") =>
+        await harness.run(async (ctx: any) => {
+            const userId = await ctx.db.insert("user", { createdAt: 1, email: "dana@example.com", emailVerified: true, name: "Dana Tester", updatedAt: 1 });
+            const threadId = await ctx.db.insert("threads", { status: "active", title: "T", userId, ...(shape === "deleting" && { deletingAt: 1 }) });
+
+            if (shape === "gone") {
+                await ctx.db.delete("threads", threadId);
+            }
+
+            return await ctx.runMutation(createRun, {
+                agent: "claude_code",
+                openPr: false,
+                prompt: "fix the failing test",
+                repoUrl: "https://github.com/a/b.git",
+                threadId,
+                userId,
+            });
+        });
+
+    it.each(["deleting", "gone"] as const)("starts no run in a chat that is %s", async (shape) => {
+        expect(await startIn(shape)).toStrictEqual({ error: "This chat was deleted" });
+    });
+
+    it("still starts a run in a live chat", async () => {
+        expect(await startIn("live")).not.toStrictEqual({ error: "This chat was deleted" });
+    });
+});
+
 describe("createRun in an organization that lists its models", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
