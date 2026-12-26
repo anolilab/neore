@@ -86,7 +86,7 @@ const ChipsCombobox = ({
             </ComboboxChips>
             <ComboboxPopup aria-label={label}>
                 <ComboboxEmpty>{emptyText}</ComboboxEmpty>
-                <ComboboxList>
+                <ComboboxList aria-label={label}>
                     {(item: string) => (
                         <ComboboxItem key={item} value={item}>
                             <span className="flex min-w-0 items-center gap-2">

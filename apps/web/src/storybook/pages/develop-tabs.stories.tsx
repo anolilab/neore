@@ -426,6 +426,7 @@ export const LabelsAndReviewers: Story = {
 
         await expect(save).toHaveAttribute("aria-disabled", "true");
         await userEvent.type(dialog.getByRole("combobox", { name: "Labels" }), "bug");
+        await expect(await screen.findByRole("listbox", { name: "Labels" }, PAGE_WAIT)).toBeInTheDocument();
         await userEvent.click(await screen.findByRole("option", { name: "bug" }, PAGE_WAIT));
         await waitFor(() => expect(save).not.toHaveAttribute("aria-disabled", "true"));
     },
