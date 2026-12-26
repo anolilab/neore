@@ -174,6 +174,107 @@ describe("joining by a company address", { timeout: 30_000 }, () => {
         expect(memberOf(world, NEW)).toBeUndefined();
     });
 
+    describe("while joining needs the Team plan", () => {
+        beforeEach(() => {
+            vi.stubEnv("TEAM_PLAN_LIMITS", "true");
+            vi.stubEnv("CREEM_API_KEY", "creem_key");
+            vi.stubEnv("CREEM_PRODUCT_TEAM", "prod_team");
+        });
+
+        it("creates the account of a free organization, signs it in and does not join it", async () => {
+            const world = await createWorld();
+
+            world.openDomains.set("acme.com", ORG);
+            await expect(signInByCode(world, NEW)).resolves.toMatchObject({ status: 200 });
+
+            expect(world.db.user!.some((row) => row.email === NEW)).toBe(true);
+            expect(world.db.session).toHaveLength(1);
+            expect(world.db.session![0]).not.toHaveProperty("activeOrganizationId", ORG);
+            expect(memberOf(world, NEW)).toBeUndefined();
+            expect(seats).toStrictEqual([]);
+            expect(world.changes).not.toContainEqual(expect.objectContaining({ kind: "member.joined" }));
+        });
+
+        it("signs in by mailed code without adding anyone, and writes no half row, when the plan cannot be read", async () => {
+            const world = await createWorld();
+
+            world.openDomains.set("acme.com", ORG);
+            world.planRead.fails = true;
+
+            const failed = await signInByCode(world, NEW);
+
+            // Signed in, not added: the account stays, with no membership.
+            expect(failed.status).toBe(200);
+            expect(memberOf(world, NEW)).toBeUndefined();
+            expect(world.db.member).toStrictEqual([]);
+        });
+
+        describe("through the organization's single sign-on", () => {
+            it("refuses a new person before an account exists", async () => {
+                const world = await connectedWorld({ email: NEW, sub: "new" });
+
+                world.openDomains.set("acme.com", ORG);
+                await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ search: expect.stringContaining("TEAM_PLAN_REQUIRED") });
+                expect(world.db.user!.some((row) => row.email === NEW)).toBe(false);
+                expect(world.db.member!.some((row) => row.userId !== "u-owner@acme.com")).toBe(false);
+                expect(world.db.account!.some((row) => row.accountId === "new")).toBe(false);
+            });
+
+            it("lets a person who is a member already sign in, also on free", async () => {
+                const world = await connectedWorld({ email: "ada@acme.com", sub: "ada" });
+                const ada = await world.addUser("ada@acme.com", "member");
+
+                await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ pathname: "/chat" });
+                expect(world.db.session!.some((row) => row.userId === ada)).toBe(true);
+            });
+
+            it("tells a person with an account and no membership that the organization needs Team, not to join first", async () => {
+                const world = await connectedWorld({ email: "ada@acme.com", sub: "ada" });
+                const ada = await world.addUser("ada@acme.com");
+
+                world.openDomains.set("acme.com", ORG);
+                await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ search: expect.stringContaining("TEAM_PLAN_REQUIRED") });
+                expect(world.db.session!.filter((row) => row.userId === ada)).toStrictEqual([]);
+            });
+
+            it.each(["pro", "enterprise"])("takes a new person of an organization on %s", async (baseTier) => {
+                const world = await connectedWorld({ email: NEW, sub: "new" });
+
+                Object.assign(world.db.organization![0]!, { baseTier });
+                world.openDomains.set("acme.com", ORG);
+                await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ pathname: "/chat" });
+                expect(memberOf(world, NEW)).toMatchObject({ organizationId: ORG });
+            });
+
+            it("fails the sign-in of a new person when the plan cannot be read, so it can be tried again", async () => {
+                const world = await connectedWorld({ email: NEW, sub: "new" });
+
+                world.openDomains.set("acme.com", ORG);
+                Object.assign(world.db.organization![0]!, { baseTier: "pro" });
+                world.planRead.fails = true;
+
+                const failed = await signInThrough(world, world.providerId);
+
+                expect(failed.pathname).not.toBe("/chat");
+                expect(world.db.user!.some((row) => row.email === NEW)).toBe(false);
+
+                world.planRead.fails = false;
+                world.cookies.clear();
+                await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ pathname: "/chat" });
+                expect(memberOf(world, NEW)).toMatchObject({ organizationId: ORG });
+            });
+        });
+
+        it.each(["pro", "enterprise"])("joins an organization on %s", async (baseTier) => {
+            const world = await createWorld();
+
+            Object.assign(world.db.organization![0]!, { baseTier });
+            world.openDomains.set("acme.com", ORG);
+            await expect(signInByCode(world, NEW)).resolves.toMatchObject({ status: 200 });
+            expect(memberOf(world, NEW)).toMatchObject({ organizationId: ORG, role: "member" });
+        });
+    });
+
     it("remembers whom an owner removed, until they accept an invitation", async () => {
         const world = await createWorld();
 
