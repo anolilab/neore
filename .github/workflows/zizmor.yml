@@ -10,6 +10,11 @@ on:
         branches: ["main"]
         paths:
             - ".github/**"
+# One run and one waiting, the waiting one replaced by the newest: merges minutes apart otherwise queue a run each.
+concurrency:
+    group: "${{ github.workflow }}-${{ github.ref }}"
+    cancel-in-progress: "${{ github.event_name == 'pull_request' }}"
+
 permissions: {}
 
 # No `concurrency` here: the shared workflow sets its own, and a caller group equal to
