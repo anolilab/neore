@@ -2302,7 +2302,7 @@ describe("stopping and revoking", () => {
     });
 
     describe("what a removed computer is told", () => {
-        const HOLDS = async (device: Paired, { payload, signature }: Record<string, any>) => {
+        const expectNoticeHolds = async (device: Paired, { payload, signature }: Record<string, any>) => {
             expect(JSON.parse(payload)).toMatchObject({ deviceId: device.deviceId, kind: "removed", v: 1 });
 
             await expect(signDevicePayload(device.secret, "removed", payload)).resolves.toBe(signature);
@@ -2330,7 +2330,7 @@ describe("stopping and revoking", () => {
                 const answer = await turn(device, threadId, "t1", 0, [START()]);
 
                 expect(answer).toMatchObject({ json: { error: "device_removed" }, status: 401 });
-                await HOLDS(device, answer.json);
+                await expectNoticeHolds(device, answer.json);
             }
         });
 

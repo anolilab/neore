@@ -20,7 +20,7 @@ const SCOPE = "device-removed";
 /** Long enough for a computer that was asleep or offline when it was removed; its agents do not outlive a restart. */
 const REMOVAL_NOTICE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
-export interface RemovalNotice {
+interface RemovalNotice {
     payload: string;
     signature: string;
 }

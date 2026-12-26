@@ -3206,7 +3206,10 @@ describe("a start after the account removed this computer while it was off", () 
         core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
         core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: true, roots: [] }));
         core.acpView.mockReturnValue(
-            JSON.stringify({ agents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }], consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: "/srv/app" }] }),
+            JSON.stringify({
+                agents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }],
+                consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: "/srv/app" }],
+            }),
         );
         core.removalNoticeHolds.mockReturnValue(true);
         fake.handlers.clear();

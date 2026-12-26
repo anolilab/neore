@@ -427,6 +427,8 @@ export interface DevicePost {
 /** The answer to a post whose device is unknown (`ownerId` null) or whose signature does not hold. */
 type RefuseDevice = (deviceId: string, ownerId: string | null) => Promise<Response>;
 
+const refuseAlike: RefuseDevice = async () => unauthorized();
+
 interface SignedPost {
     deviceId: string;
     now: number;
@@ -448,7 +450,7 @@ export const readDevicePost = async (
     context: HttpActionCtx,
     request: Request,
     maxBytes: number,
-    refuse: RefuseDevice = async () => unauthorized(),
+    refuse: RefuseDevice = refuseAlike,
 ): Promise<DevicePost | Response> => {
     const now = Date.now();
 
@@ -516,7 +518,7 @@ export const verifyDevicePost = async (
     request: Request,
     maxBytes: number,
     verify: (ownerId: string, post: SignedPost) => Promise<{ userId: string } | null> = verifyTurnPost,
-    refuse: RefuseDevice = async () => unauthorized(),
+    refuse: RefuseDevice = refuseAlike,
 ): Promise<Response | VerifiedDevicePost> => {
     const post = await readDevicePost(context, request, maxBytes, refuse);
 
