@@ -171,7 +171,7 @@ export class ShareController {
 
             // Closed while the server answered: it is told that nothing came of it.
             if (generation !== this.generation || !isOpen()) {
-                this.tellStopped(sessionId, previewId);
+                void this.tellStopped(sessionId, previewId);
 
                 return { reason: SHARE_REASON.previewEnded, shared: false };
             }
@@ -180,10 +180,10 @@ export class ShareController {
 
             this.shares.set(sessionId, share);
             share.stopBeating = this.dependencies.repeat(() => {
-                this.beat(sessionId, share);
+                void this.beat(sessionId, share);
             }, BEAT_MS);
             this.connect(sessionId, share, begun.ticket);
-            this.sayWhere(sessionId, share);
+            void this.sayWhere(sessionId, share);
             subject.onShared(true);
             this.dependencies.log(`[preview] share session=${sessionId} port=${String(subject.target.port)}`);
             this.dependencies.onChange();
@@ -200,14 +200,14 @@ export class ShareController {
 
         if (share !== undefined) {
             this.end(sessionId, share, reason);
-            this.tellStopped(sessionId, share.previewId);
+            void this.tellStopped(sessionId, share.previewId);
         }
     }
 
     /** The person switched direct connections on or off: that counts from now, not from the next beat. */
     public directChanged(): void {
         for (const [sessionId, share] of this.shares) {
-            this.sayWhere(sessionId, share, true);
+            void this.sayWhere(sessionId, share, true);
         }
     }
 
@@ -253,7 +253,7 @@ export class ShareController {
             const until = isRecord(body) ? body.until : undefined;
 
             if (ticket === undefined || typeof until !== "number" || !isShareId(name)) {
-                this.tellStopped(sessionId, previewId);
+                void this.tellStopped(sessionId, previewId);
 
                 return SHARE_REASON.unavailable;
             }
@@ -264,7 +264,7 @@ export class ShareController {
             return { ...DIRECT_KEY.test(direct) && { directKey: Buffer.from(direct, "hex") }, name, ticket, until: Math.min(until, this.dependencies.now() + SHARE_MS) };
         } catch {
             // It may have been begun without the answer reaching here.
-            this.tellStopped(sessionId, previewId);
+            void this.tellStopped(sessionId, previewId);
 
             return SHARE_REASON.unavailable;
         }
@@ -363,9 +363,9 @@ export class ShareController {
 
         if (code === ENDED) {
             this.end(sessionId, share, SHARE_REASON.ended);
-            this.tellStopped(sessionId, share.previewId);
+            void this.tellStopped(sessionId, share.previewId);
         } else if (hadLasted && code !== REPLACED) {
-            this.beat(sessionId, share);
+            void this.beat(sessionId, share);
         }
 
         this.dependencies.onChange();
@@ -381,7 +381,7 @@ export class ShareController {
 
         if (this.dependencies.now() >= share.until) {
             this.end(sessionId, share, SHARE_REASON.ended);
-            this.tellStopped(sessionId, share.previewId);
+            void this.tellStopped(sessionId, share.previewId);
 
             return;
         }
@@ -428,7 +428,7 @@ export class ShareController {
 
         if (misses >= MAX_MISSES) {
             this.end(sessionId, share, SHARE_REASON.lost);
-            this.tellStopped(sessionId, share.previewId);
+            void this.tellStopped(sessionId, share.previewId);
         } else if (yes?.ticket !== undefined && share.tunnel === undefined) {
             // Without a ticket the connection was lost while this beat was on its way: the next one asks for one.
             this.connect(sessionId, share, yes.ticket);

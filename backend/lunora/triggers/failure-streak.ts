@@ -1,5 +1,5 @@
 /**
- * When a trigger stops retrying on its own.
+ * When a trigger stops retrying on its own. A repeating task that is refused at its start counts the same way (`tasks/internal.ts`).
  *
  * A run that fails for a reason only its owner can fix (the model is no longer
  * offered, the custom endpoint is gone, the plan no longer covers the model)
@@ -70,11 +70,11 @@ export const advanceStreak = (streak: number, outcome: RunOutcome): { pause: boo
     return { pause: outcome === "permanent" || next >= TRIGGER_PAUSE_AFTER_FAILURES, streak: next };
 };
 
-/** The notification body for a paused trigger: what happened, then why the last run failed. A permanent failure says only why. */
-export const pausedNoticeBody = (error: string | undefined, permanent = false): string => {
+/** The notification body for what paused: what happened, then why the last run failed. A permanent failure says only why. */
+export const pausedNoticeBody = (error: string | undefined, permanent = false, what: "task" | "trigger" = "trigger"): string => {
     if (permanent) {
         return `Paused. ${error ?? "It cannot run again as it is."}`;
     }
 
-    return `Paused after ${String(TRIGGER_PAUSE_AFTER_FAILURES)} failed runs in a row. Fix the cause and turn the trigger back on.${error ? ` Last error: ${error}` : ""}`;
+    return `Paused after ${String(TRIGGER_PAUSE_AFTER_FAILURES)} failed runs in a row. Fix the cause and turn the ${what} back on.${error ? ` Last error: ${error}` : ""}`;
 };

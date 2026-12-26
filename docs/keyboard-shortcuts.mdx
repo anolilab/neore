@@ -90,6 +90,17 @@ You can record two more keys for this at **Settings → App → Keyboard Shortcu
 
 The main button shows its own key. A button that deletes something, or a dialog with a multi-line field, shows `Ctrl ↵` or `⌘ ↵`: there a plain `Enter` does not run it.
 
+### Reviewing a diff
+
+| Shortcut | Action |
+|---|---|
+| `J` / `K` | Next or previous change, going on to the next or previous file |
+| `N` / `P` | Next or previous file |
+| `V` | Mark the file as viewed, or as not viewed |
+| `U` | Next file that is not viewed, or that changed since you viewed it |
+
+These work while the focus is in the files of a pull or merge request: click a file or a line, or move there with `Tab` first. `J`, `K`, `N` and `P` also work in the diff of a coding agent's turn in your own chats. They do nothing while you type a comment, and they stop at the first and the last change.
+
 ### Search and help
 
 | Shortcut | Action |

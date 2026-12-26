@@ -80,6 +80,9 @@ vi.mock("../lib/job-queue", () => {
         enqueueJob: vi.fn(async (_ref: unknown, args: Record<string, unknown>, options: { delayMs?: number } = {}) => {
             enqueued.push({ args, delayMs: options.delayMs });
         }),
+        enqueueJobAfterCommit: vi.fn(async (_ctx: unknown, _ref: unknown, args: Record<string, unknown>) => {
+            enqueued.push({ args, delayMs: 0 });
+        }),
     };
 });
 
@@ -210,6 +213,7 @@ const planned = (plan: (Error | ReturnType<typeof textStep>)[]) => {
 };
 
 beforeAll(async () => {
+    registerModule(registry, "organization_security_session_proof", await import("../organization-security/session-proof"));
     registerModule(registry, "agent_branches", await import("../agent/branches"));
     registerModule(registry, "agent_context_reset_read", await import("../agent/context-reset-read"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));

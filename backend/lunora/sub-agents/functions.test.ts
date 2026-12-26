@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import { pruneSubAgentRunsBefore } from "./gdpr";
 import type { CreateSubAgentRunArgs } from "./functions";
 import {
@@ -127,6 +128,13 @@ describe("admitSubAgentRun", () => {
         threadId = await insertThread(userId);
 
         expect(await admit()).toStrictEqual({ error: expect.stringMatching(NEEDS_ACCOUNT) });
+        expect(admitted).toHaveLength(0);
+    });
+
+    it("refuses a suspended account", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("user", userId, { banned: true }));
+
+        expect(await admit()).toStrictEqual({ error: ACCOUNT_CLOSED_MESSAGE });
         expect(admitted).toHaveLength(0);
     });
 

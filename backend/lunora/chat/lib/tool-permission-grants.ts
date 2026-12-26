@@ -26,7 +26,7 @@ const isDeviceKey = (key: string): boolean => key.startsWith("device:");
 const PERSON_KEYS: ReadonlySet<string> = new Set([...BUILTIN_TOOLS_NEEDING_A_PERSON].map((name) => `builtin:${name}`));
 
 /** The longest key the revoke procedure accepts: a grant it could not name could never be ended early. */
-export const MAX_GRANT_KEY_LENGTH = 256;
+export const MAX_GRANT_KEY_LENGTH = 300;
 
 export const isGrantableKey = (key: string): boolean => key.length <= MAX_GRANT_KEY_LENGTH && !isDeviceKey(key) && !PERSON_KEYS.has(key);
 

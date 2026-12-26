@@ -512,7 +512,7 @@ const runSendMessageBody = async (
                     }
 
                     setTransitioningMessage({ text, threadId: savedThreadId });
-                    navigate({ params: { threadId: savedThreadId }, state: { isNewThread: true } as HistoryState, to: "/chat/$threadId" });
+                    void navigate({ params: { threadId: savedThreadId }, state: { isNewThread: true } as HistoryState, to: "/chat/$threadId" });
                 }
             },
             draftFrom,
@@ -887,7 +887,7 @@ const runSendMessageBody = async (
                 // `@tanstack/history`, which is not a direct dependency of this app — so custom
                 // keys can only reach it through an assertion. `/chat/$threadId`'s loader reads
                 // this back with the mirrored `{ isNewThread?: boolean }` shape.
-                navigate({ params: { threadId: data.threadId }, state: { isNewThread: true } as HistoryState, to: "/chat/$threadId" });
+                void navigate({ params: { threadId: data.threadId }, state: { isNewThread: true } as HistoryState, to: "/chat/$threadId" });
             }
 
             // Handle non-text content types (image/audio/video)

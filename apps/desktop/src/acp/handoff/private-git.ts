@@ -2,6 +2,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/
 import { devNull } from "node:os";
 import path from "node:path";
 
+import { guarded } from "../../guarded";
 import type { Git } from "../commit";
 import { runGitCommand, urlScopedFlags } from "../commit";
 import type { MoveGit } from "../move/enumerate";
@@ -246,11 +247,14 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
             // One pack, however few the objects are: its size, growing, is that of the fetch.
             const packs = path.join(directory, "objects", "pack");
             const tooMuch = new AbortController();
-            const watch = setInterval(async () => {
-                if ((await sizeOf(packs)) > limit) {
-                    tooMuch.abort();
-                }
-            }, WATCH_MS);
+            const watch = setInterval(
+                guarded(async () => {
+                    if ((await sizeOf(packs)) > limit) {
+                        tooMuch.abort();
+                    }
+                }),
+                WATCH_MS,
+            );
 
             try {
                 const until = signal === undefined ? tooMuch.signal : AbortSignal.any([signal, tooMuch.signal]);

@@ -254,9 +254,9 @@ const ACCOUNT_KEPT: Record<string, string> = {
     embeddings_256: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_512: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_768: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
+    embeddings_1024: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_1408: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_1536: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
-    embeddings_1024: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     gdprAuditLog: "the record that the erasure happened: its details are cut to the listed keys (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
     gdprRequests:
         "the record that the erasure happened: address, error text and file are removed (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
@@ -265,15 +265,16 @@ const ACCOUNT_KEPT: Record<string, string> = {
     payment_events: "the payment provider's event ids, kept to refuse a replay",
     playgroundApiKeys: "a name list of the shared playground's keys",
     rateLimit: "the auth rate limiter's counters, swept on expiry (`auth/rate-limit-sweep.ts`)",
+    team: "an organization's, not a person's: removed with its organization (`auth/organization-teams-erase.ts`) or on its own (`auth/team.ts#deleteTeam`)",
+    teamSettings:
+        "a team's model list, no person in it: removed with its team (`auth/team.ts#deleteTeam`) or its organization (`auth/organization-teams-erase.ts`)",
+    verification: "better-auth's one-time tokens: no column names a person, so they leave on expiry (`auth/verification-sweep.ts`), hourly",
 };
 
 /** Known gaps: not decided yet. Remove the entry when the table is covered. */
 const ACCOUNT_PENDING: Record<string, string> = {
     auditLog: "the admin audit log keeps the target's e-mail and the admin's address after an erasure, and has no retention",
     organization: "the account's member row is removed, but an organization it was the only member of stays, with its name and settings",
-    team: "an organization's team: removed with the team (`auth/team.ts`), not with an account",
-    teamSettings: "a team's model list: no delete anywhere, not even when the team is deleted (`auth/team.ts`)",
-    verification: "better-auth's one-time tokens: no index by person, expire on their own, never swept",
 };
 
 /** Every table deleted by a function of the erasure files, or by anything such a function calls. */
@@ -316,34 +317,28 @@ describe("account erasure covers every table", { timeout: SCAN_TIMEOUT_MS }, () 
 
 /** Tables keyed by a chat that the chat's own deletion leaves in place, and why. */
 const THREAD_KEPT: Record<string, string> = {
+    acpGatewayTokens:
+        "the ledger of what a coding agent's token was allowed to spend: hashes and counts, no chat content, and a revoke the gateway may still owe; pruned after expiry (`acp/lib/gateway-token.ts#pruneLedger`) and erased with the account",
+    deviceCalls: "a call to a paired computer, swept a fixed time after it was made (`devices/internal.ts`)",
     embeddings_128: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_256: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_512: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_768: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
+    embeddings_1024: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_1408: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_1536: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
-    deviceCalls: "a call to a paired computer, swept a fixed time after it was made (`devices/internal.ts`)",
-    embeddings_1024: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     evalResults: "a result of an evaluation run, deleted with the run (`evals/functions.ts`)",
     nodeExecutions: "a step of a workflow's run: it belongs to the run and goes with the account that started it (`workflow/gdpr.ts`)",
     persistentStreams: "a reply's live stream, swept after it ended (`chat/streaming/persistent/purge.ts`)",
     pullRequestGuides: "the guide belongs to the pull request; the chat is only where it was written",
     taskRuns: "a run belongs to its task and is deleted with it (`tasks/functions.ts`)",
+    usageBackfill:
+        "one row per person: `threadId` is only the cursor of the walk over the person's chats, with no chat content, and a walk that stands on a deleted chat reads nothing and moves on (`usage/backfill.ts`)",
 };
 
 /** Keyed by a chat and kept after it is deleted until the account is erased: not decided whether the chat's deletion should take them. */
 const THREAD_PENDING: Record<string, string> = {
-    acpCheckpoints: "a coding agent's file checkpoints of the chat's turns",
-    acpGatewayTokens: "a coding agent's sign-in tokens for the chat",
-    acpHandoffWork: "a coding agent's hand-off state",
-    acpSessions: "a coding agent's session for the chat: ended with it, and the row stays",
-    browserSessions: "a cloud browser session of the chat, with the last address it had open",
     codingAgentRuns: "a coding agent's runs for the chat",
-    knowledgeCollectionLinks: "the links from the chat to knowledge collections",
-    sandboxSessions: "a sandbox the chat used: ended, and the row stays",
-    skillInvocations: "the log of skills run in the chat",
-    threadInvites: "the chat's invites: a pending one is only revoked, and the row keeps the invited person's e-mail address",
-    usageBackfill: "usage rows being counted back for the chat",
 };
 
 describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_TIMEOUT_MS }, () => {

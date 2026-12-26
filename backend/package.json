@@ -48,6 +48,7 @@
         "./chat/held-steer": "./lunora/chat/lib/held-steer.ts",
         "./chat/limits-output": "./lunora/chat/lib/limits-output.ts",
         "./chat/low-risk-trust": "./lunora/chat/lib/low-risk-trust.ts",
+        "./chat/mcp-tool-key": "./lunora/chat/lib/mcp-tool-key.ts",
         "./chat/mcp-tool-name": "./lunora/chat/lib/mcp-tool-name.ts",
         "./chat/media-run-stamp": "./lunora/chat/lib/media-run-stamp.ts",
         "./chat/permission-mode": "./lunora/chat/lib/thread-permission-mode.ts",
@@ -106,7 +107,6 @@
         "./source-control/repo-address": "./lunora/source-control/repo-address.ts",
         "./source-control/stack-merge": "./lunora/source-control/stack-merge.ts",
         "./source-control/types": "./lunora/source-control/types.ts",
-        "./stored-row": "./lunora/lib/stored-row.ts",
         "./triggers/cron": "./lunora/triggers/cron.ts",
         "./triggers/event-limits": "./lunora/triggers/event-sources/types.ts",
         "./triggers/presets": "./lunora/triggers/presets.ts",
@@ -216,7 +216,9 @@
                 "ADVISOR_COMPANION",
                 "SERVICE_BROWSER_RENDERER",
                 "SERVICE_DOCUMENT_PARSER",
-                "SERVICE_NSFW_CHECKER"
+                "SERVICE_LLM_GATEWAY",
+                "SERVICE_NSFW_CHECKER",
+                "SERVICE_PREVIEW_RELAY"
             ],
             "env.preview.services": [
                 "ADVISOR_COMPANION",

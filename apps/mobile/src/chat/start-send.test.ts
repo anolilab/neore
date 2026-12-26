@@ -15,6 +15,7 @@ import {
 
 const STARTED: StartedChat = { contentType: "text", messageId: "m1", streamId: "s1", streaming: true, streamToken: "t", threadId: "t1" };
 const IN_PROGRESS = new ChatError("This message is still being sent.", { code: "chat_start_in_progress" });
+const STARTING = new ChatError("The agent is still opening its session.", { code: "session_starting", isRefusal: true });
 
 /** A clock that `sleep` moves forward, so a wait takes no real time. */
 const fakeClock = () => {
@@ -64,6 +65,29 @@ describe(startWithRetries, () => {
 
         await expect(startWithRetries({ attempt, ...clock })).rejects.toBe(IN_PROGRESS);
         expect(clock.now()).toBeGreaterThanOrEqual(START_IN_PROGRESS_WAIT_MS);
+    });
+
+    it("holds a message while the chat's agent opens its session, and sends it by itself once it is open", async () => {
+        const clock = fakeClock();
+        const attempt = vi.fn<() => Promise<StartedChat>>().mockRejectedValueOnce(STARTING).mockRejectedValueOnce(STARTING).mockResolvedValueOnce(STARTED);
+
+        await expect(startWithRetries({ attempt, ...clock })).resolves.toBe(STARTED);
+        expect(attempt).toHaveBeenCalledTimes(3);
+        expect(clock.sleeps).toStrictEqual([START_IN_PROGRESS_RETRY_MS, START_IN_PROGRESS_RETRY_MS]);
+    });
+
+    it("gives the message back when the session does not open in time, or cannot start", async () => {
+        const clock = fakeClock();
+
+        await expect(startWithRetries({ attempt: vi.fn<() => Promise<StartedChat>>().mockRejectedValue(STARTING), ...clock })).rejects.toBe(STARTING);
+        // A computer has a minute to take the start, and its agent two more to open: the backend ends a session that did not, and a later try is told so.
+        expect(clock.now()).toBeGreaterThan(60_000 + 120_000);
+
+        const ended = new ChatError("This session has ended.", { code: "session_ended", isRefusal: true });
+        const attempt = vi.fn<() => Promise<StartedChat>>().mockRejectedValueOnce(STARTING).mockRejectedValue(ended);
+
+        await expect(startWithRetries({ attempt, ...fakeClock() })).rejects.toBe(ended);
+        expect(attempt).toHaveBeenCalledTimes(2);
     });
 
     it("never retries an id the server says belongs to a different request", async () => {

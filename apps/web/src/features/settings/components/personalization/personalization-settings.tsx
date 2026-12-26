@@ -126,7 +126,7 @@ const PersonalizationSettings: FC = () => {
         const trimmed = nickname.trim();
 
         if (trimmed !== (userSettings?.nickname ?? "")) {
-            handleUpdateSetting("nickname", trimmed);
+            void handleUpdateSetting("nickname", trimmed);
         }
     }, [nickname, userSettings?.nickname, handleUpdateSetting]);
 
@@ -134,7 +134,7 @@ const PersonalizationSettings: FC = () => {
         const trimmed = profession.trim();
 
         if (trimmed !== (userSettings?.profession ?? "")) {
-            handleUpdateSetting("profession", trimmed);
+            void handleUpdateSetting("profession", trimmed);
         }
     }, [profession, userSettings?.profession, handleUpdateSetting]);
 
@@ -142,7 +142,7 @@ const PersonalizationSettings: FC = () => {
         const trimmed = aboutMe.trim();
 
         if (trimmed !== (userSettings?.aboutMe ?? "")) {
-            handleUpdateSetting("aboutMe", trimmed);
+            void handleUpdateSetting("aboutMe", trimmed);
         }
     }, [aboutMe, userSettings?.aboutMe, handleUpdateSetting]);
 
@@ -150,7 +150,7 @@ const PersonalizationSettings: FC = () => {
         const trimmed = customInstructions.trim();
 
         if (trimmed !== (userSettings?.customInstructions ?? "")) {
-            handleUpdateSetting("customInstructions", trimmed);
+            void handleUpdateSetting("customInstructions", trimmed);
         }
     }, [customInstructions, userSettings?.customInstructions, handleUpdateSetting]);
 

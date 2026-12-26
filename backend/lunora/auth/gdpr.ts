@@ -26,6 +26,21 @@ export const deleteSessionsOf = async (ctx: MutationCtx, userId: string): Promis
     }
 };
 
+/** Every API key of the user, and first the approved codes one could still be made from (`auth/cli-device-auth.ts`). */
+export const deleteApiKeysOf = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    const { page: codes } = await ctx.db.deviceCode.findMany({ where: { userId } });
+
+    for (const row of codes) {
+        await ctx.db.delete("deviceCode", row._id);
+    }
+
+    const { page: keys } = await ctx.db.apikey.findMany({ where: { referenceId: userId } });
+
+    for (const row of keys) {
+        await ctx.db.delete("apikey", row._id);
+    }
+};
+
 /** Every linked sign-in account of the user (`account.userId` is indexed). */
 export const deleteAccountsOf = async (ctx: MutationCtx, userId: string): Promise<void> => {
     const accounts = await ctx.db.account.findMany({ where: { userId: userId as Id<"user"> } }).then((result) => result.page);

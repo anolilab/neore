@@ -36,11 +36,15 @@ import { createAuditSink, organizationAudit } from "./auth/organization-audit";
 import type { DomainJoinReader } from "./auth/domain-join";
 import { createDomainJoinReader, domainJoin } from "./auth/domain-join";
 import { organizationSso } from "./auth/organization-sso";
+import { teamPlanGuard, teamPlanOrganizationHooks } from "./auth/team-plan-guard";
+import type { TeamPlanReader } from "./billing/team-plan";
+import { createTeamPlanReader } from "./billing/team-plan";
 import { organizationAccessGuard, rememberPasskeyVerification, SESSION_PROOF_FIELDS } from "./auth/organization-access-guard";
 import type { AccessReader } from "./organization-security/access-reader";
 import { accessReaderFor } from "./organization-security/access-reader";
 import { INSTALLATION_SSO_METHOD } from "./organization-security/rules";
 import { impersonationCredentialGuard } from "./auth/impersonation-credential-guard";
+import { refuseSessionWhileDeleting } from "./auth/deletion-sign-in-guard";
 import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
 import { withoutBearerDestinations } from "./auth/bearer-destination";
 import { RETURN_TO_HEADER, withVerificationReturn } from "./auth/verification-return";
@@ -51,6 +55,7 @@ import { queueOrganizationSharingEventsErase } from "./sharing-history/gdpr";
 import { queueNotePrune } from "./project-notes/sweep";
 import { queueOrganizationProposalsErase } from "./content-proposals/jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
+import { queueOrganizationTeamsErase } from "./auth/organization-teams-erase";
 import { queueOrganizationAuditErase } from "./organization-security/audit-gdpr";
 import { queueOrganizationSecurityErase } from "./organization-security/erase";
 import { isSecurityFeatureOn } from "./organization-security/features";
@@ -230,6 +235,8 @@ interface AuthOptionHooks {
     hostPairing?: HostPairingOptions;
     /** An anonymous user converted to a real account (a NEW user). See `lib/account-merge.ts`. */
     onGuestConverted?: (guestId: string, userId: string) => Promise<void>;
+    /** An organization's plan and people, for the Team checks of better-auth's routes (`auth/team-plan-guard.ts`). Unset: nothing is limited. */
+    teamPlanReader?: TeamPlanReader;
 }
 
 /**
@@ -348,7 +355,9 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
         // (`auth/user-delete-guard.ts`). `/delete-anonymous-user` would end the guest's sessions and then meet the refusal (a
         // half-delete and a 500); `/admin/remove-user` would use up a converting guest's one-use allowance. Not
         // `disableDeleteAnonymousUser`: the plugin's cleanup of a converted guest reads that flag too.
-        disabledPaths: ["/delete-anonymous-user", "/admin/remove-user"],
+        // And `/admin/ban-user` and `/admin/update-user` (which can set `banned` too), which nothing calls: they leave an account's
+        // running work and gateway tokens (`auth/admin.ts#banUser` ends them).
+        disabledPaths: ["/delete-anonymous-user", "/admin/ban-user", "/admin/remove-user", "/admin/update-user"],
         // Database adapter is set by the defineAuth runtime
         emailAndPassword: {
             enabled: true,
@@ -359,6 +368,9 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             // reaches an inbox, a password sign-up gets no session until the address is verified. A stage that cannot
             // deliver mail (dev capture, no transport) would lock every sign-up out, so it keeps the link as the check.
             requireEmailVerification: deliversMail(),
+            // A reset ends every sign-in of the account (browser, desktop, phone and extension grants are all `session` rows), as
+            // a password change from the settings does. Someone who held a session before the reset must not keep it.
+            revokeSessionsOnPasswordReset: true,
             sendResetPassword: async ({ url, user }) => {
                 await sendResetPassword({
                     to: user.email,
@@ -472,6 +484,7 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 },
                 ...(hooks.domainJoinReader && { joins: hooks.domainJoinReader }),
                 siteUrl: SITE_URL,
+                ...(hooks.teamPlanReader && { teamPlan: hooks.teamPlanReader }),
             }),
             // Joining by a proved company address (`auth/domain-join.ts`). After the provider above, which vouches for its addresses, and before the gate it opens.
             domainJoin({
@@ -480,6 +493,7 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                     await hooks.auditSink?.({ accountId: userId, actorId: userId, kind: "member.joined", organizationId, to: role });
                 },
                 ...(hooks.domainJoinReader && { read: hooks.domainJoinReader }),
+                ...(hooks.teamPlanReader && { teamPlan: hooks.teamPlanReader }),
             }),
             // `GET /sign-in-methods`, the verified-email rule for OAuth first
             // sign-in and the guest refusal under the invite gate, and no passkeys for guests.
@@ -552,6 +566,8 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 creatorRole: "owner",
                 invitationExpiresIn: INVITATION_EXPIRATION_SECONDS,
                 membershipLimit: MEMBERSHIP_LIMIT,
+                // Adding people and teams needs the Team plan, while `TEAM_PLAN_LIMITS` is on (`auth/team-plan-guard.ts`).
+                organizationHooks: teamPlanOrganizationHooks(hooks.teamPlanReader),
                 organizationLimit: ORGANIZATION_LIMIT,
                 roles,
                 schema: {
@@ -587,6 +603,8 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                     maximumTeams: 10,
                 },
             }),
+            // The two Team checks a hook cannot make: a resent invitation and a team made by hand.
+            teamPlanGuard(hooks.teamPlanReader),
             admin({
                 ac,
                 defaultRole: "user",
@@ -815,8 +833,16 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                     async () => await shard.call(internal.lib.account_merge.markGuestHandedOver, { from: guestId }, { shardKey: guestId }),
                 );
             },
+            teamPlanReader: createTeamPlanReader(env.DB as unknown as Parameters<typeof createTeamPlanReader>[0]),
         }),
         databaseHooks: {
+            session: {
+                create: {
+                    before: refuseSessionWhileDeleting(
+                        async (userId) => (await shard.call(internal.gdpr.functions.isDeletionUnderwayFor, { userId }, { shardKey: userId })) === true,
+                    ),
+                },
+            },
             user: {
                 create: {
                     after: async (user) => {
@@ -876,6 +902,7 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                 if (deletedOrganizationId) {
                     await queueOrganizationBillingCancel(deletedOrganizationId, true);
                     await queueOrganizationPolicyErase(deletedOrganizationId);
+                    await queueOrganizationTeamsErase(deletedOrganizationId);
                     await queueOrganizationSecurityErase(deletedOrganizationId);
                     await queueOrganizationAuditErase(deletedOrganizationId);
                     await queueOrganizationRepoErase(deletedOrganizationId);

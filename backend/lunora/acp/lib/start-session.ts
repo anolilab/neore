@@ -101,3 +101,18 @@ export const openHostSession = async (
         now,
     );
 };
+
+/** Opens a session as {@link openHostSession} does, for a caller that goes on after a refusal: the row of a refused start is taken back, or it would stand as the chat's newest session. */
+export const openHostSessionOrNone = async (ctx: MutationCtx, args: Parameters<typeof openHostSession>[1], now: number): Promise<AcpCallResult> => {
+    const call = await openHostSession(ctx, args, now);
+
+    if ("error" in call) {
+        const refused = await ctx.db.acpSessions.findFirst({ where: { deviceId: args.device._id, hostSessionId: args.hostSessionId } });
+
+        if (refused) {
+            await ctx.db.delete("acpSessions", refused._id);
+        }
+    }
+
+    return call;
+};

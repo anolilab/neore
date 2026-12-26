@@ -679,8 +679,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         fireEvent.click(retry);
         await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
 
-        // eslint-disable-next-line testing-library/no-node-access -- the panel is the list's own container
-        const panel = screen.getByRole("list").parentElement;
+        // eslint-disable-next-line testing-library/no-node-access -- the panel is the container around the list
+        const panel = screen.getByRole("list").closest('[tabindex="-1"]');
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(panel);
@@ -725,8 +725,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
 
         expect(screen.getByText("src/a.ts")).toBeTruthy();
 
-        // eslint-disable-next-line testing-library/no-node-access -- the panel is the list's own container
-        const panel = screen.getByRole("list").parentElement;
+        // eslint-disable-next-line testing-library/no-node-access -- the panel is the container around the list
+        const panel = screen.getByRole("list").closest('[tabindex="-1"]');
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(panel);
@@ -1112,9 +1112,9 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         await screen.findByRole("button", { name: FILE_B });
 
         expect(screen.queryByRole("button", { name: FILE_ROW })).toBeNull();
-        // The list container is the element the fix hands focus to: the parent of the file list.
+        // The list container is the element the fix hands focus to: the panel around the file list.
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
-        expect(document.activeElement).toBe(screen.getByRole("list").parentElement);
+        expect(document.activeElement).toBe(screen.getByRole("list").closest('[tabindex="-1"]'));
     });
 
     it("leaves focus where it is when no line copy control held it at a head change", async () => {

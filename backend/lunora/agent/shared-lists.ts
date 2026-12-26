@@ -21,7 +21,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { readUserProfiles, type UserProfile } from "../chat/lib/thread-participants";
-import { type StoredRow, storedRows } from "../lib/stored-row";
 import { hasThreadReadAccess } from "./thread-read-access";
 import { isTombstonedGrant } from "./live-grant";
 import { membershipAdmitsShare, memberships } from "./org-share-read";
@@ -139,8 +138,8 @@ export const listSharedWithMe = async (
     });
 
     const grants = onePerThread(
-        storedRows(result.page).filter(
-            (grant): grant is StoredRow<Doc<"threadAccess">> & { ownerId: string } =>
+        result.page.filter(
+            (grant): grant is Doc<"threadAccess"> & { ownerId: string } =>
                 grant.userId === userId &&
                 grant.ownerId !== undefined &&
                 grant.ownerId !== userId &&
@@ -203,7 +202,7 @@ export const listOrganizationShared = async (
         where: { organizationId, ownerId: { ne: userId } },
     });
     const shares = onePerThread(
-        storedRows(result.page).filter((share) => share.organizationId === organizationId && share.ownerId !== userId && share.orgPermission === "read"),
+        result.page.filter((share) => share.organizationId === organizationId && share.ownerId !== userId && share.orgPermission === "read"),
     );
     const page: OrganizationSharedRow[] = [];
 

@@ -2,10 +2,12 @@ import * as z from "zod";
 
 const EMAIL_ADDRESS_RE = /^[^\s@]+@[^\s@][^\s.@]*\.[^\s@]+$/;
 
+const INVALID_EMAIL = "Invalid email format or aliasing not allowed";
+
 const emailSchema = z
     .string()
-    .min(5)
-    .max(254)
+    .min(5, { error: INVALID_EMAIL })
+    .max(254, { error: INVALID_EMAIL })
     .refine(
         (value) => {
             // Basic email structure check
@@ -46,7 +48,7 @@ const emailSchema = z
             return !(!tld || tld.length < 2);
         },
         {
-            error: "Invalid email format or aliasing not allowed",
+            error: INVALID_EMAIL,
         },
     );
 

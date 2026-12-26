@@ -13,7 +13,7 @@ import { memoryLogger } from "../lib/logger";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { isThreadLocked } from "../lib/thread-lock";
 import { patchById, patchRow, withoutUndefined } from "../lib/patch";
-import { runAfterOnShard } from "../lib/shard-scheduler";
+import { type RunAfter, runAfterOnShard } from "../lib/shard-scheduler";
 import { dateColumns, factDatesOf, hasFactDates, isExpired, normalizeFactDates, restatedDates, sameFactDates, userFactDates } from "./dates";
 import {
     type ImportApp,
@@ -664,7 +664,7 @@ const wakeShardForCleanup = async (ctx: Pick<MutationCtx, "db">, userId: string,
  * logged and never thrown: the record's `dueAt` stays, and the census wake ({@link wakeShardForCleanup}) and the
  * housekeeping sweep arm it again.
  */
-const armMemoryCleanup = async (scheduler: unknown, cleanupId: Id<"memoryCleanups">, userId: string, delayMs: number): Promise<void> => {
+const armMemoryCleanup = async (scheduler: RunAfter, cleanupId: Id<"memoryCleanups">, userId: string, delayMs: number): Promise<void> => {
     try {
         await runAfterOnShard(scheduler, delayMs, internal.memory.functions.runMemoryCleanup, { cleanupId }, userId);
     } catch (error) {
@@ -820,7 +820,7 @@ interface RunSpaceArgs {
  * there, and a job without a shard key would run where neither does.
  */
 export const scheduleMemoryReembed = async (
-    scheduler: unknown,
+    scheduler: RunAfter,
     memoryId: Id<"memories">,
     userId: string,
     space?: RunSpaceArgs,

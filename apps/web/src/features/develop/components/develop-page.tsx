@@ -51,7 +51,9 @@ const DevelopPage = ({ onSearchChange, search }: { onSearchChange: (next: Develo
     const place = address === null ? {} : { host: address };
 
     return (
-        <div className="mx-auto max-w-7xl space-y-6">
+        // `relative` keeps the page's visually hidden texts inside its scroller: past it they make the app's frame scrollable, and a
+        // `scrollIntoView` then moves the frame, which nobody can scroll back.
+        <div className="relative mx-auto max-w-7xl space-y-6">
             <div className="space-y-1">
                 <DevelopHeader
                     current={current}

@@ -185,7 +185,7 @@ const TwoFactorForm = ({ className, classNames, isSubmitting, otpSeparators = 0,
         }
 
         initialSendReference.current = true;
-        sendOtp();
+        void sendOtp();
     });
 
     useEffect(() => {
@@ -217,7 +217,7 @@ const TwoFactorForm = ({ className, classNames, isSubmitting, otpSeparators = 0,
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
                 suppressHydrationWarning
             >
@@ -300,7 +300,7 @@ const TwoFactorForm = ({ className, classNames, isSubmitting, otpSeparators = 0,
                                                 field.handleChange(value);
 
                                                 if (value.length === digits) {
-                                                    form.handleSubmit();
+                                                    void form.handleSubmit();
                                                 }
                                             }}
                                             value={field.state.value}

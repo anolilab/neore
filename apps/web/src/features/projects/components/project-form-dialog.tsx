@@ -261,7 +261,7 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
                         onSubmit={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            form.handleSubmit();
+                            void form.handleSubmit();
                         }}
                     >
                         <DialogHeader>

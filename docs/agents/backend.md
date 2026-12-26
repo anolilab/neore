@@ -50,19 +50,13 @@ gateway })` and `getUtilityModel(gateway, …)` REQUIRE it. An agent built
       (`lib/binding-caller.ts`); `internalAuth` admits only that marker, so the
       public handler answers every internal route 404 (no env var can forge
       it). `app.use("/internal/*", internalAuth)` is blanket.
-    - **That entrypoint is NOT declared in `lunora.config.ts`.** `entrypoint:`
-      there makes it an RPC service typed `ServiceRpc<typeof import("<gateway
-src>").InternalApi>` — which drags the gateway's whole source tree into the
+    - **That entrypoint is declared in `lunora.config.ts` with `rpc: false`**, as
+      the relay's `RelayControl` is. Without it `entrypoint:` makes an RPC service
+      typed from the gateway's sources, which drags its whole source tree into the
       `tsc` of every project compiling `_generated/` (apps/web and the browser
-      extension failed with hundreds of `Cannot find name 'KVNamespace'`). The
-      gateway is declared as a plain fetch service, and its `services[]` entry
-      in `backend/wrangler.jsonc` is HAND-WRITTEN with `"entrypoint":
-"InternalApi"` and left out of `package.json#lunora.services`, so Lunora
-      leaves it alone (and warns "the hand-written … entry is left as is" on
-      every reconcile — expected).
-    - **Lunora writes the `services[]` entries** (`SERVICE_<KEY>`, except the
-      gateway's — above) into `backend/wrangler.jsonc` and records them in
-      `package.json#lunora.services` — on `lunora dev` / `prepare` / `build`,
+      extension failed with hundreds of `Cannot find name 'KVNamespace'`).
+    - **Lunora writes the `services[]` entries** (`SERVICE_<KEY>`) into
+      `backend/wrangler.jsonc` and records them in `package.json#lunora.services` — on `lunora dev` / `prepare` / `build`,
       NOT on `codegen`. After editing
       `lunora.config.ts`, run `pnpm --filter @neore/backend run prepare:deploy`
       (or start `lunora dev`) and commit both files.
@@ -243,13 +237,9 @@ via `v.from(...)`.
   uses all mark genuinely optional fields (optional columns, in-flight GDPR
   replays); `vWorkflowNode.data` was also the old workaround.
 
-**Codegen resolves an inline validator expression and `v.from(someConst)`, but
-NOT a bare const reference** — that degrades to `unknown`. When a generated type
-comes out `unknown` or `{}`, this is usually why. The same trap one level down:
-**`v.object(fieldsConst)` degrades to `{}` in `dataModel.ts`, while
-`v.object({ ...fieldsConst })` and a const that IS an inline `v.object({...})`
-both resolve** — which is why `vSkillConfig` and `connectors/lib/validators.ts`
-spell their fields inline or spread them. **A call is unreadable too:**
+**Codegen resolves an inline validator expression, `v.from(someConst)`, a const
+validator and `v.object(fieldsConst)`, but not a call that returns fields or a
+validator.** When a generated type comes out `unknown` or `{}`, this is usually why:
 `.output(docOf("chatFiles"))` typed its result `{}` for every consumer; declare
 the projection inline instead.
 
@@ -260,7 +250,7 @@ reports were exactly that. Run it to completion (`pnpm lint:types`) and read
 `$?`.
 
 **A call in `.input()` registers an EMPTY argument shape.** `v.object(partial(pick(...)))`
-or `v.object(someConst)` generated `patch: {  }`, and the runtime silently stripped every key
+generated `patch: {  }`, and the runtime silently stripped every key
 (thread status stuck on `running`, dropped title and project patches). Harness tests validate
 with the SOURCE validators and stay green; `lib/argument-shapes.guard.test.ts` reads
 `_generated/{api,internal}.ts` and is the catch. Spell the patch as a literal (`vThreadPatchFields`).

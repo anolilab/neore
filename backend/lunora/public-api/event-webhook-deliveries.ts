@@ -22,7 +22,7 @@ import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { isHostApproved } from "../auth/event-webhook-hosts";
-import { enqueueJob } from "../lib/job-queue";
+import { enqueueJob, enqueueJobAfterCommit } from "../lib/job-queue";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { isThreadLocked } from "../lib/thread-lock";
 import { endSubscription } from "./event-webhook-end";
@@ -553,8 +553,9 @@ export const dispatchEventWebhooks = internalMutation.output(v.object({ queued: 
             deliver: async (deliveryId, userId) => {
                 await enqueueJob(internal.public_api.events_webhook_send.sendDelivery, { deliveryId }, { shardKey: userId });
             },
+            // The notice claims nothing, so it must not go out for a sweep that failed and left the subscription in place.
             terminate: async (input) => {
-                await enqueueJob(internal.public_api.events_webhook_send.sendTerminated, input, { shardKey: input.userId });
+                await enqueueJobAfterCommit(ctx, internal.public_api.events_webhook_send.sendTerminated, input, { shardKey: input.userId });
             },
         }),
 );

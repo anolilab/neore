@@ -6,14 +6,15 @@
  * refuses a duplicate", `evals/internal.test.ts` "claims the next case once".)
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
 import { canClaimStreamRun, claimStreamRun } from "../chat/streaming/persistent/library";
 import { claimPoll, isCurrentPoll } from "../coding-agents/functions";
 import schema from "../schema";
 import { env, jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
-import { enqueueJob } from "./job-queue";
+import { sendCommittedJob } from "./job-after-commit";
+import { enqueueJob, enqueueJobAfterCommit } from "./job-queue";
 import { runInShard } from "./shard-context";
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -31,6 +32,60 @@ afterEach(() => {
 
 const runInternal = async (reference: unknown, args: Record<string, unknown>): Promise<any> =>
     await harness.run(async (ctx: any) => await ctx.runMutation(reference, args));
+
+describe("enqueueJobAfterCommit", () => {
+    const review = { goalId: "goal1" as never, round: 2 };
+
+    beforeEach(() => {
+        harness.close();
+        harness = lunoraTest(schema as never, { functions: { "lib_job_after_commit:sendCommittedJob": sendCommittedJob as never }, shardKey: "user-a" });
+    });
+
+    it("sends the job once the mutation has committed", async () => {
+        await runInShard("user-a", async () => {
+            await harness.mutation(async (ctx: any) => {
+                await enqueueJobAfterCommit(ctx, internal.chat.goals.execute.reviewGoalRound, review);
+            });
+        });
+
+        expect(jobsQueueMessages).toStrictEqual([]);
+
+        await harness.scheduler.runPending();
+
+        expect(jobsQueueMessages).toStrictEqual([{ body: { args: review, functionPath: "chat_goals_execute:reviewGoalRound", shardKey: "user-a" } }]);
+    });
+
+    it("keeps trying past the scheduler's usual attempts while the queue is down", async () => {
+        const send = vi.spyOn(env.QUEUE_JOBS as { send: () => Promise<void> }, "send").mockRejectedValue(new Error("the queue is down"));
+
+        await harness.mutation(async (ctx: any) => {
+            await enqueueJobAfterCommit(ctx, internal.chat.goals.execute.reviewGoalRound, review);
+        });
+        // The usual five retries are spent after about 15 minutes.
+        await harness.scheduler.advance(2 * 60 * 60 * 1000, { throwOnError: false });
+
+        expect(harness.scheduler.failures()).toStrictEqual([]);
+        expect(harness.scheduler.list()).toHaveLength(1);
+
+        send.mockRestore();
+        await harness.scheduler.advance(60 * 60 * 1000);
+
+        expect(jobsQueueMessages).toHaveLength(1);
+    });
+
+    it("sends nothing for a mutation that failed", async () => {
+        const failing = harness.mutation(async (ctx: any) => {
+            await enqueueJobAfterCommit(ctx, internal.chat.goals.execute.reviewGoalRound, review);
+
+            throw new Error("the stream's end could not be stored");
+        });
+
+        await expect(failing).rejects.toThrow("the stream's end could not be stored");
+        await harness.scheduler.runPending();
+
+        expect(jobsQueueMessages).toStrictEqual([]);
+    });
+});
 
 describe("enqueueJob", () => {
     it("sends the function path and its args, like a scheduler job", async () => {

@@ -6,6 +6,7 @@
  * lines are a multi-select list with a roving tab stop: Arrow keys move, Shift with an arrow extends the selection,
  * Space selects the line, Enter (or the button) opens the comment box, Escape clears. A selection stays in one file
  * and in one hunk: the comment quotes a single hunk header, so extending past the hunk's edge does nothing.
+ * The review keys (`review-keys.ts`) move between changes and files.
  */
 
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -16,12 +17,13 @@ import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
 import { MessageSquarePlusIcon } from "lucide-react";
 import type { FC, KeyboardEvent, MouseEvent } from "react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import DiffCommentForm from "@/features/chat/host/diff-comment-form";
 import type { DiffFile, DiffLine } from "@/features/chat/host/diff-comments";
 import { describeRange, parsePatchFiles, rangeOf, sameHunk } from "@/features/chat/host/diff-comments";
 import { useDiffCommentStore, useDiffDraft, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
+import { handleReviewKey } from "@/features/keyboard/lib/review-keys";
 
 import type { PatchLineKind } from "./host-changes-lines";
 import { classifyPatch } from "./host-changes-lines";
@@ -64,6 +66,9 @@ const selectableAt = (file: DiffFile, from: number, step: 1 | -1): number | unde
 
     return undefined;
 };
+
+/** The first line under a hunk header: where the review keys go for that change, since the header itself is no option of the list. */
+const isHunkStart = (file: DiffFile, index: number): boolean => file.lines[index]?.selectable === true && file.lines[index - 1]?.kind === "hunk";
 
 interface DiffFileViewProps {
     commented: ReadonlySet<string>;
@@ -205,8 +210,10 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
     return (
         <section
             aria-label={t`Changes to ${file.path}`}
-            className="surface-flat focus-visible:ring-ring overflow-hidden rounded-xl outline-none focus-visible:ring-2"
+            className="surface-flat focus-visible:ring-ring scroll-mt-4 overflow-hidden rounded-xl outline-none focus-visible:ring-2"
             data-diff-file={file.path}
+            data-review-file=""
+            data-review-file-target=""
             tabIndex={-1}
         >
             <div className="border-border/50 flex items-center justify-between gap-2 border-b px-3 py-1">
@@ -241,12 +248,13 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                             aria-label={t`Line ${number}, ${kindWord[line.kind]}: ${line.text}`}
                             aria-selected={isSelected}
                             className={cn(
-                                "focus-visible:ring-ring cursor-pointer px-3 whitespace-pre focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+                                "focus-visible:ring-ring cursor-pointer scroll-mt-6 px-3 whitespace-pre focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                                 LINE_CLASS[line.kind],
                                 isSelected && "bg-linear-to-r from-primary/10 to-primary/10 shadow-[inset_4px_0_0_var(--primary)]",
                                 commented.has(`${file.path}\u{0}${line.id}`) && "border-l-primary border-l-2",
                             )}
                             data-line={line.id}
+                            data-review-hunk={isHunkStart(file, index) ? "" : undefined}
                             key={line.id}
                             onClick={(event) => onClick(event, index)}
                             onFocus={() => setStop(index)}
@@ -337,6 +345,8 @@ const CommentableDiff: FC<{ messageId: string; patch: string; threadId: string }
     const tokens = useMemo(() => new Map(classifyPatch(patch).map((line, index) => [line.id, lineTokens[index]])), [lineTokens, patch]);
     const drafts = useDiffDraft(threadId);
     const [selection, setSelection] = useState<Selection | undefined>();
+    const { t } = useLingui();
+    const keysId = useId();
     const commented = useMemo(() => {
         const ids = new Set<string>();
 
@@ -359,20 +369,33 @@ const CommentableDiff: FC<{ messageId: string; patch: string; threadId: string }
     }
 
     return (
-        <div className="flex flex-col gap-3" data-testid="host-changes-patch">
-            {files.map((file, index) => (
-                <DiffFileView
-                    commented={commented}
-                    file={file}
-                    fileIndex={index}
-                    key={`${String(index)}:${file.path}`}
-                    messageId={messageId}
-                    selection={selection?.file === index ? selection : undefined}
-                    setSelection={setSelection}
-                    threadId={threadId}
-                    tokens={tokens}
-                />
-            ))}
+        <div
+            onKeyDown={(event) =>
+                handleReviewKey(event, {
+                    count: files.length,
+                    hunksOf: (index) => files[index]?.lines.filter((_, line) => isHunkStart(files[index] as DiffFile, line)).length ?? 0,
+                })
+            }
+            role="presentation"
+        >
+            <div aria-describedby={keysId} aria-label={t`Changed files`} className="flex flex-col gap-3" data-testid="host-changes-patch" role="group">
+                <p className="sr-only" id={keysId}>
+                    {t`Press J or K for the next or previous change, N or P for the next or previous file.`}
+                </p>
+                {files.map((file, index) => (
+                    <DiffFileView
+                        commented={commented}
+                        file={file}
+                        fileIndex={index}
+                        key={`${String(index)}:${file.path}`}
+                        messageId={messageId}
+                        selection={selection?.file === index ? selection : undefined}
+                        setSelection={setSelection}
+                        threadId={threadId}
+                        tokens={tokens}
+                    />
+                ))}
+            </div>
         </div>
     );
 };

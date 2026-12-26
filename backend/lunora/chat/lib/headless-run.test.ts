@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mappedReferences } from "../../../test/registered-api";
 import type { MockRunContext } from "../../../test/mock-run-context";
 import { appWrittenPrompt, typedTextOf } from "./attached-text";
+import { ACCOUNT_CLOSED_MESSAGE } from "../../tasks/account";
 
 // A reference is read as its dispatch key, which the fake ctx below switches on.
 // The thread's space is not what this file tests: a personal one, so no organization's model list is read.
@@ -905,7 +906,7 @@ describe("runHeadlessAgent thread tags", () => {
 
         seen.isClosed = true;
 
-        await expect(run(ctx, {})).rejects.toMatchObject({ kind: "account-closed", name: "AgentRunError" });
+        await expect(run(ctx, {})).rejects.toMatchObject({ kind: "account-closed", message: ACCOUNT_CLOSED_MESSAGE, name: "AgentRunError" });
         expect(seen.created).toEqual([]);
     });
 

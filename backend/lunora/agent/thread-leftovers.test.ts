@@ -1,6 +1,6 @@
 /**
- * A deleted chat takes along what was made in it: its canvas documents and their versions, its slide decks and slides, and the variable
- * values typed into its prompts. They hold the person's own text, so one left behind outlives the chat its owner deleted.
+ * A deleted chat takes along what was made in it: its canvas documents and their versions, its slide decks and slides, the variable
+ * values typed into its prompts and the replies suggested from its text. They hold the person's own text, so one left behind outlives the chat its owner deleted.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -32,11 +32,12 @@ const seed = async (title: string) =>
 
         await ctx.db.insert("presentationSlides", { createdAt: 1, htmlContent: "<p>slide</p>", presentationId, slideNumber: 1, title, updatedAt: 1 });
         await ctx.db.insert("threadVariables", { threadId, updatedAt: 1, userId: "u1", variables: [{ name: "client", value: "typed by the person" }] });
+        await ctx.db.insert("followupSuggestions", { createdAt: 1, lastMessageId: "m1", suggestions: ["Ask about the person's text"], threadId, updatedAt: 1 });
 
         return threadId as string;
     });
 
-const TABLES = ["documents", "documentVersions", "presentations", "presentationSlides", "threadVariables"] as const;
+const TABLES = ["documents", "documentVersions", "presentations", "presentationSlides", "threadVariables", "followupSuggestions"] as const;
 
 const counts = async (): Promise<Record<string, number>> =>
     await harness.run(async (ctx: any) => {
@@ -69,12 +70,19 @@ const deleteThread = async (threadId: string): Promise<void> => {
 };
 
 describe("deleting a chat", () => {
-    it("deletes its documents, versions, slide decks, slides and variable values", async () => {
+    it("deletes its documents, versions, slide decks, slides, variable values and suggested replies", async () => {
         const doomed = await seed("doomed");
 
         await deleteThread(doomed);
 
-        expect(await counts()).toStrictEqual({ documents: 0, documentVersions: 0, presentations: 0, presentationSlides: 0, threadVariables: 0 });
+        expect(await counts()).toStrictEqual({
+            documents: 0,
+            documentVersions: 0,
+            followupSuggestions: 0,
+            presentations: 0,
+            presentationSlides: 0,
+            threadVariables: 0,
+        });
     });
 
     it("leaves another chat's work alone", async () => {
@@ -83,7 +91,14 @@ describe("deleting a chat", () => {
         await seed("kept");
         await deleteThread(doomed);
 
-        expect(await counts()).toStrictEqual({ documents: 1, documentVersions: 1, presentations: 1, presentationSlides: 1, threadVariables: 1 });
+        expect(await counts()).toStrictEqual({
+            documents: 1,
+            documentVersions: 1,
+            followupSuggestions: 1,
+            presentations: 1,
+            presentationSlides: 1,
+            threadVariables: 1,
+        });
     });
 
     it("leaves a page made from its document as it is", async () => {
@@ -161,6 +176,13 @@ describe("deleting a chat", () => {
         // The next job reads from the start and takes what is left.
         await deleteThread(doomed);
 
-        expect(await counts()).toStrictEqual({ documents: 0, documentVersions: 0, presentations: 0, presentationSlides: 0, threadVariables: 0 });
+        expect(await counts()).toStrictEqual({
+            documents: 0,
+            documentVersions: 0,
+            followupSuggestions: 0,
+            presentations: 0,
+            presentationSlides: 0,
+            threadVariables: 0,
+        });
     });
 });

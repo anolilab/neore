@@ -39,8 +39,6 @@ import { cronsLogger } from "./logger";
 import { patchRow } from "./patch";
 import { currentUserShard } from "./shard-context";
 import { runAfterOnShard } from "./shard-scheduler";
-import { storedPage, storedRow } from "./stored-row";
-
 /** How long a shard stays in the daily sweep after its last activity. */
 export const HOUSEKEEPING_HORIZON_MS = 30 * 24 * 60 * 60 * 1000;
 /** A swept shard with no new activity is swept again after this long. */
@@ -82,8 +80,10 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "sweepViewedMarks", ref: internal.source_control.viewed_marks_internal.sweepViewedMarks },
     // Checkpoint rows past their 30 days, and any list of paths a dry run left on its call (`acp/checkpoints.ts`).
     { name: "sweepCheckpoints", ref: internal.acp.checkpoints.sweepCheckpoints },
-    // A revoked gateway token the gateway has not acknowledged, whose queued job gave up (`acp/gateway-token.ts`).
+    // A revoked gateway token the gateway has not acknowledged, whose queued job gave up (`acp/gateway-token.ts`); the tick does it sooner.
     { name: "sweepGatewayRevokes", ref: internal.acp.gateway_token.sweepGatewayRevokes },
+    // Live gateway tokens of a suspended or closed account, whose own job gave up (`acp/gateway-token-eligibility.ts`).
+    { name: "revokeTokensOfClosedAccount", ref: internal.acp.gateway_token_eligibility.revokeTokensOfClosedAccount },
     { name: "cleanupExpiredPersistentStreams", ref: internal.chat.streaming.persistent.crons.cleanupExpiredStreams },
     { name: "purgeFinishedStreams", ref: internal.chat.streaming.persistent.purge.purgeFinishedStreams },
     { name: "failStaleMediaRows", ref: internal.chat.media_stale.failStaleMediaRows },
@@ -201,7 +201,7 @@ const bestEffort = async (what: string, write: () => Promise<void>): Promise<boo
 
 /** `primary` for a read whose answer decides a flag write: a lagging replica could still show a flag the sweep cleared. */
 const censusRow = async (ctx: CensusCtx, shardKey: string, consistency?: "primary") =>
-    storedRow(await ctx.db.shardActivity.findFirst({ ...(consistency && { consistency }), where: { shardKey } }));
+    await ctx.db.shardActivity.findFirst({ ...(consistency && { consistency }), where: { shardKey } });
 
 const touchedAt = new Map<string, number>();
 
@@ -559,13 +559,11 @@ export const dispatchShardHousekeeping = internalMutation
     .output(v.object({ dispatched: v.number() }))
     .mutation(async ({ ctx }) => {
         const { now } = ctx;
-        const { page: recent } = storedPage(
-            await ctx.db.shardActivity.findMany({
-                limit: DISPATCH_BATCH * 5,
-                orderBy: [{ lastActiveAt: "desc" }],
-                where: { lastActiveAt: { gte: now - HOUSEKEEPING_HORIZON_MS } },
-            }),
-        );
+        const { page: recent } = await ctx.db.shardActivity.findMany({
+            limit: DISPATCH_BATCH * 5,
+            orderBy: [{ lastActiveAt: "desc" }],
+            where: { lastActiveAt: { gte: now - HOUSEKEEPING_HORIZON_MS } },
+        });
         const due = recent.filter((row) => needsHousekeeping(row, now)).slice(0, DISPATCH_BATCH);
 
         for (const row of due) {
@@ -699,6 +697,19 @@ export const runShardTick = internalMutation
             await ctx.runMutation(internal.acp.ingest.reapHostStreams, {});
         });
 
+        // Gateway tokens of a closed account that are still live, and revokes the gateway has not acknowledged (`acp/lib/gateway-token.ts`): a
+        // revoke and a suspension arm this tick, and what is still owed arms the next one. A failure is tried again on the next tick.
+        const tokensRevoked = await bestEffort("revokeTokensOfClosedAccountOnTick", async () => {
+            // repo-rule-disable-next-line run-inside-transaction -- a step that fails must roll back alone, not with the tick
+            await ctx.runMutation(internal.acp.gateway_token_eligibility.revokeTokensOfClosedAccount, {});
+        });
+        // After it, so that what was just revoked is owed here already.
+        let revokesNextWakeAt: number | undefined;
+        const revokesSent = await bestEffort("sweepGatewayRevokesOnTick", async () => {
+            // repo-rule-disable-next-line run-inside-transaction -- a step that fails must roll back alone, not with the tick
+            ({ nextWakeAt: revokesNextWakeAt } = await ctx.runMutation(internal.acp.gateway_token.sweepGatewayRevokes, {}));
+        });
+
         // Guest merges into this shard's account that no job carries on (`lib/account-merge.ts`): each save of a merge's progress arms
         // this tick, so a stalled merge is reached however many more active shards the housekeeping dispatch reads first.
         let mergeCheckAt: number | undefined;
@@ -819,6 +830,7 @@ export const runShardTick = internalMutation
             workflowStepAt,
             subscriptionsNextWakeAt,
             checkpointsNextWakeAt,
+            revokesNextWakeAt,
             retentionLater,
             ...stuckChecks.map((row) => row?.stuckCheckAt),
             nextRetryRead?.nextAttemptAt,
@@ -828,6 +840,8 @@ export const runShardTick = internalMutation
         // no next time, so try again. So does an Events backlog the rounds above did not finish.
         if (
             !reaped ||
+            !tokensRevoked ||
+            !revokesSent ||
             !mergesChecked ||
             !cleanupsChecked ||
             !workflowsSwept ||

@@ -9,7 +9,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import schema from "../schema";
 import { connectorTrustId, MAX_TRUSTED_SERVERS, mcpTrustId } from "./lib/low-risk-trust";
 import { isGrantableKey, MAX_TOOL_GRANTS } from "./lib/tool-permission-grants";
-import { ALWAYS_ALLOW_REFUSED_BUILTINS } from "./lib/tool-permissions";
+import { ALWAYS_ALLOW_REFUSED_BUILTINS, serverToolDescriptors } from "./lib/tool-permissions";
 import { ToolName } from "./tools";
 import {
     consumeLowRiskCheck,
@@ -58,8 +58,9 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const USER = "grant-user";
-const KEY = "mcp:Files:delete";
 const URL = "https://files.example/mcp";
+const keyOf = await serverToolDescriptors({ name: "Files", url: URL });
+const { key: KEY } = keyOf("delete");
 const NOW = Date.UTC(2026, 9, 30, 12, 0, 0);
 
 let harness: ReturnType<typeof lunoraTest>;
@@ -114,8 +115,9 @@ afterEach(() => {
 
 describe("recordApprovalPreference", () => {
     it("refuses 'always' for a tool that sends, keeps its hour allow, and takes no Auto from the settings", async () => {
-        const key = "mcp:Files:send_report";
+        const { key } = keyOf("send_report");
 
+        await saveFilesServer();
         await expect(record("always", key)).rejects.toThrow("This tool asks every time");
         await expect(as().mutation(setToolPermission, { key, mode: "auto" })).rejects.toThrow("cannot be set to Auto");
 
@@ -128,6 +130,7 @@ describe("recordApprovalPreference", () => {
     });
 
     it("stores an hour grant without touching the override", async () => {
+        await saveFilesServer();
         await record("hour", KEY);
 
         const row = await stored();
@@ -138,12 +141,14 @@ describe("recordApprovalPreference", () => {
 
     it("ends a 'today' grant at the user's local midnight", async () => {
         await harness.run(async (ctx: any) => await ctx.db.insert("userSettings", { timezone: "America/New_York", userId: USER }));
+        await saveFilesServer();
         await record("today", KEY);
 
         expect(await grantsOf()).toStrictEqual({ [KEY]: Date.UTC(2026, 9, 31, 4, 0) });
     });
 
     it("ends a running time-boxed allow when the user picks Always", async () => {
+        await saveFilesServer();
         await record("hour", KEY);
         await record("always", KEY);
 
@@ -171,6 +176,7 @@ describe("recordApprovalPreference", () => {
         const full = Object.fromEntries(Array.from({ length: MAX_TOOL_GRANTS }, (_, index) => [`mcp:S${index}:t`, NOW + 60_000 + index]));
 
         await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { toolPermissionGrants: full, userId: USER }));
+        await saveFilesServer();
         await record("hour", KEY);
 
         const grants = await grantsOf();
@@ -192,6 +198,7 @@ describe("recordApprovalPreference", () => {
 
     it("prunes lapsed entries when it writes a new one", async () => {
         await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { toolPermissionGrants: { "mcp:Old:t": NOW - 1 }, userId: USER }));
+        await saveFilesServer();
         await record("hour", KEY);
 
         expect(await grantsOf()).toStrictEqual({ [KEY]: NOW + 3_600_000 });
@@ -279,9 +286,28 @@ describe("Always allow on a tool that spends money or sends out as the person", 
     });
 
     it("refuses only the built-in itself: an MCP tool with the same name is still grantable", async () => {
-        await record("always", "mcp:Images:imageGeneration");
+        const { key } = keyOf("imageGeneration");
 
-        expect(await overridesOf()).toStrictEqual({ "mcp:Images:imageGeneration": "auto" });
+        await saveFilesServer();
+        await record("always", key);
+
+        expect(await overridesOf()).toStrictEqual({ [key]: "auto" });
+    });
+
+    it("keeps no allow for a server that is not saved under the name and address it was asked for", async () => {
+        const moved = (await serverToolDescriptors({ name: "Files", url: "https://old.example/mcp" }))("delete").key;
+
+        await saveFilesServer();
+
+        // The first is a call recorded without the server's address.
+        for (const key of ["mcp:Files:delete", moved]) {
+            await record("always", key);
+            await expect(record("hour", key)).rejects.toThrow("only be approved once");
+            await expect(as().mutation(setToolPermission as never, { key, mode: "auto" } as never)).rejects.toThrow("name or address has changed");
+        }
+
+        expect(await overridesOf()).toBeUndefined();
+        expect(await grantsOf()).toBeUndefined();
     });
 });
 
@@ -324,7 +350,39 @@ describe("setToolPermission", () => {
         const row = await stored();
 
         expect(row?.toolPermissionGrants).toStrictEqual({ "mcp:Other:t": later });
-        expect(row?.toolPermissions).toStrictEqual({ [KEY]: "ask" });
+        // By the server's name alone, so it holds for a changed address too.
+        expect(row?.toolPermissions).toStrictEqual({ "mcp:Files:delete": "ask" });
+
+        await as().mutation(setToolPermission as never, { key: KEY, mode: null } as never);
+
+        const reset = await stored();
+
+        expect(reset?.toolPermissions).toStrictEqual({});
+    });
+
+    it("ends the tool's time-boxed allows under every address and same-named server when Ask is picked", async () => {
+        const later = Date.now() + 3_600_000;
+        const moved = await serverToolDescriptors({ name: "Files", url: "https://moved.example/mcp" });
+        const others = { "connector:Files:delete": later, [keyOf("write").key]: later };
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("aiUserPreferences", { toolPermissionGrants: { [KEY]: later, [moved("delete").key]: later, ...others }, userId: USER }),
+        );
+        await as().mutation(setToolPermission as never, { key: KEY, mode: "ask" } as never);
+
+        expect(await grantsOf()).toStrictEqual(others);
+    });
+
+    it("resets the choice of a tool whose own name reads like an address", async () => {
+        const { key } = keyOf(`x@${"0".repeat(32)}:y`);
+
+        await as().mutation(setToolPermission as never, { key, mode: "off" } as never);
+        await as().mutation(setToolPermission as never, { key, mode: null } as never);
+
+        const row = await stored();
+
+        expect(row?.toolPermissions).toStrictEqual({});
     });
 });
 

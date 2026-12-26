@@ -105,7 +105,7 @@ export const OTPForm = ({
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
             >
                 <form.AppField name="code">
@@ -123,7 +123,7 @@ export const OTPForm = ({
                                         field.handleChange(value);
 
                                         if (value.length === 6) {
-                                            form.handleSubmit();
+                                            void form.handleSubmit();
                                         }
                                     }}
                                     value={field.state.value}
@@ -222,7 +222,7 @@ const EmailForm = ({
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
                 suppressHydrationWarning
             >

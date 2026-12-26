@@ -17,6 +17,7 @@ import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, use
 import { diffLineUrl } from "../lib/deep-links";
 import { useDiffViewStore } from "../lib/diff-view-store";
 import type { PullRequestAddress } from "../lib/use-develop";
+import { useHunkRow } from "../lib/use-hunk-row";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { useDraftMutations } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
@@ -31,7 +32,7 @@ import ReviewThread from "./review-thread";
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-emerald-500/10",
     context: "",
-    hunk: "bg-muted text-muted-foreground",
+    hunk: "bg-muted text-muted-foreground focus-visible:ring-ring scroll-mt-4 outline-none focus-visible:ring-2 focus-visible:ring-inset",
     meta: "text-muted-foreground italic",
     remove: "bg-red-500/10",
 };
@@ -242,6 +243,7 @@ const DiffLineRow = memo(
         const target = diffLineTarget(line);
         const key = target === null ? null : lineKey(target.side, target.line);
         const copyLabel = useLineCopyLabel(target);
+        const hunkRow = useHunkRow(line);
         // Without a comment button the row has no tab stop of its own: it is the button that copies the line's link (named for it and the line it
         // holds, since a button's content is not read apart from its name), and one row of the diff is the stop.
         const rowActs = !canComment && fileLink !== undefined && target !== null && copyLabel !== undefined;
@@ -250,17 +252,20 @@ const DiffLineRow = memo(
             rowActs
                 ? {
                       label: `${copyLabel}: ${line.text}`,
-                      onActivate: () => onCopy(diffLineUrl(fileLink, target)),
+                      onActivate: () => {
+                          void onCopy(diffLineUrl(fileLink, target));
+                      },
                       onFocusLost: onLinkFocusLost,
                       onStop: () => onStop(index),
                       tabStop,
                   }
                 : undefined,
+            hunkRow && onLinkFocusLost,
         );
 
         return (
             <>
-                <div className={cn("group flex min-w-full", LINE_STYLE[line.kind])} {...handlers}>
+                <div className={cn("group flex min-w-full", LINE_STYLE[line.kind])} {...handlers} {...hunkRow}>
                     {canComment && target !== null && key !== null ? (
                         <LineCommentButton
                             buttonRef={commentButton}
