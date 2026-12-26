@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { validateDomain } from "../tools/utilities";
 import type { LinkPreviewDependencies } from "./link-preview";
-import { buildLinkPreview, classifyUrl, decodeHtmlEntities, MAX_HTML_BYTES, normalizePreviewUrl, parseHtmlMeta, readCappedText } from "./link-preview";
+import { buildLinkPreview, classifyUrl, decodeHtmlEntities, normalizePreviewUrl, parseHtmlMeta } from "./link-preview";
 
 const htmlResponse = (html: string, init: ResponseInit = {}): Response =>
     new Response(html, { status: 200, ...init, headers: { "content-type": "text/html; charset=utf-8", ...(init.headers as Record<string, string>) } });
@@ -149,22 +149,6 @@ describe(parseHtmlMeta, () => {
 describe(decodeHtmlEntities, () => {
     it("leaves invalid code points alone", () => {
         expect(decodeHtmlEntities("&#xD800; &#99999999; &bogus;")).toBe("&#xD800; &#99999999; &bogus;");
-    });
-});
-
-describe(readCappedText, () => {
-    it("reads at most the cap and cancels the rest", async () => {
-        const { cancelled, response } = trackedResponse(200, {}, "a".repeat(1024));
-        const text = await readCappedText(response, 4096, 1000);
-
-        expect(text).toHaveLength(4096);
-        expect(cancelled()).toBe(true);
-    });
-
-    it("stops at the deadline", async () => {
-        const stream = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => {}) });
-
-        await expect(readCappedText(new Response(stream), MAX_HTML_BYTES, 10)).resolves.toBe("");
     });
 });
 

@@ -17,6 +17,8 @@
  * - Linear issues are NOT fetched: their pages sit behind sign-in, so a fetch
  *   returns the login page's metadata. The card is built from the URL alone.
  */
+import { readCappedText } from "../../lib/capped-text";
+import { parseAttributes, readHtmlPage } from "../../lib/html-page";
 
 /** Total time budget for one preview, headers and body together. */
 export const LINK_PREVIEW_TIMEOUT_MS = 5000;
@@ -194,9 +196,6 @@ export const classifyUrl = (url: string): UrlTarget => {
 // The attribute run is bounded, so a `<meta` with no closing `>` cannot make
 // every later match rescan the rest of the document.
 const TAG_RE = /<(meta|link)\b([^>]{0,4096})>/giu;
-const ATTRIBUTE_NAME_CHAR_RE = /[\w:-]/u;
-const SPACE_CHAR_RE = /\s/u;
-const TITLE_RE = /<title\b[^>]*>([\s\S]*?)<\/title>/iu;
 const WHITESPACE_RE = /\s+/gu;
 const ENTITY_RE = /&(#x[\da-f]+|#\d+|[a-z]+);/giu;
 
@@ -226,64 +225,6 @@ const clean = (value: string | undefined, max: number): string | undefined => {
     const text = decodeHtmlEntities(value).replaceAll(WHITESPACE_RE, " ").trim();
 
     return text ? truncate(text, max) : undefined;
-};
-
-/**
- * `name="value"` pairs of one tag, first occurrence wins. A hand-written,
- * single-pass scanner rather than a regex: an attribute regex over hostile
- * markup backtracks super-linearly, and this runs on arbitrary pages.
- */
-const parseAttributes = (source: string): Map<string, string> => {
-    const attributes = new Map<string, string>();
-    const { length } = source;
-    let index = 0;
-
-    const skip = (test: (character: string) => boolean): void => {
-        while (index < length && test(source.charAt(index))) {
-            index += 1;
-        }
-    };
-
-    while (index < length) {
-        skip((character) => !ATTRIBUTE_NAME_CHAR_RE.test(character));
-
-        const nameStart = index;
-
-        skip((character) => ATTRIBUTE_NAME_CHAR_RE.test(character));
-
-        const name = source.slice(nameStart, index).toLowerCase();
-
-        skip((character) => SPACE_CHAR_RE.test(character));
-
-        if (source.charAt(index) !== "=") {
-            continue;
-        }
-
-        index += 1;
-        skip((character) => SPACE_CHAR_RE.test(character));
-
-        const quote = source.charAt(index);
-        let value: string;
-
-        if (quote === '"' || quote === "'") {
-            const close = source.indexOf(quote, index + 1);
-            const end = close === -1 ? length : close;
-
-            value = source.slice(index + 1, end);
-            index = end + 1;
-        } else {
-            const valueStart = index;
-
-            skip((character) => !SPACE_CHAR_RE.test(character));
-            value = source.slice(valueStart, index);
-        }
-
-        if (name && !attributes.has(name)) {
-            attributes.set(name, value);
-        }
-    }
-
-    return attributes;
 };
 
 /**
@@ -342,73 +283,18 @@ export const parseHtmlMeta = (html: string, baseUrl: string): HtmlMeta => {
         }
     }
 
-    const titleTag = TITLE_RE.exec(html)?.[1];
-
     return {
         description: clean(meta.get("og:description") ?? meta.get("twitter:description") ?? meta.get("description"), MAX_DESCRIPTION_CHARS),
         favicon,
         image: resolveImageUrl(meta.get("og:image") ?? meta.get("og:image:url") ?? meta.get("twitter:image"), baseUrl),
         siteName: clean(meta.get("og:site_name") ?? meta.get("application-name"), MAX_SITE_NAME_CHARS),
-        title: clean(meta.get("og:title") ?? meta.get("twitter:title") ?? titleTag, MAX_TITLE_CHARS),
+        title: clean(meta.get("og:title") ?? meta.get("twitter:title") ?? readHtmlPage(html).title, MAX_TITLE_CHARS),
     };
 };
 
 // ---------------------------------------------------------------------------
 // Fetching
 // ---------------------------------------------------------------------------
-
-/**
- * Reads at most `maxBytes` of a body as UTF-8 text within `timeoutMs`, then
- * cancels the rest. Always leaves the body consumed or cancelled.
- */
-export const readCappedText = async (response: Response, maxBytes: number, timeoutMs: number): Promise<string> => {
-    const { body } = response;
-
-    if (!body) {
-        return "";
-    }
-
-    const reader = body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = new Promise<"timeout">((resolve) => {
-        timer = setTimeout(resolve, Math.max(0, timeoutMs), "timeout");
-    });
-
-    try {
-        while (total < maxBytes) {
-            const next = await Promise.race([reader.read(), deadline]);
-
-            if (next === "timeout" || next.done) {
-                break;
-            }
-
-            chunks.push(next.value);
-            total += next.value.byteLength;
-        }
-    } finally {
-        clearTimeout(timer);
-        // Past the cap, on the deadline or at the end alike: nothing is left open.
-        await reader.cancel().catch(() => undefined);
-    }
-
-    const bytes = new Uint8Array(Math.min(total, maxBytes));
-    let offset = 0;
-
-    for (const chunk of chunks) {
-        const room = bytes.length - offset;
-
-        if (room <= 0) {
-            break;
-        }
-
-        bytes.set(chunk.subarray(0, room), offset);
-        offset += Math.min(room, chunk.byteLength);
-    }
-
-    return new TextDecoder("utf-8").decode(bytes);
-};
 
 export interface LinkPreviewDependencies {
     /** Calls to hosts WE chose (the GitHub REST API); must carry its own deadline. */
@@ -478,7 +364,7 @@ const fetchGenericPreview = async (url: string, dependencies: LinkPreviewDepende
             return failed(url);
         }
 
-        const html = await readCappedText(response, MAX_HTML_BYTES, LINK_PREVIEW_TIMEOUT_MS - (dependencies.now() - startedAt));
+        const { text: html } = await readCappedText(response, MAX_HTML_BYTES, LINK_PREVIEW_TIMEOUT_MS - (dependencies.now() - startedAt));
         const meta = parseHtmlMeta(html, current);
 
         if (!meta.title && !meta.description) {
@@ -521,7 +407,7 @@ interface GithubIssueResponse {
 }
 
 const readJson = async <T>(response: Response, startedAt: number, dependencies: LinkPreviewDependencies): Promise<T | null> => {
-    const text = await readCappedText(response, MAX_HTML_BYTES, LINK_PREVIEW_TIMEOUT_MS - (dependencies.now() - startedAt));
+    const { text } = await readCappedText(response, MAX_HTML_BYTES, LINK_PREVIEW_TIMEOUT_MS - (dependencies.now() - startedAt));
 
     try {
         return JSON.parse(text) as T;

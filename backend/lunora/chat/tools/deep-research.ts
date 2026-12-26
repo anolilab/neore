@@ -18,14 +18,17 @@ import type { Id } from "../../_generated/dataModel";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { EXA_API_KEY, TAVILY_API_KEY } from "../../env";
+import { readHtmlPage } from "../../lib/html-page";
 import { toolsLogger } from "../../lib/logger";
 import { callModelFor } from "../lib/sensitive-terms-read";
 import { EXA_MAX_DOMAINS, filterBlockedResults, mergeExcludeDomains, TAVILY_MAX_EXCLUDE_DOMAINS } from "./search-domains";
-import { deduplicateByDomainAndUrl, fetchWithTimeout, isSafeUrl, truncateText, withRetry } from "./utilities";
+import { deduplicateByDomainAndUrl, fetchWithTimeout, isSafeUrl, readPageText, truncateText, withRetry } from "./utilities";
 import type { WebSearchResult } from "./web-search";
 
+/** The time one source has to answer, its body included. */
+const PAGE_TIMEOUT_MS = 10_000;
+
 const TRAILING_PERIOD_RE = /\.$/;
-const TITLE_TAG_RE = /<title[^>]*>(.*?)<\/title>/i;
 
 /**
  * Perform a web search for the research pipeline. The user's blocklist goes to
@@ -143,10 +146,12 @@ const isFetchableUrl = (url: string): boolean => {
 /**
  * Retrieve full page content for a URL.
  */
-const retrieveContent = async (url: string): Promise<{ content: string; title: string } | null> => {
+export const retrieveContent = async (url: string): Promise<{ content: string; note?: string; title: string } | null> => {
     if (!isFetchableUrl(url)) {
         return null;
     }
+
+    const startedAt = Date.now();
 
     try {
         const response = await fetchWithTimeout(
@@ -157,7 +162,7 @@ const retrieveContent = async (url: string): Promise<{ content: string; title: s
                     "User-Agent": "Mozilla/5.0 (compatible; NeoreResearchBot/1.0)",
                 },
             },
-            10_000,
+            PAGE_TIMEOUT_MS,
         );
 
         if (!response.ok) {
@@ -170,32 +175,12 @@ const retrieveContent = async (url: string): Promise<{ content: string; title: s
             return null;
         }
 
-        const contentLength = response.headers.get("content-length");
-
-        if (contentLength && Number.parseInt(contentLength, 10) > 2_000_000) {
-            // Skip pages larger than 2MB — cancel rather than leak the stream.
-            await response.body?.cancel();
-
-            return null;
-        }
-
-        const html = await response.text();
-        // Basic HTML to text extraction
-        const textContent = html
-            .replaceAll(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
-            .replaceAll(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
-            .replaceAll(/<nav[^>]*>[\s\S]*?<\/nav>/gi, "")
-            .replaceAll(/<footer[^>]*>[\s\S]*?<\/footer>/gi, "")
-            .replaceAll(/<header[^>]*>[\s\S]*?<\/header>/gi, "")
-            .replaceAll(/<[^<>]*>/g, " ")
-            .replaceAll(/\s+/g, " ")
-            .trim();
-
-        const titleMatch = html.match(TITLE_TAG_RE);
-        const title = titleMatch?.[1]?.trim() || "";
+        const { note, text: html } = await readPageText(response, startedAt, PAGE_TIMEOUT_MS);
+        const { text, title = "" } = readHtmlPage(html, ["nav", "footer", "header"]);
 
         return {
-            content: truncateText(textContent, 8000),
+            content: truncateText(text, 8000),
+            ...(note && { note }),
             title,
         };
     } catch {
@@ -348,13 +333,17 @@ Requirements:
             }
 
             const retrieved = retrievedContents[i];
-            const content = retrieved?.content || source.content;
+            // Of a page that was cut we hold only the start; the search provider's text was taken from all of it.
+            const cutNote = source.content ? undefined : retrieved?.note;
+            const content = retrieved?.note && source.content ? source.content : retrieved?.content || source.content;
 
             if (content && content.length > 50) {
                 const sourceIndex = citedSources.length + 1;
 
                 citedSources.push({ title: source.title || retrieved?.title || source.url, url: source.url });
-                sourceMaterials.push(`[Source ${sourceIndex}] ${source.title}\nURL: ${source.url}\n${truncateText(content, 4000)}`);
+                sourceMaterials.push(
+                    `[Source ${sourceIndex}] ${source.title}\nURL: ${source.url}\n${truncateText(content, 4000)}${cutNote ? `\n(${cutNote})` : ""}`,
+                );
             }
         }
 

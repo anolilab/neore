@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { mcpTransport } from "./mcp-transport";
+import { MAX_ANSWER_BYTES, mcpFetch, mcpTransport } from "./mcp-transport";
 
 const URL_OF_SERVER = "https://mcp.example.com/mcp";
 
@@ -83,6 +83,39 @@ describe("mcpTransport", () => {
             "redirects to another address",
         );
         expect(new Set(seen.map(({ url }) => url))).toStrictEqual(new Set([URL_OF_SERVER]));
+    });
+
+    it.each(["application/json", "text/event-stream"])("fails an answer without end (%s)", async (contentType) => {
+        const body = new ReadableStream<Uint8Array>({ pull: (controller) => controller.enqueue(new Uint8Array(1024 * 1024).fill(97)) });
+
+        vi.stubGlobal("fetch", async () => new Response(body, { headers: { "content-type": contentType } }));
+
+        const response = await mcpFetch(URL_OF_SERVER);
+
+        await expect(response.text()).rejects.toThrow("too large");
+    });
+
+    it("lets an event stream run past the limit of one event", async () => {
+        const event = new TextEncoder().encode(`data: ${"a".repeat(1024 * 1024)}\r\n\r\n`);
+        const count = MAX_ANSWER_BYTES / (1024 * 1024) + 2;
+        let sent = 0;
+        const body = new ReadableStream<Uint8Array>({
+            pull: (controller) => {
+                sent += 1;
+
+                if (sent > count) {
+                    controller.close();
+                } else {
+                    controller.enqueue(event);
+                }
+            },
+        });
+
+        vi.stubGlobal("fetch", async () => new Response(body, { headers: { "content-type": "text/event-stream" } }));
+
+        const response = await mcpFetch(URL_OF_SERVER);
+
+        await expect(response.arrayBuffer()).resolves.toHaveProperty("byteLength", event.byteLength * count);
     });
 
     it("is the transport of every client the backend opens", () => {

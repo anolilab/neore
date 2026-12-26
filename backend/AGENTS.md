@@ -89,3 +89,4 @@ cd backend && pnpm codegen     # lunora codegen, then backend/scripts/check-gene
 - `ctx.db` by-id calls take the table first (`get(table, id)`, `patch(table, id, …)`); never use `normalizeId` to find a row's table.
 - Keep first-paint queries few; load the rest lazily or after first paint (`first-paint.e2e.test.ts`).
 - Every outbound `fetch` needs a deadline (`fetchWithDeadline`, `fetchWithTimeout` for user URLs, `signal:`), except the gateway streams.
+- A body from an address a person, a model or a page named is read to a limit: `readCappedText` (`lib/capped-text.ts`) when its start is of use, `readTextWithin` (`lib/sign-request.ts`) when only the whole is. The deadline of `fetchWithTimeout` ends at the headers. The text of a stranger's page comes from `readHtmlPage` (`lib/html-page.ts`), never from a pattern with `[^>]*` or `[\s\S]*?`: on tags left open those take time quadratic in the page.

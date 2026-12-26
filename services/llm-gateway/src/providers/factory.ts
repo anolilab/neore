@@ -19,6 +19,7 @@ import {
 import type { LanguageModel } from "ai";
 
 import type { AppEnv } from "../env.js";
+import { endpointFetch } from "../lib/endpoint-fetch.js";
 import { GatewayError } from "../lib/errors.js";
 import { validateWebhookUrl } from "../lib/webhook-delivery.js";
 import type { ModelFilterRules } from "../routing/filters.js";
@@ -140,7 +141,7 @@ const createNativeProviderModel = async (format: NativeProviderFormat, modelApiI
                 apiKey: config.apiKey,
                 apiVersion,
                 baseURL: `${endpoint.url}/openai`,
-                fetch: (input, init) => fetch(input, { ...init, redirect: "manual" }),
+                fetch: endpointFetch,
                 useDeploymentBasedUrls: isDatedAzureApiVersion(apiVersion),
             }).chat(modelApiId);
         }
@@ -226,9 +227,7 @@ export const createProviderModel = async (
                         // ignore the header, so send a placeholder rather than none.
                         apiKey: customProvider.apiKey || "no-key",
                         baseURL: toAnthropicApiBase(baseUrl),
-                        // A redirect could bounce the request onto a host the guard
-                        // above would have refused, so never follow one.
-                        fetch: (input, init) => fetch(input, { ...init, redirect: "manual" }),
+                        fetch: endpointFetch,
                         ...(customProvider.headers && { headers: customProvider.headers }),
                     });
 
@@ -241,7 +240,7 @@ export const createProviderModel = async (
                         // proxies reject a bare `Bearer ` header, so never send it empty.
                         apiKey: customProvider.apiKey || "no-key",
                         baseURL: baseUrl,
-                        fetch: (input, init) => fetch(input, { ...init, redirect: "manual" }),
+                        fetch: endpointFetch,
                         ...(customProvider.headers && { headers: customProvider.headers }),
                     });
 

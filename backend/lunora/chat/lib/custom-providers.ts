@@ -74,6 +74,8 @@ export interface StoredCustomProvider {
 export const MAX_CUSTOM_PROVIDERS = 10;
 export const MAX_CUSTOM_MODELS_PER_PROVIDER = 200;
 export const PROBE_TIMEOUT_MS = 8000;
+/** The most of an endpoint's model list a probe reads. */
+export const PROBE_MAX_BYTES = 4 * 1024 * 1024;
 
 const TRAILING_DOT_RE = /\.$/;
 const GOOGLE_MODEL_PREFIX_RE = /^models\//;

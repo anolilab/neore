@@ -7,6 +7,7 @@ import type { jsonSchemaValidator, JsonSchemaValidatorResult } from "@modelconte
 import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
 import type { MCPServerConfig } from "./mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./mcp-tools";
+import { mcpFetch } from "./mcp-transport";
 
 const CONNECT_TIMEOUT_MS = 10_000;
 
@@ -38,6 +39,7 @@ const createSDKClient = async (config: MCPServerConfig) => {
 
     const headers = headersToRecord(config.headers);
     const url = new URL(config.url);
+    const options = { fetch: mcpFetch, ...(headers && { requestInit: { headers } }) };
 
     // Dynamic imports keep bundle size down and isolate Node-specific code
     const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
@@ -47,11 +49,11 @@ const createSDKClient = async (config: MCPServerConfig) => {
     if (config.protocol === "sse") {
         const { SSEClientTransport } = await import("@modelcontextprotocol/sdk/client/sse.js");
 
-        transport = new SSEClientTransport(url, headers ? { requestInit: { headers } } : undefined);
+        transport = new SSEClientTransport(url, options);
     } else {
         const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
 
-        transport = new StreamableHTTPClientTransport(url, headers ? { requestInit: { headers } } : undefined);
+        transport = new StreamableHTTPClientTransport(url, options);
     }
 
     const client = new Client({ name: "anole-chat-mcp-proxy", version: "1.0.0" }, { jsonSchemaValidator: NO_OUTPUT_CHECK });
