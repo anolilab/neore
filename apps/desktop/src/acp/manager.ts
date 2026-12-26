@@ -683,7 +683,7 @@ export class AcpManager {
 
         // The window may ask for the hooks while the session starts: the runner is looking at the folder from here on,
         // and fires nothing until the session is idle.
-        this.watchFolder(runner);
+        void this.watchFolder(runner);
 
         try {
             await session.start();
@@ -846,7 +846,7 @@ export class AcpManager {
             }
 
             // Not awaited: the person is not kept waiting on the backend. `recorded` never rejects and is bounded.
-            this.unreserveWhen(sessionId, recorded);
+            void this.unreserveWhen(sessionId, recorded);
         }
     }
 
@@ -1845,7 +1845,7 @@ export class AcpManager {
         const child = this.options.spawn(plan, agentKey, ...gateway === undefined ? [] : [gateway]);
 
         this.processes.add(child);
-        this.forgetWhenExited(child);
+        void this.forgetWhenExited(child);
 
         return child;
     }

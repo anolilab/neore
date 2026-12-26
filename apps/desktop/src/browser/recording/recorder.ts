@@ -8,6 +8,7 @@
 import type { AgentTab } from "../agent/agent-browser.js";
 import type { Picture } from "../agent/driver.js";
 import type { RecordedMoment, Recording } from "./store.js";
+import { guarded } from "../../guarded.js";
 
 /** A recording ends when the agent has done nothing in the tab for this long, and at this many pictures or bytes. */
 export const PAUSE_MS = 2 * 60_000;
@@ -70,7 +71,12 @@ export class Recorder {
         if (recording.pictures.length >= MAX_PICTURES || recording.bytes >= MAX_BYTES) {
             await this.end(tab.id);
         } else {
-            recording.timer = setTimeout(() => this.end(tab.id), PAUSE_MS);
+            recording.timer = setTimeout(
+                guarded(async () => {
+                    await this.end(tab.id);
+                }),
+                PAUSE_MS,
+            );
             recording.timer.unref();
         }
 
@@ -125,7 +131,7 @@ export class Recorder {
         const begun: Running = { agent, at: this.dependencies.now(), bytes: 0, pictures: [], profile, steps: [] };
 
         if (known !== undefined) {
-            this.end(tab);
+            void this.end(tab);
         }
 
         this.running.set(tab, begun);

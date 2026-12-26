@@ -498,7 +498,7 @@ export class HookRunner {
         clearTimeout(this.debounce);
         this.debounce = setTimeout(() => {
             this.debounce = undefined;
-            this.runFlush();
+            void this.runFlush();
         }, DEBOUNCE_MS);
     }
 
@@ -521,7 +521,7 @@ export class HookRunner {
 
             if (this.flushAgain && !this.stopped) {
                 this.flushAgain = false;
-                this.runFlush();
+                void this.runFlush();
             }
         }
     }

@@ -24,6 +24,7 @@ import { startSession } from "./session";
 import type { Availability } from "./shell";
 import { readFolder, resolveShell, resolveSsh, shellEnvironment, sshEnvironment, sshTerminalAvailability, terminalAvailability } from "./shell";
 import { readAck, readCopy, readInput, readSize } from "./validate";
+import { reportLoadFailure } from "../load-failure";
 
 const WINDOW_DIR = path.join(__dirname, "terminal-window");
 const TERMINAL_PAGE = path.join(WINDOW_DIR, "terminal.html");
@@ -323,7 +324,7 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
                 byFolder.delete(key);
             }
         });
-        window.loadFile(TERMINAL_PAGE);
+        reportLoadFailure(window.loadFile(TERMINAL_PAGE), "the terminal window");
 
         return window;
     };
@@ -604,12 +605,13 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
 
     // A program's copy (OSC 52) is the one write nobody at the keyboard asked for, and anything a shell prints can send it
     // (a remote host through `ssh`, `cat` of a downloaded file). So every shell, local or on a server, needs the user's grant.
-    handle(TERMINAL_CHANNEL.programCopy, (entry, text) => {
+    handle(TERMINAL_CHANNEL.programCopy, async (entry, text) => {
         if (entry.session === undefined || entry.clipboardGrant !== entry.session) {
             return false;
         }
 
-        clipboard.writeText(readCopy(text));
+        // Awaited: a copy that failed must not be answered as written.
+        await clipboard.writeText(readCopy(text));
 
         return true;
     });

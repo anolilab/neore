@@ -31,6 +31,7 @@ import { startRecognizer } from "./recognizer.js";
 import { createSettingsStore } from "./settings.js";
 import { createSettingsApi } from "./settings-api.js";
 import { createSettingsWindow } from "./settings-window.js";
+import { reportLoadFailure } from "../load-failure.js";
 
 const WINDOW_DIR = path.join(__dirname, "dictation-window");
 const PAGE = path.join(WINDOW_DIR, "dictation.html");
@@ -239,7 +240,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
             controller?.windowClosed();
         });
-        win.loadFile(PAGE);
+        reportLoadFailure(win.loadFile(PAGE), "the dictation window");
 
         if (process.platform === "darwin") {
             app.focus({ steal: true });
@@ -436,7 +437,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
             }),
         );
 
-        (async () => {
+        void (async () => {
             try {
                 await mkdir(dictationFolder, { mode: 0o700, recursive: true });
                 await models.sweepPartials();

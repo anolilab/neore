@@ -31,7 +31,7 @@ type IpcEvent = { sender: WebContents; senderFrame: Frame | null };
 const fake = vi.hoisted(() => {
     return {
         appListeners: new Map<string, (() => void)[]>(),
-        clipboardWrite: vi.fn(),
+        clipboardWrite: vi.fn(async (_text: string) => {}),
         coreEmit: undefined as undefined | ((json: string) => void),
         coreImpl: undefined as undefined | Record<string, ReturnType<typeof vi.fn>>,
         coreThrows: false,
@@ -394,7 +394,7 @@ const makeCore = () => {
         promptCurrent: vi.fn(() => null),
         promptSecret: vi.fn(),
         promptTouchId: vi.fn(async () => JSON.stringify({ again: false, answered: true, text: null })),
-        reapIdleServers: vi.fn(),
+        reapIdleServers: vi.fn(async () => false),
         runningShellJobs: vi.fn(() => 0),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
         settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
@@ -998,11 +998,11 @@ describe("copy diagnostics", () => {
         expect(text).toContain("Shell sandbox: landlock");
     });
 
-    it("writes the diagnostics of this computer when no server is named, and refuses an unknown server", () => {
-        invoke(LOCAL_CHANNEL.copyDiagnostics, localEvent());
+    it("writes the diagnostics of this computer when no server is named, and refuses an unknown server", async () => {
+        await invoke(LOCAL_CHANNEL.copyDiagnostics, localEvent());
 
         expect(String(fake.clipboardWrite.mock.calls[0]?.[0])).toContain("Neore diagnostics: this computer");
-        expect(() => invoke(LOCAL_CHANNEL.copyDiagnostics, localEvent(), "nope")).toThrow("That server is not on this computer.");
+        await expect(invoke(LOCAL_CHANNEL.copyDiagnostics, localEvent(), "nope")).rejects.toThrow("That server is not on this computer.");
         expect(fake.clipboardWrite).toHaveBeenCalledTimes(1);
     });
 

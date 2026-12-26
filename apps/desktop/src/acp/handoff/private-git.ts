@@ -9,6 +9,7 @@ import { gitIn, need, recordsOf } from "../move/enumerate";
 import type { GitAddress } from "./remote";
 import { isCommitId } from "./repo";
 import { HandoffRefused } from "./types";
+import { guarded } from "../../guarded";
 
 /** An ssh that asks nothing (no host key, no passphrase) and carries nothing else along. */
 const SSH_COMMAND = "ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oClearAllForwardings=yes -oForwardAgent=no";
@@ -246,11 +247,14 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
             // One pack, however few the objects are: its size, growing, is that of the fetch.
             const packs = path.join(directory, "objects", "pack");
             const tooMuch = new AbortController();
-            const watch = setInterval(async () => {
-                if ((await sizeOf(packs)) > limit) {
-                    tooMuch.abort();
-                }
-            }, WATCH_MS);
+            const watch = setInterval(
+                guarded(async () => {
+                    if ((await sizeOf(packs)) > limit) {
+                        tooMuch.abort();
+                    }
+                }),
+                WATCH_MS,
+            );
 
             try {
                 const until = signal === undefined ? tooMuch.signal : AbortSignal.any([signal, tooMuch.signal]);

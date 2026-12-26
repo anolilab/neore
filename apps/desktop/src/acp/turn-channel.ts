@@ -224,7 +224,7 @@ export class TurnChannel {
         this.timer = undefined;
         clearTimeout(this.keepalive);
         this.keepalive = undefined;
-        this.flush();
+        void this.flush();
     }
 
     /**
@@ -284,7 +284,7 @@ export class TurnChannel {
 
         this.timer = setTimeout(() => {
             this.timer = undefined;
-            this.flush();
+            void this.flush();
         }, delayMs);
     }
 
@@ -509,7 +509,7 @@ export class TurnChannel {
 
         this.keepalive = setTimeout(() => {
             this.keepalive = undefined;
-            this.flush();
+            void this.flush();
         }, KEEPALIVE_MS);
     }
 

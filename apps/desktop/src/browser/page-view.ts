@@ -14,6 +14,7 @@ import { pageText, Questions } from "./questions.js";
 import { profileSession, registerPage } from "./session.js";
 import type { MediaAccess } from "./site-access.js";
 import { siteAccess } from "./site-access.js";
+import { guarded } from "../guarded.js";
 
 /** A load that another one replaced, or that a guard cancelled: the page that was there stays. */
 const ABORTED = -3;
@@ -246,16 +247,25 @@ const routeDialogs = (contents: WebContents, questions: Questions): void => {
     const events = contents as unknown as DialogEvents;
 
     events.removeAllListeners("-run-dialog");
-    events.on("-run-dialog", async ({ dialogType, frame, messageText }, answer) => {
-        const { allow } = await questions.ask({
-            kind: "dialog",
-            message: pageText(messageText),
-            site: frame.origin,
-            type: dialogType === "confirm" ? "confirm" : "alert",
-        });
+    events.on(
+        "-run-dialog",
+        guarded(
+            async ({ dialogType, frame, messageText }, answer) => {
+                const { allow } = await questions.ask({
+                    kind: "dialog",
+                    message: pageText(messageText),
+                    site: frame.origin,
+                    type: dialogType === "confirm" ? "confirm" : "alert",
+                });
 
-        answer(allow, "");
-    });
+                answer(allow, "");
+            },
+            // A question that failed still answers: the page's own script waits for it, and a dialog nobody answers freezes the page.
+            (_error, _dialog, answer) => {
+                answer(false, "");
+            },
+        ),
+    );
     // The frame that opened it is gone.
     events.on("-cancel-dialogs", () => questions.withdraw("dialog"));
 };
@@ -279,7 +289,7 @@ const routeLogins = (contents: WebContents, profile: string, questions: Question
         }
     };
 
-    contents.on("login", async (event, details, auth, callback) => {
+    const askLogin = async (event: Electron.Event, details: Electron.AuthenticationResponseDetails, auth: Electron.AuthInfo, callback: (username?: string, password?: string) => void): Promise<void> => {
         event.preventDefault();
 
         const { firstAuthAttempt: isFirst, isMainFrame, url } = details as typeof details & { firstAuthAttempt?: boolean; isMainFrame?: boolean };
@@ -333,13 +343,24 @@ const routeLogins = (contents: WebContents, profile: string, questions: Question
         const { password: secret, username: name } = login;
 
         callback(name, secret);
-    });
-    contents.on("did-navigate", async (_event, url) => {
-        if (originOf(url) !== borrowed.server) {
-            await giveBack();
-        }
-    });
-    contents.once("destroyed", giveBack);
+    };
+
+    // A question that failed still answers: a page waiting for its login is held until the callback is called, so it is told "none".
+    contents.on(
+        "login",
+        guarded(askLogin, (_error, _event, _details, _auth, callback) => {
+            callback();
+        }),
+    );
+    contents.on(
+        "did-navigate",
+        guarded(async (_event, url: string) => {
+            if (originOf(url) !== borrowed.server) {
+                await giveBack();
+            }
+        }),
+    );
+    contents.once("destroyed", guarded(giveBack));
 };
 
 const pagePreferences = (profile: string, downloads: DownloadIo): WebPreferences => {

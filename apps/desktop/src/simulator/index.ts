@@ -30,6 +30,7 @@ import { SimulatorError } from "./simulator-error.js";
 import { Simulators } from "./simulators.js";
 import { findTools, isShared } from "./tools.js";
 import { readStep } from "./window-input.js";
+import { reportLoadFailure } from "../load-failure.js";
 
 const WINDOW_DIR = path.join(__dirname, "simulator-window");
 const PAGE = path.join(WINDOW_DIR, "simulator.html");
@@ -190,7 +191,7 @@ export const createSimulatorPanel = (options: SimulatorPanelOptions): SimulatorP
             state.select = undefined;
             sizes.clear();
         });
-        win.loadFile(PAGE);
+        reportLoadFailure(win.loadFile(PAGE), "the simulator window");
         state.win = win;
     };
 

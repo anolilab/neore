@@ -14,6 +14,7 @@ import type { SiteAnswer, SiteQuestion } from "./questions.js";
 import { isLateAnswer, requestEnded, requestSent, roundOf } from "./request-rounds.js";
 import type { MediaAccess } from "./site-access.js";
 import { siteAccess } from "./site-access.js";
+import { guarded } from "../guarded.js";
 
 /** Sites judge the browser by this string: Chromium's own, without the app's and Electron's names, which many refuse. */
 export const browserUserAgent = (raw: string): string => raw.replaceAll(/ (?:Electron|Neore|@neore\/desktop)\/\S+/gu, "");
@@ -131,19 +132,27 @@ const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void =>
     ses.webRequest.onHeadersReceived((details, callback) => callback({ cancel: isLateAnswer(ses, details.id) }));
     ses.webRequest.onCompleted(({ id }) => requestEnded(ses, id));
     ses.webRequest.onErrorOccurred(({ id }) => requestEnded(ses, id));
-    ses.setPermissionRequestHandler(async (contents, permission, callback, details) => {
-        if (permission === "clipboard-sanitized-write") {
-            // A copy button. Only for the page that has the keyboard, so one in the background cannot change what is pasted.
-            callback(contents.isFocused());
+    ses.setPermissionRequestHandler(
+        guarded(
+            async (contents, permission, callback, details) => {
+                if (permission === "clipboard-sanitized-write") {
+                    // A copy button. Only for the page that has the keyboard, so one in the background cannot change what is pasted.
+                    callback(contents.isFocused());
 
-            return;
-        }
+                    return;
+                }
 
-        const { mediaTypes = [], requestingUrl } = details as MediaAccessPermissionRequest;
-        const request = { camera: mediaTypes.includes("video"), microphone: mediaTypes.includes("audio") };
+                const { mediaTypes = [], requestingUrl } = details as MediaAccessPermissionRequest;
+                const request = { camera: mediaTypes.includes("video"), microphone: mediaTypes.includes("audio") };
 
-        callback(permission === "media" && (await decideMedia(ses, profile, contents, request, originOf(requestingUrl))));
-    });
+                callback(permission === "media" && (await decideMedia(ses, profile, contents, request, originOf(requestingUrl))));
+            },
+            // A question that failed is a refusal: a page waiting for a permission is held until the callback is called.
+            (_error, _contents, _permission, callback) => {
+                callback(false);
+            },
+        ),
+    );
     // Chromium asks this first and makes a request when the answer is no.
     ses.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
         const origin = originOf(requestingOrigin);
@@ -165,22 +174,25 @@ const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void =>
     // The spell checker would download dictionaries.
     ses.setSpellCheckerEnabled(false);
     ses.setUserAgent(browserUserAgent(ses.getUserAgent()));
-    ses.on("will-download", async (event, item, contents) => {
-        const host = hosts.get(contents);
+    ses.on(
+        "will-download",
+        guarded(async (event, item, contents) => {
+            const host = hosts.get(contents);
 
-        // An agent's page saves nothing on this computer.
-        if (host === undefined || profile !== PERSON_PROFILE) {
-            event.preventDefault();
+            // An agent's page saves nothing on this computer.
+            if (host === undefined || profile !== PERSON_PROFILE) {
+                event.preventDefault();
 
-            return;
-        }
+                return;
+            }
 
-        const result = await runDownload(item, { from: originOf(item.getURL()), site: originOf(contents.getURL()) ?? "This page" }, host.ask, downloads);
+            const result = await runDownload(item, { from: originOf(item.getURL()), site: originOf(contents.getURL()) ?? "This page" }, host.ask, downloads);
 
-        if (result !== undefined) {
-            host.notify(result);
-        }
-    });
+            if (result !== undefined) {
+                host.notify(result);
+            }
+        }),
+    );
 };
 
 /** The sessions already locked down: a partition is one session for the app's life. */
