@@ -19,6 +19,8 @@ import { decodeJwt } from "jose";
 import { IdentityProvider } from "samlify";
 import { string, strictObject, url, object } from "zod";
 
+import type { TeamPlanReader } from "../billing/team-plan";
+import { isTeamLimitInForce, isTeamPlan } from "../billing/team-plan";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { authLogger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
@@ -26,6 +28,7 @@ import { domainOfEmail } from "../organization-security/domain-name";
 import { excludedAddressDigest } from "./lib/excluded-address";
 import { FRESH_SIGN_IN_REQUIRED, isRecentProof } from "../organization-security/own-session";
 import { SSO_PROVIDER_PREFIX } from "../organization-security/sso-provider";
+import { teamPlanApiError } from "./team-plan-guard";
 
 /** better-auth's own paths for the two ways an identity provider answers. */
 export const SSO_OIDC_CALLBACK_PATH = "/sso/callback/:providerId";
@@ -102,7 +105,13 @@ interface SsoPerson {
  * Whether an organization's provider may sign this person in. An account that was there before has to be a MEMBER's: an owner can invite any
  * address of their domain alone, so an invitation nobody accepted must not open the account behind it. It is enough to create one.
  */
-const judgeSsoUser = async (adapter: SsoAdapter, providerId: string, person: SsoPerson, joins: DomainJoin | undefined): Promise<APIError | undefined> => {
+const judgeSsoUser = async (
+    adapter: SsoAdapter,
+    providerId: string,
+    person: SsoPerson,
+    joins: DomainJoin | undefined,
+    teamPlan: TeamPlanReader | undefined,
+): Promise<APIError | undefined> => {
     const provider = await readProvider(adapter, providerId);
 
     if (!provider?.organizationId || provider.domainVerified !== true) {
@@ -125,6 +134,16 @@ const judgeSsoUser = async (adapter: SsoAdapter, providerId: string, person: Sso
 
     if (person.userId !== undefined && (await adapter.findOne({ model: "member", where: [{ field: "userId", value: person.userId }, ...where] })) !== null) {
         return undefined;
+    }
+
+    // Nobody new joins an organization that is not on Team, so no account is made for them (and one that is there is not sent to join first, which
+    // would be refused too). A plan that cannot be read throws: the sign-in fails and can be tried again.
+    if (teamPlan && isTeamLimitInForce()) {
+        const facts = await teamPlan(organizationId);
+
+        if (facts !== null && !isTeamPlan(facts)) {
+            return teamPlanApiError(organizationId);
+        }
     }
 
     const isOpenToDomain =
@@ -176,7 +195,12 @@ const creating = new WeakMap<object, string>();
  * Judged at each row an identity provider's answer writes (the account it creates, the link it adds, the session it starts), so there is
  * no way through that a changed library route could open: better-auth reads the refusal's code and shows it.
  */
-const assertSsoUser = async (ctx: HookContext, person: { email?: unknown; userId?: unknown }, joins: DomainJoin | undefined): Promise<void> => {
+const assertSsoUser = async (
+    ctx: HookContext,
+    person: { email?: unknown; userId?: unknown },
+    joins: DomainJoin | undefined,
+    teamPlan: TeamPlanReader | undefined,
+): Promise<void> => {
     const providerId = ssoProviderOf(ctx);
 
     if (providerId === undefined || !ctx) {
@@ -195,7 +219,7 @@ const assertSsoUser = async (ctx: HookContext, person: { email?: unknown; userId
             : null;
     const email = known?.email ?? (typeof person.email === "string" ? person.email : "");
     const isNew = known === null || creating.get(ctx.context) === email.toLowerCase();
-    const refusal = await judgeSsoUser(adapter, providerId, { email, isAdmin: known?.role === "admin", ...(!isNew && { userId: known.id }) }, joins);
+    const refusal = await judgeSsoUser(adapter, providerId, { email, isAdmin: known?.role === "admin", ...(!isNew && { userId: known.id }) }, joins, teamPlan);
 
     if (refusal) {
         throw refusal;
@@ -282,6 +306,8 @@ export interface OrganizationSsoOptions {
     /** Told of a change that was made, for the audit log. */
     onChanged?: (change: { actorId: string; kind: "sso.added" | "sso.changed" | "sso.removed"; organizationId: string; protocol?: string }) => Promise<void>;
     siteUrl: string;
+    /** The plan of an organization: a person who is not a member yet is refused with `TEAM_PLAN_REQUIRED` while it is not on Team. Unset: nobody is. */
+    teamPlan?: TeamPlanReader;
 }
 
 const emailMapping = (field: string | undefined): object => (field === undefined ? {} : { mapping: { email: field } });
@@ -469,7 +495,7 @@ const provedDomains = async (adapter: SsoAdapter, organizationId: string): Promi
 const pairOf = <T>(oidc: T | undefined, saml: T | undefined): boolean => (oidc === undefined) === (saml === undefined);
 
 export const organizationSso = (options: OrganizationSsoOptions) => {
-    const { isFeatureOn, joins, onChanged, siteUrl } = options;
+    const { isFeatureOn, joins, onChanged, siteUrl, teamPlan } = options;
     const base = sso({
         // Nobody becomes a member by signing in here; joining by domain is the organization's own switch (`organization-security/domains.ts`).
         domainVerification: { enabled: true },
@@ -729,7 +755,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                         account: {
                             create: {
                                 before: async (account, ctx) => {
-                                    await assertSsoUser(ctx, { userId: account.userId }, joins);
+                                    await assertSsoUser(ctx, { userId: account.userId }, joins, teamPlan);
 
                                     return (await judgeSsoLink(ctx, account)) as undefined;
                                 },
@@ -745,7 +771,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                         session: {
                             create: {
                                 before: async (session, ctx) => {
-                                    await assertSsoUser(ctx, { userId: session.userId }, joins);
+                                    await assertSsoUser(ctx, { userId: session.userId }, joins, teamPlan);
                                 },
                             },
                         },
@@ -753,7 +779,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                             create: {
                                 // Ahead of the invite gate, which admits an address only when it is verified: the organization proved the domain.
                                 before: async (user, ctx) => {
-                                    await assertSsoUser(ctx, { email: user.email }, joins);
+                                    await assertSsoUser(ctx, { email: user.email }, joins, teamPlan);
 
                                     return ssoProviderOf(ctx) === undefined ? undefined : { data: { ...user, emailVerified: true } };
                                 },

@@ -242,6 +242,7 @@ const PLAIN_ENV_KEYS = new Set([
     "SIGNUP_INVITE_ONLY",
     "SLACK_CONNECTOR_CLIENT_ID",
     "SPOTIFY_CLIENT_ID",
+    "TEAM_PLAN_LIMITS",
     "TEAMMATE_STEERING",
     "TURNSTILE_SITE_KEY",
     // Web Push: the public half is handed to every browser anyway.

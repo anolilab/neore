@@ -6,6 +6,7 @@ import { toEpochMs } from "../lib/epoch-ms";
 import { asyncMap } from "../lib/collections";
 import type { AuthMutationCtx } from "../lib/crpc";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { requireTeamPlan } from "../billing/team-plan";
 import { getUser } from "./lib/better-auth-queries";
 import { syncTeamMemberCount } from "./lib/team-count";
 import { canEditTeamSettings, canManageTeamMembers } from "./lib/team-helpers";
@@ -67,6 +68,8 @@ export const createTeam = authMutation
         if (!orgId) {
             throw new LunoraError("UNAUTHORIZED", "No active organization");
         }
+
+        await requireTeamPlan(context, orgId);
 
         // Check team limit
         const { page: existingTeams } = await context.db.team.findMany({ limit: MAXIMUM_TEAMS + 1, where: { organizationId: orgId } });
@@ -236,6 +239,7 @@ export const addTeamMember = authMutation
         }
 
         await requireTeamMemberManager(context, args.teamId);
+        await requireTeamPlan(context, team.organizationId);
 
         // Check if user exists and is a member of the organization
         const user = await getUser(context, args.userId);
