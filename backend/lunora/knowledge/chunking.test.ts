@@ -276,7 +276,7 @@ describe("a token with no break", () => {
 
     it("is not cut inside a surrogate pair", () => {
         for (const chunk of chunkText("😀".repeat(5000), MARKDOWN)) {
-            expect(chunk.content).not.toMatch(/(?:^[\uDC00-\uDFFF])|(?:[\uD800-\uDBFF]$)/u);
+            expect(chunk.content).not.toMatch(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/u);
         }
     });
 });

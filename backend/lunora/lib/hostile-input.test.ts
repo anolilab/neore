@@ -122,7 +122,9 @@ const ROWS: ReadonlyArray<Row> = [
             (input) => {
                 const chunks = chunkText(input, { markdown: true });
 
-                return chunks.some((chunk) => chunk.content.length > EMBEDDING_INPUT_BUDGET) ? Number.POSITIVE_INFINITY : chunks.reduce((sum, chunk) => sum + chunk.content.length, 0);
+                return chunks.some((chunk) => chunk.content.length > EMBEDDING_INPUT_BUDGET)
+                    ? Number.POSITIVE_INFINITY
+                    : chunks.reduce((sum, chunk) => sum + chunk.content.length, 0);
             },
             (input) => 2 * input.length + EMBEDDING_INPUT_BUDGET,
         ),

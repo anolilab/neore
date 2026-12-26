@@ -202,7 +202,7 @@ const splitTable = ({ header, lead, rows }: Table): string[] => {
 const cutHard = (text: string, max: number): string[] => {
     const parts: string[] = [];
 
-    for (let start = 0; start < text.length; ) {
+    for (let start = 0; start < text.length;) {
         const end = start + max >= text.length ? text.length : codePointBoundary(text, start + max, "end");
 
         parts.push(text.slice(start, end));

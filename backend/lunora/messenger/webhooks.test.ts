@@ -1042,7 +1042,11 @@ describe("a paused connection", () => {
 
 describe("a WeChat body", () => {
     const wechat = async (body: string) =>
-        await handleWeChatWebhook(httpContext({}).context as never, new Request("https://x/messenger/hook?encrypt_type=aes", { body, method: "POST" }), await connection("wechat"));
+        await handleWeChatWebhook(
+            httpContext({}).context as never,
+            new Request("https://x/messenger/hook?encrypt_type=aes", { body, method: "POST" }),
+            await connection("wechat"),
+        );
 
     it("over its limit is refused before any field is read", async () => {
         expect(await statusOf(wechat(`<xml><Encrypt>${" ".repeat(MAX_WECHAT_BODY_CHARS)}`))).toBe(413);
