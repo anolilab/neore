@@ -55,14 +55,13 @@ const empty = (): LunoraError => new LunoraError("BAD_REQUEST", "The file is emp
  * The checks on a staged object's metadata that need no bytes, in the order a
  * refusal should be reported: its purpose stamp (a reference-media object is
  * never a chat attachment, whatever its type says), the allowlist and the size
- * R2 reports against the cap. Resolves with the type it was stored with and
- * its cap.
+ * R2 reports against the cap. Returns the type it was stored with and its cap.
  */
-const checkStagedObject = async (
+const checkStagedObject = (
     object: { contentType: string | undefined; customMetadata: Record<string, string> | undefined; size: number },
     maxBytesFor: (contentType: string) => number,
     allowedTypes: ReadonlyArray<string>,
-): Promise<{ contentType: string; maxBytes: number }> => {
+): { contentType: string; maxBytes: number } => {
     if (!stagedPurposeIs(object.customMetadata, "chat")) {
         throw unsupportedType();
     }
@@ -127,15 +126,21 @@ export const takeStagedUpload = async <T>(
     }
 
     try {
-        const { contentType, maxBytes } = await checkStagedObject(
-            { contentType: object.httpMetadata?.contentType, customMetadata: object.customMetadata, size: object.size },
-            maxBytesFor,
-            allowedTypes,
-        ).catch(async (error: unknown) => {
+        let checked: ReturnType<typeof checkStagedObject>;
+
+        try {
+            checked = checkStagedObject(
+                { contentType: object.httpMetadata?.contentType, customMetadata: object.customMetadata, size: object.size },
+                maxBytesFor,
+                allowedTypes,
+            );
+        } catch (error) {
             await object.body?.cancel();
 
             throw error;
-        });
+        }
+
+        const { contentType, maxBytes } = checked;
 
         const bytes = object.body ? await new Response(object.body).arrayBuffer() : new ArrayBuffer(0);
 
@@ -214,7 +219,7 @@ export const finalizeStagedUploadFile = async (ctx: ActionCtx, userId: string, a
     }
 
     try {
-        const { contentType, maxBytes } = await checkStagedObject(
+        const { contentType, maxBytes } = checkStagedObject(
             { contentType: metadata.contentType, customMetadata: metadata.customMetadata, size: metadata.size },
             uploadLimitFor,
             CHAT_UPLOAD_ALLOWED_MIME,
