@@ -228,7 +228,7 @@ describe("repair of a plugin group chat whose skill was deleted", () => {
         };
 
         try {
-            await expect(repair(file)).rejects.toThrow();
+            await expect(repair(file)).rejects.toThrow("interrupted");
             expect(participantIds(await groupRow())).toContain(oldId);
 
             // The install is left for repair, with the recreated skill linked: nothing is missing now.
@@ -268,8 +268,8 @@ describe("repair of a plugin group chat whose skill was deleted", () => {
         };
 
         try {
-            await expect(repair(file)).rejects.toThrow();
-            await expect(repair(file)).rejects.toThrow();
+            await expect(repair(file)).rejects.toThrow("interrupted");
+            await expect(repair(file)).rejects.toThrow("interrupted");
             expect(calls).toBe(2);
             expect(participantIds(await groupRow())).toContain(oldId);
             expect(await installRow()).toMatchObject({ status: "needs-repair" });
@@ -321,7 +321,7 @@ describe("repair of a plugin group chat whose skill was deleted", () => {
         };
 
         try {
-            await expect(repair(file)).rejects.toThrow();
+            await expect(repair(file)).rejects.toThrow("interrupted");
         } finally {
             clear.handler = original;
             spy.mockRestore();
