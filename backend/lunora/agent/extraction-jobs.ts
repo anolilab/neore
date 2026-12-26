@@ -706,8 +706,11 @@ export const submitDocumentJob = async (ctx: ActionContext, args: SubmitArgs): P
         );
         const abandoned = await ctx.runMutation(internal.agent.extraction_jobs.abandonDocumentJob, { fileId: args.fileId, jobId });
 
-        // It may have taken the job and lost the answer: stop it and empty what it wrote, with the scheduler's retries.
-        await ctx.runMutation(internal.agent.extraction_jobs.requestDocumentJobCancel, { fileId: args.fileId, jobId, purge: "job" });
+        // It may have taken the job and lost the answer: stop it and empty what it wrote, with the scheduler's retries. Whether this request is made
+        // never decides the return below: a Stop that won must not be undone by a failure here.
+        await ctx.runMutation(internal.agent.extraction_jobs.requestDocumentJobCancel, { fileId: args.fileId, jobId, purge: "job" }).catch((error: unknown) => {
+            console.error(`Could not ask for job ${jobId} of file ${args.fileId} to be stopped:`, error);
+        });
 
         // The row was no longer waiting for the job (a Stop came while the call was in flight, the file is going, or something finished it): the
         // parser reads nothing.

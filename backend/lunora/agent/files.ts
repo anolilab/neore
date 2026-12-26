@@ -1219,7 +1219,7 @@ export const deleteStoredObjectsJob = internalAction
  *   markExtractionFailed)    |                     |                                  |           |                        |                              |
  *   job start                | applies             | skips (the job stays)            | skips     | applies unless         | applies; the old job is      |
  *   (startDocumentJob)       | unless `completed`  |                                  |           | `completed` (else skip)| told to stop                 |
- *   job progress, done,      | dropped: orphan     | applies if the id matches        | orphan    | orphan                 | orphan (its output goes)     |
+ *   job progress, done,      | dropped: orphan     | applies if the id matches        | orphan    | orphan                 | orphan (its output goes); dropped while `pending` |
  *   failed (queue, check)    |                     |                                  |           |                        |                              |
  *   cancel (Stop)            | refused             | applies if the id matches        | refused   | refused                | refused                      |
  *   abandon (the submit      | not applicable      | applies if the id matches; the   | the caller reads nothing: the row is another's, or gone  |

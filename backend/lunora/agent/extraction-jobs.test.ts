@@ -1406,20 +1406,36 @@ describe("row write rules", () => {
             expect(cancels()).toEqual([{ fileId, jobId: "job1", purge: "job" }]);
         });
 
-        it("(2) lets a Stop that lands between its read and its write win", async () => {
-            await states[2]();
+        it("writes over the status it read on a row with a job (a Stop that lands in between wins), and over no status on a row without one", async () => {
+            const wheres: Record<string, unknown>[] = [];
+            const ctxOver = (current: Record<string, unknown>) => {
+                return {
+                    db: {
+                        chatFiles: { findFirst: async () => current },
+                        patchIf: async (_table: string, _id: string, options: { where: Record<string, unknown> }) => {
+                            wheres.push(options.where);
 
-            const ctx = {
-                db: {
-                    chatFiles: { findFirst: async () => (await row())! },
-                    patchIf: async () => {
-                        return { applied: false };
+                            return { applied: false };
+                        },
                     },
-                },
-                scheduler: { runAfter: async () => undefined },
+                    scheduler: { runAfter: async () => undefined },
+                };
             };
+            const base = { _id: fileId, mediaType: PDF, storageId: SOURCE_KEY };
 
-            await expect((markExtractionProcessing as any).handler(ctx, { expectedJobId: "job1", fileId })).resolves.toMatchObject({ ok: false });
+            await expect(
+                (markExtractionProcessing as any).handler(ctxOver({ ...base, extractionJobId: "job1", extractionStatus: "failed" }), {
+                    expectedJobId: "job1",
+                    fileId,
+                }),
+            ).resolves.toMatchObject({ ok: false });
+            await (markExtractionProcessing as any).handler(ctxOver({ ...base, extractionStatus: "failed" }), { expectedJobId: null, fileId });
+            await (markExtractionProcessing as any).handler(ctxOver({ ...base, extractionJobId: "abandoned:job1", extractionStatus: "failed" }), { fileId });
+
+            expect(wheres[0]).toMatchObject({ extractionJobId: "job1", extractionStatus: "failed" });
+            // A row with no job, or a given-up one, is marked whatever its status, as on origin/main.
+            expect(wheres[1]).not.toHaveProperty("extractionStatus");
+            expect(wheres[2]).not.toHaveProperty("extractionStatus");
         });
     });
 
@@ -1572,6 +1588,34 @@ describe("row write rules", () => {
             expect(cancels()).toEqual([{ fileId, jobId, purge: "job" }]);
         });
 
+        it("is not undone when the request to stop the job throws either: the return depends on the abandon alone", async () => {
+            workerAnswer = async (method) => {
+                if (method === "POST") {
+                    await patchRow({ extractionError: "stopped", extractionReason: "cancelled", extractionStatus: "failed" });
+
+                    return new Response("{}", { status: 503 });
+                }
+
+                return Response.json(status("x"), { status: 200 });
+            };
+
+            const ctx = actionContext();
+            const run = ctx.runMutation;
+
+            ctx.runMutation = async (reference: unknown, args: unknown) => {
+                if ((args as { purge?: string }).purge !== undefined) {
+                    throw new Error("the scheduler is away");
+                }
+
+                return await run(reference, args);
+            };
+
+            await (extractDocumentText as any).handler(ctx, { fileId, mediaType: PDF, storageId: SOURCE_KEY, userId: OWNER });
+
+            expect(mocks.extractDocument).not.toHaveBeenCalled();
+            expect(await row()).toMatchObject({ extractionReason: "cancelled", extractionStatus: "failed" });
+        });
+
         it("(2) gives up the job when it is still running, and the parser reads", async () => {
             workerAnswer = () => new Response("{}", { status: 503 });
 
@@ -1613,7 +1657,7 @@ describe("row write rules", () => {
             await (reconcileDocumentJob as any).handler(ctx, { fileId, jobId: "job1" });
 
             expect(await row()).toMatchObject({ extractionReason: "unreadable", extractionStatus: "failed" });
-            // Nothing was recorded, and nothing needs the sweep: the output is gone already.
+            // The output is gone at once, whether or not the record of the delete was written before it threw.
             expect([...objects.keys()].filter((key) => key.startsWith(`extracted/${fileId}/job1/`))).toEqual([]);
         });
 

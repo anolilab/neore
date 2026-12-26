@@ -156,9 +156,10 @@ export const extractDocumentText = internalAction
         }
 
         // A job on the container-backed Worker, when the gate passes; it settles the row itself, later. Otherwise this action reads the file as always.
-        // A failure of the gate or the submit never costs the file its reading: it is logged and the parser reads it.
+        // A failure of the gate or the submit never costs the file its reading: it is logged and the parser reads it. It reads it only if no job has the
+        // row: a gate that failed saw nothing, and a row a job is reading or has read is left alone (`markExtractionProcessing`).
         const gate = await submitDocumentJob(ctx, { fileId: args.fileId, userId: args.userId }).catch((error: unknown): SubmitOutcome => {
-            console.error(`Submitting file ${args.fileId} to the document jobs failed; reading it with the parser:`, error);
+            console.error(`Submitting file ${args.fileId} to the document jobs failed; reading it with the parser unless a job has the row:`, error);
 
             return { handled: false };
         });
@@ -168,9 +169,9 @@ export const extractDocumentText = internalAction
         }
 
         // Mark as processing, for the job the gate saw on the row (none, or one that failed or is given up). Refused when another one started since (the
-        // flag's lookup can take a while), or the row is going: the parser reads nothing, and never abandons a job it did not see. The job id the row
-        // has now (the parser's own marker, or none) is what every write of this read is conditional on: a job that takes the row meanwhile owns its
-        // result, and what this read finds is dropped.
+        // flag's lookup can take a while), when the row is going, or when a job completed it or (the gate saw nothing) is reading it: the parser reads
+        // nothing, and never abandons a job it did not see. The job id the row has now (the parser's own marker, or none) is what every write of this
+        // read is conditional on, and nothing else is: a job that takes the row meanwhile owns its result, and what this read finds is dropped.
         const marked = await ctx.runMutation(internal.agent.files.markExtractionProcessing, { expectedJobId: gate.seenJobId, fileId: args.fileId });
 
         if (!marked.ok) {
