@@ -30,7 +30,7 @@ import { useAuthActiveOrganization } from "@/features/auth/hooks/use-auth-sessio
 import type { CollectionScope, CollectionView } from "@/features/knowledge/components/collection-picker";
 import { CollectionPicker, MoveToCollection } from "@/features/knowledge/components/collection-picker";
 import KnowledgeImportActions from "@/features/knowledge/components/knowledge-import-actions";
-import { KNOWLEDGE_ACCEPT, KNOWLEDGE_FORMATS as formats, MAX_DOCUMENT_BYTES } from "@/features/knowledge/lib/documents";
+import { KNOWLEDGE_ACCEPT, knowledgeFormats, MAX_DOCUMENT_BYTES } from "@/features/knowledge/lib/documents";
 import { knowledgeErrorKind } from "@/features/knowledge/lib/import-batch-error";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { uploadContentType } from "@/lib/upload/upload-accept";
@@ -53,7 +53,8 @@ type FileRow = Partial<Pick<KnowledgeFile, "collectionId" | "error" | "summary">
     Pick<KnowledgeFile, "_id" | "chunkCount" | "mimeType" | "name" | "relativePath" | "size" | "sourceUrl" | "status">;
 
 const KnowledgeBaseSettings: FC = () => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
+    const formats = knowledgeFormats(i18n.locale);
     const crpc = useCRPC();
     // Sharing a collection goes to the ACTIVE organization, the one the server proves.
     const { data: activeOrganization } = useAuthActiveOrganization();

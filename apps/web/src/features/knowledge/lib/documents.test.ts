@@ -9,7 +9,7 @@ import {
     documentMimeType,
     encodeDocument,
     KNOWLEDGE_ACCEPT,
-    KNOWLEDGE_FORMATS,
+    knowledgeFormats,
     MAX_DOCUMENT_BYTES,
     MAX_DOCUMENTS_PER_BATCH,
     MAX_REQUEST_BATCH_BYTES,
@@ -17,6 +17,9 @@ import {
     toBatches,
 } from "./documents";
 import { listArchiveEntries, notionDocuments, stripNotionIds } from "./notion-export";
+
+const ENGLISH_LIST = /^CSV, DOC, DOCX, .*, TXT, XLS, XLSX$/u;
+const JAPANESE_LIST = /^CSV、DOC、DOCX、.*、TXT、XLS、XLSX$/u;
 
 const fakeFile = (webkitRelativePath: string, content: string | Uint8Array, type = "") => {
     const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
@@ -177,10 +180,14 @@ describe("KNOWLEDGE_ACCEPT", () => {
     });
 
     it("names, in the label a person reads, the formats it offers", () => {
-        const named = KNOWLEDGE_FORMATS.split(", ");
-
         for (const extensions of Object.values(KNOWLEDGE_ACCEPT)) {
-            expect(named).toContain(extensions[0]!.slice(1).toUpperCase());
+            expect(knowledgeFormats("en")).toContain(extensions[0]!.slice(1).toUpperCase());
         }
+    });
+
+    it("lists them the way the language does", () => {
+        expect(knowledgeFormats("en")).toMatch(ENGLISH_LIST);
+        expect(knowledgeFormats("ja")).toMatch(JAPANESE_LIST);
+        expect(knowledgeFormats("zh")).toContain("、");
     });
 });

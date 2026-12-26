@@ -5,15 +5,24 @@ import { contentMatchesType } from "./content-sniff";
 const bytes = (...values: (number | string)[]): Uint8Array =>
     new Uint8Array(values.flatMap((value) => (typeof value === "string" ? [...value].map((character) => character.codePointAt(0) ?? 0) : [value])));
 
-/** The start of an OpenDocument or EPUB file: a zip whose first entry is the stored `mimetype` file holding `type`. */
-const mimetypeZip = (type: string, extraLength = 0): Uint8Array => {
+/**
+ * The start of an OpenDocument or EPUB file: a zip whose first entry is the stored file named `name` (`mimetype`), holding `type`.
+ * `extraLength` is the entry's extra field, and `size` the uncompressed size its header declares (by default the type's length).
+ */
+const mimetypeZip = (
+    type: string,
+    { extraLength = 0, name = "mimetype", size = type.length }: { extraLength?: number; name?: string; size?: number } = {},
+): Uint8Array => {
     const header = new Uint8Array(30);
+    const view = new DataView(header.buffer);
 
     header.set([0x50, 0x4b, 3, 4, 20], 0);
-    header[26] = "mimetype".length;
-    header[28] = extraLength;
+    view.setUint32(18, size, true);
+    view.setUint32(22, size, true);
+    view.setUint16(26, name.length, true);
+    view.setUint16(28, extraLength, true);
 
-    return new Uint8Array([...header, ...bytes("mimetype"), ...new Uint8Array(extraLength), ...bytes(type)]);
+    return new Uint8Array([...header, ...bytes(name), ...new Uint8Array(extraLength), ...bytes(type)]);
 };
 
 const wav = (sampleRate: number, bits: number): Uint8Array => {
@@ -42,7 +51,9 @@ describe(contentMatchesType, () => {
         ["application/vnd.oasis.opendocument.presentation", mimetypeZip("application/vnd.oasis.opendocument.presentation")],
         ["application/epub+zip", mimetypeZip("application/epub+zip")],
         // An extra field on the entry moves the type along.
-        ["application/epub+zip", mimetypeZip("application/epub+zip", 4)],
+        ["application/epub+zip", mimetypeZip("application/epub+zip", { extraLength: 4 })],
+        // Info-ZIP writes a 28-byte extra field on the entry.
+        ["application/epub+zip", mimetypeZip("application/epub+zip", { extraLength: 28 })],
         ["application/rtf", bytes(String.raw`{\rtf1\ansi\deff0 hello}`)],
         ["text/csv", bytes("name,age\nAda,36\n")],
         ["text/csv; charset=utf-8", bytes("name,age\n")],
@@ -74,6 +85,11 @@ describe(contentMatchesType, () => {
         ["application/epub+zip", mimetypeZip("application/vnd.oasis.opendocument.text")],
         ["application/vnd.oasis.opendocument.spreadsheet", mimetypeZip("application/vnd.oasis.opendocument.text")],
         ["application/epub+zip", mimetypeZip("application/epub+zi")],
+        // A template starts with its base type's name but is another type, and a longer entry name is no `mimetype`.
+        ["application/vnd.oasis.opendocument.text", mimetypeZip("application/vnd.oasis.opendocument.text-template")],
+        ["application/vnd.oasis.opendocument.spreadsheet", mimetypeZip("application/vnd.oasis.opendocument.spreadsheet-template")],
+        ["application/epub+zip", mimetypeZip("application/epub+zip", { name: "mimetypeapplication/epub+zip", size: 0 })],
+        ["application/epub+zip", mimetypeZip("application/epub+zip", { size: 99 })],
         ["application/vnd.oasis.opendocument.spreadsheet", bytes(String.raw`{\rtf1`)],
         ["application/vnd.oasis.opendocument.presentation", bytes()],
         ["application/epub+zip", bytes("<html>")],

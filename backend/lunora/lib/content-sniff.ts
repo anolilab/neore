@@ -35,22 +35,39 @@ const RTF = ascii(String.raw`{\rtf`);
 
 const MIMETYPE_ENTRY_NAME = ascii("mimetype");
 
-/** Where the first zip entry's name starts: after its 30-byte local header. */
+/** The fields of a zip entry's 30-byte local header that are read, and where the entry's name starts. */
+const ZIP_UNCOMPRESSED_SIZE_OFFSET = 22;
+const ZIP_NAME_LENGTH_OFFSET = 26;
+const ZIP_EXTRA_LENGTH_OFFSET = 28;
 const ZIP_FIRST_NAME_OFFSET = 30;
 
-/**
- * Whether `head` is a zip that opens with the `mimetype` entry, holding `type`. OpenDocument and EPUB both require it first and
- * uncompressed, so it tells them from any other zip (and from each other): the entry's name follows the 30-byte header, then its
- * extra field (its length is the 16-bit value at offset 28), then its bytes.
- */
-const startsWithMimetypeEntry = (head: Uint8Array, type: string): boolean => {
-    if (!startsWith(head, ZIP) || !startsWith(head, MIMETYPE_ENTRY_NAME, ZIP_FIRST_NAME_OFFSET)) {
-        return false;
+/** A little-endian number of `byteCount` bytes at `offset` of `bytes`. */
+const readLittleEndian = (bytes: Uint8Array, offset: number, byteCount: number): number => {
+    let value = 0;
+
+    for (let index = byteCount - 1; index >= 0; index -= 1) {
+        value = value * 256 + (bytes[offset + index] ?? 0);
     }
 
-    const extraLength = (head[28] ?? 0) | ((head[29] ?? 0) << 8);
+    return value;
+};
 
-    return startsWith(head, ascii(type), ZIP_FIRST_NAME_OFFSET + MIMETYPE_ENTRY_NAME.length + extraLength);
+/**
+ * Whether `head` is a zip that opens with a stored entry named `mimetype` whose bytes are exactly `type`. OpenDocument and EPUB both
+ * require it first and uncompressed, so it tells them from any other zip (and from each other, and from a template that only
+ * starts the same way): the entry's name follows the 30-byte header, then its extra field (Info-ZIP writes one), then its bytes,
+ * which the header says are as long as `type`.
+ */
+const startsWithMimetypeEntry = (head: Uint8Array, type: string): boolean => {
+    const typeBytes = ascii(type);
+
+    return (
+        startsWith(head, ZIP) &&
+        readLittleEndian(head, ZIP_NAME_LENGTH_OFFSET, 2) === MIMETYPE_ENTRY_NAME.length &&
+        startsWith(head, MIMETYPE_ENTRY_NAME, ZIP_FIRST_NAME_OFFSET) &&
+        readLittleEndian(head, ZIP_UNCOMPRESSED_SIZE_OFFSET, 4) === typeBytes.length &&
+        startsWith(head, typeBytes, ZIP_FIRST_NAME_OFFSET + MIMETYPE_ENTRY_NAME.length + readLittleEndian(head, ZIP_EXTRA_LENGTH_OFFSET, 2))
+    );
 };
 
 const UTF16_LE = [0xff, 0xfe];

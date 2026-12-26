@@ -64,8 +64,11 @@ const MIME_BY_EXTENSION: Record<string, string> = {
  */
 export const KNOWLEDGE_ACCEPT: Record<string, string[]> = uploadAccept(KNOWLEDGE_DOCUMENT_MIME_TYPES);
 
-/** The same formats named to a person: `"CSV, DOC, DOCX, ..."`. */
-export const KNOWLEDGE_FORMATS: string = uploadFormatLabels(KNOWLEDGE_DOCUMENT_MIME_TYPES).join(", ");
+const KNOWLEDGE_FORMAT_LABELS = uploadFormatLabels(KNOWLEDGE_DOCUMENT_MIME_TYPES);
+
+/** The same formats named to a person in `locale`'s own list style: `"CSV, DOC, DOCX, ..."`, or with `、` in Japanese and Chinese. */
+export const knowledgeFormats = (locale: string): string =>
+    new Intl.ListFormat(locale, { style: "narrow", type: "conjunction" }).format(KNOWLEDGE_FORMAT_LABELS);
 
 /** Read as text and sent as UTF-8; everything else is sent as base64 for the parser. */
 const TEXT_MIME_PREFIXES = ["text/", "application/json", "application/xml", "application/yaml"];

@@ -52,7 +52,7 @@
   caller's upload id is a 404), a create declaring more than its declared
   type's chat cap (`uploadLimitFor`) or no size is a 413, a type off
   `CHAT_UPLOAD_ALLOWED_MIME` a 415, each create is charged to `uploads/create`, and
-  `GET` is a 405. The allowlist is one list (`UPLOAD_ALLOWED_MIME`, exported as `@neore/backend/upload-file-types`): the web picker, the knowledge dropzone and the phone derive theirs from it, never a copy of their own. A new type there needs a `content-sniff.ts` rule (zip signature for a zip container). That is only the client's DECLARATION: the finalize
+  `GET` is a 405. The allowlist is one list (`UPLOAD_ALLOWED_MIME`, exported as `@neore/backend/upload-file-types`): the web picker, the knowledge and vault dropzones and the phone derive theirs from it, never a copy of their own. A new type there needs a `content-sniff.ts` rule (zip signature for a zip container). That is only the client's DECLARATION: the finalize
   procedures take the staged object by `uploadId` alone, rebuild its key from
   the caller's identity and check the REAL bytes (`takeStagedUpload`: size cap,
   allowlist, leading bytes, then the staging object is deleted; it reads the object whole, for the vault and the
