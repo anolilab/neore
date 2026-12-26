@@ -260,6 +260,27 @@ describe("page lines", () => {
     });
 });
 
+describe("a token with no break", () => {
+    it("is cut into chunks that fit the embedding input, with the whole of it kept", () => {
+        const word = "x".repeat(10_000);
+        const chunks = chunkText(`intro\n\n${word}`, MARKDOWN);
+
+        expect(chunks.length).toBeGreaterThan(4);
+
+        for (const chunk of chunks) {
+            expect(chunk.content.length).toBeLessThanOrEqual(EMBEDDING_INPUT_BUDGET);
+        }
+
+        expect(chunks.map((chunk) => chunk.content).join("")).toContain("x".repeat(1500));
+    });
+
+    it("is not cut inside a surrogate pair", () => {
+        for (const chunk of chunkText("😀".repeat(5000), MARKDOWN)) {
+            expect(chunk.content).not.toMatch(/(?:^[\uDC00-\uDFFF])|(?:[\uD800-\uDBFF]$)/u);
+        }
+    });
+});
+
 describe("embeddingInput", () => {
     it("puts the section path in front of the body", () => {
         expect(embeddingInput({ content: "text", sectionHeading: "A > B" }, 2000)).toBe("A > B\n\ntext");

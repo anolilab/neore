@@ -117,9 +117,13 @@ const ROWS: ReadonlyArray<Row> = [
     {
         cases: DOCUMENTS,
         file: "knowledge/chunking.ts",
-        // Chunks overlap and repeat their headings, so they hold more than the text: never twice as much.
+        // Chunks overlap and repeat their headings, so they hold more than the text, never twice as much; and every one fits the embedding input.
         measure: size(
-            (input) => chunkText(input, { markdown: true }).reduce((sum, chunk) => sum + chunk.content.length, 0),
+            (input) => {
+                const chunks = chunkText(input, { markdown: true });
+
+                return chunks.some((chunk) => chunk.content.length > EMBEDDING_INPUT_BUDGET) ? Number.POSITIVE_INFINITY : chunks.reduce((sum, chunk) => sum + chunk.content.length, 0);
+            },
             (input) => 2 * input.length + EMBEDDING_INPUT_BUDGET,
         ),
         name: "chunkText",

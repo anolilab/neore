@@ -83,9 +83,8 @@ export interface XmlReadStats {
 export const readXmlField = (xml: string, tag: string, stats?: XmlReadStats): string | undefined => {
     const open = `<${tag}>`;
     const close = `</${tag}>`;
-    // The end of the CDATA section the last start settled on, and where the next search for a closing tag goes on. Starts only move
-    // forward, so a closing tag turned down for one start is turned down for the later ones.
-    let cdataEnd = -1;
+    // Where the next search for a closing tag goes on. Starts only move forward, so a closing tag turned down for one start is turned
+    // down for the later ones.
     let searchFrom = 0;
     let isOutOfEnds = false;
 
@@ -117,10 +116,6 @@ export const readXmlField = (xml: string, tag: string, stats?: XmlReadStats): st
 
     /** The index of the first `]]>` at or after `from` that only white space separates from a closing tag; -1 when there is none. */
     const endOfSection = (from: number): number => {
-        if (cdataEnd >= from) {
-            return cdataEnd;
-        }
-
         for (let closing = isOutOfEnds ? -1 : indexFrom(close, Math.max(searchFrom, from)); closing !== -1; closing = indexFrom(close, closing + 1)) {
             let end = closing;
 
@@ -132,9 +127,7 @@ export const readXmlField = (xml: string, tag: string, stats?: XmlReadStats): st
             searchFrom = closing + 1;
 
             if (end - 3 >= from && xml.startsWith("]]>", end - 3)) {
-                cdataEnd = end - 3;
-
-                return cdataEnd;
+                return end - 3;
             }
         }
 

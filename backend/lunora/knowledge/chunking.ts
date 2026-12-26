@@ -4,6 +4,8 @@
  * testable without the pipeline around it.
  */
 
+import { codePointBoundary } from "../lib/cut-text";
+
 const BLANK_LINE_RE = /\n\s*\n/;
 const WHITESPACE_RE = /\s+/;
 const HEADING_RE = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
@@ -196,12 +198,33 @@ const splitTable = ({ header, lead, rows }: Table): string[] => {
     return pieces;
 };
 
-/** `text` as consecutive parts that join back into it exactly, none over `max` where a break exists: lines, then sentences, then words. */
+/** `text` as parts of at most `max` characters that join back into it, cut where no line, sentence or word ends (a code point is never split). */
+const cutHard = (text: string, max: number): string[] => {
+    const parts: string[] = [];
+
+    for (let start = 0; start < text.length; ) {
+        const end = start + max >= text.length ? text.length : codePointBoundary(text, start + max, "end");
+
+        parts.push(text.slice(start, end));
+        start = end;
+    }
+
+    return parts;
+};
+
+/**
+ * `text` as consecutive parts that join back into it exactly, none over `max`: cut at lines, then sentences, then words, and a
+ * token with no break in it (a long URL, a base64 run, a page of one word) every `max` characters, so no chunk outgrows the embedding input.
+ */
 const atomize = (text: string, max: number, levels: RegExp[] = [LINE_BREAK_RE, SENTENCE_BREAK_RE, WORD_BREAK_RE]): string[] => {
     const [pattern, ...rest] = levels;
 
-    if (text.length <= max || pattern === undefined) {
+    if (text.length <= max) {
         return [text];
+    }
+
+    if (pattern === undefined) {
+        return cutHard(text, max);
     }
 
     return text.split(pattern).flatMap((part) => (part.length > max ? atomize(part, max, rest) : [part]));
