@@ -70,7 +70,7 @@ const useSchema = z
 const formatSchema = z
     .object({
         minLength: z.int().min(1).max(SECRET_HEADER_VALUE_MAX).optional().meta({ description: "The fewest characters the value may have" }),
-        // The value is trimmed before it is checked, so a prefix that starts with whitespace could never match.
+        // The value is checked as typed, and the card's text does not show a space at the start: nobody could tell why theirs is refused.
         prefix: z
             .string()
             .min(1)
