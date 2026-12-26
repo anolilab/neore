@@ -533,7 +533,10 @@ describe("searchSentPrompts", () => {
         const harness = lunoraTest(schema as never);
 
         try {
-            await expect(search(harness, "a".repeat(10_001))).rejects.toThrow();
+            await expect(search(harness, "a".repeat(10_001))).rejects.toMatchObject({
+                code: "VALIDATION_ERROR",
+                message: expect.stringContaining("args.searchQuery"),
+            });
         } finally {
             harness.close();
         }

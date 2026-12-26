@@ -8635,6 +8635,7 @@ msgstr "Cambia il nome visualizzato della tua organizzazione"
 msgid "Change your organization's unique identifier"
 msgstr "Cambia l'identificatore univoco della tua organizzazione"
 
+#: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/develop/lib/use-hunk-row.ts
 msgid "Change: {text}"
 msgstr "Modifica: {text}"
@@ -8658,6 +8659,7 @@ msgid "Changed by an admin"
 msgstr "Modificato da un amministratore"
 
 #: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/chat/thread/review-follow-up.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "Changed files"
 msgstr "File modificati"
@@ -19505,8 +19507,8 @@ msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed mark
 msgstr "Il focus è nei file ({requestNoun}), non in un campo, e i file si possono segnare come visti"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun}, or in an agent's diff in your own chats, not in a field"
-msgstr "Il focus è nei file ({requestNoun}) o nel diff di un agente nelle tue chat, non in un campo"
+msgid "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
+msgstr "Il focus è nei file ({requestNoun}) o nel diff di un agente, non in un campo"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -33521,7 +33523,7 @@ msgstr "Premi Esc per uscire dalla digitazione, poi modifica con h j k l, w b, 0
 msgid "Press J or K for the next or previous change, N or P for the next or previous file, V to mark a file as viewed, U for the next file not viewed."
 msgstr "Premi J o K per la modifica successiva o precedente, N o P per il file successivo o precedente, V per segnare un file come visto, U per il file non visto successivo."
 
-#: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/chat/thread/review-keys-hint.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "Press J or K for the next or previous change, N or P for the next or previous file."
 msgstr "Premi J o K per la modifica successiva o precedente, N o P per il file successivo o precedente."
@@ -37538,6 +37540,7 @@ msgstr "Salva accesso"
 msgid "Save or cancel your team note first."
 msgstr "Salva o annulla prima la tua nota di squadra."
 
+#: src/features/chat/host/diff-comment-form.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Save or discard your earlier comment on this file before you start another."
 msgstr "Salva o scarta il tuo commento precedente su questo file prima di iniziarne un altro."
@@ -48229,6 +48232,15 @@ msgstr "Troppi tentativi errati. Riprova tra {0} min."
 #: src/features/auth/lib/error-messages.ts
 msgid "Too many wrong codes. Try again in 15 minutes."
 msgstr "Troppi codici errati. Riprova tra 15 minuti."
+
+#: ../../packages/chat-ui/src/chat/message-content.tsx
+#: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/thread/tool-approval.tsx
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Tool"
+msgstr "Strumento"
 
 #: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
 msgid "Tool call failed"

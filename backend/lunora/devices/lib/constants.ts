@@ -226,6 +226,12 @@ export const MIN_HANDOFF_PROTOCOL = 13;
  */
 export const MIN_START_BRANCH_PROTOCOL = 14;
 
+/**
+ * The first protocol whose desktop takes a send's `steer: { turnId }`: words added to the running turn. An older build drops a key it does not know and
+ * would run the words as a second prompt behind the turn, so a steer goes only to one that reads it. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_STEER_PROTOCOL = 15;
+
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;
 

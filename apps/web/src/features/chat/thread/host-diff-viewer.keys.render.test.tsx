@@ -135,4 +135,32 @@ describe("HostDiffViewer: the review keys", () => {
         await user.keyboard("k");
         expect(focused()).toBe(line("row 1"));
     });
+
+    it("moves through a read-only diff as well, from its one tab stop and from a line that was clicked", async () => {
+        const user = userEvent.setup();
+
+        render(<HostDiffViewer patch={PATCH} />);
+
+        // Both files have a change with the first header.
+        const change = (header: string) => screen.getAllByRole("group", { name: `Change: ${header}` })[0];
+        const group = (path: string) => screen.getByRole("group", { name: `Changes to ${path}` });
+
+        await user.tab();
+        await user.keyboard("jj");
+        expect(focused()).toBe(change("@@ -10,1 +10,2 @@"));
+
+        await user.keyboard("n");
+        expect(focused()).toBe(group("src/b.ts"));
+
+        await user.keyboard("n");
+        expect(focused()).toBe(group("src/b.ts"));
+
+        await user.click(screen.getByText("+second"));
+        await user.keyboard("j");
+        expect(focused()).toBe(change("@@ -10,1 +10,2 @@"));
+
+        // The click is behind: back on the file, the keys start at the file again.
+        await user.keyboard("npj");
+        expect(focused()).toBe(change("@@ -1,1 +1,2 @@"));
+    });
 });

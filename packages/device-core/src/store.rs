@@ -99,6 +99,11 @@ pub struct Settings {
     /// the local window; a signed call cannot change it, and a pairing or an unpair switches it off.
     #[serde(default)]
     pub acp_remote_sign_in: bool,
+    /// The person lets Neore's own agent on this computer take a message while a turn runs, applied at its next safe point (the `s11` arm,
+    /// `agent/acp/steer.rs`): a start of it then names that arm. Off unless switched on in the local window; a signed call cannot change it,
+    /// and a pairing or an unpair switches it off.
+    #[serde(default)]
+    pub agent_steering: bool,
     /// The person lets the coding agents on this computer use their ssh agent, so `git` over ssh and signed commits work in a chat: an agent's
     /// environment gets `SSH_AUTH_SOCK` (`login_path::agent_socket`). It lets every command an agent runs log in with every key loaded there,
     /// so it is off unless switched on in the local window; a signed call cannot change it, and a pairing or an unpair switches it off. For a

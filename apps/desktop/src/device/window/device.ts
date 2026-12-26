@@ -983,6 +983,17 @@ const renderSignInRemote = (view: SettingsView): void => {
     $("sign-in-remote").setAttribute("aria-describedby", failed === undefined ? "sign-in-remote-help" : "sign-in-remote-help sign-in-remote-error");
 };
 
+/** The switch that starts Neore's own agent with steering, with the failure of its last save. */
+const renderSteering = (view: SettingsView): void => {
+    const failed = state.guidanceErrors.message("steering");
+
+    ($("steering") as HTMLInputElement).checked = view.agentSteering;
+    ($("steering") as HTMLInputElement).disabled = false;
+    setText("steering-error", failed === undefined ? "" : failureText(failed, state.unverified));
+    setHidden("steering-error", failed === undefined);
+    $("steering").setAttribute("aria-describedby", failed === undefined ? "steering-help" : "steering-help steering-error");
+};
+
 /** The switch for `sudo` passwords, with why it can do nothing here or what its last save said. */
 const renderSudoSwitch = (view: SettingsView): void => {
     const sudoFailed = state.guidanceErrors.message("sudo-prompts");
@@ -1098,6 +1109,7 @@ const renderSettings = (): void => {
     setHidden("mcp-import-error", importFailed === undefined);
     $("mcp-import").setAttribute("aria-describedby", importFailed === undefined ? "mcp-import-help" : "mcp-import-help mcp-import-error");
     renderSignInRemote(view);
+    renderSteering(view);
 
     renderSudoSwitch(view);
     renderTouchIdSwitch(view);
@@ -1504,6 +1516,29 @@ $("sign-in-remote").addEventListener("change", async (event) => {
     await update(() => {
         return { acpRemoteSignIn: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
     }, "sign-in-remote");
+});
+
+$("steering").addEventListener("change", async (event) => {
+    const checkbox = event.target as HTMLInputElement;
+    const allowed = checkbox.checked;
+    // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
+    const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+
+    if (
+        allowed
+        && (confirmed === undefined
+            || !(await globalThis.neoreDevice.confirm(
+                "Start Neore's own agent with steering? The web app's \"Add to this turn\" button on a running coding-agent thread then adds your message to what the agent is doing, at its next step. Messages typed anywhere else still wait for the turn to end. It is an experiment; the agent's permissions and the questions it asks you do not change.",
+            )))
+    ) {
+        checkbox.checked = false;
+
+        return;
+    }
+
+    await update(() => {
+        return { agentSteering: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
+    }, "steering");
 });
 
 $("sudo-prompts").addEventListener("change", async (event) => {

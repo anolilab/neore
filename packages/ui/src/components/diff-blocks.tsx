@@ -19,14 +19,16 @@ interface DiffBlocksProps {
     /** What a row has beside its text, in rem. */
     gutter: number;
     lines: ReadonlyArray<{ text: string }>;
+    /** How many lines the whole diff has, where these are one file of it: many small files are a large diff too. */
+    total?: number;
 }
 
 /**
  * The rows of a diff. Those of a large one stand in blocks that the browser styles, lays out and paints only near the viewport (`.diff-block`
  * in `global.css`). Every row is in the page all the time, so find in page, selection, focus and screen readers have the whole diff.
  */
-const DiffBlocks = ({ as: Block = "div", children, className, gutter, lines }: DiffBlocksProps) => {
-    if (children.length <= BLOCKS_FROM) {
+const DiffBlocks = ({ as: Block = "div", children, className, gutter, lines, total = children.length }: DiffBlocksProps) => {
+    if (total <= BLOCKS_FROM) {
         return children;
     }
 

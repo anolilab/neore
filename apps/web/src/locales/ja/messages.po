@@ -8635,6 +8635,7 @@ msgstr "組織の表示名を変更します"
 msgid "Change your organization's unique identifier"
 msgstr "組織の一意の識別子を変更します"
 
+#: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/develop/lib/use-hunk-row.ts
 msgid "Change: {text}"
 msgstr "変更: {text}"
@@ -8658,6 +8659,7 @@ msgid "Changed by an admin"
 msgstr "管理者が変更しました"
 
 #: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/chat/thread/review-follow-up.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "Changed files"
 msgstr "変更されたファイル"
@@ -19505,8 +19507,8 @@ msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed mark
 msgstr "{requestNoun}のファイルにフォーカスがあり、入力欄にはなく、表示済みの印を使えるとき"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun}, or in an agent's diff in your own chats, not in a field"
-msgstr "{requestNoun}のファイルまたは自分のチャットにあるエージェントの差分にフォーカスがあり、入力欄にはないとき"
+msgid "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
+msgstr "{requestNoun}のファイルまたはエージェントの差分にフォーカスがあり、入力欄にはないとき"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -33521,7 +33523,7 @@ msgstr "Escape で入力モードを終えると、h j k l、w b、0 $、i a I A
 msgid "Press J or K for the next or previous change, N or P for the next or previous file, V to mark a file as viewed, U for the next file not viewed."
 msgstr "J または K で次または前の変更、N または P で次または前のファイル、V でファイルを表示済みにし、U で次の未表示のファイルに移動します。"
 
-#: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/chat/thread/review-keys-hint.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "Press J or K for the next or previous change, N or P for the next or previous file."
 msgstr "J または K で次または前の変更、N または P で次または前のファイルに移動します。"
@@ -37538,6 +37540,7 @@ msgstr "ログインを保存"
 msgid "Save or cancel your team note first."
 msgstr "先にチームメモを保存するかキャンセルしてください。"
 
+#: src/features/chat/host/diff-comment-form.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Save or discard your earlier comment on this file before you start another."
 msgstr "別のコメントを始める前に、このファイルへの前のコメントを保存するか破棄してください。"
@@ -48229,6 +48232,15 @@ msgstr "間違いが多すぎます。{0} 分後にもう一度お試しくだ�
 #: src/features/auth/lib/error-messages.ts
 msgid "Too many wrong codes. Try again in 15 minutes."
 msgstr "間違ったコードの入力が多すぎます。15 分後にもう一度お試しください。"
+
+#: ../../packages/chat-ui/src/chat/message-content.tsx
+#: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/thread/tool-approval.tsx
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Tool"
+msgstr "ツール"
 
 #: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
 msgid "Tool call failed"

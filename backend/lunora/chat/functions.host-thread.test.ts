@@ -730,7 +730,10 @@ describe("regenerating the title of a cloud thread", () => {
 
         await grant(cloud, "read");
 
-        await expect(harness.withIdentity({ userId: GRANTEE }).action(regenerateThreadTitle as never, { threadId: cloud } as never)).rejects.toThrow();
+        await expect(harness.withIdentity({ userId: GRANTEE }).action(regenerateThreadTitle as never, { threadId: cloud } as never)).rejects.toMatchObject({
+            code: "UNAUTHORIZED",
+            message: "Admin access denied to this thread",
+        });
     });
 
     it("refuses a grantee with write access: a regenerate is admin-only, as a rename is", async () => {
@@ -738,7 +741,10 @@ describe("regenerating the title of a cloud thread", () => {
 
         await grant(cloud, "write");
 
-        await expect(harness.withIdentity({ userId: GRANTEE }).action(regenerateThreadTitle as never, { threadId: cloud } as never)).rejects.toThrow();
+        await expect(harness.withIdentity({ userId: GRANTEE }).action(regenerateThreadTitle as never, { threadId: cloud } as never)).rejects.toMatchObject({
+            code: "UNAUTHORIZED",
+            message: "Admin access denied to this thread",
+        });
     });
 });
 

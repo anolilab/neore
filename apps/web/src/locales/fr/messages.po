@@ -8635,6 +8635,7 @@ msgstr "Modifiez le nom d’affichage de votre organisation"
 msgid "Change your organization's unique identifier"
 msgstr "Modifiez l’identifiant unique de votre organisation"
 
+#: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/develop/lib/use-hunk-row.ts
 msgid "Change: {text}"
 msgstr "Modification : {text}"
@@ -8658,6 +8659,7 @@ msgid "Changed by an admin"
 msgstr "Modifié par un administrateur"
 
 #: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/chat/thread/review-follow-up.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "Changed files"
 msgstr "Fichiers modifiés"
@@ -19505,8 +19507,8 @@ msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed mark
 msgstr "Le focus est dans les fichiers ({requestNoun}), hors d’un champ, et les fichiers peuvent être marqués comme vus"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun}, or in an agent's diff in your own chats, not in a field"
-msgstr "Le focus est dans les fichiers ({requestNoun}) ou dans le diff d’un agent dans vos propres chats, hors d’un champ"
+msgid "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
+msgstr "Le focus est dans les fichiers ({requestNoun}) ou dans le diff d’un agent, hors d’un champ"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -33521,7 +33523,7 @@ msgstr "Appuyez sur Échap pour quitter le mode saisie, puis éditez avec h j k 
 msgid "Press J or K for the next or previous change, N or P for the next or previous file, V to mark a file as viewed, U for the next file not viewed."
 msgstr "Appuyez sur J ou K pour la modification suivante ou précédente, N ou P pour le fichier suivant ou précédent, V pour marquer un fichier comme vu, U pour le fichier non vu suivant."
 
-#: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/chat/thread/review-keys-hint.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "Press J or K for the next or previous change, N or P for the next or previous file."
 msgstr "Appuyez sur J ou K pour la modification suivante ou précédente, N ou P pour le fichier suivant ou précédent."
@@ -37538,6 +37540,7 @@ msgstr "Enregistrer l’identifiant"
 msgid "Save or cancel your team note first."
 msgstr "Enregistrez ou annulez d’abord votre note d’équipe."
 
+#: src/features/chat/host/diff-comment-form.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Save or discard your earlier comment on this file before you start another."
 msgstr "Enregistrez ou supprimez votre commentaire précédent sur ce fichier avant d'en commencer un autre."
@@ -48229,6 +48232,15 @@ msgstr "Trop de tentatives erronées. Réessayez dans {0} min."
 #: src/features/auth/lib/error-messages.ts
 msgid "Too many wrong codes. Try again in 15 minutes."
 msgstr "Trop de codes incorrects. Réessayez dans 15 minutes."
+
+#: ../../packages/chat-ui/src/chat/message-content.tsx
+#: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/thread/tool-approval.tsx
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Tool"
+msgstr "Outil"
 
 #: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
 msgid "Tool call failed"

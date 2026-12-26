@@ -180,3 +180,6 @@ export const HOST_CONTEXT_RECHECK_MS = 6 * 60 * 60 * 1000;
 
 /** The most worktree ids one question or report of a computer names (`acp/worktree-state.ts`): the computer's own limit, `engine.rs`. */
 export const WORKTREE_STATE_MAX_IDS = 50;
+
+/** What a steer's call is refused with when the computer restarted before it could tell whether the agent took the words (`apps/desktop/src/acp/commands.ts`): the words may have been applied, so they are not given back. */
+export const STEER_INTERRUPTED_REASON = "interrupted";
