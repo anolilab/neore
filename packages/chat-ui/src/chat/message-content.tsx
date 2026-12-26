@@ -646,7 +646,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                     {/* Stderr (warnings) */}
                     {output.stderr && (
                         <div className="border-border border-b p-3">
-                            <pre className="text-attention overflow-x-auto font-mono text-xs whitespace-pre-wrap">{output.stderr}</pre>
+                            <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-amber-800 dark:text-amber-300">{output.stderr}</pre>
                         </div>
                     )}
 

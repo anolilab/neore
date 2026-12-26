@@ -45,6 +45,29 @@ export const Assistant: Story = {
     },
 };
 
+/** An opened tool call, as the share page and the browser extension show it: what was sent and answered is read on the block's own background. */
+export const AssistantWithToolCall: Story = {
+    args: {
+        message: {
+            ...ASSISTANT,
+            parts: [
+                {
+                    input: { query: "release checklist" },
+                    output: { results: ["Freeze the branch", "Run the suite"] },
+                    state: "output-available",
+                    toolCallId: "call-1",
+                    type: "tool-searchDocs",
+                },
+                ...ASSISTANT.parts,
+            ],
+        },
+    },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "searchDocs" }));
+        await expect(await canvas.findByText(/release checklist/u)).toBeVisible();
+    },
+};
+
 export const User: Story = {
     args: { message: USER },
     play: async ({ args, canvas }) => {

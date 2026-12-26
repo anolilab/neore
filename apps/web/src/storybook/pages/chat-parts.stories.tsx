@@ -276,6 +276,117 @@ export const ToolCalls: Story = {
     ]),
 };
 
+/** Opens every folded tool call of the reply. */
+const openToolCalls = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"], names: string[]): Promise<void> => {
+    for (const name of names) {
+        await userEvent.click(await canvas.findByRole("button", { name }, PAGE_WAIT));
+    }
+};
+
+/** What tools were sent and answered, opened in a reply: an output left out of the page's read, and a failure, read like the others. */
+export const ToolCallsOpen: Story = {
+    play: async ({ canvas }) => {
+        await openToolCalls(canvas, ["searchDocs", "fetchPage", "readFile"]);
+        await expect(await canvas.findByText(/Retries stop after 24 hours/u, undefined, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByText("Request timed out after 10 s")).toBeInTheDocument();
+    },
+    parameters: withMessages(
+        [
+            userMessage("Look up the retry rules.", 0),
+            reply("Here is what I found.", 0, [
+                {
+                    input: { query: "billing webhook retry policy" },
+                    output: { results: [{ title: "Webhook retries", url: "https://docs.example.com/webhooks" }] },
+                    state: "output-available",
+                    toolCallId: "call_open_ok",
+                    type: "tool-searchDocs",
+                },
+                {
+                    errorText: "Request timed out after 10 s",
+                    input: { url: "https://status.example.com" },
+                    state: "output-error",
+                    toolCallId: "call_open_err",
+                    type: "tool-fetchPage",
+                },
+                {
+                    input: { path: "docs/webhooks.md" },
+                    outputRef: { messageId: "message_open", threadId: THREAD_IDS.main, toolCallId: "call_open_ref" },
+                    state: "output-available",
+                    toolCallId: "call_open_ref",
+                    type: "tool-readFile",
+                },
+            ]),
+        ],
+        lunora(api.chat.functions.getToolOutput, { output: "Retries stop after 24 hours." }),
+    ),
+};
+
+/** Code that ran, with its warnings and errors, and what the browser read: each block of text on its own background. */
+export const CodeAndBrowserResults: Story = {
+    play: async ({ canvas }) => {
+        await openToolCalls(canvas, ["Python"]);
+        await expect(await canvas.findByText(/import pandas/u, undefined, PAGE_WAIT)).toBeVisible();
+    },
+    parameters: withMessages([
+        userMessage("Sum the invoices, then read the status page.", 0),
+        reply("The total is 1,240.50.", 0, [
+            {
+                input: { code: "import pandas as pd\nprint(pd.read_csv('invoices.csv').amount.sum())" },
+                output: {
+                    error: "KernelInterrupted: the run was stopped",
+                    results: [
+                        { type: "text", value: "1240.5" },
+                        { type: "error", value: "ValueError: could not convert 'n/a' to float" },
+                    ],
+                    stderr: "DtypeWarning: columns (3) have mixed types",
+                    stdout: "1240.5",
+                },
+                state: "output-available",
+                toolCallId: "call_code",
+                type: "tool-codeExecution",
+            },
+            {
+                input: { action: "extract" },
+                output: { content: "All systems operational", success: true, title: "Status" },
+                state: "output-available",
+                toolCallId: "call_browser_ok",
+                type: "tool-browser",
+            },
+            {
+                input: { action: "navigate", url: "https://status.example.com" },
+                output: { error: "The page did not answer", success: false },
+                state: "output-available",
+                toolCallId: "call_browser_err",
+                type: "tool-browser",
+            },
+        ]),
+    ]),
+};
+
+/** A secret the agent sent, shown by its owner: the value can be read. */
+export const SentSecretShown: Story = {
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: /^(Show|Reveal)/u }, PAGE_WAIT));
+        await expect(await canvas.findByText("staging-token-1234", undefined, PAGE_WAIT)).toBeVisible();
+    },
+    parameters: withMessages(
+        [
+            userMessage("Make a deploy token for staging.", 0),
+            reply("Here it is.", 0, [
+                {
+                    input: { file: "token.txt", name: "Deploy token", note: "For the staging deploy" },
+                    output: { expiresAt: ago(-20 * HOUR), id: "sent_secret_1", status: "sent" },
+                    state: "output-available",
+                    toolCallId: "call_secret",
+                    type: "tool-sendSecret",
+                },
+            ]),
+        ],
+        lunora(api.chat.sent_secrets.getSentSecret, { expiresAt: ago(-20 * HOUR), status: "ready" }),
+        lunora(api.chat.sent_secrets.revealSentSecret, { value: "staging-token-1234" }),
+    ),
+};
+
 const CODING_AGENT_RUN = {
     _id: "coding_run_1",
     agent: "claude_code",
