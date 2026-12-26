@@ -8,8 +8,8 @@ name: "Clean up a closed pull request"
 # it comes late: run the script yourself right after a merge to free the slots at once.
 #
 # A pull request from a fork gets a read-only token here: its runs are left alone,
-# and its cache deletes fail and only warn. Only the default branch's `.github/scripts`
-# is checked out, never the pull request's code.
+# and its cache deletes fail and only warn. Only the default branch's copy of the
+# script is checked out.
 on: # yamllint disable-line rule:truthy
     pull_request:
         types:
@@ -32,14 +32,16 @@ jobs:
               with:
                   egress-policy: "audit"
 
-            # The script from the default branch, never the pull request's own copy.
+            # The script from the default branch: a pull request that changes its arguments
+            # runs main's script on its own close.
             - name: "Checkout the cancel script"
               if: "github.event.pull_request.head.repo.full_name == github.repository"
               uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
               with:
                   persist-credentials: false
                   ref: "${{ github.event.repository.default_branch }}"
-                  sparse-checkout: ".github/scripts"
+                  sparse-checkout: ".github/scripts/cancel-pr-runs.sh"
+                  sparse-checkout-cone-mode: false
 
             # A fork's pull request gets a read-only token here, so its runs cannot be cancelled.
             - name: "Cancel the pull request's runs"
@@ -49,7 +51,7 @@ jobs:
                   GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
                   GH_REPO: "${{ github.repository }}"
                   PR_NUMBER: "${{ github.event.pull_request.number }}"
-                  SELF: "${{ github.run_id }}"
+                  CANCEL_PR_RUNS_SELF: "${{ github.run_id }}"
               run: 'bash .github/scripts/cancel-pr-runs.sh "${PR_NUMBER}"'
 
             - name: "Delete the pull request's caches"

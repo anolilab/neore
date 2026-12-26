@@ -5,7 +5,7 @@
 # slots at once (it needs no runner):
 #
 #   .github/scripts/cancel-pr-runs.sh 1906 1908     # these pull requests
-#   .github/scripts/cancel-pr-runs.sh --recent 50   # the 50 most recently closed ones
+#   .github/scripts/cancel-pr-runs.sh --recent 20   # the 20 most recently closed ones (at most 100)
 #
 # A run is cancelled only when it belongs to the pull request's head branch and
 # repository, was started by `pull_request` or `pull_request_target` before the pull
@@ -15,42 +15,57 @@
 # fork, is skipped. Runs still going two minutes after the cancel are force-cancelled.
 #
 # Needs `gh` and `jq`, and a token that may write Actions (`GH_TOKEN` or `gh auth`).
-# `GH_REPO` picks the repository (default anolilab/neore); `SELF`, a run id never to
-# cancel (the workflow passes its own). `DRY_RUN=1` only lists what it would cancel.
+# `GH_REPO` picks the repository (default anolilab/neore). `DRY_RUN` set to anything
+# but empty or 0 only lists what it would cancel. `CANCEL_PR_RUNS_SELF` is a run id
+# never to cancel (the workflow passes its own).
 set -euo pipefail
 
 repo="${GH_REPO:-anolilab/neore}"
-self="${SELF:-0}"
+self="${CANCEL_PR_RUNS_SELF:-0}"
+dry=0
+if [[ -n "${DRY_RUN:-}" && "${DRY_RUN}" != "0" ]]; then
+    dry=1
+fi
 
-if [[ "$#" -eq 0 ]]; then
+usage() {
     echo "usage: cancel-pr-runs.sh <pr-number>... | --recent <count>" >&2
     exit 2
-fi
+}
 
-if [[ "$1" == "--recent" ]]; then
-    count="${2:?--recent needs a count}"
-    # No `mapfile`: macOS ships bash 3.2.
-    numbers=()
-    while IFS= read -r number; do
-        numbers+=("${number}")
-    done < <(gh api -X GET "repos/${repo}/pulls" -f state=closed -f sort=updated -f direction=desc -F per_page="${count}" --jq '.[].number')
+# One line per pull request: number, state, head repository, head branch, closed at.
+fields='[.number, .state, (.head.repo.full_name // ""), .head.ref, (.closed_at // "")] | @tsv'
+
+if [[ "$#" -eq 0 ]]; then
+    usage
+elif [[ "$1" == "--recent" ]]; then
+    [[ "$#" -eq 2 && "$2" =~ ^([1-9][0-9]?|100)$ ]] || usage
+    # Assigned first, so a failed call stops the script instead of reading as no pull request.
+    pulls="$(gh api -X GET "repos/${repo}/pulls" -f state=closed -f sort=updated -f direction=desc -F per_page="$2" --jq ".[] | ${fields}")"
 else
-    numbers=("$@")
+    for number in "$@"; do
+        [[ "${number}" =~ ^[0-9]+$ ]] || usage
+    done
+    pulls=""
+    for number in "$@"; do
+        if line="$(gh api "repos/${repo}/pulls/${number}" --jq "${fields}")"; then
+            pulls="${pulls}${line}"$'\n'
+        else
+            echo "#${number}: could not read the pull request, skipped" >&2
+        fi
+    done
 fi
 
-# bash 3.2 calls an empty array unbound under `set -u`.
-if [[ "${#numbers[@]}" -eq 0 ]]; then
-    echo "No closed pull request found."
-    exit 0
-fi
+# Every run that has not completed, listed once for all the pull requests.
+runs="$(
+    for status in requested queued pending waiting in_progress; do
+        gh api -X GET "repos/${repo}/actions/runs" -f status="${status}" -F per_page=100 --paginate --jq '.workflow_runs[]'
+    done
+)"
 
 ids=""
 
-for number in "${numbers[@]}"; do
-    [[ "${number}" =~ ^[0-9]+$ ]] || { echo "not a pull request number: ${number}" >&2; exit 2; }
-    pr="$(gh api "repos/${repo}/pulls/${number}")"
-    state="$(jq -r '.state' <<< "${pr}")"
-    head_repo="$(jq -r '.head.repo.full_name // ""' <<< "${pr}")"
+while IFS=$'\t' read -r number state head_repo branch closed_at; do
+    [[ -n "${number}" ]] || continue
 
     if [[ "${state}" != "closed" ]]; then
         echo "#${number}: still open, skipped"
@@ -62,38 +77,34 @@ for number in "${numbers[@]}"; do
         continue
     fi
 
-    branch="$(jq -r '.head.ref' <<< "${pr}")"
-    closed_at="$(jq -r '.closed_at' <<< "${pr}")"
-    # Every status a run has before it completes.
     found="$(
-        for status in requested queued pending waiting in_progress; do
-            gh api -X GET "repos/${repo}/actions/runs" -f branch="${branch}" -f status="${status}" -F per_page=100 --paginate
-        done | jq -r --arg repo "${repo}" --arg closed "${closed_at}" --arg self "${self}" --argjson pr "${number}" '
-            .workflow_runs[]
+        jq -r --arg repo "${repo}" --arg branch "${branch}" --arg closed "${closed_at}" --arg self "${self}" --argjson pr "${number}" '
+            select(.head_branch == $branch)
             | select((.id | tostring) != $self)
             | select(.head_repository.full_name == $repo)
             | select(.event == "pull_request" or .event == "pull_request_target")
             | select(.created_at < $closed)
             | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == $pr))
             | select(.path | test("^\\.github/workflows/(deploy|preview|release)[^/]*$") | not)
-            | .id' | sort -u
+            | .id' <<< "${runs}" | sort -u
     )"
 
     for id in ${found}; do
         echo "#${number}: cancelling run ${id}"
-        [[ "${DRY_RUN:-0}" == "1" ]] && continue
-        gh api -X POST "repos/${repo}/actions/runs/${id}/cancel" --silent || echo "::warning::Could not cancel run ${id}"
+        if [[ "${dry}" == "0" ]]; then
+            gh api -X POST "repos/${repo}/actions/runs/${id}/cancel" --silent || echo "Could not cancel run ${id}" >&2
+        fi
     done
 
     ids="${ids} ${found}"
-done
+done <<< "${pulls}"
 
 if [[ -z "${ids// /}" ]]; then
     echo "No run of these pull requests is still going."
     exit 0
 fi
 
-if [[ "${DRY_RUN:-0}" == "1" ]]; then
+if [[ "${dry}" == "1" ]]; then
     exit 0
 fi
 
@@ -111,5 +122,5 @@ done
 
 for id in ${ids}; do
     echo "Force-cancelling run ${id}"
-    gh api -X POST "repos/${repo}/actions/runs/${id}/force-cancel" --silent || echo "::warning::Could not force-cancel run ${id}"
+    gh api -X POST "repos/${repo}/actions/runs/${id}/force-cancel" --silent || echo "Could not force-cancel run ${id}" >&2
 done
