@@ -63,11 +63,10 @@ describe("fitText", () => {
 });
 
 describe("fitVariables", () => {
-    const named = (count: number, value: string) => {
-        return Array.from({ length: count }, (_unused, index) => {
+    const named = (count: number, value: string) =>
+        Array.from({ length: count }, (_unused, index) => {
             return { name: `variable_${String(index)}`, value };
         });
-    };
 
     it("keeps a short list whole", () => {
         const variables = [
@@ -98,7 +97,9 @@ describe("fitVariables", () => {
     it("cuts only the longest values of a list over the row's bytes, to one common length, so the short ones stay whole", () => {
         const variables = [
             ...named(3, "short"),
-            ...Array.from({ length: 20 }, (_unused, index) => ({ name: `long_${String(index)}`, value: "L".repeat(100_000) })),
+            ...Array.from({ length: 20 }, (_unused, index) => {
+                return { name: `long_${String(index)}`, value: "L".repeat(100_000) };
+            }),
         ];
         const fitted = fitVariables(variables);
 

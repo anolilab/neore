@@ -193,7 +193,9 @@ describe("the thread variables section and values that fit", () => {
             return { name: `v_${String(index)}`, value: "v".repeat(300) };
         });
         const mixed = [
-            ...Array.from({ length: 29 }, (_unused, index) => ({ name: `s_${String(index)}`, value: "short" })),
+            ...Array.from({ length: 29 }, (_unused, index) => {
+                return { name: `s_${String(index)}`, value: "short" };
+            }),
             { name: "long", value: "L".repeat(5000) },
         ];
 
