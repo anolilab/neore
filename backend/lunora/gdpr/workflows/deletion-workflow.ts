@@ -854,11 +854,6 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
             ),
     );
     await drain(
-        "anonymise-admin-audit-log",
-        async (round) =>
-            await context.run(steps.anonymiseAdminAuditLog, { userId: args.userId }, { dedupId: stepDedupId(scope, "anonymise-admin-audit-log", round) }),
-    );
-    await drain(
         "delete-user-browser-data",
         async (round) =>
             await context.run(
@@ -1355,6 +1350,14 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
                 { userId: args.userId },
                 { dedupId: stepDedupId(scope, "anonymise-audit-events", round) },
             ),
+    );
+
+    // The admin audit log keeps its entries and loses who they name (`admin/gdpr.ts`). After the user row is gone: an administrator's action on
+    // the person, or the person's own as an administrator, can no longer write their address behind this step.
+    await drain(
+        "anonymise-admin-audit-log",
+        async (round) =>
+            await context.run(steps.anonymiseAdminAuditLog, { userId: args.userId }, { dedupId: stepDedupId(scope, "anonymise-admin-audit-log", round) }),
     );
 
     // Last data step: every audited delete above wrote a `documentHistory` snapshot.
