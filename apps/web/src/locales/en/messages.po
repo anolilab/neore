@@ -29426,6 +29426,10 @@ msgstr "No shortcuts found"
 msgid "No shortcuts match \"{query}\"."
 msgstr "No shortcuts match \"{query}\"."
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "No sign from it for {count} min. Stop ends its turn."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "No skill"
@@ -43739,6 +43743,10 @@ msgstr "The agent loop is always enabled for systematic task execution. These se
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "The agent made no file changes."
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "The agent may be stuck."
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."

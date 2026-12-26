@@ -29427,6 +29427,10 @@ msgstr "Aucun raccourci trouvé"
 msgid "No shortcuts match \"{query}\"."
 msgstr "Aucun raccourci ne correspond à « {query} »."
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "Aucun signe de sa part depuis {count} min. Arrêter met fin à son tour."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "Aucune compétence"
@@ -43740,6 +43744,10 @@ msgstr "La boucle d’agent est toujours activée pour une exécution méthodiqu
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "L’agent n’a modifié aucun fichier."
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "L’agent est peut-être bloqué."
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."

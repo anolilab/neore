@@ -29427,6 +29427,10 @@ msgstr "Nie znaleziono skrótów"
 msgid "No shortcuts match \"{query}\"."
 msgstr "Żaden skrót nie pasuje do „{query}”."
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "Brak oznak życia od {count} min. Zatrzymanie kończy jego turę."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "Bez umiejętności"
@@ -43740,6 +43744,10 @@ msgstr "Pętla agenta jest zawsze włączona, aby zadania były wykonywane syste
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "Agent nie wprowadził zmian w plikach."
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "Agent mógł się zawiesić."
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."

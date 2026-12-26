@@ -29427,6 +29427,10 @@ msgstr "Nenhum atalho encontrado"
 msgid "No shortcuts match \"{query}\"."
 msgstr "Nenhum atalho corresponde a \"{query}\"."
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "Sem sinal dele há {count} min. Parar termina o turno dele."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "Sem habilidade"
@@ -43740,6 +43744,10 @@ msgstr "O loop do agente está sempre ativado para uma execução sistemática d
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "O agente não alterou nenhum arquivo."
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "O agente pode estar bloqueado."
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."

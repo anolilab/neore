@@ -29427,6 +29427,10 @@ msgstr "未找到快捷键"
 msgid "No shortcuts match \"{query}\"."
 msgstr "没有与“{query}”匹配的快捷键。"
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "已有 {count} 分钟没有任何动静。点击停止可结束这一轮。"
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "无技能"
@@ -43740,6 +43744,10 @@ msgstr "智能体循环始终启用，以系统化地执行任务。这些设置
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "智能体未更改任何文件。"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "代理可能卡住了。"
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."
