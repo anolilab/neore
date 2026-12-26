@@ -283,7 +283,7 @@ scripts/profile-worker-startup.ts <dir> <main>`. Local profiles swing ~100 ms (m
 - **Pull request bots share one runner.** `pr-triage.yml` is the title check, the size and path labels and the AlloAllo
   welcome, in one job named `Semantic Pull Request`; only the title check fails it (the other steps may fail alone and time out after 2 minutes). CLA and Vouch skip organization
   members (the agents' pull requests come from the owner's account) and bots before a runner is asked for, using the
-  event's `author_association`.
+  event's `author_association`; so does the AlloAllo merge thanks.
 - **Closing or merging a pull request cancels its runs** (`cache-clear.yml`): the queued and running ones of its
   head branch, started before the close, then force-cancels what is still going two minutes later. It leaves the
   runs the close starts (Preview's teardown) and every `deploy*`, `preview*` and `release*` run alone, and does
