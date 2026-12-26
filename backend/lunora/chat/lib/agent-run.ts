@@ -120,11 +120,13 @@ export const INTERNAL_PREFIX_RE = /^internal-/;
  *   plan or the user's own key for its provider. Its message is ours and safe to show.
  * - `organization-policy`: a model of the user's own endpoint (or one that runs in their browser) in an organization whose policy
  *   lists the models it allows. Its message is ours and safe to show.
+ * - `account-closed`: a run of a suspended account, or of one an organization's directory closed. It may open again, so nothing is stopped for good.
  * - `left-organization`: a headless run (trigger, task, eval, sub-agent) whose owner
  *   is no longer a member of the organization it was created in. It fails the same
  *   way every time, so its trigger or task stops. Its message is ours and safe to show.
  */
 export type AgentRunErrorKind =
+    | "account-closed"
     | "custom-endpoint"
     | "left-organization"
     | "local-endpoint"

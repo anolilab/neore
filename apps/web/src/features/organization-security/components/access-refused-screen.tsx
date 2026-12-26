@@ -123,7 +123,7 @@ const AccessRefusedScreen = () => {
         return (
             <PlainPage>
                 <PlainMessage action={<Button onClick={signOut}>{t`Sign out`}</Button>} title={t`${organizationName} has closed this account`}>
-                    {t`${data.email} is no longer in the company directory of ${organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data.`}
+                    {t`${data.email} is no longer in the company directory of ${organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it.`}
                 </PlainMessage>
             </PlainPage>
         );

@@ -129,24 +129,23 @@ export const createScimToken = authAction
 /** Users one run forgets. */
 const FORGET_PAGE = 20;
 
-/** Forgets an organization's directory: its token first, so nothing is written behind it, then its users a page a run. Safe to run twice. */
+/** Forgets the users an organization's directory sent until it was disconnected (`before`), a page a run. A directory connected since keeps its own. */
 export const forgetDirectory = internalMutation
-    .input({ organizationId: v.string().max(MAX_LENGTH.id) })
+    .input({ before: v.number(), organizationId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
-    .mutation(async ({ args: { organizationId }, ctx }) => {
-        // Connected again meanwhile: these are the new directory's users.
-        if ((await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { organizationId } })) !== null) {
-            return null;
-        }
-
-        const { page } = await ctx.db.scimUsers.findMany({ consistency: "primary", limit: FORGET_PAGE, where: { organizationId } });
+    .mutation(async ({ args: { before, organizationId }, ctx }) => {
+        const { page } = await ctx.db.scimUsers.findMany({
+            consistency: "primary",
+            limit: FORGET_PAGE,
+            where: { organizationId, updatedAt: { lte: before } },
+        });
 
         for (const user of page) {
             await ctx.db.delete("scimUsers", user._id);
         }
 
         if (page.length === FORGET_PAGE) {
-            await enqueueJob(internal.scim.functions.forgetDirectory, { organizationId }, { shardKey: ROOT_SHARD_KEY });
+            await enqueueJob(internal.scim.functions.forgetDirectory, { before, organizationId }, { shardKey: ROOT_SHARD_KEY });
         }
 
         return null;
@@ -173,7 +172,7 @@ export const removeToken = internalMutation
             await recordAuditEvent(ctx, organizationId, { actorId: userId, kind: "scim.disconnected" });
         }
 
-        await enqueueJob(internal.scim.functions.forgetDirectory, { organizationId }, { shardKey: ROOT_SHARD_KEY });
+        await enqueueJob(internal.scim.functions.forgetDirectory, { before: ctx.now, organizationId }, { shardKey: ROOT_SHARD_KEY });
 
         return null;
     });

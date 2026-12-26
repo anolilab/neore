@@ -70,6 +70,7 @@ describe("user provisioning", () => {
         registerModule(registry, "scim_store", await import("./store"));
         registerModule(registry, "scim_functions", await import("./functions"));
         registerModule(registry, "auth_account_access", await import("../auth/account-access"));
+        registerModule(registry, "chat_pause_scope", await import("../chat/pause-scope"));
         registerModule(registry, "devices_closed_account", await import("../devices/closed-account"));
         registerModule(registry, "lib_rate_limiter_mutations", {});
         router = createScimRouter();
@@ -342,6 +343,65 @@ describe("user provisioning", () => {
             await expect(call("PATCH", `/Users/${id}`, DEACTIVATE)).resolves.toMatchObject({ body: { active: false }, status: 200 });
         });
 
+        it("never touches an installation administrator, in whatever organization", async () => {
+            const id = await provision("ada@acme.com");
+
+            await run(async (ctx) => await ctx.db.patch("user", ADA, { role: "admin" }));
+            await call("PATCH", `/Users/${id}`, DEACTIVATE);
+            await expect(rows("member")).resolves.toHaveLength(2);
+            expect(jobs).toStrictEqual([]);
+            await run(async (ctx) => await ctx.runMutation(registry.get("auth_account_access:endCredentials"), { userId: ADA }));
+            await expect(rows("session")).resolves.toHaveLength(2);
+        });
+
+        it("reaches nobody who left the organization since they were let back in", async () => {
+            const id = await provision("ada@acme.com");
+
+            await call("PATCH", `/Users/${id}`, DEACTIVATE);
+            await call("PATCH", `/Users/${id}`, ACTIVATE);
+            await run(async (ctx) => {
+                const row = await ctx.db.member.findFirst({ where: { userId: ADA } });
+
+                await ctx.db.delete("member", row._id);
+            });
+            await call("PATCH", `/Users/${id}`, DEACTIVATE);
+            await expect(verdict()).resolves.toStrictEqual({ status: "ok" });
+        });
+
+        it("ends the membership but no credential once the domain is proved by nobody or by another organization", async () => {
+            const id = await provision("ada@acme.com");
+
+            await run(async (ctx) => {
+                const { page } = await ctx.db.organizationDomains.findMany({ where: { organizationId: ORG } });
+
+                await ctx.db.patch("organizationDomains", page[0]._id, { verifiedDomain: null });
+                await ctx.db.insert("organizationDomains", { createdAt: 1, domain: "acme.com", organizationId: RIVAL, token: "t", verifiedDomain: "acme.com" });
+            });
+            await call("DELETE", `/Users/${id}`);
+            await expect(rows("member")).resolves.toMatchObject([{ userId: OWNER }]);
+            await expect(verdict()).resolves.toStrictEqual({ status: "ok" });
+            await run(async (ctx) => await ctx.runMutation(registry.get("auth_account_access:endCredentials"), { userId: ADA }));
+            await expect(rows("session")).resolves.toHaveLength(2);
+        });
+
+        it("pauses what runs by itself, and stays closed when a change does not say", async () => {
+            const id = await provision("ada@acme.com");
+
+            await call("PATCH", `/Users/${id}`, DEACTIVATE);
+            expect(jobs).toContainEqual({ args: { userId: ADA }, shardKey: ADA, target: "chat_pause_scope:pauseClosedAccount" });
+            await run(async (ctx) => await ctx.runMutation(registry.get("chat_pause_scope:pauseClosedAccount"), { userId: ADA }));
+            await expect(rows("aiUserPreferences")).resolves.toMatchObject([{ pausedAllAt: expect.any(Number), userId: ADA }]);
+
+            await expect(call("PUT", `/Users/${id}`, { displayName: "Ada", userName: "ada@acme.com" })).resolves.toMatchObject({ body: { active: false } });
+            await expect(call("PUT", `/Users/${id}`, { active: "yes", userName: "ada@acme.com" })).resolves.toMatchObject({ status: 400 });
+            await expect(verdict()).resolves.toMatchObject({ status: "refused" });
+        });
+
+        it("leaves nothing behind of a user it refuses to create closed", async () => {
+            await expect(call("POST", "/Users", { active: false, userName: "owner@acme.com" })).resolves.toMatchObject({ status: 400 });
+            await expect(provision("owner@acme.com")).resolves.toBeDefined();
+        });
+
         it("finishes a closing that stopped halfway when it is asked again", async () => {
             const id = await provision("ada@acme.com");
 
@@ -362,7 +422,7 @@ describe("user provisioning", () => {
             await expect(as(ADA).action(disconnectScim as never, { organizationId: ORG } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
             await as(OWNER).action(disconnectScim as never, { organizationId: ORG } as never);
             await expect(call("GET", "/Users")).resolves.toMatchObject({ status: 401 });
-            await run(async (ctx) => await ctx.runMutation(registry.get("scim_functions:forgetDirectory"), { organizationId: ORG }));
+            await run(async (ctx) => await ctx.runMutation(registry.get("scim_functions:forgetDirectory"), { before: Date.now(), organizationId: ORG }));
             await expect(rows("scimUsers")).resolves.toStrictEqual([]);
             await expect(verdict()).resolves.toStrictEqual({ status: "ok" });
             await expect(rows("member")).resolves.toMatchObject([{ userId: OWNER }]);

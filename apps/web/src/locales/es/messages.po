@@ -745,8 +745,13 @@ msgstr "{0} de entrada, {1} de salida por 1 M de tokens"
 
 #. placeholder {0}: data.email
 #: src/features/organization-security/components/access-refused-screen.tsx
-msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data."
+msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
 msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+#~ msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data."
+#~ msgstr ""
 
 #. placeholder {0}: chosen.name
 #: src/features/projects/components/computer-rule-file-import.tsx

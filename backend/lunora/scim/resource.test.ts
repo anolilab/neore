@@ -57,7 +57,14 @@ describe(readUser, () => {
         ).toStrictEqual({ active: true, address: "ada@acme.com", displayName: "Ada Lovelace", userName: "alovelace" });
     });
 
-    it.each([{}, { userName: "alovelace" }, { emails: "ada@acme.com", userName: "x" }, { active: 3, userName: "ada@acme.com" }, null])("refuses %j", (body) => {
+    it.each([
+        {},
+        { userName: "alovelace" },
+        { emails: "ada@acme.com", userName: "x" },
+        { active: 3, userName: "ada@acme.com" },
+        { active: "no", userName: "ada@acme.com" },
+        null,
+    ])("refuses %j", (body) => {
         expect(refused(() => readUser(body))).toMatchObject({ scimType: "invalidValue", status: 400 });
     });
 });
@@ -81,6 +88,13 @@ describe(patchUser, () => {
 
     it("reads the last word of several", () => {
         expect(patch({ op: "replace", path: "active", value: false }, { op: "replace", path: "active", value: true })).toMatchObject({ active: true });
+    });
+
+    it("keeps a closed person closed when the change does not say", () => {
+        const closed = { ...ROW, active: false };
+        const body = { Operations: [{ op: "remove", path: "active" }], schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"] };
+
+        expect(patchUser(closed, body, BASE)).toMatchObject({ active: false });
     });
 
     it.each([

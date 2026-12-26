@@ -50,6 +50,13 @@ export const isAccountClosed = async (ctx: Pick<QueryCtx, "db" | "now">, userId:
     return isSuspended || (await readClosedBy(ctx, user)) !== undefined;
 };
 
+/** Whether a directory keeps the account closed now, by every condition the access check has. What takes credentials down asks this first. */
+export const isClosedByDirectory = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
+    const user = await ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", userId) } });
+
+    return user !== null && (await readClosedBy(ctx, user)) !== undefined;
+};
+
 export const judgeAccount = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string): Promise<AccessVerdict> => {
     const user = await ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", userId) } });
 

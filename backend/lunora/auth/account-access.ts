@@ -15,6 +15,7 @@ import { MEMBERSHIP_LIMIT } from "../lib/constants";
 import { enqueueJob } from "../lib/job-queue";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
+import { isClosedByDirectory } from "../organization-security/access-rows";
 import { queueNotePrune } from "../project-notes/sweep";
 import { excludedAddressDigest } from "./lib/excluded-address";
 
@@ -48,6 +49,7 @@ export const closeMembership = async (ctx: MutationCtx, person: Person): Promise
 
     // Before the membership goes: a call that stops halfway is made again only while there is one.
     await enqueueJob(internal.auth.account_access.endCredentials, { userId }, { shardKey: ROOT_SHARD_KEY });
+    await enqueueJob(internal.chat.pause_scope.pauseClosedAccount, { userId }, { shardKey: userId });
 
     const { page: teams } = await ctx.db.team.findMany({ limit: 20, where: { organizationId } });
 
@@ -120,7 +122,7 @@ export const endCredentials = internalMutation
     .input({ userId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
     .mutation(async ({ args: { userId }, ctx }) => {
-        if ((await ctx.db.scimUsers.findFirst({ consistency: "primary", where: { active: false, userId } })) === null) {
+        if (!(await isClosedByDirectory(ctx, userId))) {
             return null;
         }
 

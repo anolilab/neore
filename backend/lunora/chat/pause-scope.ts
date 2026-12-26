@@ -7,10 +7,11 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { internalQuery } from "../_generated/server";
+import { internalMutation, internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
+import { isClosedByDirectory } from "../organization-security/access-rows";
 import { loadTaskAccount } from "../tasks/account";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { everythingPausedAt, pausedSinceOf, type PauseScope, pauseScopeOf, pauseScopeOfThread } from "./lib/pause-scope";
@@ -65,6 +66,36 @@ const holdReplies = async (ctx: MutationCtx, userId: string): Promise<void> => {
     }
 };
 
+/** Pausing keeps the time of the first pause. */
+const markEverything = async (ctx: MutationCtx, userId: string, paused: boolean): Promise<void> => {
+    const preferences = await ctx.db
+        .query("aiUserPreferences")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .first();
+
+    if (preferences === null) {
+        await ctx.db.insert("aiUserPreferences", { ...(paused && { pausedAllAt: ctx.now }), userId });
+    } else {
+        await patchRow(ctx.db, "aiUserPreferences", preferences, { pausedAllAt: paused ? (preferences.pausedAllAt ?? ctx.now) : undefined });
+    }
+};
+
+/**
+ * Pauses everything of an account an organization's directory closed (`auth/account-access.ts`), on its own shard: the replies that are
+ * running are held, and schedules, triggers and workflows wait. Whoever is let back in finds it paused, and resumes it themselves.
+ */
+export const pauseClosedAccount = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { userId }, ctx }) => {
+        if (await isClosedByDirectory(ctx, userId)) {
+            await markEverything(ctx, userId, true);
+            await holdReplies(ctx, userId);
+        }
+
+        return null;
+    });
+
 /**
  * Pausing keeps the time of the first pause. A resume names the pause it saw (`since`): one that lands after the person
  * resumed and paused again does nothing.
@@ -84,21 +115,11 @@ export const setEverythingPaused = authMutation
             await requireAccount(ctx, userId);
         }
 
-        const preferences = await ctx.db
-            .query("aiUserPreferences")
-            .withIndex("by_userId", (q) => q.eq("userId", userId))
-            .first();
-        const current = preferences?.pausedAllAt;
-
-        if (!paused && since !== current) {
+        if (!paused && since !== (await everythingPausedAt(ctx, userId))) {
             return { applied: false };
         }
 
-        if (preferences === null) {
-            await ctx.db.insert("aiUserPreferences", { ...(paused && { pausedAllAt: ctx.now }), userId });
-        } else {
-            await patchRow(ctx.db, "aiUserPreferences", preferences, { pausedAllAt: paused ? (current ?? ctx.now) : undefined });
-        }
+        await markEverything(ctx, userId, paused);
 
         if (paused) {
             await holdReplies(ctx, userId);

@@ -73,7 +73,10 @@ export const authenticate = internalMutation
     .mutation(async ({ args: { tokenHash }, ctx }) => {
         const token = await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { tokenHash } });
 
-        if (!token) {
+        const organization =
+            token && (await ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", token.organizationId) } }));
+
+        if (!token || !organization) {
             return null;
         }
 
@@ -88,59 +91,77 @@ const isOwnDomain = async (ctx: Pick<MutationCtx, "db">, organizationId: string,
     domain !== undefined &&
     (await ctx.db.organizationDomains.findFirst({ consistency: "primary", where: { organizationId, verifiedDomain: domain } })) !== null;
 
-/** The account the row stands for: the one it is bound to, or a member with its address. */
-const accountOf = async (ctx: MutationCtx, row: Row): Promise<{ email: string; userId: string } | null> => {
-    const user = await ctx.db.user.findFirst({
-        consistency: "primary",
-        // `emailCanonical` is missing on accounts from before the column.
-        where: row.userId === undefined ? { OR: [{ emailCanonical: row.address }, { email: row.address }] } : { _id: ctx.db.asId("user", row.userId) },
-    });
+/**
+ * The member the row stands for, or `null`. A member of now, found by the address: somebody who left the organization, or was never in it, is
+ * not its directory's to close. Nor is an administrator of the installation.
+ */
+const memberOf = async (ctx: MutationCtx, row: Pick<Row, "address" | "organizationId">): Promise<{ email: string; userId: string } | null> => {
+    // `emailCanonical` is missing on accounts from before the column.
+    const user = await ctx.db.user.findFirst({ consistency: "primary", where: { OR: [{ emailCanonical: row.address }, { email: row.address }] } });
 
-    if (!user) {
+    if (!user || user.role === "admin" || (await findMembership(ctx, row.organizationId, user._id as string)) === null) {
         return null;
     }
 
-    const userId = user._id as string;
-
-    // Bound already, or only now because the person is a member: what never joined is not the directory's to close.
-    return row.userId !== undefined || (await findMembership(ctx, row.organizationId, userId)) !== null ? { email: user.email, userId } : null;
+    return { email: user.email, userId: user._id as string };
 };
 
-/** Makes the row say what the directory says of the person's access, and does what follows. A call that stopped halfway is finished by the next. */
+/** Why the access of this address cannot be closed: it is the organization's only owner's. */
+const closingRefusal = async (ctx: MutationCtx, row: Pick<Row, "address" | "organizationId">): Promise<"only_owner" | undefined> => {
+    const member = await memberOf(ctx, row);
+
+    return member && (await isOnlyOwner(ctx, row.organizationId, member.userId)) ? "only_owner" : undefined;
+};
+
+/** Closes: the row first, because it is what the access check reads. Said again of somebody who is still a member, it finishes what stopped halfway. */
+const closeAccess = async (ctx: MutationCtx, row: Row): Promise<"only_owner" | undefined> => {
+    const refusal = await closingRefusal(ctx, row);
+
+    if (refusal) {
+        return refusal;
+    }
+
+    const member = await memberOf(ctx, row);
+
+    if (row.active || member) {
+        await ctx.db.patch("scimUsers", row._id, { active: false, updatedAt: ctx.now, ...(member && { userId: member.userId }) });
+    }
+
+    if (member) {
+        await closeMembership(ctx, { ...member, organizationId: row.organizationId });
+        await recordAuditEvent(ctx, row.organizationId, { actorId: AUDIT_SYSTEM_ACTOR, kind: "scim.access_closed", subjectId: member.userId });
+    }
+
+    return undefined;
+};
+
+/** Opens again: whoever was closed is a member once more, and the row lets go of the account, so a later closing asks again whose it is. */
+const openAccess = async (ctx: MutationCtx, row: Row): Promise<void> => {
+    if (row.active) {
+        return;
+    }
+
+    await allowAddress(ctx, row.organizationId, row.address);
+
+    const user = row.userId === undefined ? null : await ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", row.userId) } });
+
+    if (user) {
+        const userId = user._id as string;
+
+        await reopenMembership(ctx, { email: user.email, organizationId: row.organizationId, userId });
+        await recordAuditEvent(ctx, row.organizationId, { actorId: AUDIT_SYSTEM_ACTOR, kind: "scim.access_restored", subjectId: userId });
+    }
+
+    // Last: until here the account stays closed, so a call that stops halfway is made again.
+    await ctx.db.patch("scimUsers", row._id, { active: true, updatedAt: ctx.now, userId: null as never });
+};
+
 const applyAccess = async (ctx: MutationCtx, row: Row, isActive: boolean): Promise<"only_owner" | undefined> => {
-    if (row.active && isActive) {
-        return undefined;
+    if (!isActive) {
+        return await closeAccess(ctx, row);
     }
 
-    const account = await accountOf(ctx, row);
-    const isMember = account !== null && (await findMembership(ctx, row.organizationId, account.userId)) !== null;
-
-    // Closed already, with nothing left of the membership.
-    if (row.active === isActive && !isMember) {
-        return undefined;
-    }
-
-    if (!isActive && account && (await isOnlyOwner(ctx, row.organizationId, account.userId))) {
-        return "only_owner";
-    }
-
-    // The row first: it is what the access check reads, so the account is refused before anything is taken down.
-    await ctx.db.patch("scimUsers", row._id, { active: isActive, updatedAt: ctx.now, ...(account && { userId: account.userId }) });
-
-    if (isActive) {
-        await allowAddress(ctx, row.organizationId, row.address);
-    }
-
-    if (account) {
-        const person = { ...account, organizationId: row.organizationId };
-
-        await (isActive ? reopenMembership(ctx, person) : closeMembership(ctx, person));
-        await recordAuditEvent(ctx, row.organizationId, {
-            actorId: AUDIT_SYSTEM_ACTOR,
-            kind: isActive ? "scim.access_restored" : "scim.access_closed",
-            subjectId: account.userId,
-        });
-    }
+    await openAccess(ctx, row);
 
     return undefined;
 };
@@ -173,7 +194,7 @@ export const createUser = internalMutation
     .input({ organizationId: vOrganizationId, user: vUserInput })
     .output(vOutcome)
     .mutation(async ({ args: { organizationId, user }, ctx }) => {
-        const { active, ...fields } = user;
+        const { active } = user;
         const domain = domainOfEmail(user.address);
 
         if (domain === undefined || !(await isOwnDomain(ctx, organizationId, domain))) {
@@ -188,23 +209,46 @@ export const createUser = internalMutation
             return { refusal: "conflict" as const };
         }
 
-        const { page: all } = known ? { page: [] } : await ctx.db.scimUsers.findMany({ limit: MAX_SCIM_USERS, where: { organizationId } });
+        // Asked before anything is written: a user refused halfway would be in the way of the next try.
+        const refusal = active ? undefined : await closingRefusal(ctx, { address, organizationId });
+
+        if (refusal) {
+            return { refusal };
+        }
+
+        // The deleted ones are no part of it: they only keep accounts closed.
+        const { page: all } = known
+            ? { page: [] }
+            : await ctx.db.scimUsers.findMany({ limit: MAX_SCIM_USERS, where: { deletedAt: { isNull: true }, organizationId } });
 
         if (all.length >= MAX_SCIM_USERS) {
             return { refusal: "full" as const };
         }
 
-        const values = { ...fields, address, domain, updatedAt: ctx.now, userNameKey: usernameKey };
-
         await (known
             ? ctx.db.patch("scimUsers", known._id, {
-                  ...values,
+                  address,
                   deletedAt: null as never,
-                  displayName: fields.displayName ?? (null as never),
-                  externalId: fields.externalId ?? (null as never),
+                  displayName: user.displayName ?? (null as never),
+                  domain,
+                  externalId: user.externalId ?? (null as never),
+                  updatedAt: ctx.now,
+                  userName: user.userName,
+                  userNameKey: usernameKey,
               })
             : // Active as it is written, so that an inactive one goes through the same change as any other.
-              ctx.db.insert("scimUsers", { ...values, active: true, createdAt: ctx.now, organizationId }));
+              ctx.db.insert("scimUsers", {
+                  active: true,
+                  address,
+                  createdAt: ctx.now,
+                  domain,
+                  organizationId,
+                  updatedAt: ctx.now,
+                  userName: user.userName,
+                  userNameKey: usernameKey,
+                  ...(user.displayName !== undefined && { displayName: user.displayName }),
+                  ...(user.externalId !== undefined && { externalId: user.externalId }),
+              }));
 
         const row = await ctx.db.scimUsers.findFirst({ consistency: "primary", where: { address, organizationId } });
 
@@ -217,9 +261,9 @@ export const createUser = internalMutation
             await allowAddress(ctx, organizationId, address);
         }
 
-        const refusal = await applyAccess(ctx, row, active);
+        await applyAccess(ctx, row, active);
 
-        return refusal ? { refusal } : await readAgain(ctx, row);
+        return await readAgain(ctx, row);
     });
 
 /** What PUT and PATCH end in: the whole user as it is to be. */
@@ -311,11 +355,8 @@ export const listUsers = internalQuery
         const { page } = await ctx.db.scimUsers.findMany({
             consistency: "primary",
             limit: MAX_SCIM_USERS,
-            where: { organizationId, ...name, ...directoryId },
+            where: { deletedAt: { isNull: true }, organizationId, ...name, ...directoryId },
         });
 
-        return page
-            .filter((row) => row.deletedAt === undefined)
-            .toSorted((left, right) => left.createdAt - right.createdAt || String(left._id).localeCompare(String(right._id)))
-            .map((row) => viewOf(row));
+        return page.toSorted((left, right) => left.createdAt - right.createdAt || String(left._id).localeCompare(String(right._id))).map((row) => viewOf(row));
     });

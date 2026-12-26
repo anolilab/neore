@@ -5,6 +5,7 @@ import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import { enqueueJob } from "../lib/job-queue";
 import { MAX_LENGTH } from "../lib/validators";
+import { isClosedByDirectory } from "../organization-security/access-rows";
 import { AUDIT_SYSTEM_ACTOR } from "../organization-security/audit-kinds";
 import { removeDevice } from "./lib/remove-device";
 
@@ -13,7 +14,7 @@ export const removeDevices = internalMutation
     .input({ userId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
     .mutation(async ({ args: { userId }, ctx }) => {
-        if ((await ctx.db.scimUsers.findFirst({ consistency: "primary", where: { active: false, userId } })) === null) {
+        if (!(await isClosedByDirectory(ctx, userId))) {
             return null;
         }
 

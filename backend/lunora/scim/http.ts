@@ -38,6 +38,9 @@ const MAX_BODY_BYTES = 256 * 1024;
 
 const BEARER = /^Bearer\s+(\S+)$/iu;
 
+/** As `scim/functions.ts` makes them: anything else is refused without asking the database. */
+const TOKEN = /^scim_[\w-]{43}$/u;
+
 interface ScimEnv {
     Variables: { lunora: HttpActionCtx };
 }
@@ -47,7 +50,6 @@ const answer = (body: object | null, status = 200, headers: Record<string, strin
 
 const baseUrlOf = (request: Request): string => `${PUBLIC_ORIGIN || new URL(request.url).origin}${SCIM_PREFIX}`;
 
-/** Charged before the token is looked up, by address, so that tokens cannot be tried; then by organization. */
 const charge = async (ctx: HttpActionCtx, key: "scim/attempt:free" | "scim/request:free", identifier: string): Promise<void> => {
     const result = await ctx.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, { identifier, key });
 
@@ -59,15 +61,16 @@ const charge = async (ctx: HttpActionCtx, key: "scim/attempt:free" | "scim/reque
 const authenticate = async (ctx: HttpActionCtx, request: Request): Promise<string> => {
     const token = BEARER.exec(request.headers.get("authorization") ?? "")?.[1];
 
-    if (!token?.startsWith(SCIM_TOKEN_PREFIX)) {
+    if (!token || !TOKEN.test(token)) {
         throw new ScimError(401, "Send the organization's provisioning token as a bearer token.");
     }
-
-    await charge(ctx, "scim/attempt:free", request.headers.get("cf-connecting-ip") ?? "unknown");
 
     const organizationId = await ctx.runMutation(internal.scim.store.authenticate, { tokenHash: await sha256Hex(token) });
 
     if (organizationId === null) {
+        // Failures only: directories call from addresses that many companies share, and one of them must not hold up the others.
+        await charge(ctx, "scim/attempt:free", request.headers.get("cf-connecting-ip") ?? "unknown");
+
         throw new ScimError(401, "This provisioning token is not valid any more.");
     }
 
@@ -228,7 +231,7 @@ export const createScimRouter = (): Hono<ScimEnv> => {
         "/Users/:id",
         route(async ({ baseUrl, ctx, id, organizationId }) => answer(toResource(await readRow(ctx, organizationId, id), baseUrl))),
     );
-    app.put("/Users/:id", route(changeUser((_row, body) => readUser(body))));
+    app.put("/Users/:id", route(changeUser((row, body) => readUser(body, row.active))));
     app.patch("/Users/:id", route(changeUser(patchUser)));
     app.delete("/Users/:id", route(deleteUser));
     // Directories look for groups even when told of none.

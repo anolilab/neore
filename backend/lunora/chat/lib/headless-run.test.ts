@@ -905,7 +905,7 @@ describe("runHeadlessAgent thread tags", () => {
 
         seen.isClosed = true;
 
-        await expect(run(ctx, {})).rejects.toMatchObject({ kind: "left-organization", name: "AgentRunError" });
+        await expect(run(ctx, {})).rejects.toMatchObject({ kind: "account-closed", name: "AgentRunError" });
         expect(seen.created).toEqual([]);
     });
 

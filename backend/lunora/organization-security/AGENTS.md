@@ -54,8 +54,9 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
   deleted closes the account behind it, but only a MEMBER's: `scim/store.ts#applyAccess` writes the row, then `auth/account-access.ts` ends the membership and queues the rest.
 - **The row is what keeps an account closed**: the reader refuses it (`closedBy`, reason `closed`) while the organization is there and proves the domain. So a deleted user's row
   stays, with `deletedAt`. Never an installation administrator's account.
+- Closing takes hold of a member of now, never an installation administrator. The jobs that end credentials, and the pause of everything (`chat/pause-scope.ts#pauseClosedAccount`), ask
+  `access-rows.ts#isClosedByDirectory` first, with every condition of the reader. Nothing of the person's work is deleted: a mistake in the directory has to be undoable.
 - Work that runs without the person asks `access-rows.ts#isAccountClosed` (suspended or closed): `runHeadlessAgent` and `tasks/account.ts` do. A new kind of background run asks it too.
-- Jobs that take credentials down ask first whether the account is still closed, so a late one signs out nobody who was let back in.
 
 ## AUDIT LOG
 

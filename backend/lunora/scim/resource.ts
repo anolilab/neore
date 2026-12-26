@@ -6,7 +6,7 @@
  */
 import type { ScimPatchOperation, ScimResource } from "scim-patch";
 import { patchBodyValidation, scimPatch } from "scim-patch";
-import { union, boolean, string, object, array } from "zod";
+import { array, boolean, enum as zodEnum, object, string, union } from "zod";
 
 import { isAddress } from "./address";
 
@@ -53,8 +53,14 @@ export interface ScimUserRow extends ScimUserInput {
     updatedAt: number;
 }
 
-/** Directories also send `"True"` and `"False"` (Microsoft Entra does, in a PATCH). */
-const activeSchema = union([boolean(), string().transform((value) => value.toLowerCase() !== "false")]);
+/** Directories also send `"True"` and `"False"` (Microsoft Entra does, in a PATCH). Anything else is refused: it decides whether an account is closed. */
+const activeSchema = union([
+    boolean(),
+    string()
+        .toLowerCase()
+        .pipe(zodEnum(["false", "true"]))
+        .transform((value) => value === "true"),
+]);
 
 const text = (max: number) => string().trim().max(max);
 
@@ -71,8 +77,11 @@ const userSchema = object({
 
 const isPrimary = (value: boolean | string | null | undefined): boolean => value === true || (typeof value === "string" && value.toLowerCase() === "true");
 
-/** The user a directory sent. The address is the user name when that is one, else the primary email. */
-export const readUser = (body: unknown): ScimUserInput => {
+/**
+ * The user a directory sent. The address is the user name when that is one, else the primary email. `isActive` is what holds when it does not
+ * say: a change that leaves it out must not open a closed account.
+ */
+export const readUser = (body: unknown, isActive = true): ScimUserInput => {
     const result = userSchema.safeParse(body);
 
     if (!result.success) {
@@ -92,7 +101,7 @@ export const readUser = (body: unknown): ScimUserInput => {
     const shownName = displayName || name?.formatted || [name?.givenName, name?.familyName].filter(Boolean).join(" ");
 
     return {
-        active: active ?? true,
+        active: active ?? isActive,
         address,
         userName,
         ...(shownName && { displayName: shownName }),
@@ -138,7 +147,7 @@ export const patchUser = (row: ScimUserRow, body: unknown, baseUrl: string): Sci
             delete after.displayName;
         }
 
-        return readUser(after);
+        return readUser(after, row.active);
     } catch (error) {
         if (error instanceof ScimError) {
             throw error;
