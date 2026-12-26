@@ -11,6 +11,11 @@ import { loadOwnSlugs } from "./repair-resume";
 import { assertUpdateApplicable, loadInstalledForUpdate, unchangedKeys } from "./update";
 import { diffUpdate, markerFor } from "./logic";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
 const HASH = "e".repeat(64);
@@ -23,11 +28,7 @@ const RE_SLUG_TAKEN = /The slug is taken\./;
 describe("update: the installed children and their live hashes", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        // The registry is lazy: a function is registered only once its module has been evaluated.
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

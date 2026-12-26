@@ -10,6 +10,11 @@ import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./
 import { markerFor } from "./logic";
 import { loadInstalledForUpdate } from "./update";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
 const HASH = "e".repeat(64);
@@ -20,10 +25,7 @@ const skillOf = (name: string) => {
 describe("the plugin queries over linked children", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

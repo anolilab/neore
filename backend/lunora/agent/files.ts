@@ -318,7 +318,7 @@ const chatHoldsFile = async (context: Pick<QueryCtx, "db">, threadId: Id<"thread
         .first()) !== null;
 
 /** Messages read per page by the unindexed-chat scan. */
-const SCAN_PAGE = 100;
+export const SCAN_PAGE = 100;
 
 /**
  * True when `threadId` has a message carrying `fileId`. The fallback for a chat whose links are not indexed

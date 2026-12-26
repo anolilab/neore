@@ -8,6 +8,11 @@ import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./
 import { markerFor } from "./logic";
 import { finishUninstallRows, TRIGGERS_PER_CALL, uninstallRows } from "./uninstall";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 // The route table is `.global()` (D1), which the harness cannot store: the deletes are recorded instead.
 const routeDeletes = vi.hoisted(() => [] as string[]);
 
@@ -58,12 +63,8 @@ const scheduled = (index: number) => {
 describe("uninstall of triggers", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
+    beforeEach(() => {
         routeDeletes.length = 0;
-
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
         harness = lunoraTest(schema as never);
     });
 

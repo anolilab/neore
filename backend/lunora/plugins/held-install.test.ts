@@ -6,15 +6,17 @@ import { heldInstall, heldInstallForShardWrite, STALE } from "./held-install";
 import { createInstallRow } from "./install-steps";
 import { SHARD_WRITE_MIN_LEFT_MS } from "./logic";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 
 describe("held install lease checks", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

@@ -8,6 +8,11 @@ import { skillRowHash } from "./entry-hash";
 import { LEASE_MS } from "./logic";
 import { createInstallRow, deleteInstall, finishInstall, markNeedsRepair, recordCreated, recordIntent } from "./install-steps";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const bindFailure = vi.hoisted(() => {
     return { fail: false };
 });
@@ -36,11 +41,7 @@ const start = { contentHash: HASH, pluginSlug: "daily-brief", userId: OWNER, ver
 describe("install steps", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        // The registry is lazy: a function is registered only once its module has been evaluated.
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

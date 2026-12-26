@@ -6,6 +6,11 @@ import schema from "../schema";
 import { createInstallRow, deleteInstall, finishInstall } from "./install-steps";
 import { finishUninstallRows, uninstallRows } from "./uninstall";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
 const HASH = "b".repeat(64);
@@ -14,10 +19,7 @@ const LINKS = 25;
 describe("links deleted a few at a time", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 
