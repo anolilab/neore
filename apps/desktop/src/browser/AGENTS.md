@@ -28,7 +28,8 @@ A web browser docked in the main window. Off until the person switches it on in 
   local port and read nothing (`docs/agents/desktop-browser.md`). A page with an overlay name (`*.ts.net`) is not local: anyone can publish one; a page with no address of its own (a blank popup) counts as the internet. Only a
   person's own tab may be SENT to a local page (a sign-in ends at `http://localhost`), never an agent's.
 - **Profiles** (`profile.ts`): `person`, and `agent-<id>` for each agent, each its own `persist:` partition. Never the default
-  session, which holds the Neore sign-in. A popup stays in its opener's profile.
+  session, which holds the Neore sign-in. A popup stays in its opener's profile. A pairing or an unpair empties every one of them
+  (`sign-out.ts`): owed on disk before the unpair, retried until it worked, and nothing opens in the panel meanwhile; an answer to a request sent before it is refused (`request-rounds.ts`), or its cookies would sign the profile in again. A new way to open a page asks `signOut` first.
 - A tab opened from another outlives it (`outlivesOpener`), or putting an idle opener away would close the tab being read.
 - **Copying a login from another browser** (`import/`): local device window only, one site at a time, a native question before any file is
   opened, the profile chosen by the person. Only rows a browser would send to that exact site are selected (`cookieHosts`); another site's

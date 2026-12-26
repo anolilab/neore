@@ -1,7 +1,9 @@
+import type { Session } from "electron";
 import { describe, expect, it, vi } from "vitest";
 
 import type { DownloadIo } from "./downloads";
 import { isProfileId, partitionOf } from "./profile";
+import { beginRound } from "./request-rounds";
 import { browserUserAgent, profileSession, registerPage } from "./session";
 import { parseSettings } from "./settings";
 import { SiteAccess, siteAccess } from "./site-access";
@@ -43,6 +45,13 @@ vi.mock("electron", () => {
                 },
                 onBeforeSendHeaders: (filter: unknown) => {
                     ses.headers = filter;
+                },
+                onCompleted: (listener: unknown) => {
+                    ses.completed = listener;
+                },
+                onErrorOccurred: vi.fn(),
+                onHeadersReceived: (filter: unknown) => {
+                    ses.received = filter;
                 },
             },
         };
@@ -203,13 +212,55 @@ describe("what sites may do", () => {
     });
 });
 
+describe("an answer that comes after the profile was signed out", () => {
+    const cancels = (filter: unknown, details: Record<string, unknown>): boolean => {
+        let isCancelled = false;
+
+        (filter as Filter)(details, ({ cancel }) => {
+            isCancelled = cancel;
+        });
+
+        return isCancelled;
+    };
+
+    it("is refused with its cookies, a redirect of it too, and one to a later request is not", () => {
+        const ses = profileSession("agent-late", downloads) as unknown as Record<string, unknown> & Session;
+        const send = (id: number) => cancels(ses.filter, { id, resourceType: "mainFrame", url: "https://a.example/" });
+        const answer = (id: number) => cancels(ses.received, { id });
+
+        send(1);
+        send(2);
+
+        expect(answer(1)).toBe(false);
+
+        (ses.completed as (details: { id: number }) => void)({ id: 1 });
+        beginRound(ses);
+
+        // Followed by a redirect after the sign-out: still the old request.
+        send(2);
+
+        expect(answer(2)).toBe(true);
+
+        send(3);
+
+        expect(answer(3)).toBe(false);
+    });
+});
+
 describe("the panel's settings", () => {
     it("are off unless the file says exactly true", () => {
         expect(parseSettings("{}").enabled).toBe(false);
         expect(parseSettings('{"enabled":"true"}').enabled).toBe(false);
         expect(parseSettings("null").enabled).toBe(false);
         expect(parseSettings("not json").enabled).toBe(false);
-        expect(parseSettings('{"enabled":true,"width":-4}')).toEqual({ agents: {}, enabled: true, record: false, width: 520 });
+        // It cannot say any more whether a sign-out is owed.
+        expect(parseSettings("not json").signOut).toBe(true);
+        expect(parseSettings("{}").signOut).toBe(false);
+        expect(parseSettings('{"enabled":true,"width":-4}')).toEqual({ agents: {}, enabled: true, record: false, signOut: false, width: 520 });
+        // Whose the profiles are: null is an answer, anything but an id is none.
+        expect(parseSettings('{"pairedAs":null}').pairedAs).toBeNull();
+        expect(parseSettings('{"pairedAs":"dev1"}').pairedAs).toBe("dev1");
+        expect(parseSettings('{"pairedAs":7}')).not.toHaveProperty("pairedAs");
         // Nor does a word like `true` start a recording.
         expect(parseSettings('{"enabled":true,"record":"true"}').record).toBe(false);
     });
