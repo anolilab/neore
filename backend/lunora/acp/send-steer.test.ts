@@ -220,6 +220,8 @@ describe("words added to the turn that runs", () => {
 
         expect(first.outcome).toBe("steered");
         expect(again.outcome).toBe("duplicate");
+        // A retry after a lost answer is told which call the first one made, so its words are still followed.
+        expect((again as Row).callId).toBe((first as Row).callId);
         expect(await sentCalls()).toHaveLength(2);
 
         const other = await insertUser();
@@ -252,6 +254,65 @@ describe("words added to the turn that runs", () => {
         expect(((await sentCalls())[1] as Row).status).toBe("pending");
     });
 
+    it("is not delivered after the person's Stop even when it named an earlier turn", async () => {
+        const { threadId } = await runningTurn();
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+
+        const call = (await sentCalls())[1] as Row;
+        const input = inputOf(call) as { steer: { turnId: string } };
+
+        await run(
+            async (ctx) => await ctx.db.patch("deviceCalls", call._id, { input: JSON.stringify({ ...input, steer: { turnId: "an-earlier-turn" } }) } as never),
+        );
+
+        const live = await run(async (ctx) => await liveHostStream(ctx, threadId as never));
+
+        await run(async (ctx) => await stopHostTurn(ctx, live as never, Date.now()));
+        expect(((await sentCalls())[1] as Row).status).toBe("expired");
+    });
+
+    it("is not delivered for a chat that was deleted, with no turn live", async () => {
+        const { threadId } = await runningTurn();
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+
+        const running = await run(async (ctx) => await liveHostStream(ctx, threadId as never));
+
+        await run(async (ctx) => await finishHostTurn(ctx, running as never, { reason: "finished" }, Date.now()));
+        expect(((await sentCalls())[1] as Row).status).toBe("pending");
+
+        const { endHostThread } = await import("./lib/thread-removed");
+
+        await run(async (ctx) => await endHostThread(ctx, await ctx.db.get("threads", threadId), Date.now()));
+        expect(((await sentCalls())[1] as Row).status).toBe("expired");
+    });
+
+    it("still withdraws a prompt the computer has not acknowledged when the chat is deleted or Stop is pressed", async () => {
+        const promptSent = async () => {
+            const threadId = await hostThread(await pairedDevice(ownerId, 15));
+
+            expect((await sendAs(ownerId, threadId, "go right")).outcome).toBe("sent");
+
+            return threadId;
+        };
+        const stopped = await promptSent();
+        const live = await run(async (ctx) => await liveHostStream(ctx, stopped as never));
+
+        await run(async (ctx) => await stopHostTurn(ctx, live as never, Date.now()));
+        expect(((await sentCalls())[0] as Row).status).toBe("expired");
+
+        harness.close();
+        harness = lunoraTest(schema as never);
+        ownerId = await insertUser();
+
+        const deleted = await promptSent();
+        const { endHostThread } = await import("./lib/thread-removed");
+
+        await run(async (ctx) => await endHostThread(ctx, await ctx.db.get("threads", deleted), Date.now()));
+        expect(((await sentCalls())[0] as Row).status).toBe("expired");
+    });
+
     it("tells the composer whether the computer took the call, to its owner only", async () => {
         const { threadId } = await runningTurn();
 
@@ -267,6 +328,10 @@ describe("words added to the turn that runs", () => {
 
         await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { status: "expired" } as never));
         expect(await ask(ownerId)).toBe("failed");
+
+        // One the computer took and then lost may have been applied there: it is not reported as failed.
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { claimedAt: Date.now(), status: "expired" } as never));
+        expect(await ask(ownerId)).toBe("unknown");
         // A call of another person's reads as failed: nothing of it is told.
         expect(await ask(await insertUser())).toBe("failed");
     });

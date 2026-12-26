@@ -1334,7 +1334,7 @@ export const getHostPendingPermissions = authQuery
  */
 export const getHostSteerDelivery = authQuery
     .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
-    .output(v.union(v.literal("delivered"), v.literal("failed"), v.literal("pending")))
+    .output(v.union(v.literal("delivered"), v.literal("failed"), v.literal("pending"), v.literal("unknown")))
     .query(async ({ args, ctx }) => {
         const callId = ctx.db.normalizeId("deviceCalls", args.callId);
         const call = callId === null ? null : await ctx.db.deviceCalls.findFirst({ where: { _id: callId } });
@@ -1353,7 +1353,12 @@ export const getHostSteerDelivery = authQuery
             return "delivered" as const;
         }
 
-        return call.status === "pending" || call.status === "claimed" ? ("pending" as const) : ("failed" as const);
+        if (call.status === "pending" || call.status === "claimed") {
+            return "pending" as const;
+        }
+
+        // A call the computer took and then lost (its lease lapsed, or Stop expired it) may have been applied there: the words are not given back.
+        return call.claimedAt === undefined ? ("failed" as const) : ("unknown" as const);
     });
 
 /**

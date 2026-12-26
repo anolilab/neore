@@ -23,13 +23,13 @@ const turnIdOf = (call: Call): string | undefined => {
 
 const withdraw = async (
     ctx: MutationCtx,
-    stream: Stream,
+    threadId: Id<"threads">,
     now: number,
     reason: string,
     matches: (call: Call) => boolean,
     statuses: ReadonlyArray<"claimed" | "pending"> = ["pending", "claimed"],
 ): Promise<void> => {
-    const session = await sessionOfThread(ctx, stream.threadId as Id<"threads">);
+    const session = await sessionOfThread(ctx, threadId);
 
     if (!session) {
         return;
@@ -58,24 +58,25 @@ const steeredTurnOf = (call: Call): string | undefined => {
 };
 
 /**
- * Words added to the turn that ended (`lib/steer-turn.ts`) that the computer has not taken are not delivered once the turn is over by a Stop, a deletion or a
- * timeout: a steer that came after the turn's natural end is handed back and sent as a prompt, but one the person's Stop met must not start a new turn. Only
- * a call still `pending` is expired; one the computer already took is running there and is answered by what it does.
+ * Words added to a turn (`lib/steer-turn.ts`) that the computer has not taken are not delivered once the person's Stop, a deletion or a timeout ended things:
+ * a steer that comes after a natural end is handed back and sent as a prompt, but one that Stop or a delete met must not start a new turn. Every steer of the
+ * thread is expired, not only those naming the turn that ended: a steer that named an earlier turn is just as unwanted. Only a call still `pending` is
+ * expired; one the computer already took is running there and is answered by what it does.
  */
-export const withdrawSteers = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
-    await withdraw(
-        ctx,
-        stream,
-        now,
-        "Stopped",
-        (call) => call.toolName === "acp_send" && stream.hostTurnId !== undefined && steeredTurnOf(call) === stream.hostTurnId,
-        ["pending"],
-    );
+export const withdrawSteersOfThread = async (ctx: MutationCtx, threadId: Id<"threads">, now: number): Promise<void> => {
+    await withdraw(ctx, threadId, now, "Stopped", (call) => call.toolName === "acp_send" && call.threadId === threadId && steeredTurnOf(call) !== undefined, [
+        "pending",
+    ]);
 };
 
 /** A prompt the computer has not acknowledged does not run after the person pressed Stop. */
 export const withdrawSend = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
-    await withdraw(ctx, stream, now, "Stopped", (call) => call.toolName === "acp_send" && turnIdOf(call) === stream.hostTurnId);
+    await withdraw(ctx, stream.threadId as Id<"threads">, now, "Stopped", (call) => call.toolName === "acp_send" && turnIdOf(call) === stream.hostTurnId);
+};
+
+/** {@link withdrawSteersOfThread} for the thread of a turn that ended. */
+export const withdrawSteers = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
+    await withdrawSteersOfThread(ctx, stream.threadId as Id<"threads">, now);
 };
 
 /**
@@ -83,12 +84,18 @@ export const withdrawSend = async (ctx: MutationCtx, stream: Stream, now: number
  * and an agent that is still running it (a lost cancel) would carry on with it.
  */
 export const withdrawPermissionAnswers = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
-    await withdraw(ctx, stream, now, "The turn ended", (call) => call.toolName === "acp_permission_answer" && call.threadId === stream.threadId);
+    await withdraw(
+        ctx,
+        stream.threadId as Id<"threads">,
+        now,
+        "The turn ended",
+        (call) => call.toolName === "acp_permission_answer" && call.threadId === stream.threadId,
+    );
 };
 
 /** Form answers still on their way when the turn ends: the question is over, and the person's words must not be delivered after it. */
 export const withdrawQuestionAnswers = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
-    await withdraw(ctx, stream, now, "The turn ended", (call) => call.toolName === "acp_answer" && call.threadId === stream.threadId);
+    await withdraw(ctx, stream.threadId as Id<"threads">, now, "The turn ended", (call) => call.toolName === "acp_answer" && call.threadId === stream.threadId);
 };
 
 /**

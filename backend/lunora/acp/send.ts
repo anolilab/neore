@@ -27,7 +27,7 @@ import { createStreamToken } from "../chat/streaming/persistent/stream-token";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, notTypedMarksOfMessage, parseNotTypedDraft } from "../lib/not-typed-text";
 import { vNotTypedMarks } from "../lib/not-typed-text-validator";
-import { claimedAtOf, claimOnce } from "../lib/claim-once";
+import { claimedAtOf, claimOnce, claimRow, recordClaimResult } from "../lib/claim-once";
 import { checkRateLimit, getUserTier } from "../lib/rate-limiter";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -65,7 +65,7 @@ const EDIT_REFUSALS = { earlier_session: "earlier_session", fork_copying: "busy"
 
 const vSendResult = v.union(
     v.object({ messageId: v.string(), outcome: v.literal("sent"), streamId: v.string() }),
-    v.object({ messageId: v.optional(v.string()), outcome: v.literal("duplicate"), streamId: v.optional(v.string()) }),
+    v.object({ callId: v.optional(v.string()), messageId: v.optional(v.string()), outcome: v.literal("duplicate"), streamId: v.optional(v.string()) }),
     // Words added to the turn that runs: a signed call went to the computer, and nothing else was written (`lib/steer-turn.ts`).
     v.object({ callId: v.string(), outcome: v.literal("steered") }),
     v.object({
@@ -139,8 +139,11 @@ const steerHostFor = async (
     const { key, text, thread, threadId, userId } = args;
     const { now } = ctx;
 
-    if ((await claimedAtOf(ctx, "host-send", key)) !== null) {
-        return { outcome: "duplicate" as const };
+    // A retry after a lost answer finds the first call: its id is what the composer tracks, so a call that never reaches the computer still gives the words back.
+    const taken = await claimRow(ctx, "host-send", key);
+
+    if (taken !== null) {
+        return { outcome: "duplicate" as const, ...(taken.result !== undefined && taken.result !== "" && { callId: taken.result }) };
     }
 
     if (await isWorkerThread(ctx, threadId)) {
@@ -201,6 +204,12 @@ const steerHostFor = async (
     }
 
     await claimOnce(ctx, "host-send", key, SEND_CLAIM_TTL_MS, userId);
+
+    const claimedAt = await claimedAtOf(ctx, "host-send", key);
+
+    if (claimedAt !== null) {
+        await recordClaimResult(ctx, "host-send", key, claimedAt, queued.callId);
+    }
 
     return { callId: queued.callId, outcome: "steered" as const };
 };
@@ -624,6 +633,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         return json(
             {
                 duplicate: true,
+                ...(result.callId !== undefined && { callId: result.callId }),
                 ...(result.messageId !== undefined && { messageId: result.messageId }),
                 ...(result.streamId !== undefined && {
                     streamId: result.streamId,

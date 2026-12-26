@@ -8,7 +8,7 @@ import { isHostRunThread } from "./host-thread";
 import { endSessionRow, sessionOfThread } from "./sessions";
 import { clearMovePlansOf } from "./move-plan";
 import { forkStartLapsed, startWasTaken } from "./undecided-fork";
-import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend, withdrawSteers, withdrawUnclaimedStart } from "./withdraw";
+import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend, withdrawSteersOfThread, withdrawUnclaimedStart } from "./withdraw";
 
 /**
  * A host thread was deleted (soft or hard): its live turn and its session go with it. Without this the turn stays
@@ -37,6 +37,9 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
         await cancelQueuedWorkerRuns(ctx, thread._id);
     }
 
+    // Words added to a turn that the computer has not taken are not delivered for a chat that is gone, whether or not a turn is live.
+    await withdrawSteersOfThread(ctx, thread._id, now);
+
     for (;;) {
         const { page: live } = await ctx.db.persistentStreams.findMany({
             limit: LIVE_STREAM_BATCH,
@@ -50,7 +53,6 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
             if (wasLive) {
                 // A prompt or answer the computer has not taken must not be delivered once the thread is gone.
                 await withdrawSend(ctx, stream, now);
-                await withdrawSteers(ctx, stream, now);
                 await withdrawPermissionAnswers(ctx, stream, now);
                 await withdrawQuestionAnswers(ctx, stream, now);
                 await sendHostCancel(ctx, stream, now);
