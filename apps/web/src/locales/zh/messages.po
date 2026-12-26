@@ -5536,6 +5536,10 @@ msgstr "此处未列出的旧项目"
 msgid "An opt-in quick check can approve clearly read-only calls from servers you mark as trusted. It is off by default."
 msgstr "可选的快速检查可以批准你标记为可信的服务器中明显只读的调用。默认关闭。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "An organization needs an owner. Make another member an owner first."
+msgstr "组织需要一名所有者。请先将其他成员设为所有者。"
+
 #: src/features/shared-items/components/shared-items-settings.tsx
 msgid "An organization you left"
 msgstr "你已离开的组织"
@@ -7129,6 +7133,7 @@ msgid "Backup Code"
 msgstr "备用码"
 
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Backup code is invalid"
 msgstr "备用码无效"
 
@@ -9272,6 +9277,10 @@ msgstr "选择一个唯一的用户名"
 msgid "Choose an icon"
 msgstr "选择图标"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Choose an organization first."
+msgstr "请先选择一个组织。"
+
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Choose at least one permission"
 msgstr "请至少选择一项权限"
@@ -10786,6 +10795,10 @@ msgstr "已配置"
 #: src/components/model-picker/model-picker.tsx
 msgid "Confirm"
 msgstr "确认"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Confirm a two-factor code first."
+msgstr "请先确认双重验证码。"
 
 #: src/features/develop/components/approve-action.tsx
 msgid "Confirm approval"
@@ -12849,6 +12862,10 @@ msgstr "创建账户"
 #: src/components/settings/settings-modal.tsx
 msgid "Create an account"
 msgstr "创建账号"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Create an account before adding a passkey."
+msgstr "请先创建账号，再添加通行密钥。"
 
 #: src/features/chat/translation/message-translation.tsx
 msgid "Create an account to translate messages."
@@ -16030,6 +16047,7 @@ msgstr "电子邮件"
 #: src/features/auth/components/auth/forms/magic-link-form.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
+#: src/features/auth/components/auth/last-signin-message.tsx
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Email"
 msgstr "邮箱"
@@ -22772,6 +22790,14 @@ msgstr "简介"
 msgid "Invalid chat ID"
 msgstr "聊天 ID 无效"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Invalid email address"
+msgstr "邮箱地址无效"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Invalid email or password"
+msgstr "邮箱或密码错误"
+
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "Invalid file extension. Must be a text-based file."
 msgstr "文件扩展名无效。必须是文本类文件。"
@@ -22797,6 +22823,7 @@ msgstr "OAuth 回调无效"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Invalid password"
 msgstr "密码无效"
 
@@ -22817,6 +22844,7 @@ msgid "Invalid URL format"
 msgstr "URL 格式无效"
 
 #: src/features/auth/components/auth/forms/email-otp-form.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Invalid verification code"
 msgstr "验证码无效"
 
@@ -27908,6 +27936,14 @@ msgstr "Neore 无法访问私有或本地地址。服务器必须能从互联网
 msgid "Neore cannot reach the server. It will keep trying to reconnect."
 msgstr "Neore 无法连接服务器。它将继续尝试重新连接。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Neore cannot use this issuer address. It has to be a public https address."
+msgstr "Neore 无法使用此签发者地址。它必须是公开的 https 地址。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Neore cannot use this metadata document. It has to name a signing certificate and an https sign-in address."
+msgstr "Neore 无法使用此元数据文档。它必须包含签名证书和 https 登录地址。"
+
 #: src/routes/__root.tsx
 msgid "Neore Chat is a modern AI chat application. Chat with the latest AI models, organise your conversations, and stay productive."
 msgstr "Neore Chat 是一款现代 AI 聊天应用。与最新的 AI 模型聊天，整理你的对话，保持高效。"
@@ -32250,6 +32286,7 @@ msgstr "请输入密码"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Password is too long"
 msgstr "密码过长"
 
@@ -32258,6 +32295,7 @@ msgstr "密码过长"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Password is too short"
 msgstr "密码过短"
 
@@ -39713,6 +39751,14 @@ msgstr "退出登录"
 msgid "Sign Out"
 msgstr "退出登录"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Sign out and in again first, then make this change right away."
+msgstr "请先退出并重新登录，然后立即进行此更改。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Sign out and in again first, then set up two-factor right away."
+msgstr "请先退出并重新登录，然后立即设置双重验证。"
+
 #. placeholder {0}: server.name
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Sign out of {0}"
@@ -39793,6 +39839,7 @@ msgid "Sign-out failed. Please try again."
 msgstr "退出登录失败，请重试。"
 
 #: src/features/auth/components/auth/auth-card.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Sign-up needs an invitation"
 msgstr "注册需要邀请"
 
@@ -40433,6 +40480,10 @@ msgstr "已暂时搁置，直到你取消"
 msgid "Snoozed until you wake them"
 msgstr "已全部暂时搁置，直到你取消"
 
+#: src/features/auth/components/auth/last-signin-message.tsx
+msgid "Social"
+msgstr "社交账号"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Social Announcement"
 msgstr "社交公告"
@@ -40549,6 +40600,7 @@ msgstr "我们这边出了点问题，请稍后重试。"
 msgid "Something went wrong. Nothing was changed. Try again."
 msgstr "出了点问题。未做任何更改。请重试。"
 
+#: src/features/auth/lib/error-messages.ts
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/skills/components/skill-list.tsx
@@ -43245,6 +43297,10 @@ msgstr "该电脑只能用于部分项目，而此对话不在其中任何一个
 msgid "That did not go through. Try again."
 msgstr "未能成功，请重试。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "That did not work with this email address. If you already have an account, sign in or reset your password."
+msgstr "使用此邮箱地址未能完成。如果你已有账号，请登录或重置密码。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "That did not work. Please try again."
 msgstr "操作未成功。请重试。"
@@ -44999,6 +45055,14 @@ msgstr "该页面、所有子页面、评论及版本历史都将被删除。此
 msgid "The pairing changed before the commit started, so it was not made."
 msgstr "在提交开始之前配对发生了变化，因此未进行提交。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "The passkey did not work. Try again."
+msgstr "通行密钥未生效。请重试。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "The passkey request was cancelled."
+msgstr "通行密钥请求已取消。"
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "粘贴的文本无法附加，也未被插入。"
@@ -45093,9 +45157,17 @@ msgstr "无法加载提供商缓存读数。"
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "无法刷新提供商缓存读数。以下数据来自 {0}。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "The provider did not answer in time. Try again."
+msgstr "提供商未及时响应。请重试。"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The provider list does not include {WORKERS_AI_PROVIDER}, which serves {EMBEDDING_MODEL_ID} and {RERANK_MODEL_ID}. Search falls back to keywords."
 msgstr "提供商列表未包含提供 {EMBEDDING_MODEL_ID} 和 {RERANK_MODEL_ID} 的 {WORKERS_AI_PROVIDER}。搜索会退回到关键词搜索。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "The provider names another issuer. Copy the issuer address exactly as your provider shows it."
+msgstr "提供商给出的是另一个签发者。请完全按照提供商显示的内容复制签发者地址。"
 
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "The push did not end well, and nobody can say if the branch reached the remote. Check that git on your computer can push to it. This chat stays where it is."
@@ -45348,6 +45420,10 @@ msgstr "无法保存密钥。请重试。"
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "The secret could not be saved. Type it again and retry."
 msgstr "无法保存密钥。请重新输入后再试。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "The security check did not go through. Try again."
+msgstr "安全检查未通过。请重试。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The server did not accept this policy"
@@ -45720,6 +45796,10 @@ msgstr "还有更多内容无法在此列表中显示。停止共享其中一些
 msgid "There is no finished reply to fork from yet."
 msgstr "目前还没有已完成的回复可供复刻。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "There is no OpenID configuration at this issuer address."
+msgstr "此签发者地址没有 OpenID 配置。"
+
 #: src/components/not-found.tsx
 msgid "There is no page here"
 msgstr "这里没有页面"
@@ -45735,6 +45815,10 @@ msgstr "此回合没有已保存的状态。"
 #: src/features/auth/lib/sso-sign-in.ts
 msgid "There is no single sign-on for this address."
 msgstr "此地址没有单点登录。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "There is no single sign-on here."
+msgstr "此处没有单点登录。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There is not enough free disk space for another worktree."
@@ -45938,6 +46022,7 @@ msgstr "此账户已达到已批准主机的上限。请先移除一个，才能
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "此账户正在删除，因此无法更改其主机。"
 
+#: src/features/auth/lib/error-messages.ts
 #: src/features/auth/lib/sso-sign-in.ts
 msgid "This account is being deleted."
 msgstr "此账户正在被删除。"
@@ -46355,6 +46440,10 @@ msgstr "此验证码无法在此处批准。"
 msgid "This code has already been answered."
 msgstr "此验证码已作答。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "This code has expired. Request a new one."
+msgstr "此验证码已过期。请重新获取。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "This code has expired. Run `neore login --device` or `neore-host pair` again to get a new one."
 msgstr "此验证码已过期。请重新运行 `neore login --device` 或 `neore-host pair` 以获取新验证码。"
@@ -46748,6 +46837,18 @@ msgstr "此图像的模型已不可用，将使用聊天的模型。"
 msgid "This invitation has expired"
 msgstr "此邀请已过期"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "This invitation is for another email address."
+msgstr "此邀请发送给了另一个邮箱地址。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This invitation is no longer valid."
+msgstr "此邀请已失效。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This invitation link is invalid or has expired"
+msgstr "此邀请链接无效或已过期"
+
 #: src/features/pages/components/page-invite-accept.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "This invite is not valid"
@@ -46772,6 +46873,10 @@ msgstr "内容超过 {maxPasteChars} 个字符。请分段粘贴并分别导入�
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "This is more than one plain line. Check it before you copy it, above all for a terminal."
 msgstr "这不只是一行普通文本。复制前请先检查，尤其是要粘贴到终端时。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This is no longer there. Reload the page."
+msgstr "该内容已不存在。请重新加载页面。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
@@ -46834,6 +46939,10 @@ msgstr "此链接已在另一个浏览器中使用。"
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "This link is incomplete."
 msgstr "此链接不完整。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This link is invalid or has expired. Request a new one."
+msgstr "此链接无效或已过期。请重新获取。"
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link is not complete. Ask for the full link."
@@ -47004,6 +47113,10 @@ msgstr "此页面可能已过期,因此未添加评论。请重新加载后再�
 msgid "This page stopped responding, so its preview was stopped."
 msgstr "此页面已停止响应,因此其预览已停止。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "This passkey is already registered."
+msgstr "此通行密钥已注册。"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
 msgstr "这将永久删除该技能及其历史记录。所有安装了它的人都将失去访问权限。"
@@ -47011,6 +47124,14 @@ msgstr "这将永久删除该技能及其历史记录。所有安装了它的人
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "This permanently deletes your account and all associated data. It cannot be undone or cancelled."
 msgstr "这将永久删除你的账号及所有相关数据。此操作无法撤销或取消。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This person is already a member of the organization."
+msgstr "此人已是组织成员。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This person is already invited to the organization."
+msgstr "此人已收到组织邀请。"
 
 #: src/features/shared-items/lib/shared-item.ts
 msgid "This person's own access ends. They can still open the chat if it is also shared by a public link or with their organization."
@@ -47084,6 +47205,10 @@ msgstr "此提示词将用于每条消息。每条消息都独立处理，不带
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "This prompt will configure:"
 msgstr "此提示词将配置："
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This provider's OpenID configuration lacks something Neore needs."
+msgstr "此提供商的 OpenID 配置缺少 Neore 所需的内容。"
 
 #: src/features/chat/host/host-questions.tsx
 msgid "This question was already answered."
@@ -47245,6 +47370,10 @@ msgstr "此工作表似乎为空。"
 msgid "This sign-in could not be connected to your Neore account. Its address has to be verified and belong to one of your organization's domains."
 msgstr "无法将此次登录连接到你的 Neore 账号。其地址必须已验证，并且属于你组织的某个域名。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "This sign-in is already linked."
+msgstr "此登录方式已关联。"
+
 #: src/routes/auth/extension.tsx
 msgid "This sign-in link is incomplete. Start signing in from the extension again."
 msgstr "此登录链接不完整。请从扩展中重新开始登录。"
@@ -47275,6 +47404,7 @@ msgid "This skill sets the search mode."
 msgstr "此技能会设置搜索模式。"
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "This slug is already taken"
 msgstr "此 slug 已被占用"
 
@@ -47773,6 +47903,10 @@ msgstr "内容过长，无法按 JSON 检查"
 msgid "Too many {requestNouns} were opened lately. The branch is pushed; try again in a while."
 msgstr "最近打开的{requestNouns}太多。分支已推送；请稍后再试。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Too many attempts. Request a new code."
+msgstr "尝试次数过多。请重新获取验证码。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "尝试次数过多。请稍等几秒后重试。"
@@ -47838,6 +47972,7 @@ msgstr "请求过多"
 msgid "Too many requests right now. Try again in a moment."
 msgstr "当前请求过多。请稍后重试。"
 
+#: src/features/auth/lib/error-messages.ts
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
@@ -47860,6 +47995,10 @@ msgstr "行数过多，无法预览 · 点击下载"
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "Too many wrong attempts. Try again in {0} min."
 msgstr "错误尝试次数过多。请在 {0} 分钟后重试。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Too many wrong codes. Try again in 15 minutes."
+msgstr "错误验证码次数过多。请在 15 分钟后重试。"
 
 #: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
 msgid "Tool call failed"
@@ -48527,6 +48666,10 @@ msgstr "双重验证已启用。登录时需要使用身份验证器应用或备
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Two-factor authentication is currently enabled for your account. This adds an extra layer of security."
 msgstr "你的账号当前已启用双重验证，为账号增加了一层额外的安全保护。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Two-factor authentication is not turned on for this account."
+msgstr "此账号未启用双重验证。"
 
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "two-factor or single sign-on"
@@ -49780,6 +49923,7 @@ msgstr "用户的角色"
 
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
+#: src/features/auth/components/auth/last-signin-message.tsx
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Username"
 msgstr "用户名"
@@ -50014,6 +50158,10 @@ msgstr "请先在上方验证一个域名。只有拥有已验证域名地址的
 msgid "Verify a domain first."
 msgstr "请先验证一个域名。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Verify a domain of your organization first."
+msgstr "请先验证你组织的一个域名。"
+
 #: src/features/auth/components/auth/forms/email-otp-form.tsx
 msgid "Verify Code"
 msgstr "验证代码"
@@ -50025,6 +50173,14 @@ msgstr "核实这一说法：“在太空中可以看到中国的长城”"
 #: src/features/auth/components/settings/security/change-email-card.tsx
 msgid "Verify Your Email"
 msgstr "验证你的邮箱"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Verify your email address before you answer the invitation."
+msgstr "请先验证你的邮箱地址，再回复邀请。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Verify your email address first: we have sent you a new verification link."
+msgstr "请先验证你的邮箱地址：我们已向你发送新的验证链接。"
 
 #: src/components/settings/session-freshness-dialog.tsx
 msgid "Verify Your Identity"
@@ -52140,6 +52296,10 @@ msgstr "你已不再是此聊天所属组织的成员，因此其智能体无法
 msgid "You are not a member of this chat's organization."
 msgstr "你不是此聊天所属组织的成员。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "You are not allowed to do this."
+msgstr "你无权执行此操作。"
+
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "You are not at one of these addresses yourself, so the list would lock you out. Add the address you are at now."
 msgstr "你本人不在这些地址中的任何一个，因此该列表会将你锁在外面。请添加你当前所在的地址。"
@@ -52249,6 +52409,10 @@ msgstr "你不能在此聊天中提出旁支问题。"
 msgid "You cannot end this one from here. It is still shared."
 msgstr "你无法在此处结束此共享。它仍处于共享状态。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "You cannot remove your only way to sign in."
+msgstr "你无法移除唯一的登录方式。"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "You cannot see that {requestNoun} on the host."
 msgstr "你在托管方上看不到该{requestNoun}。"
@@ -52292,6 +52456,10 @@ msgstr "你对此更改的审查正在进行中。请先完成或放弃它。未
 #: src/features/projects/lib/team-note-messages.ts
 msgid "You have as many suggestions waiting as you can. Withdraw one first."
 msgstr "你的待审核建议已达上限。请先撤回一条。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "You have been banned from this application"
+msgstr "你已被禁止使用此应用"
 
 #: src/features/settings/connectors/git-servers.tsx
 msgid "You have connected as many servers as is allowed. Remove one first."
@@ -52360,6 +52528,10 @@ msgstr "你还没有技能。"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "You have no tags yet."
 msgstr "你还没有标签。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "You have reached the maximum number of organizations"
+msgstr "你已达到组织数量上限"
 
 #: src/features/admin/components/impersonation-banner.tsx
 msgid "You have returned to your admin account"
@@ -52966,9 +53138,17 @@ msgstr "无法加载你的消息。它们仍然存在；请稍后再试。"
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "你以前的对话会在 Neore 中打开，你可以用任何模型继续，而不只是一家厂商的模型。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Your organization allows access only from its own addresses. As its owner you need two-factor or a passkey to get in from elsewhere. Add another one first."
+msgstr "你的组织只允许从其自己的地址访问。作为所有者，你需要双重验证或通行密钥才能从其他地方进入。请先添加另一种方式。"
+
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Your organization asks for more before you can continue, but we could not read what."
 msgstr "你的组织要求完成更多操作才能继续，但我们无法读取具体内容。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Your organization asks for more before you can continue. Reload the page to see what."
+msgstr "你的组织要求完成更多步骤才能继续。请重新加载页面查看。"
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
@@ -52991,6 +53171,14 @@ msgstr "你的组织不允许此聊天转到另一台电脑。"
 #: src/features/chat/move/move-copy.ts
 msgid "Your organization does not allow this chat to move."
 msgstr "你的组织不允许移动此聊天。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Your organization has reached its limit for this."
+msgstr "你的组织已达到此项上限。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Your organization requires two-factor sign-in, so it cannot be turned off."
+msgstr "你的组织要求双重验证登录，因此无法停用。"
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Your organization's policy could not be read, so this setting may not apply."
@@ -53154,6 +53342,7 @@ msgstr "无法加载你的服务器、连接器和电脑。请在上方重试，
 msgid "Your session has expired"
 msgstr "你的会话已过期"
 
+#: src/features/auth/lib/error-messages.ts
 #: src/features/develop/components/failure-notice.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
@@ -53180,9 +53369,17 @@ msgstr "在发送批准之前你的登录状态已更改。未发布任何内容
 msgid "Your sign-in is accepted."
 msgstr "你的登录已被接受。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Your sign-in provider did not confirm this email address, so it cannot redeem an invitation."
+msgstr "你的登录提供商未确认此邮箱地址，因此无法使用它兑换邀请。"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."
 msgstr "你在 {host} 上的登录已过期。请在设置中重新连接。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Your sign-in took too long. Start again."
+msgstr "登录耗时过长。请重新开始。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your skills could not be loaded."

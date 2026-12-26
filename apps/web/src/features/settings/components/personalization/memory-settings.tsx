@@ -26,6 +26,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useEffectiveSetting } from "@/features/auth/hooks/use-effective-setting";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
+import { formatRelativeTime } from "@/features/notifications/lib/relative-time";
 import { useMemoryStats } from "@/features/settings/hooks/use-memory-stats";
 import { trackEvent } from "@/lib/analytics";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
@@ -44,37 +45,6 @@ import RetiredMemories from "./retired-memories";
 import ScheduleIdeasSwitch from "./schedule-ideas-switch";
 
 type TypeFilter = MemoryType | "all";
-
-/**
- * Formats a timestamp as a coarse "time ago" label. Lives outside the component so the
- * `Date.now()` read is not an impure call inside render.
- */
-const formatRelativeTime = (timestamp: number | undefined, t: ReturnType<typeof useLingui>["t"]): string => {
-    if (!timestamp) {
-        return "";
-    }
-
-    const diff = Date.now() - timestamp;
-    const minutes = Math.floor(diff / 60_000);
-
-    if (minutes < 1) {
-        return t`just now`;
-    }
-
-    if (minutes < 60) {
-        return t`${minutes}m ago`;
-    }
-
-    const hours = Math.floor(diff / 3_600_000);
-
-    if (hours < 24) {
-        return t`${hours}h ago`;
-    }
-
-    const days = Math.floor(diff / 86_400_000);
-
-    return t`${days}d ago`;
-};
 
 /** An erase that stopped early with no retired memory left counts as finished: a "Try again" would find nothing. */
 const eraseFinished = (result: { done: boolean; left: number | null }): boolean => result.done || result.left === 0;
@@ -138,7 +108,7 @@ const ConfirmDeleteDialog: FC<ConfirmDeleteDialogProps> = ({ busy, confirmLabel,
 const MEMORY_NOTE_ID = "memory-enabled-note";
 
 const MemorySettings: FC = () => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const { data: userSettings } = useUserSettings();
     const managed = useEffectiveSetting();
@@ -392,7 +362,7 @@ const MemorySettings: FC = () => {
     }
 
     const busy = isDeleting || isUpdating || isPinning;
-    const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, t);
+    const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, i18n.locale);
 
     return (
         <SettingsCard
