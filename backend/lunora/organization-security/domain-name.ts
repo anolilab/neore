@@ -18,7 +18,8 @@ const canonicalHost = (value: string): string | undefined => {
 
     const { hostname } = new URL(`http://${host}`);
 
-    return HOST.test(hostname) ? hostname : undefined;
+    // The URL parser also folds look-alikes (`ａｃｍｅ.com`) into plain letters. A name that is not written as it reads is nobody's address.
+    return HOST.test(hostname) && (hostname.includes("xn--") || hostname === host.toLowerCase()) ? hostname : undefined;
 };
 
 /**

@@ -23,6 +23,7 @@ import { decryptKey, encryptKey } from "../lib/encryption";
 import { authLogger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
 import { domainOfEmail } from "../organization-security/domain-name";
+import { excludedAddressDigest } from "./lib/excluded-address";
 import { SSO_PROVIDER_PREFIX } from "../organization-security/sso-provider";
 
 /** better-auth's own paths for the two ways an identity provider answers. */
@@ -130,7 +131,12 @@ const judgeSsoUser = async (adapter: SsoAdapter, providerId: string, person: Sso
         return undefined;
     }
 
-    const isOpenToDomain = (await joins?.(emailDomain)) === organizationId;
+    const isOpenToDomain =
+        (await joins?.(emailDomain)) === organizationId &&
+        (await adapter.findOne({
+            model: "organizationExclusions",
+            where: [...where, { field: "addressDigest", value: await excludedAddressDigest(person.email) }],
+        })) === null;
 
     if (isOpenToDomain) {
         return person.userId === undefined ? undefined : refuse(SSO_JOIN_FIRST, "Join the organization in your settings first.");

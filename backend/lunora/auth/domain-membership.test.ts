@@ -3,10 +3,12 @@ import { lunoraTest } from "@lunora/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
-import { getJoinOffer, joinByDomain } from "./domain-membership";
+import { getJoinOffer, joinByDomain, keepOutOfOrganization } from "./domain-membership";
+import { excludedAddressDigest } from "./lib/excluded-address";
 
 const ORG = "org-1";
 const ADA = "ada";
+const SESSION = "s-1";
 
 const { impersonated, seats } = vi.hoisted(() => {
     return { impersonated: { by: null as null | string }, seats: [] as string[] };
@@ -48,7 +50,8 @@ describe("joining an organization by a company address", () => {
 
     const run = async <T>(work: (ctx: any) => Promise<T>): Promise<T> => (await t.run(work as never)) as T;
     const offer = async () => await t.withIdentity({ userId: ADA } as never).query(getJoinOffer as never, {} as never);
-    const join = async (organizationId = ORG) => await t.withIdentity({ userId: ADA } as never).mutation(joinByDomain as never, { organizationId } as never);
+    const join = async (organizationId = ORG) =>
+        await t.withIdentity({ sessionId: SESSION, userId: ADA } as never).mutation(joinByDomain as never, { organizationId } as never);
     const patchRules = async (fields: object) =>
         await run(async (ctx) => {
             const row = await ctx.db.organizationSecurity.findFirst({ where: { organizationId: ORG } });
@@ -64,6 +67,11 @@ describe("joining an organization by a company address", () => {
             await ctx.db.insert(
                 "user",
                 { _id: ADA, createdAt: 1, email: "Ada@Acme.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                { allowExplicitId: true },
+            );
+            await ctx.db.insert(
+                "session",
+                { _id: SESSION, createdAt: 1, expiresAt: Date.now() + 3_600_000, token: "t", updatedAt: 1, userId: ADA },
                 { allowExplicitId: true },
             );
             await ctx.db.insert("organization", { _id: ORG, createdAt: 1, name: "Acme", slug: "acme" }, { allowExplicitId: true });
@@ -93,7 +101,15 @@ describe("joining an organization by a company address", () => {
         ["the address is not verified", async (ctx) => await ctx.db.patch("user", ADA, { emailVerified: false })],
         ["the address is of another domain", async (ctx) => await ctx.db.patch("user", ADA, { email: "ada@mail.acme.com" })],
         ["the account is a guest's", async (ctx) => await ctx.db.patch("user", ADA, { isAnonymous: true })],
-        ["an owner removed the person", async (ctx) => await ctx.db.insert("organizationExclusions", { createdAt: 1, organizationId: ORG, userId: ADA })],
+        [
+            "an owner removed the person",
+            async (ctx) =>
+                await ctx.db.insert("organizationExclusions", {
+                    addressDigest: await excludedAddressDigest("ada@acme.com"),
+                    createdAt: 1,
+                    organizationId: ORG,
+                }),
+        ],
         ["the organization is gone", async (ctx) => await ctx.db.delete("organization", ORG)],
     ])("is neither offered nor taken when %s", async (_name, arrange) => {
         await run(arrange);
@@ -108,6 +124,21 @@ describe("joining an organization by a company address", () => {
 
         impersonated.by = "support";
         await expect(join()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
+    it("takes the person's own web sign-in, not an app's", async () => {
+        const phone = t.withIdentity({ grantSessionId: SESSION, userId: ADA } as never);
+
+        await expect(phone.mutation(joinByDomain as never, { organizationId: ORG } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
+    it("is closed by the second try at keeping someone out, which can run twice", async () => {
+        for (let index = 0; index < 2; index += 1) {
+            await run(async (ctx) => await ctx.runMutation(keepOutOfOrganization, { organizationId: ORG, userId: ADA }));
+        }
+
+        await expect(run(async (ctx) => await ctx.db.organizationExclusions.findMany({ where: {} }))).resolves.toMatchObject({ page: [{ userId: ADA }] });
+        await expect(offer()).resolves.toBeNull();
     });
 
     it("refuses when the organization is full", async () => {

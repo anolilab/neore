@@ -11,12 +11,18 @@
  * A password sign-up proves no address and still needs its invitation link.
  */
 import type { D1DatabaseLike } from "@lunora/d1";
+import { getCurrentAdapter } from "@better-auth/core/context";
+import { canonicalEmail } from "@lunora/auth";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 
+import { internal } from "../_generated/internal";
 import { MEMBERSHIP_LIMIT } from "../lib/constants";
+import { enqueueJob } from "../lib/job-queue";
 import { authLogger } from "../lib/logger";
+import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { domainOfEmail } from "../organization-security/domain-name";
+import { excludedAddressDigest } from "./lib/excluded-address";
 import { organizationOfProvider, ssoProviderOf } from "./organization-sso";
 
 /** Which organization people with an address of this domain may join, or `undefined`. */
@@ -69,20 +75,99 @@ interface JoinAdapter {
     update: (input: { model: string; update: Record<string, unknown>; where: Condition[] }) => Promise<unknown>;
 }
 
+/** Where the store has transactions, the user this request just created is only visible inside its own. */
+const adapterOf = async (ctx: { context: { adapter: unknown } }): Promise<JoinAdapter> =>
+    (await getCurrentAdapter(ctx.context.adapter as never)) as unknown as JoinAdapter;
+
 const REMOVE_MEMBER_PATH = "/organization/remove-member";
 const ACCEPT_INVITATION_PATH = "/organization/accept-invitation";
 
-/** Writes, or renews, the sign-up invitation `inviteOnly()` looks for. It holds no token: only a proved address can use it. */
+/**
+ * Writes, or renews, the sign-up invitation `inviteOnly()` looks for. It holds no token: only a proved address can use it. One an
+ * administrator revoked does not hold such an address back: the organization's owner has let it in.
+ */
 const admit = async (adapter: JoinAdapter, email: string): Promise<void> => {
     const where = [{ field: "email", value: email }];
     const expiresAt = new Date(Date.now() + ADMISSION_MS);
-    const current = (await adapter.findOne({ model: "signUpInvitation", where })) as { acceptedAt?: Date | null; expiresAt: Date | number | string } | null;
+    const read = async () =>
+        (await adapter.findOne({ model: "signUpInvitation", where })) as { acceptedAt?: Date | null; expiresAt: Date | number | string } | null;
+    let current = await read();
 
     if (current === null) {
-        await adapter.create({ data: { createdAt: new Date(), email, expiresAt }, model: "signUpInvitation" });
-    } else if (current.acceptedAt || new Date(current.expiresAt) <= new Date()) {
+        try {
+            await adapter.create({ data: { createdAt: new Date(), email, expiresAt }, model: "signUpInvitation" });
+
+            return;
+        } catch (error) {
+            // The same person signing up twice at once: the other one wrote it.
+            current = await read();
+
+            if (current === null) {
+                throw error;
+            }
+        }
+    }
+
+    if (current.acceptedAt || new Date(current.expiresAt) <= new Date()) {
         // One an administrator sent and that still holds is left as it is, with its link.
         await adapter.update({ model: "signUpInvitation", update: { acceptedAt: null, expiresAt, tokenHash: null }, where });
+    }
+};
+
+/** The organization's invitation of this address that is still open. */
+const openInvitation = async (adapter: JoinAdapter, organizationId: string, email: string): Promise<{ id: string; role?: string | null } | null> =>
+    (await adapter.findOne({
+        model: "invitation",
+        where: [
+            { field: "organizationId", value: organizationId },
+            { field: "email", value: email },
+            { field: "status", value: "pending" },
+            { field: "expiresAt", operator: "gt", value: new Date() },
+        ],
+    })) as { id: string; role?: string | null } | null;
+
+const exclusionOf = async (organizationId: string, email: string): Promise<Condition[]> => [
+    { field: "organizationId", value: organizationId },
+    { field: "addressDigest", value: await excludedAddressDigest(email) },
+];
+
+/** Whether an owner removed the person with this address from the organization. */
+const isKeptOut = async (adapter: JoinAdapter, organizationId: string, email: string): Promise<boolean> =>
+    (await adapter.findOne({ model: "organizationExclusions", where: await exclusionOf(organizationId, email) })) !== null;
+
+const allowBack = async (adapter: JoinAdapter, organizationId: string, email: string): Promise<void> => {
+    await adapter.deleteMany({ model: "organizationExclusions", where: await exclusionOf(organizationId, email) });
+};
+
+/** Never throws: the removal is made, and answering it as failed would make an owner do it again for nothing. */
+const keepOut = async (adapter: JoinAdapter, { email, organizationId, userId }: { email: string; organizationId: string; userId: string }): Promise<void> => {
+    try {
+        const addressDigest = await excludedAddressDigest(email);
+
+        if (!(await isKeptOut(adapter, organizationId, email))) {
+            await adapter.create({ data: { addressDigest, createdAt: Date.now(), organizationId, userId }, model: "organizationExclusions" });
+        }
+
+        // Back in by the offer in the moment before the row above was there.
+        await adapter.deleteMany({
+            model: "member",
+            where: [
+                { field: "organizationId", value: organizationId },
+                { field: "userId", value: userId },
+            ],
+        });
+    } catch (error) {
+        authLogger.error("[auth] the row that keeps a removed member out was not written; a job tries again", { error, organizationId, userId });
+
+        try {
+            await enqueueJob(internal.auth.domain_membership.keepOutOfOrganization, { organizationId, userId }, { shardKey: ROOT_SHARD_KEY });
+        } catch (jobError) {
+            authLogger.error("[auth] a removed member can join again by their address: neither the row nor its job was written", {
+                error: jobError,
+                organizationId,
+                userId,
+            });
+        }
     }
 };
 
@@ -116,20 +201,15 @@ export const domainJoin = ({ onJoined, read }: DomainJoinOptions = {}) => {
                         }
 
                         const adapter = ctx.context.adapter as unknown as JoinAdapter;
-                        const where = [
-                            { field: "organizationId", value: member.organizationId },
-                            { field: "userId", value: member.userId },
-                        ];
+                        const person = (await adapter.findOne({ model: "user", where: [{ field: "id", value: member.userId }] })) as { email: string } | null;
 
-                        if (ctx.path === ACCEPT_INVITATION_PATH) {
-                            await adapter.deleteMany({ model: "organizationExclusions", where });
-
+                        if (!person) {
                             return;
                         }
 
-                        if ((await adapter.findOne({ model: "organizationExclusions", where })) === null) {
-                            await adapter.create({ data: { createdAt: Date.now(), ...member }, model: "organizationExclusions" });
-                        }
+                        await (ctx.path === ACCEPT_INVITATION_PATH
+                            ? allowBack(adapter, member.organizationId, person.email)
+                            : keepOut(adapter, { ...member, email: person.email }));
                     }),
                     matcher: (ctx) => ctx.path === REMOVE_MEMBER_PATH || ctx.path === ACCEPT_INVITATION_PATH,
                 },
@@ -151,9 +231,17 @@ export const domainJoin = ({ onJoined, read }: DomainJoinOptions = {}) => {
 
                                     joining.delete(ctx.context);
 
-                                    const adapter = ctx.context.adapter as unknown as JoinAdapter;
-                                    const { organizationId } = join;
+                                    const adapter = await adapterOf(ctx);
+                                    const { email, organizationId } = join;
                                     const { userId } = session;
+                                    const person = (await adapter.findOne({ model: "user", where: [{ field: "id", value: userId }] })) as {
+                                        email: string;
+                                    } | null;
+
+                                    // The session of the account this request created, and of no other.
+                                    if (person === null || canonicalEmail(person.email) !== email) {
+                                        return undefined;
+                                    }
 
                                     if (
                                         (await adapter.count({ model: "member", where: [{ field: "organizationId", value: organizationId }] })) >=
@@ -166,16 +254,7 @@ export const domainJoin = ({ onJoined, read }: DomainJoinOptions = {}) => {
                                     }
 
                                     // An invitation of this organization that is still open says which role was meant.
-                                    const invitationWhere: Condition[] = [
-                                        { field: "organizationId", value: organizationId },
-                                        { field: "email", value: join.email },
-                                        { field: "status", value: "pending" },
-                                        { field: "expiresAt", operator: "gt", value: new Date() },
-                                    ];
-                                    const invitation = (await adapter.findOne({ model: "invitation", where: invitationWhere })) as {
-                                        id: string;
-                                        role?: string | null;
-                                    } | null;
+                                    const invitation = await openInvitation(adapter, organizationId, email);
                                     const role = invitation?.role ?? "member";
 
                                     await adapter.create({ data: { createdAt: new Date(), organizationId, role, userId }, model: "member" });
@@ -186,6 +265,7 @@ export const domainJoin = ({ onJoined, read }: DomainJoinOptions = {}) => {
                                             update: { status: "accepted" },
                                             where: [{ field: "id", value: invitation.id }],
                                         });
+                                        await allowBack(adapter, organizationId, email);
                                     }
 
                                     await onJoined?.({ organizationId, role, userId });
@@ -203,21 +283,31 @@ export const domainJoin = ({ onJoined, read }: DomainJoinOptions = {}) => {
                                         return;
                                     }
 
-                                    const email = user.email.trim().toLowerCase();
+                                    const adapter = await adapterOf(ctx);
+                                    const email = canonicalEmail(user.email);
+                                    // An organization's own provider can create accounts for that organization alone. `organization-sso.ts` has found it open
+                                    // to the domain, or the person invited, and the invitation needs no second step.
+                                    const providerId = ssoProviderOf(ctx);
+                                    const byProvider = providerId === undefined ? undefined : await organizationOfProvider(adapter, providerId);
                                     const byDomain = await read?.(domain);
+                                    const organizationId = byProvider ?? byDomain;
 
-                                    if (byDomain !== undefined) {
+                                    if (organizationId === undefined) {
+                                        return;
+                                    }
+
+                                    const isInvited = (await openInvitation(adapter, organizationId, email)) !== null;
+
+                                    if (!isInvited && (await isKeptOut(adapter, organizationId, email))) {
+                                        return;
+                                    }
+
+                                    if (byDomain === organizationId) {
+                                        // Through the store itself: `inviteOnly()` reads it there, not inside this sign-up's transaction.
                                         await admit(ctx.context.adapter as unknown as JoinAdapter, email);
                                     }
 
-                                    // An organization's own provider created the account: `organization-sso.ts` has found it open to the domain, or the
-                                    // person invited, and the invitation needs no second step.
-                                    const providerId = ssoProviderOf(ctx);
-                                    const organizationId = byDomain ?? (providerId && (await organizationOfProvider(ctx.context.adapter, providerId)));
-
-                                    if (organizationId) {
-                                        joining.set(ctx.context, { email, organizationId });
-                                    }
+                                    joining.set(ctx.context, { email, organizationId });
                                 },
                             },
                         },
@@ -228,9 +318,10 @@ export const domainJoin = ({ onJoined, read }: DomainJoinOptions = {}) => {
         schema: {
             organizationExclusions: {
                 fields: {
+                    addressDigest: { required: true, returned: false, type: "string" },
                     createdAt: { required: true, type: "number" },
                     organizationId: { required: true, type: "string" },
-                    userId: { required: true, type: "string" },
+                    userId: { required: false, type: "string" },
                 },
             },
         },

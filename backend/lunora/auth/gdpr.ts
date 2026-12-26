@@ -145,7 +145,8 @@ export const deleteIdentityRows = async (ctx: MutationCtx, rows: IdentityRows): 
     }
 
     for (const row of rows.exclusions) {
-        await ctx.db.delete("organizationExclusions", row._id);
+        // The organization's decision outlives the account, without naming it: otherwise a new account with the same address would undo it.
+        await ctx.db.patch("organizationExclusions", row._id, { userId: null as never });
     }
 
     // The identity provider is the organization's and stays: only who connected it is forgotten.

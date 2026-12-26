@@ -2977,13 +2977,16 @@ export const schema = defineSchema({
      * themselves (`auth/domain-join.ts`). An invitation they accept takes it away.
      */
     organizationExclusions: defineTable({
+        /** Who, by a keyed digest of their address (`auth/lib/excluded-address.ts`): it also finds them with a new account. */
+        addressDigest: v.string(),
         createdAt: v.number(),
         organizationId: v.string(),
-        userId: v.string(),
+        /** Their account, until it is erased. The row then lapses 12 months after the removal (`organization-security/erase.ts`). */
+        userId: v.optional(v.string()),
     })
         .externallyManaged()
         .global()
-        .index("organizationId_userId", ["organizationId", "userId"], { unique: true })
+        .index("organizationId_addressDigest", ["organizationId", "addressDigest"], { unique: true })
         .index("userId", ["userId"]),
 
     organizationPolicies: defineTable({

@@ -5,12 +5,15 @@
 import { LunoraError, v } from "lunorash/server";
 
 import type { QueryCtx } from "../_generated/server";
+import { internalMutation } from "../_generated/server";
 import { queueSeatSync } from "../billing/seats";
 import { MEMBERSHIP_LIMIT } from "../lib/constants";
 import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { recordAuditEvent } from "../organization-security/audit-record";
 import { domainOfEmail } from "../organization-security/domain-name";
+import { requireOwnSession } from "../organization-security/own-session";
+import { excludedAddressDigest } from "./lib/excluded-address";
 
 interface Offer {
     asksMoreOfSignIn: boolean;
@@ -27,15 +30,19 @@ const findOffer = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<Off
     const domain = user?.emailVerified === true && user.isAnonymous !== true ? domainOfEmail(user.email) : undefined;
     const proved = domain === undefined ? null : await ctx.db.organizationDomains.findFirst({ consistency: "primary", where: { verifiedDomain: domain } });
 
-    if (!proved) {
+    if (!proved || !user) {
         return null;
     }
 
     const { organizationId } = proved;
+    const addressDigest = await excludedAddressDigest(user.email);
     const [rules, member, exclusion, organization] = await Promise.all([
         ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId } }),
         ctx.db.member.findFirst({ consistency: "primary", where: { organizationId, userId } }),
-        ctx.db.organizationExclusions.findFirst({ consistency: "primary", where: { organizationId, userId } }),
+        ctx.db.organizationExclusions.findFirst({
+            consistency: "primary",
+            where: { addressDigest, organizationId },
+        }),
         ctx.db.organization.findFirst({ where: { _id: ctx.db.asId("organization", organizationId) } }),
     ]);
 
@@ -60,6 +67,11 @@ export const joinByDomain = authMutation
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
+        const identity = await ctx.auth.getIdentity();
+
+        // Joining holds the whole account to the organization's rules: the person's own click in their own web sign-in, not an app's.
+        await requireOwnSession(ctx, typeof identity?.sessionId === "string" ? identity.sessionId : null, userId);
+
         const offer = await findOffer(ctx, userId);
 
         // The id is only compared: which organization it is follows from the account's own address.
@@ -74,9 +86,38 @@ export const joinByDomain = authMutation
             throw new LunoraError("BAD_REQUEST", "This organization has no room for another member. Ask one of its owners.");
         }
 
-        await ctx.db.insert("member", { createdAt: ctx.now, organizationId, role: "member", userId });
+        const id = await ctx.db.insert("member", { createdAt: ctx.now, organizationId, role: "member", userId });
+        const { page: mine } = await ctx.db.member.findMany({ consistency: "primary", limit: 2, where: { organizationId, userId } });
+
+        // An invitation accepted in the same moment, by better-auth's own route: that membership stays.
+        if (mine.length > 1) {
+            await ctx.db.delete("member", id);
+
+            return null;
+        }
+
         await recordAuditEvent(ctx, organizationId, { actorId: userId, kind: "member.joined", to: "member" });
         await queueSeatSync(organizationId);
+
+        return null;
+    });
+
+/** The second try at the row that keeps a removed member out (`domain-join.ts`), on the jobs queue. Safe to run twice. */
+export const keepOutOfOrganization = internalMutation
+    .input({ organizationId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { organizationId, userId }, ctx }) => {
+        const user = await ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", userId) } });
+
+        if (!user) {
+            return null;
+        }
+
+        const addressDigest = await excludedAddressDigest(user.email);
+
+        if ((await ctx.db.organizationExclusions.findFirst({ consistency: "primary", where: { addressDigest, organizationId } })) === null) {
+            await ctx.db.insert("organizationExclusions", { addressDigest, createdAt: ctx.now, organizationId, userId });
+        }
 
         return null;
     });

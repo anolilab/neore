@@ -9,7 +9,7 @@ export const requireOwnSession = async (ctx: MutationCtx, sessionId: string | nu
     const session = sessionId === null ? null : await ctx.db.session.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("session", sessionId) } });
 
     if (!session || signInStanding(session, { now: ctx.now, userId, viaGrant: false }) !== "own" || session.clientGrant === "mobile") {
-        throw new LunoraError("FORBIDDEN", "Open Neore in your browser to change the organization's security settings");
+        throw new LunoraError("FORBIDDEN", "Open Neore in your browser to do this");
     }
 
     return {

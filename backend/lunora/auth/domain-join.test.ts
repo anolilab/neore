@@ -25,6 +25,7 @@ vi.mock("../billing/seats", async (importOriginal) => {
 });
 
 const NEW = "new@acme.com";
+const DIGEST = /^[\da-f]{64}$/u;
 
 /** Signs in with the code mailed to an address, which is read from the store here. */
 const signInByCode = async (world: World, email: string) => {
@@ -182,12 +183,44 @@ describe("joining by a company address", { timeout: 30_000 }, () => {
         await expect(world.send("/organization/remove-member", { memberIdOrEmail: "ada@acme.com", organizationId: ORG })).resolves.toMatchObject({
             status: 200,
         });
-        expect(world.db.organizationExclusions).toMatchObject([{ organizationId: ORG, userId: ada }]);
+        expect(world.db.organizationExclusions).toMatchObject([{ addressDigest: expect.stringMatching(DIGEST), organizationId: ORG, userId: ada }]);
 
         const invited = await world.send("/organization/invite-member", { email: "ada@acme.com", organizationId: ORG, role: "member" });
 
         await world.signIn("ada@acme.com");
         await expect(world.send("/organization/accept-invitation", { invitationId: invited.body.id })).resolves.toMatchObject({ status: 200 });
+        expect(world.db.organizationExclusions).toStrictEqual([]);
+    });
+
+    it("keeps a removed person out with a new account too, whatever they add to the address, until they are invited", async () => {
+        const world = await createWorld();
+
+        await world.addUser("owner@acme.com", "owner");
+
+        const ada = await world.addUser("ada@acme.com", "member");
+
+        await world.signIn("owner@acme.com");
+        await world.send("/organization/remove-member", { memberIdOrEmail: "ada@acme.com", organizationId: ORG });
+        world.openDomains.set("acme.com", ORG);
+        // They erase their account, which only takes the account's id off the row.
+        world.db.user = world.db.user!.filter((row) => row.id !== ada);
+        world.db.account = world.db.account!.filter((row) => row.userId !== ada);
+
+        for (const email of ["ada@acme.com", "ada+again@acme.com"]) {
+            world.cookies.clear();
+            await expect(signInByCode(world, email)).resolves.toMatchObject({ body: { code: "SIGN_UP_INVITE_REQUIRED" } });
+        }
+
+        world.db.invitation!.push({
+            email: "ada@acme.com",
+            expiresAt: new Date(Date.now() + 60_000),
+            id: "i-1",
+            organizationId: ORG,
+            role: "member",
+            status: "pending",
+        });
+        await expect(signInByCode(world, "ada@acme.com")).resolves.toMatchObject({ status: 200 });
+        expect(memberOf(world, "ada@acme.com")).toMatchObject({ role: "member" });
         expect(world.db.organizationExclusions).toStrictEqual([]);
     });
 
@@ -205,6 +238,16 @@ describe("joining by a company address", { timeout: 30_000 }, () => {
             // And again: now by the membership.
             world.cookies.clear();
             await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ pathname: "/chat" });
+        });
+
+        it("creates none for a person the organization removed", async () => {
+            const world = await connectedWorld({ email: NEW, sub: "new" });
+            const { excludedAddressDigest } = await import("./lib/excluded-address");
+
+            world.openDomains.set("acme.com", ORG);
+            world.db.organizationExclusions!.push({ addressDigest: await excludedAddressDigest(NEW), createdAt: 1, id: "x-1", organizationId: ORG });
+            await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ search: expect.stringContaining("SSO_NOT_A_MEMBER") });
+            expect(world.db.user!.some((row) => row.email === NEW)).toBe(false);
         });
 
         it("opens no account that was there before: its holder joins first", async () => {
