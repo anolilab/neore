@@ -1634,9 +1634,9 @@ describe("row write rules", () => {
 
             // `startDocumentJob` and `abandonDocumentJob` are the two mutations that take only a file and a job; the second one throws.
             ctx.runMutation = async (reference: unknown, args: unknown) => {
-                const keys = Object.keys(args as object).sort();
+                const keys = Object.keys(args as Record<string, unknown>);
 
-                if (keys.length === 2 && keys[0] === "fileId" && keys[1] === "jobId") {
+                if (keys.length === 2 && keys.includes("fileId") && keys.includes("jobId")) {
                     withJobArguments += 1;
 
                     if (withJobArguments === 2) {
