@@ -1,37 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+
+import FilterSelect, { ANY } from "@/components/filter-select";
 
 import type { SharingHistoryFilters } from "../hooks/use-sharing-history";
 import type { SharingHistoryItemKind } from "../lib/describe-event";
 import { eventLabel, FILTERABLE_KINDS } from "../lib/describe-event";
-
-/** The value a select holds for "no filter": a select cannot hold an empty one. */
-const ANY = "any";
-
-const FilterSelect = ({
-    items,
-    label,
-    onChange,
-    value,
-}: {
-    items: Record<string, string>;
-    label: string;
-    onChange: (value: string | undefined) => void;
-    value: string | undefined;
-}) => (
-    <Select items={items} onValueChange={(next: string | null) => onChange(next === null || next === ANY ? undefined : next)} value={value ?? ANY}>
-        <SelectTrigger aria-label={label} className="w-auto min-w-36">
-            <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-            {Object.entries(items).map(([key, text]) => (
-                <SelectItem key={key} value={key}>
-                    {text}
-                </SelectItem>
-            ))}
-        </SelectContent>
-    </Select>
-);
 
 const HistoryFilters = ({
     filters,

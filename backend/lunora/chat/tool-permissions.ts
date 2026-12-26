@@ -55,6 +55,7 @@ import { checkRateLimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
 import type { MCPServerConfig } from "./lib/mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./lib/mcp-tools";
+import { mcpTransport } from "./lib/mcp-transport";
 import type { ToolPermissionGrants } from "./lib/tool-permission-grants";
 import { activeGrants, grantExpiry, isGrantableKey, MAX_TOOL_GRANTS } from "./lib/tool-permission-grants";
 import type { ToolApprovalDecision } from "./lib/tool-approval-claim";
@@ -649,9 +650,7 @@ export const listMcpToolPermissions = authAction
                 assertSafeMcpUrl(config.url);
 
                 const headers = headersToRecord(config.headers);
-                const client = await createMCPClient({
-                    transport: { type: config.protocol, url: config.url, ...(headers && { headers }) },
-                });
+                const client = await createMCPClient({ transport: mcpTransport(config, headers) });
 
                 try {
                     const { tools } = await client.listTools();

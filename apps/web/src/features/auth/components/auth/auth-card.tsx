@@ -30,6 +30,7 @@ import OneTap from "./one-tap";
 import PasskeyButton from "./passkey-button";
 import ProviderButton from "./provider-button";
 import SignOut from "./sign-out";
+import SsoButton from "./sso-button";
 
 interface AuthFormSectionProperties {
     callbackURL?: string;
@@ -94,6 +95,7 @@ interface SocialSectionProperties {
     genericOAuth?: GenericOAuthOptions;
     isSubmitting: boolean;
     lastUsedProvider?: string;
+    organizationSso?: boolean;
     passkey?: boolean;
     redirectTo?: string;
     setIsSubmitting: (isSubmitting: boolean) => void;
@@ -109,6 +111,7 @@ const SocialSection: FC<SocialSectionProperties> = ({
     genericOAuth,
     isSubmitting,
     lastUsedProvider,
+    organizationSso,
     passkey,
     redirectTo,
     setIsSubmitting,
@@ -116,7 +119,7 @@ const SocialSection: FC<SocialSectionProperties> = ({
     socialLayout,
     view,
 }) => {
-    if (view === "RESET_PASSWORD" || !(social?.providers?.length || genericOAuth?.providers?.length || (view === "SIGN_IN" && passkey))) {
+    if (view === "RESET_PASSWORD" || !(social?.providers?.length || genericOAuth?.providers?.length || (view === "SIGN_IN" && (passkey || organizationSso)))) {
         return null;
     }
 
@@ -196,6 +199,8 @@ const SocialSection: FC<SocialSectionProperties> = ({
             {passkey && ["EMAIL_OTP", "FORGOT_PASSWORD", "MAGIC_LINK", "RECOVER_ACCOUNT", "SIGN_IN", "TWO_FACTOR"].includes(view) && (
                 <PasskeyButton classNames={classNames} isSubmitting={isSubmitting} redirectTo={redirectTo} setIsSubmitting={setIsSubmitting} />
             )}
+
+            {organizationSso && view === "SIGN_IN" && <SsoButton classNames={classNames} isSubmitting={isSubmitting} redirectTo={redirectTo} />}
         </div>
     );
 };
@@ -272,7 +277,7 @@ const AuthCard: FC<AuthCardProperties> = ({
 
     const { basePath, credentials, emailOTP, genericOAuth, magicLink, oneTap, signUp, viewPaths } = useAuth();
     // Which providers and whether passkeys exist is the backend's configuration, not a prop.
-    const { findProvider, passkey, socialProviders } = useSignInMethods();
+    const { findProvider, organizationSso, passkey, socialProviders } = useSignInMethods();
     const social = socialProviders.length > 0 ? { providers: socialProviders } : undefined;
     // Sign-up is offered only when registration is open or the URL carries an invitation (`?invite=`).
     const { canSignUp, inviteOnly } = useInviteOnly();
@@ -410,6 +415,7 @@ const AuthCard: FC<AuthCardProperties> = ({
         genericOAuth,
         isSubmitting,
         lastUsedProvider: lastSignIn?.method === "social" ? lastSignIn.socialProvider : undefined,
+        organizationSso,
         passkey: !!passkey,
         redirectTo,
         setIsSubmitting,
@@ -422,7 +428,7 @@ const AuthCard: FC<AuthCardProperties> = ({
     const shouldShowSeparator =
         view !== "RESET_PASSWORD" &&
         (credentials || magicLink || emailOTP) &&
-        Boolean(social?.providers?.length || genericOAuth?.providers?.length || (view === "SIGN_IN" && passkey));
+        Boolean(social?.providers?.length || genericOAuth?.providers?.length || (view === "SIGN_IN" && (passkey || organizationSso)));
 
     const passwordLabel = shouldPrioritizeSocial ? t`or with a password` : t`or without a password`;
     const formSection = <AuthFormSection {...authFormProperties} />;

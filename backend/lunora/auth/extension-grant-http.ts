@@ -30,8 +30,10 @@ import {
     mintExtensionAccessToken,
     revokeExtensionSession,
 } from "./extension-grant";
-import { sessionAccess } from "../organization-security/access-worker";
+import { auditAccountEvent, sessionAccess } from "../organization-security/access-worker";
+import { addressOfRequest } from "../organization-security/request-address";
 import type { SessionProof } from "./organization-access-guard";
+import { sessionWords } from "./organization-audit";
 
 const trustedRedirectUris = parseTrustedExtensionRedirectUris(TRUSTED_EXTENSION_REDIRECT_URIS);
 
@@ -97,10 +99,18 @@ export const authorizeExtensionHttpAction = async (context: HttpActionCtx, reque
 export const exchangeExtensionCodeHttpAction = async (_context: HttpActionCtx, request: Request): Promise<Response> => {
     try {
         const body = await readBody(request, (value) => exchangeBody.parse(value));
-        const result = await exchangeExtensionCode(createExtensionGrantStore(getAuth()), {
+        const { app, proof, ...result } = await exchangeExtensionCode(createExtensionGrantStore(getAuth()), {
             ...body,
             ipAddress: request.headers.get("cf-connecting-ip") ?? undefined,
             userAgent: request.headers.get("user-agent") ?? undefined,
+        });
+
+        // Not a better-auth route, so the audit plugin does not see this sign-in.
+        await auditAccountEvent({
+            accountId: result.user.id,
+            actorId: result.user.id,
+            kind: "session.started",
+            to: sessionWords({ ...proof, clientGrant: app }),
         });
 
         return Response.json(result, { headers: NO_STORE });
@@ -114,7 +124,11 @@ export const extensionAccessTokenHttpAction = async (_context: HttpActionCtx, re
         const { token } = await readBody(request, (value) => tokenBody.parse(value));
         // The same origin `server.ts` pins `iss`/`aud` to when verifying.
         const origin = PUBLIC_ORIGIN || new URL(request.url).origin;
-        const result = await mintExtensionAccessToken(createExtensionGrantStore(getAuth()), { access: sessionAccess, origin, token });
+        const result = await mintExtensionAccessToken(createExtensionGrantStore(getAuth()), {
+            access: async (sessionId, userId) => await sessionAccess(sessionId, userId, await addressOfRequest(request)),
+            origin,
+            token,
+        });
 
         return Response.json(result, { headers: NO_STORE });
     } catch (error) {

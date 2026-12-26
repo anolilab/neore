@@ -62,8 +62,10 @@ export type KeyPurpose =
     | "connector-tokens"
     | "custom-providers"
     | "device-secrets"
+    | "excluded-addresses"
     | "mcp-headers"
     | "messenger-keys"
+    | "organization-sso"
     | "provider-keys"
     | "sensitive-terms"
     | "sent-secrets"
@@ -167,6 +169,20 @@ export const encryptKey = async (plaintext: string, purpose: KeyPurpose = "provi
     const b64 = bytesToBase64(combined);
 
     return `${CURRENT_VERSION}:${b64}`;
+};
+
+/** A digest only this installation can make: it finds a value again without storing it, and says nothing to whoever reads the row. */
+export const keyedDigest = async (value: string, purpose: KeyPurpose): Promise<string> => {
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.deriveKey(
+        { hash: "SHA-256", info: encoder.encode(purpose), name: "HKDF", salt: encoder.encode("neore-digest-v1") },
+        await getHKDFBaseKey(),
+        { hash: "SHA-256", length: 256, name: "HMAC" },
+        false,
+        ["sign"],
+    );
+
+    return bytesToHex(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(value))));
 };
 
 /**

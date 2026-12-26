@@ -7,6 +7,10 @@ reasoning are in [docs/agents/backend-auth.md](../../../docs/agents/backend-auth
 
 - **INVITE-ONLY REGISTRATION**: sign-up needs an invitation (`inviteOnly()` plugin + `signUpInvitation` table), and anonymous (guest) sign-in is refused (`GUEST_SIGN_IN_DISABLED`, `auth/sign-in-methods.ts`). Off, guests work as before.
 - `GET /api/auth/sign-in-methods` reports `inviteOnly`; the web app reads it to drop guest chat and sign-up links (`features/auth/hooks/use-sign-in-methods.ts`).
+- One door in it, opened by an organization's owner: a PROVED address of a domain the organization proved, while `organizationSecurity.domainJoin` is on (`auth/domain-join.ts`). It writes the
+  invitation the gate asks for, so the gate is unchanged; a password sign-up proves no address and still needs its link. An account that was there before is never joined: its holder takes the offer
+  (`auth/domain-membership.ts`). `organizationExclusions` keeps out whom an owner removed, by a keyed digest of the address, so a new account does not undo it; a sign-up invitation an administrator
+  revoked does not hold such an address back.
 - `SIGNUP_INVITE_ONLY` turns it off only for `"false"`/`"0"`; anything else, including unset, keeps it on. Never make unset mean open.
 - Converting anonymous → real and social first sign-in ARE gated (conversion creates a new user); keep it that way.
 - `inviteOnly()` still exempts `isAnonymous` rows upstream; `invite-only.test.ts` (real plugin) pins that — keep it, it matters again if the guest refusal is ever relaxed.

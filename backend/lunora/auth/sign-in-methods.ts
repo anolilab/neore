@@ -16,6 +16,8 @@ import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx }
 export interface SignInMethods {
     /** The enterprise OIDC provider (`genericOAuth`), when configured. */
     oidc: { label: string; providerId: string } | null;
+    /** An organization here signs in through its own identity provider, so the page offers to look one up by address. */
+    organizationSso?: boolean;
     passkey: boolean;
     /** better-auth social provider ids, in display order. */
     social: string[];
@@ -48,8 +50,13 @@ export const signInMethods = (methods: SignInMethods, options: { inviteOnly: boo
             getSignInMethods: createAuthEndpoint("/sign-in-methods", { method: "GET" }, async (ctx) => {
                 ctx.setHeader("cache-control", "public, max-age=300");
 
+                const provider = await ctx.context.adapter
+                    .findOne({ model: "ssoProvider", select: ["id"], where: [{ field: "domainVerified", value: true }] })
+                    // The page still needs its other buttons when this cannot be read.
+                    .catch(() => null);
+
                 // `inviteOnly` tells the app whether to offer guest chat and sign-up links at all.
-                return ctx.json({ ...methods, inviteOnly: options.inviteOnly });
+                return ctx.json({ ...methods, inviteOnly: options.inviteOnly, organizationSso: provider !== null });
             }),
         },
         /**

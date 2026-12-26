@@ -1,15 +1,18 @@
 import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
-import type { MutationCtx } from "../_generated/server";
 import { DEFAULT_LIST_LIMIT } from "../lib/constants";
 import { toEpochMs } from "../lib/epoch-ms";
 import { asyncMap } from "../lib/collections";
+import type { AuthMutationCtx } from "../lib/crpc";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { getUser } from "./lib/better-auth-queries";
+import { syncTeamMemberCount } from "./lib/team-count";
 import { canEditTeamSettings, canManageTeamMembers } from "./lib/team-helpers";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
+import type { AuditEvent } from "../organization-security/audit-record";
+import { recordAuditEvent } from "../organization-security/audit-record";
 
 /** The optional `updatedAt` twin of {@link toEpochMs}: absent stays absent. */
 const toOptionalEpochMs = (value: unknown): number | null | undefined => (value === undefined || value === null ? value : toEpochMs(value));
@@ -40,19 +43,13 @@ const requireTeamMemberManager = async (
     }
 };
 
-/**
- * Re-derive `team.memberCount` from the rows.
- *
- * better-auth 1.7.3 reserves team seats against that counter, and these
- * mutations write `teamMember` directly rather than through its adapter, so they
- * must keep it true. Recounting rather than incrementing keeps a lost race from
- * compounding. better-auth's own sync only ever RAISES the counter, so a removal
- * here that left it high would never be corrected.
- */
-const syncTeamMemberCount = async (context: MutationCtx, teamId: string): Promise<void> => {
-    const { page: members } = await context.db.teamMember.findMany({ where: { teamId } });
+/** Writes a team change into the active organization's audit log. The team was checked to be one of it. */
+const recordTeamEvent = async (context: AuthMutationCtx, event: Pick<AuditEvent, "itemId" | "kind" | "subjectId" | "to">): Promise<void> => {
+    const { activeOrganization, impersonatedBy, userId } = context.user;
 
-    await context.db.patch("team", context.db.asId("team", teamId), { memberCount: members.length });
+    if (activeOrganization) {
+        await recordAuditEvent(context, activeOrganization.id, { ...event, actorId: userId, viaSupport: Boolean(impersonatedBy) });
+    }
 };
 
 // Create a new team in the active organization
@@ -85,6 +82,8 @@ export const createTeam = authMutation
             name: args.name,
             organizationId: orgId,
         });
+
+        await recordTeamEvent(context, { itemId: teamId as string, kind: "team.created" });
 
         context.log.event("team.create", { organizationId: orgId, teamId });
 
@@ -175,6 +174,8 @@ export const updateTeam = authMutation
             updatedAt: context.now,
         });
 
+        await recordTeamEvent(context, { itemId: args.teamId, kind: "team.updated" });
+
         context.log.event("team.update", { teamId: args.teamId, updatedName: Boolean(args.name) });
     });
 
@@ -209,6 +210,8 @@ export const deleteTeam = authMutation
 
         // Delete the team
         await context.db.delete("team", teamId);
+
+        await recordTeamEvent(context, { itemId: args.teamId, kind: "team.deleted" });
 
         context.log.event("team.delete", { removedMemberCount: members.length, teamId: args.teamId });
     });
@@ -264,6 +267,8 @@ export const addTeamMember = authMutation
 
         await syncTeamMemberCount(context, args.teamId);
 
+        await recordTeamEvent(context, { itemId: args.teamId, kind: "team.member_added", subjectId: args.userId, to: "member" });
+
         context.log.event("team.add_member", { teamId: args.teamId });
     });
 
@@ -299,6 +304,8 @@ export const removeTeamMember = authMutation
         await context.db.delete("teamMember", teamMember._id);
 
         await syncTeamMemberCount(context, args.teamId);
+
+        await recordTeamEvent(context, { itemId: args.teamId, kind: "team.member_removed", subjectId: args.userId });
 
         context.log.event("team.remove_member", { teamId: args.teamId });
     });
@@ -433,6 +440,8 @@ export const leaveTeam = authMutation
 
         await syncTeamMemberCount(context, args.teamId);
 
+        await recordTeamEvent(context, { itemId: args.teamId, kind: "team.member_removed" });
+
         context.log.event("team.leave", { teamId: args.teamId });
     });
 
@@ -474,6 +483,8 @@ export const updateTeamMemberRole = authMutation
         await context.db.patch("teamMember", teamMember._id, {
             role: args.role,
         });
+
+        await recordTeamEvent(context, { itemId: args.teamId, kind: "team.updated", subjectId: args.userId, to: args.role });
 
         context.log.event("team.update_member_role", { role: args.role, teamId: args.teamId });
     });
@@ -578,6 +589,8 @@ export const updateTeamSettings = authMutation
                 teamId: args.teamId,
             });
         }
+
+        await recordTeamEvent(context, { itemId: args.teamId, kind: "team.updated", to: "settings" });
 
         context.log.event("team.update_settings", { clearedModels: args.allowedModels === null, teamId: args.teamId });
     });

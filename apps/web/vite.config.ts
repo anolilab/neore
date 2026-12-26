@@ -236,7 +236,8 @@ export default defineConfig(async ({ mode }) => {
                     ignorePaths: ["node_modules", "dist"],
                     workspaceRoot: "../..",
                 }),
-            lingui(),
+            // A message that does not compile reaches people as its raw source, and a warning of a build is read by nobody.
+            lingui({ failOnCompileError: true }),
             // Babel only lowers the Lingui macros, and only in files that import one. It runs before `react()` below
             // (both are `pre` plugins, so their order here is their order), so the React Compiler sees plain calls.
             babel({

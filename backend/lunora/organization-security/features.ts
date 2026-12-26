@@ -10,7 +10,12 @@ import { ORGANIZATION_SECURITY_FEATURES } from "../env";
 import { readFeatureFlag } from "../lib/feature-flag";
 
 export const SECURITY_FEATURE_FLAGS = {
+    accessLimits: "organization-access-limits",
+    auditLog: "organization-audit-log",
+    domainJoin: "organization-domain-join",
+    scim: "organization-scim",
     signInRule: "organization-sign-in-rule",
+    sso: "organization-sso",
 } as const;
 
 export type SecurityFeature = keyof typeof SECURITY_FEATURE_FLAGS;

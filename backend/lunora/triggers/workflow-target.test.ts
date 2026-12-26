@@ -23,15 +23,15 @@ describe(checkedWorkflowTarget, () => {
     });
 
     it.each([
-        ["another person's workflow", "theirs", {}],
-        ["a chat project", "chat", {}],
-        ["a missing one", "gone", {}],
-        ["a bot's routine", "mine", { botId: "bot" }],
-        ["a routine that checks first", "mine", { precheck: true }],
-        ["a quiet routine", "mine", { quietWhenEmpty: true }],
-        ["a watcher of the person's mail", "mine", { readsMail: true }],
-    ])("refuses %s", async (_case, projectId, routine) => {
-        await expect(checkedWorkflowTarget(ctx as never, { projectId }, { ...plain, ...routine })).rejects.toThrow();
+        ["another person's workflow", "theirs", {}, "Workflow not found"],
+        ["a chat project", "chat", {}, "Workflow not found"],
+        ["a missing one", "gone", {}, "Workflow not found"],
+        ["a bot's routine", "mine", { botId: "bot" }, "cannot have a bot"],
+        ["a routine that checks first", "mine", { precheck: true }, "cannot have a bot"],
+        ["a quiet routine", "mine", { quietWhenEmpty: true }, "cannot have a bot"],
+        ["a watcher of the person's mail", "mine", { readsMail: true }, "A mail trigger cannot start a workflow"],
+    ])("refuses %s", async (_case, projectId, routine, reason) => {
+        await expect(checkedWorkflowTarget(ctx as never, { projectId }, { ...plain, ...routine })).rejects.toThrow(reason);
     });
 });
 

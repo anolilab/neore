@@ -344,6 +344,11 @@ msgstr "{0, plural, one {# vérification est encore en cours} other {# vérifica
 msgid "{0, plural, one {# comment} other {# comments}}"
 msgstr "{0, plural, one {# commentaire} other {# commentaires}}"
 
+#. placeholder {0}: hours / 24
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "{0, plural, one {# day} other {# days}}"
+msgstr "{0, plural, one {# jour} other {# jours}}"
+
 #. placeholder {0}: suggestions.length
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "{0, plural, one {# emoji} other {# emoji}} found"
@@ -743,6 +748,21 @@ msgstr "{0} d’après {1} évaluations"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "{0} en entrée, {1} en sortie pour 1 M de tokens"
 
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
+msgstr "{0} ne figure plus dans l’annuaire d’entreprise de {organizationName} et ne peut donc pas être utilisé ici. Adressez-vous à l’administrateur de l’entreprise s’il s’agit d’une erreur, ou à notre assistance pour obtenir une copie de vos données personnelles ou les supprimer."
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+#~ msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data."
+#~ msgstr ""
+
+#. placeholder {0}: refusal.entry
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "{0} is not a public IP address or range. Private addresses such as 192.168.0.0/16 never reach Neore: enter the address your network has on the internet."
+msgstr "{0} n’est pas une adresse ou une plage IP publique. Les adresses privées comme 192.168.0.0/16 n’atteignent jamais Neore : saisissez l’adresse de votre réseau sur Internet."
+
 #. placeholder {0}: chosen.name
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} is offline. Open the desktop app on it to continue."
@@ -752,6 +772,11 @@ msgstr "{0} est hors ligne. Ouvrez l’application de bureau sur cet ordinateur 
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{0} is required"
 msgstr "{0} est obligatoire"
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+msgid "{0} is verified"
+msgstr "{0} est vérifié"
 
 #. placeholder {0}: done.items.length
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -841,7 +866,7 @@ msgstr "{0} conversations importées sur {1}"
 #. placeholder {1}: readiness?.total ?? 0
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "{0} of {1} members have no second factor. They are asked to set one up right away, and their API keys and paired computers stop until they do."
-msgstr ""
+msgstr "{0} membres sur {1} n’ont pas de second facteur. Il leur sera demandé d’en configurer un immédiatement, et leurs clés API et ordinateurs appairés cessent de fonctionner d’ici là."
 
 #. placeholder {0}: progress.done
 #. placeholder {1}: progress.total
@@ -898,6 +923,12 @@ msgstr "{0} sur {1}"
 msgid "{0} on {1}, in {2}"
 msgstr "{0} sur {1}, dans {2}"
 
+#. placeholder {0}: connection.people
+#. placeholder {1}: connection.closed
+#: src/features/organization-security/components/scim-card.tsx
+msgid "{0} people listed, {1} accounts closed. {lastUsed}"
+msgstr "{0} personnes répertoriées, {1} comptes fermés. {lastUsed}"
+
 #. placeholder {0}: stats.pinned
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "{0} pinned"
@@ -938,7 +969,7 @@ msgstr "{0} à vérifier"
 msgid "{0} tok/s"
 msgstr "{0} tok/s"
 
-#. placeholder {0}: tokPerSec.toFixed(1)
+#. placeholder {0}: formatFixed(tokPerSec, i18n.locale, 1)
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{0} tokens/s"
 msgstr "{0} tokens/s"
@@ -1211,6 +1242,10 @@ msgstr "{count, plural, one {# conversation supprimée.} other {# conversations 
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, one {# commentaire prêt à être envoyé à l’agent} other {# commentaires prêts à être envoyés à l’agent}}"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "{count, plural, one {# hour} other {# hours}}"
+msgstr "{count, plural, one {# heure} other {# heures}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# ignored item stays in the project folder} other {# ignored items stay in the project folder}}"
@@ -1594,6 +1629,10 @@ msgstr "{hostLabel} affiche le nouveau titre et la nouvelle description à toute
 #: src/features/develop/components/merge-panel.tsx
 msgid "{hostLabel} will merge this {requestNoun} with “{0}” once its rules are met. It is turned on for the commit {1}: if the branch has changed since you opened this page, {hostLabel} refuses. You can turn this off until then."
 msgstr "{hostLabel} fusionnera ce(tte) {requestNoun} avec « {0} » dès que ses règles seront respectées. L’option est activée pour le commit {1} : si la branche a changé depuis l’ouverture de cette page, {hostLabel} refuse. Vous pouvez la désactiver d’ici là."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "{hours, plural, one {# hour} other {# hours}}"
+msgstr "{hours, plural, one {# heure} other {# heures}}"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "{hours} hours"
@@ -2007,15 +2046,37 @@ msgstr "{open, plural, one {Au moins # fil non résolu.} other {Au moins # fils 
 msgid "{openCount} open comments"
 msgstr "{openCount} commentaires ouverts"
 
+#. placeholder {0}: data.address
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} allows access only from its own network, and you are at {0}. Connect to it, for example with the company's VPN, and try again."
+msgstr "{organizationName} n’autorise l’accès que depuis son propre réseau, et vous êtes à {0}. Connectez-vous à ce réseau, par exemple avec le VPN de l’entreprise, puis réessayez."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} allows access only from its own network. Connect to it, for example with the company's VPN, and try again."
+msgstr "{organizationName} n’autorise l’accès que depuis son propre réseau. Connectez-vous à ce réseau, par exemple avec le VPN de l’entreprise, puis réessayez."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} asks its members to sign in again regularly, and your last sign-in is too long ago."
+msgstr "{organizationName} demande à ses membres de se reconnecter régulièrement, et votre dernière connexion est trop ancienne."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} has closed this account"
+msgstr "{organizationName} a fermé ce compte"
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires its own single sign-on. Sign in with it to continue as {0}."
+msgstr "{organizationName} exige sa propre authentification unique. Connectez-vous avec elle pour continuer en tant que {0}."
+
 #. placeholder {0}: data.email
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
-msgstr ""
+msgstr "{organizationName} exige la connexion à deux facteurs pour chaque membre. Ajoutez une application d’authentification à {0} pour continuer."
 
 #. placeholder {0}: data.email
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
-msgstr ""
+msgstr "{organizationName} exige la connexion à deux facteurs. Saisissez un code pour continuer en tant que {0}."
 
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "{overflowCount, plural, one {# more user} other {# more users}}"
@@ -2152,7 +2213,7 @@ msgstr "{secondLabel} ×{secondCount}"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{seconds, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
-msgstr ""
+msgstr "{seconds, plural, one {Ajouté à la prochaine étape après # seconde, sauf si vous l’arrêtez.} other {Ajouté à la prochaine étape après # secondes, sauf si vous l’arrêtez.}}"
 
 #: src/features/chat/thread/media-run-settings.tsx
 msgid "{seconds}s"
@@ -3009,8 +3070,8 @@ msgid "A few things people like to know before they start."
 msgstr "Quelques points utiles à connaître avant de commencer."
 
 #: src/features/workflow/components/nodes/placeholder-field.tsx
-msgid "A field of a result: <0>{{step.title}}</0>"
-msgstr "Un champ d'un résultat : <0>{{step.title}}</0>"
+msgid "A field of a result: <0>{FIELD_EXAMPLE}</0>"
+msgstr "Un champ d'un résultat : <0>{FIELD_EXAMPLE}</0>"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file applied when files match needs at least one pattern."
@@ -3034,7 +3095,7 @@ msgstr "Un fuseau horaire fixe"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "A follow-up is waiting for the chat owner to approve."
-msgstr ""
+msgstr "Un suivi attend l’approbation du propriétaire de la discussion."
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
@@ -3153,7 +3214,7 @@ msgstr "Un mainteneur a masqué ce commentaire."
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "A member signs in with an authenticator app, a passkey that checks their face, finger or PIN, or single sign-on. Until they do, Neore asks them to set it up and shows nothing else."
-msgstr ""
+msgstr "Un membre se connecte avec une application d’authentification, une clé d’accès qui vérifie son visage, son doigt ou un PIN, ou l’authentification unique. D’ici là, Neore lui demande de la configurer et n’affiche rien d’autre."
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "A menu or a list of choices is open"
@@ -3335,11 +3396,11 @@ msgstr "Un tour acheminé ou mentionné compte au plus trois intervenants. Un to
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "A routine that checks first cannot also be quiet: its sources already decide when it runs."
-msgstr ""
+msgstr "Une routine qui vérifie d’abord ne peut pas aussi être silencieuse : ses sources décident déjà de son exécution."
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "A routine that checks first cannot use the bot's computer: text from a page or a shared chat must never drive a shell."
-msgstr ""
+msgstr "Une routine qui vérifie d’abord ne peut pas utiliser l’ordinateur du bot : le texte d’une page ou d’une discussion partagée ne doit jamais piloter un shell."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A rule file's name may be at most {limit} characters."
@@ -3664,6 +3725,10 @@ msgstr "Acceptez l’invitation, et le chat s’ouvre."
 msgid "Accept the suggested next prompt with Tab"
 msgstr "Accepter avec Tab la prochaine invite suggérée"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Accept your organization's invitation first: open the link in its email and sign in another way."
+msgstr "Acceptez d’abord l’invitation de votre organisation : ouvrez le lien dans son e-mail et connectez-vous autrement."
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Accepted"
@@ -3690,6 +3755,10 @@ msgstr "Accès modifié"
 msgid "Access changes and suggestions for this project's rule files, kept for 12 months."
 msgstr "Modifications d'accès et suggestions concernant les fichiers de règles de ce projet, conservées 12 mois."
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access closed by the company directory"
+msgstr "Accès fermé par l’annuaire d’entreprise"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Access for {name}"
 msgstr "Accès pour {name}"
@@ -3701,6 +3770,10 @@ msgstr "ID de clé d'accès"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Access removed"
 msgstr "Accès retiré"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access restored by the company directory"
+msgstr "Accès rétabli par l’annuaire d’entreprise"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Access to real-time information from X/Twitter data"
@@ -3747,6 +3820,10 @@ msgstr "Compte converti avec succès ! Veuillez consulter vos e-mails pour véri
 msgid "Account Created:"
 msgstr "Compte créé :"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "account deleted"
+msgstr "compte supprimé"
+
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "Account deletion started. You will be signed out."
 msgstr "Suppression du compte lancée. Vous allez être déconnecté."
@@ -3754,6 +3831,10 @@ msgstr "Suppression du compte lancée. Vous allez être déconnecté."
 #: src/features/auth/components/settings/account/accounts-card.tsx
 msgid "Accounts"
 msgstr "Comptes"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Accounts your directory closed are being opened again. If this does not end within a few minutes, disconnect again."
+msgstr "Les comptes fermés par votre annuaire sont en cours de réouverture. Si cela ne se termine pas en quelques minutes, déconnectez à nouveau."
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Action"
@@ -3844,6 +3925,7 @@ msgstr "Activité par mois"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/local-models/components/local-server-finder.tsx
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -3883,6 +3965,10 @@ msgstr "Ajouter un commentaire"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add a decision"
 msgstr "Ajouter une décision"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Add a domain"
+msgstr "Ajouter un domaine"
 
 #. placeholder {0}: team.name
 #: src/features/auth/components/team/add-team-member-dialog.tsx
@@ -3949,7 +4035,7 @@ msgstr "Ajoutez une alerte ci-dessus pour être averti lorsque votre utilisation
 
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "Add an authenticator app to your account. You need to have signed in within the last 15 minutes."
-msgstr ""
+msgstr "Ajoutez une application d’authentification à votre compte. Vous devez vous être connecté au cours des 15 dernières minutes."
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
@@ -4202,9 +4288,17 @@ msgstr "Ajouter les modèles de recherche"
 msgid "Add the tool you typed, or clear the field, before saving."
 msgstr "Ajoutez l'outil saisi ou videz le champ avant d'enregistrer."
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Add this address"
+msgstr "Ajouter cette adresse"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "Ajoutez ceci comme webhook sur le dépôt (type de contenu JSON). Choisissez des événements individuels et cochez Pull requests et Pull request reviews : sans eux, une nouvelle demande de revue attend la prochaine vérification, jusqu’à 30 minutes. Le secret n’est affiché qu’une fois."
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Add this TXT record where you manage the domain's DNS, then check. It can take up to an hour to be seen. Keep the record afterwards."
+msgstr "Ajoutez cet enregistrement TXT là où vous gérez le DNS du domaine, puis vérifiez. Il peut falloir jusqu’à une heure pour qu’il soit visible. Conservez l’enregistrement ensuite."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Add this under the project's webhooks, with the secret as the secret token, and tick merge request events. Without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
@@ -4372,6 +4466,10 @@ msgstr "Ajoute ces outils :"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Adjust"
 msgstr "Ajuster"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "admin"
+msgstr "admin"
 
 #: src/features/admin/components/user-cell.tsx
 #: src/features/auth/components/organization/accept-invitation-card.tsx
@@ -4930,6 +5028,7 @@ msgstr "Toutes les vérifications ont réussi."
 msgid "All Directions"
 msgstr "Toutes les directions"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "All events"
 msgstr "Tous les événements"
@@ -5119,6 +5218,10 @@ msgstr "Autoriser pour aujourd’hui"
 msgid "Allow once"
 msgstr "Autoriser une fois"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Allow only these addresses?"
+msgstr "Autoriser uniquement ces adresses ?"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Allow the microphone if your browser asks."
 msgstr "Autorisez le micro si votre navigateur le demande."
@@ -5136,6 +5239,14 @@ msgstr "Modèles d’IA autorisés"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Allowed for a limited time"
 msgstr "Autorisé pour une durée limitée"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Allowed IP addresses"
+msgstr "Adresses IP autorisées"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Allowed IP addresses changed"
+msgstr "Adresses IP autorisées modifiées"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Allowed model ids, one per line"
@@ -5284,6 +5395,10 @@ msgstr "Un administrateur a agi à la place de cette personne"
 #: src/features/settings/connectors/connector-card.tsx
 msgid "An administrator needs to register an OAuth app for this connector before it can be used."
 msgstr "Un administrateur doit enregistrer une application OAuth pour ce connecteur avant qu’il puisse être utilisé."
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "An administrator's account cannot be opened through a company's single sign-on. Sign in another way."
+msgstr "Le compte d’un administrateur ne peut pas être ouvert par l’authentification unique d’une entreprise. Connectez-vous autrement."
 
 #: src/features/chat/group/group-mode.ts
 msgid "An advocate and a skeptic argue for and against over two rounds; a moderator weighs both sides."
@@ -5686,6 +5801,10 @@ msgstr "Une chaîne de votre choix ; saisissez la même valeur que le « Verify 
 msgid "Any time"
 msgstr "Toute durée"
 
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Anyone who proves an address of {names} can create a Neore account and join as a member, without an invitation. Whoever you remove stays out until you invite them."
+msgstr "Toute personne qui prouve une adresse de {names} peut créer un compte Neore et rejoindre en tant que membre, sans invitation. Les personnes que vous retirez restent à l’écart jusqu’à ce que vous les invitiez."
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Anyone with a guest link can leave you a message here. Nothing they write runs until you send it."
 msgstr "Toute personne disposant d’un lien invité peut vous laisser un message ici. Rien de ce qu’elle écrit n’est exécuté tant que vous ne l’envoyez pas."
@@ -5744,9 +5863,21 @@ msgstr "Clé API"
 msgid "API key (optional)"
 msgstr "Clé API (facultative)"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "API key changed"
+msgstr "Clé API modifiée"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "API key created"
+msgstr "Clé API créée"
+
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 msgid "API Key Created"
 msgstr "Clé API créée"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "API key deleted"
+msgstr "Clé API supprimée"
 
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
@@ -5809,9 +5940,13 @@ msgstr "S’applique à"
 msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
 msgstr "S’applique aux discussions qui appartiennent à cette organisation, jamais aux discussions personnelles d’un membre. Un membre qui a choisi un délai plus court le conserve. Chaque membre reçoit un avis une semaine avant la suppression d’une discussion."
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Applies to every member's whole account, on the web and in the apps."
+msgstr "S’applique à l’ensemble du compte de chaque membre, sur le web et dans les applications."
+
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Applies to every member's whole account, on the web, in the apps and with API keys."
-msgstr ""
+msgstr "S’applique à l’ensemble du compte de chaque membre, sur le web, dans les applications et avec les clés API."
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
@@ -6276,6 +6411,18 @@ msgstr "Qualité artistique pour des compositions détaillées"
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "Artistes qui veulent la qualité esthétique de Krea dans un modèle open source et accessible"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "As an owner you can get in from anywhere for an hour with a two-factor code, for example to correct the list of addresses."
+msgstr "En tant que propriétaire, vous pouvez entrer de n’importe où pendant une heure avec un code à deux facteurs, par exemple pour corriger la liste des adresses."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "As an owner you can get in from anywhere for an hour, for example to correct the list of addresses: sign out, and sign in with a passkey that checks your face, finger or PIN."
+msgstr "En tant que propriétaire, vous pouvez entrer de n’importe où pendant une heure, par exemple pour corriger la liste des adresses : déconnectez-vous, puis connectez-vous avec une clé d’accès qui vérifie votre visage, votre doigt ou un PIN."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "As long as it is used"
+msgstr "Tant qu’elle est utilisée"
+
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "As the agent said on {at}"
 msgstr "D'après l'agent le {at}"
@@ -6415,6 +6562,10 @@ msgstr "Format d’image"
 msgid "Aspect Ratio"
 msgstr "Format d’image"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Assertion consumer service (ACS) address"
+msgstr "Adresse ACS (Assertion Consumer Service)"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Assigned to"
@@ -6442,15 +6593,15 @@ msgstr "Assistant (aucune compétence)"
 
 #: src/features/settings/components/personalization/follow-ups-switch.tsx
 msgid "Assistant follow-ups"
-msgstr ""
+msgstr "Suivis de l’assistant"
 
 #: src/features/settings/components/personalization/follow-ups-switch.tsx
 msgid "Assistant follow-ups disabled"
-msgstr ""
+msgstr "Suivis de l’assistant désactivés"
 
 #: src/features/settings/components/personalization/follow-ups-switch.tsx
 msgid "Assistant follow-ups enabled"
-msgstr ""
+msgstr "Suivis de l’assistant activés"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "Assistant replied:"
@@ -6591,11 +6742,27 @@ msgstr "Forme d’onde audio inactive"
 msgid "audio-video"
 msgstr "audio-vidéo"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Audit log"
+msgstr "Journal d’audit"
+
 #: src/features/admin/components/audit-log-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Audit Log"
 msgstr "Journal d’audit"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Audit log exported"
+msgstr "Journal d’audit exporté"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Audit log turned off"
+msgstr "Journal d’audit désactivé"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Audit log turned on"
+msgstr "Journal d’audit activé"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Australia"
@@ -6939,7 +7106,7 @@ msgstr "sauvegarde"
 
 #: src/features/organization-security/components/second-factor-code-form.tsx
 msgid "Backup code"
-msgstr ""
+msgstr "Code de secours"
 
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
 msgid "Backup Code"
@@ -7268,6 +7435,10 @@ msgstr "E-mail de facturation"
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Billing Settings"
 msgstr "Paramètres de facturation"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Billing settings changed"
+msgstr "Paramètres de facturation modifiés"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Billing settings updated successfully"
@@ -7614,6 +7785,10 @@ msgstr "Clics du navigateur"
 msgid "Browser error"
 msgstr "Erreur du navigateur"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "browser extension"
+msgstr "extension de navigateur"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Browser notes"
 msgstr "Remarques sur les navigateurs"
@@ -7738,6 +7913,10 @@ msgstr "Affaires"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Business Card"
 msgstr "Carte de visite"
+
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "By {actor}"
+msgstr "Par {actor}"
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "By {name}"
@@ -8044,6 +8223,7 @@ msgstr "Canada"
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 #: src/features/local-models/components/ollama-model-manager.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/projects/components/add-project-dialog.tsx
@@ -8328,6 +8508,7 @@ msgid "Chain-of-thought transparency at speed"
 msgstr "Chaîne de pensée transparente et rapide"
 
 #: src/features/evals/components/run-comparison.tsx
+#: src/features/organization-security/components/sso-card.tsx
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 msgid "Change"
 msgstr "Variation"
@@ -8360,6 +8541,10 @@ msgstr "Changer le mot de passe"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Change suggested"
 msgstr "Modification suggérée"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Change the connection"
+msgstr "Modifier la connexion"
 
 #. placeholder {0}: pinned.text
 #: src/features/chat/goal/pinned-goal.tsx
@@ -8862,6 +9047,10 @@ msgstr "Vérifier d'abord, n'exécuter que si quelque chose a changé"
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
 msgstr "Chercher les paquets anciens"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Check now"
+msgstr "Vérifier maintenant"
 
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "Check the agent first, then start the sign-in."
@@ -9420,9 +9609,14 @@ msgstr "Cliquez pour modifier..."
 msgid "Clicking element..."
 msgstr "Clic sur l’élément..."
 
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Client ID"
 msgstr "ID client"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Client secret"
+msgstr "Secret client"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Client secret (App password) of the bot's app registration"
@@ -9694,7 +9888,7 @@ msgstr "Échec de l’exécution du code"
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 #: src/features/organization-security/components/second-factor-code-form.tsx
 msgid "Code from your authenticator app"
-msgstr ""
+msgstr "Code de votre application d’authentification"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Code Highlighting Theme"
@@ -10228,6 +10422,18 @@ msgstr "Compactage de la conversation..."
 msgid "Company"
 msgstr "Entreprise"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory connected"
+msgstr "Annuaire d’entreprise connecté"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory disconnected"
+msgstr "Annuaire d’entreprise déconnecté"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Company domains"
+msgstr "Domaines de l’entreprise"
+
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Compare"
 msgstr "Comparer"
@@ -10458,9 +10664,17 @@ msgstr "ordinateur"
 msgid "Computer"
 msgstr "Ordinateur"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Computer paired"
+msgstr "Ordinateur appairé"
+
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Computer paused. It wakes when the bot needs it. Last used {lastUsed}."
 msgstr "Ordinateur en pause. Il se réveille quand le bot en a besoin. Dernière utilisation : {lastUsed}."
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Computer removed"
+msgstr "Ordinateur retiré"
 
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Computer running. Last used {lastUsed}."
@@ -10563,12 +10777,12 @@ msgstr "Confirmer le nettoyage"
 
 #: src/features/organization-security/components/second-factor-code-form.tsx
 msgid "Confirm code"
-msgstr ""
+msgstr "Confirmer le code"
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/organization-security/components/confirm-second-factor-dialog.tsx
 msgid "Confirm it's you"
-msgstr ""
+msgstr "Confirmez que c’est bien vous"
 
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
@@ -10613,6 +10827,7 @@ msgid "Conflicts with {baseBranch}."
 msgstr "Conflits avec {baseBranch}."
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/skills/components/skill-builder-setup.tsx
@@ -10644,6 +10859,10 @@ msgstr "Connectez {label} pour voir ici ce qui attend votre revue."
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Connect a bot you own to a messaging app and message your agent from your phone. Messages from the app have their own pairing and rate-limit checks, then land in the same chat history as your web chats."
 msgstr "Connectez un bot qui vous appartient à une application de messagerie et écrivez à votre agent depuis votre téléphone. Les messages de l’application ont leurs propres contrôles d’appairage et de débit, puis rejoignent le même historique que vos conversations web."
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Connect a directory"
+msgstr "Connecter un annuaire"
 
 #: src/features/code/components/git-host-step.tsx
 msgid "Connect a Git host"
@@ -10696,7 +10915,7 @@ msgstr "Connecter Feishu / Lark"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Connect Gmail in Connectors first"
-msgstr ""
+msgstr "Connectez d’abord Gmail dans les connecteurs"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Connect LINE"
@@ -10810,6 +11029,14 @@ msgstr "Applications connectées"
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Connected to {0}"
 msgstr "Connecté à {0}"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Connected with OpenID Connect"
+msgstr "Connecté avec OpenID Connect"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Connected with SAML"
+msgstr "Connecté avec SAML"
 
 #: src/routes/auth/extension.tsx
 msgid "Connected. You can close this window."
@@ -11033,6 +11260,7 @@ msgid "Context-aware edits that preserve the original"
 msgstr "Des retouches contextuelles qui préservent l’original"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
+#: src/features/auth/components/auth/sso-sign-in.tsx
 #: src/features/auth/components/device-code-parts.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
@@ -11067,6 +11295,10 @@ msgstr "Continuer sur un autre ordinateur…"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Continue the same chat"
 msgstr "Continuer dans la même conversation"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Continue to sign-in"
+msgstr "Continuer vers la connexion"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Continue where you left off."
@@ -11998,7 +12230,7 @@ msgstr "Impossible de charger l’origine de ce souvenir."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Could not load your accounts"
-msgstr ""
+msgstr "Impossible de charger vos comptes"
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Could not load your activity."
@@ -12586,6 +12818,10 @@ msgstr "Créer un compte"
 #: src/features/chat/translation/message-translation.tsx
 msgid "Create an account to translate messages."
 msgstr "Créez un compte pour traduire des messages."
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Create an app for Neore at your identity provider, and enter this there:"
+msgstr "Créez une application pour Neore chez votre fournisseur d’identité et saisissez-y ceci :"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Create an Azure Bot resource in the Azure portal and note its Microsoft App ID, a client secret (App password) and, for single-tenant bots, the Tenant ID."
@@ -13942,6 +14178,7 @@ msgstr "Supprimé"
 msgid "Deleted {0, plural, one {# prompt} other {# prompts}}"
 msgstr "{0, plural, one {# prompt supprimé} other {# prompts supprimés}}"
 
+#: src/features/organization-security/lib/describe-audit.ts
 #: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Deleted account"
 msgstr "Compte supprimé"
@@ -14267,6 +14504,10 @@ msgstr "Bureau"
 msgid "Desktop (1280 px)"
 msgstr "Ordinateur (1280 px)"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "desktop app"
+msgstr "application de bureau"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
 msgstr "destructif"
@@ -14428,6 +14669,10 @@ msgstr "Direction"
 msgid "Directory (tenant) ID — required for single-tenant bots, leave unset for multi-tenant"
 msgstr "Directory (tenant) ID — obligatoire pour les bots à locataire unique, à laisser vide pour les bots multilocataires"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Directory connected"
+msgstr "Annuaire connecté"
+
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Disable 2FA"
 msgstr "Désactiver la 2FA"
@@ -14469,6 +14714,7 @@ msgstr "Désactivation..."
 
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/review-panel.tsx
+#: src/features/organization-security/components/access-limits-card.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/pages/components/page-kept-draft.tsx
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
@@ -14501,6 +14747,7 @@ msgid "Discard your team note?"
 msgstr "Abandonner votre note d’équipe ?"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/scim-card.tsx
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Disconnect"
 msgstr "Déconnecter"
@@ -14519,9 +14766,17 @@ msgstr "Déconnecter {0} ?"
 msgid "Disconnect {name}"
 msgstr "Déconnecter {name}"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Disconnect again"
+msgstr "Déconnecter à nouveau"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Disconnect your directory?"
+msgstr "Déconnecter votre annuaire ?"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Disconnected account"
-msgstr ""
+msgstr "Compte déconnecté"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "discord"
@@ -14706,6 +14961,22 @@ msgstr "n’existe pas"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Does not repeat"
 msgstr "Ne se répète pas"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain added"
+msgstr "Domaine ajouté"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain no longer verified"
+msgstr "Domaine non vérifié désormais"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain removed"
+msgstr "Domaine retiré"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain verified"
+msgstr "Domaine vérifié"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Dominican Republic"
@@ -15225,7 +15496,7 @@ msgstr "Chaque exécution est ajoutée à la conversation de la précédente, et
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger, or switching it off or its being paused, clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
-msgstr ""
+msgstr "Chaque exécution reçoit l’expéditeur, l’objet et un court extrait de chaque nouveau message, jamais le message entier. L’extrait peut contenir des e-mails privés. Il est conservé 28 jours dans le journal d’exécution, et dans la discussion de l’exécution jusqu’à ce que vous la supprimiez. Avant l’exécution, il est aussi conservé tant que l’exécution est en file d’attente, en général quelques instants ; si la réponse de la file est perdue, cette copie reste jusqu’à ce qu’une vérification ultérieure de ce déclencheur, ou sa désactivation ou sa mise en pause, l’efface, même si l’exécution a été remise. Une exécution qui ne peut pas être remise peut garder une copie que le nettoyage à 28 jours ne supprime pas."
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Each run starts its own chat."
@@ -15722,9 +15993,17 @@ msgstr "Adresse e-mail"
 msgid "Email banner"
 msgstr "Bannière d’e-mail"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "email code"
+msgstr "code par e-mail"
+
 #: src/features/auth/components/auth/auth-card.tsx
 msgid "Email Code"
 msgstr "Code par e-mail"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Email field (optional)"
+msgstr "Champ e-mail (facultatif)"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Email Header"
@@ -15737,6 +16016,10 @@ msgstr "Visuel principal d’e-mail"
 #: src/features/auth/components/settings/security/change-email-card.tsx
 msgid "Email is the same"
 msgstr "L’adresse e-mail est identique"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "email link"
+msgstr "lien par e-mail"
 
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Email or Username"
@@ -16035,13 +16318,26 @@ msgstr "entrée"
 msgid "Enter {requestNouns} as owner/name#123, or paste their links."
 msgstr "Saisissez les {requestNouns} au format owner/name#123, ou collez leurs liens."
 
-#: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/organization-security/components/own-sign-in-first.tsx
 msgid "Enter a code first, so this rule does not lock you out yourself."
-msgstr ""
+msgstr "Saisissez d’abord un code, pour que cette règle ne vous bloque pas vous-même."
 
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "Enter a code from your authenticator app to disable two-factor authentication"
-msgstr ""
+msgstr "Saisissez un code de votre application d’authentification pour désactiver l’authentification à deux facteurs"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Enter a code to change how your directory is connected."
+msgstr "Saisissez un code pour modifier la connexion de votre annuaire."
+
+#: src/features/organization-security/components/sso-card.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Enter a code to change how your members sign in."
+msgstr "Saisissez un code pour modifier la façon dont vos membres se connectent."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Enter a code to leave {organizationName} from here."
+msgstr "Saisissez un code pour quitter {organizationName} d’ici."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a date and time."
@@ -16328,12 +16624,17 @@ msgstr "Saisissez vos instructions de titre..."
 msgid "Enter your username"
 msgstr "Saisissez votre nom d’utilisateur"
 
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Enter your work email. We take you to your company's own sign-in page."
+msgstr "Saisissez votre e-mail professionnel. Nous vous dirigeons vers la page de connexion de votre entreprise."
+
 #: src/features/marketing/data/models-data.ts
 msgid "enterprise"
 msgstr "entreprise"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 msgid "Enterprise"
 msgstr "Entreprise"
 
@@ -16352,6 +16653,10 @@ msgstr "Qualité professionnelle avec chaîne de pensée"
 #: src/features/marketing/data/models-data.ts
 msgid "Enterprise-grade reliability and quality"
 msgstr "Fiabilité et qualité de niveau entreprise"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Entity ID (audience)"
+msgstr "ID d’entité (audience)"
 
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Entries"
@@ -16525,6 +16830,10 @@ msgstr "Hôtes des webhooks d'événements"
 msgid "events"
 msgstr "événements"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Events are kept for 12 months from the day they happen. Only owners can read them. Tell your members before you turn it on."
+msgstr "Les événements sont conservés 12 mois à partir du jour où ils se produisent. Seuls les propriétaires peuvent les lire. Informez vos membres avant de l’activer."
+
 #. placeholder {0}: row.host
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
@@ -16609,11 +16918,11 @@ msgstr "Tous les membres peuvent lire cette discussion, mais pas la modifier."
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Every member has a second factor."
-msgstr ""
+msgstr "Chaque membre a un second facteur."
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Every member now needs two-factor sign-in"
-msgstr ""
+msgstr "Chaque membre a désormais besoin de la connexion à deux facteurs"
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Every member of an organization"
@@ -16691,6 +17000,7 @@ msgstr "Génération d’images photoréalistes du quotidien, à un niveau de qu
 msgid "everyday use"
 msgstr "usage quotidien"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Everyone"
 msgstr "Tout le monde"
@@ -16710,6 +17020,10 @@ msgstr "Tous les membres d'une organisation"
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Everyone who can read the repository can read the branch. It stays until you delete it."
 msgstr "Toute personne qui peut lire le dépôt peut lire la branche. Elle reste jusqu'à ce que vous la supprimiez."
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Everyone with an address of {names} can become a member, also contractors and shared mailboxes. On a paid plan each new member is a seat that is billed."
+msgstr "Toute personne ayant une adresse de {names} peut devenir membre, y compris les prestataires et les boîtes aux lettres partagées. Avec un forfait payant, chaque nouveau membre est un siège facturé."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
@@ -16739,7 +17053,7 @@ msgstr "Correspondance exacte"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Exactly what it will be told to do, with nobody present"
-msgstr ""
+msgstr "Exactement ce qu’il devra faire, sans personne présente"
 
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Examples"
@@ -17082,6 +17396,10 @@ msgstr "Export annulé"
 msgid "Export chat"
 msgstr "Exporter la conversation"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Export CSV"
+msgstr "Exporter en CSV"
+
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Export failed"
 msgstr "Échec de l’export"
@@ -17089,6 +17407,10 @@ msgstr "Échec de l’export"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Export incomplete"
 msgstr "Export incomplet"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Export JSON"
+msgstr "Exporter en JSON"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 #: src/features/slides/components/presentation-viewer.tsx
@@ -17115,6 +17437,10 @@ msgstr "Exporter le workflow (ZIP)"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Exported {0} items"
 msgstr "{0} éléments exportés"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Exporting…"
+msgstr "Exportation…"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Expressive dynamic motion"
@@ -18024,7 +18350,7 @@ msgstr "Échec de la mise à jour du cas"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the image, video, music and speech setting"
-msgstr ""
+msgstr "Impossible de mettre à jour le réglage pour l’image, la vidéo, la musique et la voix"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
@@ -19144,7 +19470,7 @@ msgstr "Par exemple : examiner de près la gestion des erreurs, ignorer les fich
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "For mail, both are at most {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, so no message ages out of the two days that are searched before it is seen."
-msgstr ""
+msgstr "Pour les e-mails, les deux sont d’au plus {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, pour qu’aucun message ne sorte des deux jours analysés avant d’être vu."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "For production applications."
@@ -19307,6 +19633,7 @@ msgstr "France"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Free"
 msgstr "Gratuit"
@@ -19973,11 +20300,11 @@ msgstr "Recherches d’analystes du monde entier, analyses de marché et donnée
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Gmail"
-msgstr ""
+msgstr "Gmail"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Gmail account"
-msgstr ""
+msgstr "Compte Gmail"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Go"
@@ -20285,6 +20612,10 @@ msgstr "Google Veo 2 — génération de vidéos cinématographiques de haute qu
 #: src/lib/model-descriptions.ts
 msgid "Google Veo 3 — frontier video generation with native audio"
 msgstr "Google Veo 3 — génération vidéo de pointe avec audio natif"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Google, GitHub or Microsoft"
+msgstr "Google, GitHub ou Microsoft"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's advanced LLM with thinking"
@@ -21140,6 +21471,10 @@ msgstr "Comment fonctionne le routage intelligent ?"
 msgid "How it works"
 msgstr "Fonctionnement"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "How long after signing in a member has to sign in again, on every device and app. API keys and paired computers go on."
+msgstr "Délai après la connexion au bout duquel un membre doit se reconnecter, sur chaque appareil et application. Les clés API et les ordinateurs appairés continuent."
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "How long temporary chats are kept before being automatically deleted. Default: 24 hours."
 msgstr "Durée de conservation des conversations temporaires avant leur suppression automatique. Par défaut : 24 heures."
@@ -21327,6 +21662,10 @@ msgstr "Si la revue a été conservée en attente, envoyez-la ou supprimez-la d�
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
 msgstr "Si aucun lien n'arrive en 30 secondes environ, la connexion s'arrête d'elle-même."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first."
+msgstr "Si la liste est erronée un jour, un propriétaire peut tout de même entrer de n’importe où pendant une heure avec un code à deux facteurs ou une clé d’accès. Il vous en faut donc d’abord un sur votre propre compte."
 
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
@@ -22425,6 +22764,10 @@ msgstr "Invitation acceptée"
 msgid "Invitation cancelled"
 msgstr "Invitation annulée"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Invitation declined"
+msgstr "Invitation refusée"
+
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 msgid "Invitation expired"
 msgstr "Invitation expirée"
@@ -22438,9 +22781,17 @@ msgstr "Invitation introuvable"
 msgid "Invitation rejected"
 msgstr "Invitation refusée"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Invitation sent"
+msgstr "Invitation envoyée"
+
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Invitation sent successfully"
 msgstr "Invitation envoyée avec succès"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Invitation withdrawn"
+msgstr "Invitation retirée"
 
 #: src/features/auth/components/organization/organization-invitations-card.tsx
 msgid "Invitations waiting for a response"
@@ -22504,6 +22855,11 @@ msgstr "Invité par {0}"
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "Invited to join"
 msgstr "Invité à rejoindre"
+
+#. placeholder {0}: entry.invited
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Invited: {0}"
+msgstr "Invitation envoyée à : {0}"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Invites"
@@ -22591,6 +22947,10 @@ msgstr "Y a-t-il dans ce bail une clause qui permet au propriétaire d’augment
 msgid "Is this change safe to ship?"
 msgstr "Cette modification peut-elle être livrée en toute sécurité ?"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Is your identity provider not working? As an owner you can use two-factor instead."
+msgstr "Votre fournisseur d’identité ne fonctionne pas ? En tant que propriétaire, vous pouvez utiliser la connexion à deux facteurs à la place."
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Israel"
 msgstr "Israël"
@@ -22611,6 +22971,10 @@ msgstr "Ticket assigné"
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Issue tracking and project management"
 msgstr "Suivi des tickets et gestion de projet"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Issuer address"
+msgstr "Adresse de l’émetteur"
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/develop/components/develop-header.tsx
@@ -22820,6 +23184,14 @@ msgstr "Ses champs ne peuvent pas être utilisés : {problem}"
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "Son propriétaire a modifié cette procédure : elle ne peut être ni modifiée ni supprimée tant que vous agissez en son nom."
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Its owners see that you are a member. If they set rules for how members sign in, those apply to your whole account. You can leave at any time."
+msgstr "Ses propriétaires voient que vous êtes membre. S’ils fixent des règles sur la connexion des membres, elles s’appliquent à l’ensemble de votre compte. Vous pouvez partir à tout moment."
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Its owners see that you are a member. The organization has rules for how its members sign in, and they apply to your whole account right away. You can leave at any time."
+msgstr "Ses propriétaires voient que vous êtes membre. L’organisation a des règles sur la connexion de ses membres, et elles s’appliquent immédiatement à l’ensemble de votre compte. Vous pouvez partir à tout moment."
+
 #: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "Son chemin n'en est pas un que la vue des fichiers peut lire."
@@ -22857,9 +23229,25 @@ msgstr "Javanais (Indonésie)"
 msgid "job"
 msgstr "tâche"
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Join"
+msgstr "Rejoindre"
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Join {name}?"
+msgstr "Rejoindre {name} ?"
+
 #: src/features/admin/components/user-cell.tsx
 msgid "Joined {createdDate}"
 msgstr "Inscrit le {createdDate}"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Joining by company address turned off"
+msgstr "Adhésion par adresse d’entreprise désactivée"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Joining by company address turned on"
+msgstr "Adhésion par adresse d’entreprise activée"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "JPEG image"
@@ -22955,6 +23343,10 @@ msgstr "Conserver {title}"
 msgid "Keep accepting the old secret for 24 hours"
 msgstr "Continuer d’accepter l’ancien secret pendant 24 heures"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Keep an audit log"
+msgstr "Tenir un journal d’audit"
+
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "Keep answers short, and show the code first."
 msgstr "Répondez brièvement et montrez d’abord le code."
@@ -23014,7 +23406,7 @@ msgstr "Garder les secrets hors du message"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Keep sensitive terms out of image, video, music and speech"
-msgstr ""
+msgstr "Exclure les termes sensibles de l’image, de la vidéo, de la musique et de la voix"
 
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
@@ -23106,6 +23498,7 @@ msgctxt "fact about a model"
 msgid "Kind"
 msgstr "Type"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Kind of event"
 msgstr "Type d'événement"
@@ -23386,6 +23779,11 @@ msgstr "Dernière image"
 msgid "Last heard from it"
 msgstr "Dernier signe de vie"
 
+#. placeholder {0}: i18n.date(new Date(connection.lastUsedAt), { dateStyle: "medium" })
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Last heard from on {0}."
+msgstr "Dernier contact le {0}."
+
 #. placeholder {0}: importStatus.importedConversations
 #. placeholder {1}: PROVIDER_LABELS[importStatus.provider as ImportProvider] ?? importStatus.provider
 #. placeholder {2}: formatDate(importStatus.createdAt, i18n.locale)
@@ -23665,7 +24063,7 @@ msgstr "Partir"
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Leave {organizationName}?"
-msgstr ""
+msgstr "Quitter {organizationName} ?"
 
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/routes/(public)/guest.tsx
@@ -23696,13 +24094,17 @@ msgstr "Laisser vide pour un arrière-plan transparent"
 msgid "Leave empty to keep the saved password"
 msgstr "Laissez vide pour conserver le mot de passe enregistré"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Leave empty to keep the secret that is stored."
+msgstr "Laissez vide pour conserver le secret enregistré."
+
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Leave empty to use input from connected node"
 msgstr "Laisser vide pour utiliser l’entrée du nœud connecté"
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Leave organization"
-msgstr ""
+msgstr "Quitter l’organisation"
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
@@ -23767,6 +24169,10 @@ msgstr "Mentions légales"
 msgid "Length"
 msgstr "Durée"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Length of sign-ins changed"
+msgstr "Durée des connexions modifiée"
+
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx
 #: src/features/chat/components/cinema-studio/cinema-toggle-button.tsx
 msgid "Lens"
@@ -23827,6 +24233,14 @@ msgstr "Autoriser l'exécution : {0}"
 msgid "Let maintainers push to this branch"
 msgstr "Autoriser les mainteneurs à pousser sur cette branche"
 
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Let people with a company address join"
+msgstr "Laisser les personnes ayant une adresse d’entreprise rejoindre"
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Let people with a company address join?"
+msgstr "Laisser les personnes ayant une adresse d’entreprise rejoindre ?"
+
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Let replies use tools"
 msgstr "Autoriser les outils dans les réponses"
@@ -23845,11 +24259,15 @@ msgstr "Laissez l’agent travailler sur un serveur auquel vous accédez en SSH.
 
 #: src/features/settings/components/personalization/follow-ups-switch.tsx
 msgid "Let the assistant offer to set a reminder or a recurring task from a chat. You approve the exact schedule and instructions each time; nothing is created without it. Works only in your own private chats, and never after the chat holds web content or attached text, or while you have skills enabled."
-msgstr ""
+msgstr "Laissez l’assistant proposer de définir un rappel ou une tâche récurrente à partir d’une discussion. Vous approuvez à chaque fois le calendrier exact et les instructions ; rien n’est créé sans cela. Fonctionne uniquement dans vos propres discussions privées, et jamais après que la discussion contient du contenu web ou du texte joint, ni lorsque des compétences sont activées."
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Let the bot use its computer"
 msgstr "Laisser le bot utiliser son ordinateur"
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Let them join"
+msgstr "Les laisser rejoindre"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Let’s talk"
@@ -23900,6 +24318,10 @@ msgstr "Tâches de raisonnement légères avec le petit modèle d’Alibaba dot�
 msgid "Like General, but also specifies output format, validation rules, and examples."
 msgstr "Comme Général, mais précise aussi le format de sortie, les règles de validation et des exemples."
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Limit addresses"
+msgstr "Limiter les adresses"
+
 #: src/features/tasks/components/task-scope-fields.tsx
 msgid "Limit files"
 msgstr "Limiter les fichiers"
@@ -23911,6 +24333,10 @@ msgstr "Limiter la hauteur des longs blocs de code"
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "Limit reached"
 msgstr "Limite atteinte"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Limit sign-ins"
+msgstr "Limiter les connexions"
 
 #: src/features/tasks/components/task-scope-fields.tsx
 msgid "Limit skills"
@@ -24275,7 +24701,7 @@ msgstr "Chargement"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Loading accounts…"
-msgstr ""
+msgstr "Chargement des comptes…"
 
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
 msgid "Loading API keys…"
@@ -24611,7 +25037,7 @@ msgstr "Chargement de vos compétences…"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Loading your time zone…"
-msgstr ""
+msgstr "Chargement de votre fuseau horaire…"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: ../../packages/ui/src/components/elevenlabs/mic-selector.tsx
@@ -25142,6 +25568,14 @@ msgstr "Améliorations majeures du raisonnement et du suivi des instructions"
 msgid "Make {name} the default repository"
 msgstr "Définir {name} comme dépôt par défaut"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token"
+msgstr "Créer un nouveau jeton"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token?"
+msgstr "Créer un nouveau jeton ?"
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Make a picture for our 2.0 release: one big number on green."
 msgstr "Fais une image pour notre version 2.0 : un grand chiffre sur fond vert."
@@ -25161,6 +25595,10 @@ msgstr "Définir par défaut"
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Make longer"
 msgstr "Allonger"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Make members sign in again?"
+msgstr "Obliger les membres à se reconnecter ?"
 
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "Make my own copy"
@@ -25636,6 +26074,10 @@ msgstr "Génération vidéo de qualité moyenne avec les dernières amélioratio
 msgid "Melbourne"
 msgstr "Melbourne"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "member"
+msgstr "membre"
+
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/invite-member-dialog.tsx
@@ -25657,9 +26099,29 @@ msgstr "Accès des membres à une compétence modifié"
 msgid "Member access to rule files changed"
 msgstr "Accès des membres aux fichiers de règles modifié"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member added to a team"
+msgstr "Membre ajouté à une équipe"
+
 #: src/features/auth/components/team/add-team-member-dialog.tsx
 msgid "Member added to team"
 msgstr "Membre ajouté à l’équipe"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member joined"
+msgstr "Membre arrivé"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member left"
+msgstr "Membre parti"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member removed"
+msgstr "Membre retiré"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member removed from a team"
+msgstr "Membre retiré d’une équipe"
 
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Member removed from team"
@@ -25669,6 +26131,10 @@ msgstr "Membre retiré de l’équipe"
 msgid "Member removed successfully"
 msgstr "Membre retiré avec succès"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member role changed"
+msgstr "Rôle d’un membre modifié"
+
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 msgid "Member role updated"
 msgstr "Rôle du membre mis à jour"
@@ -25677,11 +26143,19 @@ msgstr "Rôle du membre mis à jour"
 msgid "Member role updated successfully"
 msgstr "Rôle du membre mis à jour avec succès"
 
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Member: {subject}"
+msgstr "Membre : {subject}"
+
 #: src/features/auth/components/organization/organization-members-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Members"
 msgstr "Membres"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Members and teams"
+msgstr "Membres et équipes"
 
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Members by default"
@@ -25699,6 +26173,10 @@ msgstr "Les membres ne pourront plus lire ses fichiers, et leurs discussions ces
 msgid "Members can no longer read this chat. People you invited keep their access."
 msgstr "Les membres ne pourront plus lire cette discussion. Les personnes que vous avez invitées gardent leur accès."
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Members can now work only from these addresses"
+msgstr "Les membres ne peuvent désormais travailler que depuis ces adresses"
+
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members can offer changes. You or an organization admin approve them."
 msgstr "Les membres peuvent proposer des modifications. Vous ou un administrateur de l'organisation les approuvez."
@@ -25710,6 +26188,15 @@ msgstr "Les membres peuvent suggérer des modifications"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members can use it. Organization owners and admins can still edit it."
 msgstr "Les membres peuvent l'utiliser. Les propriétaires et administrateurs de l'organisation peuvent toujours la modifier."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Members can work from anywhere"
+msgstr "Les membres peuvent travailler de n’importe où"
+
+#. placeholder {0}: hoursLabel(hours)
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Members now sign in again after {0}"
+msgstr "Les membres se reconnectent désormais après {0}"
 
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Members of {organizationName} can attach this collection and the AI can cite it for them. Only you can change it."
@@ -25724,9 +26211,37 @@ msgstr "Membres de l'organisation"
 msgid "Members of your active organization can use it."
 msgstr "Les membres de votre organisation active peuvent l’utiliser."
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members sign in to Neore through your company's identity provider, such as Okta, Microsoft Entra or Google Workspace."
+msgstr "Les membres se connectent à Neore via le fournisseur d’identité de votre entreprise, comme Okta, Microsoft Entra ou Google Workspace."
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Members stay. Accounts your directory closed can be used again, but are not in your organization. People you remove in your directory from now on keep their access here."
+msgstr "Les membres restent. Les comptes fermés par votre annuaire peuvent être réutilisés, mais ne sont pas dans votre organisation. Les personnes que vous retirez désormais de votre annuaire conservent leur accès ici."
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members who are signed in another way have to sign in again right away. Their API keys and paired computers stop until they have signed in this way once."
+msgstr "Les membres connectés d’une autre façon doivent se reconnecter immédiatement. Leurs clés API et ordinateurs appairés cessent de fonctionner jusqu’à ce qu’ils se soient connectés une fois de cette façon."
+
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Members who are signed in without a second factor are asked for one right away."
-msgstr ""
+msgstr "Les membres connectés sans second facteur sont invités à en fournir un immédiatement."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Members who are somewhere else are stopped right away, and so are their API keys and paired computers there. The phone app and the browser extension sign them out."
+msgstr "Les membres situés ailleurs sont bloqués immédiatement, ainsi que leurs clés API et ordinateurs appairés sur place. L’application mobile et l’extension de navigateur les déconnectent."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Members who signed in longer ago have to sign in again right away. Work they have running goes on."
+msgstr "Les membres connectés depuis plus longtemps doivent se reconnecter immédiatement. Les travaux en cours continuent."
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members with an address of a verified domain can sign in no other way. Everyone else needs two-factor sign-in. An owner can still use two-factor, in case your identity provider is down."
+msgstr "Les membres ayant une adresse d’un domaine vérifié ne peuvent se connecter d’aucune autre façon. Tous les autres ont besoin de la connexion à deux facteurs. Un propriétaire peut toujours utiliser les deux facteurs, au cas où votre fournisseur d’identité serait indisponible."
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members with an address of your domains now need your single sign-on"
+msgstr "Les membres ayant une adresse de vos domaines ont désormais besoin de votre authentification unique"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "memories"
@@ -26109,6 +26624,10 @@ msgstr "MusicGen de Meta, texte-vers-musique — variantes medium / large / melo
 #: src/features/marketing/data/models-data.ts
 msgid "Meta's well-established and widely-deployed model"
 msgstr "Le modèle éprouvé et largement déployé de Meta"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Metadata document (XML)"
+msgstr "Document de métadonnées (XML)"
 
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
@@ -27028,6 +27547,7 @@ msgstr "nom"
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
@@ -27253,6 +27773,7 @@ msgstr "Prompt négatif (facultatif)"
 msgid "Neither of the two computers is online. Open Neore on one to delete the branch."
 msgstr "Aucun des deux ordinateurs n'est en ligne. Ouvrez Neore sur l'un d'eux pour supprimer la branche."
 
+#: src/features/organization-security/lib/describe-audit.ts
 #: src/features/settings/components/chat/background-model-setting.tsx
 msgid "Neore"
 msgstr "Neore"
@@ -27372,6 +27893,14 @@ msgstr "Neore sur votre ordinateur n’est pas à jour."
 #: src/features/chat/move/move-copy.ts
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "Neore sur votre ordinateur n’est pas à jour. Mettez-le à jour, puis réessayez."
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Neore support"
+msgstr "Assistance Neore"
+
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Neore support acted for this person"
+msgstr "L’assistance Neore a agi à la place de cette personne"
 
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Neore use cases"
@@ -27580,7 +28109,7 @@ msgstr "Plus récents d’abord"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "New Gmail mail"
-msgstr ""
+msgstr "Nouvel e-mail Gmail"
 
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/tasks-page.tsx
@@ -27611,7 +28140,7 @@ msgstr "Nouvel identifiant"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "New mail arrives"
-msgstr ""
+msgstr "Un nouvel e-mail arrive"
 
 #: src/lib/model-descriptions.ts
 msgid "New model excelling at anime"
@@ -27682,9 +28211,17 @@ msgstr "Nouveau texte"
 msgid "New this week"
 msgstr "Nouveaux cette semaine"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "New token"
+msgstr "Nouveau jeton"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "New Trigger"
 msgstr "Nouveau déclencheur"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "New two-factor backup codes made"
+msgstr "Nouveaux codes de secours à deux facteurs créés"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "New user registrations per day"
@@ -27783,7 +28320,7 @@ msgstr "question suivante"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Next run for you: {nextRunText}"
-msgstr ""
+msgstr "Prochaine exécution pour vous : {nextRunText}"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
@@ -28143,6 +28680,10 @@ msgstr "Aucun appareil associé."
 msgid "No diff data available for this version"
 msgstr "Aucune différence disponible pour cette version"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "No directory connected"
+msgstr "Aucun annuaire connecté"
+
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "No emoji found"
 msgstr "Aucun emoji trouvé"
@@ -28252,6 +28793,10 @@ msgstr "Aucune icône trouvée"
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx
 msgid "No ideas are made while memory is off."
 msgstr "Aucune idée n'est proposée tant que la mémoire est désactivée."
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "No identity provider connected"
+msgstr "Aucun fournisseur d’identité connecté"
 
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 #: src/features/chat/thread/media-gallery-view.tsx
@@ -28621,11 +29166,11 @@ msgstr "Sans recherche"
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "No second factor yet: {named}"
-msgstr ""
+msgstr "Pas encore de second facteur : {named}"
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "No second factor yet: {named} and {more} more"
-msgstr ""
+msgstr "Pas encore de second facteur : {named} et {more} autres"
 
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
@@ -28843,6 +29388,14 @@ msgstr "Non. L’import ne change rien chez ChatGPT, vous pouvez donc utiliser l
 msgid "Nobody"
 msgstr "Personne"
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Nobody can sign in through it any more, and every member needs two-factor sign-in instead."
+msgstr "Plus personne ne peut se connecter par ce moyen, et chaque membre a besoin de la connexion à deux facteurs à la place."
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Nobody can sign in through it any more. Members use their other ways to sign in, or a link sent to their address."
+msgstr "Plus personne ne peut se connecter par ce moyen. Les membres utilisent leurs autres moyens de connexion ou un lien envoyé à leur adresse."
+
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "Nobody is there to approve anything, so an agent step can only read."
 msgstr "Personne n'est là pour approuver quoi que ce soit : une étape d'agent ne peut donc que lire."
@@ -29045,7 +29598,7 @@ msgstr "Non confirmé depuis 60 jours"
 
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Not connected: put the login in a header, not in the address"
-msgstr ""
+msgstr "Non connecté : mettez l’identifiant dans un en-tête, pas dans l’adresse"
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Not covered by the guide"
@@ -29070,6 +29623,10 @@ msgstr "Tout n’a pas pu être lu"
 #: src/features/develop/components/failure-notice.tsx
 msgid "Not found"
 msgstr "Introuvable"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Not from this network"
+msgstr "Pas depuis ce réseau"
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Not in your account"
@@ -29140,6 +29697,10 @@ msgstr "Ne pas envoyer"
 msgid "Not sent to {names}."
 msgstr "Non envoyé à {names}."
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "not set"
+msgstr "non défini"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
@@ -29166,6 +29727,10 @@ msgstr "Pas celles-ci"
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Not typing in a field"
 msgstr "Hors saisie dans un champ"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Not verified"
+msgstr "Non vérifié"
 
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/workflow/components/nodes/comment-node.tsx
@@ -29268,6 +29833,10 @@ msgstr "Rien de nouveau ne démarre : ni réponses, ni tâches, ni routines, ni 
 #: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Nothing of yours is shared by a link, an invite or a person's access. Projects and prompts you made in an organization's space are open to its members."
 msgstr "Rien de ce qui est à vous n'est partagé par un lien, une invitation ou l'accès d'une personne. Les projets et prompts que vous avez créés dans l'espace d'une organisation sont ouverts à ses membres."
+
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Nothing recorded yet."
+msgstr "Rien d’enregistré pour le moment."
 
 #: src/features/marketing/landing-chat/places-answer.tsx
 #: src/features/marketing/landing-chat/site-links.ts
@@ -29476,6 +30045,10 @@ msgstr "Désactivé : un message envoyé pendant que la réponse s'écrit attend
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Off: no tool calls"
 msgstr "Désactivé : aucun appel d'outil"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Off: none of your domains is verified."
+msgstr "Désactivé : aucun de vos domaines n’est vérifié."
 
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Offer at most 10 different answers, and wait at most 30 days for one"
@@ -29826,11 +30399,19 @@ msgstr "Continuez seulement si vous venez de lancer `neore-host pair` sur un ord
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an OR binds tighter than the space around it, and the terms are saved with every group in parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
-msgstr ""
+msgstr "Uniquement from: et subject:, combinés avec OR et des parenthèses ; comme dans Gmail, un OR lie plus fort que l’espace qui l’entoure, et les termes sont enregistrés avec chaque groupe entre parenthèses. La première vérification enregistre seulement le contenu actuel de votre boîte de réception ; les e-mails des deux derniers jours sont examinés. Une recherche qui correspond à plus de 200 messages sur cette période, ou qui doit lire plus de {EVENT_MAX_MAIL_THREAD_READS} fils de plus de cinq messages, arrête le déclencheur : restreignez-la avec un expéditeur ou un objet."
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Only if your provider sends the email address under another name than \"email\"."
+msgstr "Uniquement si votre fournisseur envoie l’adresse e-mail sous un autre nom que \"email\"."
 
 #: src/features/evals/components/run-comparison.tsx
 msgid "Only in one run"
 msgstr "Dans une seule exécution"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "only listed addresses"
+msgstr "uniquement les adresses répertoriées"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Only listed tools"
@@ -29838,7 +30419,7 @@ msgstr "Uniquement les outils listés"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Only mail matching (optional)"
-msgstr ""
+msgstr "Uniquement les e-mails correspondants (facultatif)"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Only organization owners can manage billing settings"
@@ -30259,9 +30840,10 @@ msgstr "Ouvrir la conversation de l’exécution"
 msgid "Open search"
 msgstr "Ouvrir la recherche"
 
-#: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/organization-security/components/access-limits-card.tsx
+#: src/features/organization-security/components/own-sign-in-first.tsx
 msgid "Open security settings"
-msgstr ""
+msgstr "Ouvrir les paramètres de sécurité"
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/features/home/components/daily-brief-offer.tsx
@@ -30353,7 +30935,7 @@ msgstr "Ouvrir le téléchargement"
 #. placeholder {0}: issue.reference
 #: src/features/chat/sidebar/thread-issues.tsx
 msgid "Open the issue {0} in a new tab"
-msgstr ""
+msgstr "Ouvrir le ticket {0} dans un nouvel onglet"
 
 #: src/features/marketing/search-pages/compare-page.tsx
 msgid "Open the model list in a new chat, switch it from “Single” to “Parallel”, tick two to six, and confirm."
@@ -30676,6 +31258,10 @@ msgstr "Ouverte par {0}, {1}"
 msgid "Opened from this chat"
 msgstr "Ouvert depuis cette conversation"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "OpenID Connect"
+msgstr "OpenID Connect"
+
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Opening {requestNoun}…"
@@ -30717,6 +31303,10 @@ msgstr "Ouverture de la page. Cela peut prendre jusqu'à une minute."
 #: src/features/pages/components/page-invite-accept.tsx
 msgid "Opening the shared page…"
 msgstr "Ouverture de la page partagée…"
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Opening your company's sign-in page"
+msgstr "Ouverture de la page de connexion de votre entreprise"
 
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
@@ -30948,6 +31538,10 @@ msgstr "Organisation créée avec succès"
 msgid "Organization deleted successfully"
 msgstr "Organisation supprimée avec succès"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Organization details changed"
+msgstr "Détails de l’organisation modifiés"
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-name-card.tsx
 msgid "Organization Name"
@@ -30974,9 +31568,17 @@ msgstr "Organisation uniquement"
 msgid "Organization policy"
 msgstr "Politique de l'organisation"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Organization policy changed"
+msgstr "Politique de l’organisation modifiée"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Organization policy saved"
 msgstr "Politique de l'organisation enregistrée"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Organization settings"
+msgstr "Paramètres de l’organisation"
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-slug-card.tsx
@@ -31209,6 +31811,10 @@ msgstr "Écraser"
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Overwrite with mine"
 msgstr "Écraser avec ma version"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "owner"
+msgstr "propriétaire"
 
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
@@ -31463,6 +32069,18 @@ msgstr "Validé"
 msgid "Passed check"
 msgstr "Contrôle réussi"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "passkey"
+msgstr "clé d’accès"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Passkey added"
+msgstr "Clé d’accès ajoutée"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Passkey removed"
+msgstr "Clé d’accès retirée"
+
 #: src/features/auth/components/settings/passkey/passkeys-card.tsx
 msgid "Passkeys"
 msgstr "Clés d’accès"
@@ -31470,6 +32088,10 @@ msgstr "Clés d’accès"
 #: src/features/auth/components/settings/passkey/passkeys-card.tsx
 msgid "Passkeys allow you to sign in securely using your device's biometric authentication or security key."
 msgstr "Les clés d’accès vous permettent de vous connecter en toute sécurité grâce à l’authentification biométrique de votre appareil ou à une clé de sécurité."
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "password"
+msgstr "mot de passe"
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
@@ -31479,6 +32101,10 @@ msgstr "Les clés d’accès vous permettent de vous connecter en toute sécurit
 #: src/features/vault/components/site-logins.tsx
 msgid "Password"
 msgstr "Mot de passe"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Password changed"
+msgstr "Mot de passe modifié"
 
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Password changed successfully"
@@ -31519,6 +32145,10 @@ msgstr "Mot de passe réinitialisé avec succès"
 msgid "Password set"
 msgstr "Mot de passe défini"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Password was reset"
+msgstr "Mot de passe réinitialisé"
+
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
@@ -31541,6 +32171,10 @@ msgstr "Les exécutions passées conservent leurs résultats pour ce cas."
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Paste"
 msgstr "Coller"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Paste a new document when your provider changes its certificate. Leave empty to keep the stored one."
+msgstr "Collez un nouveau document lorsque votre fournisseur change de certificat. Laissez vide pour conserver celui enregistré."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Paste as the Callback URL in your Meta app's WhatsApp webhook configuration."
@@ -31724,9 +32358,22 @@ msgstr "En attente : publié quand vous envoyez la revue"
 msgid "people"
 msgstr "personnes"
 
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "People need an invitation to join again"
+msgstr "Une invitation est à nouveau nécessaire pour rejoindre"
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "People with a company address can join now"
+msgstr "Les personnes ayant une adresse d’entreprise peuvent désormais rejoindre"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "People with access"
 msgstr "Personnes ayant accès"
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+msgid "People with an address of {0} can no longer use your single sign-on or join without an invitation. Members stay. You can verify the domain again later."
+msgstr "Les personnes ayant une adresse de {0} ne peuvent plus utiliser votre authentification unique ni rejoindre sans invitation. Les membres restent. Vous pourrez vérifier à nouveau le domaine plus tard."
 
 #: src/features/shared-items/lib/shared-item.ts
 msgid "People you gave access"
@@ -31813,6 +32460,7 @@ msgstr "Persan"
 msgid "Persian (Iran)"
 msgstr "Persan (Iran)"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Person"
 msgstr "Personne"
@@ -31845,6 +32493,10 @@ msgstr "Personnalisation"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Phone (390 px)"
 msgstr "Téléphone (390 px)"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "phone app"
+msgstr "application mobile"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
@@ -31917,7 +32569,7 @@ msgstr "Choisissez un modèle de texte pour un message en file d'attente."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Pick an account"
-msgstr ""
+msgstr "Choisir un compte"
 
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Pick color"
@@ -32101,6 +32753,10 @@ msgstr "plan"
 #: src/features/chat/thread/host-activity.tsx
 msgid "Plan"
 msgstr "Plan"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Plan changed"
+msgstr "Forfait modifié"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Plan my week"
@@ -33253,6 +33909,7 @@ msgstr "Plan proposé"
 msgid "Pros & cons debate"
 msgstr "Débat pour et contre"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Protocol"
 msgstr "Protocole"
@@ -33260,6 +33917,14 @@ msgstr "Protocole"
 #: src/features/marketing/data/models-data.ts
 msgid "prototyping"
 msgstr "prototypage"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Prove that a domain is your organization's. Only people with an address of a verified domain can use single sign-on, or join without an invitation."
+msgstr "Prouvez qu’un domaine appartient à votre organisation. Seules les personnes ayant une adresse d’un domaine vérifié peuvent utiliser l’authentification unique ou rejoindre sans invitation."
+
+#: src/features/organization-security/components/domains-card.tsx
+#~ msgid "Prove that a domain is your organization's. Single sign-on works for addresses of verified domains only."
+#~ msgstr ""
 
 #: src/features/marketing/data/models-data.ts
 msgid "Proven cinematic aesthetic"
@@ -33326,6 +33991,10 @@ msgstr "Public"
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Public Access"
 msgstr "Accès public"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Public IP addresses or ranges, one per line, such as 203.0.113.0/24. Requests from anywhere else are refused, also with API keys and from paired computers. Leave it empty to allow every address."
+msgstr "Adresses ou plages IP publiques, une par ligne, par exemple 203.0.113.0/24. Les requêtes venant d’ailleurs sont refusées, y compris avec des clés API et depuis des ordinateurs appairés. Laissez vide pour autoriser toutes les adresses."
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Public key from the Discord Developer Portal for signature verification"
@@ -33492,7 +34161,7 @@ msgstr "Réunissez plusieurs agents, chacun avec son rôle, dans une même conve
 
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "Put the login in a header, not in the server URL"
-msgstr ""
+msgstr "Mettez l’identifiant dans un en-tête, pas dans l’URL du serveur"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Put the opening hours of the new bakery on our website."
@@ -34235,6 +34904,10 @@ msgstr "Canal rouge"
 msgid "Reddit"
 msgstr "Reddit"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Redirect address"
+msgstr "Adresse de redirection"
+
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Redirect URI to register"
 msgstr "URI de redirection à enregistrer"
@@ -34570,7 +35243,7 @@ msgstr "Se souvenir de moi"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Reminder, once, at"
-msgstr ""
+msgstr "Rappel, une fois, le"
 
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 msgid "Removal"
@@ -34583,6 +35256,8 @@ msgstr "Suppression"
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/domains-card.tsx
+#: src/features/organization-security/components/sso-card.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/favorite-models-settings.tsx
@@ -34613,12 +35288,13 @@ msgstr "Retirer \"{query}\" des recherches récentes"
 msgid "Remove \"{query}\" in messages from recent searches"
 msgstr "Retirer \"{query}\" dans les messages des recherches récentes"
 
+#. placeholder {0}: domain.domain
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
-#. placeholder {0}: provider.name
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/prompts/components/thread-variables-config.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
@@ -34629,6 +35305,11 @@ msgstr "Retirer {0}"
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Remove {0} knowledge base files?"
 msgstr "Retirer {0} fichiers de la base de connaissances ?"
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Remove {0}?"
+msgstr "Retirer {0} ?"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "Remove {fileName}"
@@ -34828,6 +35509,10 @@ msgstr "Retirer l’image de référence"
 msgid "Remove reference image {ordinal}"
 msgstr "Retirer l’image de référence {ordinal}"
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Remove single sign-on?"
+msgstr "Supprimer l’authentification unique ?"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Remove sort"
@@ -34851,10 +35536,14 @@ msgstr "Retirer le tag {tag}"
 msgid "Remove the comment on {0}"
 msgstr "Supprimer le commentaire sur {0}"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Remove the connection to use another provider."
+msgstr "Supprimez la connexion pour utiliser un autre fournisseur."
+
 #. placeholder {0}: issue.reference
 #: src/features/chat/sidebar/thread-issues.tsx
 msgid "Remove the issue {0}"
-msgstr ""
+msgstr "Retirer le ticket {0}"
 
 #. placeholder {0}: server.name
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -35190,16 +35879,25 @@ msgid "Requests waiting for you"
 msgstr "Demandes en attente de votre réponse"
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/organization-security/components/sso-card.tsx
 msgid "Require it"
-msgstr ""
+msgstr "L’exiger"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require single sign-on"
+msgstr "Exiger l’authentification unique"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require single sign-on?"
+msgstr "Exiger l’authentification unique ?"
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Require two-factor sign-in"
-msgstr ""
+msgstr "Exiger la connexion à deux facteurs"
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Require two-factor sign-in?"
-msgstr ""
+msgstr "Exiger la connexion à deux facteurs ?"
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
@@ -35574,7 +36272,7 @@ msgid "Retrieval · {0} cases"
 msgstr "Recherche · {0} cas"
 
 #. placeholder {0}: formatPercent(result.retrieval.hitAtK)
-#. placeholder {1}: result.retrieval.mrr.toFixed(2)
+#. placeholder {1}: formatFixed(result.retrieval.mrr, i18n.locale, 2)
 #. placeholder {2}: formatPercent(result.retrieval.contextPrecision)
 #. placeholder {3}: formatPercent(result.retrieval.contextRecall)
 #: src/features/evals/components/run-detail.tsx
@@ -36334,6 +37032,11 @@ msgstr "Même dépôt"
 msgid "Same seed = reproducible results"
 msgstr "Même seed = résultats reproductibles"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "SAML"
+msgstr "SAML"
+
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Sampler"
 msgstr "Échantillonneur"
@@ -36381,6 +37084,7 @@ msgstr "Arabie saoudite"
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-labels-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -36406,6 +37110,10 @@ msgstr "Économisez 25 %"
 #: src/features/chat/files/file-save-button.tsx
 msgid "Save a copy"
 msgstr "Enregistrer une copie"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Save addresses"
+msgstr "Enregistrer les adresses"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
@@ -36524,7 +37232,7 @@ msgstr "Conservez ces codes de secours en lieu sûr. Ils vous permettent d’acc
 
 #: src/features/organization-security/components/second-factor-setup.tsx
 msgid "Save these backup codes now: they are shown once, and each signs you in once if you lose your device."
-msgstr ""
+msgstr "Enregistrez ces codes de secours maintenant : ils ne sont affichés qu’une fois, et chacun vous connecte une fois si vous perdez votre appareil."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Save this policy anyway?"
@@ -36705,7 +37413,7 @@ msgstr "Le scan ne fonctionne pas ? Copiez cette clé et saisissez-la manuelleme
 
 #: src/features/organization-security/components/second-factor-setup.tsx
 msgid "Scan this code with your authenticator app, or enter the key by hand."
-msgstr ""
+msgstr "Scannez ce code avec votre application d’authentification ou saisissez la clé à la main."
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "scan this QR code. it will generate a 6 digit code for you to enter below."
@@ -36769,6 +37477,10 @@ msgstr "Planificateur"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Schedules and webhooks"
 msgstr "Planifications et webhooks"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "SCIM address (base URL)"
+msgstr "Adresse SCIM (URL de base)"
 
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -37188,6 +37900,10 @@ msgstr "Recherche..."
 msgid "Searching…"
 msgstr "Recherche…"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "second factor"
+msgstr "second facteur"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "secret"
 msgstr "secret"
@@ -37233,6 +37949,10 @@ msgstr "Sécurité"
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "Security Reviewer"
 msgstr "Relecteur sécurité"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Security rules reset by support"
+msgstr "Règles de sécurité réinitialisées par l’assistance"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Security, performance and maintainability reviewers answer side by side; the review lead merges their findings."
@@ -37497,7 +38217,7 @@ msgstr "{requestNoun} sélectionné(e)"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Selected account"
-msgstr ""
+msgstr "Compte sélectionné"
 
 #: src/features/settings/components/chat/thread-select.tsx
 msgid "Selected chat"
@@ -37923,6 +38643,10 @@ msgstr "Serveurs via SSH"
 msgid "Service"
 msgstr "Service"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Session length and network"
+msgstr "Durée de session et réseau"
+
 #: src/features/admin/components/audit-log-card.tsx
 msgid "Session Revocations"
 msgstr "Révocations de sessions"
@@ -37979,6 +38703,10 @@ msgstr "Définissez la focale en millimètres"
 msgid "Set the text direction for the application. RTL is used for languages like Arabic, Hebrew, and Persian."
 msgstr "Définissez le sens du texte de l’application. Le RTL est utilisé pour des langues comme l’arabe, l’hébreu et le persan."
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Set up"
+msgstr "Configurer"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Set up a local model server"
 msgstr "Configurer un serveur de modèles local"
@@ -37994,7 +38722,7 @@ msgstr "Configurer un webhook"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Set up by the assistant, with your approval"
-msgstr ""
+msgstr "Configuré par l’assistant, avec votre approbation"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Set up coding"
@@ -38010,7 +38738,7 @@ msgstr "Configurez des agents de code sur vos propres machines. Passez n’impor
 
 #: src/features/chat/thread/tool-approval.tsx
 msgid "Set up this follow-up?"
-msgstr ""
+msgstr "Configurer ce suivi ?"
 
 #: src/features/marketing/data/tutorials.ts
 msgid "Set up triggers to automate tasks on a schedule, via webhooks, or in response to events."
@@ -38018,11 +38746,11 @@ msgstr "Configurez des déclencheurs pour automatiser des tâches selon une plan
 
 #: src/features/organization-security/components/second-factor-setup.tsx
 msgid "Set up two-factor"
-msgstr ""
+msgstr "Configurer les deux facteurs"
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Set up two-factor sign-in"
-msgstr ""
+msgstr "Configurer la connexion à deux facteurs"
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
@@ -38324,7 +39052,7 @@ msgstr "Faut-il envoyer ceci ?"
 
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "Show"
-msgstr ""
+msgstr "Afficher"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Show {fieldLabel}"
@@ -38396,6 +39124,10 @@ msgstr "Afficher comme"
 #: ../../packages/chat-ui/src/chat/page-context-chip.tsx
 msgid "Show attached content"
 msgstr "Afficher le contenu joint"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Show earlier events"
+msgstr "Afficher les événements précédents"
 
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Show every maker"
@@ -38480,6 +39212,7 @@ msgstr "Afficher plus de dossiers"
 msgid "Show more projects"
 msgstr "Afficher plus de projets"
 
+#: src/features/organization-security/components/audit-log-list.tsx
 #: src/features/sharing-history/components/history-list.tsx
 msgid "Show older events"
 msgstr "Afficher les événements plus anciens"
@@ -38669,6 +39402,7 @@ msgid "Sign In"
 msgstr "Se connecter"
 
 #: src/features/auth/components/auth/signed-out.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Sign in again"
 msgstr "Se reconnecter"
 
@@ -38676,9 +39410,17 @@ msgstr "Se reconnecter"
 msgid "Sign In Again"
 msgstr "Se reconnecter"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Sign in again after"
+msgstr "Se reconnecter après"
+
 #: src/features/chat/host/host-send-errors.ts
 msgid "Sign in again to send."
 msgstr "Reconnectez-vous pour envoyer."
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Sign in another way"
+msgstr "Se connecter autrement"
 
 #: src/features/auth/hooks/use-credential-change-block.ts
 msgid "Sign in as yourself to change this. It can't be changed while impersonating."
@@ -38753,6 +39495,10 @@ msgstr "Connectez-vous à votre compte pour l’utiliser."
 msgid "Sign in with {0}"
 msgstr "Se connecter avec {0}"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Sign in with {organizationName}"
+msgstr "Se connecter avec {organizationName}"
+
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
 msgstr "Se connecter avec un code par e-mail"
@@ -38769,6 +39515,10 @@ msgstr "Se connecter avec une clé d’accès"
 #: src/features/auth/components/auth/magic-link-button.tsx
 msgid "Sign in with password"
 msgstr "Se connecter avec un mot de passe"
+
+#: src/features/auth/components/auth/sso-button.tsx
+msgid "Sign in with your company"
+msgstr "Se connecter avec votre entreprise"
 
 #: src/features/devices/components/agent-sign-in.tsx
 #: src/features/organization-security/components/access-refused-screen.tsx
@@ -38840,9 +39590,21 @@ msgstr "Vérifications de la progression de la connexion : {count}"
 msgid "Sign-in request"
 msgstr "Demande de connexion"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Sign-in rule changed"
+msgstr "Règle de connexion modifiée"
+
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Sign-in security"
-msgstr ""
+msgstr "Sécurité de la connexion"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Sign-ins and credentials"
+msgstr "Connexions et identifiants"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Sign-ins last as long as they are used"
+msgstr "Les connexions durent tant qu’elles sont utilisées"
 
 #: src/features/layout/components/nav-user.tsx
 msgid "Sign-out failed. Please try again."
@@ -38857,6 +39619,7 @@ msgid "Signature"
 msgstr "Signature"
 
 #: src/features/devices/components/agent-sign-in.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in"
 msgstr "Connecté"
@@ -38896,6 +39659,10 @@ msgstr "Améliorations significatives des capacités par rapport à Gemini 2.5 P
 msgid "Significant improvements over Gemini 3 Pro"
 msgstr "Améliorations significatives par rapport à Gemini 3 Pro"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Signing in did not work. Try again, or ask your administrator to check the connection."
+msgstr "La connexion a échoué. Réessayez ou demandez à votre administrateur de vérifier la connexion."
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "Signing in from other devices is switched off on this computer. Turn it on in the Neore app there."
 msgstr "La connexion depuis d'autres appareils est désactivée sur cet ordinateur. Activez-la dans l'application Neore de cet ordinateur."
@@ -38915,6 +39682,10 @@ msgstr "Déconnexion…"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Signing secret from your Slack App's Basic Information page"
 msgstr "Signing secret depuis la page « Basic Information » de votre application Slack"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Signs in addresses of {domains}."
+msgstr "Connecte les adresses de {domains}."
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Simple centered card"
@@ -38944,6 +39715,44 @@ msgstr "Singapour"
 #: src/components/model-picker/model-picker.tsx
 msgid "Single"
 msgstr "Unique"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "single sign-on"
+msgstr "authentification unique"
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+#: src/features/organization-security/components/sso-card.tsx
+#: src/routes/auth/sso.tsx
+msgid "Single sign-on"
+msgstr "Authentification unique"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Single sign-on changed"
+msgstr "Authentification unique modifiée"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Single sign-on connected"
+msgstr "Authentification unique connectée"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is changed"
+msgstr "L’authentification unique est modifiée"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is connected"
+msgstr "L’authentification unique est connectée"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is no longer required"
+msgstr "L’authentification unique n’est plus exigée"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is removed"
+msgstr "L’authentification unique est supprimée"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Single sign-on removed"
+msgstr "Authentification unique supprimée"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Sinhala"
@@ -41275,6 +42084,10 @@ msgstr "Supervisé"
 msgid "Supervised: a person at every step"
 msgstr "Supervisé : une personne à chaque étape"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Support signed in as a member"
+msgstr "L’assistance s’est connectée en tant que membre"
+
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Support tickets"
 msgstr "Tickets d’assistance"
@@ -41703,7 +42516,7 @@ msgstr "Vues des tâches"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Task, repeating"
-msgstr ""
+msgstr "Tâche, récurrente"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
@@ -41736,6 +42549,7 @@ msgstr "Sarcelle"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 msgid "Team"
 msgstr "Équipe"
 
@@ -41743,9 +42557,21 @@ msgstr "Équipe"
 msgid "Team bundle"
 msgstr "Bundle d’équipe"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Team changed"
+msgstr "Équipe modifiée"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Team created"
+msgstr "Équipe créée"
+
 #: src/features/auth/components/team/create-team-dialog.tsx
 msgid "Team created successfully"
 msgstr "Équipe créée avec succès"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Team deleted"
+msgstr "Équipe supprimée"
 
 #: src/features/auth/components/team/delete-team-dialog.tsx
 msgid "Team deleted successfully"
@@ -42747,6 +43573,18 @@ msgstr "L'assistant enregistre les étapes qu'il a mises au point, en s'appuyant
 msgid "The assistant turned this on because work is left to do here."
 msgstr "L’assistant a activé cette option parce qu’il reste du travail à faire ici."
 
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "The audit log could not be loaded."
+msgstr "Impossible de charger le journal d’audit."
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "The audit log is off"
+msgstr "Le journal d’audit est désactivé"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "The audit log is on"
+msgstr "Le journal d’audit est activé"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
 msgstr "La branche de base a avancé depuis que vous avez ouvert cette page, rien n'a donc été fusionné. Relisez la liste."
@@ -43200,6 +44038,10 @@ msgstr "Le diff tel qu’il était à la fin du tour. Les modifications ultérie
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "Le diff est trop volumineux pour être conservé. Les fichiers et leur nombre de lignes sont affichés."
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The directory is disconnected"
+msgstr "L’annuaire est déconnecté"
+
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The document is valid."
 msgstr "Le document est valide."
@@ -43211,6 +44053,10 @@ msgstr "Le lecteur de documents n’est pas disponible pour le moment."
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "Les documents à partir desquels la réponse doit être récupérée. Utilisés pour le taux de réussite, le MRR, la précision et le rappel."
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "The domain's DNS did not answer. Try again in a few minutes."
+msgstr "Le DNS du domaine n’a pas répondu. Réessayez dans quelques minutes."
 
 #: src/features/settings/components/personalization/memory-export-button.tsx
 msgid "The download could not be prepared. Please try again in a moment."
@@ -43901,6 +44747,10 @@ msgstr "Les chiffres ne sont pas affichés, car d'autres personnes peuvent lire 
 msgid "The operating system keychain"
 msgstr "Le trousseau du système d’exploitation"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "the organization's single sign-on"
+msgstr "l’authentification unique de l’organisation"
+
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
 msgstr "La politique enregistrée de l’organisation ne peut pas être lue, donc aucune discussion n’est supprimée. Remplacez-la d’abord sur la carte « Politique de l’organisation »."
@@ -43966,7 +44816,7 @@ msgstr "L’image est un exemple dessiné."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
-msgstr ""
+msgstr "Les espaces réservés remplacent vos termes sensibles dans les prompts d’image, de vidéo et de musique et dans la synthèse vocale. Le modèle qui dessine, filme, compose ou prononce ne voit jamais les mots ; l’image, le clip, le morceau ou la voix peut donc ne pas les montrer ni les dire. Désactivé par défaut."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
@@ -44075,6 +44925,14 @@ msgstr "La citation reste masquée tant que vous ne pouvez pas ouvrir sa discuss
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "La raison est trop longue. La limite est de {whyLimit} octets."
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "The record is not there yet. DNS changes can take a while: try again later."
+msgstr "L’enregistrement n’est pas encore là. Les modifications DNS peuvent prendre du temps : réessayez plus tard."
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "The record you added to its DNS will no longer be accepted."
+msgstr "L’enregistrement que vous avez ajouté à son DNS ne sera plus accepté."
 
 #: src/features/chat/thread/voice-note/use-voice-note-recording.ts
 msgid "The recorder could not load. Check your connection and try again."
@@ -44469,6 +45327,10 @@ msgstr "Il manque ces autorisations au jeton : {scopes}."
 msgid "The Token you entered in the server configuration"
 msgstr "Le Token que vous avez saisi dans la configuration du serveur"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The token your directory uses now stops working at once. Until you enter the new one there, no change of your directory reaches Neore."
+msgstr "Le jeton que votre annuaire utilise actuellement cesse de fonctionner immédiatement. Tant que vous n’y avez pas saisi le nouveau, aucun changement de votre annuaire n’atteint Neore."
+
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "The tool does not run. The agent is told, and goes on without it."
 msgstr "L’outil ne s’exécute pas. L’agent en est informé et continue sans lui."
@@ -44626,6 +45488,10 @@ msgstr "Thème des diagrammes Mermaid dans la discussion."
 msgid "Then download a model and use this base URL:"
 msgstr "Téléchargez ensuite un modèle et utilisez cette URL de base :"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Then enter what your identity provider gives you:"
+msgstr "Saisissez ensuite ce que votre fournisseur d’identité vous fournit :"
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "Il y a plus de commentaires que ceux qui ont été lus : certains peuvent être non résolus."
@@ -44666,6 +45532,10 @@ msgstr "Il n'y a pas encore de réponse à lire"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "Il n'y a pas d'état enregistré pour ce tour."
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "There is no single sign-on for this address."
+msgstr "Il n’y a pas d’authentification unique pour cette adresse."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There is not enough free disk space for another worktree."
@@ -44730,6 +45600,10 @@ msgstr "Ces fournisseurs ne seront jamais utilisés pour vos requêtes."
 #: src/features/projects/components/project-rule-files.tsx
 msgid "These rule files were changed meanwhile. Discard your changes to see the saved ones, then edit again."
 msgstr "Ces fichiers de règles ont été modifiés entre-temps. Abandonnez vos modifications pour voir ceux qui sont enregistrés, puis modifiez-les à nouveau."
+
+#: src/features/organization-security/components/card-read-error.tsx
+msgid "These settings could not be loaded."
+msgstr "Impossible de charger ces paramètres."
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "These skills"
@@ -44871,7 +45745,11 @@ msgstr "Ce compte est en cours de fusion : ses hôtes ne peuvent pas être modif
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "This account is not connected any more. Reconnect it in Connectors, or pick another account, before changing what this trigger watches."
-msgstr ""
+msgstr "Ce compte n’est plus connecté. Reconnectez-le dans les connecteurs, ou choisissez un autre compte, avant de modifier ce que surveille ce déclencheur."
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is suspended."
+msgstr "Ce compte est suspendu."
 
 #: src/features/auth/components/team/delete-team-dialog.tsx
 msgid "This action cannot be undone. All team members will be removed."
@@ -46008,9 +46886,14 @@ msgstr "Ce prompt configurera :"
 msgid "This question was already answered."
 msgstr "Cette question a déjà reçu une réponse."
 
+#. placeholder {0}: i18n.date(new Date(domain.lapsesAt), { dateStyle: "long" })
+#: src/features/organization-security/components/domains-card.tsx
+msgid "This record has gone from the domain's DNS. Put it back by {0}, or the domain is no longer verified."
+msgstr "Cet enregistrement a disparu du DNS du domaine. Remettez-le avant le {0}, sinon le domaine ne sera plus vérifié."
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."
-msgstr ""
+msgstr "L’heure de ce rappel est trop proche pour le configurer maintenant. Refusez-le et demandez une nouvelle heure."
 
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This removes the model files from your computer. You can pull it again later."
@@ -46087,7 +46970,7 @@ msgstr "Cette planification ne s'exécute jamais."
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
-msgstr ""
+msgstr "La prochaine exécution de ce calendrier n’a pas pu être calculée, il ne peut donc pas être approuvé ici. Refusez-le et demandez un autre calendrier."
 
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "This secret has several lines or is too long, so it cannot be saved as a key or a header."
@@ -46155,6 +47038,10 @@ msgstr "Cette session a été reprise d’une session précédente ; ce qu’ell
 msgid "This sheet appears to be empty."
 msgstr "Cette feuille semble vide."
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This sign-in could not be connected to your Neore account. Its address has to be verified and belong to one of your organization's domains."
+msgstr "Cette connexion n’a pas pu être associée à votre compte Neore. Son adresse doit être vérifiée et appartenir à l’un des domaines de votre organisation."
+
 #: src/routes/auth/extension.tsx
 msgid "This sign-in link is incomplete. Start signing in from the extension again."
 msgstr "Ce lien de connexion est incomplet. Relancez la connexion depuis l’extension."
@@ -46162,6 +47049,10 @@ msgstr "Ce lien de connexion est incomplet. Relancez la connexion depuis l’ext
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This sign-in method is finished on the computer itself."
 msgstr "Cette méthode de connexion se termine sur l'ordinateur lui-même."
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This sign-in was started in another browser, or too long ago. Start it again here."
+msgstr "Cette connexion a été lancée dans un autre navigateur, ou il y a trop longtemps. Relancez-la ici."
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-list.tsx
@@ -46609,9 +47500,17 @@ msgstr "le jeton expire le {ends}"
 msgid "Token expired"
 msgstr "Jeton expiré"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Token of the company directory renewed"
+msgstr "Jeton de l’annuaire d’entreprise renouvelé"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "Utilisation des tokens et répartition des coûts par modèle sur la période sélectionnée"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Token. Copy it now: it is shown only once."
+msgstr "Jeton. Copiez-le maintenant : il n’est affiché qu’une fois."
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
@@ -47199,6 +48098,8 @@ msgstr "Essayez d’ajuster vos termes de recherche."
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/audit-log-list.tsx
+#: src/features/organization-security/components/card-read-error.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
@@ -47419,9 +48320,21 @@ msgstr "L’authentification à deux facteurs est active. Vous aurez besoin de v
 msgid "Two-factor authentication is currently enabled for your account. This adds an extra layer of security."
 msgstr "L’authentification à deux facteurs est actuellement activée pour votre compte. Elle ajoute une couche de sécurité supplémentaire."
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "two-factor or single sign-on"
+msgstr "deux facteurs ou authentification unique"
+
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Two-factor sign-in is no longer required"
-msgstr ""
+msgstr "La connexion à deux facteurs n’est plus exigée"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Two-factor turned off"
+msgstr "Deux facteurs désactivés"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Two-factor turned on"
+msgstr "Deux facteurs activés"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -47737,6 +48650,7 @@ msgid "United States"
 msgstr "États-Unis"
 
 #: src/features/auth/components/device-code-parts.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 msgid "unknown"
 msgstr "inconnu"
 
@@ -47754,6 +48668,10 @@ msgstr "Appareil inconnu"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "Unknown model"
 msgstr "Modèle inconnu"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Unknown person"
+msgstr "Personne inconnue"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
@@ -48390,7 +49308,7 @@ msgstr "Utilisez la syntaxe {VARIABLE_PLACEHOLDER} pour ajouter du contenu dynam
 
 #: src/features/organization-security/components/second-factor-code-form.tsx
 msgid "Use a backup code"
-msgstr ""
+msgstr "Utiliser un code de secours"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
@@ -48502,7 +49420,7 @@ msgstr "Utilisez le système de mémoire de l’IA pour retenir vos préférence
 
 #: src/features/organization-security/components/second-factor-code-form.tsx
 msgid "Use the authenticator app"
-msgstr ""
+msgstr "Utiliser l’application d’authentification"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
@@ -48614,6 +49532,10 @@ msgstr "Saisie utilisateur"
 #: src/features/admin/components/users-management-card.tsx
 msgid "User Management"
 msgstr "Gestion des utilisateurs"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "User provisioning (SCIM)"
+msgstr "Provisionnement des utilisateurs (SCIM)"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "User said:"
@@ -48728,6 +49650,7 @@ msgstr "JSON valide"
 msgid "Validate data quality and prioritize authoritative sources. Essential for research tasks and fact-checking."
 msgstr "Validez la qualité des données et privilégiez les sources faisant autorité. Indispensable pour les tâches de recherche et la vérification des faits."
 
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Value"
 msgstr "Valeur"
@@ -48845,6 +49768,10 @@ msgstr "E-mail de vérification envoyé"
 msgid "Verification Token from Events & Callbacks > Encryption Strategy"
 msgstr "Verification Token depuis Events & Callbacks > Encryption Strategy"
 
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Verified"
+msgstr "Vérifié"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Verifier: not passed"
 msgstr "Vérificateur : non validé"
@@ -48857,6 +49784,18 @@ msgstr "Vérificateur : validé"
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Verify"
 msgstr "Vérifier"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Verify a domain above first. Only people in your organization, or invited to it, can sign in this way."
+msgstr "Vérifiez d’abord un domaine ci-dessus. Seules les personnes de votre organisation, ou invitées à la rejoindre, peuvent se connecter de cette façon."
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Verify a domain above first. Only people with an address of a verified domain can be provisioned."
+msgstr "Vérifiez d’abord un domaine ci-dessus. Seules les personnes ayant une adresse d’un domaine vérifié peuvent être provisionnées."
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Verify a domain first."
+msgstr "Vérifiez d’abord un domaine."
 
 #: src/features/auth/components/auth/forms/email-otp-form.tsx
 msgid "Verify Code"
@@ -49609,13 +50548,21 @@ msgstr "Surveiller uniquement cette partie (facultatif)"
 msgid "Watched repositories"
 msgstr "Dépôts surveillés"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Way to sign in added"
+msgstr "Moyen de connexion ajouté"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Way to sign in removed"
+msgstr "Moyen de connexion retiré"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "We could not check that you are signed in. Try again in a moment."
 msgstr "Nous n’avons pas pu vérifier que vous êtes connecté. Réessayez dans un instant."
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "We could not check your sign-in"
-msgstr ""
+msgstr "Nous n’avons pas pu vérifier votre connexion"
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
@@ -50326,6 +51273,10 @@ msgstr "Qui développe Neore ?"
 msgid "Who shared, unshared or changed access, kept for 12 months."
 msgstr "Qui a partagé, arrêté de partager ou modifié l'accès ; conservé 12 mois."
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Who signed in, who joined or left, and which settings changed. Never what a chat, a file or a key contains."
+msgstr "Qui s’est connecté, qui est arrivé ou parti et quels paramètres ont changé. Jamais le contenu d’une discussion, d’un fichier ou d’une clé."
+
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Who the plan covers"
 msgstr "Qui l’offre couvre"
@@ -50416,6 +51367,10 @@ msgstr "Période"
 msgid "Windows"
 msgstr "Windows"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "With a wrong list you could not get back in. Turn two-factor on first, or sign in with a passkey that checks your face, finger or PIN."
+msgstr "Avec une liste erronée, vous ne pourriez plus entrer. Activez d’abord les deux facteurs, ou connectez-vous avec une clé d’accès qui vérifie votre visage, votre doigt ou votre code PIN."
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "With admin privileges"
 msgstr "Avec privilèges d’administrateur"
@@ -50462,6 +51417,10 @@ msgstr "Documentation développeur Wix, assistance au code Velo et gestion de si
 #: src/features/settings/lib/settings-keywords.ts
 msgid "work"
 msgstr "travail"
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Work email"
+msgstr "E-mail professionnel"
 
 #. placeholder {0}: state.directory
 #: src/features/chat/host/host-clone.tsx
@@ -50893,6 +51852,10 @@ msgstr "Vous (autre onglet)"
 msgid "You are a helpful assistant that summarizes emails..."
 msgstr "Vous êtes un assistant utile qui résume les e-mails..."
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "You are a member of {name} now"
+msgstr "Vous êtes maintenant membre de {name}"
+
 #: src/features/vault/components/item-actions.tsx
 msgid "You are about to delete \"{fileName}\" from your vault. This action cannot be undone."
 msgstr "Vous êtes sur le point de supprimer « {fileName} » de votre coffre-fort. Cette action est irréversible."
@@ -50909,6 +51872,10 @@ msgstr "Vous agissez au nom de ce compte : l'enregistrement modifie le texte san
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "You are adding documents too quickly. Wait a moment and try again."
 msgstr "Vous ajoutez des documents trop rapidement. Patientez un instant et réessayez."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "You are at {place} now."
+msgstr "Vous êtes maintenant à {place}."
 
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 msgid "You are browsing as a guest. Sign in with the email address this invitation was sent to."
@@ -50938,6 +51905,14 @@ msgstr "Vous n’êtes plus membre de l’organisation de cette conversation, do
 #: src/features/chat/sharing/organization-share.tsx
 msgid "You are not a member of this chat's organization."
 msgstr "Vous n'êtes pas membre de l'organisation de cette discussion."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "You are not at one of these addresses yourself, so the list would lock you out. Add the address you are at now."
+msgstr "Vous n’êtes pas vous-même à l’une de ces adresses, la liste vous bloquerait donc. Ajoutez l’adresse où vous êtes maintenant."
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "You are not in this organization. Ask one of its owners to invite you."
+msgstr "Vous n’êtes pas dans cette organisation. Demandez à l’un de ses propriétaires de vous inviter."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "You are not watching any repository."
@@ -51010,7 +51985,7 @@ msgstr "Vous pouvez contacter notre délégué à la protection des données pou
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "You can continue"
-msgstr ""
+msgstr "Vous pouvez continuer"
 
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "You can edit the optimized prompt before applying it."
@@ -51058,7 +52033,11 @@ msgstr "Vous avez refusé cette vérification. L'agent n'utilisera plus ce site 
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "You do not want this? Leave {organizationName} and keep using Neore on your own."
-msgstr ""
+msgstr "Vous ne voulez pas de cela ? Quittez {organizationName} et continuez à utiliser Neore de votre côté."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You do not want this? Leave {organizationName} from inside its network, or ask one of its owners to remove you."
+msgstr "Vous ne voulez pas de cela ? Quittez {organizationName} depuis son réseau, ou demandez à l’un de ses propriétaires de vous retirer."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
@@ -51067,6 +52046,10 @@ msgstr "Vous recevez une notification quand une exécution se termine, nécessit
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "You handed the browser back to the agent."
 msgstr "Vous avez rendu le navigateur à l'agent."
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "You have a Neore account already. Sign in another way and join your company in Settings, under Organizations. After that you can sign in here."
+msgstr "Vous avez déjà un compte Neore. Connectez-vous autrement et rejoignez votre entreprise dans les Paramètres, sous Organisations. Vous pourrez ensuite vous connecter ici."
 
 #: src/features/develop/components/approve-action.tsx
 msgid "You have a review of this change under way. Finish or discard it first. Nothing was posted."
@@ -51111,6 +52094,10 @@ msgstr "Vous n'avez aucun fichier de connaissances."
 #: src/features/projects/components/project-tools-option.tsx
 msgid "You have no MCP servers or connected apps yet. Chats in this project use none."
 msgstr "Vous n'avez pas encore de serveurs MCP ni d'applications connectées. Les conversations de ce projet n'en utilisent aucun."
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "You have no Neore account yet, and creating one needs an invitation. Ask one of your organization's owners."
+msgstr "Vous n’avez pas encore de compte Neore, et il faut une invitation pour en créer un. Demandez à l’un des propriétaires de votre organisation."
 
 #: src/features/devices/components/device-scope.tsx
 msgid "You have no projects yet."
@@ -51167,7 +52154,7 @@ msgstr "Vous avez épuisé vos traductions du jour. Réessayez plus tard."
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "You lose access to what {organizationName} shares with you. An owner has to invite you again to come back."
-msgstr ""
+msgstr "Vous perdez l’accès à ce que {organizationName} partage avec vous. Un propriétaire devra vous réinviter pour que vous reveniez."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You marked this check done. The agent looks at the page again before it goes on."
@@ -51200,6 +52187,10 @@ msgstr "Vous voyez combien de chats ont été trouvés, et les dix premiers. Vou
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "You see how many chats would be deleted, never whose they are or what they are called."
 msgstr "Vous voyez combien de discussions seraient supprimées, jamais à qui elles appartiennent ni leur titre."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "You signed in longer ago than that, so your own sign-in would end now. Sign out, sign in again and set it then."
+msgstr "Vous vous êtes connecté il y a plus longtemps que cela, votre propre connexion prendrait donc fin maintenant. Déconnectez-vous, reconnectez-vous, puis définissez-le."
 
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
@@ -51310,6 +52301,10 @@ msgstr "Votre compte sur {host} ne peut pas lire ce dépôt."
 #: src/features/time-zone/components/travel-zone-prompt.tsx
 msgid "Your account uses {savedZone}. Schedules that follow your time zone move when you switch."
 msgstr "Votre compte utilise {savedZone}. Les planifications qui suivent votre fuseau horaire se décalent quand vous changez."
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Your address belongs to this organization, so you can join it without an invitation."
+msgstr "Votre adresse appartient à cette organisation, vous pouvez donc la rejoindre sans invitation."
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/workflow/components/run/question-card.tsx
@@ -51443,6 +52438,18 @@ msgstr "Vos commentaires sur des lignes que ce diff n’affiche pas"
 msgid "Your comments were written on an earlier version of this change. They are posted against that version, and the lines shown below may have moved."
 msgstr "Vos commentaires ont été rédigés sur une version antérieure de cette modification. Ils sont publiés sur cette version, et les lignes affichées ci-dessous ont pu bouger."
 
+#: src/features/organization-security/components/scim-card.tsx
+#~ msgid "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away."
+#~ msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore within seconds."
+msgstr "Votre annuaire d’entreprise, comme Okta ou Microsoft Entra, indique à Neore qui travaille pour vous. Les personnes qu’il répertorie peuvent rejoindre ; celles qu’il retire perdent l’accès à Neore en quelques secondes."
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Your company is on Neore"
+msgstr "Votre entreprise est sur Neore"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "your computer"
 msgstr "votre ordinateur"
@@ -51502,7 +52509,7 @@ msgstr "Vos ordinateurs n’ont pas pu être chargés."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Your connected accounts could not be loaded."
-msgstr ""
+msgstr "Impossible de charger vos comptes connectés."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Your connection ended before this review was posted. Nothing was posted."
@@ -51535,6 +52542,10 @@ msgstr "Votre valeur par défaut ({inheritedModelName})"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Your default (off)"
 msgstr "Votre valeur par défaut (désactivé)"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your directory has not called yet."
+msgstr "Votre annuaire ne s’est pas encore manifesté."
 
 #: src/features/auth/components/settings/account/update-name-card.tsx
 msgid "Your display name for your account"
@@ -51587,6 +52598,23 @@ msgstr "Votre premier chat"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Your Git servers could not be loaded."
 msgstr "Impossible de charger vos serveurs Git."
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your identity provider did not let you in. Ask your administrator for access to Neore."
+msgstr "Votre fournisseur d’identité ne vous a pas laissé entrer. Demandez à votre administrateur un accès à Neore."
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your identity provider has not verified your email address. Ask your administrator."
+msgstr "Votre fournisseur d’identité n’a pas vérifié votre adresse e-mail. Adressez-vous à votre administrateur."
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+#~ msgid "Your identity provider no longer signs in people with an address of {0}. You can verify the domain again later."
+#~ msgstr ""
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your identity provider sent an address outside your organization's domains."
+msgstr "Votre fournisseur d’identité a envoyé une adresse hors des domaines de votre organisation."
 
 #. placeholder {0}: formatNumber(contextStats.estimatedTokens, i18n.locale)
 #: src/features/chat/thread/composer-input.tsx
@@ -51702,7 +52730,7 @@ msgstr "Vos anciennes conversations s’ouvrent dans Neore, et vous continuez av
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Your organization asks for more before you can continue, but we could not read what."
-msgstr ""
+msgstr "Votre organisation demande autre chose avant que vous puissiez continuer, mais nous n’avons pas pu lire quoi."
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
@@ -51742,9 +52770,13 @@ msgstr "Votre aperçu n’a pas pu être chargé."
 msgid "Your own"
 msgstr "Les vôtres"
 
-#: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/organization-security/components/access-limits-card.tsx
+#~ msgid "Your own account has no second factor, so a wrong list would lock you out. Set it up first."
+#~ msgstr "Votre propre compte n’a pas de second facteur, une liste erronée vous bloquerait donc. Configurez-le d’abord."
+
+#: src/features/organization-security/components/own-sign-in-first.tsx
 msgid "Your own account has no second factor, so this would lock you out. Set it up first."
-msgstr ""
+msgstr "Votre propre compte n’a pas de second facteur, cela vous bloquerait donc. Configurez-le d’abord."
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
@@ -51776,7 +52808,7 @@ msgstr "Vos pages"
 
 #: src/features/organization-security/components/second-factor-setup.tsx
 msgid "Your password"
-msgstr ""
+msgstr "Votre mot de passe"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Your personalization"
@@ -51801,6 +52833,10 @@ msgstr "Impossible de charger vos projets."
 #: src/components/command-palette.tsx
 msgid "Your projects could not be loaded. Try again in a moment."
 msgstr "Impossible de charger vos projets. Réessayez dans un instant."
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Your provider must sign its assertions and send the person's email address."
+msgstr "Votre fournisseur doit signer ses assertions et envoyer l’adresse e-mail de la personne."
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Your rating"
@@ -51892,7 +52928,7 @@ msgstr "Votre session n’est pas récente. Veuillez vous déconnecter puis vous
 #. placeholder {0}: settingsError.message
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your settings could not be loaded, so the time cannot be shown in your time zone: {0}"
-msgstr ""
+msgstr "Impossible de charger vos paramètres, l’heure ne peut donc pas être affichée dans votre fuseau horaire : {0}"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Your side question"
@@ -51904,7 +52940,7 @@ msgstr "Votre connexion a changé avant l’envoi de l’approbation. Rien n’a
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Your sign-in is accepted."
-msgstr ""
+msgstr "Votre connexion est acceptée."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."
@@ -51953,7 +52989,7 @@ msgstr "Votre fuseau horaire n'a pas pu être modifié."
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone is not known yet."
-msgstr ""
+msgstr "Votre fuseau horaire n’est pas encore connu."
 
 #: src/features/time-zone/components/travel-zone-prompt.tsx
 msgid "Your time zone is now {deviceZone}."
@@ -51969,7 +53005,7 @@ msgstr "Votre fuseau horaire est maintenant mis à jour automatiquement"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone: {timeZone}"
-msgstr ""
+msgstr "Votre fuseau horaire : {timeZone}"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Your turn"

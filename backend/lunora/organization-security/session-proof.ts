@@ -3,6 +3,7 @@ import { v } from "lunorash/server";
 
 import { internalQuery } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
+import { isAccountClosed } from "./access-rows";
 
 export const getSessionProof = internalQuery
     .input({ sessionId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
@@ -12,6 +13,7 @@ export const getSessionProof = internalQuery
             secondFactorAt: v.optional(v.number()),
             secondFactorKind: v.optional(v.string()),
             signInMethod: v.optional(v.string()),
+            ssoOrganizationId: v.optional(v.string()),
         }),
     )
     .query(async ({ args, ctx }) => {
@@ -27,5 +29,12 @@ export const getSessionProof = internalQuery
             ...(session.secondFactorAt !== undefined && { secondFactorAt: session.secondFactorAt }),
             ...(session.secondFactorKind !== undefined && { secondFactorKind: session.secondFactorKind }),
             ...(session.signInMethod !== undefined && { signInMethod: session.signInMethod }),
+            ...(session.ssoOrganizationId !== undefined && { ssoOrganizationId: session.ssoOrganizationId }),
         };
     });
+
+/** {@link isAccountClosed} for a run, which reads no database itself. */
+export const isAccountClosedQuery = internalQuery
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.boolean())
+    .query(async ({ args: { userId }, ctx }) => await isAccountClosed(ctx, userId));

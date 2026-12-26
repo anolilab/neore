@@ -57,6 +57,8 @@ describe("buildAuthOptions bearer token", () => {
     it("mints its JWTs for this Worker's PUBLIC_ORIGIN, not for SITE_URL", async () => {
         vi.resetModules();
         vi.stubEnv("PUBLIC_ORIGIN", "https://api.example.test");
+        // With an origin set, `lib/encryption.ts` takes this for a running Worker and refuses to load without its key.
+        vi.stubEnv("ENCRYPTION_KEY", btoa("k".repeat(32)));
         vi.stubEnv("SITE_URL", "https://app.example.test");
 
         const { buildAuthOptions } = await import("./auth");

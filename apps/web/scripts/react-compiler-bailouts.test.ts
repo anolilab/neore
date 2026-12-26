@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -30,7 +30,9 @@ const MUST_COMPILE: Record<string, string[]> = {
 type CompilerEvent = { detail?: { options?: { reason?: string }; reason?: string }; fnLoc?: { start: { line: number } }; kind: string };
 
 type BabelCore = {
+    parseSync: (code: string, options: Record<string, unknown>) => unknown;
     transformSync: (code: string, options: Record<string, unknown>) => unknown;
+    traverse: (ast: unknown, visitor: { Program: (path: { scope: { globals: Record<string, unknown> }; stop: () => void }) => void }) => void;
 };
 
 const webRoot = resolve(import.meta.dirname, "..");
@@ -214,6 +216,71 @@ describe("react Compiler coverage of the chat components, as the build compiles 
         },
         60_000,
     );
+});
+
+/** The names a module uses without declaring them. */
+const undeclaredNames = (code: string, plugins: string[]): Set<string> => {
+    const names = new Set<string>();
+
+    babel.traverse(babel.parseSync(code, { babelrc: false, configFile: false, parserOpts: { plugins }, sourceType: "module" }), {
+        Program: (path) => {
+            for (const name of Object.keys(path.scope.globals)) {
+                names.add(name);
+            }
+
+            path.stop();
+        },
+    });
+
+    return names;
+};
+
+/** What the compiler itself writes into a module. */
+const COMPILER_GLOBALS = new Set(["Symbol", "undefined"]);
+
+/** The names the compiled module uses and declares nowhere, though the source did: each is a `ReferenceError` once that line runs. */
+const lostNames = (filename: string, source: string): string[] => {
+    const { code, lowered } = compileNativeSource(filename, source);
+    const before = undeclaredNames(lowered, filename.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"]);
+
+    return [...undeclaredNames(code, [])].filter((name) => !before.has(name) && !COMPILER_GLOBALS.has(name));
+};
+
+describe("names in the compiled output", () => {
+    it("catches a callback moved out of the factory that holds its variable", () => {
+        const source = [
+            'import { useState } from "react";',
+            "export const factory = (first: string) => {",
+            "    let current = first;",
+            "    const Probe = () => {",
+            "        const [text, setText] = useState(() => current);",
+            "",
+            "        return <button onClick={() => { current = `${text}!`; setText(() => current); }}>{text}</button>;",
+            "    };",
+            "",
+            "    return Probe;",
+            "};",
+            "",
+        ].join("\n");
+
+        expect(lostNames(resolve(webRoot, "src/probe.tsx"), source)).toStrictEqual(["current"]);
+    });
+
+    // The unit tests run the source as written, so only the build and this see what the compiler does to a component.
+    // repo-rule-disable-next-line test-timeout-override -- the fixture is every module of the app, about 16 s to compile
+    it("are all declared, in every module the web app compiles", () => {
+        const lost = ["src", "../../packages/chat-ui/src", "../../packages/ui/src"].flatMap((root) =>
+            readdirSync(resolve(webRoot, root), { recursive: true, withFileTypes: true })
+                .filter((entry) => entry.isFile() && /(?<!\.(?:d|spec|stories|test))\.tsx?$/u.test(entry.name))
+                .map((entry) => resolve(entry.parentPath, entry.name))
+                .map((filename) => {
+                    return { filename, names: lostNames(filename, readFileSync(filename, "utf8")) };
+                })
+                .filter(({ names }) => names.length > 0),
+        );
+
+        expect(lost).toStrictEqual([]);
+    }, 120_000);
 });
 
 describe("the native coverage check's own location of errors", () => {

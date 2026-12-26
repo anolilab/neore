@@ -31,6 +31,11 @@ import { clientGrantCookie } from "./auth/client-grant-cookie";
 import type { HostPairingOptions } from "./auth/cli-device-auth";
 import { cliDeviceAuth } from "./auth/cli-device-auth";
 import { guestConversion } from "./auth/guest-conversion";
+import type { AuditSink } from "./auth/organization-audit";
+import { createAuditSink, organizationAudit } from "./auth/organization-audit";
+import type { DomainJoinReader } from "./auth/domain-join";
+import { createDomainJoinReader, domainJoin } from "./auth/domain-join";
+import { organizationSso } from "./auth/organization-sso";
 import { organizationAccessGuard, rememberPasskeyVerification, SESSION_PROOF_FIELDS } from "./auth/organization-access-guard";
 import type { AccessReader } from "./organization-security/access-reader";
 import { accessReaderFor } from "./organization-security/access-reader";
@@ -46,7 +51,9 @@ import { queueOrganizationSharingEventsErase } from "./sharing-history/gdpr";
 import { queueNotePrune } from "./project-notes/sweep";
 import { queueOrganizationProposalsErase } from "./content-proposals/jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
+import { queueOrganizationAuditErase } from "./organization-security/audit-gdpr";
 import { queueOrganizationSecurityErase } from "./organization-security/erase";
+import { isSecurityFeatureOn } from "./organization-security/features";
 import { queueOrganizationRepoErase } from "./projects/gdpr";
 import { organizationOfMemberChange, queueSeatSync } from "./billing/seats";
 import { adminEmails } from "./auth/hooks";
@@ -215,6 +222,10 @@ const passkeyRelyingParty = (): { origin: string | null; rpID: string } => {
 interface AuthOptionHooks {
     /** Whether a session may use its account, by the rules of the organizations the person is in (`organization-security/`). */
     accessReader?: AccessReader;
+    /** Where the audit log of a person's organizations hears of better-auth's own routes (`auth/organization-audit.ts`). */
+    auditSink?: AuditSink;
+    /** Which organization people with an address of a domain may join (`auth/domain-join.ts`). Unset: none. */
+    domainJoinReader?: DomainJoinReader;
     /** A headless machine pairing itself by code (`auth/cli-device-auth.ts`); both run on the account's shard. */
     hostPairing?: HostPairingOptions;
     /** An anonymous user converted to a real account (a NEW user). See `lib/account-merge.ts`. */
@@ -312,6 +323,9 @@ export const AUTH_RATE_LIMIT_CUSTOM_RULES: Record<string, false | { max: number;
     // Static configuration, read on every chat page load to choose between guest chat and the signed-out chat. The
     // `/sign-in` prefix rule held it to 3 per 10 s, and a 429 reads as invite-only in the app.
     "/sign-in-methods": false,
+    // Each connect asks an address the owner typed. A person does this a few times in all.
+    "/organization-sso/connect": { max: 10, window: 60 },
+    "/organization-sso/update": { max: 10, window: 60 },
 };
 /* eslint-enable perfectionist/sort-objects */
 
@@ -338,6 +352,9 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
         // Database adapter is set by the defineAuth runtime
         emailAndPassword: {
             enabled: true,
+            onPasswordReset: async ({ user }) => {
+                await hooks.auditSink?.({ accountId: user.id, actorId: user.id, kind: "password.reset" });
+            },
             // An invitation link is a bearer credential: whoever it reaches could sign up as that address. Where mail
             // reaches an inbox, a password sign-up gets no session until the address is verified. A stage that cannot
             // deliver mail (dev capture, no transport) would lock every sign-up out, so it keeps the link as the check.
@@ -446,6 +463,24 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                     allowGuestDelete(anonymousUser, newUser);
                 },
             }),
+            // An organization's own identity provider (`auth/organization-sso.ts`). Before the two gates below: its hook vouches for the
+            // address (the organization proved the domain), and they then ask for the invitation as of anybody.
+            organizationSso({
+                isFeatureOn: async (caller) => await isSecurityFeatureOn("sso", caller),
+                onChanged: async ({ actorId, kind, organizationId, protocol }) => {
+                    await hooks.auditSink?.({ accountId: actorId, actorId, kind, organizationId, ...(protocol && { to: protocol }) });
+                },
+                ...(hooks.domainJoinReader && { joins: hooks.domainJoinReader }),
+                siteUrl: SITE_URL,
+            }),
+            // Joining by a proved company address (`auth/domain-join.ts`). After the provider above, which vouches for its addresses, and before the gate it opens.
+            domainJoin({
+                onJoined: async ({ organizationId, role, userId }) => {
+                    await queueSeatSync(organizationId);
+                    await hooks.auditSink?.({ accountId: userId, actorId: userId, kind: "member.joined", organizationId, to: role });
+                },
+                ...(hooks.domainJoinReader && { read: hooks.domainJoinReader }),
+            }),
             // `GET /sign-in-methods`, the verified-email rule for OAuth first
             // sign-in and the guest refusal under the invite gate, and no passkeys for guests.
             // Before `inviteOnly()`: since @lunora/auth alpha.268 that plugin also refuses an
@@ -528,7 +563,9 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                                 required: false,
                                 type: "number",
                             },
+                            // Never from a request: an organization admin may update the organization, and must not name its owner.
                             ownerId: {
+                                input: false,
                                 required: false,
                                 type: "string",
                             },
@@ -577,7 +614,9 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             // Records how each session was made, and closes the account to one an organization refuses.
             organizationAccessGuard({
                 ...(hooks.accessReader && { read: hooks.accessReader }),
-                onTwoFactorChanged: async ({ email, enabled }) => {
+                onTwoFactorChanged: async ({ email, enabled, userId }) => {
+                    await hooks.auditSink?.({ accountId: userId, actorId: userId, kind: enabled ? "two_factor.turned_on" : "two_factor.turned_off" });
+
                     try {
                         await sendTwoFactorChanged({ enabled, to: email });
                     } catch (error) {
@@ -586,6 +625,8 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                     }
                 },
             }),
+            // After `twoFactor()`: its hook takes a sign-in that still waits for a code back before this one looks.
+            organizationAudit(hooks.auditSink),
             // Lunora resolves identity in the worker, so only the JWT/JWKS half is
             // needed — better-auth ships that as `jwt()`.
             jwt({
@@ -743,6 +784,8 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
     const config = {
         ...buildAuthOptions({
             accessReader: accessReaderFor(env.DB as unknown as Parameters<typeof accessReaderFor>[0]),
+            auditSink: createAuditSink(env.DB as unknown as Parameters<typeof createAuditSink>[0]),
+            domainJoinReader: createDomainJoinReader(env.DB as unknown as Parameters<typeof createDomainJoinReader>[0]),
             // A machine that pairs itself by code is registered on its owner's shard. BOTH steps carry
             // `{ shardKey: userId }`: a revocation (`devicePairingRevocations`) only stops a registration that
             // runs on the same shard as the revoke.
@@ -834,6 +877,7 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                     await queueOrganizationBillingCancel(deletedOrganizationId, true);
                     await queueOrganizationPolicyErase(deletedOrganizationId);
                     await queueOrganizationSecurityErase(deletedOrganizationId);
+                    await queueOrganizationAuditErase(deletedOrganizationId);
                     await queueOrganizationRepoErase(deletedOrganizationId);
                     await queueOrganizationShareErase(deletedOrganizationId);
                     await queueOrganizationSharingEventsErase(deletedOrganizationId);

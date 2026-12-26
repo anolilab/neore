@@ -1279,6 +1279,17 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
 
+        // The audit logs of the account's organizations: its id in a row becomes the marker (`organization-security/audit-gdpr.ts`).
+        await drain(
+            "anonymise-audit-events",
+            async (round) =>
+                await context.run(
+                    internal.organization_security.audit_gdpr.anonymiseAuditEvents,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "anonymise-audit-events", round) },
+                ),
+        );
+
         // Last data step: every audited delete above wrote a `documentHistory` snapshot.
         await drain(
             "purge-user-document-history",

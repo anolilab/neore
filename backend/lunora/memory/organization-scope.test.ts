@@ -5,7 +5,7 @@
  * organization's content never reaches a run outside it and never merges into, or is revised by, another's.
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import { getThreadMemoriesForCompression } from "./compress";
@@ -33,6 +33,8 @@ const ORG_A = "org-a";
 const ORG_B = "org-b";
 
 beforeEach(async () => {
+    // Rows written in the same millisecond have no older or newer one, so the clock is held and `insert` moves it.
+    vi.useFakeTimers({ toFake: ["Date"] });
     harness = lunoraTest(schema as never);
     await harness.run(async (ctx: any) => {
         await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: USER });
@@ -40,13 +42,14 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     harness.close();
 });
 
 const run = async <T>(work: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(work)) as T;
 
-const insert = async (memory: string, extra: Record<string, unknown> = {}): Promise<string> =>
-    await run(
+const insert = async (memory: string, extra: Record<string, unknown> = {}): Promise<string> => {
+    const id = await run(
         async (ctx) =>
             await ctx.db.insert("memories", {
                 lastConfirmedAt: Date.now(),
@@ -58,6 +61,11 @@ const insert = async (memory: string, extra: Record<string, unknown> = {}): Prom
                 ...extra,
             }),
     );
+
+    vi.advanceTimersByTime(1);
+
+    return id;
+};
 
 const rowOf = async (id: string) => await run(async (ctx) => await ctx.db.get("memories", id));
 

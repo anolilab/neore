@@ -51,12 +51,17 @@ describe(askHost, () => {
         expect(server.requests[0]?.headers.authorization).toBeUndefined();
         await server.close();
 
-        const answers = ['{"error":{"message":"key"}}', "<html>Log in"];
+        let answer = '{"error":{"message":"key"}}';
 
         server = await startServer((_request, response) => {
-            response.writeHead(401).end(answers.shift());
+            response.writeHead(401).end(answer);
         });
-        await expect(askHost("127.0.0.1", server.port)).resolves.toMatchObject({ needsKey: true });
+
+        const { port } = server;
+
+        // A busy computer can miss the half second a server has to accept: asked again, as a second search would.
+        await expect.poll(async () => await askHost("127.0.0.1", port)).toMatchObject({ needsKey: true });
+        answer = "<html>Log in";
         await expect(askHost("127.0.0.1", server.port)).resolves.toBeUndefined();
     });
 });

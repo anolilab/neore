@@ -1,3 +1,4 @@
+/* eslint-disable sonarjs/no-hardcoded-ip -- public addresses are what is judged here, and the ranges kept for examples are refused */
 import { createHmac } from "node:crypto";
 
 import type { BetterAuthPlugin } from "better-auth";
@@ -45,8 +46,10 @@ const passkeyRoute = {
 
             return ctx.json({ ok: true });
         }),
+        fakePasskeyRemoval: createAuthEndpoint("/passkey/delete-passkey", { method: "POST" }, async (ctx) => ctx.json({ ok: true })),
     },
     id: "fake-passkey",
+    schema: { passkey: { fields: { userId: { type: "string" } } } },
 } satisfies BetterAuthPlugin;
 
 const createWorld = () => {
@@ -55,12 +58,13 @@ const createWorld = () => {
         invitation: [],
         member: [],
         organization: [],
+        passkey: [],
         session: [],
         twoFactor: [],
         user: [],
         verification: [],
     };
-    const rule: { current?: SignInRule } = {};
+    const rule: { current?: SignInRule; ipRanges?: string[]; isOwner?: boolean } = {};
     const links: string[] = [];
     const changes: boolean[] = [];
     let cookies = new Map<string, string>();
@@ -73,14 +77,32 @@ const createWorld = () => {
         }
 
         const user = database.user!.find((row) => row.id === session.userId);
+        const without = subject.kind === "session" ? subject.without : undefined;
         const signIn = {
             impersonated: false,
             kind: "session",
-            secondFactorKind: session.secondFactorKind as SessionSignIn["secondFactorKind"],
+            ...(without !== "second_factor" && {
+                secondFactorAt: session.secondFactorAt as number | undefined,
+                secondFactorKind: session.secondFactorKind as SessionSignIn["secondFactorKind"],
+            }),
             signInMethod: session.signInMethod as string | undefined,
+            startedAt: Date.now(),
         } satisfies SessionSignIn;
-        const twoFactorEnabled = subject.kind === "session" && subject.twoFactorEnabled === false ? false : Boolean(user?.twoFactorEnabled);
-        const refusals = judgeSignIn([{ organizationId: "org-1", organizationName: "Acme", signInRule: rule.current }], signIn, { twoFactorEnabled });
+        const twoFactorEnabled = without === undefined && Boolean(user?.twoFactorEnabled);
+        const refusals = judgeSignIn(
+            [
+                {
+                    isOwner: rule.isOwner,
+                    organizationId: "org-1",
+                    organizationName: "Acme",
+                    signInRule: rule.current,
+                    ...(rule.ipRanges && { ipRanges: rule.ipRanges }),
+                },
+            ],
+            signIn,
+            { twoFactorEnabled },
+            { address: subject.address, now: Date.now() },
+        );
 
         return refusals.length > 0 ? { refusals, status: "refused" } : { status: "ok" };
     };
@@ -396,6 +418,92 @@ describe("the organization access guard", () => {
         world.rule.current = "strong";
 
         await expect(world.post("/organization/leave", { organizationId: world.database.organization![0]!.id })).resolves.toMatchObject({ status: 200 });
+    });
+
+    it("leaves a session refused for its address no way around the rule: not out of the organization, nor to a new second factor", async () => {
+        const inside = { "cf-connecting-ip": "8.8.8.8" };
+        const outside = { "cf-connecting-ip": "9.9.9.9" };
+        const refused = { body: { code: "ORGANIZATION_ACCESS_REFUSED" }, status: 403 };
+
+        await world.signUp();
+        world.rule.ipRanges = ["8.8.8.0/24"];
+
+        await expect(world.post("/organization/leave", { organizationId: "org-1" }, outside)).resolves.toMatchObject(refused);
+        await expect(world.post("/two-factor/enable", { password: PASSWORD }, outside)).resolves.toMatchObject(refused);
+        await expect(world.post("/organization/create", { name: "A", slug: "a" }, outside)).resolves.toMatchObject(refused);
+        await expect(world.post("/sign-out", {}, outside)).resolves.toMatchObject({ status: 200 });
+
+        await world.signInByLink();
+
+        const started = await world.post("/two-factor/enable", { password: PASSWORD }, inside);
+
+        const secret = new URL(String(started.body?.totpURI)).searchParams.get("secret")!;
+
+        // Begun inside, it is not finished outside either.
+        await expect(world.post("/two-factor/verify-totp", { code: codeOf(secret) }, outside)).resolves.toMatchObject(refused);
+        await expect(world.post("/two-factor/verify-totp", { code: codeOf(secret) }, inside)).resolves.toMatchObject({ status: 200 });
+    });
+
+    it("leaves an owner of an organization with an address list one second factor, and a member free to have none", async () => {
+        const inside = { "cf-connecting-ip": "8.8.8.8" };
+        const refused = { body: { code: "OWNER_NEEDS_SECOND_FACTOR" }, status: 403 };
+
+        await world.signUp();
+        await enableTwoFactor(world, PASSWORD);
+        world.rule.ipRanges = ["8.8.8.0/24"];
+        world.rule.isOwner = true;
+
+        const userId = String(world.database.user![0]!.id);
+        const disable = async () => await world.post("/two-factor/disable", { password: PASSWORD }, inside);
+
+        await expect(disable()).resolves.toMatchObject(refused);
+
+        world.database.passkey!.push({ id: "p1", userId });
+        // Two-factor is on, so the passkey may go; then it is the last one.
+        await expect(world.post("/passkey/delete-passkey", { id: "p1" }, inside)).resolves.toMatchObject({ status: 200 });
+        await expect(disable()).resolves.toMatchObject({ status: 200 });
+        await expect(world.post("/passkey/delete-passkey", { id: "p1" }, inside)).resolves.toMatchObject(refused);
+
+        // Nor right after signing in with it, when the sign-in itself would still be let in from anywhere.
+        await world.post("/passkey/verify-authentication", {}, { "x-verified": "yes" });
+        expect(world.session()).toMatchObject({ secondFactorKind: "passkey" });
+        await expect(world.post("/passkey/delete-passkey", { id: "p1" }, inside)).resolves.toMatchObject(refused);
+
+        world.rule.isOwner = false;
+        await expect(world.post("/passkey/delete-passkey", { id: "p1" }, inside)).resolves.toMatchObject({ status: 200 });
+    });
+
+    it("does not make an old sign-in young by setting two-factor up in it", async () => {
+        await world.signUp();
+        world.session().authenticatedAt = undefined;
+        world.session().createdAt = new Date(Date.now() - 1000 * 3600);
+
+        const { createdAt } = world.session();
+
+        await enableTwoFactor(world, PASSWORD);
+        expect(world.session()).toMatchObject({ authenticatedAt: new Date(createdAt as Date).getTime(), secondFactorKind: "totp" });
+    });
+
+    it("lets a member leave from anywhere with a second factor they prove now", async () => {
+        const outside = { "cf-connecting-ip": "9.9.9.9" };
+
+        await world.signUp();
+        await world.post("/organization/create", { name: "Acme", slug: "acme" });
+
+        const organizationId = world.database.organization![0]!.id;
+        const code = await enableTwoFactor(world, PASSWORD);
+
+        world.database.member!.push({ createdAt: new Date(), id: "other", organizationId, role: "owner", userId: "someone" });
+        world.rule.ipRanges = ["8.8.8.0/24"];
+        world.forgetCookies();
+        await world.signInByLink();
+
+        await expect(world.post("/organization/leave", { organizationId }, outside)).resolves.toMatchObject({
+            body: { code: "SECOND_FACTOR_REQUIRED" },
+            status: 403,
+        });
+        await world.post("/two-factor/verify-totp", { code: code() }, outside);
+        await expect(world.post("/organization/leave", { organizationId }, outside)).resolves.toMatchObject({ status: 200 });
     });
 });
 

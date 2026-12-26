@@ -58,6 +58,24 @@ const ListKeyboard = ({ threads }: { threads: BranchNode[] }) => {
 
 const row = (threadId: string, lockedAt: number | null): BranchNode => ({ lockedAt, threadId }) as BranchNode;
 
+it("takes a key whose target is the document, as when nothing has focus", () => {
+    render(<ListKeyboard threads={[row("open", null)]} />);
+
+    // An error in the listener is reported on the window, not thrown here.
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+        event.preventDefault();
+        errors.push(event.error);
+    };
+
+    globalThis.addEventListener("error", onError);
+    // repo-rule-disable-next-line fire-event-for-user-input -- user-event sends keys to an element, never to the document
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    globalThis.removeEventListener("error", onError);
+
+    expect(errors).toStrictEqual([]);
+});
+
 describe("the context-menu key", () => {
     beforeEach(() => {
         hidden.clear();

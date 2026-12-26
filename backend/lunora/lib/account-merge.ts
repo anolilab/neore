@@ -341,6 +341,9 @@ export const GLOBAL_USER_TABLES_NOT_REASSIGNED: Readonly<Record<string, string>>
     documentHistory: "an audit trail records who acted; it is not re-attributed",
     member: "a guest joins no organization",
     memberCredits: "a guest joins no organization",
+    organizationAuditEvents:
+        "names no guest: a guest cannot turn an audit log on (`organization-security/settings.ts`) and cannot be invited to an organization that keeps one",
+    organizationExclusions: "a guest is a member of nothing, so nobody removed one",
     pinWriteLeases:
         "the in-flight pin-write lease of the account being merged or erased: it names no content, and the move removes it when it ends, so nothing re-points it",
     projectNoteGrants:
@@ -349,7 +352,9 @@ export const GLOBAL_USER_TABLES_NOT_REASSIGNED: Readonly<Record<string, string>>
     projectNoteState: "moved by the project notes' own step, as `projectNoteGrants`",
     pushDevices:
         "tied to the guest's session, which ends with the guest: the notifications module drops them, and the phone registers again under the new sign-in",
+    scimUsers: "names an account only once it was a member, which a guest never is",
     session: "better-auth's own; the guest's sessions end with the guest",
+    ssoProvider: "a guest cannot connect an identity provider (`auth/organization-sso.ts`)",
     teamMember: "a guest joins no team",
     threadFollows:
         "moved by the follows module's own step (`reassignThreadFollowsPage`, a page per mutation): a row per person and thread is unique, so where the new account already follows a thread, its row wins and the guest's is dropped",
