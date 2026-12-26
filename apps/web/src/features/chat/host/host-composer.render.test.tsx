@@ -30,7 +30,7 @@ const harness = vi.hoisted(() => {
     return {
         calls: [] as [string, unknown][],
         /** What the next sends answer, in order; an empty list answers ok. */
-        sendResults: [] as ({ error: string; ok: false } | { callId?: string; ok: true; steered?: true })[],
+        sendResults: [] as ({ error: string; ok: false } | { callId?: string; duplicate?: true; ok: true; steered?: true })[],
         /** When set, a send waits for it before it answers. */
         gate: undefined as Promise<void> | undefined,
         data: {} as Record<string, unknown>,
@@ -875,10 +875,11 @@ describe("the coding-agent composer", () => {
             await waitFor(() => expect(sendCalls()).toHaveLength(1));
             // The same text cannot be queued meanwhile.
             expect((screen.getByRole("button", { name: "Queue" }) as HTMLButtonElement).disabled).toBe(true);
-            await user.type(box, ", and then run the tests");
+            await user.type(box, " and then run the tests");
             held.release();
             await waitFor(() => expect((screen.getByRole("button", { name: "Add to this turn" }) as HTMLButtonElement).disabled).toBe(false));
-            expect(box.value).toBe("go left, and then run the tests");
+            // What was sent went in; what was typed after it stays.
+            expect(box.value).toBe("and then run the tests");
         });
 
         it("gives the words back when the computer never took the call, in front of what was typed since", async () => {
@@ -898,6 +899,188 @@ describe("the coding-agent composer", () => {
 
             await waitFor(() => expect(box.value).toBe("go left\n\nand then"));
             expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Your computer did not take the message, so it is back in the box.");
+        });
+    });
+
+    describe("Add to this turn: what is kept beyond the box", () => {
+        const STEERS = { "acp.functions.getThreadCapabilities": { groups: { turns: { followUp: { kind: "steer" } } }, reportedAt: 1, version: 1 } };
+        const running = () => mount({ ...session(), ...STEERS, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+        const add = async () => await screen.findByRole("button", { name: "Add to this turn" });
+        const deliveryIs = async (outcome: string) => {
+            harness.data = { ...harness.data, "acp.remote.getHostSteerDelivery": outcome };
+            await harness.client?.invalidateQueries();
+        };
+
+        it("follows the first call when a retry after a lost answer is answered as the same message", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [
+                { error: "unreachable", ok: false },
+                { callId: "call-1", duplicate: true, ok: true },
+            ];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+            await waitFor(() => expect((screen.getByRole("button", { name: "Add to this turn" }) as HTMLButtonElement).disabled).toBe(false));
+            await user.click(screen.getByRole("button", { name: "Add to this turn" }));
+            await waitFor(() => expect(box.value).toBe(""));
+
+            // The first call never reached the computer: its words come back.
+            await deliveryIs("failed");
+            await waitFor(() => expect(box.value).toBe("go left"));
+        });
+
+        it("sends the same words again under the same id when Queue is pressed after an add whose answer was lost", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [
+                { error: "unreachable", ok: false },
+                { callId: "call-1", ok: true, steered: true },
+            ];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+            await waitFor(() => expect((screen.getByRole("button", { name: "Queue" }) as HTMLButtonElement).disabled).toBe(false));
+            await user.click(screen.getByRole("button", { name: "Queue" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(2));
+
+            const [first, second] = sendCalls().map(([, input]) => input as { requestId: string; steer?: boolean });
+
+            expect(second?.steer).toBe(true);
+            expect(second?.requestId).toBe(first?.requestId);
+            // Not queued as a message of its own: the same words would run twice.
+            expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toHaveLength(0);
+        });
+
+        it("still queues words whose add the backend refused for good", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ error: "offline", ok: false }];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+            await waitFor(() => expect((screen.getByRole("button", { name: "Queue" }) as HTMLButtonElement).disabled).toBe(false));
+            await user.click(screen.getByRole("button", { name: "Queue" }));
+            await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toHaveLength(1));
+            expect(sendCalls()).toHaveLength(1);
+        });
+
+        it("gives back two adds that were both never taken, in the order they were sent", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [
+                { callId: "call-1", ok: true, steered: true },
+                { callId: "call-2", ok: true, steered: true },
+            ];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            await user.type(box, "go right");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(2));
+            await waitFor(() => expect(box.value).toBe(""));
+
+            await deliveryIs("failed");
+            await waitFor(() => expect(box.value).toBe("go left\n\ngo right"));
+        });
+
+        it("does not give words back that the computer took and lost, which the agent may have applied", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            await deliveryIs("unknown");
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 50);
+            });
+            expect(box.value).toBe("");
+        });
+
+        it("keeps what it is waiting for when the chat is left and opened again", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+
+            const first = running();
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            first.unmount();
+
+            running();
+            await screen.findByLabelText("Message to the coding agent");
+            await deliveryIs("failed");
+            await waitFor(() => expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).value).toBe("go left"));
+        });
+
+        it("does not keep words in flight as an unsent draft when the chat is left, and does not add them twice", async () => {
+            const user = userEvent.setup();
+            const held = gate();
+
+            harness.sendGate = held.promise;
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+
+            const first = running();
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+            first.unmount();
+            held.release();
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 50);
+            });
+
+            running();
+            expect(((await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement).value).toBe("");
+        });
+
+        it("gives words back to the next box when the request was refused after the chat was left", async () => {
+            const user = userEvent.setup();
+            const held = gate();
+
+            harness.sendGate = held.promise;
+            harness.sendResults = [{ error: "offline", ok: false }];
+
+            const first = running();
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+            first.unmount();
+            held.release();
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 50);
+            });
+
+            running();
+            await waitFor(() => expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).value).toBe("go left"));
         });
     });
 

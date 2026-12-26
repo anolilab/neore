@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { clearComposerDrafts } from "../split/composer-drafts";
 import { settleSteerRequest, steerRequestId } from "./steer-attempts";
 
 describe("the request id of words sent into a running turn", () => {
@@ -17,5 +18,13 @@ describe("the request id of words sent into a running turn", () => {
         settleSteerRequest("t1", "settled");
 
         expect(steerRequestId("t1", "settled")).not.toBe(first);
+    });
+
+    it("is forgotten when the account goes, so another account's box never reuses it", () => {
+        const first = steerRequestId("t1", "account words");
+
+        clearComposerDrafts("user-1");
+
+        expect(steerRequestId("t1", "account words")).not.toBe(first);
     });
 });

@@ -86,7 +86,18 @@ import HostSignIn, { useHostSignIn } from "./host-sign-in";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 import { formatReportedCost } from "./reported-cost";
-import { settleSteerRequest, steerRequestId } from "./steer-attempts";
+import {
+    beginSteer,
+    dropSteer,
+    hasSteerAttempt,
+    returnSteer,
+    settleSteerRequest,
+    steerRequestId,
+    takeReturnedSteers,
+    trackSteer,
+    useSteers,
+} from "./steer-attempts";
+import { SteerWatcher } from "./steer-watcher";
 
 /** Whether this build has a domain for shared previews (`host-preview-entry.ts`). Written into the build, so without one their code is never asked for. */
 const HAS_PREVIEWS = Boolean(import.meta.env.VITE_PREVIEW_DOMAIN);
@@ -301,37 +312,32 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const running = live !== null && live !== undefined;
     const { data: waiting } = useQuery(crpc.acp.remote.getHostPendingPermissions.queryOptions(running ? { threadId: id } : skipToken));
     const [steeringNow, setSteeringNow] = useState(false);
-    // The words of a message just added to the turn, kept until the computer is known to have taken the call: a call that never reached it gives them back.
-    const [pendingSteer, setPendingSteer] = useState<{ callId: string; words: string } | undefined>(undefined);
+    // Words added to the turn are kept outside the box (`steer-attempts.ts`), each until the computer is known to have taken its call.
+    const steers = useSteers(threadId);
     // Whether the computer's agent takes a message while it works (the desktop's report, `followUp: steer`): then "Add to this turn" is offered beside the queue.
     const { data: capabilities } = useQuery(crpc.acp.functions.getThreadCapabilities.queryOptions(running ? { threadId: id } : skipToken));
     const canAddToTurn = followUpControl(capabilities) === "steer";
-    const { data: delivery } = useQuery({
-        ...crpc.acp.remote.getHostSteerDelivery.queryOptions(pendingSteer === undefined ? skipToken : { callId: pendingSteer.callId, threadId: id }),
-        refetchInterval: 2000,
-    });
     const cancel = useMutation(crpc.acp.remote.cancelHostTurn.mutationOptions());
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
 
     const messages = useHostSendErrorMessages();
 
-    // A call the computer never took (it was asleep, the turn was stopped first) gives the words back, in front of what was typed since. A call it took, or
-    // one still on its way, keeps them out of the box: the agent may apply them, which this does not tell.
+    // A call the computer never took (it was asleep, the turn was stopped first), or a request that was refused after the box was gone, gives the words
+    // back, oldest first, in front of what was typed since. A call it took, or one still on its way, keeps them out of the box: the agent may apply them.
+    const hasReturnedSteer = steers.some((steer) => steer.state === "returned");
+
     useEffect(() => {
-        if (pendingSteer === undefined || delivery === undefined || delivery === null || delivery === "pending") {
+        if (!hasReturnedSteer) {
             return;
         }
 
-        if (delivery === "failed") {
-            const merged = boxText.current === "" ? pendingSteer.words : `${pendingSteer.words}\n\n${boxText.current}`;
+        const words = takeReturnedSteers(threadId);
+        const merged = [...words, boxText.current].filter((part) => part.trim() !== "").join("\n\n");
 
-            boxText.current = merged;
-            setText(merged);
-            toast.error(t`Your computer did not take the message, so it is back in the box.`);
-        }
-
-        setPendingSteer(undefined);
-    }, [delivery, pendingSteer, t]);
+        boxText.current = merged;
+        setText(merged);
+        toast.error(t`Your computer did not take the message, so it is back in the box.`);
+    }, [hasReturnedSteer, threadId, t]);
     const moveCopy = useMoveCopy();
     const fileQuoteMessages = useFileQuoteMessages();
 
@@ -1034,6 +1040,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
+        // Words an "Add to this turn" may have put into the turn are tried again under the same id, never sent again as another message.
+        if (hasSteerAttempt(threadId, composed)) {
+            void steerNow();
+
+            return;
+        }
+
         if (steering) {
             interrupt();
 
@@ -1063,26 +1076,36 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         const words = composed;
         const typed = text;
         const sentQuotes = quotes.map((quote) => quote.id);
+        const steerId = beginSteer(threadId, words);
 
+        // The words are in flight, not a draft: a box that goes meanwhile must not keep them, or they would be added again when the chat is back.
+        directSend.current = { draft: typed, quotes: sentQuotes };
+        keepDraftNow();
         setSteeringNow(true);
 
         const result = await sendHostMessage({ requestId: steerRequestId(threadId, words), steer: true, text: words, threadId });
 
+        directSend.current = undefined;
         setSteeringNow(false);
 
         if (result.ok) {
             settleSteerRequest(threadId, words);
             dropQuotes(sentQuotes);
 
-            if (boxText.current === typed) {
-                boxText.current = "";
-                setText("");
+            // Only what was sent leaves the box: what was typed after it while the request was out stays.
+            if (boxText.current.startsWith(typed)) {
+                const rest = boxText.current.slice(typed.length).trimStart();
+
+                boxText.current = rest;
+                setText(rest);
             }
 
             setQueueError(undefined);
 
-            if (result.callId !== undefined) {
-                setPendingSteer({ callId: result.callId, words });
+            if (result.callId === undefined) {
+                dropSteer(threadId, steerId);
+            } else {
+                trackSteer(threadId, steerId, result.callId);
             }
 
             return;
@@ -1091,6 +1114,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // The turn is over, or this agent cannot be steered: the text goes the ordinary way, queued or sent, never as an interruption.
         if (result.error === "turn_not_running") {
             settleSteerRequest(threadId, words);
+
+            if (isGone.current) {
+                // The box that would queue it is gone: the words wait for the next one.
+                returnSteer(threadId, steerId);
+
+                return;
+            }
+
+            dropSteer(threadId, steerId);
             submit(
                 composed,
                 text,
@@ -1100,6 +1132,19 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
+        // A refusal that is not the network's is final; a lost answer keeps its id, so a retry is the same message.
+        if (result.error !== "unreachable") {
+            settleSteerRequest(threadId, words);
+        }
+
+        if (isGone.current) {
+            // The words are in no box any more: they wait for the next one, with the reason it would have shown.
+            returnSteer(threadId, steerId);
+
+            return;
+        }
+
+        dropSteer(threadId, steerId);
         // Said where the person is looking: the queue's own line is only drawn while something is queued.
         toast.error(messages[result.error]);
 
@@ -1865,6 +1910,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 <p className="text-destructive text-xs" id="host-composer-limit" role="status">
                     {messages.too_large}
                 </p>
+            )}
+            {steers.map((steer) =>
+                steer.state === "waiting" && steer.callId !== undefined ? (
+                    <SteerWatcher callId={steer.callId} id={steer.id} key={steer.id} threadId={threadId} />
+                ) : null,
             )}
         </div>
     );
