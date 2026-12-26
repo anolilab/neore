@@ -625,6 +625,19 @@ describe("the end of a host turn", () => {
         expect((await leadMessages()).join(",")).toContain("model refused");
     });
 
+    it("fails the run with the reason when the agent refuses without a word", async () => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "turn_end", reason: "finished", stop: "refusal" },
+        ]);
+
+        expect(await runRow(receipt.runId)).toMatchObject({ error: expect.stringContaining("declined"), status: "failed" });
+    });
+
     it("is a no-op for a turn nobody dispatched", async () => {
         const device = await pairedDevice();
         const receipt = await createHostWorker(device);

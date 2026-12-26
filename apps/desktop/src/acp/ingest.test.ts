@@ -331,6 +331,26 @@ describe("a turn's files", () => {
         expect(backend.chunks.get("t1")?.at(-1)).toMatchObject({ kind: "turn_end", reason: "failed" });
     });
 
+    it.each([
+        ["refusal", "", { reason: "finished", stop: "refusal" }],
+        ["refusal", "![a](a.png)", { reason: "finished", stop: "refusal" }],
+        ["max_tokens", "", { reason: "failed", stop: "max_tokens" }],
+        ["max_turn_requests", "", { reason: "failed", stop: "max_turn_requests" }],
+        ["end_turn", "", { reason: "finished" }],
+    ] as const)("tells the backend the stop reason of a turn that ended with %s after the text '%s'", async (reason, text, end) => {
+        const { fetcher } = withUploads();
+        const host = poster(media(async () => PNG), fetcher);
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        host.text("s1", "t1", text);
+        host.turnEnded("s1", "t1", reason);
+        await settle(POST_INTERVAL_MS);
+        await settle(POST_INTERVAL_MS);
+
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ kind: "turn_end", ...end });
+    });
+
     it("ends the turn even when reading throws", async () => {
         const { fetcher } = withUploads();
         const host = poster(

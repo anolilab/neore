@@ -666,14 +666,14 @@ export class HostPoster implements SessionObserver {
 
         // A turn that failed leaves no reply to show files in; one without an image reference has nothing to read.
         if (info === undefined || this.stopped || this.options.media === undefined || endReasonOf(reason) === "failed" || imageReferences(text).length === 0) {
-            channel.end(endReasonOf(reason), error, summary, reason === "usage_limit" ? { ...(resetAt !== undefined && { resetAt }) } : undefined);
+            channel.end(endReasonOf(reason), error, summary, reason === "usage_limit" ? { ...(resetAt !== undefined && { resetAt }) } : undefined, reason);
 
             return;
         }
 
         // Never rejects: every failure inside is caught, and the turn ends whatever happens.
         // eslint-disable-next-line unicorn/prefer-await -- turnEnded is synchronous, and the call has no rejection to await
-        this.attachMediaThenEnd(channel, info, text, endReasonOf(reason), error, summary).catch(() => {});
+        this.attachMediaThenEnd(channel, info, text, reason, error, summary).catch(() => {});
     }
 
     /** What an import needs to post: the same signing, endpoint and clock the turns use. */
@@ -839,7 +839,7 @@ export class HostPoster implements SessionObserver {
         channel: TurnChannel,
         info: HostSessionInfo,
         text: string,
-        reason: "cancelled" | "failed" | "finished",
+        reason: StopReason | "failed",
         error?: string,
         summary?: TurnSummary,
     ): Promise<void> {
@@ -868,7 +868,7 @@ export class HostPoster implements SessionObserver {
         } catch (error_) {
             this.options.log?.(`[acp-host] a reply's files could not be attached: ${(error_ as Error).name}`);
         } finally {
-            channel.end(reason, error, summary);
+            channel.end(endReasonOf(reason), error, summary, undefined, reason);
         }
     }
 

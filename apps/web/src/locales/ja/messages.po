@@ -43332,6 +43332,10 @@ msgstr "そのコンピューターでエージェントを起動できません
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "エージェントはサインインを完了できませんでした。エージェント自身のメッセージはコンピューターにあります。"
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "エージェントはこのメッセージへの対応を断りました。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "エージェントは変更を受け入れませんでした"
@@ -43356,6 +43360,10 @@ msgstr "エージェントは起動しませんでした。次のメッセージ
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "エージェントはその選択肢を提示していません"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "エージェントは回答せずにターンを終了しました。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43466,6 +43474,14 @@ msgstr "エージェントは、このチャットの要約を添えて新しい
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "エージェントは、その後のターンを含め会話全体を引き続き覚えています。次のメッセージで、ファイルが復元されたことが伝えられます。"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "エージェントは 1 件のメッセージで実行できるステップの上限で停止しました。続けるにはメッセージを送ってください。"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "エージェントは出力の上限で停止したため、回答が途中で切れている可能性があります。"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."

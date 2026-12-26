@@ -70,6 +70,7 @@ import ForkBranchDialog from "./fork-branch-dialog";
 import GenerationModelMenu from "./generation-model-menu";
 import HostChangesOfThread from "./host-changes-of-thread";
 import HostQuestionsRecord from "./host-questions-record";
+import HostStopNote from "./host-stop-note";
 import MemoryUsageAction from "./memory-usage-action";
 import { MessageRunByLine, UserMessageLead } from "./message-author";
 import MessageBranchSwitcher from "./message-branch-switcher";
@@ -549,6 +550,7 @@ const MessageItem: FC<MessageItemProps> = memo(
             <>
                 {message.role !== "system" && <MessageSelectCheckbox disabled={messageIsStreaming || message.status === "pending"} message={message} />}
                 <MessageContent isStreaming={messageIsStreaming} message={message} />
+                {message.role === "assistant" && message.hostStop && <HostStopNote stop={message.hostStop} />}
                 {message.role === "assistant" && message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
                 {message.role === "assistant" && message.usageLimit && isLast && <UsageLimitOffer />}
                 {message.role === "assistant" && message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}

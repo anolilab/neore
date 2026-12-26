@@ -130,10 +130,19 @@ export interface AgentChoiceList {
     current: string;
 }
 
+/** The stop reasons of the protocol that say why there is no whole answer. */
+export type ReportedStop = Extract<StopReason, "max_tokens" | "max_turn_requests" | "refusal">;
+
 export interface TurnEndEvent {
     error?: string;
     kind: "turn_end";
     reason: "cancelled" | "failed" | "finished" | "interrupted";
+
+    /**
+     * Why the agent stopped without a whole answer, as the protocol names it. A field and not a reason of its own, so a backend that does not know it drops it
+     * and records the end as before.
+     */
+    stop?: ReportedStop;
     summary?: TurnSummary;
 
     /**
@@ -575,8 +584,15 @@ export const turnEndEvent = (
     error: string | undefined,
     summary: TurnSummary | undefined,
     usageLimit?: UsageLimit,
+    stop?: ReportedStop,
 ): TurnEndEvent => {
-    const base: TurnEndEvent = { kind: "turn_end", reason, ...(error !== undefined && { error: error.slice(0, 1000) }), ...(usageLimit !== undefined && { usageLimit }) };
+    const base: TurnEndEvent = {
+        kind: "turn_end",
+        reason,
+        ...(error !== undefined && { error: error.slice(0, 1000) }),
+        ...(stop !== undefined && { stop }),
+        ...(usageLimit !== undefined && { usageLimit }),
+    };
 
     const sendable = summary === undefined ? undefined : sendableSummary(summary);
 
@@ -607,6 +623,11 @@ export const endReasonOf = (reason: StopReason | "failed"): "cancelled" | "faile
     // An agent that stopped at a limit did not finish the turn: it is told as a failure (a usage limit also carries `usageLimit`).
     return LIMIT_STOPS.has(reason) ? "failed" : "finished";
 };
+
+const REPORTED_STOPS: ReadonlyArray<ReportedStop> = ["max_tokens", "max_turn_requests", "refusal"];
+
+/** The stop reason the backend is told beside {@link endReasonOf}, or undefined for an end that needs no reason. */
+export const reportedStopOf = (reason: StopReason | "failed"): ReportedStop | undefined => REPORTED_STOPS.find((stop) => stop === reason);
 
 /** What one post came to: the backend's next `seq`, a request to resend from there, a refusal, or a reason to try again. */
 export type PostResult =

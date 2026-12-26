@@ -17,6 +17,7 @@ import { findRunningHostRun } from "../../sub-agents/host-runs";
 import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { HostChanges } from "./changes";
+import { HOST_STOP_TEXT, type HostStop, readHostStop } from "./host-stop";
 import { newestHostStream } from "./host-streams";
 import { readTurnQuestions } from "./question-record";
 import {
@@ -150,7 +151,8 @@ const saveHostReply = async (
     error: string | undefined,
     changes: HostChanges | undefined,
     usageLimit: HostUsageLimit | undefined,
-): Promise<{ replyId?: string; text: string }> => {
+    stop: HostStop | undefined,
+): Promise<{ hostStop?: HostStop; replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
     // What the agent wrote is read first: the worker run waiting on this turn is told it, whether or not there is a row to save.
@@ -163,13 +165,16 @@ const saveHostReply = async (
 
     // The prompt the reply answers is gone (a deleted message): saving would assert, and the reaper would
     // fail the whole shard tick on it.
-    if (stream.messageId && !(await ctx.db.get("messages", stream.messageId as Id<"messages">))) {
+    const opener = stream.messageId ? await ctx.db.get("messages", stream.messageId as Id<"messages">) : null;
+
+    if (stream.messageId && !opener) {
         return { text: hostResultText(transcript, false) };
     }
 
     const session = await sessionOfThread(ctx, threadId);
     const questions = await readTurnQuestions(ctx, stream);
-    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, questions, reason, transcript, usageLimit });
+    const quietIfEmpty = opener !== null && isOwnTurnRow(opener);
+    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, questions, quietIfEmpty, reason, stop, transcript, usageLimit });
 
     if (!reply) {
         return { text: hostResultText(transcript, false) };
@@ -184,7 +189,7 @@ const saveHostReply = async (
 
     const { messages } = await addMessagesHandler(ctx, { failPendingSteps: regenerate, messages: [reply], promptMessageId, threadId, userId: stream.userId });
 
-    return { replyId: messages[0]?._id, text: hostResultText(transcript, true) };
+    return { hostStop: readHostStop(reply.providerMetadata), replyId: messages[0]?._id, text: hostResultText(transcript, true) };
 };
 
 const STATUS_OF: Record<HostReplyReason, "done" | "error" | "timeout"> = {
@@ -197,10 +202,17 @@ const STATUS_OF: Record<HostReplyReason, "done" | "error" | "timeout"> = {
     timeout: "timeout",
 };
 
-/** What a worker run is told when its host turn ends: the agent's words on success, the reason on a failure. */
-const workerOutcomeOf = (reason: HostReplyReason, error: string | undefined, text: string): SubAgentOutcome => {
+/** What a worker run is told when its host turn ends: the agent's words on success, the reason on a failure. A refusal with no words is one. */
+const workerOutcomeOf = (reason: HostReplyReason, error: string | undefined, text: string, stop: HostStop | undefined): SubAgentOutcome => {
+    const stopped = stop && HOST_STOP_TEXT[stop];
+
+    if (reason === "finished" && stop === "refusal" && text.trim() === "") {
+        return { error: HOST_STOP_TEXT.refusal, kind: "failed" };
+    }
+
     if (reason === "finished") {
-        return { kind: "succeeded", result: text };
+        // An agent can do the work and end without a word: the lead is told that, not given an empty result.
+        return { kind: "succeeded", result: text.trim() === "" && stopped !== undefined ? stopped : text };
     }
 
     if (reason === "cancelled" || reason === "stopped") {
@@ -213,7 +225,7 @@ const workerOutcomeOf = (reason: HostReplyReason, error: string | undefined, tex
         timeout: "The agent stopped reporting and the turn timed out.",
     };
 
-    return { error: failures[reason] ?? (error?.trim() || "The agent stopped with an error."), kind: "failed" };
+    return { error: failures[reason] ?? (error?.trim() || stopped || "The agent stopped with an error."), kind: "failed" };
 };
 
 /**
@@ -242,14 +254,14 @@ export const settleWorkerRun = async (ctx: MutationCtx, stream: Stream, outcome:
 export const endHostTurn = async (
     ctx: MutationCtx,
     stream: Stream,
-    end: { changes?: HostChanges; error?: string; idle?: boolean; reason: HostReplyReason; usageLimit?: HostUsageLimit },
+    end: { changes?: HostChanges; error?: string; idle?: boolean; reason: HostReplyReason; stop?: HostStop; usageLimit?: HostUsageLimit },
     now: number,
 ): Promise<boolean> => {
     if (!isLiveStream(stream)) {
         return false;
     }
 
-    const { replyId, text } = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit);
+    const { hostStop, replyId, text } = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit, end.stop);
 
     await withdrawPermissionAnswers(ctx, stream, now);
     await withdrawQuestionAnswers(ctx, stream, now);
@@ -280,7 +292,7 @@ export const endHostTurn = async (
         }
     }
 
-    await settleWorkerRun(ctx, stream, workerOutcomeOf(end.reason, end.error, text));
+    await settleWorkerRun(ctx, stream, workerOutcomeOf(end.reason, end.error, text, hostStop ?? end.stop));
 
     return true;
 };
@@ -289,7 +301,7 @@ export const endHostTurn = async (
 export const finishHostTurn = async (
     ctx: MutationCtx,
     stream: Stream,
-    end: { changes?: HostChanges; error?: string; reason: HostReplyReason; usageLimit?: HostUsageLimit },
+    end: { changes?: HostChanges; error?: string; reason: HostReplyReason; stop?: HostStop; usageLimit?: HostUsageLimit },
     now: number,
 ): Promise<boolean> => await endHostTurn(ctx, stream, { ...end, idle: true }, now);
 

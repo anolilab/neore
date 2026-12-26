@@ -59,6 +59,7 @@ import { endPreview } from "./lib/preview";
 import { endStartingSession } from "./lib/calls";
 import { revokeTokensOfSession } from "./lib/gateway-token";
 import { markHandoffFetched } from "./lib/handoff-work";
+import { reportedStopOf } from "./lib/host-stop";
 import { settleFailedMove } from "./lib/move-end";
 import { isSessionOver } from "./lib/session-over";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
@@ -752,7 +753,13 @@ const applyTurnPost = async (
             await finishHostTurn(
                 ctx,
                 live,
-                { changes: end.summary?.files.length ? end.summary : undefined, error: end.error, reason: end.reason, usageLimit: end.usageLimit },
+                {
+                    changes: end.summary?.files.length ? end.summary : undefined,
+                    error: end.error,
+                    reason: end.reason,
+                    stop: reportedStopOf(end.stop),
+                    usageLimit: end.usageLimit,
+                },
                 now,
             );
             await recordWorkCheckpoint(ctx, { planSeq: planSeq ?? stream.hostPlanSeq, reason: end.reason, session, stream, thread }, now);

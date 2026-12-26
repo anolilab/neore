@@ -91,6 +91,8 @@ export interface MessageUsage {
 export interface ChatMessage {
     _creationTime?: number;
     error?: string;
+    /** Why a coding agent's turn left no whole answer; the thread words it beside the message. */
+    hostStop?: string;
     id: string;
     /** The browser streamed this reply from the user's own model server; set by the backend's UI conversion. */
     localReply?: boolean;

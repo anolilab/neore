@@ -43332,6 +43332,10 @@ msgstr "Nie udało się uruchomić agenta na tym komputerze."
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "Agent nie mógł dokończyć logowania. Jego własny komunikat jest na komputerze."
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "Agent odmówił dalszej pracy nad tą wiadomością."
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "agent nie zaakceptował zmiany"
@@ -43356,6 +43360,10 @@ msgstr "Agent nie został uruchomiony. Twoja następna wiadomość uruchomi go p
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "agent nie oferuje tego wyboru"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "Agent zakończył turę bez odpowiedzi."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43466,6 +43474,14 @@ msgstr "Agent rozpoczyna nową sesję z podsumowaniem tego czatu."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "Agent nadal pamięta całą rozmowę, także późniejsze tury. Twoja następna wiadomość poinformuje go, że pliki zostały przywrócone."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "Agent zatrzymał się na limicie kroków dla jednej wiadomości. Napisz do niego, aby kontynuował."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "Agent zatrzymał się na limicie danych wyjściowych, więc odpowiedź może być ucięta."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."

@@ -7,6 +7,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { toStorageRef } from "../../lib/storage-ref";
 import type { HostChanges } from "./changes";
+import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { savedQuestionsOf, type TurnQuestion } from "./question-record";
 import { HOST_MEDIA_IMAGE_MIME_TYPES, HOST_MEDIA_MAX_BYTES, HOST_MEDIA_MAX_INLINE_IMAGE_BYTES, MAX_HOST_REPLY_CHARS, MAX_MEDIA_PER_TURN } from "./constants";
 
@@ -221,9 +222,10 @@ const finishReasonOf = (reason: HostReplyReason): "error" | "other" | "stop" => 
 };
 
 /**
- * `null` when there is nothing to save: a finished or stopped turn that wrote nothing. A turn that failed, was
- * interrupted, timed out or lost its device is always saved, so the thread says what happened. A turn that
- * changed files is saved too, even with no words, since the summary lives on the reply.
+ * `null` when there is nothing to save: a turn that was stopped, or whose emptiness nobody asked about (`quietIfEmpty`), and wrote nothing. A turn that failed, was
+ * interrupted, timed out or lost its device is always saved, so the thread says what happened, and so is one that answered a prompt with
+ * nothing (`hostStop`): the prompt never stands there without a reason. A turn that changed files is saved too, even with no words, since the
+ * summary lives on the reply.
  */
 export const buildHostReply = (input: {
     agentKey: string;
@@ -231,28 +233,36 @@ export const buildHostReply = (input: {
     error?: string;
     /** The form questions the agent asked this turn (`question-record.ts`): saved on the reply with how each ended. */
     questions?: ReadonlyArray<TurnQuestion>;
+    /** An empty turn is not told: one the agent began itself (no prompt waits for it), or one of an imported transcript (nobody knows how it ended). */
+    quietIfEmpty?: boolean;
     reason: HostReplyReason;
+    /** The stop reason the computer reported. */
+    stop?: HostStop;
     transcript: HostTranscript;
     usageLimit?: HostUsageLimit;
 }) => {
-    const failed = isFailure(input.reason);
     // Only a failure can be one: a Stop that raced the limit is a Stop.
     const usageLimit = input.reason === "failed" ? input.usageLimit : undefined;
     const { children, media, reasoning, text } = input.transcript;
     // A turn that only asked a question is saved too: the record lives on the reply. What does not fit is dropped, never the turn.
     const questions = savedQuestionsOf(input.questions ?? []);
 
-    if (
-        !failed &&
-        text.length === 0 &&
-        reasoning.length === 0 &&
-        children.length === 0 &&
-        media.length === 0 &&
-        input.changes === undefined &&
-        questions.length === 0
-    ) {
+    const hasNoAnswer = text.trim() === "" && children.length === 0 && media.length === 0 && input.changes === undefined && questions.length === 0;
+    const wroteNothing = hasNoAnswer && text.length === 0 && reasoning.length === 0;
+    let hostStop: HostStop | undefined;
+
+    if (input.reason === "failed") {
+        hostStop = input.stop;
+    } else if (input.reason === "finished") {
+        hostStop = input.stop ?? (hasNoAnswer && input.quietIfEmpty !== true ? "empty" : undefined);
+    }
+
+    if (wroteNothing && !isFailure(input.reason) && (hostStop === undefined || input.quietIfEmpty === true)) {
         return null;
     }
+
+    // A reply with nothing in it but the reason is a failed one, as every reply that only says why there is no answer.
+    const failed = isFailure(input.reason) || wroteNothing;
 
     let error: string | undefined;
 
@@ -271,7 +281,10 @@ export const buildHostReply = (input: {
         }
         default: {
             if (failed) {
-                error = (input.error?.trim() || (usageLimit ? USAGE_LIMITED : "The agent stopped with an error")).slice(0, MAX_ERROR_CHARS);
+                error = (input.error?.trim() || (usageLimit ? USAGE_LIMITED : hostStop && HOST_STOP_TEXT[hostStop]) || "The agent stopped with an error").slice(
+                    0,
+                    MAX_ERROR_CHARS,
+                );
             }
         }
     }
@@ -312,6 +325,7 @@ export const buildHostReply = (input: {
                 runtime: HOST_PROVIDER,
                 ...(children.length > 0 && { subagentTranscripts: children }),
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
+                ...(hostStop !== undefined && { hostStop }),
                 ...(questions.length > 0 && { hostQuestions: questions }),
                 ...(input.transcript.linkedServer && { linkedServer: true }),
                 ...(usageLimit !== undefined && { usageLimit: { ...(usageLimit.resetAt !== undefined && { resetAt: usageLimit.resetAt }) } }),

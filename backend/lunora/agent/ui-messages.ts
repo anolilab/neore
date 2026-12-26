@@ -18,6 +18,7 @@ import type { Infer } from "lunorash/server";
 
 import type { HostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
+import { type HostStop, readHostStop } from "../acp/lib/host-stop";
 import type { SavedHostQuestion } from "../acp/lib/question-read";
 import { readHostQuestions } from "../acp/lib/question-read";
 import { readUsageLimit } from "../acp/lib/usage-limit";
@@ -77,6 +78,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     hostChanges?: HostChanges;
     /** The form questions a host turn's agent asked and how each ended (`acp/lib/question-record.ts`); read-only on a saved reply. */
     hostQuestions?: SavedHostQuestion[];
+    /** Why a coding agent's turn left no whole answer (`acp/lib/host-stop.ts`): each client words it. */
+    hostStop?: HostStop;
     key: string;
     /** A coding agent's reply that ran on the person's own model server (`acp/lib/reply.ts`): it cost nothing. Which server is not known here. */
     linkedServer?: true;
@@ -517,6 +520,18 @@ const usageLimitOf = (group: ReadonlyArray<MessageDoc>): { usageLimit?: { resetA
     return {};
 };
 
+const hostStopOf = (group: ReadonlyArray<MessageDoc>): { hostStop?: HostStop } => {
+    for (const row of group) {
+        const hostStop = readHostStop(row.providerMetadata);
+
+        if (hostStop) {
+            return { hostStop };
+        }
+    }
+
+    return {};
+};
+
 /** The group's row that carries the media run's record (`chat/lib/media-run-stamp.ts`), as the UI message's `mediaRun`. */
 const mediaRunOf = (group: ReadonlyArray<MessageDoc>): { mediaRun?: MediaTileRun } => {
     for (const row of group) {
@@ -577,6 +592,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...memoryUsageOf(group),
         ...hostChangesOf(group),
         ...hostQuestionsOf(group),
+        ...hostStopOf(group),
         ...usageLimitOf(group),
         ...connectorStatesOf(group),
         ...linkedServerOf(group),
