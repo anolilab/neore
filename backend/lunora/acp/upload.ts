@@ -49,7 +49,7 @@ const vFinalized = v.object({ fileId: v.string(), mediaType: v.string(), storage
 
 /**
  * Turns `userId`'s staged upload into a stored chat file, the same finalize a browser attachment takes
- * (`takeStagedUpload`: the real size, the allowlist and the leading bytes are checked, the staging object is
+ * (`finalizeStagedUploadFile`: the real size, the allowlist and the leading bytes are checked, the staging object is
  * deleted). `userId` is the device's verified owner, never anything the device sent, so another user's upload id
  * answers like a missing one. `null` for any failure: the caller shows the file as unavailable and the post goes on.
  */

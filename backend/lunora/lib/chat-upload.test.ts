@@ -11,6 +11,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DigestStreamShim } from "../../test/digest-stream-shim";
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { internal } from "../_generated/internal";
 import schema from "../schema";
@@ -37,20 +38,6 @@ type StoredObject = { bytes: Uint8Array; contentType?: string; customMetadata?: 
 
 let harness: Harness;
 let objects: Map<string, StoredObject>;
-
-/** The part of `DigestStream` the code under test uses: a writable whose `digest` is the SHA-256 of what was written. */
-const DigestStreamShim = function (algorithm: string) {
-    const chunks: Uint8Array[] = [];
-    const stream = new WritableStream<Uint8Array>({
-        write(chunk) {
-            chunks.push(chunk);
-        },
-    });
-
-    Object.defineProperty(stream, "digest", { get: () => crypto.subtle.digest(algorithm, Buffer.concat(chunks)) });
-
-    return stream;
-};
 
 const sliceOf = (bytes: Uint8Array, range?: { length: number; offset: number }) => (range ? bytes.subarray(range.offset, range.offset + range.length) : bytes);
 
@@ -351,10 +338,36 @@ describe(finalizeStagedUpload, () => {
         const bobs = await finalize(ctx, BOB, second);
 
         expect(bobs.fileId).toBe(alices.fileId);
-        // One canonical object; both staging objects gone.
-        expect([...objects.keys()]).toHaveLength(1);
+        // One canonical object, the one the row names; both staging objects gone.
+        const row = await ctx.runQuery(internal.agent.files.getFileForUser, { fileId: alices.fileId, userId: ALICE });
+
+        expect([...objects.keys()]).toStrictEqual([(row as { storageId: string }).storageId]);
         expect(ctx.storage.createMultipartUpload).toHaveBeenCalledTimes(1);
         expect(await ctx.runQuery(internal.agent.files.getFileForUser, { fileId: bobs.fileId, userId: BOB })).not.toBeNull();
+    });
+
+    it("keeps the first writer's object and deletes the copy of a racing upload of the same bytes", async () => {
+        const ctx = actionContext();
+        const second = "Uakgb_J5m9g-0JDMbcJqL";
+        const original = ctx.storage.createMultipartUpload.getMockImplementation()!;
+        let alices: Awaited<ReturnType<typeof finalize>> | undefined;
+
+        stage(ALICE, UPLOAD, PDF);
+        stage(BOB, second, PDF);
+
+        // Alice's finalize lands between Bob's "no row yet" check and his row write.
+        ctx.storage.createMultipartUpload.mockImplementationOnce(async (...args: Parameters<typeof original>) => {
+            alices = await finalize(ctx, ALICE, UPLOAD);
+
+            return await original(...args);
+        });
+
+        const bobs = await finalize(ctx, BOB, second);
+        const row = await ctx.runQuery(internal.agent.files.getFileForUser, { fileId: bobs.fileId, userId: BOB });
+
+        expect(bobs.fileId).toBe(alices?.fileId);
+        expect([...objects.keys()]).toStrictEqual([(row as { storageId: string }).storageId]);
+        expect(await ctx.runQuery(internal.agent.files.getFileForUser, { fileId: bobs.fileId, userId: ALICE })).not.toBeNull();
     });
 });
 

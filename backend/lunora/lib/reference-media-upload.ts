@@ -3,10 +3,9 @@
  * `lib/upload-route.ts`): a workflow's video or audio, checked and stored as a
  * chat file so a media node can point at it by `fileId`.
  *
- * It is the streaming sibling of `takeStagedUpload` in `lib/chat-upload.ts`,
- * because a 50 MB video cannot be held in memory. Its type check reads only a
- * head range, and the copy is the shared streaming store (`lib/staged-copy.ts`,
- * which the chat finalize uses too): the key is the upload's own
+ * A 50 MB video cannot be held in memory, so its type check reads only a head
+ * range and the copy is the streaming store the chat finalize
+ * (`lib/chat-upload.ts`) uses too (`lib/staged-copy.ts`): the key is the upload's own
  * `agent-files/<sha256>/<uuid>`, identical bytes dedupe, and the caller gets a
  * `chatFileAccess` grant. The file's `refcount` counts a saved workflow that
  * names it (`workflow/images.ts` counts a file node's `fileId` only for

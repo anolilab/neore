@@ -3,11 +3,13 @@
  * arrived under the caller's staging key are checked, hashed as a stream,
  * stored content-addressed as a multipart upload, and the staging object is
  * deleted. Storage is an in-memory fake; the `chatFiles` writes run against
- * the harness. Node has no `crypto.DigestStream`, so a shim stands in for it.
+ * the harness. Node has no `crypto.DigestStream`, so a shim stands in for it
+ * (`test/digest-stream-shim.ts`).
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DigestStreamShim } from "../../test/digest-stream-shim";
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_EXPIRED, CHAT_UPLOAD_TOO_LARGE, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "./chat-upload-codes";
@@ -34,36 +36,6 @@ type StoredObject = { bytes: Uint8Array; contentType?: string; customMetadata?: 
 let harness: Harness;
 let objects: Map<string, StoredObject>;
 let multipartCount: number;
-
-/**
- * The part of `DigestStream` the code under test uses: a writable whose
- * `digest` is the SHA-256 of what was written. A getter, because the code reads
- * it only after the stream has been written and closed.
- */
-const DigestStreamShim = function (algorithm: string) {
-    const chunks: Uint8Array[] = [];
-    const stream = new WritableStream<Uint8Array>({
-        write(chunk) {
-            chunks.push(chunk);
-        },
-    });
-
-    Object.defineProperty(stream, "digest", {
-        get() {
-            const all = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
-            let offset = 0;
-
-            for (const chunk of chunks) {
-                all.set(chunk, offset);
-                offset += chunk.byteLength;
-            }
-
-            return crypto.subtle.digest(algorithm, all);
-        },
-    });
-
-    return stream;
-};
 
 const sliceOf = (bytes: Uint8Array, range?: { length: number; offset: number }) => (range ? bytes.subarray(range.offset, range.offset + range.length) : bytes);
 
@@ -340,6 +312,35 @@ describe(finalizeStagedReferenceMedia, () => {
 
         expect(await codeOf(finalize(ctx, ALICE))).toBe(CHAT_UPLOAD_TOO_LARGE);
         expect(ctx.storage.download).not.toHaveBeenCalled();
+        expect(objects.has(key)).toBe(false);
+    });
+
+    it("refuses a clip whose streamed bytes pass the cap although R2's size says it is under", async () => {
+        const ctx = actionContext();
+        const wav = new Uint8Array(15 * MB + 1);
+
+        wav.set([...ascii("RIFF"), 0, 0, 0, 0, ...ascii("WAVE")]);
+
+        const key = stage(ALICE, wav, "audio/wav");
+        const metadata = ctx.storage.getMetadata.getMockImplementation()!;
+
+        ctx.storage.getMetadata.mockImplementation(async (name: string) => {
+            const found = await metadata(name);
+
+            return found && { ...found, size: 1024 };
+        });
+
+        expect(await codeOf(finalize(ctx, ALICE))).toBe(CHAT_UPLOAD_TOO_LARGE);
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
+        expect(objects.has(key)).toBe(false);
+    });
+
+    it("refuses an empty object, and deletes it", async () => {
+        const ctx = actionContext();
+        const key = stage(ALICE, new Uint8Array(0), "video/mp4");
+
+        await expect(finalize(ctx, ALICE)).rejects.toThrow("The file is empty.");
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
         expect(objects.has(key)).toBe(false);
     });
 

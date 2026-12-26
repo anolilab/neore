@@ -43,7 +43,7 @@ export const normalizeContentType = (contentType: string): string => contentType
 /** What a chat takes: the shared list, and a voice note, which the vault and a workflow bundle do not. */
 export const CHAT_UPLOAD_ALLOWED_MIME: ReadonlyArray<string> = [...UPLOAD_ALLOWED_MIME, VOICE_NOTE_MIME_TYPE];
 
-/** The cap for `contentType`: its per-kind chat limit, never above what finalize can hold. */
+/** The cap for `contentType`: its per-kind chat limit, never above {@link FINALIZE_MAX_BYTES}. */
 export const uploadLimitFor = (contentType: string): number => Math.min(chatAttachmentLimit(contentType).maxBytes, FINALIZE_MAX_BYTES);
 
 const unsupportedType = (): LunoraError =>
