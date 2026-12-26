@@ -2381,6 +2381,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // A running agent was started under an approval this update may have taken away.
         await state.acp?.closeUnapproved(view);
+        // The cleanup card lists only worktrees of approved folders: the window reads it again.
+        send(state.local?.webContents, LOCAL_EVENT.acp);
         await dropCheckpointStores(new Set(view.consents.map((consent) => consent.folderId)));
         // The variables for every agent reach a server's agents as well, and the core drops their approvals the same way.
         await state.servers?.reviewApprovals();
@@ -2519,8 +2521,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             await state.acp?.closeUnapproved(view);
             // Only now, with nothing running from it, does the old version's folder go.
             requireCore().acpInstallPrune(key);
-            // The cleanup lists no worktree of a folder that lost its approval: the window's rows follow.
-            runCleanup();
+            // The cleanup card lists only worktrees of approved folders: the window reads it again.
+            send(state.local?.webContents, LOCAL_EVENT.acp);
         }
 
         return view;

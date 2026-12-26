@@ -602,11 +602,17 @@ pub(crate) fn drop_agent_approvals(settings: &mut Settings, agent_key: &str) {
         .retain(|folder| folder.agent_key != agent_key);
 }
 
-/// Whether the folder is still the one that was approved. One that cannot be looked at (no access) is taken to be.
+/// Whether the folder is still the one that was approved. One that cannot be looked at is taken to be: no access, or the
+/// folder it was in is missing as well, as on a drive that is not connected.
 fn still_there(folder_path: &str) -> bool {
-    match fs::canonicalize(folder_path) {
-        Ok(found) => found.is_dir() && found == Path::new(folder_path),
-        Err(error) => !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory),
+    let folder = Path::new(folder_path);
+
+    match fs::canonicalize(folder) {
+        Ok(found) => found.is_dir() && found == folder,
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            !folder.parent().is_some_and(Path::is_dir)
+        }
+        Err(_) => true,
     }
 }
 
@@ -915,8 +921,8 @@ impl DeviceState {
         Ok(entry)
     }
 
-    /// Forgets a worktree, after the desktop removed its folder (or found it gone). Nothing is deleted here. `false` when
-    /// there was no such entry.
+    /// Forgets a worktree, after the desktop removed its folder (or found it gone), and with a folder's last one what an
+    /// agent's update had kept for it. Nothing is deleted here. `false` when there was no such entry.
     pub fn acp_worktree_unregister(&self, folder_id: &str, id: &str) -> Result<bool, String> {
         self.change_settings(|settings| {
             let before = settings.acp_worktrees.len();
@@ -924,6 +930,16 @@ impl DeviceState {
             settings
                 .acp_worktrees
                 .retain(|worktree| !(worktree.folder_id == folder_id && worktree.id == id));
+
+            if !settings
+                .acp_worktrees
+                .iter()
+                .any(|worktree| worktree.folder_id == folder_id)
+            {
+                settings
+                    .acp_updated_folders
+                    .retain(|folder| folder.folder_id != folder_id);
+            }
 
             Ok(settings.acp_worktrees.len() != before)
         })
@@ -950,3 +966,5 @@ pub(crate) mod fixtures;
 mod terminal_tests;
 #[cfg(all(test, unix))]
 mod tests;
+#[cfg(all(test, unix))]
+mod update_tests;
