@@ -47,8 +47,11 @@ export type AccessVerdict =
 export type AccessSubject = Pick<Use, "address"> &
     (
         | { kind: "credential"; userId: string }
-        /** `twoFactorEnabled: false` asks how the sign-in would stand once the person turned two-factor off. */
-        | { kind: "session"; sessionId: string; twoFactorEnabled?: false; userId: string }
+        /**
+         * `without` asks how the sign-in would stand once the person turned two-factor off (`two_factor`), or had no second factor at all, whatever
+         * this sign-in proved (`second_factor`).
+         */
+        | { kind: "session"; sessionId: string; userId: string; without?: "second_factor" | "two_factor" }
     );
 
 interface AccountRow {
@@ -253,8 +256,8 @@ export const createAccessReader = (database: AccessDatabase, now: () => number =
             return { address: subject.address, now: now() };
         };
         const key = subject.kind === "session" ? `s\n${subject.sessionId}\n${subject.userId}` : `c\n${subject.userId}`;
-        const supposed = subject.kind === "session" && subject.twoFactorEnabled === false;
-        const hit = supposed ? undefined : cache.get(key);
+        const without = subject.kind === "session" ? subject.without : undefined;
+        const hit = without ? undefined : cache.get(key);
 
         if (hit !== undefined && hit.readAt + FACTS_TTL_MS > now()) {
             const verdict = judgeFacts(hit.facts, useNow());
@@ -272,8 +275,13 @@ export const createAccessReader = (database: AccessDatabase, now: () => number =
             throw new AccessUnavailableError(error);
         }
 
-        if (supposed) {
-            return judgeFacts(facts && { ...facts, account: { ...facts.account, twoFactorEnabled: false } }, useNow());
+        if (without) {
+            const signIn: SignIn | undefined =
+                without === "second_factor" && facts?.signIn.kind === "session"
+                    ? { ...facts.signIn, secondFactorAt: undefined, secondFactorKind: undefined }
+                    : facts?.signIn;
+
+            return judgeFacts(facts && signIn ? { ...facts, account: { ...facts.account, twoFactorEnabled: false }, signIn } : null, useNow());
         }
 
         const verdict = judgeFacts(facts, useNow());

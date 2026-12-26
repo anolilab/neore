@@ -42,7 +42,7 @@ const RefusalMessage = ({ refusal }: { refusal: LimitRefusal }) => {
                 return t`You are not at one of these addresses yourself, so the list would lock you out. Add the address you are at now.`;
             }
             case "second_factor": {
-                return t`Your own account has no second factor, so a wrong list would lock you out. Set it up first.`;
+                return t`With a wrong list you could not get back in. Turn two-factor on first, or sign in with a passkey that checks your face, finger or PIN.`;
             }
             default: {
                 return t`You signed in longer ago than that, so your own sign-in would end now. Sign out, sign in again and set it then.`;

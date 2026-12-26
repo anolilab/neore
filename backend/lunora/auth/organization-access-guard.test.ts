@@ -77,14 +77,18 @@ const createWorld = () => {
         }
 
         const user = database.user!.find((row) => row.id === session.userId);
+        const without = subject.kind === "session" ? subject.without : undefined;
         const signIn = {
             impersonated: false,
             kind: "session",
-            secondFactorKind: session.secondFactorKind as SessionSignIn["secondFactorKind"],
+            ...(without !== "second_factor" && {
+                secondFactorAt: session.secondFactorAt as number | undefined,
+                secondFactorKind: session.secondFactorKind as SessionSignIn["secondFactorKind"],
+            }),
             signInMethod: session.signInMethod as string | undefined,
             startedAt: Date.now(),
         } satisfies SessionSignIn;
-        const twoFactorEnabled = subject.kind === "session" && subject.twoFactorEnabled === false ? false : Boolean(user?.twoFactorEnabled);
+        const twoFactorEnabled = without === undefined && Boolean(user?.twoFactorEnabled);
         const refusals = judgeSignIn(
             [
                 {
@@ -458,6 +462,11 @@ describe("the organization access guard", () => {
         // Two-factor is on, so the passkey may go; then it is the last one.
         await expect(world.post("/passkey/delete-passkey", { id: "p1" }, inside)).resolves.toMatchObject({ status: 200 });
         await expect(disable()).resolves.toMatchObject({ status: 200 });
+        await expect(world.post("/passkey/delete-passkey", { id: "p1" }, inside)).resolves.toMatchObject(refused);
+
+        // Nor right after signing in with it, when the sign-in itself would still be let in from anywhere.
+        await world.post("/passkey/verify-authentication", {}, { "x-verified": "yes" });
+        expect(world.session()).toMatchObject({ secondFactorKind: "passkey" });
         await expect(world.post("/passkey/delete-passkey", { id: "p1" }, inside)).resolves.toMatchObject(refused);
 
         world.rule.isOwner = false;

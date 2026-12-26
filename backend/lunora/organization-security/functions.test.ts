@@ -253,10 +253,16 @@ describe("organization security settings", () => {
             await expect(setRanges(at(address), ["8.8.8.0/24"])).rejects.toMatchObject({ data: { code: "WOULD_LOCK_OUT", reason: "ip_address" } });
         });
 
-        it("needs the owner to have a way back in: two-factor or a passkey", async () => {
+        it("needs the owner to have a way back in: two-factor, or a passkey that checked them", async () => {
             await t.run(async (ctx: any) => {
                 await ctx.db.patch("user", OWNER, { twoFactorEnabled: false });
             });
+            await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24"])).rejects.toMatchObject({ data: { code: "SECOND_FACTOR_NEEDED" } });
+
+            await t.run(async (ctx: any) => {
+                await ctx.db.patch("session", `s-${OWNER}`, { secondFactorKind: "passkey" });
+            });
+            // The sign-in was made with one that is gone.
             await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24"])).rejects.toMatchObject({ data: { code: "SECOND_FACTOR_NEEDED" } });
 
             await t.run(async (ctx: any) => {

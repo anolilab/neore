@@ -28,7 +28,7 @@ export const SSO_NOT_SET_UP = "SSO_NOT_SET_UP";
 /** `BAD_REQUEST` with this in `data.code`, and the entry in `data.entry`: it is no range of public addresses. */
 export const IP_RANGE_INVALID = "IP_RANGE_INVALID";
 
-/** `BAD_REQUEST` with this in `data.code`: the owner has no second factor, the only way in if the list turns out to be wrong. */
+/** `BAD_REQUEST` with this in `data.code`: the owner has shown no second factor, the only way in if the list turns out to be wrong. */
 export const SECOND_FACTOR_NEEDED = "SECOND_FACTOR_NEEDED";
 
 /** What a rule the owner's own sign-in would not pass asks of them first. */
@@ -204,15 +204,16 @@ export const saveRules = internalMutation
         }
 
         // Asked last: whoever is not in the list has that to correct first.
-        if (
-            rules.ipRanges !== undefined &&
-            ipRanges !== undefined &&
-            user?.twoFactorEnabled !== true &&
-            (await ctx.db.passkey.findFirst({ consistency: "primary", where: { userId } })) === null
-        ) {
-            throw new LunoraError("BAD_REQUEST", "Set two-factor up on your own account first: it is your way back in if the list is wrong.", {
-                data: { code: SECOND_FACTOR_NEEDED },
-            });
+        // A passkey counts once it has checked the person, which this sign-in shows (one that never does would not let them in later), and while it is there.
+        const hasPasskey = async (): Promise<boolean> =>
+            signIn.secondFactorKind === "passkey" && (await ctx.db.passkey.findFirst({ consistency: "primary", where: { userId } })) !== null;
+
+        if (rules.ipRanges !== undefined && ipRanges !== undefined && user?.twoFactorEnabled !== true && !(await hasPasskey())) {
+            throw new LunoraError(
+                "BAD_REQUEST",
+                "Turn two-factor on first, or sign in with a passkey that checks you: it is your way back in if the list is wrong.",
+                { data: { code: SECOND_FACTOR_NEEDED } },
+            );
         }
 
         if (rules.domainJoin === true && (await ctx.db.organizationDomains.findFirst({ where: { organizationId, verifiedDomain: { gt: "" } } })) === null) {

@@ -51367,6 +51367,10 @@ msgstr "Periodo"
 msgid "Windows"
 msgstr "Windows"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "With a wrong list you could not get back in. Turn two-factor on first, or sign in with a passkey that checks your face, finger or PIN."
+msgstr "Con una lista equivocada no podrías volver a entrar. Activa antes los dos factores o inicia sesión con una clave de acceso que compruebe tu cara, tu dedo o tu PIN."
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "With admin privileges"
 msgstr "Con privilegios de admin"
@@ -52767,8 +52771,8 @@ msgid "Your own"
 msgstr "Los tuyos"
 
 #: src/features/organization-security/components/access-limits-card.tsx
-msgid "Your own account has no second factor, so a wrong list would lock you out. Set it up first."
-msgstr "Tu cuenta no tiene segundo factor, así que una lista incorrecta te dejaría fuera. Configúralo primero."
+#~ msgid "Your own account has no second factor, so a wrong list would lock you out. Set it up first."
+#~ msgstr "Tu cuenta no tiene segundo factor, así que una lista incorrecta te dejaría fuera. Configúralo primero."
 
 #: src/features/organization-security/components/own-sign-in-first.tsx
 msgid "Your own account has no second factor, so this would lock you out. Set it up first."

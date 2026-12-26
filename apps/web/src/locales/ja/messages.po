@@ -51367,6 +51367,10 @@ msgstr "期間"
 msgid "Windows"
 msgstr "Windows"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "With a wrong list you could not get back in. Turn two-factor on first, or sign in with a passkey that checks your face, finger or PIN."
+msgstr "一覧が間違っていると、入れなくなります。先に二要素認証を有効にするか、顔・指・PIN を確認するパスキーでサインインしてください。"
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "With admin privileges"
 msgstr "管理者権限あり"
@@ -52767,8 +52771,8 @@ msgid "Your own"
 msgstr "自分用"
 
 #: src/features/organization-security/components/access-limits-card.tsx
-msgid "Your own account has no second factor, so a wrong list would lock you out. Set it up first."
-msgstr "あなたのアカウントに第二の認証要素がないため、一覧が誤っていると締め出されます。先に設定してください。"
+#~ msgid "Your own account has no second factor, so a wrong list would lock you out. Set it up first."
+#~ msgstr "あなたのアカウントに第二の認証要素がないため、一覧が誤っていると締め出されます。先に設定してください。"
 
 #: src/features/organization-security/components/own-sign-in-first.tsx
 msgid "Your own account has no second factor, so this would lock you out. Set it up first."

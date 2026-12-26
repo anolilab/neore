@@ -125,6 +125,18 @@ describe("the access reader", () => {
             await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
         });
 
+        it("tells how an owner with a fresh passkey sign-in would stand without any second factor", async () => {
+            limit({ ipRanges: `["8.8.8.0/24"]` });
+            database.sqlite.exec(`UPDATE "member" SET "role" = 'owner'`);
+            database.sqlite.prepare(`UPDATE "session" SET "secondFactorKind" = 'passkey', "secondFactorAt" = ?`).run(now);
+
+            await expect(read({ ...SESSION, address: null })).resolves.toStrictEqual({ status: "ok" });
+            await expect(read({ ...SESSION, address: null, without: "two_factor" })).resolves.toStrictEqual({ status: "ok" });
+            await expect(read({ ...SESSION, address: null, without: "second_factor" })).resolves.toMatchObject({
+                refusals: [{ acceptsSecondFactor: true, reason: "ip_address" }],
+            });
+        });
+
         it.each(["nonsense", "{}", "null", "[1]"])("lets nobody in by a list it cannot read (%s)", async (ipRanges) => {
             limit({ ipRanges });
 
@@ -265,7 +277,7 @@ describe("the access reader", () => {
         database.sqlite.exec(`UPDATE "user" SET "twoFactorEnabled" = 1`);
         database.sqlite.exec(`UPDATE "session" SET "secondFactorKind" = 'totp'`);
         await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
-        await expect(read({ ...SESSION, twoFactorEnabled: false })).resolves.toMatchObject({ status: "refused" });
+        await expect(read({ ...SESSION, without: "two_factor" })).resolves.toMatchObject({ status: "refused" });
         await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
     });
 
