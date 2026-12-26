@@ -18,6 +18,7 @@ const VECTORS = [
     { domain: "files", payload: '{"v":1,"kind":"files"}', signature: "1306dc43f4db8a468d039422f368cd6a8070ae51b2f335574c1bfc6480d6ca3e" },
     { domain: "service", payload: '{"v":1,"kind":"service"}', signature: "e21fc6bd80a9dbbc5f299183fcf2507089fa9279691d01be4eb225a35b63e8ec" },
     { domain: "preview", payload: '{"v":1,"kind":"preview"}', signature: "7d73471ae58622b95c1610cbb786b7b1c802fe86d4d622a0e2ea3413879d2a2a" },
+    { domain: "removed", payload: '{"v":1,"kind":"removed"}', signature: "81beaa92471e3aa8a8eb579b11aa142751cddfb601f6052b3e3433b92fa6fc77" },
     { domain: "load", payload: '{"v":1,"kind":"load"}', signature: "e7ccf07881cb0eb82ac242312e65340bd426fff95c490ff30bdf018ff30334fc" },
 ] as const;
 

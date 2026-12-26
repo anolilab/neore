@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { HostEvent, PosterOptions } from "./ingest";
 import { HostPoster, KEEPALIVE_MS, MAX_STATE_ATTEMPTS, newerPending, POST_INTERVAL_MS } from "./ingest";
+import { RemovedDevices } from "./removed-devices";
 
 interface Post {
     carriesHandoff?: boolean;
@@ -119,8 +120,9 @@ const cancelled: string[][] = [];
 /** The sessions the poster ended because the backend said their chat is gone. */
 const over: string[] = [];
 
-const poster = (media?: PosterOptions["media"], fetcher: typeof fetch = backend.fetch as typeof fetch) => {
+const poster = (media?: PosterOptions["media"], fetcher: typeof fetch = backend.fetch as typeof fetch, removal?: PosterOptions["removal"]) => {
     const host = new HostPoster({
+        ...removal && { removal },
         cancelTurn: (sessionId, turnId) => {
             cancelled.push([sessionId, turnId]);
         },
@@ -1284,6 +1286,152 @@ describe("a computer the backend no longer knows", () => {
         expect(logs.filter((message) => message.includes("no longer accepts this computer"))).toHaveLength(1);
         await host.persisted();
         expect(await runningTurns()).toEqual({ turns: [] });
+    });
+
+    describe("that was removed from the account", () => {
+        const NOTICE = { error: "device_removed", payload: "the notice", signature: "signed with the device's own secret" };
+        const answering = (body: unknown, status = 401) => {
+            backend.respond = () => Response.json(body, { status });
+        };
+        const removable = () => {
+            const stopped: string[] = [];
+            const host = poster(undefined, undefined, {
+                holds: (deviceId, payload, signature) => deviceId === paired && payload === NOTICE.payload && signature === NOTICE.signature,
+                onRemoved: (deviceId) => {
+                    stopped.push(deviceId);
+                },
+                removed: new RemovedDevices(path.join(scratch, "removed.json"), () => {}),
+            });
+
+            return { host, stopped };
+        };
+
+        it("stops its agents once, for the signed notice, and posts nothing more", async () => {
+            const { host, stopped } = removable();
+
+            await open(host);
+            await open(host, "s2");
+            answering(NOTICE);
+            host.turnStarted("s1", "t1", "go");
+            host.turnStarted("s2", "t2", "go");
+            await settle();
+
+            expect(stopped).toEqual(["dev1"]);
+
+            const posts = backend.posts.length;
+
+            await open(host, "s3");
+            await settleInSteps(120_000);
+
+            expect(host.busy).toBe(false);
+            expect(backend.posts).toHaveLength(posts);
+        });
+
+        it.each([
+            ["a bare 401, which a wrong clock gets too", { error: "unauthorized" }, 401],
+            ["the word without a signature", { error: "device_removed" }, 401],
+            ["an answer that is no object", null, 401],
+            ["a notice whose signature does not hold", { ...NOTICE, signature: "made up" }, 401],
+            ["the notice of another pairing", { ...NOTICE, payload: "for another computer" }, 401],
+            ["the notice under another status", NOTICE, 403],
+            ["a server error", NOTICE, 500],
+        ])("does not stop them for %s, however long it goes on", async (_case, body, status) => {
+            const { host, stopped } = removable();
+
+            await open(host);
+            answering(body, status);
+            // The idle session's question first, which is the only post there is without a turn.
+            await host.checkSessions();
+            host.turnStarted("s1", "t1", "go");
+            await settleInSteps(180_000);
+
+            expect(stopped).toEqual([]);
+        });
+
+        it("learns it from the one question of a session that is idle, and asks no more", async () => {
+            const { host, stopped } = removable();
+
+            await open(host);
+            answering(NOTICE);
+            await host.checkSessions();
+            await host.checkSessions();
+
+            expect(stopped).toEqual(["dev1"]);
+            expect(backend.posts.filter(({ post }) => post.check === true)).toHaveLength(1);
+        });
+
+        it("learns it from a session whose open was refused, when there is no other", async () => {
+            const { host, stopped } = removable();
+
+            answering({ error: "access_refused" }, 403);
+            await open(host);
+            await open(host, "s2");
+            answering(NOTICE);
+            await host.checkSessions();
+
+            expect(stopped).toEqual(["dev1"]);
+            expect(backend.posts.filter(({ post }) => post.check === true)).toHaveLength(1);
+        });
+
+        it("asks for a session whose open was refused only while it is open and no other can, and never ends it for the answer", async () => {
+            const { host, stopped } = removable();
+            const asked = () => backend.posts.filter(({ post }) => post.check === true).map(({ post }) => post.sessionId);
+
+            answering({ error: "access_refused" }, 403);
+            await open(host);
+            answering({ ended: true, next: 0 }, 200);
+            await host.checkSessions();
+
+            expect(asked()).toEqual(["s1"]);
+            expect(over).toEqual([]);
+
+            backend.respond = undefined;
+            await open(host, "s2");
+            await host.checkSessions();
+
+            expect(asked()).toEqual(["s1", "s2"]);
+
+            host.sessionEnded("s1");
+            host.sessionEnded("s2");
+            await settle();
+            await host.checkSessions();
+
+            expect(asked()).toEqual(["s1", "s2"]);
+            expect(stopped).toEqual([]);
+        });
+
+        it("reads no more of a refusal than a notice can hold, and counts none of an idle session's towards a revoked computer", async () => {
+            const { host, stopped } = removable();
+
+            await open(host);
+            answering({ ...NOTICE, padding: "x".repeat(16 * 1024) });
+
+            for (let asked = 0; asked < 10; asked += 1) {
+                // eslint-disable-next-line no-await-in-loop -- one question a minute, as the timer asks them
+                await host.checkSessions();
+                // eslint-disable-next-line no-await-in-loop -- as above
+                await settle(60_000);
+            }
+
+            expect(stopped).toEqual([]);
+            expect(logs.some((line) => line.includes("no longer accepts this computer"))).toBe(false);
+        });
+
+        it("posts again under a new pairing", async () => {
+            const { host } = removable();
+
+            await open(host);
+            answering(NOTICE);
+            host.turnStarted("s1", "t1", "go");
+            await settle();
+            backend.respond = undefined;
+            paired = "dev2";
+            await open(host, "s2");
+            host.turnStarted("s2", "t2", "go");
+            await settle();
+
+            expect(backend.posts.at(-1)?.post).toMatchObject({ deviceId: "dev2", turnId: "t2" });
+        });
     });
 
     it("starts the count again after a long gap, so one later 401 does not drop the turn", async () => {

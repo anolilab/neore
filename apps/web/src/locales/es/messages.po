@@ -10040,6 +10040,14 @@ msgstr "Agentes de programación"
 msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "Agentes de programación — Claude Code y Codex en una ventana"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."
+msgstr "Los agentes de programación que se ejecutan en él se detienen en aproximadamente un minuto si su aplicación de escritorio está actualizada. Si está sin conexión, siguen hasta que vuelva a conectarse."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Coding agents running on it stop within about a minute if the desktop app that connects to it is up to date. If that computer is offline, they go on until it connects again."
+msgstr "Los agentes de programación que se ejecutan en él se detienen en aproximadamente un minuto si la aplicación de escritorio que se conecta a él está actualizada. Si ese ordenador está sin conexión, siguen hasta que vuelva a conectarse."
+
 #. placeholder {0}: device.name
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents you can start on {0}"
