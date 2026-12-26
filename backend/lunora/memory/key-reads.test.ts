@@ -58,6 +58,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     harness.close();
 });
 
@@ -147,6 +148,9 @@ describe("listMemoriesForKey", () => {
         (await harness.withIdentity({ userId: USER } as never).query(listMemoriesForKey as never, {} as never)) as never;
 
     it("lists only what a key may read, newest first", async () => {
+        // Two rows written in the same millisecond have no newer one, so the clock is held and moved by hand.
+        vi.useFakeTimers({ toFake: ["Date"] });
+
         const threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { lockedAt: 1, status: "active", userId: USER }));
 
         await insert("likes tea");
@@ -156,6 +160,7 @@ describe("listMemoriesForKey", () => {
         await insert("in Rome this week", { validUntil: "2000-01-01" });
         await insert("said in the locked chat", { threadId });
         await insert("also said there", { threadId });
+        vi.advanceTimersByTime(1);
         await insert("lives in Berlin");
 
         const { memories } = await list();
