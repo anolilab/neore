@@ -140,7 +140,11 @@ vi.mock("@/lib/lunora/crpc", async () => {
                                                   await harness.gate;
                                               }
 
+                                              // A test may script one call's answer apart (`<query>:<callId>`).
+                                              const callId = (args as { callId?: string } | undefined)?.callId;
+
                                               return (
+                                                  harness.data[`${path.join(".")}:${String(callId)}`] ??
                                                   harness.data[path.join(".")] ??
                                                   (path.at(-1) === "getHostPendingPermissions" || path.at(-1) === "getHostQuestions" ? [] : null)
                                               );
@@ -220,6 +224,8 @@ const OPTIONS = [
     { kind: "reject_once", name: "Reject", optionId: "r1-reject" },
 ];
 
+const MAY_BE_TAKEN_TEXT = "The message may already have been added to the turn. Check the reply before you send it again.";
+const RATE_LIMITED_TEXT = "You are sending too fast. Wait a moment.";
 const MOVE_FAILED_PATTERN = /This chat could not move and stays in the project folder\./u;
 const DIALOG_ADVICE_PATTERN = /Read the list again|Try again/u;
 
@@ -975,6 +981,180 @@ describe("the coding-agent composer", () => {
             await user.click(screen.getByRole("button", { name: "Queue" }));
             await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toHaveLength(1));
             expect(sendCalls()).toHaveLength(1);
+        });
+
+        it("forgets the request id of words that were edited away, so the same words typed again later are a new message", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [
+                { error: "unreachable", ok: false },
+                { callId: "call-2", ok: true, steered: true },
+            ];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+            await waitFor(() => expect((screen.getByRole("button", { name: "Add to this turn" }) as HTMLButtonElement).disabled).toBe(false));
+            // The words are changed, then typed back: they are not the retry of the first try any more.
+            await user.clear(box);
+            await user.type(box, "go right");
+            await user.clear(box);
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(2));
+
+            const ids = sendCalls().map(([, input]) => (input as { requestId: string }).requestId);
+
+            expect(ids[1]).not.toBe(ids[0]);
+        });
+
+        it("keeps the request id when an answer that does not read the first try refuses a retry, and settles it for an answer that does", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [
+                { error: "unreachable", ok: false },
+                { error: "not_found", ok: false },
+                { error: "offline", ok: false },
+                { error: "offline", ok: false },
+            ];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+            const press = async (count: number) => {
+                await waitFor(() => expect((screen.getByRole("button", { name: "Add to this turn" }) as HTMLButtonElement).disabled).toBe(false));
+                await user.click(screen.getByRole("button", { name: "Add to this turn" }));
+                await waitFor(() => expect(sendCalls()).toHaveLength(count));
+            };
+
+            await user.type(box, "go left");
+            await press(1);
+            // The retry is refused before the backend looks for the first try: it says nothing of whether that one was taken.
+            await press(2);
+            await press(3);
+            // `offline` is judged after it: the first try was not taken, so the id is spent and the next press is a new message.
+            await press(4);
+
+            const ids = sendCalls().map(([, input]) => (input as { requestId: string }).requestId);
+
+            expect(ids[1]).toBe(ids[0]);
+            expect(ids[2]).toBe(ids[0]);
+            expect(ids[3]).not.toBe(ids[0]);
+        });
+
+        it("gives back two adds whose calls ended one after the other in the order they were sent", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [
+                { callId: "call-1", ok: true, steered: true },
+                { callId: "call-2", ok: true, steered: true },
+            ];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            await user.type(box, "go right");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(2));
+            await waitFor(() => expect(box.value).toBe(""));
+
+            // The first call ends first, then the second: the second comes back behind the first, not in front of it.
+            harness.data = { ...harness.data, "acp.remote.getHostSteerDelivery:call-1": "failed" };
+            await harness.client?.invalidateQueries();
+            await waitFor(() => expect(box.value).toBe("go left"));
+            harness.data = { ...harness.data, "acp.remote.getHostSteerDelivery:call-2": "failed" };
+            await harness.client?.invalidateQueries();
+            await waitFor(() => expect(box.value).toBe("go left\n\ngo right"));
+        });
+
+        it("keeps only what was typed after the sent words as a draft when the chat is left", async () => {
+            const user = userEvent.setup();
+            const held = gate();
+
+            harness.sendGate = held.promise;
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+
+            const first = running();
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+            await user.type(box, " and test");
+            first.unmount();
+            held.release();
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 50);
+            });
+
+            running();
+            expect(((await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement).value).toBe("and test");
+        });
+
+        it("says why words came back after the chat was left, and warns when they may have been taken", async () => {
+            const user = userEvent.setup();
+            const held = gate();
+
+            harness.sendGate = held.promise;
+            harness.sendResults = [{ error: "rate_limited", ok: false }];
+
+            const first = running();
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+            first.unmount();
+            vi.mocked(toast.error).mockClear();
+            held.release();
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 50);
+            });
+            running();
+            await waitFor(() => expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).value).toBe("go left"));
+            expect(vi.mocked(toast.error)).toHaveBeenCalledWith(RATE_LIMITED_TEXT);
+            expect(vi.mocked(toast.error)).not.toHaveBeenCalledWith("Your computer did not take the message, so it is back in the box.");
+        });
+
+        it("sends words that came back after a lost answer through their add again, never as a queued message, even with a draft beside them", async () => {
+            const user = userEvent.setup();
+            const held = gate();
+
+            harness.sendGate = held.promise;
+            harness.sendResults = [
+                { error: "unreachable", ok: false },
+                { callId: "call-2", ok: true, steered: true },
+            ];
+
+            const first = running();
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+            await user.type(box, " more");
+            first.unmount();
+            vi.mocked(toast.error).mockClear();
+            held.release();
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 50);
+            });
+            running();
+
+            const next = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await waitFor(() => expect(next.value).toBe("go left\n\nmore"));
+            expect(vi.mocked(toast.error)).toHaveBeenCalledWith(MAY_BE_TAKEN_TEXT);
+            await waitFor(() => expect((screen.getByRole("button", { name: "Queue" }) as HTMLButtonElement).disabled).toBe(false));
+            await user.click(screen.getByRole("button", { name: "Queue" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(2));
+            expect((sendCalls()[1]?.[1] as { steer?: boolean }).steer).toBe(true);
+            expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toHaveLength(0);
         });
 
         it("gives back two adds that were both never taken, in the order they were sent", async () => {

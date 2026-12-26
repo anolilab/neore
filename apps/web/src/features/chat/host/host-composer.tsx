@@ -12,6 +12,7 @@ import { useLingui } from "@lingui/react/macro";
 import { capabilityOf, followUpControl, isAvailable } from "@neore/ai/capabilities";
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
+import type { HostSendError } from "@neore/client-runtime";
 import { MAX_HOST_PROMPT_CHARS, useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
@@ -89,11 +90,12 @@ import { formatReportedCost } from "./reported-cost";
 import {
     beginSteer,
     dropSteer,
+    forgetOtherSteerAttempts,
     hasSteerAttempt,
+    mergeReturnedSteers,
     returnSteer,
     settleSteerRequest,
     steerRequestId,
-    takeReturnedSteers,
     trackSteer,
     useSteers,
 } from "./steer-attempts";
@@ -122,6 +124,8 @@ const CONTINUABLE: ReadonlySet<string> = new Set(["interrupted", "timeout"]);
  * whether an earlier try was taken. Every other refusal comes after that check, so the id was never taken.
  */
 const BEFORE_REPEAT_CHECK: ReadonlySet<string> = new Set(["malformed", "not_authenticated", "not_configured", "not_found", "too_large"]);
+/** What words added to the turn are refused with before the backend looks for the first try: such an answer says nothing of whether an earlier one was taken. */
+const STEER_BEFORE_REPEAT_CHECK: ReadonlySet<string> = new Set([...BEFORE_REPEAT_CHECK, "not_allowed"]);
 
 /**
  * How long the queue waits for an event that may never come: an accepted send's turn showing on the session, or the end of
@@ -331,13 +335,25 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        const words = takeReturnedSteers(threadId);
-        const merged = [...words, boxText.current].filter((part) => part.trim() !== "").join("\n\n");
+        const returned = mergeReturnedSteers(threadId, boxText.current);
 
-        boxText.current = merged;
-        setText(merged);
-        toast.error(t`Your computer did not take the message, so it is back in the box.`);
-    }, [hasReturnedSteer, threadId, t]);
+        if (returned === undefined) {
+            return;
+        }
+
+        boxText.current = returned.text;
+        setText(returned.text);
+
+        const [why] = returned.reasons;
+
+        if (why === "unreachable") {
+            toast.error(t`The message may already have been added to the turn. Check the reply before you send it again.`);
+        } else if (why !== undefined && why !== "failed" && why in messages) {
+            toast.error(messages[why as HostSendError]);
+        } else {
+            toast.error(t`Your computer did not take the message, so it is back in the box.`);
+        }
+    }, [hasReturnedSteer, messages, threadId, t]);
     const moveCopy = useMoveCopy();
     const fileQuoteMessages = useFileQuoteMessages();
 
@@ -494,7 +510,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         threadId,
         () => {
             const left = quotesRef.current.filter((quote) => directSend.current?.quotes.includes(quote.id) !== true);
-            const typed = boxText.current === directSend.current?.draft ? "" : boxText.current;
+            // What a request carries is not left in the draft: only what was typed after it.
+            const sent = directSend.current?.draft;
+            const typed = sent !== undefined && boxText.current.startsWith(sent) ? boxText.current.slice(sent.length).trimStart() : boxText.current;
 
             return left.length === 0 ? typed : composeHostPrompt(left, typed);
         },
@@ -513,6 +531,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const trimmed = cleanPromptText(text);
     // What a send carries: the quotes, then the typed text. The limit and the empty check are on this, not on the box alone.
     const composed = composeHostPrompt(quotes, trimmed);
+
+    // Words an "Add to this turn" may have put into the turn keep their request id only while the box still holds them: edited or replaced, the old words are
+    // not what a later send of the same text means. Not while a request is out, which still needs its id for a retry.
+    useEffect(() => {
+        // A render that trails the box (words just put back into it) judges nothing: the next one does.
+        if (!steeringNow && cleanPromptText(boxText.current) === trimmed) {
+            forgetOtherSteerAttempts(threadId, composed);
+        }
+    }, [composed, steeringNow, threadId, trimmed]);
     const status = session?.status;
     // A read that answered with no session is a chat that is not this person's (a participant's: `getHostSession` answers only its owner), never a
     // session that is still being made, since the row is written with the thread.
@@ -941,6 +968,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
+        // An interrupt is a send of its own: words an earlier add may have left an id for are not what it means.
+        forgetOtherSteerAttempts(threadId);
+
         const wasPaused = usePromptQueueStore.getState().queues[threadId]?.paused === true;
 
         // Not the id of a direct send whose answer was lost: the reply stopped here may be that very send, and a resend under
@@ -1048,6 +1078,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         const typed = text;
         const sentQuotes = quotes.map((quote) => quote.id);
         const steerId = beginSteer(threadId, words);
+        // An earlier try of these words was never answered: an answer that does not read the first try says nothing of it.
+        const tried = hasSteerAttempt(threadId, words);
 
         // The words are in flight, not a draft: a box that goes meanwhile must not keep them, or they would be added again when the chat is back.
         directSend.current = { draft: typed, quotes: sentQuotes };
@@ -1088,7 +1120,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
             if (isGone.current) {
                 // The box that would queue it is gone: the words wait for the next one.
-                returnSteer(threadId, steerId);
+                returnSteer(threadId, steerId, "turn_not_running");
 
                 return;
             }
@@ -1103,14 +1135,17 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        // A refusal that is not the network's is final; a lost answer keeps its id, so a retry is the same message.
-        if (result.error !== "unreachable") {
+        // A refusal that does not leave the first try in doubt is final; a lost answer, or a refusal that came before the first try was looked for, keeps its
+        // id, so a retry is the same message.
+        const mayBeTaken = result.error === "unreachable" || (tried && STEER_BEFORE_REPEAT_CHECK.has(result.error));
+
+        if (!mayBeTaken) {
             settleSteerRequest(threadId, words);
         }
 
         if (isGone.current) {
             // The words are in no box any more: they wait for the next one, with the reason it would have shown.
-            returnSteer(threadId, steerId);
+            returnSteer(threadId, steerId, result.error, mayBeTaken);
 
             return;
         }

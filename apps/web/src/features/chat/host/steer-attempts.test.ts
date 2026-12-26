@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { clearComposerDrafts } from "../split/composer-drafts";
-import { settleSteerRequest, steerRequestId } from "./steer-attempts";
+import { beginSteer, mergeReturnedSteers, returnSteer, settleSteerRequest, steerRequestId } from "./steer-attempts";
 
 describe("the request id of words sent into a running turn", () => {
     it("is the same for a retry of the same words, and another for other words or another thread", () => {
@@ -26,5 +26,38 @@ describe("the request id of words sent into a running turn", () => {
         clearComposerDrafts("user-1");
 
         expect(steerRequestId("t1", "account words")).not.toBe(first);
+    });
+
+    it("forgets the id of other words as new words begin", () => {
+        const first = steerRequestId("t9", "go left");
+
+        steerRequestId("t9", "go right");
+
+        expect(steerRequestId("t9", "go left")).not.toBe(first);
+    });
+});
+
+describe("words given back to the box", () => {
+    it("keep the order they were sent in, also when they come back one at a time, and go ahead of what was typed since", () => {
+        const first = beginSteer("t5", "go left");
+        const second = beginSteer("t5", "go right");
+
+        returnSteer("t5", second);
+        expect(mergeReturnedSteers("t5", "and test")?.text).toBe("go right\n\nand test");
+
+        returnSteer("t5", first);
+        expect(mergeReturnedSteers("t5", "go right\n\nand test")?.text).toBe("go left\n\ngo right\n\nand test");
+        expect(mergeReturnedSteers("t5", "anything")).toBeUndefined();
+    });
+
+    it("go in front of a box that no longer starts with the words that came back before", () => {
+        const first = beginSteer("t6", "one");
+        const second = beginSteer("t6", "two");
+
+        returnSteer("t6", second);
+        mergeReturnedSteers("t6", "");
+        returnSteer("t6", first);
+
+        expect(mergeReturnedSteers("t6", "something else")?.text).toBe("one\n\nsomething else");
     });
 });
