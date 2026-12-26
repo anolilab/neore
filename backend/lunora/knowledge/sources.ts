@@ -74,14 +74,32 @@ export const hasMarkdownStructure = (name: string, mimeType: string): boolean =>
 
 // ─── HTML ────────────────────────────────────────────────────────────────────
 
-const DROP_ELEMENTS_RE = /<(script|style|noscript|svg|head|template|iframe)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
-const COMMENT_RE = /<!--[\s\S]*?-->/g;
-const BREAK_RE = /<br\s*\/?>/gi;
-const BLOCK_END_RE = /<\/(p|div|section|article|header|footer|tr|h[1-6]|blockquote|pre|table|ul|ol|dl|dt|dd)\s*>/gi;
-const HEADING_START_RE = /<h([1-6])\b[^>]*>/gi;
-const LIST_ITEM_START_RE = /<li\b[^>]*>/gi;
-const CELL_END_RE = /<\/t[dh]\s*>/gi;
-const TITLE_OPEN_RE = /<title\b[^>]*>/i;
+const DROPPED_ELEMENTS: ReadonlySet<string> = new Set(["head", "iframe", "noscript", "script", "style", "svg", "template"]);
+const BLOCK_ENDS: ReadonlySet<string> = new Set([
+    "article",
+    "blockquote",
+    "dd",
+    "div",
+    "dl",
+    "dt",
+    "footer",
+    "header",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "table",
+    "tr",
+    "ul",
+]);
+const CELL_ENDS: ReadonlySet<string> = new Set(["td", "th"]);
+const HEADING_NAME_RE = /^h([1-6])$/u;
+const WORD_CHAR_RE = /\w/u;
+const SPACES_THEN_CLOSE_RE = /\s*>/uy;
+const ONLY_SPACES_RE = /^\s*$/u;
+const BREAK_REST_RE = /^\s*\/?$/u;
+const TITLE_OPEN_RE = /<title\b/i;
+const TITLE_CLOSE_RE = /<\/title>/giu;
 const NUMERIC_ENTITY_RE = /&#(\d+);/g;
 const HEX_ENTITY_RE = /&#x([\da-f]+);/gi;
 const NAMED_ENTITY_RE = /&(amp|lt|gt|quot|apos|nbsp|#39);/g;
@@ -90,55 +108,147 @@ const MANY_NEWLINES_RE = /\n{3,}/g;
 
 const NAMED_ENTITIES: Record<string, string> = { "#39": "'", amp: "&", apos: "'", gt: ">", lt: "<", nbsp: " ", quot: '"' };
 
+/** How much of a page a reader looked at, in characters. The tests read it to hold the work to a multiple of the page; production passes none. */
+export interface ReadStats {
+    read: number;
+}
+
+const MAX_CODE_POINT = 0x10_ff_ff;
+
+/** The character a numeric entity names; one past the last code point is no character, and `String.fromCodePoint` throws on it. */
+const fromCode = (entity: string, code: number): string => (code <= MAX_CODE_POINT ? String.fromCodePoint(code) : entity);
+
 const decodeEntities = (text: string): string =>
     text
-        .replaceAll(NUMERIC_ENTITY_RE, (_, code: string) => String.fromCodePoint(Number(code)))
-        .replaceAll(HEX_ENTITY_RE, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 16)))
+        .replaceAll(NUMERIC_ENTITY_RE, (entity, code: string) => fromCode(entity, Number(code)))
+        .replaceAll(HEX_ENTITY_RE, (entity, code: string) => fromCode(entity, Number.parseInt(code, 16)))
         .replaceAll(NAMED_ENTITY_RE, (_, name: string) => NAMED_ENTITIES[name] ?? "");
 
-/** Removes every remaining `<…>` tag; a `<` with no closing `>` is kept as text. */
-const stripTags = (html: string): string => {
-    let result = "";
-    let index = 0;
+/**
+ * The index just past the end tag of `name` that closes an element opened before `from`, or -1 when the page has none. An end tag is
+ * `</name`, any spaces, `>`; the name is matched without regard to case.
+ */
+const endOfElement = (html: string, name: string, from: number, note: (characters: number) => void): number => {
+    let close = html.indexOf("</", from);
 
-    while (index < html.length) {
-        const open = html.indexOf("<", index);
-        const close = open === -1 ? -1 : html.indexOf(">", open + 1);
+    while (close !== -1) {
+        const nameEnd = close + 2 + name.length;
 
-        if (close === -1) {
-            result += html.slice(index);
-            break;
+        SPACES_THEN_CLOSE_RE.lastIndex = nameEnd;
+
+        if (html.slice(close + 2, nameEnd).toLowerCase() === name && SPACES_THEN_CLOSE_RE.test(html)) {
+            note(SPACES_THEN_CLOSE_RE.lastIndex - from);
+
+            return SPACES_THEN_CLOSE_RE.lastIndex;
         }
 
-        if (close === open + 1) {
-            // `<>` is text, not a tag.
-            result += html.slice(index, close + 1);
-            index = close + 1;
-            continue;
-        }
-
-        result += html.slice(index, open);
-        index = close + 1;
+        close = html.indexOf("</", close + 2);
     }
 
-    return result;
+    note(html.length - from);
+
+    return -1;
 };
 
 /**
  * HTML → readable text with its paragraph structure, for when no parser is
  * configured. Blank lines between blocks matter: the chunker splits on them.
+ *
+ * One forward pass over a stranger's page, up to {@link MAX_URL_BYTES}: a tag runs from its `<` to the first `>` after it, a comment or an
+ * element whose end the page never has is looked for once (nothing after it can close it), and a `<` with no `>` left ends the search. A
+ * pattern per construct would read to the end of the page again from every opener that stays open.
  */
-export const htmlToText = (html: string): string => {
-    const text = html
-        .replaceAll(COMMENT_RE, "")
-        .replaceAll(DROP_ELEMENTS_RE, "")
-        .replaceAll(HEADING_START_RE, (_, level: string) => `\n\n${"#".repeat(Number(level))} `)
-        .replaceAll(LIST_ITEM_START_RE, "\n- ")
-        .replaceAll(BREAK_RE, "\n")
-        .replaceAll(CELL_END_RE, " | ")
-        .replaceAll(BLOCK_END_RE, "\n\n");
+export const htmlToText = (html: string, stats?: ReadStats): string => {
+    const parts: string[] = [];
+    const note = (characters: number): void => {
+        if (stats) {
+            stats.read += characters;
+        }
+    };
+    const neverClosed = new Set<string>();
+    let hasCommentEnd = true;
+    let copied = 0;
+    let at = 0;
 
-    return decodeEntities(stripTags(text))
+    const replace = (from: number, to: number, text: string): void => {
+        parts.push(html.slice(copied, from), text);
+        copied = to;
+        at = to;
+    };
+
+    for (let open = html.indexOf("<", at); open !== -1; open = html.indexOf("<", at)) {
+        note(open - at);
+
+        if (hasCommentEnd && html.startsWith("<!--", open)) {
+            const end = html.indexOf("-->", open + 4);
+
+            note((end === -1 ? html.length : end) - open);
+
+            if (end !== -1) {
+                replace(open, end + 3, "");
+                continue;
+            }
+
+            hasCommentEnd = false;
+        }
+
+        const close = html.indexOf(">", open + 1);
+
+        note((close === -1 ? html.length : close) - open);
+
+        if (close === -1) {
+            break;
+        }
+
+        // `<>` is text, not a tag.
+        if (close === open + 1) {
+            at = close + 1;
+            continue;
+        }
+
+        const closing = html.charAt(open + 1) === "/";
+        const nameStart = open + (closing ? 2 : 1);
+        let nameEnd = nameStart;
+
+        while (nameEnd < close && WORD_CHAR_RE.test(html.charAt(nameEnd))) {
+            nameEnd += 1;
+        }
+
+        const name = html.slice(nameStart, nameEnd).toLowerCase();
+        const rest = html.slice(nameEnd, close);
+        const level = !closing && HEADING_NAME_RE.exec(name)?.[1];
+        let text = "";
+
+        if (!closing && DROPPED_ELEMENTS.has(name) && !neverClosed.has(name)) {
+            const end = endOfElement(html, name, close + 1, note);
+
+            if (end !== -1) {
+                replace(open, end, "");
+                continue;
+            }
+
+            neverClosed.add(name);
+        } else if (level) {
+            text = `\n\n${"#".repeat(Number(level))} `;
+        } else if (!closing && name === "li") {
+            text = "\n- ";
+        } else if (!closing && name === "br" && BREAK_REST_RE.test(rest)) {
+            text = "\n";
+        } else if (closing && ONLY_SPACES_RE.test(rest)) {
+            text = CELL_ENDS.has(name) ? " | " : "";
+
+            if (BLOCK_ENDS.has(name) || HEADING_NAME_RE.test(name)) {
+                text = "\n\n";
+            }
+        }
+
+        replace(open, close + 1, text);
+    }
+
+    note(html.length - at);
+    parts.push(html.slice(copied));
+
+    return decodeEntities(parts.join(""))
         .split("\n")
         .map((line) => line.replaceAll(INLINE_SPACE_RE, " ").trim())
         .join("\n")
@@ -146,11 +256,19 @@ export const htmlToText = (html: string): string => {
         .trim();
 };
 
-export const htmlTitle = (html: string): string | undefined => {
+export const htmlTitle = (html: string, stats?: ReadStats): string | undefined => {
     const open = TITLE_OPEN_RE.exec(html);
-    const start = open ? open.index + open[0].length : -1;
-    const end = start === -1 ? -1 : html.toLowerCase().indexOf("</title>", start);
-    const title = end === -1 ? undefined : html.slice(start, end);
+    const tagEnd = open ? html.indexOf(">", open.index) : -1;
+
+    TITLE_CLOSE_RE.lastIndex = tagEnd + 1;
+
+    const close = tagEnd === -1 ? null : TITLE_CLOSE_RE.exec(html);
+
+    if (stats) {
+        stats.read += close ? close.index : html.length;
+    }
+
+    const title = close ? html.slice(tagEnd + 1, close.index) : undefined;
 
     return title ? decodeEntities(title).replaceAll(INLINE_SPACE_RE, " ").trim() || undefined : undefined;
 };

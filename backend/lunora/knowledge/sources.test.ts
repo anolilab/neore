@@ -11,6 +11,7 @@ import {
     fetchUrlDocument,
     hasMarkdownStructure,
     isPagedMimeType,
+    htmlTitle,
     htmlToText,
     isRawText,
     MAX_URL_BYTES,
@@ -50,6 +51,24 @@ describe(htmlToText, () => {
 
         expect(text).toBe("# Refunds\n\nWithin 30 days & free.\n\n- One\n- Two");
         expect(text).not.toContain("evil");
+    });
+
+    it("drops comments and elements by any spelling of their tags, and keeps what is never closed", () => {
+        expect(htmlToText("a<!-- gone -->b<SCRIPT type=x>evil()</SCRIPT >c<br/>d<td>e</th >f")).toBe("abc\nde | f");
+        expect(htmlToText("a<script>never closed")).toBe("anever closed");
+        expect(htmlToText("a <> b")).toBe("a <> b");
+    });
+
+    it("leaves an entity past the last code point as it is", () => {
+        expect(htmlToText("&#65;&#99999999;&#xFFFFFFFF;")).toBe("A&#99999999;&#xFFFFFFFF;");
+    });
+});
+
+describe(htmlTitle, () => {
+    it("reads the first title, in any case", () => {
+        expect(htmlTitle("<HEAD><Title lang=en> A &amp; B </TITLE></HEAD>")).toBe("A & B");
+        expect(htmlTitle("<title>never closed")).toBeUndefined();
+        expect(htmlTitle("<title ")).toBeUndefined();
     });
 });
 
