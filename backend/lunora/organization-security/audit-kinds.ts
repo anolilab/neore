@@ -24,6 +24,7 @@ export const AUDIT_KINDS = {
         "billing.plan_changed",
         "billing.settings_changed",
         "domain.added",
+        "domain.lapsed",
         "domain.removed",
         "domain.verified",
         "organization.updated",

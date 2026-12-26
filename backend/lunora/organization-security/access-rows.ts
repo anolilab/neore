@@ -58,6 +58,7 @@ export const judgeAccount = async (ctx: Pick<QueryCtx, "db" | "now">, userId: st
             account: {
                 banned: user.banned === true,
                 emailDomain: domainOfEmail(user.email),
+                isInstallationAdmin: user.role === "admin",
                 twoFactorEnabled: user.twoFactorEnabled === true,
                 ...(user.banExpires !== undefined && { banExpires: user.banExpires }),
                 ...(user.banReason !== undefined && { banReason: user.banReason }),

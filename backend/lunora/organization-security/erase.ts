@@ -129,6 +129,11 @@ export const sweepOrphanedOrganizationSecurity = internalMutation
         let hasMore = gone.length > now.length;
 
         for (const organizationId of now) {
+            // Asked again by itself before anything goes: a page that came back short must not cost a live organization its sign-in.
+            if ((await ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", organizationId) } })) !== null) {
+                continue;
+            }
+
             const result = await eraseOrganization(ctx, organizationId);
 
             hasMore ||= result.hasMore;

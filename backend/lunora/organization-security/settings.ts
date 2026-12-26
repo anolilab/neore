@@ -5,13 +5,13 @@ import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { scheduleOrganizationHostTokenCheck } from "../acp/gateway-token-eligibility";
 import { getMemberByOrganizationAndUser, getOrganization } from "../auth/lib/better-auth-queries";
-import { signInStanding } from "../auth/lib/sign-in-standing";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { MAX_LENGTH } from "../lib/validators";
 import type { AuditEvent } from "./audit-record";
 import { insertAuditEvent } from "./audit-record";
 import { domainOfEmail } from "./domain-name";
-import type { OrganizationRules, SessionSignIn } from "./rules";
+import { requireOwnSession } from "./own-session";
+import type { OrganizationRules } from "./rules";
 import { judgeSignIn } from "./rules";
 
 const conflict = () => new LunoraError("CONFLICT", "The organization's security settings changed since you opened them. Reload to see the change.");
@@ -21,23 +21,6 @@ export const WOULD_LOCK_OUT = "WOULD_LOCK_OUT";
 
 /** `BAD_REQUEST` with this in `data.code`: `sso` was asked for with no working identity provider. */
 export const SSO_NOT_SET_UP = "SSO_NOT_SET_UP";
-
-/** The owner's own web session, from the primary. An app's grant or a session another person opened is not one. */
-const requireOwnSession = async (ctx: MutationCtx, sessionId: string | null, userId: string): Promise<SessionSignIn> => {
-    const session = sessionId === null ? null : await ctx.db.session.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("session", sessionId) } });
-
-    if (!session || signInStanding(session, { now: ctx.now, userId, viaGrant: false }) !== "own" || session.clientGrant === "mobile") {
-        throw new LunoraError("FORBIDDEN", "Open Neore in your browser to change the organization's security settings");
-    }
-
-    return {
-        impersonated: false,
-        kind: "session",
-        ...((session.secondFactorKind === "passkey" || session.secondFactorKind === "totp") && { secondFactorKind: session.secondFactorKind }),
-        ...(session.signInMethod && { signInMethod: session.signInMethod }),
-        ...(session.ssoOrganizationId && { ssoOrganizationId: session.ssoOrganizationId }),
-    };
-};
 
 /** On keeps the start it has: turning the log on again after a pause starts a new one. */
 const nextAuditLogSince = (wanted: boolean | undefined, current: number | undefined, now: number): number | undefined => {

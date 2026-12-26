@@ -28,6 +28,7 @@ interface Row {
 type Database = Record<string, Row[]>;
 
 interface Person {
+    claims?: object;
     email: string;
     sub: string;
 }
@@ -55,7 +56,7 @@ const stubProvider = async (person: Person, discovery: object = {}) => {
                 return Response.json({
                     access_token: "at",
                     expires_in: 3600,
-                    id_token: await new SignJWT({ email: person.email, name: "Ada" })
+                    id_token: await new SignJWT({ email: person.email, name: "Ada", ...person.claims })
                         .setProtectedHeader({ alg: "RS256", kid: "k1" })
                         .setIssuer(ISSUER)
                         .setAudience("client")
@@ -254,6 +255,76 @@ describe("an organization's single sign-on", { timeout: 30_000 }, () => {
             expect(world.db.account!.filter((row) => row.userId === ada)).toHaveLength(1);
         });
 
+        it("opens no account that was there before by an invitation its owner did not accept", async () => {
+            const world = await connectedWorld({ email: "victim@acme.com", sub: "victim" });
+            const victim = await world.addUser("victim@acme.com");
+
+            world.db.invitation!.push({
+                email: "victim@acme.com",
+                expiresAt: new Date(Date.now() + 60_000),
+                id: "i-1",
+                organizationId: ORG,
+                role: "member",
+                status: "pending",
+            });
+
+            const location = await signInThrough(world, world.providerId);
+
+            expect(location.searchParams.get("error")).toBe("SSO_ACCEPT_INVITATION");
+            expect(world.db.session!.filter((row) => row.userId === victim)).toStrictEqual([]);
+            expect(world.db.account!.filter((row) => row.userId === victim)).toHaveLength(1);
+            expect(world.db.user!.find((row) => row.id === victim)!.name).toBe("victim");
+        });
+
+        it("never opens an installation administrator's account", async () => {
+            const world = await connectedWorld({ email: "admin@acme.com", sub: "admin" });
+            const admin = await world.addUser("admin@acme.com", "member");
+
+            world.db.user!.find((row) => row.id === admin)!.role = "admin";
+
+            const location = await signInThrough(world, world.providerId);
+
+            expect(location.searchParams.get("error")).toBe("SSO_ADMIN_ACCOUNT");
+            expect(world.db.session!.filter((row) => row.userId === admin)).toStrictEqual([]);
+        });
+
+        it("refuses an address the provider calls unverified, on the first sign-in and on a later one", async () => {
+            const person: Person = { email: "ada@acme.com", sub: "ada" };
+            const world = await connectedWorld(person);
+            const ada = await world.addUser("ada@acme.com", "member");
+
+            person.claims = { email_verified: false };
+            await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ search: expect.stringContaining("SSO_EMAIL_UNVERIFIED") });
+            expect(world.db.account!.filter((row) => row.userId === ada)).toHaveLength(1);
+
+            person.claims = { email_verified: true };
+            world.cookies.clear();
+            await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ pathname: "/chat" });
+
+            person.claims = { email_verified: false };
+            world.db.session = [];
+            world.cookies.clear();
+            await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ search: expect.stringContaining("SSO_EMAIL_UNVERIFIED") });
+            expect(world.db.session).toStrictEqual([]);
+        });
+
+        it("keeps none of the provider's tokens", async () => {
+            const world = await connectedWorld({ email: "ada@acme.com", sub: "ada" });
+
+            await world.addUser("ada@acme.com", "member");
+
+            await signInThrough(world, world.providerId);
+            world.cookies.clear();
+            // The second one refreshes the link the first one wrote.
+            await signInThrough(world, world.providerId);
+            expect(world.db.session!.filter((row) => row.signInMethod === "sso")).toHaveLength(2);
+            expect(world.db.account!.find((row) => row.providerId === world.providerId)).toMatchObject({
+                accessToken: null,
+                idToken: null,
+                refreshToken: null,
+            });
+        });
+
         it("refuses a linked person as soon as they are no member any more", async () => {
             const world = await connectedWorld({ email: "ada@acme.com", sub: "ada" });
             const ada = await world.addUser("ada@acme.com", "member");
@@ -359,6 +430,36 @@ describe("an organization's single sign-on", { timeout: 30_000 }, () => {
 
             await world.signIn("owner@acme.com");
             world.db.session!.at(-1)!.impersonatedBy = "support";
+            await expect(world.send("/organization-sso/remove", { organizationId: ORG })).resolves.toMatchObject({ status: 403 });
+        });
+
+        it("takes a change from a recent sign-in only, or after a code", async () => {
+            const world = await connectedWorld({ email: "ada@acme.com", sub: "ada" });
+
+            await world.signIn("owner@acme.com");
+
+            const session = world.db.session!.at(-1)!;
+
+            session.authenticatedAt = Date.now() - 16 * 60 * 1000;
+
+            for (const [path, body] of [
+                ["/organization-sso/update", { oidc: { clientId: "x" }, organizationId: ORG }],
+                ["/organization-sso/remove", { organizationId: ORG }],
+            ] as const) {
+                await expect(world.send(path, body)).resolves.toMatchObject({ body: { code: "FRESH_SIGN_IN_REQUIRED" }, status: 403 });
+            }
+
+            await expect(world.send(`/organization-sso/get?organizationId=${ORG}`)).resolves.toMatchObject({ status: 200 });
+
+            session.secondFactorAt = Date.now();
+            await expect(world.send("/organization-sso/remove", { organizationId: ORG })).resolves.toMatchObject({ status: 200 });
+        });
+
+        it("is not changed by an app's sign-in", async () => {
+            const world = await connectedWorld({ email: "ada@acme.com", sub: "ada" });
+
+            await world.signIn("owner@acme.com");
+            world.db.session!.at(-1)!.clientGrant = "mobile";
             await expect(world.send("/organization-sso/remove", { organizationId: ORG })).resolves.toMatchObject({ status: 403 });
         });
 

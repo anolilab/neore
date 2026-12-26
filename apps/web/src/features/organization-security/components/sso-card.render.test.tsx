@@ -15,6 +15,8 @@ const state = vi.hoisted(() => {
         fetch: vi.fn(),
         rule: { current: null as null | string },
         showError: vi.fn(),
+        standing: { current: { twoFactorEnabled: true } },
+        verifyTotp: vi.fn(),
     };
 });
 
@@ -34,7 +36,7 @@ vi.mock("@/components/settings/settings-link", () => {
 vi.mock("@/features/auth/lib/auth-ui-provider", () => {
     return {
         useAuth: () => {
-            return { authClient: { $fetch: state.fetch } };
+            return { authClient: { $fetch: state.fetch, twoFactor: { verifyTotp: state.verifyTotp } } };
         },
     };
 });
@@ -68,7 +70,13 @@ vi.mock("@/lib/lunora/crpc", () => {
                             },
                         },
                     },
-                    functions: {},
+                    functions: {
+                        getMySignInStanding: {
+                            queryOptions: () => {
+                                return { queryFn: async () => state.standing.current, queryKey: ["standing"] };
+                            },
+                        },
+                    },
                 },
             };
         },
@@ -93,6 +101,9 @@ const renderCards = () => {
 describe("company domains and single sign-on", () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        // The code field asks where its slots are drawn, which jsdom cannot say.
+        document.elementFromPoint = () => null;
+        state.standing.current = { twoFactorEnabled: true };
         state.features.current = { sso: true };
         state.rule.current = null;
         state.connection.current = null;
@@ -104,7 +115,15 @@ describe("company domains and single sign-on", () => {
         const user = userEvent.setup();
 
         state.domains.current = [
-            { createdAt: 1, domain: "acme.com", id: "d1", isVerified: false, recordName: "_neore-verify.acme.com", recordValue: "neore-verify=x" },
+            {
+                createdAt: 1,
+                domain: "acme.com",
+                id: "d1",
+                isVerified: false,
+                lapsesAt: null,
+                recordName: "_neore-verify.acme.com",
+                recordValue: "neore-verify=x",
+            },
         ];
         state.actions.checkDomain!.mockResolvedValue({ result: "missing" });
         renderCards();
@@ -119,7 +138,7 @@ describe("company domains and single sign-on", () => {
     it("adds a domain, and removes one after asking", async () => {
         const user = userEvent.setup();
 
-        state.domains.current = [{ createdAt: 1, domain: "acme.com", id: "d1", isVerified: true, recordName: "n", recordValue: "v" }];
+        state.domains.current = [{ createdAt: 1, domain: "acme.com", id: "d1", isVerified: true, lapsesAt: null, recordName: "n", recordValue: "v" }];
         renderCards();
 
         await user.type(await screen.findByLabelText("Add a domain"), " acme.de ");
@@ -188,6 +207,45 @@ describe("company domains and single sign-on", () => {
                 throw: true,
             }),
         );
+    });
+
+    it("asks an owner whose sign-in is old for a code, and then makes the change", async () => {
+        const user = userEvent.setup();
+        const calls = () => state.fetch.mock.calls.filter(([path]) => path === "/organization-sso/update").length;
+        const answer = state.fetch.getMockImplementation()!;
+
+        state.connection.current = OIDC;
+        state.fetch.mockImplementation(async (path: string) => {
+            if (path === "/organization-sso/update" && calls() === 1) {
+                throw { error: { code: "FRESH_SIGN_IN_REQUIRED" } };
+            }
+
+            return await answer(path);
+        });
+        state.verifyTotp.mockResolvedValue({});
+        renderCards();
+        await user.click(await screen.findByRole("button", { name: "Change" }));
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        await user.type(await screen.findByLabelText("Code from your authenticator app"), "123456");
+        await user.click(screen.getByRole("button", { name: "Confirm code" }));
+
+        await waitFor(() => expect(calls()).toBe(2));
+        await screen.findByText("Connected with OpenID Connect");
+    });
+
+    it("tells an owner without two-factor to sign in again", async () => {
+        const user = userEvent.setup();
+
+        state.standing.current = { twoFactorEnabled: false };
+        state.connection.current = OIDC;
+        renderCards();
+        await user.click(await screen.findByRole("button", { name: "Change" }));
+        state.fetch.mockRejectedValueOnce({ error: { code: "FRESH_SIGN_IN_REQUIRED" } });
+        await user.click(screen.getByRole("button", { name: "Save" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toBe("Sign out and in again first, then make this change right away.");
     });
 
     it("requires it after asking, and only with a verified domain", async () => {

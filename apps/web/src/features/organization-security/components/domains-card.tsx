@@ -27,7 +27,7 @@ import CopyField from "./copy-field";
 type Domain = ReturnOf<typeof api.organization_security.domains.listDomains>[number];
 
 const DomainRow = ({ domain, onChanged, organizationId }: { domain: Domain; onChanged: () => void; organizationId: string }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const checkDomain = useAction(api.organization_security.domains.checkDomain);
     const removeDomain = useAction(api.organization_security.domains.removeDomain);
     const [isBusy, setIsBusy] = useState(false);
@@ -81,8 +81,13 @@ const DomainRow = ({ domain, onChanged, organizationId }: { domain: Domain; onCh
                 </span>
             }
         >
-            {!domain.isVerified && (
+            {(!domain.isVerified || domain.lapsesAt !== null) && (
                 <div className="flex flex-col gap-3">
+                    {domain.lapsesAt !== null && (
+                        <p className="text-destructive max-w-2xl text-sm text-pretty">
+                            {t`This record has gone from the domain's DNS. Put it back by ${i18n.date(new Date(domain.lapsesAt), { dateStyle: "long" })}, or the domain is no longer verified.`}
+                        </p>
+                    )}
                     <p className="text-muted-foreground max-w-2xl text-xs text-pretty">
                         {t`Add this TXT record where you manage the domain's DNS, then check. It can take up to an hour to be seen. Keep the record afterwards.`}
                     </p>

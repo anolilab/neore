@@ -36,9 +36,11 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
 
 - The provider is `@better-auth/sso` behind `auth/organization-sso.ts`. **Never serve the plugin's own management routes** (any admin, any domain); ours need an
   owner, their own session, the flag and a proved domain. One provider per organization, `org-sso-<organizationId>`; its row's secrets are encrypted at rest.
-- A provider may sign in only an address of a domain the organization PROVED, and only a member or an invited person: judged in the `user`, `account` and `session`
-  create hooks, so on every sign-in. It vouches for the address, not for the invitation: invite-only holds.
-- `domain-store.ts` writes domains; `verifiedDomain` is unique (one organization per domain) and `syncProviderDomains` keeps the provider's list to the proved ones.
+- A provider may sign in only an address of a domain the organization PROVED, and only a MEMBER; an open invitation is enough to create an account, never to open one that was
+  there (an owner can invite any address alone), and an installation administrator's account never opens. Judged in the `user`, `account` and `session` create hooks, so on every
+  sign-in. It vouches for the address, not for the invitation: invite-only holds. None of its tokens is stored.
+- `domain-recheck.ts` asks DNS daily and takes a domain back after a week without its record; "no answer" never counts.
+- `domain-store.ts` writes domains, from the owner's own web sign-in; `verifiedDomain` is unique (one organization per domain) and `syncProviderDomains` keeps the provider's list to the proved ones.
   Domains match exactly, never by suffix. `domainOfEmail` is the one reading of an address.
 - Rule `sso`: a covered member needs this organization's provider; an owner may use a second factor (its provider can be down); anybody it cannot sign in is held to `strong`,
   as is everybody while there is no working provider. Another organization's single sign-on never counts.

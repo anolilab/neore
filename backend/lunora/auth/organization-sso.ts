@@ -15,6 +15,7 @@ import { isPublicRoutableHost } from "@better-auth/core/utils/host";
 import { discoverOIDCConfig, DiscoveryError, sso } from "@better-auth/sso";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint, createAuthMiddleware, sessionMiddleware } from "better-auth/api";
+import { decodeJwt } from "jose";
 import { IdentityProvider } from "samlify";
 import { string, strictObject, url, object } from "zod";
 
@@ -31,6 +32,14 @@ export const SSO_SAML_CALLBACK_PATH = "/sso/saml2/sp/acs/:providerId";
 export const SSO_NOT_AVAILABLE = "SSO_NOT_AVAILABLE";
 export const SSO_EMAIL_OUTSIDE_DOMAIN = "SSO_EMAIL_OUTSIDE_DOMAIN";
 export const SSO_NOT_A_MEMBER = "SSO_NOT_A_MEMBER";
+export const SSO_ACCEPT_INVITATION = "SSO_ACCEPT_INVITATION";
+export const SSO_ADMIN_ACCOUNT = "SSO_ADMIN_ACCOUNT";
+export const SSO_EMAIL_UNVERIFIED = "SSO_EMAIL_UNVERIFIED";
+
+/** Changing the provider needs a sign-in or a code this recent: whoever sets it decides who signs in as every linked member. */
+const FRESH_PROOF_WINDOW_MS = 15 * 60 * 1000;
+
+export const FRESH_SIGN_IN_REQUIRED = "FRESH_SIGN_IN_REQUIRED";
 
 /**
  * The browser a SAML sign-in was started in, as its `RelayState`. The plugin does not check it, because its own cookie is not sent with
@@ -80,12 +89,28 @@ export const organizationOfProvider = async (adapter: unknown, providerId: strin
     return provider?.organizationId ?? undefined;
 };
 
-/** Whether an organization's provider may sign in the person with this address, who may have an account (`userId`) or not yet. */
-const judgeSsoUser = async (adapter: SsoAdapter, providerId: string, person: { email: string; userId?: string }): Promise<APIError | undefined> => {
+interface SsoPerson {
+    email: string;
+    /** An administrator of the installation. */
+    isAdmin: boolean;
+    /** The account this sign-in found, or `undefined` for one it creates. */
+    userId?: string;
+}
+
+/**
+ * Whether an organization's provider may sign this person in. An account that was there before has to be a MEMBER's: an owner can invite any
+ * address of their domain alone, so an invitation nobody accepted must not open the account behind it. It is enough to create one.
+ */
+const judgeSsoUser = async (adapter: SsoAdapter, providerId: string, person: SsoPerson): Promise<APIError | undefined> => {
     const provider = await readProvider(adapter, providerId);
 
     if (!provider?.organizationId || provider.domainVerified !== true) {
         return refuse(SSO_NOT_AVAILABLE, "This single sign-on is not available any more.");
+    }
+
+    // What an administrator may do reaches past any organization, so no organization's provider opens their account.
+    if (person.isAdmin) {
+        return refuse(SSO_ADMIN_ACCOUNT, "An administrator's account cannot be opened through an organization's single sign-on.");
     }
 
     const { domain, organizationId } = provider;
@@ -95,32 +120,27 @@ const judgeSsoUser = async (adapter: SsoAdapter, providerId: string, person: { e
         return refuse(SSO_EMAIL_OUTSIDE_DOMAIN, "Your identity provider sent an address outside your organization's domains.");
     }
 
-    const membership =
-        person.userId === undefined
-            ? null
-            : await adapter.findOne({
-                  model: "member",
-                  where: [
-                      { field: "userId", value: person.userId },
-                      { field: "organizationId", value: organizationId },
-                  ],
-              });
+    const where = [{ field: "organizationId", value: organizationId }];
 
-    if (membership !== null) {
+    if (person.userId !== undefined && (await adapter.findOne({ model: "member", where: [{ field: "userId", value: person.userId }, ...where] })) !== null) {
         return undefined;
     }
 
     const invitation = await adapter.findOne({
         model: "invitation",
         where: [
-            { field: "organizationId", value: organizationId },
+            ...where,
             { field: "email", value: person.email.toLowerCase() },
             { field: "status", value: "pending" },
             { field: "expiresAt", operator: "gt", value: new Date() },
         ],
     });
 
-    return invitation === null ? refuse(SSO_NOT_A_MEMBER, "You are not in this organization. Ask one of its owners to invite you.") : undefined;
+    if (invitation === null) {
+        return refuse(SSO_NOT_A_MEMBER, "You are not in this organization. Ask one of its owners to invite you.");
+    }
+
+    return person.userId === undefined ? undefined : refuse(SSO_ACCEPT_INVITATION, "Accept the organization's invitation first.");
 };
 
 type HookContext = { context: { adapter: unknown }; params?: unknown; path?: string } | null | undefined;
@@ -137,6 +157,9 @@ export const ssoProviderOf = (ctx: HookContext): string | undefined => {
     return typeof providerId === "string" ? providerId : "";
 };
 
+/** The accounts a sign-in is creating, by its request's context: their link and session are written before anyone could be a member. */
+const creating = new WeakMap<object, string>();
+
 /**
  * Judged at each row an identity provider's answer writes (the account it creates, the link it adds, the session it starts), so there is
  * no way through that a changed library route could open: better-auth reads the refusal's code and shows it.
@@ -150,15 +173,44 @@ const assertSsoUser = async (ctx: HookContext, person: { email?: unknown; userId
 
     // Where the store has transactions, the user this sign-in just created is only visible inside its own.
     const adapter = (await getCurrentAdapter(ctx.context.adapter as never)) as unknown as SsoAdapter;
-    const userId = typeof person.userId === "string" ? person.userId : undefined;
     const known =
-        userId === undefined ? null : ((await adapter.findOne({ model: "user", where: [{ field: "id", value: userId }] })) as { email: string } | null);
+        typeof person.userId === "string"
+            ? ((await adapter.findOne({ model: "user", where: [{ field: "id", value: person.userId }] })) as {
+                  email: string;
+                  id: string;
+                  role?: string | null;
+              } | null)
+            : null;
     const email = known?.email ?? (typeof person.email === "string" ? person.email : "");
-    const refusal = await judgeSsoUser(adapter, providerId, { email, ...(userId !== undefined && { userId }) });
+    const isNew = known === null || creating.get(ctx.context) === email.toLowerCase();
+    const refusal = await judgeSsoUser(adapter, providerId, { email, isAdmin: known?.role === "admin", ...(!isNew && { userId: known.id }) });
 
     if (refusal) {
         throw refusal;
     }
+
+    if (known === null) {
+        creating.set(ctx.context, email.toLowerCase());
+    }
+};
+
+/**
+ * The link an answer writes or refreshes, before it is stored. The provider's tokens are for reading a profile Neore already has, so none is
+ * kept. And an address the provider itself calls unverified is nobody's: on an issuer that others share, anybody could have typed it.
+ */
+const judgeSsoLink = (ctx: HookContext, link: { idToken?: unknown }): { data: Record<string, null> } | undefined => {
+    if (ssoProviderOf(ctx) === undefined) {
+        return undefined;
+    }
+
+    // The callback checked the token's signature; only what it says is read here.
+    if (typeof link.idToken === "string" && decodeJwt(link.idToken).email_verified === false) {
+        throw refuse(SSO_EMAIL_UNVERIFIED, "Your identity provider has not verified your email address.");
+    }
+
+    return {
+        data: { accessToken: null, accessTokenExpiresAt: null, idToken: null, refreshToken: null, refreshTokenExpiresAt: null },
+    };
 };
 
 /** Both configurations hold secrets, or could. Encrypted as they are written and read, so better-auth sees them as it stored them. */
@@ -245,8 +297,11 @@ interface EndpointContext {
     context: { adapter: unknown; session: { session: Record<string, unknown>; user: { id: string; isAnonymous?: boolean | null } } };
 }
 
-/** The caller is an owner of the named organization, in a sign-in of their own. Their role is read now, not from the session. */
-const requireOwner = async (ctx: EndpointContext, organizationId: string): Promise<string> => {
+/**
+ * The caller is an owner of the named organization, in a sign-in of their own. Their role is read now, not from the session, and so is the
+ * session itself (`isChange`): better-auth's may be a minute old, and a code confirmed since would be missing from it.
+ */
+const requireOwner = async (ctx: EndpointContext, organizationId: string, { isChange }: { isChange: boolean }): Promise<string> => {
     const { session, user } = ctx.context.session;
 
     // A guest's account ends when they sign up, and the connection would go on naming it.
@@ -268,6 +323,22 @@ const requireOwner = async (ctx: EndpointContext, organizationId: string): Promi
 
     if (member?.role !== "owner") {
         throw refuse("FORBIDDEN", "Only organization owners can manage single sign-on.");
+    }
+
+    if (isChange) {
+        const current = (await (ctx.context.adapter as SsoAdapter).findOne({ model: "session", where: [{ field: "id", value: session.id }] })) as {
+            authenticatedAt?: number | null;
+            clientGrant?: string | null;
+            secondFactorAt?: number | null;
+        } | null;
+
+        if (current === null || (current.clientGrant && current.clientGrant !== "desktop")) {
+            throw refuse("FORBIDDEN", "Open Neore in your browser to change single sign-on.");
+        }
+
+        if (Date.now() - Math.max(current.authenticatedAt ?? 0, current.secondFactorAt ?? 0) > FRESH_PROOF_WINDOW_MS) {
+            throw refuse(FRESH_SIGN_IN_REQUIRED, "Confirm that it is you first.");
+        }
     }
 
     return user.id;
@@ -314,7 +385,8 @@ const assertUsableMetadata = (metadata: string): void => {
             return;
         }
     } catch (error) {
-        authLogger.warn("[auth] a SAML metadata document could not be read", { error });
+        // The parser's message can quote the document.
+        authLogger.warn("[auth] a SAML metadata document could not be read", { error: error instanceof Error ? error.name : "unknown" });
     }
 
     throw new APIError("BAD_REQUEST", { code: "SSO_METADATA_INVALID", message: "Neore cannot use this metadata document." });
@@ -391,7 +463,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                 { body: connectInputSchema, method: "POST", use: [sessionMiddleware] },
                 async (ctx) => {
                     const { oidc, organizationId, saml } = ctx.body;
-                    const userId = await requireOwner(ctx as never, organizationId);
+                    const userId = await requireOwner(ctx as never, organizationId, { isChange: true });
 
                     if (!(await isFeatureOn({ organizationId, userId }))) {
                         throw refuse("FORBIDDEN", "Single sign-on is not available for your organization.");
@@ -464,7 +536,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                 "/organization-sso/get",
                 { method: "GET", query: object({ organizationId: string().min(1).max(MAX_LENGTH.id) }), use: [sessionMiddleware] },
                 async (ctx) => {
-                    await requireOwner(ctx as never, ctx.query.organizationId);
+                    await requireOwner(ctx as never, ctx.query.organizationId, { isChange: false });
 
                     const provider = await providerOf(ctx.context.adapter, ctx.query.organizationId);
 
@@ -476,7 +548,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                 { body: strictObject({ organizationId: string().min(1).max(MAX_LENGTH.id) }), method: "POST", use: [sessionMiddleware] },
                 async (ctx) => {
                     const { organizationId } = ctx.body;
-                    const userId = await requireOwner(ctx as never, organizationId);
+                    const userId = await requireOwner(ctx as never, organizationId, { isChange: true });
                     const { providerId } = await requireProvider(ctx.context.adapter, organizationId);
 
                     await call(deleteSSOProvider as never, ctx, { providerId });
@@ -498,7 +570,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                 { body: updateInputSchema, method: "POST", use: [sessionMiddleware] },
                 async (ctx) => {
                     const { oidc, organizationId, saml } = ctx.body;
-                    const userId = await requireOwner(ctx as never, organizationId);
+                    const userId = await requireOwner(ctx as never, organizationId, { isChange: true });
                     const provider = await requireProvider(ctx.context.adapter, organizationId);
 
                     if (pairOf<unknown>(oidc, saml) || (protocolOf(provider) === "oidc") !== (oidc !== undefined)) {
@@ -618,8 +690,11 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                             create: {
                                 before: async (account, ctx) => {
                                     await assertSsoUser(ctx, { userId: account.userId });
+
+                                    return judgeSsoLink(ctx, account) as undefined;
                                 },
                             },
+                            update: { before: async (account, ctx) => await (judgeSsoLink(ctx, account) as undefined) },
                         },
                         session: {
                             create: {
@@ -650,6 +725,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                     createdAt: { required: false, type: "number" },
                     domain: { required: true, type: "string" },
                     organizationId: { required: true, type: "string" },
+                    proofMissingSince: { required: false, type: "number" },
                     token: { required: false, returned: false, type: "string" },
                     verifiedDomain: { required: false, type: "string" },
                 },

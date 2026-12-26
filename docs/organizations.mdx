@@ -279,6 +279,7 @@ Both settings are in Settings → Organization. If you do not see them, the feat
 
 **1. Verify a domain.** Add your domain under **Company domains**. Neore shows a TXT record to add to the domain's DNS; add it and choose **Check now**.
 A domain belongs to one organization at a time, and `acme.com` does not include `mail.acme.com`: add that one too if people use it.
+Leave the record in place. Neore looks for it every day; if it is gone, the owners get an email, and after a week the domain is no longer verified.
 
 **2. Connect the provider.** Under **Single sign-on**, choose **Set up**:
 
@@ -288,9 +289,13 @@ A domain belongs to one organization at a time, and `acme.com` does not include 
 
 **3. Sign in.** Members choose **Sign in with your company** on the sign-in page and enter their work email.
 
-- Your provider signs in addresses of your verified domains only, and only people who are in the organization or have an open invitation to it.
-- It does not create accounts on its own: someone without a Neore account still needs an invitation to Neore.
-- Removing someone from the organization ends this way in for them, even while your provider still knows them.
+- Your provider signs in addresses of your verified domains only, and only people who are in the organization.
+- Someone who already has a Neore account accepts the organization's invitation first, signed in the way they are used to.
+- It does not create accounts on its own: someone without one needs an invitation to Neore and an open invitation to the organization.
+- Removing someone from the organization ends this way in for them, even while your provider still knows them. The other way around, disabling someone
+  at your provider stops new sign-ins, but ends no session and no API key: remove them from the organization as well.
+- Connect a provider that your organization runs, or a tenant of its own. On an issuer that strangers share, anybody could claim one of your addresses.
+- Changing the connection asks for a sign-in or a two-factor code from the last 15 minutes, in the browser or the desktop app.
 
 **Require it.** Turn on **Require single sign-on** and members with an address of a verified domain can sign in no other way. It starts at once.
 

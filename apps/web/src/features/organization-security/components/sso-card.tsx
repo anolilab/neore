@@ -13,11 +13,13 @@ import SettingsRow from "@/components/settings/settings-row";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 
+import { useFreshSignIn } from "../hooks/use-fresh-sign-in";
 import type { OwnedOrganizationSecurity } from "../hooks/use-organization-security";
 import { useOwnedOrganizationSecurity } from "../hooks/use-organization-security";
 import { organizationSsoKey, useOrganizationSso } from "../hooks/use-organization-sso";
 import { useSignInRule } from "../hooks/use-sign-in-rule";
 import { removeOrganizationSso } from "../lib/organization-sso";
+import ConfirmSecondFactorDialog from "./confirm-second-factor-dialog";
 import OwnSignInFirst from "./own-sign-in-first";
 import SsoConnectionForm from "./sso-connection-form";
 
@@ -33,6 +35,7 @@ const OwnedSsoCard = ({
     const { organizationId } = security;
     const sso = useOrganizationSso(organizationId);
     const rule = useSignInRule(security);
+    const fresh = useFreshSignIn();
     const [isEditing, setIsEditing] = useState(false);
     const [isRemoving, setIsRemoving] = useState(false);
 
@@ -52,11 +55,13 @@ const OwnedSsoCard = ({
         setIsRemoving(false);
 
         try {
-            await removeOrganizationSso(authClient, organizationId);
-            toast.success(t`Single sign-on is removed`);
+            await fresh.run(async () => {
+                await removeOrganizationSso(authClient, organizationId);
+                toast.success(t`Single sign-on is removed`);
+                refresh();
+            });
         } catch (error) {
             toast.error(getLocalizedError({ error, t }));
-        } finally {
             refresh();
         }
     };
@@ -126,6 +131,7 @@ const OwnedSsoCard = ({
                     />
                 )}
             </CardContent>
+            <ConfirmSecondFactorDialog description={t`Enter a code to change how your members sign in.`} {...fresh.confirm} />
             <OwnSignInFirst asks={rule.asks} onAsk={rule.setAsks} onConfirmed={requireSso} />
             <ConfirmDialog
                 confirmLabel={t`Require it`}

@@ -79,6 +79,8 @@ export const accessRefusalMessage = (refusal: AccessRefusal): string => REFUSAL_
 export interface JudgedAccount {
     /** The domain of the person's address, in canonical form. */
     emailDomain?: string;
+    /** An administrator of the installation, whose account no organization's provider opens (`auth/organization-sso.ts`). */
+    isInstallationAdmin?: boolean;
     twoFactorEnabled: boolean;
 }
 
@@ -107,7 +109,13 @@ const judgeRule = (rules: OrganizationRules, signIn: SignIn, account: JudgedAcco
     }
 
     // A member with an address the provider does not cover (a contractor) could never pass it: they are held to a second factor.
-    if (signInRule === "sso" && sso !== undefined && account.emailDomain !== undefined && sso.domains.includes(account.emailDomain)) {
+    if (
+        signInRule === "sso" &&
+        sso !== undefined &&
+        account.isInstallationAdmin !== true &&
+        account.emailDomain !== undefined &&
+        sso.domains.includes(account.emailDomain)
+    ) {
         return rules.isOwner === true && hasSecondFactor(signIn, account) ? null : { providerId: sso.providerId, reason: "sso" };
     }
 

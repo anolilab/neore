@@ -332,6 +332,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.auth.organization_policy_erase.sweepOrphanedOrganizationPolicies,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 15 },
     },
+    // Whether proved company domains still carry their DNS record (`organization-security/domain-recheck.ts`).
+    {
+        name: "recheckOrganizationDomains",
+        ref: internal.organization_security.domain_recheck.startDomainRecheck,
+        schedule: { hourUTC: 6, kind: "daily", minuteUTC: 5 },
+    },
     // The security settings of an organization that is gone, for a removal the queue never delivered (`organization-security/erase.ts`).
     {
         name: "sweepOrphanedOrganizationSecurity",

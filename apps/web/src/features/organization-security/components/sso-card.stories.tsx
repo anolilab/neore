@@ -22,7 +22,15 @@ const SETUP = {
 const CONNECTION: SsoConnection = { clientId: "neore", domains: ["acme.com"], emailField: null, issuer: "https://login.acme.com", protocol: "oidc" };
 
 const domain = (name: string, isVerified: boolean) => {
-    return { createdAt: 1, domain: name, id: name, isVerified, recordName: `_neore-verify.${name}`, recordValue: "neore-verify=3f1c0a9b7d5e2468ace013579bdf" };
+    return {
+        createdAt: 1,
+        domain: name,
+        id: name,
+        isVerified,
+        lapsesAt: null,
+        recordName: `_neore-verify.${name}`,
+        recordValue: "neore-verify=3f1c0a9b7d5e2468ace013579bdf",
+    };
 };
 
 const handlersFor = ({

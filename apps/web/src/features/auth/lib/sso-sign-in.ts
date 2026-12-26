@@ -16,10 +16,13 @@ export const startSso = async (authClient: AuthClient, by: { email: string } | {
 
 const REASONS: Record<string, MessageDescriptor> = {
     access_denied: msg`Your identity provider did not let you in. Ask your administrator for access to Neore.`,
-    "account not linked": msg`Your identity provider sent an address outside your organization's domains.`,
+    "account not linked": msg`This sign-in could not be connected to your Neore account. Its address has to be verified and belong to one of your organization's domains.`,
     BANNED_USER: msg`This account is suspended.`,
     SIGN_UP_INVITE_REQUIRED: msg`You have no Neore account yet, and creating one needs an invitation. Ask one of your organization's owners.`,
+    SSO_ACCEPT_INVITATION: msg`Accept your organization's invitation first: open the link in its email and sign in another way.`,
+    SSO_ADMIN_ACCOUNT: msg`An administrator's account cannot be opened through a company's single sign-on. Sign in another way.`,
     SSO_EMAIL_OUTSIDE_DOMAIN: msg`Your identity provider sent an address outside your organization's domains.`,
+    SSO_EMAIL_UNVERIFIED: msg`Your identity provider has not verified your email address. Ask your administrator.`,
     SSO_NOT_A_MEMBER: msg`You are not in this organization. Ask one of its owners to invite you.`,
     SSO_NOT_AVAILABLE: msg`There is no single sign-on for this address.`,
     SSO_OTHER_BROWSER: msg`This sign-in was started in another browser, or too long ago. Start it again here.`,

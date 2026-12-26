@@ -50,6 +50,7 @@ interface AccountRow {
     banned: boolean | number | null;
     banReason: string | null;
     email: string;
+    role: string | null;
     twoFactorEnabled: boolean | number | null;
 }
 
@@ -77,7 +78,7 @@ interface RulesRow {
 }
 
 export interface Facts {
-    account: { banExpires?: number; banned: boolean; banReason?: string; emailDomain?: string; twoFactorEnabled: boolean };
+    account: { banExpires?: number; banned: boolean; banReason?: string; emailDomain?: string; isInstallationAdmin?: boolean; twoFactorEnabled: boolean };
     /** Unset for a credential, whose own store checked its lifetime. */
     expiresAt?: number;
     rules: OrganizationRules[];
@@ -87,7 +88,7 @@ export interface Facts {
 /** A stored time: epoch milliseconds, or the ISO text older rows still hold (`auth/lib/convert-auth-dates.ts`). */
 const timeOf = (value: number | string): number => (typeof value === "number" ? value : Date.parse(value));
 
-const ACCOUNT_COLUMNS = `u."banned", u."banExpires", u."banReason", u."email", u."twoFactorEnabled"`;
+const ACCOUNT_COLUMNS = `u."banned", u."banExpires", u."banReason", u."email", u."role", u."twoFactorEnabled"`;
 
 const SESSION_SQL = `SELECT s."expiresAt", s."impersonatedBy", s."signInMethod", s."secondFactorKind", s."ssoOrganizationId", ${ACCOUNT_COLUMNS} FROM "session" s JOIN "user" u ON u."id" = s."userId" WHERE s."id" = ? AND s."userId" = ? LIMIT 1`;
 
@@ -99,6 +100,7 @@ const accountOf = (row: AccountRow): Facts["account"] => {
     return {
         banned: Boolean(row.banned),
         emailDomain: domainOfEmail(row.email),
+        isInstallationAdmin: row.role === "admin",
         twoFactorEnabled: Boolean(row.twoFactorEnabled),
         ...(row.banExpires !== null && { banExpires: timeOf(row.banExpires) }),
         ...(row.banReason !== null && { banReason: row.banReason }),

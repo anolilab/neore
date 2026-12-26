@@ -85,6 +85,7 @@ describe(judgeSignIn, () => {
         it("asks a second factor of whom it cannot sign in: another address, or no working provider", () => {
             for (const [rules, account] of [
                 [SSO, { emailDomain: "contractor.dev", twoFactorEnabled: true }],
+                [SSO, { ...covered, isInstallationAdmin: true }],
                 [SSO, { emailDomain: "mail.acme.com", twoFactorEnabled: true }],
                 [{ ...STRONG, signInRule: "sso" } as OrganizationRules, covered],
             ] as const) {

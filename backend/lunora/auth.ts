@@ -319,6 +319,9 @@ export const AUTH_RATE_LIMIT_CUSTOM_RULES: Record<string, false | { max: number;
     // Static configuration, read on every chat page load to choose between guest chat and the signed-out chat. The
     // `/sign-in` prefix rule held it to 3 per 10 s, and a 429 reads as invite-only in the app.
     "/sign-in-methods": false,
+    // Each connect asks an address the owner typed. A person does this a few times in all.
+    "/organization-sso/connect": { max: 10, window: 60 },
+    "/organization-sso/update": { max: 10, window: 60 },
 };
 /* eslint-enable perfectionist/sort-objects */
 

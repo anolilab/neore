@@ -1,11 +1,12 @@
 /** Who may list a domain, what proves it, and that the identity provider signs in the proved ones alone. */
 import { lunoraTest } from "@lunora/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { domainOfEmail, normalizeDomain } from "./domain-name";
 import { checkDomainProof } from "./domain-proof";
+import { listProvedDomains, recheckDomains, recordRecheck } from "./domain-recheck";
 import { addDomain, checkDomain, listDomains, removeDomain } from "./domains";
 import { deleteOrganizationSecurity, sweepOrphanedOrganizationSecurity } from "./erase";
 
@@ -15,13 +16,14 @@ const OWNER = "user-owner";
 const ADMIN = "user-admin-member";
 const RIVAL_OWNER = "user-rival";
 
-const { dns, flag, sessionFrom, sessions } = vi.hoisted(() => {
+const { dns, flag, mails, sessionFrom, sessions } = vi.hoisted(() => {
     const sessionByUser = new Map<string, { id: string; role: string }>();
 
     return {
         /** TXT records by name; `null` for a resolver that is down. */
         dns: { records: new Map<string, string[]>() as Map<string, string[]> | null },
         flag: { on: true },
+        mails: [] as object[],
         sessionFrom: async (context: { auth: { userId?: string | null } }) => {
             const { userId } = context.auth;
 
@@ -44,6 +46,13 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
+vi.mock("../email/functions", () => {
+    return {
+        sendDomainProofMissing: async (mail: object) => {
+            mails.push(mail);
+        },
+    };
+});
 vi.mock("../lib/feature-flag", () => {
     return { readFeatureFlag: async () => flag.on };
 });
@@ -94,6 +103,8 @@ describe(normalizeDomain, () => {
         "acme.com:80",
         "a@acme.com",
         "acme .com",
+        "victim.com,b.attacker.com",
+        "acme_.com",
     ])("refuses %s", (value) => {
         expect(normalizeDomain(value)).toBeUndefined();
     });
@@ -138,6 +149,7 @@ describe("an organization's domains", () => {
 
     beforeAll(async () => {
         registerModule(registry, "organization_security_domain_store", await import("./domain-store"));
+        registerModule(registry, "organization_security_domain_recheck", { listProvedDomains, recheckDomains, recordRecheck });
         registerModule(registry, "organization_security_erase", { deleteOrganizationSecurity, sweepOrphanedOrganizationSecurity });
     });
 
@@ -169,6 +181,7 @@ describe("an organization's domains", () => {
     beforeEach(async () => {
         vi.stubGlobal("fetch", resolver);
         flag.on = true;
+        mails.length = 0;
         dns.records = new Map();
         sessions.clear();
         sessions.set(OWNER, { id: ORG, role: "owner" });
@@ -182,6 +195,24 @@ describe("an organization's domains", () => {
                 [RIVAL, RIVAL_OWNER, "owner"],
             ]) {
                 await ctx.db.insert("member", { createdAt: 1, organizationId, role, userId });
+            }
+
+            for (const [userId, fields] of [
+                [OWNER, {}],
+                [ADMIN, {}],
+                [RIVAL_OWNER, {}],
+                ["phone", { clientGrant: "mobile", userId: OWNER }],
+            ] as const) {
+                await ctx.db.insert(
+                    "session",
+                    { _id: `s-${userId}`, createdAt: 1, expiresAt: Date.now() + 3_600_000, token: `t-${userId}`, updatedAt: 1, userId, ...fields },
+                    { allowExplicitId: true },
+                );
+                await ctx.db.insert(
+                    "user",
+                    { _id: userId, createdAt: 1, email: `${userId}@example.com`, emailVerified: true, name: userId, updatedAt: 1 },
+                    { allowExplicitId: true },
+                );
             }
 
             await ctx.db.insert("organization", { _id: ORG, createdAt: 1, name: "Acme", slug: "acme" }, { allowExplicitId: true });
@@ -236,6 +267,89 @@ describe("an organization's domains", () => {
         await expect(list(ADMIN)).rejects.toMatchObject({ code: "FORBIDDEN" });
         await expect(check(id, ADMIN)).rejects.toMatchObject({ code: "FORBIDDEN" });
         await expect(as(ADMIN).action(removeDomain as never, { domainId: id, organizationId: ORG } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
+    it("is not changed by an app's sign-in", async () => {
+        const id = await addWithRecord("acme.com");
+        const phone = t.withIdentity({ grantSessionId: "s-phone", userId: OWNER } as never);
+
+        await expect(phone.action(removeDomain as never, { domainId: id, organizationId: ORG } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(phone.action(addDomain as never, { domain: "other.com", organizationId: ORG } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(list()).resolves.toHaveLength(1);
+    });
+
+    describe("checked again every day", () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const recheck = async (now: number) => {
+            vi.setSystemTime(now);
+            await t.action(async (ctx: any) => await ctx.runAction(recheckDomains, {}));
+        };
+
+        beforeEach(() => {
+            vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("is taken back a week after its record went, with a mail at both ends", async () => {
+            const id = await addWithRecord("acme.com");
+
+            await check(id);
+            await t.run(async (ctx: any) => {
+                await ctx.db.insert("ssoProvider", {
+                    domain: "acme.com",
+                    domainVerified: true,
+                    issuer: "https://idp.acme.com",
+                    organizationId: ORG,
+                    providerId: "org-sso-1",
+                    userId: OWNER,
+                });
+            });
+
+            const start = Date.now();
+
+            await recheck(start);
+            await expect(list()).resolves.toMatchObject([{ isVerified: true, lapsesAt: null }]);
+
+            dns.records!.clear();
+            await recheck(start + DAY);
+            await recheck(start + 2 * DAY);
+            await expect(list()).resolves.toMatchObject([{ isVerified: true, lapsesAt: start + 8 * DAY }]);
+            expect(mails).toStrictEqual([{ domain: "acme.com", isLapsed: false, lapsesAt: start + 8 * DAY, to: `${OWNER}@example.com` }]);
+
+            await recheck(start + 8 * DAY);
+            await expect(list()).resolves.toMatchObject([{ isVerified: false, lapsesAt: null }]);
+            await expect(rowsOf("ssoProvider")).resolves.toMatchObject([{ domainVerified: false }]);
+            expect(mails).toHaveLength(2);
+            expect(mails[1]).toMatchObject({ isLapsed: true });
+
+            await recheck(start + 9 * DAY);
+            expect(mails).toHaveLength(2);
+        });
+
+        it("is kept while DNS does not answer, and when the record comes back", async () => {
+            const id = await addWithRecord("acme.com");
+
+            await check(id);
+
+            const start = Date.now();
+            const { records } = dns;
+
+            dns.records = null;
+            await recheck(start + 30 * DAY);
+            await expect(list()).resolves.toMatchObject([{ isVerified: true, lapsesAt: null }]);
+
+            dns.records = new Map();
+            await recheck(start + 31 * DAY);
+            dns.records = records;
+            await recheck(start + 32 * DAY);
+            await expect(list()).resolves.toMatchObject([{ isVerified: true, lapsesAt: null }]);
+            dns.records = new Map();
+            await recheck(start + 60 * DAY);
+            await expect(list()).resolves.toMatchObject([{ isVerified: true, lapsesAt: start + 67 * DAY }]);
+        });
     });
 
     it("needs the feature to list one, and none to take one back", async () => {

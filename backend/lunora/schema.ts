@@ -2959,6 +2959,8 @@ export const schema = defineSchema({
         createdAt: v.number(),
         domain: v.string(),
         organizationId: v.string(),
+        /** When the daily check first found a proved domain's record gone; unset again once it is back (`organization-security/domain-recheck.ts`). */
+        proofMissingSince: v.optional(v.number()),
         /** The random part of the DNS record that proves it. */
         token: v.string(),
         verifiedAt: v.optional(v.number()),

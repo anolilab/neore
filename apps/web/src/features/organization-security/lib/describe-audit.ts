@@ -23,6 +23,7 @@ const KIND_LABELS: Record<AuditKind, MessageDescriptor> = {
     "computer.paired": msg`Computer paired`,
     "computer.removed": msg`Computer removed`,
     "domain.added": msg`Domain added`,
+    "domain.lapsed": msg`Domain no longer verified`,
     "domain.removed": msg`Domain removed`,
     "domain.verified": msg`Domain verified`,
     "invitation.canceled": msg`Invitation withdrawn`,

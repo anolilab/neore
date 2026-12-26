@@ -8,21 +8,37 @@ import { internal } from "../_generated/internal";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { bytesToHex } from "../lib/crypto";
+import type { AuthActionCtx } from "../lib/crpc";
 import { authAction, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { normalizeDomain } from "./domain-name";
-import { checkDomainProof, proofName, proofValue } from "./domain-proof";
+import { checkDomainProof, PROOF_GRACE_MS, proofName, proofValue } from "./domain-proof";
 import { MAX_DOMAINS } from "./domain-store";
 import { isSecurityFeatureOn } from "./features";
 
 const IMPERSONATED = "An organization's domains cannot be changed while impersonating";
+
+const callerOf = async (ctx: AuthActionCtx, organizationId: string) => {
+    const identity = await ctx.auth.getIdentity();
+
+    return { organizationId, sessionId: typeof identity?.sessionId === "string" ? identity.sessionId : null, userId: ctx.user.userId };
+};
 
 /** Every domain of the active organization with the record that proves it. Owners only: until it is proved, the record is a secret of theirs. */
 export const listDomains = authQuery
     .input({})
     .output(
         v.array(
-            v.object({ createdAt: v.number(), domain: v.string(), id: v.string(), isVerified: v.boolean(), recordName: v.string(), recordValue: v.string() }),
+            v.object({
+                createdAt: v.number(),
+                domain: v.string(),
+                id: v.string(),
+                isVerified: v.boolean(),
+                /** When a proved domain is taken back, because its record has gone (`domain-recheck.ts`). */
+                lapsesAt: v.union(v.number(), v.null()),
+                recordName: v.string(),
+                recordValue: v.string(),
+            }),
         ),
     )
     .query(async ({ ctx }) => {
@@ -42,6 +58,7 @@ export const listDomains = authQuery
                     domain: row.domain,
                     id: row._id as string,
                     isVerified: row.verifiedDomain !== undefined,
+                    lapsesAt: row.proofMissingSince === undefined ? null : row.proofMissingSince + PROOF_GRACE_MS,
                     recordName: proofName(row.domain),
                     recordValue: proofValue(row.token),
                 };
@@ -57,7 +74,7 @@ export const addDomain = authAction
     .action(async ({ args, ctx }): Promise<null> => {
         assertOwnOrganizationId(ctx.user, args.organizationId);
 
-        const caller = { organizationId: args.organizationId, userId: ctx.user.userId };
+        const caller = await callerOf(ctx, args.organizationId);
 
         if (!(await isSecurityFeatureOn("sso", caller))) {
             throw new LunoraError("FORBIDDEN", "This feature is not available for your organization");
@@ -85,7 +102,7 @@ export const checkDomain = authAction
     .action(async ({ args, ctx }): Promise<{ result: "found" | "missing" | "unknown" }> => {
         assertOwnOrganizationId(ctx.user, args.organizationId);
 
-        const target = { ...args, userId: ctx.user.userId };
+        const target = { ...(await callerOf(ctx, args.organizationId)), domainId: args.domainId };
         const { domain, isVerified, token } = await ctx.runMutation(internal.organization_security.domain_store.readDomainForCheck, target);
         const result = isVerified ? "found" : await checkDomainProof(domain, token);
 
@@ -105,5 +122,8 @@ export const removeDomain = authAction
     .action(async ({ args, ctx }): Promise<null> => {
         assertOwnOrganizationId(ctx.user, args.organizationId);
 
-        return await ctx.runMutation(internal.organization_security.domain_store.removeDomainRow, { ...args, userId: ctx.user.userId });
+        return await ctx.runMutation(internal.organization_security.domain_store.removeDomainRow, {
+            ...(await callerOf(ctx, args.organizationId)),
+            domainId: args.domainId,
+        });
     });

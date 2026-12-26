@@ -5,6 +5,9 @@ const TRAILING_DOT = /\.$/u;
 /** Anything but a host: a port, a path or a login in the text would be cut off by the URL parser instead of refused. */
 const NOT_A_HOST = /[\s/:?#@\\[\]%]/u;
 
+/** A host with a dot, in letters, digits and hyphens alone. The provider's row lists domains with commas between them, so no name may hold one. */
+const HOST = /^[\da-z-]+(?:\.[\da-z-]+)+$/u;
+
 /** A name as DNS has it: lower case, without a trailing dot, and an international one in its ASCII form. */
 const canonicalHost = (value: string): string | undefined => {
     const host = value.trim().replace(TRAILING_DOT, "");
@@ -13,7 +16,9 @@ const canonicalHost = (value: string): string | undefined => {
         return undefined;
     }
 
-    return new URL(`http://${host}`).hostname;
+    const { hostname } = new URL(`http://${host}`);
+
+    return HOST.test(hostname) ? hostname : undefined;
 };
 
 /**

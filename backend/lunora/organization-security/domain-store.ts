@@ -8,16 +8,26 @@ import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries"
 import { isUniqueViolation } from "../lib/error-helpers";
 import { MAX_LENGTH } from "../lib/validators";
 import { recordAuditEvent } from "./audit-record";
+import { requireOwnSession } from "./own-session";
 
 /** Domains one organization may list, proved or not. */
 export const MAX_DOMAINS = 20;
 
-const requireOwner = async (ctx: MutationCtx, organizationId: string, userId: string): Promise<void> => {
+interface Caller {
+    organizationId: string;
+    sessionId: string | null;
+    userId: string;
+}
+
+/** An owner by the primary, in their own web sign-in: a domain decides whom the organization's provider signs in. */
+const requireOwner = async (ctx: MutationCtx, { organizationId, sessionId, userId }: Caller): Promise<void> => {
     const member = await getMemberByOrganizationAndUser(ctx, organizationId, userId, "primary");
 
     if (member?.role !== "owner") {
         throw new LunoraError("FORBIDDEN", "Only organization owners can manage the organization's domains");
     }
+
+    await requireOwnSession(ctx, sessionId, userId);
 };
 
 /**
@@ -41,14 +51,15 @@ export const addDomainRow = internalMutation
     .input({
         domain: v.string().max(253),
         organizationId: v.string().max(MAX_LENGTH.id),
-        token: v.string().max(MAX_LENGTH.id),
+        sessionId: v.union(v.string().max(MAX_LENGTH.id), v.null()),
+        token: v.sensitive(v.string().max(MAX_LENGTH.id)),
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const { domain, organizationId, token, userId } = args;
 
-        await requireOwner(ctx, organizationId, userId);
+        await requireOwner(ctx, args);
 
         const { page } = await ctx.db.organizationDomains.findMany({ consistency: "primary", limit: MAX_DOMAINS, where: { organizationId } });
 
@@ -81,10 +92,15 @@ const findRow = async (ctx: Pick<MutationCtx, "db">, organizationId: string, dom
 };
 
 export const readDomainForCheck = internalMutation
-    .input({ domainId: v.string().max(MAX_LENGTH.id), organizationId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .input({
+        domainId: v.string().max(MAX_LENGTH.id),
+        organizationId: v.string().max(MAX_LENGTH.id),
+        sessionId: v.union(v.string().max(MAX_LENGTH.id), v.null()),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
     .output(v.object({ domain: v.string(), isVerified: v.boolean(), token: v.string() }))
     .mutation(async ({ args, ctx }) => {
-        await requireOwner(ctx, args.organizationId, args.userId);
+        await requireOwner(ctx, args);
 
         const row = await findRow(ctx, args.organizationId, args.domainId);
 
@@ -93,12 +109,17 @@ export const readDomainForCheck = internalMutation
 
 /** DNS carried the proof: the domain is this organization's. A domain belongs to one organization at a time, which the unique column holds. */
 export const markDomainVerified = internalMutation
-    .input({ domainId: v.string().max(MAX_LENGTH.id), organizationId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .input({
+        domainId: v.string().max(MAX_LENGTH.id),
+        organizationId: v.string().max(MAX_LENGTH.id),
+        sessionId: v.union(v.string().max(MAX_LENGTH.id), v.null()),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const { domainId, organizationId, userId } = args;
 
-        await requireOwner(ctx, organizationId, userId);
+        await requireOwner(ctx, args);
 
         const row = await findRow(ctx, organizationId, domainId);
 
@@ -123,12 +144,17 @@ export const markDomainVerified = internalMutation
     });
 
 export const removeDomainRow = internalMutation
-    .input({ domainId: v.string().max(MAX_LENGTH.id), organizationId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .input({
+        domainId: v.string().max(MAX_LENGTH.id),
+        organizationId: v.string().max(MAX_LENGTH.id),
+        sessionId: v.union(v.string().max(MAX_LENGTH.id), v.null()),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const { domainId, organizationId, userId } = args;
 
-        await requireOwner(ctx, organizationId, userId);
+        await requireOwner(ctx, args);
 
         const row = await findRow(ctx, organizationId, domainId);
 

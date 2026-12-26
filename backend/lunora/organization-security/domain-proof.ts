@@ -8,6 +8,9 @@ const DOH_ENDPOINT = "https://cloudflare-dns.com/dns-query";
 
 const DNS_TIMEOUT_MS = 5000;
 
+/** How long a proved domain stays the organization's after its record was first found missing: time to put it back. */
+export const PROOF_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** DNS record type and status numbers (RFC 1035, RFC 2136). */
 const TYPE_TXT = 16;
 const STATUS_OK = 0;

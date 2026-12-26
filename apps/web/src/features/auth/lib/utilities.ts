@@ -36,6 +36,7 @@ const ERROR_TRANSLATIONS: Record<string, (t: TranslateFunction) => string> = {
     FAILED_TO_UPDATE_PASSKEY: (t) => t`Failed to update passkey`,
     FAILED_TO_UPDATE_USER: (t) => t`Failed to update user`,
     FAILED_TO_VERIFY_REGISTRATION: (t) => t`Failed to verify registration`,
+    FRESH_SIGN_IN_REQUIRED: (t) => t`Sign out and in again first, then make this change right away.`,
     FORBIDDEN: (t) => t`Forbidden`,
     ID_TOKEN_NOT_SUPPORTED: (t) => t`ID token not supported`,
     INTERNAL_SERVER_ERROR: (t) => t`Internal server error`,
