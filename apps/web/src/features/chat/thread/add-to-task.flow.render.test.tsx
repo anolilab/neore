@@ -3,7 +3,7 @@
  * refused when the epoch changed or when only the signed-in user changed.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 
@@ -135,6 +135,11 @@ const open = async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add to task" }));
     await screen.findByRole("dialog");
 };
+
+// The dialog loads on the first click; loading it up front keeps the first test from waiting on the chunk's import under load.
+beforeAll(async () => {
+    await import("@/features/tasks/components/draft-task-dialog");
+});
 
 beforeEach(() => {
     state.createTask.mockReset();

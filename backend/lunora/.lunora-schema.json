@@ -14540,6 +14540,12 @@
           "optional": false,
           "unique": false
         },
+        "userLanguage": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "workflowId": {
           "kind": "string",
           "nullable": false,
@@ -45804,6 +45810,12 @@
           "unique": false
         },
         "accentColor": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "appLanguage": {
           "kind": "string",
           "nullable": false,
           "optional": true,

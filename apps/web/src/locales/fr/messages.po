@@ -1488,6 +1488,10 @@ msgstr "{firstLabel} ×{firstCount}"
 msgid "{firstName}, {secondName}"
 msgstr "{firstName}, {secondName}"
 
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+msgid "{formats} — max 5MB"
+msgstr "{formats} — 5 Mo max."
+
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "{fps} fps"
@@ -18991,8 +18995,12 @@ msgid "File type not supported."
 msgstr "Type de fichier non pris en charge."
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "File type not supported. Supported: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
-msgstr "Type de fichier non pris en charge. Formats pris en charge : PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
+msgid "File type not supported. Supported: {formats}."
+msgstr "Type de fichier non pris en charge. Formats pris en charge : {formats}."
+
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+#~ msgid "File type not supported. Supported: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
+#~ msgstr "Type de fichier non pris en charge. Formats pris en charge : PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "File upload"
@@ -29427,6 +29435,10 @@ msgstr "Aucun raccourci trouvé"
 msgid "No shortcuts match \"{query}\"."
 msgstr "Aucun raccourci ne correspond à « {query} »."
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "Aucun signe de sa part depuis {count} min. Arrêter met fin à son tour."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "Aucune compétence"
@@ -32554,8 +32566,8 @@ msgid "PDF preview"
 msgstr "Aperçu du PDF"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — max 5MB"
-msgstr "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — 5 Mo max."
+#~ msgid "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — max 5MB"
+#~ msgstr "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — 5 Mo max."
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "PE executable"
@@ -43740,6 +43752,10 @@ msgstr "La boucle d’agent est toujours activée pour une exécution méthodiqu
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "L’agent n’a modifié aucun fichier."
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "L’agent est peut-être bloqué."
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."

@@ -9,6 +9,11 @@ import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./
 import { markerFor } from "./logic";
 import { beginUpdate, detachChild, dropChildLink, failUpdate, removeChild, updateTriggerChild } from "./update-apply";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 // The route table is `.global()` (D1), which the harness cannot store; routing is not under test here.
 const routes = vi.hoisted(() => {
     return { deleted: [] as string[], set: [] as string[] };
@@ -69,10 +74,7 @@ const REVISED = { ...DAILY, cronExpression: "0 10 * * *", name: "Morning summary
 describe("updating a trigger in place", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         routes.deleted.length = 0;
         routes.set.length = 0;
         deleteProbe.fail = false;
@@ -210,10 +212,7 @@ const HOOK = {
 describe("rewriting a trigger of any type", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         routes.deleted.length = 0;
         routes.set.length = 0;
         deleteProbe.fail = false;

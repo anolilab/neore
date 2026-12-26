@@ -2,8 +2,20 @@ import { consumeQueuedSend } from "@lunora/mail";
 import { v } from "lunorash/server";
 import { createElement } from "react";
 
+import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
+import { SITE_URL } from "../env";
+import { INVITATION_EXPIRATION_SECONDS } from "../lib/constants";
+import { enqueueJob } from "../lib/job-queue";
+import { logger } from "../lib/logger";
+import { ROOT_SHARD_KEY } from "../lib/shard-context";
+import { MAX_LENGTH } from "../lib/validators";
+import type { EmailLocale } from "./locale";
+import { DEFAULT_EMAIL_LOCALE, emailLocaleOf } from "./locale";
 import { mailer, queueEmail } from "./mailer";
+import { storedLanguageOf } from "./stored-language";
+
+const emailLogger = logger.scope("email");
 
 /**
  * The queue half of `mailer().queue()` (`./mailer.ts`): sends one rendered
@@ -20,78 +32,174 @@ export const deliverEmail = internalAction
         return null;
     });
 
-export const sendEmailVerification = async ({ to, url }: { to: string; url: string }) => {
-    const { default: VerifyEmail } = await import("./templates/verify-email");
+/**
+ * Every sender below takes the `locale` the mail is written in. Where it comes from is the caller's rule (`./AGENTS.md`): the
+ * language of the request for a mail that answers one, the stored `userSettings.appLanguage` for one that does not.
+ */
+export const sendEmailVerification = async ({ locale, to, url }: { locale: EmailLocale; to: string; url: string }) => {
+    const { default: VerifyEmail, subject } = await import("./templates/verify-email");
 
-    await queueEmail({ react: createElement(VerifyEmail, { url }), subject: "Verify your email address", to });
+    await queueEmail({ react: createElement(VerifyEmail, { locale, url }), subject: subject(locale), to });
 };
 
-export const sendOTPVerification = async ({ code, to }: { code: string; to: string }) => {
-    const { default: VerifyOTP } = await import("./templates/verify-otp");
+export const sendOTPVerification = async ({ code, locale, to }: { code: string; locale: EmailLocale; to: string }) => {
+    const { default: VerifyOTP, subject } = await import("./templates/verify-otp");
 
-    await queueEmail({ react: createElement(VerifyOTP, { code }), subject: "Verify your email address", to });
+    await queueEmail({ react: createElement(VerifyOTP, { code, locale }), subject: subject(locale), to });
 };
 
-export const sendMagicLink = async ({ to, url }: { to: string; url: string }) => {
-    const { default: MagicLinkEmail } = await import("./templates/magic-link");
+export const sendMagicLink = async ({ locale, to, url }: { locale: EmailLocale; to: string; url: string }) => {
+    const { default: MagicLinkEmail, subject } = await import("./templates/magic-link");
 
-    await queueEmail({ react: createElement(MagicLinkEmail, { url }), subject: "Sign in to your account", to });
+    await queueEmail({ react: createElement(MagicLinkEmail, { locale, url }), subject: subject(locale), to });
 };
 
-export const sendResetPassword = async ({ to, url }: { to: string; url: string }) => {
-    const { default: ResetPasswordEmail } = await import("./templates/reset-password");
+export const sendResetPassword = async ({ locale, to, url }: { locale: EmailLocale; to: string; url: string }) => {
+    const { default: ResetPasswordEmail, subject } = await import("./templates/reset-password");
 
-    await queueEmail({ react: createElement(ResetPasswordEmail, { url }), subject: "Reset your password", to });
+    await queueEmail({ react: createElement(ResetPasswordEmail, { locale, url }), subject: subject(locale), to });
 };
 
 /** Tells an account's address that two-factor sign-in was turned on or off, in case someone else did it. */
-export const sendTwoFactorChanged = async ({ enabled, to }: { enabled: boolean; to: string }) => {
-    const { default: TwoFactorChangedEmail } = await import("./templates/two-factor-changed");
+export const sendTwoFactorChanged = async ({ enabled, locale, to }: { enabled: boolean; locale: EmailLocale; to: string }) => {
+    const { default: TwoFactorChangedEmail, subject } = await import("./templates/two-factor-changed");
+
+    await queueEmail({ react: createElement(TwoFactorChangedEmail, { enabled, locale }), subject: subject(locale, enabled), to });
+};
+
+export const sendDomainProofMissing = async ({
+    domain,
+    isLapsed,
+    lapsesAt,
+    locale,
+    to,
+}: {
+    domain: string;
+    isLapsed: boolean;
+    lapsesAt: number;
+    locale: EmailLocale;
+    to: string;
+}) => {
+    const { default: DomainProofMissingEmail, subject } = await import("./templates/domain-proof-missing");
 
     await queueEmail({
-        react: createElement(TwoFactorChangedEmail, { enabled }),
-        subject: enabled ? "Two-factor sign-in was turned on" : "Two-factor sign-in was turned off",
+        react: createElement(DomainProofMissingEmail, { domain, isLapsed, lapsesAt, locale }),
+        subject: subject(locale, { domain, isLapsed }),
         to,
     });
 };
 
-export const sendDomainProofMissing = async ({ domain, isLapsed, lapsesAt, to }: { domain: string; isLapsed: boolean; lapsesAt: number; to: string }) => {
-    const { default: DomainProofMissingEmail } = await import("./templates/domain-proof-missing");
-
-    await queueEmail({
-        react: createElement(DomainProofMissingEmail, { domain, isLapsed, lapsesOn: new Date(lapsesAt).toISOString().slice(0, 10) }),
-        subject: isLapsed ? `${domain} is no longer verified` : `The DNS record of ${domain} is missing`,
-        to,
-    });
-};
-
-export const sendOrganizationInvite = async ({
-    acceptUrl,
+/** Renders and queues the invitation, in `locale`. The job below chooses it; this is what it and the tests share. */
+export const sendOrganizationInviteIn = async ({
+    invitationId,
     inviterEmail,
     inviterName,
+    locale,
     organizationName,
     role,
     to,
 }: {
-    acceptUrl: string;
+    invitationId: string;
     inviterEmail: string;
     inviterName: string;
+    locale: EmailLocale;
     organizationName: string;
     role: string;
     to: string;
 }) => {
-    const { default: OrganizationInviteEmail } = await import("./templates/organization-invite");
+    const { default: OrganizationInviteEmail, subject } = await import("./templates/organization-invite");
 
     await queueEmail({
         react: createElement(OrganizationInviteEmail, {
-            acceptUrl,
+            // Without a language in the address: opening one would switch the reader's app to it, and it may only be the inviter's.
+            acceptUrl: new URL(`/auth/accept-invitation/${invitationId}`, SITE_URL).href,
+            expiresInDays: INVITATION_EXPIRATION_SECONDS / (24 * 60 * 60),
             inviterEmail,
             inviterName,
+            locale,
             organizationName,
             role,
             to,
         }),
-        subject: `${inviterName} invited you to join ${organizationName}`,
+        subject: subject(locale, { inviterName, organizationName }),
         to,
     });
+};
+
+/**
+ * The language of an invitation: the invited person's own when they have an account, else the inviter's, else the language the
+ * inviter's request was made in, else English. Whether an account exists is the one thing the inviter must not learn from the
+ * answer to their request, so this is chosen here, in a job, and the request does the same work whichever way it turns out.
+ */
+export const chooseInvitationLocale = ({
+    inviteeStored,
+    inviterStored,
+    requestLocale,
+}: {
+    inviteeStored: EmailLocale | null;
+    inviterStored: EmailLocale | null;
+    requestLocale: EmailLocale | null;
+}): EmailLocale => inviteeStored ?? inviterStored ?? requestLocale ?? DEFAULT_EMAIL_LOCALE;
+
+export const deliverOrganizationInvite = internalAction
+    .input({
+        invitationId: v.string().max(MAX_LENGTH.id),
+        inviterEmail: v.string().max(MAX_LENGTH.short),
+        inviterId: v.string().max(MAX_LENGTH.id),
+        inviterName: v.string().max(MAX_LENGTH.long),
+        organizationName: v.string().max(MAX_LENGTH.long),
+        requestLocale: v.optional(v.string().max(MAX_LENGTH.short)),
+        role: v.string().max(MAX_LENGTH.long),
+        to: v.string().max(MAX_LENGTH.short),
+    })
+    .output(v.null())
+    .action(async ({ args: { requestLocale, ...invitation }, ctx }) => {
+        let inviteeId: string | null = null;
+
+        try {
+            inviteeId = await ctx.runQuery(internal.email.language.userIdOfEmail, { email: invitation.to });
+        } catch (error) {
+            emailLogger.warn("Whether an invited address has an account could not be read; the inviter's language is used", { error });
+        }
+
+        const locale = chooseInvitationLocale({
+            inviteeStored: inviteeId === null ? null : await storedLanguageOf(inviteeId),
+            inviterStored: await storedLanguageOf(invitation.inviterId),
+            requestLocale: emailLocaleOf(requestLocale) ?? null,
+        });
+
+        await sendOrganizationInviteIn({ ...invitation, locale });
+
+        return null;
+    });
+
+/**
+ * Hands the invitation to the jobs queue, and nothing else: whether the invited address has an account, and in which language, is
+ * read there (see {@link chooseInvitationLocale}).
+ */
+export const sendOrganizationInvite = async ({
+    invitationId,
+    inviterEmail,
+    inviterId,
+    inviterName,
+    organizationName,
+    requestLocale,
+    role,
+    to,
+}: {
+    invitationId: string;
+    inviterEmail: string;
+    inviterId: string;
+    inviterName: string;
+    organizationName: string;
+    /** The language of the inviter's own request, as a last resort. */
+    requestLocale: EmailLocale | undefined;
+    role: string;
+    to: string;
+}) => {
+    await enqueueJob(
+        internal.email.functions.deliverOrganizationInvite,
+        { invitationId, inviterEmail, inviterId, inviterName, organizationName, ...(requestLocale && { requestLocale }), role, to },
+        { shardKey: ROOT_SHARD_KEY },
+    );
 };

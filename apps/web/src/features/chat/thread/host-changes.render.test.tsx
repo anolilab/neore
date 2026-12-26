@@ -47,7 +47,7 @@ describe("a host turn's changes", () => {
     it("lists each file with its counts and opens the patch as plain text", () => {
         render(<HostChanges changes={{ files, patch: "--- a/src/a.ts\n+++ b/src/a.ts\n+<img src=x onerror=alert(1)>\n" }} />);
 
-        expect(screen.getByText("src/a.ts")).toBeTruthy();
+        expect(screen.getByTitle("src/a.ts")).toBeTruthy();
         expect(screen.getByText("b.md")).toBeTruthy();
         expect(screen.queryByTestId("host-changes-patch")).toBeNull();
 
@@ -85,7 +85,7 @@ describe("a host turn's changes", () => {
     it("says the diff is too large and offers no diff, keeping the files", () => {
         render(<HostChanges changes={{ files, patch: { tooLarge: true } }} />);
 
-        expect(screen.getByText("src/a.ts")).toBeTruthy();
+        expect(screen.getByTitle("src/a.ts")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Open diff" })).toBeNull();
         expect(screen.getByRole("status").textContent).toContain("too large");
     });

@@ -67,6 +67,7 @@ export const METHOD = {
     sessionUpdate: "session/update",
     setConfigOption: "session/set_config_option",
     setMode: "session/set_mode",
+    steer: "neore/steer",
     stopProcess: "neore/stopProcess",
     terminalCreate: "terminal/create",
     terminalKill: "terminal/kill",
@@ -284,12 +285,17 @@ export interface Handshake {
     /** The agent said it lists and stops its own background processes (`neore/processes`); only Neore's own agent, with its `s4b` arm on, does. */
     processControl: boolean;
     protocolVersion: number;
+    /** The agent said it takes a message while a turn runs (`neore/steer`); only Neore's own agent, with its `s11` arm on, does. */
+    steerControl: boolean;
     /** The commands behind the `terminal` entries of `authMethods`; empty unless the connection offered `authTerminal`. */
     terminalLogins: TerminalLogin[];
 }
 
 /** The agent's `neore/processes` note in the `_meta` of its answer: exactly `true`, and nothing else counts. */
 export const processControlOf = (meta: unknown): boolean => isRecord(meta) && meta["neore/processes"] === true;
+
+/** The agent's `neore/steer` note in the `_meta` of its answer: exactly `true`, and nothing else counts. */
+export const steerControlOf = (meta: unknown): boolean => isRecord(meta) && meta["neore/steer"] === true;
 
 /** The agent's `neore/confinement` note in the `_meta` of its answer: a short text, or "" when there is none or it is not text. */
 export const confinementOf = (meta: unknown): string => {
@@ -369,6 +375,7 @@ export const initialize = async (
         confinement: confinementOf(meta),
         processControl: processControlOf(meta),
         protocolVersion: version,
+        steerControl: steerControlOf(meta),
         terminalLogins: logins,
     };
 };

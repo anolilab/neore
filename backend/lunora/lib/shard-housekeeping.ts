@@ -694,9 +694,10 @@ export const runShardTick = internalMutation
         await bestEffort("dispatchDueRepoPolls", async () => {
             await ctx.runMutation(internal.source_control.freshness_internal.dispatchDueRepoPolls, {});
         });
-        // Coding-agent turns that went silent; re-arms this shard for the next one to expire.
+        // Coding-agent turns whose computer went silent, and when the next one expires.
+        let hostStreamExpiresAt: number | undefined;
         const reaped = await bestEffort("reapHostStreams", async () => {
-            await ctx.runMutation(internal.acp.ingest.reapHostStreams, {});
+            ({ nextWakeAt: hostStreamExpiresAt } = await ctx.runMutation(internal.acp.ingest.reapHostStreams, {}));
         });
 
         // Gateway tokens of a closed account that are still live, and revokes the gateway has not acknowledged (`acp/lib/gateway-token.ts`): a
@@ -833,6 +834,7 @@ export const runShardTick = internalMutation
             subscriptionsNextWakeAt,
             checkpointsNextWakeAt,
             revokesNextWakeAt,
+            hostStreamExpiresAt,
             retentionLater,
             ...stuckChecks.map((row) => row?.stuckCheckAt),
             nextRetryRead?.nextAttemptAt,

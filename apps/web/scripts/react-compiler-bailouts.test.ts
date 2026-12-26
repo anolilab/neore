@@ -54,8 +54,13 @@ const nativeCompiler = requireFromWeb("oxc-transform-react") as NativeCompiler;
 /** The build's passes: Babel lowers the Lingui macro, then the native port compiles with the build's options. */
 type NativeResult = { code: string; diagnostics: NativeDiagnostic[]; fatal: boolean; lowered: string };
 
-const compileNativeSource = (filename: string, source: string): NativeResult => {
-    const lowered = babel.transformSync(source, {
+const lowerMacros = (filename: string, source: string): string => {
+    // Without the macro the pass changes nothing, and it is the slowest one over every module of the app.
+    if (!source.includes("/macro")) {
+        return source;
+    }
+
+    const { code } = babel.transformSync(source, {
         babelrc: false,
         configFile: false,
         cwd: webRoot,
@@ -64,12 +69,18 @@ const compileNativeSource = (filename: string, source: string): NativeResult => 
         plugins: [linguiMacroPlugin],
         sourceType: "module",
     }) as { code: string };
-    const result = nativeCompiler.transformSync(filename, lowered.code, {
+
+    return code;
+};
+
+const compileNativeSource = (filename: string, source: string): NativeResult => {
+    const lowered = lowerMacros(filename, source);
+    const result = nativeCompiler.transformSync(filename, lowered, {
         jsx: { runtime: "automatic" },
         reactCompiler: { ...reactCompilerOptions, reportDiagnostics: true },
     });
 
-    return { code: result.code, diagnostics: result.errors, fatal: result.fatal, lowered: lowered.code };
+    return { code: result.code, diagnostics: result.errors, fatal: result.fatal, lowered };
 };
 
 const compileNative = (file: string): NativeResult => {
@@ -241,6 +252,12 @@ const COMPILER_GLOBALS = new Set(["Symbol", "undefined"]);
 /** The names the compiled module uses and declares nowhere, though the source did: each is a `ReferenceError` once that line runs. */
 const lostNames = (filename: string, source: string): string[] => {
     const { code, lowered } = compileNativeSource(filename, source);
+
+    // Written the same without the compiler: it touched nothing here, so nothing is lost.
+    if (nativeCompiler.transformSync(filename, lowered, { jsx: { runtime: "automatic" }, reactCompiler: false }).code === code) {
+        return [];
+    }
+
     const before = undeclaredNames(lowered, filename.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"]);
 
     return [...undeclaredNames(code, [])].filter((name) => !before.has(name) && !COMPILER_GLOBALS.has(name));

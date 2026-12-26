@@ -59,7 +59,7 @@ const eligibility = await import("./gateway-token-eligibility");
 const { applyHostEvents } = await import("./ingest");
 const { deleteSessionsOfThread } = await import("./functions");
 const { deleteSessionRow, endSessionRow } = await import("./lib/sessions");
-const { stopSuspendedAccount } = await import("../chat/pause-scope");
+const { endSignInsOfSuspendedAccount } = await import("../auth/account-access");
 const { REDRIVE_AFTER_MS, redriveOwedRevokes, revokeTokensOfUser, SETTLE_WINDOW_MS } = await import("./lib/gateway-token");
 
 /** What the queue was asked to run, by the key the procedure is registered under. */
@@ -96,7 +96,7 @@ const revokeOfClosed = async (userId: string) =>
 describe("a suspended account", () => {
     it("keeps its tokens revoked when its sign-ins cannot be ended, since the two are no longer one transaction", async () => {
         const laptop = await pair(state.owner);
-        const endSignIns = async () => await run(async (ctx) => await ctx.runMutation(stopSuspendedAccount, { userId: state.owner }));
+        const endSignIns = async () => await run(async (ctx) => await ctx.runMutation(endSignInsOfSuspendedAccount, { userId: state.owner }));
 
         await liveToken(laptop, "s1");
         await run(async (ctx) => await ctx.db.patch("user", state.owner, { banned: true }));

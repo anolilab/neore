@@ -603,14 +603,14 @@ describe("schema setup", () => {
 });
 
 describe("read-only by construction", () => {
-    it("holds only read tables: no outbox or pending-write table", async () => {
+    it("holds only read tables, and what waits for its person: no table of writes the app sends later", async () => {
         const { cache, database } = makeCache();
 
         await cache.bindOwner("u1");
 
         const rows = await database.getAllAsync<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
 
-        expect(rows.map((row) => row.name)).toEqual(["cache_meta", "cached_collections", "cached_messages", "cached_statuses", "cached_threads", "chat_drafts"]);
+        expect(rows.map((row) => row.name)).toEqual(["cache_meta", "cached_collections", "cached_messages", "cached_statuses", "cached_threads", "chat_drafts", "unsent_prompts"]);
     });
 });
 
@@ -646,7 +646,7 @@ describe("the version-one cache", () => {
         expect(threads.map((row) => row.title)).toEqual(["Saved chat"]);
         expect(messages.map((row) => row.text)).toEqual(["Saved reply"]);
         expect(messages[0]?.shareText).toBe("");
-        expect(version?.user_version).toBe(6);
+        expect(version?.user_version).toBe(7);
         // The chat state columns were added on the way up: the chat reads as uncollected.
         expect(threads[0]?.collectionId).toBeUndefined();
     });

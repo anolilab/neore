@@ -38,6 +38,8 @@ export interface DeletionParams {
     requestId: Id<"gdprRequests">;
     userEmail: string;
     userId: string;
+    /** `userSettings.appLanguage` as it was when the deletion was requested: the settings are erased before the confirmation is mailed. Absent: English. */
+    userLanguage?: string;
 }
 
 /** Rounds the erasure waits, one minute apart, for a live usage export to end before it forces the purge. */
@@ -164,6 +166,7 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
                         instanceId: `deletion-${String(args.requestId)}-${suffix}`.slice(0, 100),
                         requestId: args.requestId,
                         userEmail: args.userEmail,
+                        ...(args.userLanguage !== undefined && { userLanguage: args.userLanguage }),
                         userId: args.userId,
                     },
                     { dedupId: stepDedupId(scope, "continue-erasure-in-new-run") },
@@ -1513,7 +1516,13 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
                 async () =>
                     await context.run(
                         internal.gdpr.posthog_retry.schedulePostHogRetry,
-                        { failureId: String(failureId), requestId: args.requestId, userEmail: args.userEmail, userId: args.userId },
+                        {
+                            failureId: String(failureId),
+                            requestId: args.requestId,
+                            userEmail: args.userEmail,
+                            ...(args.userLanguage !== undefined && { userLanguage: args.userLanguage }),
+                            userId: args.userId,
+                        },
                         { dedupId: `post-hog-retry:${args.requestId}:${String(failureId)}` },
                     ),
             );
@@ -1680,7 +1689,9 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
                     await context.run(
                         internal.gdpr.steps.email_steps.sendDeletionConfirmedEmailAction,
                         {
+                            requestId: args.requestId,
                             userEmail: args.userEmail,
+                            ...(args.userLanguage !== undefined && { userLanguage: args.userLanguage }),
                         },
                         { dedupId: stepDedupId(scope, "send-deletion-confirmed-email-action") },
                     ),

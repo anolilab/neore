@@ -8,8 +8,9 @@
  *    allowlist or a declared size over its kind's limit.
  * 2. {@link finalizeChatUpload} reads what actually arrived, checks its real
  *    size, type and leading bytes, and stores it under its own key through
- *    `storeFile` (dedupe into `chatFiles`, a `chatFileAccess` grant for the
- *    caller), then deletes the staging object. It returns the `chatFiles` id
+ *    `lib/staged-copy.ts` (dedupe into `chatFiles`, a `chatFileAccess` grant for
+ *    the caller; a file over one part is streamed, never held whole), then
+ *    deletes the staging object. It returns the `chatFiles` id
  *    that `/chat/start`'s `fileIds` and extraction already take.
  *
  * The bytes never ride in an RPC body: Lunora caps that at 1 MiB, which is what

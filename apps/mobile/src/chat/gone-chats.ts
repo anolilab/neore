@@ -5,7 +5,13 @@ import { withCatch } from "@/lib/guarded";
 import type { ScopedCache } from "@/offline/cache";
 
 import { forgetLastThread } from "./last-thread-store";
+import type { ReturnedPrompt } from "./returned-prompts";
 import { returnedPrompts } from "./returned-prompts";
+import type { SavedStart } from "./saved-start";
+import { findSavedStart } from "./saved-start";
+
+/** Chats asked about in one call: the server takes 400. */
+const ASKED_AT_ONCE = 200;
 
 interface Device {
     cache: ScopedCache | undefined;
@@ -52,7 +58,10 @@ export const forgetGoneChats = async (
     }
 
     const askedAt = Date.now();
-    const { gone, hidden } = await client.query(api.chat.gone_chats.getGoneChats, { threadIds: [...threadIds] });
+    const calls = Array.from({ length: Math.ceil(threadIds.length / ASKED_AT_ONCE) }, (_, index) => threadIds.slice(index * ASKED_AT_ONCE, (index + 1) * ASKED_AT_ONCE));
+    const answers = await Promise.all(calls.map(async (asked) => await client.query(api.chat.gone_chats.getGoneChats, { threadIds: asked })));
+    const gone = answers.flatMap((answer) => answer.gone);
+    const hidden = answers.flatMap((answer) => answer.hidden);
 
     if (gone.length > 0) {
         await forgetDeletedChats(device, gone);
@@ -70,20 +79,76 @@ export const forgetGoneChats = async (
 };
 
 /**
- * After a list read: what is saved of chats it did not list is asked about, since a list that goes on past its first page says nothing of
- * them. A failure leaves them for the next read.
+ * A message of a new chat whose answer was lost may be saved, in a chat this phone never heard of: the server is asked which one, and the
+ * item is linked to it, so it goes with that chat from then on. One whose chat is locked, deleted or in the trash is that chat's content, and
+ * goes at once. Answers what became of the chat; `undefined` when nothing was saved, or nobody could say.
+ */
+export const followSavedStart = async (client: Pick<LunoraClient, "query">, device: Device, { clientMessageId, id }: ReturnedPrompt): Promise<Exclude<SavedStart["outcome"], "none"> | undefined> => {
+    if (clientMessageId === null) {
+        return undefined;
+    }
+
+    // When the lookup began: a refusal it reports is ordered against reads of the chat from here, not from when it lands.
+    const askedAt = Date.now();
+    const saved = await withCatch(
+        async () => await findSavedStart(client, clientMessageId),
+        () => undefined,
+    );
+
+    // An item that went meanwhile (a sign-out, a discard) takes nothing with it, and leaves nothing for the next account.
+    if (saved === undefined || saved.outcome === "none" || !returnedPrompts.has(id)) {
+        return undefined;
+    }
+
+    // A chat deleted for good has no id left to name.
+    if (saved.threadId === "") {
+        returnedPrompts.remove(id);
+
+        return saved.outcome;
+    }
+
+    returnedPrompts.linkSaved(id, saved.threadId);
+
+    if (saved.outcome === "ok" || saved.outcome === "denied") {
+        return saved.outcome;
+    }
+
+    returnedPrompts.forget(saved.threadId, askedAt, { isGone: saved.outcome === "gone" });
+
+    // A chat read successfully since the lookup began is open: the stale refusal stops nothing.
+    if (!returnedPrompts.isRefused(saved.threadId)) {
+        return undefined;
+    }
+
+    await dropChats(device, [saved.threadId]);
+
+    return saved.outcome;
+};
+
+/** The items that may be saved in a chat nobody named yet: a new chat's, whose answer was lost. */
+const unlinkedItems = (): ReadonlyArray<ReturnedPrompt> =>
+    returnedPrompts
+        .entries()
+        .filter(({ item, state }) => state === "settled" && item.mayHaveBeenSent === true && item.threadId === undefined && item.savedThreadId === undefined)
+        .map(({ item }) => item);
+
+/**
+ * After a list read: what is saved of chats it did not list, and the chats of messages that did not go out, are asked about, since a list
+ * that goes on past its first page says nothing of them. A failure leaves them for the next read.
  */
 export const forgetUnlistedGoneChats = async (
     client: Pick<LunoraClient, "query">,
     device: Device,
     listedIds: ReadonlyArray<string>,
 ): Promise<ReadonlyArray<string>> => {
+    await Promise.all(unlinkedItems().map(async (item) => await followSavedStart(client, device, item)));
+
     const listed = new Set(listedIds);
-    const saved = await device.cache?.loadSavedIds() ?? [];
+    const saved = new Set([...await device.cache?.loadSavedIds() ?? [], ...returnedPrompts.chatIds()]);
 
     return await forgetGoneChats(
         client,
         device,
-        saved.filter((threadId) => !listed.has(threadId)),
+        [...saved].filter((threadId) => !listed.has(threadId)),
     );
 };

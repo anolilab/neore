@@ -23,7 +23,8 @@ import { isServiceBound, serviceFetch } from "../lib/services";
 import { readStoredObject } from "../lib/storage-read";
 
 /**
- * MIME types that are worth extracting text from.
+ * MIME types that are worth extracting text from. A list of its own, not `UPLOAD_ALLOWED_MIME`: it says what the parser reads, which
+ * includes types that arrive another way (an archive's contents, a URL) and not only what an upload may be.
  * Images are handled natively by vision models, so we skip them.
  * Audio/video don't have extractable text.
  */

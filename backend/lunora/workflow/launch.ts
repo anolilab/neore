@@ -9,7 +9,7 @@ import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries"
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { throwPaused } from "../chat/lib/pause-scope";
 import { MAX_LENGTH } from "../lib/validators";
-import { ACCOUNT_CLOSED_MESSAGE, loadTaskAccount } from "../tasks/account";
+import { ACCOUNT_CLOSED_CODE, ACCOUNT_CLOSED_MESSAGE, ACCOUNT_GONE_MESSAGE, loadTaskAccount } from "../tasks/account";
 import { agentStepErrors } from "./agent-step";
 import { STEP_TYPES, workflowModelRefusals } from "./executor";
 import { graphErrors, inputSchemaOf, runGraphOf, type RunGraph } from "./graph";
@@ -64,11 +64,11 @@ export const resolveAccountWithoutSession = async (ctx: LaunchContext, owner: { 
     const found = await ctx.runQuery(internal.workflow.launch.getAccountForRun, owner);
 
     if (!found) {
-        throw new LunoraError("NOT_FOUND", "Your account no longer exists.");
+        throw new LunoraError("NOT_FOUND", ACCOUNT_GONE_MESSAGE);
     }
 
     if (found.account.isClosed) {
-        throw new LunoraError("FORBIDDEN", ACCOUNT_CLOSED_MESSAGE);
+        throw new LunoraError("FORBIDDEN", ACCOUNT_CLOSED_MESSAGE, { data: { code: ACCOUNT_CLOSED_CODE } });
     }
 
     if (!found.isMember) {

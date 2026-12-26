@@ -3,8 +3,9 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 
 import type { ScopedCache } from "@/offline/cache";
 
-import { returnedPrompts } from "./returned-prompts";
+import { returnedPrompts, UNSAVED_CHAT_PREFIX } from "./returned-prompts";
 import { NEW_CHAT_DRAFT_KEY } from "./saved-draft";
+import { unsentKeeper } from "./unsent-keeper";
 import type { SavedDraftSource } from "./use-saved-draft";
 
 interface DraftSourceOptions {
@@ -36,11 +37,21 @@ export const useDraftSource = ({ cache, chatKey, isRefused, isUnsaved, threadId 
 
         return {
             canSave: () => !isRefused.current && !returnedPrompts.isRefused(latest.current.chatKey),
-            isDuplicate: (text) => returnedPrompts.list(latest.current.chatKey).some((item) => item.prompt === text.trim()),
+            // The box of the new chat is one for all of them, so its words may be a message of a new chat an earlier run of the app left.
+            isDuplicate: (text) =>
+                returnedPrompts
+                    .entries()
+                    .some(({ chat, item }) => (chat === latest.current.chatKey || (key === NEW_CHAT_DRAFT_KEY && chat.startsWith(UNSAVED_CHAT_PREFIX))) && item.prompt === text.trim()),
             key,
             storage: {
                 load: async (draftKey) => await latest.current.cache?.loadDraft(draftKey),
                 save: async (draftKey, saved) => {
+                    // The words left the box for a message: the draft goes only once that message is on the phone, or an app killed in between loses both.
+                    // One the phone could not take says so itself. Its draft goes all the same: shown again after a restart, it would be sent a second time.
+                    if (saved === undefined) {
+                        await unsentKeeper.whenWritten();
+                    }
+
                     await latest.current.cache?.saveDraft(draftKey, saved);
                 },
             },

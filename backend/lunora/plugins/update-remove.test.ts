@@ -8,6 +8,11 @@ import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./
 import { markerFor } from "./logic";
 import { detachChild, dropChildLink, removeChild } from "./update-apply";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
 const HASH = "f".repeat(64);
@@ -16,10 +21,7 @@ const ANALYST = { description: "Analyst", instructions: "Analyse.", name: "Analy
 describe("an update that removes a child", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

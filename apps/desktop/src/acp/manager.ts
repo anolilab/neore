@@ -12,7 +12,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import type { AgentLinks } from "../inference/links";
 import type { SessionLink } from "../inference/session-link";
 import { isFirstPartyAgent, requireSupported } from "./agent-platform";
-import { reportFromHandshake } from "./capabilities";
+import { reportFromHandshake, steers } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
 import { rootIdOf } from "./checkpoints";
 import type { ConnectedServers } from "./connected-servers";
@@ -486,7 +486,7 @@ export class AcpManager {
                 throw new Error(`${(error as Error).message}${stderr === "" ? "" : `: ${stderr}`}`);
             }
 
-            const report = reportFromHandshake(handshake.capabilities, Date.now());
+            const report = reportFromHandshake(handshake.capabilities, Date.now(), steers(handshake, plan.firstParty, this.options.folderIsRemote === true));
 
             this.reports.set(agentKey, report);
 
@@ -706,7 +706,7 @@ export class AcpManager {
         } finally {
             // A start that failed after the handshake still told what the agent can do.
             if (session.handshake !== undefined) {
-                this.reports.set(agentKey, reportFromHandshake(session.handshake.capabilities, Date.now()));
+                this.reports.set(agentKey, reportFromHandshake(session.handshake.capabilities, Date.now(), steers(session.handshake, firstParty, this.options.folderIsRemote === true)));
             }
         }
 

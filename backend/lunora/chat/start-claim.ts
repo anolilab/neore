@@ -224,10 +224,11 @@ export const peekChatStart = internalQuery
  * Where a send whose answer the client never received ended up, for the caller's own `clientMessageId`: the chat its first try
  * saved the prompt into, and whether that chat still takes the caller's write. A client with a returned prompt of a new chat
  * (it never got a thread id) asks this before resending, so the prompt is linked to its chat and a lock or a delete on it is
- * applied to the item first. Read-only; `none` when nothing was saved under the id (or the chat is gone).
+ * applied to the item first. Read-only; `none` when nothing was saved under the id.
  */
 /**
- * `gone`: deleted for good or being deleted. `trashed`: in the trash, which its owner can undo. `denied`: the caller may not write
+ * `gone`: deleted for good or being deleted; `threadId` is empty once the claim no longer names the chat
+ * ({@link tombstoneStartClaimsOfThread}). `trashed`: in the trash, which its owner can undo. `denied`: the caller may not write
  * to it now. `locked`: locked without a proof. `ok`: it takes the caller's write.
  */
 type SavedStart = { outcome: "none" } | { outcome: "denied" | "gone" | "locked" | "ok" | "trashed"; threadId: string };
@@ -235,6 +236,11 @@ type SavedStart = { outcome: "none" } | { outcome: "denied" | "gone" | "locked" 
 export const savedStartOf = async (ctx: Pick<QueryCtx, "db">, userId: string, clientMessageId: string): Promise<SavedStart> => {
     const existing = await claimRow(ctx, CHAT_START_SCOPE, startKey(userId, clientMessageId));
     const record = recordOf(existing?.result);
+
+    // A text and not a missing field: an app from before this answer drops every item that shares its `threadId`, a missing one's included.
+    if (record?.gone === true) {
+        return { outcome: "gone", threadId: "" };
+    }
 
     if (!isSaved(record)) {
         return { outcome: "none" };

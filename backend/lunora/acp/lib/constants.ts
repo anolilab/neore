@@ -25,6 +25,9 @@ export const HOST_STREAM_IDLE_MS = 3 * 60_000;
  */
 export const HOST_TURN_MAX_MS = 6 * 60 * 60_000;
 
+/** How long the agent of a running turn may give no sign of life before its chat says so (`lib/silence.ts`). Nothing ends the turn for it. */
+export const HOST_SILENT_AFTER_MS = 10 * 60_000;
+
 /** Unauthenticated posts one address may make a minute, before any database is touched. */
 export const INGEST_FLOOD_LIMIT_PER_MINUTE = 1200;
 

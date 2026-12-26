@@ -335,7 +335,7 @@ describe("the address kept for the confirmation email", () => {
 
         expect(sendEmailSpy).toHaveBeenCalledTimes(1);
         // The handler's first argument is the ctx, whose lazy getters throw when inspected whole.
-        expect(sendEmailSpy.mock.calls[0]?.[1]).toStrictEqual({ userEmail: "a@example.com" });
+        expect(sendEmailSpy.mock.calls[0]?.[1]).toStrictEqual({ requestId: expect.any(String), userEmail: "a@example.com" });
 
         const row = await request();
 
@@ -940,7 +940,7 @@ describe("a newer chain, a concurrent re-run and a stopped attempt", () => {
 
         expect(erasePostHogPerson).not.toHaveBeenCalled();
         expect(sendEmailSpy).toHaveBeenCalledTimes(1);
-        expect(sendEmailSpy.mock.calls[0]?.[1]).toStrictEqual({ userEmail: "a@example.com" });
+        expect(sendEmailSpy.mock.calls[0]?.[1]).toStrictEqual({ requestId: expect.any(String), userEmail: "a@example.com" });
         const after = await request();
 
         expect(after.userEmail).toBe("");
@@ -1170,7 +1170,7 @@ describe("a newer chain, a concurrent re-run and a stopped attempt", () => {
         await attempt(1, 2);
 
         expect(sendEmailSpy).toHaveBeenCalledTimes(1);
-        expect(sendEmailSpy.mock.calls[0]?.[1]).toStrictEqual({ userEmail: "a@example.com" });
+        expect(sendEmailSpy.mock.calls[0]?.[1]).toStrictEqual({ requestId: expect.any(String), userEmail: "a@example.com" });
     });
 });
 

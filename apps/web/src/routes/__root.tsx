@@ -96,6 +96,7 @@ const NativeBridge = lazyShellChunk(async () => await import("@/lib/native/nativ
 const OfflineScreen = lazyShellChunk(async () => await import("@/features/connection/components/offline-screen"));
 const PushSubscriptionSync = lazy(() => import("@/features/notifications/components/push-subscription-sync"));
 const TravelZonePrompt = lazy(() => import("@/features/time-zone/components/travel-zone-prompt"));
+const AppLanguageSync = lazy(() => import("@/features/layout/components/app-language-sync"));
 const ChangelogCard = lazy(() => import("@/features/changelog/components/changelog-card"));
 const ChangelogPanel = lazy(() => import("@/features/changelog/components/changelog-panel"));
 
@@ -503,6 +504,9 @@ const RootComponent = () => {
                                                     </Suspense>
                                                     <Suspense fallback={null}>
                                                         <TravelZonePrompt />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <AppLanguageSync />
                                                     </Suspense>
                                                     <Toaster />
                                                     {isNative && (

@@ -976,6 +976,8 @@ describe("/chat/start with clientMessageId", () => {
 
         expect(resent.status).toBe(404);
         expect(await countRows("threads")).toBe(threadsBefore);
+        // So is a phone that only asks where the message went. The chat's id is gone from the claim: an empty one stands for it.
+        expect(await run(async (ctx) => await savedStartOf(ctx, OWNER, "doomed-new"))).toStrictEqual({ outcome: "gone", threadId: "" });
     });
 
     it("tells a client that lost the answer of a new chat's send where it went, and that its chat has been locked since", async () => {
