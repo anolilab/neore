@@ -289,6 +289,8 @@ const heldEnvelope = (callId: string, command: AcpCommand, expiresAt?: number): 
 
 const open = (file = receiptFile): string => readFileSync(file, "utf8");
 
+const INTERRUPTED_REFUSAL = /^interrupted: /u;
+
 /** One delivery of a call whose envelope names its tool, thread and ids, and the outcome that came back signed. */
 const deliverHeld = async (target: HostCommands, callId: string, command: AcpCommand, expiresAt?: number): Promise<string> =>
     outcomeOf(await target.execute(heldEnvelope(callId, command, expiresAt), "sig"));
@@ -375,7 +377,7 @@ describe("a command held until its session opens", () => {
         const restarted = make([], { apply: () => "accepted" });
 
         // Said as the backend reads it: the agent may have the words, so they are not given back.
-        expect(await deliverHeld(restarted, "c1", steer)).toMatch(/^interrupted: /u);
+        expect(await deliverHeld(restarted, "c1", steer)).toMatch(INTERRUPTED_REFUSAL);
     });
 
     it("tells apply the call's id, thread and expiry", async () => {

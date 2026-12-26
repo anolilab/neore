@@ -348,7 +348,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
         if (why === "unreachable") {
             toast.error(t`The message may already have been added to the turn. Check the reply before you send it again.`);
-        } else if (why !== undefined && why !== "failed" && why in messages) {
+        } else if (why !== undefined && why !== "failed" && messages[why as HostSendError] !== undefined) {
             toast.error(messages[why as HostSendError]);
         } else {
             toast.error(t`Your computer did not take the message, so it is back in the box.`);

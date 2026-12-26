@@ -1732,7 +1732,7 @@ export class AcpManager {
             // A Stop drops a prompt that still waits in the queue without judging it: its text goes back to the window the same way. A failed turn or a usage limit
             // drops it too, for words added to a turn they are kept; a Stop's drop is not.
             const dropped = (reason: string): void => {
-                if (options.steer === undefined || reason !== "cancelled") {
+                if (reason !== "cancelled" || options.steer === undefined) {
                     keepUnsent();
                 }
             };

@@ -34,6 +34,8 @@ const useSteerStore = create<{
     ids: Readonly<Record<string, string>>;
     /** The words already put back in the thread's box, in send order, while the box still starts with them. */
     restored: Readonly<Record<string, ReadonlyArray<Restored>>>;
+    /** How many steers were begun: their order, across every thread. */
+    started: number;
     steers: Readonly<Record<string, ReadonlyArray<Steer>>>;
 }>()((set) => {
     onSessionSwitchClear((phase) => {
@@ -44,10 +46,10 @@ const useSteerStore = create<{
         set({ ids: {}, restored: {}, steers: {} });
     });
 
-    return { ids: {}, restored: {}, steers: {} };
+    return { ids: {}, restored: {}, started: 0, steers: {} };
 });
 
-let sent = 0;
+const LEADING_BREAK = /^\n\n/u;
 
 const NONE: ReadonlyArray<Steer> = [];
 
@@ -121,8 +123,10 @@ export const useSteers = (threadId: string): ReadonlyArray<Steer> => useSteerSto
 export const beginSteer = (threadId: string, words: string): string => {
     const id = crypto.randomUUID();
 
-    sent += 1;
-    setSteers(threadId, (steers) => [...steers, { id, seq: sent, state: "sending", words }]);
+    const seq = useSteerStore.getState().started + 1;
+
+    useSteerStore.setState({ started: seq });
+    setSteers(threadId, (steers) => [...steers, { id, seq, state: "sending", words }]);
 
     return id;
 };
@@ -162,15 +166,20 @@ export const mergeReturnedSteers = (threadId: string, box: string): { reasons: s
     const prefix = joined(before);
     const intact = before.length > 0 && (box === prefix || box.startsWith(`${prefix}\n\n`));
     const base = intact ? before : [];
-    const rest = intact ? box.slice(prefix.length).replace(/^\n\n/u, "") : box;
-    const all = [...base, ...returned.map(({ seq, words }) => ({ seq, words }))].toSorted((a, b) => a.seq - b.seq);
+    const rest = intact ? box.slice(prefix.length).replace(LEADING_BREAK, "") : box;
+    const all = [
+        ...base,
+        ...returned.map(({ seq, words }) => {
+            return { seq, words };
+        }),
+    ].toSorted((a, b) => a.seq - b.seq);
     const text = [joined(all), rest].filter((part) => part.trim() !== "").join("\n\n");
 
     useSteerStore.setState(({ restored }) => {
         return { restored: { ...restored, [threadId]: all } };
     });
 
-    if (returned.some((steer) => steer.mayBeTaken === true) && !returned.some((steer) => steer.words === text)) {
+    if (returned.some((steer) => steer.mayBeTaken === true) && returned.every((steer) => steer.words !== text)) {
         markSteerAttempt(threadId, text);
     }
 
