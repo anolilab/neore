@@ -1,35 +1,15 @@
-import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import type { FC } from "react";
 
 import AccountButton from "../components/account-button";
 import PublicPage, { TEXT_LINK } from "../components/public-page";
-import type { Question } from "../components/questions";
 import Questions from "../components/questions";
 import { COLUMN } from "../landing-chat/column";
 import { PaidPlanButton } from "../landing-chat/pricing-answer";
 import { SALES_HREF } from "../landing-chat/site-links";
 import { DAILY_LIMITS } from "./daily-limits";
-
-export const PRICING_QUESTIONS: ReadonlyArray<Question> = [
-    {
-        answer: msg`The chat says so. The count starts again at midnight UTC, or you can upgrade.`,
-        question: msg`What happens when a day is used up?`,
-    },
-    {
-        answer: msg`Fast, low-cost ones, among them small models from OpenAI and Google. Several image models and a few for video are free too.`,
-        question: msg`Which models are in the free plan?`,
-    },
-    {
-        answer: msg`Yes. Add a key for OpenRouter, Google, Groq or xAI in the settings, and you pay that company for the models it runs. Each message still counts toward your day.`,
-        question: msg`Can I use my own API key?`,
-    },
-    {
-        answer: msg`In the settings, under Billing, “Manage subscription” opens the page where you change or end it. For Team, the owner who subscribed does this.`,
-        question: msg`How do I cancel?`,
-    },
-];
+import { PRICING_QUESTIONS } from "./pricing-questions";
 
 const NUMBER = "text-[clamp(1.25rem,3vw,2.25rem)] leading-tight font-semibold tracking-[-0.04em] tabular-nums";
 
