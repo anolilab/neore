@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Edge as FlowEdge, Node as FlowNode } from "@xyflow/react";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 
 import Canvas from "./canvas";
 import Edge from "./edge";
@@ -42,7 +42,10 @@ const withEdge = (type: FlowEdge["type"]): FlowEdge[] => [{ id: "a-b", source: "
 
 export const Animated: Story = {
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("To")).toBeVisible();
+        const node = await canvas.findByText("To");
+
+        // React Flow keeps a node hidden until it has measured it.
+        await waitFor(async () => await expect(node).toBeVisible(), { timeout: 5000 });
     },
     render: () => <Canvas edges={withEdge("animated")} edgeTypes={edgeTypes} nodes={nodes} nodeTypes={nodeTypes} />,
 };
