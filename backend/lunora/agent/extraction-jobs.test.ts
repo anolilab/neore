@@ -585,6 +585,87 @@ describe("applying a message", () => {
     });
 });
 
+describe("a read of the parser that is already in flight", () => {
+    const parserFails = { data: undefined, error: { reason: "too_many_pages" }, response: { ok: false, status: 422 } };
+
+    it("neither fails a row a job took over meanwhile, nor loses the job's good output (a)", async () => {
+        mocks.flag.mockResolvedValue(false);
+        mocks.extractDocument.mockImplementation(async () => {
+            // The flagged upload of the same bytes starts a job while this read is in flight.
+            await startJob("jobB");
+
+            return parserFails;
+        });
+
+        await extract();
+
+        expect(await row()).toMatchObject({ extractionJobId: "jobB", extractionStatus: "processing" });
+        expect((await row())!.extractionReason).toBeUndefined();
+
+        leaveOutput("jobB", [{ content: "the job's text" }]);
+        await consume({ jobId: "jobB", pagesDone: 4000, pagesTotal: 4000, type: "done" });
+
+        expect(await row()).toMatchObject({ extractedText: "the job's text", extractionStatus: "completed" });
+    });
+
+    it("does not turn a row a job already completed into a failed one (b)", async () => {
+        mocks.flag.mockResolvedValue(false);
+        mocks.extractDocument.mockImplementation(async () => {
+            await startJob("jobB");
+            leaveOutput("jobB", [{ content: "the job's text" }]);
+            await consume({ jobId: "jobB", pagesDone: 4000, pagesTotal: 4000, type: "done" });
+
+            return parserFails;
+        });
+
+        await extract();
+
+        expect(await row()).toMatchObject({ extractedText: "the job's text", extractionJobId: "jobB", extractionStatus: "completed" });
+        expect((await row())!.extractionReason).toBeUndefined();
+    });
+
+    it("does not write its own text over a job's either", async () => {
+        mocks.flag.mockResolvedValue(false);
+        mocks.extractDocument.mockImplementation(async () => {
+            await startJob("jobB");
+            leaveOutput("jobB", [{ content: "the job's text" }]);
+            await consume({ jobId: "jobB", pagesDone: 4000, pagesTotal: 4000, type: "done" });
+
+            return { data: { content: "the parser's text", tables: [] }, error: undefined, response: { ok: true, status: 200 } };
+        });
+
+        await extract();
+
+        expect(await row()).toMatchObject({ extractedText: "the job's text", extractionStatus: "completed" });
+    });
+
+    it("never abandons a job that started while the flag was being asked: the parser reads nothing", async () => {
+        // The flag's lookup takes a while, and a job of another upload starts in it.
+        mocks.flag.mockImplementation(async () => {
+            await startJob("jobB");
+
+            return false;
+        });
+
+        await extract();
+
+        expect(mocks.extractDocument).not.toHaveBeenCalled();
+        expect(await row()).toMatchObject({ extractionJobId: "jobB", extractionStatus: "processing" });
+        expect(cancels()).toEqual([]);
+    });
+
+    it("still takes over a running job whose binding is gone: it can no longer be settled", async () => {
+        await startJob("jobB");
+        mocks.bound.jobs = false;
+
+        await extract();
+
+        expect(mocks.extractDocument).toHaveBeenCalledOnce();
+        expect(await row()).toMatchObject({ extractedText: "text from the parser", extractionJobId: "abandoned:jobB", extractionStatus: "completed" });
+        expect(cancels()).toEqual([{ fileId, jobId: "jobB", purge: "job" }]);
+    });
+});
+
 describe("what is left behind", () => {
     const outputOf = (jobId: string) => [...objects.keys()].filter((key) => key.startsWith(`extracted/${fileId}/${jobId}/`));
 
@@ -611,6 +692,9 @@ describe("what is left behind", () => {
         await consume({ jobId: "job1", reason: "unreadable", type: "failed" });
 
         expect(await row()).toMatchObject({ extractionReason: "unreadable", extractionStatus: "failed" });
+        // Recorded for deletion in the same transaction as the failure, so a purge that fails is retried by the sweep.
+        expect(outputOf("job1")).not.toEqual([]);
+        await runScheduledDeletes();
         expect(outputOf("job1")).toEqual([]);
     });
 
@@ -626,6 +710,7 @@ describe("what is left behind", () => {
         await consume({ jobId: "job1", pagesDone: 10, pagesTotal: 10, type: "done" });
 
         expect(await row()).toMatchObject({ extractionReason: "failed", extractionStatus: "failed" });
+        await runScheduledDeletes();
         expect(outputOf("job1")).toEqual([]);
     });
 
@@ -638,6 +723,7 @@ describe("what is left behind", () => {
         await (reconcileDocumentJob as any).handler(actionContext(), { fileId, jobId: "job1" });
 
         expect(await row()).toMatchObject({ extractionReason: "unreadable", extractionStatus: "failed" });
+        await runScheduledDeletes();
         expect(outputOf("job1")).toEqual([]);
 
         await startJob("job2");
@@ -647,6 +733,7 @@ describe("what is left behind", () => {
         await (reconcileDocumentJob as any).handler(actionContext(), { fileId, jobId: "job2" });
 
         expect(await row()).toMatchObject({ extractionReason: "timeout", extractionStatus: "failed" });
+        await runScheduledDeletes();
         expect(outputOf("job2")).toEqual([]);
     });
 });
@@ -692,10 +779,30 @@ describe("a job that starts while another write is going", () => {
         await expect((startDocumentJob as any).handler(ctx, { fileId: "file1", jobId: "mine" })).resolves.toEqual({ started: false });
     });
 
+    it("writes the start of a job only over the status AND the job it read", async () => {
+        const wheres: unknown[] = [];
+        const ctx = {
+            db: {
+                chatFiles: { findFirst: async () => rowOf({ extractionJobId: "prior", extractionStatus: "failed" }) },
+                patchIf: async (_table: string, _id: string, options: { where: unknown }) => {
+                    wheres.push(options.where);
+
+                    return { applied: false };
+                },
+            },
+            now: Date.now(),
+            scheduler: { runAfter: async () => undefined },
+        };
+
+        await (startDocumentJob as any).handler(ctx, { fileId: "file1", jobId: "mine" });
+
+        expect(wheres[0]).toMatchObject({ extractionJobId: "prior", extractionStatus: "failed" });
+    });
+
     it("never abandons the job that started since the parser looked: it answers no, and the parser reads nothing", async () => {
         const { ctx, scheduled } = losing([rowOf({ extractionJobId: "old", extractionStatus: "failed" })]);
 
-        await expect((markExtractionProcessing as any).handler(ctx, { fileId: "file1" })).resolves.toBe(false);
+        await expect((markExtractionProcessing as any).handler(ctx, { expectedJobId: "old", fileId: "file1" })).resolves.toMatchObject({ ok: false });
         expect(scheduled).toEqual([]);
     });
 });

@@ -23,7 +23,7 @@ import { v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import { internalAction, internalMutation, internalQuery, type ActionCtx as ActionContext } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery, type ActionCtx as ActionContext, type MutationCtx } from "../_generated/server";
 import { DOCUMENT_JOBS_SECRET } from "../env";
 import { claimFence, claimOnce } from "../lib/claim-once";
 import { abandonedMarkerOf, documentJobIdOf, hasLiveDocumentJob, isSafeJobPath } from "../lib/document-job-id";
@@ -50,16 +50,19 @@ export const RECONCILE_INTERVAL_MS = 3 * 60 * 1000;
 export const RECONCILE_QUIET_MS = 5 * 60 * 1000;
 export const JOB_MAX_AGE_MS = 2 * 60 * 60 * 1000 + 30 * 60 * 1000;
 
-/**
- * The lease on the assembly of one job's text, the claim's own expiry: long past any run of it. A run that dies leaves the claim to lapse by itself,
- * and the next check (`reconcileDocumentJob`) asks the Worker again and takes it, so no lapse handler is needed.
- */
+/** The scope of the lease on assembling one job's text (`lib/claim-once.ts`). */
 const DONE_SCOPE = "document-extraction-done";
 
+/**
+ * The lease's own expiry: long past any run of the assembly. A run that dies leaves the claim to lapse by itself, and the next check
+ * (`reconcileDocumentJob`) asks the Worker again and takes it, so no lapse handler is needed.
+ */
 export const DONE_LEASE_MS = 10 * 60 * 1000;
 
-/** A message for an orphan job tells the Worker to stop it at most this often per job (the Worker's `failed: cancelled` then empties its output). */
+/** The scope of the stop a message for an orphan job asks for (`lib/claim-once.ts`). */
 const ORPHAN_SCOPE = "document-job-orphan";
+
+/** A message for an orphan job tells the Worker to stop it at most this often per job (the Worker's `failed: cancelled` then empties its output). */
 const ORPHAN_CANCEL_TTL_MS = 10 * 60 * 1000;
 
 const vMessage = {
@@ -95,25 +98,47 @@ const claimKeyOf = (fileId: string, jobId: string): string => `${fileId}:${jobId
 const canCallWorker = (ctx: ActionContext): boolean => DOCUMENT_JOBS_SECRET !== "" && isServiceBound(ctx, "documentJobs");
 
 /**
+ * Records object deletes (a key ending in `/` is a prefix) and schedules them, in the writing mutation's own transaction: a delete that fails is taken
+ * up again by the sweep (`agent/files.ts#retryObjectDeletes`), which nothing in a scheduled check would do.
+ */
+const recordObjectDeletes = async (ctx: Pick<MutationCtx, "db" | "now" | "scheduler">, keys: string[]): Promise<void> => {
+    const deleteIds: Id<"chatFileObjectDeletes">[] = [];
+
+    for (const storageId of keys) {
+        deleteIds.push(
+            (await ctx.db.insert("chatFileObjectDeletes", {
+                deleteAfter: ctx.now + OBJECT_DELETE_RETRY_MS,
+                kind: "delete",
+                storageId,
+            })) as Id<"chatFileObjectDeletes">,
+        );
+    }
+
+    await ctx.scheduler.runAfter(0, internal.agent.files.deleteStoredObjectsJob, { deleteIds });
+};
+
+/**
  * Whether a document job has the row: `done` once a job read it (the row is `completed` and still names the job), `running` while one reads it,
- * `none` for anything else, a row the Worker parser read included. The caller asks this before the flag, the binding and the secret, so none
- * of them being off (a rollback) lets the parser read a file again that a job read.
+ * `none` for anything else, a row the Worker parser read included; with the job id the row names (`null`: none), which the parser's own start is
+ * conditional on. The caller asks this before the flag, the binding and the secret, so none of them being off (a rollback) lets the parser read a
+ * file again that a job read.
  */
 export const documentJobState = internalQuery
     .input({ fileId: v.id("chatFiles") })
-    .output(v.union(v.literal("done"), v.literal("none"), v.literal("running")))
+    .output(v.object({ jobId: v.union(v.null(), v.string()), state: v.union(v.literal("done"), v.literal("none"), v.literal("running")) }))
     .query(async ({ args, ctx }) => {
         const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
+        const jobId = file?.extractionJobId ?? null;
 
         if (file === null || file.discardingAt !== undefined || !hasLiveDocumentJob(file)) {
-            return "none";
+            return { jobId, state: "none" as const };
         }
 
         if (file.extractionStatus === "completed") {
-            return "done";
+            return { jobId, state: "done" as const };
         }
 
-        return file.extractionStatus === "processing" ? "running" : "none";
+        return { jobId, state: file.extractionStatus === "processing" ? ("running" as const) : ("none" as const) };
     });
 
 /** The text object the row names (a purge spares it), or `null` for a row that is gone or being deleted: then nothing is spared. */
@@ -146,7 +171,7 @@ export const startDocumentJob = internalMutation
             return { skip: true, started: false };
         }
 
-        // Conditional on the status it read, so a job another delivery started in between is not written over.
+        // Conditional on the status and the job it read, so a job another delivery started in between is not written over.
         const { applied } = await ctx.db.patchIf("chatFiles", file._id, {
             patch: {
                 extractionError: null,
@@ -156,7 +181,7 @@ export const startDocumentJob = internalMutation
                 extractionReason: null,
                 extractionStatus: "processing",
             } as never,
-            where: { discardingAt: null, extractionStatus: file.extractionStatus ?? null },
+            where: { discardingAt: null, extractionJobId: file.extractionJobId ?? null, extractionStatus: file.extractionStatus ?? null },
         });
 
         if (!applied) {
@@ -290,6 +315,13 @@ export const applyExtractionMessage = internalMutation
                 where,
             });
 
+            // What a failed job wrote goes with it (it has no manifest, so nothing reads its slices). A slice write the Worker still has in flight can land
+            // after this: it does not wait for one when it stops (`services/document-jobs/src/runner.ts`), and only a later message of the job, which the
+            // row then answers as an orphan's, or a later erasure of the file empties it.
+            if (done) {
+                await recordObjectDeletes(ctx, [jobOutputPrefix(args.fileId, args.jobId)]);
+            }
+
             return settled(done);
         }
 
@@ -340,24 +372,12 @@ export const finishDocumentJob = internalMutation
         // The older text of the file (an earlier read), and what this job left that the text replaces; recorded like a file's own object, so the
         // sweep takes them up if the scheduled delete dies.
         const prefix = jobOutputPrefix(args.fileId, args.jobId);
-        const keys = [
+
+        await recordObjectDeletes(ctx, [
             `${prefix}slices/`,
             `${prefix}manifest.json`,
             ...(file.extractedTextKey && file.extractedTextKey !== args.extractedTextKey ? [file.extractedTextKey] : []),
-        ];
-        const deleteIds: Id<"chatFileObjectDeletes">[] = [];
-
-        for (const storageId of keys) {
-            deleteIds.push(
-                (await ctx.db.insert("chatFileObjectDeletes", {
-                    deleteAfter: ctx.now + OBJECT_DELETE_RETRY_MS,
-                    kind: "delete",
-                    storageId,
-                })) as Id<"chatFileObjectDeletes">,
-            );
-        }
-
-        await ctx.scheduler.runAfter(0, internal.agent.files.deleteStoredObjectsJob, { deleteIds });
+        ]);
 
         return { keep: true, saved: true };
     });
@@ -400,16 +420,9 @@ const purgeJobOutput = async (ctx: ActionContext, fileId: Id<"chatFiles">, prefi
     await deleteObjectsExcept(ctx.storage, prefix, keep);
 };
 
-/**
- * Fails the row for a job that ended in a failure, and, when that was applied, empties what the job wrote: a failed job has no manifest, so nothing
- * reads its slices. A message the row did not take (another job's, a late one) is the consumer's orphan case, not this.
- */
+/** Fails the row for a job that ended in a failure (what the job wrote is recorded for deletion by {@link applyExtractionMessage}). */
 const failJob = async (ctx: ActionContext, message: { fileId: Id<"chatFiles">; jobId: string; reason: string }): Promise<void> => {
-    const result = await ctx.runMutation(internal.agent.extraction_jobs.applyExtractionMessage, { ...message, pagesDone: 0, pagesTotal: 0, type: "failed" });
-
-    if (result.outcome === "applied" && isSafeJobPath(message.fileId, message.jobId)) {
-        await purgeJobOutput(ctx, message.fileId, jobOutputPrefix(message.fileId, message.jobId));
-    }
+    await ctx.runMutation(internal.agent.extraction_jobs.applyExtractionMessage, { ...message, pagesDone: 0, pagesTotal: 0, type: "failed" });
 };
 
 /** Reads `done`'s output from R2 and settles the row. The lease is taken by {@link applyExtractionMessage}; it is given back if this throws, so a retry takes it. */
@@ -467,12 +480,6 @@ export const consumeExtractionMessage = internalAction
 
         if (result.outcome === "assemble" && result.claimedAt !== undefined) {
             await assembleAndFinish(ctx, { claimedAt: result.claimedAt, fileId: args.fileId, jobId: args.jobId });
-        }
-
-        // The job failed and the row took it: what it wrote before failing goes now. A slice write still in flight can land after this (the Worker's `runner.ts`
-        // does not wait for it on a cancel); the cancel's retries and the file's erasure empty it again.
-        if (result.outcome === "applied" && args.type === "failed" && isSafeJobPath(args.fileId, args.jobId)) {
-            await purgeJobOutput(ctx, args.fileId, jobOutputPrefix(args.fileId, args.jobId));
         }
 
         if (result.outcome === "orphan" && isSafeJobPath(args.fileId, args.jobId)) {
@@ -571,9 +578,11 @@ export const reconcileDocumentJob = internalAction
 
 /**
  * Tells the Worker to stop a job and empties what it wrote: `job` its own prefix (a cancelled, replaced or given-up run), `file` everything under
- * `extracted/<fileId>/` (the file is being deleted). The prefix is emptied after the Worker answered, so a slice it was writing is not left behind,
- * and never takes the text object the row names. When the Worker cannot be reached this throws after the purge, and the scheduler tries again (it
- * gives up after its own retry budget; a job ends by itself within two hours, and a later message of it empties its output as an orphan).
+ * `extracted/<fileId>/` (the file is being deleted). The prefix is emptied after the Worker answered, and never takes the text object the row names. The
+ * Worker does not wait for a slice write it has in flight when it stops (`services/document-jobs/src/runner.ts`), so one can land after the purge: a
+ * later message of the job, answered as an orphan's, empties it, and so does the file's erasure unless that erasure is itself this cancel, in which
+ * case nothing does. When the Worker cannot be reached this throws after the purge, and the scheduler tries again (it gives up after its own retry
+ * budget; a job ends by itself within two hours).
  */
 export const cancelDocumentJob = internalAction
     .input({ fileId: v.id("chatFiles"), jobId: v.string(), purge: v.union(v.literal("file"), v.literal("job")) })
@@ -601,42 +610,49 @@ interface SubmitArgs {
 }
 
 /**
- * Submits the file to the jobs Worker when the gate passes. `true`: the row is handled, so the caller reads nothing (a job is running and its
- * messages will settle the row, or the row is already read, or a job is already reading it). `false`: the caller reads the file with the Worker
- * parser, as before: the gate was closed, the file is not one the Worker takes, or the Worker could not take the job. A failure to submit falls
- * back once rather than failing the file: the flag is a rollout, and a document the parser reads today must stay readable.
+ * What {@link submitDocumentJob} decided. `handled`: the row is settled or in a job's hands, so the caller reads nothing (a job is running and its
+ * messages will settle the row, or a job already read it). Otherwise the caller reads the file with the Worker parser, as before (the gate was closed,
+ * the file is not one the Worker takes, or the Worker could not take the job), and `seenJobId` is the job id the row had when the gate last looked
+ * (`null`: none; absent: not known): the parser's own start is conditional on it, so a job that started meanwhile is never abandoned.
  */
-export const submitDocumentJob = async (ctx: ActionContext, args: SubmitArgs): Promise<boolean> => {
+export type SubmitOutcome = { handled: false; seenJobId?: null | string } | { handled: true };
+
+/**
+ * Submits the file to the jobs Worker when the gate passes. A failure to submit falls back once rather than failing the file: the flag is a rollout,
+ * and a document the parser reads today must stay readable.
+ */
+export const submitDocumentJob = async (ctx: ActionContext, args: SubmitArgs): Promise<SubmitOutcome> => {
     // Before the binding, the secret and the flag: with any of them off (a rollback, an uploader without the flag), the parser must not read again
     // a file a job read, which would replace its text and could fail it for a limit the parser has and the job does not.
-    const state = await ctx.runQuery(internal.agent.extraction_jobs.documentJobState, { fileId: args.fileId });
+    const { jobId: seenJobId, state } = await ctx.runQuery(internal.agent.extraction_jobs.documentJobState, { fileId: args.fileId });
 
     if (state === "done") {
-        return true;
+        return { handled: true };
     }
 
+    // A running job whose binding or secret is gone cannot be settled: the parser takes the file over (and abandons that job) as it did before.
     if (!canCallWorker(ctx)) {
-        return false;
+        return { handled: false, seenJobId };
     }
 
     // Before the flag as well: a flag turned off, or an uploader without it, must not abandon a job that is running.
     if (state === "running") {
-        return true;
+        return { handled: true };
     }
 
     if (args.userId === undefined || !(await isFeatureFlagEnabled(DOCUMENT_JOBS_FLAG, args.userId))) {
-        return false;
+        return { handled: false, seenJobId };
     }
 
     const jobId = newDocumentJobId();
     const claimed = await ctx.runMutation(internal.agent.extraction_jobs.startDocumentJob, { fileId: args.fileId, jobId });
 
     if (claimed.skip === true) {
-        return true;
+        return { handled: true };
     }
 
     if (!claimed.started || claimed.key === undefined || claimed.mime === undefined) {
-        return false;
+        return { handled: false, seenJobId };
     }
 
     // `ocr` is off, as the Worker parser's read is: a scan with no text layer answers `no_text` either way.
@@ -657,7 +673,7 @@ export const submitDocumentJob = async (ctx: ActionContext, args: SubmitArgs): P
         // It may have taken the job and lost the answer: stop it and empty what it wrote, with the scheduler's retries.
         await ctx.runMutation(internal.agent.extraction_jobs.requestDocumentJobCancel, { fileId: args.fileId, jobId, purge: "job" });
 
-        return false;
+        return { handled: false, seenJobId: abandonedMarkerOf(jobId) };
     }
 
     // The file may have been deleted, or the row given another job, while the call was in flight: a cancel that came first found no job to stop (the
@@ -666,5 +682,5 @@ export const submitDocumentJob = async (ctx: ActionContext, args: SubmitArgs): P
         await ctx.runMutation(internal.agent.extraction_jobs.requestDocumentJobCancel, { fileId: args.fileId, jobId, purge: "job" });
     }
 
-    return true;
+    return { handled: true };
 };

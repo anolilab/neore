@@ -1201,30 +1201,39 @@ export const deleteStoredObjectsJob = internalAction
 
 export const markExtractionProcessing = internalMutation
     .input({
+        /** The job id the caller's gate saw on the row (`null`: none). Absent: whatever the row has now, which a live job there is abandoned for. */
+        expectedJobId: v.optional(v.union(v.null(), v.string())),
         fileId: v.id("chatFiles"),
     })
-    .output(v.boolean())
+    .output(v.object({ jobId: v.union(v.null(), v.string()), ok: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
 
         if (!file) {
-            return true;
+            return { jobId: null, ok: true };
+        }
+
+        const named = file.extractionJobId ?? null;
+
+        // A job that started since the gate looked (another upload, with the flag on) is not ours to abandon: the parser reads nothing.
+        if (args.expectedJobId !== undefined && args.expectedJobId !== named) {
+            return { jobId: named, ok: false };
         }
 
         // A retry starts from a clean row: the last failure's wording goes while it reads again. The Worker parser is reading it now, so a job the row
-        // still names (it failed or was stopped, and this is the retry on the other path) is given up: the row stops naming it, its progress goes, and
-        // a run that may still be going is told to stop. Left as it was, the chip would offer to stop a read that is no job's, and read as stalled.
-        // Conditional on the job it read: a job that started since (another upload, with the flag on) is not abandoned, and `false` tells the caller
-        // to read nothing.
+        // still names (it failed or was stopped, this is the retry on the other path, or its binding or secret is gone) is given up: the row stops
+        // naming it, its progress goes, and a run that may still be going is told to stop. Left as it was, the chip would offer to stop a read that is
+        // no job's, and read as stalled. The write is conditional on the id it read, so a job that starts between the read and the write wins.
         const job = hasLiveDocumentJob(file) ? file.extractionJobId : undefined;
+        const jobId = job === undefined ? named : abandonedMarkerOf(job);
         const { applied } = await ctx.db.patchIf("chatFiles", file._id, {
             patch: {
                 extractionError: null,
                 extractionReason: null,
                 extractionStatus: "processing",
-                ...(job !== undefined && { extractionJobId: abandonedMarkerOf(job), extractionProgress: null }),
+                ...(job !== undefined && { extractionJobId: jobId, extractionProgress: null }),
             } as never,
-            where: { discardingAt: null, extractionJobId: file.extractionJobId ?? null },
+            where: { discardingAt: null, extractionJobId: named },
         });
 
         if (applied && job !== undefined) {
@@ -1237,7 +1246,7 @@ export const markExtractionProcessing = internalMutation
             );
         }
 
-        return applied;
+        return { jobId, ok: applied };
     });
 
 /**
@@ -1251,6 +1260,8 @@ export const saveExtractedText = internalMutation
         extractedText: v.string().max(MAX_LENGTH.document),
         extractedTextKey: v.optional(v.string()),
         fileId: v.id("chatFiles"),
+        /** The job id `markExtractionProcessing` left on the row: a job that took the row since owns its result, and this one is dropped. */
+        ifJobId: v.union(v.null(), v.string()),
     })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
@@ -1271,11 +1282,15 @@ export const saveExtractedText = internalMutation
                 extractionReason: null,
                 extractionStatus: "completed",
             } as never,
-            where: { discardingAt: null },
+            where: { discardingAt: null, extractionJobId: args.ifJobId, extractionStatus: "processing" },
         });
 
         if (!applied) {
-            return false;
+            // Gone or being deleted: the caller takes its object back. A job took the row meanwhile: its text stands, this one is dropped, and the object
+            // is left (the row may name the key, and the file's erasure empties it).
+            const now = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
+
+            return now !== null && now.discardingAt === undefined;
         }
 
         if (file.extractedTextKey && file.extractedTextKey !== args.extractedTextKey) {
@@ -1296,20 +1311,15 @@ export const markExtractionFailed = internalMutation
     .input({
         error: v.string(),
         fileId: v.id("chatFiles"),
+        /** The job id `markExtractionProcessing` left on the row: a job that took the row since owns its result, and the parser's failure is dropped. */
+        ifJobId: v.union(v.null(), v.string()),
         reason: vExtractionReason,
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
-
-        if (!file) {
-            return null;
-        }
-
-        await ctx.db.patch("chatFiles", args.fileId, {
-            extractionError: args.error,
-            extractionReason: args.reason,
-            extractionStatus: "failed",
+        await ctx.db.patchIf("chatFiles", args.fileId, {
+            patch: { extractionError: args.error, extractionReason: args.reason, extractionStatus: "failed" } as never,
+            where: { extractionJobId: args.ifJobId, extractionStatus: "processing" },
         });
 
         return null;

@@ -24,7 +24,7 @@ import { EXTRACTION_MESSAGES, classifyParserAnswer, type ExtractionReason } from
 import { FETCH_TIMEOUT_LONG_MS } from "../lib/fetch-timeout";
 import { isServiceBound, serviceFetch } from "../lib/services";
 import { readStoredObject } from "../lib/storage-read";
-import { submitDocumentJob } from "./extraction-jobs";
+import { submitDocumentJob, type SubmitOutcome } from "./extraction-jobs";
 
 /**
  * MIME types that are worth extracting text from. A list of its own, not `UPLOAD_ALLOWED_MIME`: it says what the parser reads, which
@@ -157,21 +157,27 @@ export const extractDocumentText = internalAction
 
         // A job on the container-backed Worker, when the gate passes; it settles the row itself, later. Otherwise this action reads the file as always.
         // A failure of the gate or the submit never costs the file its reading: it is logged and the parser reads it.
-        const submitted = await submitDocumentJob(ctx, { fileId: args.fileId, userId: args.userId }).catch((error: unknown) => {
+        const gate = await submitDocumentJob(ctx, { fileId: args.fileId, userId: args.userId }).catch((error: unknown): SubmitOutcome => {
             console.error(`Submitting file ${args.fileId} to the document jobs failed; reading it with the parser:`, error);
 
-            return false;
+            return { handled: false };
         });
 
-        if (submitted) {
+        if (gate.handled) {
             return;
         }
 
-        // Mark as processing. Refused when a document job started for the row since the gate looked, or the row is going: the parser must not read beside
-        // a job, nor abandon it.
-        if (!(await ctx.runMutation(internal.agent.files.markExtractionProcessing, { fileId: args.fileId }))) {
+        // Mark as processing, for the job the gate saw on the row (none, or one that failed or is given up). Refused when another one started since (the
+        // flag's lookup can take a while), or the row is going: the parser reads nothing, and never abandons a job it did not see. The job id the row
+        // has now (the parser's own marker, or none) is what every write of this read is conditional on: a job that takes the row meanwhile owns its
+        // result, and what this read finds is dropped.
+        const marked = await ctx.runMutation(internal.agent.files.markExtractionProcessing, { expectedJobId: gate.seenJobId, fileId: args.fileId });
+
+        if (!marked.ok) {
             return;
         }
+
+        const ifJobId = marked.jobId;
 
         const fail = async (reason: ExtractionReason) => {
             console.error(`Text extraction failed for file ${args.fileId}: ${reason}`);
@@ -179,6 +185,7 @@ export const extractDocumentText = internalAction
             await ctx.runMutation(internal.agent.files.markExtractionFailed, {
                 error: EXTRACTION_MESSAGES[reason],
                 fileId: args.fileId,
+                ifJobId,
                 reason,
             });
         };
@@ -241,7 +248,7 @@ export const extractDocumentText = internalAction
                 return;
             }
 
-            await saveText(ctx, args.fileId, extractedText);
+            await saveText(ctx, args.fileId, extractedText, ifJobId);
         } catch (error) {
             // Storage's size refusal is the only thrown error with a cause the person can act on; anything else is logged, not shown.
             console.error(`Text extraction failed for file ${args.fileId}:`, error);
@@ -250,12 +257,12 @@ export const extractDocumentText = internalAction
     });
 
 /** Keep `text`: in the row when it fits, else whole in R2 with a preview in the row (`lib/extracted-text.ts`). */
-const saveText = async (ctx: ActionContext, fileId: Id<"chatFiles">, text: string): Promise<void> => {
+const saveText = async (ctx: ActionContext, fileId: Id<"chatFiles">, text: string, ifJobId: null | string): Promise<void> => {
     const bytes = new TextEncoder().encode(text);
     const extractedChars = text.length;
 
     if (bytes.byteLength <= EXTRACTED_TEXT_PREVIEW_BYTES) {
-        await ctx.runMutation(internal.agent.files.saveExtractedText, { extractedChars, extractedText: text, fileId });
+        await ctx.runMutation(internal.agent.files.saveExtractedText, { extractedChars, extractedText: text, fileId, ifJobId });
 
         return;
     }
@@ -272,6 +279,7 @@ const saveText = async (ctx: ActionContext, fileId: Id<"chatFiles">, text: strin
             extractedText: extractedTextPreview(bytes),
             extractedTextKey: key,
             fileId,
+            ifJobId,
         });
     } catch (error) {
         // Nothing may name the object now: take it back, then let the failure stand.
