@@ -45818,8 +45818,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "Estes comentários substituem sua revisão anterior: o que veio depois sai do chat. O agente ainda se lembra disso."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido. Revogue uma para ser consultado novamente a partir da sua próxima mensagem."
+#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+#~ msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido. Revogue uma para ser consultado novamente a partir da sua próxima mensagem."
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
+msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido. Revogue uma para ser consultado novamente a partir da sua próxima mensagem. Isso também encerra a permissão dela em outros servidores com o mesmo nome."
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."

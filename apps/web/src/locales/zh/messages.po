@@ -45818,8 +45818,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "这些评论将取代你之前的审查：之后的内容会从聊天中移除。智能体仍会记得这些内容。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。"
+#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+#~ msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
+msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。这也会结束该工具在其他同名服务器上的允许。"
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."

@@ -76,11 +76,13 @@ You don't need to use this format directly — it's handled internally.
 
 A tool that asks first can be allowed for good (**Always allow**), for an hour or for
 today. The permission belongs to the server's name and address. When you rename a
-server, change its address or remove it, its tools ask again. Where nobody can answer,
-as in a scheduled task or an automation, such a tool is left out until you allow it
-again. When you save a renamed or moved server, a notice names the tools that were always
-allowed until then. A tool you set to **Ask** or **Off** keeps that setting when only the address
-changes.
+server, change its address or remove it, its tools ask again. A tool you set to **Ask**
+or **Off** keeps that setting when only the address changes.
+
+Where nobody can answer, as in a scheduled task or an automation, only **Always allow**
+counts. A tool that asks is left out there, also while you allow it for an hour or for
+today. When you save a renamed or moved server, a notice names the tools that were always
+allowed until then, so that you can allow them again.
 
 Choosing **Ask** also ends an allow for an hour or for today, from your next message on. A
 reply that is already being written keeps it.

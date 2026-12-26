@@ -57,7 +57,6 @@ import type { MCPServerConfig } from "./lib/mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./lib/mcp-tools";
 import { mcpNameKey, savedServerKeys, storedToolMode, withToolMode } from "./lib/mcp-tool-key";
 import { mcpTransport } from "./lib/mcp-transport";
-import type { ToolPermissionGrants } from "./lib/tool-permission-grants";
 import { activeGrants, grantExpiry, isGrantableKey, MAX_GRANT_KEY_LENGTH, MAX_TOOL_GRANTS } from "./lib/tool-permission-grants";
 import type { ToolApprovalDecision } from "./lib/tool-approval-claim";
 import { claimToolApproval, findPendingApprovalOnLatestTurn, SUB_AGENT_RUN_ENDED_BY } from "./lib/tool-approval-claim";
@@ -750,7 +749,7 @@ export const setToolPermission = authMutation
 
         await writeToolPermission(ctx, key, mode);
         // An explicit choice replaces a time-boxed allow: picking "Ask" must ask, not wait out the allow.
-        await writeToolGrant(ctx, key, null);
+        await endToolGrants(ctx, key);
 
         ctx.log.event("chat.set_tool_permission", { cleared: mode === null });
 
@@ -816,41 +815,40 @@ export const setLowRiskTrustedServer = authMutation
         return null;
     });
 
-/**
- * Records a time-boxed allow, or with `expiresAt: null` ends the tool's, whatever address or same-named server each was given under: "Ask"
- * holds for the name (`mcp-tool-key.ts`). Prunes lapsed ones in the same write.
- */
-const writeToolGrant = async (ctx: PreferenceCtx, key: string, expiresAt: number | null): Promise<void> => {
-    const { userId } = ctx.user;
+/** The caller's preferences row and the time-boxed allows in it that still run: lapsed ones go with the next write. */
+const readToolGrants = async (ctx: PreferenceCtx) => {
     const prefs = await ctx.db
         .query("aiUserPreferences")
-        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
         .unique();
 
-    const next: ToolPermissionGrants = activeGrants(prefs?.toolPermissionGrants, ctx.now);
+    return { grants: activeGrants(prefs?.toolPermissionGrants, ctx.now), prefs };
+};
 
-    if (expiresAt === null) {
-        for (const grantKey of Object.keys(next)) {
-            if (mcpNameKey(grantKey) === mcpNameKey(key)) {
-                delete next[grantKey];
-            }
-        }
-    } else {
-        next[key] = expiresAt;
-    }
-
+/** Records one time-boxed allow, under the exact key it was given for. */
+const recordToolGrant = async (ctx: PreferenceCtx, key: string, expiresAt: number): Promise<void> => {
+    const { grants, prefs } = await readToolGrants(ctx);
     // At the cap the allow that ends soonest makes room, so the approval the user just gave never fails on it.
-    const byExpiry = Object.entries(next)
+    const others = Object.entries(grants)
         .filter(([grantKey]) => grantKey !== key)
-        .toSorted(([, left], [, right]) => left - right);
+        .toSorted(([, left], [, right]) => right - left)
+        .slice(0, MAX_TOOL_GRANTS - 1);
 
-    while (Object.keys(next).length > MAX_TOOL_GRANTS && byExpiry.length > 0) {
-        const [soonest] = byExpiry.shift()!;
+    await saveAiUserPreferences(
+        ctx.db,
+        prefs,
+        ctx.user.userId,
+        { toolPermissionGrants: { ...Object.fromEntries(others), [key]: expiresAt } },
+        ctx.user.activeOrganization?.id ?? null,
+    );
+};
 
-        delete next[soonest];
-    }
+/** Ends the time-boxed allows of a tool, whatever address or same-named server each was given under: "Ask" holds for the name (`mcp-tool-key.ts`). */
+const endToolGrants = async (ctx: PreferenceCtx, key: string): Promise<void> => {
+    const { grants, prefs } = await readToolGrants(ctx);
+    const others = Object.entries(grants).filter(([grantKey]) => mcpNameKey(grantKey) !== mcpNameKey(key));
 
-    await saveAiUserPreferences(ctx.db, prefs, userId, { toolPermissionGrants: next }, ctx.user.activeOrganization?.id ?? null);
+    await saveAiUserPreferences(ctx.db, prefs, ctx.user.userId, { toolPermissionGrants: Object.fromEntries(others) }, ctx.user.activeOrganization?.id ?? null);
 };
 
 /** End a time-boxed allow early: the tool asks again from the next message (a run already going keeps the allow it started with). */
@@ -861,7 +859,7 @@ export const revokeToolPermissionGrant = authMutation
     })
     .output(v.null())
     .mutation(async ({ args: { key }, ctx }) => {
-        await writeToolGrant(ctx, key, null);
+        await endToolGrants(ctx, key);
 
         ctx.log.event("chat.revoke_tool_permission_grant", {});
 
@@ -1145,7 +1143,7 @@ export const recordApprovalPreference = async (ctx: PreferenceCtx, decision: Too
 
     if (decision === "always") {
         await writeToolPermission(ctx, key, "auto");
-        await writeToolGrant(ctx, key, null);
+        await endToolGrants(ctx, key);
     } else {
         // A device call is approved again on the device, with taint only known there, so no allow covers it here.
         // The throw rolls the claim back.
@@ -1158,7 +1156,7 @@ export const recordApprovalPreference = async (ctx: PreferenceCtx, decision: Too
             .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
             .unique();
 
-        await writeToolGrant(ctx, key, grantExpiry(decision, ctx.now, settings?.timezone));
+        await recordToolGrant(ctx, key, grantExpiry(decision, ctx.now, settings?.timezone));
     }
 };
 
