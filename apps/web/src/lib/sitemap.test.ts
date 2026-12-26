@@ -10,8 +10,8 @@ const pathsOf = (xml: string): string[] => [...xml.matchAll(/<loc>https:\/\/neor
 const INDEX_FILE = /(?:\/|^)index\.tsx$/u;
 const PAGE_FILE = /\.tsx$/u;
 
-/** Public pages that are reached by a link someone sent, or that take a name. */
-const NOT_LISTED = new Set(["guest"]);
+/** Public pages that are reached by a link someone sent, that take a name, or that only redirect (`gateway` moved to `developers`). */
+const NOT_LISTED = new Set(["gateway", "guest"]);
 
 describe("buildSitemap", () => {
     it("lists every public page that has an address of its own", () => {
@@ -35,6 +35,13 @@ describe("buildSitemap", () => {
 
         expect(paths).toEqual(expect.arrayContaining(["/docs", "/docs/memory", "/models/gpt-5-nano"]));
         expect(new Set(paths).size).toBe(paths.length);
+    });
+
+    it("lists the developers page and not the address it moved from", () => {
+        const paths = pathsOf(buildSitemap("https://neore.test", { docs: [], models: [] }));
+
+        expect(paths).toEqual(expect.arrayContaining(["/developers", "/de/developers"]));
+        expect(paths.some((path) => path.endsWith("/gateway"))).toBe(false);
     });
 
     it("lists a translated page in every language, and each names the others", () => {
