@@ -905,6 +905,30 @@ export class AcpManager {
         return this.sessions.get(sessionId)?.cancelTurn(turnId, options) ?? false;
     }
 
+    /**
+     * Words the person sent from the web or the phone into the turn `turnId` (`AgentSession.steer`). The agent applies them, or hands them back, and words it
+     * cannot take (the turn is over, the agent has no steering, too many wait) are sent as a prompt typed on this computer: the same path, and the same hold
+     * against a fork of the chat, as any prompt that did not come from the backend.
+     */
+    public async steerRemote(sessionId: string, words: string, turnId: string): Promise<void> {
+        const session = this.require(sessionId);
+
+        try {
+            const result = await session.steer(words, {}, { expectTurnId: turnId, handBack: true });
+
+            if (result.status === "handed_back") {
+                await this.sendLocal(sessionId, words);
+            }
+        } catch (error) {
+            // Not sent, and nothing else will send it: the words are put back where the person can find them, in this window's own box and in the turn the
+            // thread shows, and the failure is told to the caller to log.
+            this.keepRefused(sessionId, words);
+            session.showUnsent(words);
+
+            throw error;
+        }
+    }
+
     /** A change asked for from the web or the phone (`AgentSession.setRemoteOption`). */
     public async setRemoteOption(sessionId: string, optionId: string | undefined, valueId: string): Promise<void> {
         await this.require(sessionId).setRemoteOption(optionId, valueId);

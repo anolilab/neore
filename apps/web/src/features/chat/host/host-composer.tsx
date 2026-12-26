@@ -9,7 +9,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
-import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
+import { capabilityOf, followUpControl, isAvailable } from "@neore/ai/capabilities";
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
 import { MAX_HOST_PROMPT_CHARS, useUnlockProof } from "@neore/client-runtime";
@@ -299,6 +299,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     const running = live !== null && live !== undefined;
     const { data: waiting } = useQuery(crpc.acp.remote.getHostPendingPermissions.queryOptions(running ? { threadId: id } : skipToken));
+    // Whether the computer's agent takes a message while it works (the desktop's report, `followUp: steer`): then "Add to this turn" is offered beside the queue.
+    const { data: capabilities } = useQuery(crpc.acp.functions.getThreadCapabilities.queryOptions(running ? { threadId: id } : skipToken));
+    const canSendNow = followUpControl(capabilities) === "steer";
     const cancel = useMutation(crpc.acp.remote.cancelHostTurn.mutationOptions());
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
 
@@ -327,6 +330,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const steerOnSend = userSettings.data?.hostFollowUpSteer === true;
     // The reason the head was refused, kept beside the paused queue after the toast has gone.
     const [queueError, setQueueError] = useState<string | undefined>(undefined);
+    const [steeringNow, setSteeringNow] = useState(false);
     // Set when a send came too early: a move began, or the agent is opening its session. The session read normally shows it next, and this bridges the gap so
     // the head is not sent again at once. It lets go after a short wait.
     const [hold, setHold] = useState<HostHold | undefined>(undefined);
@@ -1017,6 +1021,42 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         );
     };
 
+    /**
+     * Add to this turn: the words go into the turn that runs, and the agent takes them at its next step (never inside a tool). The box is cleared once the backend has
+     * handed them to the computer, which says nothing of whether the agent applied them: they show in the reply when it does, and a Stop or the end of the turn
+     * can still leave them out. A turn that is over by now is not an error: the text goes the ordinary way.
+     */
+    const steerNow = async () => {
+        if (ownsFork && isForkAttempt(text)) {
+            runForkCommand();
+
+            return;
+        }
+
+        setSteeringNow(true);
+
+        const result = await sendHostMessage({ requestId: crypto.randomUUID(), steer: true, text: composed, threadId });
+
+        setSteeringNow(false);
+
+        if (result.ok) {
+            boxText.current = "";
+            setText("");
+            dropQuotes(quotes.map((quote) => quote.id));
+            setQueueError(undefined);
+
+            return;
+        }
+
+        if (result.error === "turn_not_running") {
+            sendOrInterrupt();
+
+            return;
+        }
+
+        setQueueError(messages[result.error]);
+    };
+
     const slash = slashAtCursor(text, cursor);
     const forkChoice: MenuCommand = { builtin: true, description: t`Fork this chat from its last reply into a new chat`, name: "fork" };
     const choices: MenuCommand[] =
@@ -1658,6 +1698,17 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         </div>
                         <FoldAway>
                             <div className="flex items-center justify-end gap-1.5 px-2 pb-2">
+                                {running && canSendNow && !interrupting && !anyTried && (
+                                    <Button
+                                        className="h-9 rounded-full px-3.5 max-sm:h-11"
+                                        disabled={cancel.isPending || !canSubmit || steeringNow}
+                                        onClick={steerNow}
+                                        type="button"
+                                        variant="outline"
+                                    >
+                                        {t`Add to this turn`}
+                                    </Button>
+                                )}
                                 {running && !steerOnSend && !interrupting && !anyTried && canInterruptAndSend() && (
                                     <Button
                                         className="h-9 rounded-full px-3.5 max-sm:h-11"

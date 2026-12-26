@@ -1353,6 +1353,28 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** A `send`: words added to a running turn are acknowledged at once and run apart (`steerInBackground`); any other is sent now or held until its session opens (`acp/early-sends.ts`). */
+    const sendCommand = (command: Extract<AcpCommand, { kind: "send" }>, call: AppliedCall, server: Pick<ServerRuntime, "acp" | "early"> | undefined) => {
+        if (command.steerTurnId !== undefined) {
+            steerInBackground(server?.acp ?? requireAcp(), command.sessionId, command.text, command.steerTurnId);
+
+            return "accepted" as const;
+        }
+
+        return (server?.early ?? requireEarly()).submit(command, call);
+    };
+
+    /** Words added to a running turn (`AcpManager.steerRemote`), run apart from the call: the agent's answer can wait for a tool, and the call's own time is shorter. A failure is only logged. */
+    const steerInBackground = (manager: Pick<AcpManager, "steerRemote">, sessionId: string, text: string, turnId: string): void => {
+        (async () => {
+            try {
+                await manager.steerRemote(sessionId, text, turnId);
+            } catch (error) {
+                console.error(`a message into a running turn was not sent: ${error instanceof Error ? error.message.slice(0, 200) : "failed"}`);
+            }
+        })();
+    };
+
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): Answered | Promise<Answered | string> | string | typeof HELD => {
         // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in between, or an
@@ -1509,8 +1531,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 return restoreCall(command, call, server !== undefined);
             }
             case "send": {
-                // Sent now, or held until the session opens (`acp/early-sends.ts`).
-                return (server?.early ?? requireEarly()).submit(command, call);
+                return sendCommand(command, call, server);
             }
             case "setConfig": {
                 // The agent's answer is the confirmation; a change it could not make refuses the call with the reason.

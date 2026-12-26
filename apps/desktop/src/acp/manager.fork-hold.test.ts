@@ -223,6 +223,18 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         expect(scratch.violations()).toEqual([]);
     });
 
+    it("keeps the words of a message sent into a turn that is over, when starting them as a prompt is refused, for the window to give back", async () => {
+        const id = await start();
+
+        answer = "held";
+
+        // No turn runs, so the words are handed back and started as a prompt typed here, which the held fork refuses.
+        await expect(manager.steerRemote(id, "go left instead", "turn-gone")).rejects.toThrow(FORK_HELD_MESSAGE);
+
+        expect(manager.snapshot(id).refused?.map((entry) => entry.text)).toEqual(["go left instead"]);
+        expect(manager.snapshot(id).turns).toEqual([]);
+    });
+
     it("is refused the same way when the backend could not be asked", async () => {
         const id = await start();
 

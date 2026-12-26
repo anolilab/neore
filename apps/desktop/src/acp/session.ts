@@ -178,7 +178,15 @@ interface SteerFallback {
 }
 
 /** What became of words sent into a running turn ({@link AgentSession.steer}). */
-export type SteerResult = SendResult | { status: "applied" } | { status: "dropped" } | { status: "lost" };
+export type SteerResult = SendResult | { status: "applied" } | { status: "dropped" } | { status: "handed_back" } | { status: "lost" };
+
+/** How {@link AgentSession.steer} is told to judge and answer. */
+interface SteerOptions {
+    /** The turn the words are for (the signed call names it): when another runs now, the words are not steered into it. */
+    expectTurnId?: string;
+    /** Answer `handed_back` for words that cannot be taken, instead of sending them as a prompt: the caller sends them. */
+    handBack?: boolean;
+}
 
 /** A prompt waiting behind a running turn. `turnId` is set when the backend queued it (`acp_send`). */
 interface QueuedPrompt {
@@ -1120,12 +1128,10 @@ export class AgentSession {
      * A session that cannot be steered (no turn, the turn is the agent's own, not offered) sends them as an ordinary prompt at once. There is no time limit: a tool
      * can run for minutes, and the answer comes when the agent has decided. `fallback` is what {@link send} is given when the words become a prompt.
      */
-    public async steer(
-        words: string,
-        fallback: SteerFallback = {},
-    ): Promise<SteerResult> {
-        if (!this.steerControl) {
-            return this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
+    public async steer(words: string, fallback: SteerFallback = {}, options: SteerOptions = {}): Promise<SteerResult> {
+        // Not a turn of the person's that runs now, or another turn than the one the words are for: they are not put into it.
+        if (!this.steerControl || (options.expectTurnId !== undefined && this.current?.id !== options.expectTurnId)) {
+            return options.handBack === true ? { status: "handed_back" } : this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
         }
 
         if (words.trim() === "" || words.length > MAX_PROMPT_LENGTH) {
@@ -1136,6 +1142,7 @@ export class AgentSession {
 
         const steerId = `steer-${String(this.steerCount)}`;
         const dropsBefore = this.queueDrops;
+        const turn = this.current;
         let answer: unknown;
 
         try {
@@ -1144,29 +1151,29 @@ export class AgentSession {
             if (error instanceof RpcError && error.code === METHOD_NOT_FOUND) {
                 this.steerRefused = true;
 
-                return await this.steerFallback(words, fallback, dropsBefore);
+                return await this.steerFallback(words, fallback, dropsBefore, options);
             }
 
-            // The pipe closed or the agent ended: nothing says the words were taken, and nothing will answer.
-            if (!(error instanceof RpcError) || this.hasEnded()) {
-                return { status: "lost" };
-            }
-
-            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote guidance it holds
-            throw new Error(this.guidanceSent ? STEER_FAILED : cutText(this.options.process.scrub(error.message), MAX_PROCESS_ERROR_CHARS));
+            return this.steerFailed(error);
         }
 
-        const verdict = isRecord(answer) && answer.steerId === steerId ? answer : undefined;
+        const verdict = isRecord(answer) && answer.steerId === steerId ? answer.applied : undefined;
 
-        if (verdict?.applied === true) {
+        if (verdict === true) {
+            this.showQuoted(turn, "You added", words);
+
             return { status: "applied" };
         }
 
-        if (verdict?.applied !== false) {
-            return { status: "lost" };
-        }
+        return verdict === false ? await this.steerFallback(words, fallback, dropsBefore, options) : { status: "lost" };
+    }
 
-        return await this.steerFallback(words, fallback, dropsBefore);
+    /**
+     * Words that could not be sent into the turn nor started as a prompt are shown in the turn that runs, quoted, so the person who sent them from the web or
+     * the phone sees they were not sent and has them to copy. Nothing when no turn of the person's runs.
+     */
+    public showUnsent(words: string): void {
+        this.showQuoted(this.current?.own === true ? undefined : this.current, "Not sent", words);
     }
 
     /** The session's background processes, as the agent lists them now. */
@@ -1223,36 +1230,71 @@ export class AgentSession {
      * are they; a move that took the folder meanwhile refuses them (they are given back to the caller); and a prompt that starts at once is first
      * judged by the caller's `beforeRun` as one that waits would be.
      */
-    private async steerFallback(words: string, fallback: SteerFallback, dropsBefore: number): Promise<SteerResult> {
+    private async steerFallback(words: string, fallback: SteerFallback, dropsBefore: number, options: SteerOptions): Promise<SteerResult> {
         if (this.queueDrops !== dropsBefore) {
             return { status: "dropped" };
+        }
+
+        if (options.handBack === true) {
+            return { status: "handed_back" };
         }
 
         if (this.options.heldForMove?.() === true) {
             throw new Error(FOLDER_BEING_MOVED);
         }
 
-        const startsNow = this.status !== "busy" && Date.now() >= this.settleUntil;
-
-        if (startsNow && fallback.beforeRun !== undefined) {
-            await fallback.beforeRun();
-
-            if (this.queueDrops !== dropsBefore) {
-                return { status: "dropped" };
-            }
-
-            // The session may have been taken while the caller judged: a move holds it (the words go back to the caller), or another prompt began, so
-            // these wait behind it and are judged again when their turn comes.
-            if (this.options.heldForMove?.() === true) {
-                throw new Error(FOLDER_BEING_MOVED);
-            }
-
-            const stillFree = this.status !== "busy" && Date.now() >= this.settleUntil;
-
-            return this.send(words, fallback.turnId, fallback.onTurn, stillFree ? undefined : fallback.beforeRun, fallback.onDropped);
+        if (fallback.beforeRun === undefined || !this.startsAtOnce()) {
+            return this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
         }
 
-        return this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
+        await fallback.beforeRun();
+
+        if (this.queueDrops !== dropsBefore) {
+            return { status: "dropped" };
+        }
+
+        // The session may have been taken while the caller judged: a move holds it (the words go back to the caller), or another prompt began, so
+        // these wait behind it and are judged again when their turn comes.
+        if (this.options.heldForMove?.() === true) {
+            throw new Error(FOLDER_BEING_MOVED);
+        }
+
+        return this.send(words, fallback.turnId, fallback.onTurn, this.startsAtOnce() ? undefined : fallback.beforeRun, fallback.onDropped);
+    }
+
+    /** Whether a prompt sent now starts a turn at once, which is the one case {@link send} does not run the caller's `beforeRun` for. */
+    private startsAtOnce(): boolean {
+        return this.status !== "busy" && Date.now() >= this.settleUntil;
+    }
+
+    /** A request the agent answered with an error, or none because it ended: the first is thrown in the app's words (the agent's could quote guidance), the second is `lost`. */
+    private steerFailed(error: unknown): SteerResult {
+        // The pipe closed or the agent ended: nothing says the words were taken, and nothing will answer.
+        if (!(error instanceof RpcError) || this.hasEnded()) {
+            return { status: "lost" };
+        }
+
+        // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote guidance it holds
+        throw new Error(this.guidanceSent ? STEER_FAILED : cutText(this.options.process.scrub(error.message), MAX_PROCESS_ERROR_CHARS));
+    }
+
+    /**
+     * Words quoted in the turn's text under a label, so the thread shows what the agent was told (`You added`) or was not (`Not sent`). They are the person's own
+     * words and nothing in them is the agent's; the quote marks say so, and the label could be imitated by an agent's text, so this is no proof.
+     */
+    private showQuoted(turn: Turn | undefined, label: string, words: string): void {
+        if (turn === undefined || this.current !== turn) {
+            return;
+        }
+
+        const quoted = words
+            .split("\n")
+            .map((line) => `> ${line}`)
+            .join("\n");
+
+        turn.append("text", `\n\n> **${label}:**\n${quoted}\n\n`);
+        this.observeDelta(turn, "text", false);
+        this.options.onChange();
     }
 
     private requireProcessControl(): void {

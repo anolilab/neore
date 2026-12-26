@@ -119,7 +119,7 @@ export type AcpCommand =
           selected: number[];
           worktree?: { id: string; path: string };
       }
-      | { context?: string; kind: "send"; sessionId: string; text: string; turnId: string }
+      | { context?: string; kind: "send"; sessionId: string; steerTurnId?: string; text: string; turnId: string }
       | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
       | {
           agentKey: string;
@@ -257,7 +257,8 @@ const detailOf = (outcome: string): string | undefined => (outcome.startsWith(`$
 export const HELD: Held = { held: true };
 
 /** The commands worth running after a restart: the others (a cancel, an answer) belong to a turn or request that did not survive it. */
-const isReplayable = (command: AcpCommand): boolean => command.kind === "start" || command.kind === "send";
+// Words added to a running turn (`steerTurnId`) are not: the turn they were for did not survive a restart, and replayed they would start a prompt.
+const isReplayable = (command: AcpCommand): boolean => command.kind === "start" || (command.kind === "send" && command.steerTurnId === undefined);
 // A `setConfig` and a `clone` are not replayed: a `setConfig` names the option as it stood when the person chose, and the receipt log alone stops a second run.
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

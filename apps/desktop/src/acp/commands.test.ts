@@ -352,6 +352,19 @@ describe("a command held until its session opens", () => {
         expect(await deliverHeld(commands, "c1", SEND)).toBe("accepted");
     });
 
+    it("keeps no envelope for words added to a running turn, which a restart would otherwise replay as a prompt", async () => {
+        const steer: AcpCommand = { kind: "send", sessionId: "s1", steerTurnId: "u0", text: "go left", turnId: "u2" };
+        const commands = make([], { apply: () => HELD });
+
+        expect(await deliverHeld(commands, "c1", steer)).toBe("accepted");
+        // Not held: the log keeps the call's id alone, never the words.
+        expect(open()).not.toContain("go left");
+
+        // And a prompt is: the same shape without the key keeps its envelope until it has been acted on.
+        expect(await deliverHeld(commands, "c2", SEND)).toBe("accepted");
+        expect(open()).toContain("fix it");
+    });
+
     it("tells apply the call's id, thread and expiry", async () => {
         const seen: AppliedCall[] = [];
         const commands = make([], {

@@ -205,6 +205,10 @@ pub enum AcpCommand {
         #[serde(skip_serializing_if = "Option::is_none")]
         context: Option<String>,
         session_id: String,
+        /// The running turn this send adds to (protocol 15): the words are a steer, applied at that turn's next safe point, and
+        /// `turn_id` names the send itself, which owns no turn of its own. Absent: an ordinary prompt.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        steer_turn_id: Option<String>,
         text: String,
         turn_id: String,
     },
@@ -631,10 +635,12 @@ impl DeviceState {
                         // A refused context fails the call: running the text without the block would hide that
                         // the agent never got the guidance the person turned on.
                         let context = self.send_context(input, host)?;
+                        let steer_turn_id = Self::send_steer(input, context.is_some())?;
 
                         Ok(AcpCommand::Send {
                             context,
                             session_id,
+                            steer_turn_id,
                             text: text.to_owned(),
                             turn_id,
                         })
@@ -756,6 +762,27 @@ impl DeviceState {
                     _ => refusal("a step names what its action needs"),
                 }
             }
+        }
+    }
+
+    /// The `steer` of a send (protocol 15): absent (or null) is an ordinary prompt; otherwise exactly `{ "turnId": <id> }`, the running turn the
+    /// words are added to. A steer carries no guidance, and nothing else is read from the key: a call that says more is refused, never run as a prompt.
+    fn send_steer(input: &Value, has_context: bool) -> Result<Option<String>, String> {
+        let value = match input.get("steer") {
+            None | Some(Value::Null) => return Ok(None),
+            Some(value) => value,
+        };
+        let turn = value
+            .as_object()
+            .filter(|keys| keys.len() == 1)
+            .and_then(|keys| keys.get("turnId"))
+            .and_then(Value::as_str)
+            .filter(|id| (1..=ID_MAX).contains(&id.len()));
+
+        match turn {
+            Some(_) if has_context => Err("a steer carries no guidance".into()),
+            Some(id) => Ok(Some(id.to_owned())),
+            None => Err("a steer names the running turn by its id and nothing else".into()),
         }
     }
 
@@ -2111,6 +2138,7 @@ mod tests {
             Some(AcpCommand::Send {
                 context: Some(context),
                 session_id: "s1".into(),
+                steer_turn_id: None,
                 text: "hi".into(),
                 turn_id: "u1".into(),
             })
@@ -2128,6 +2156,7 @@ mod tests {
             Some(AcpCommand::Send {
                 context: Some(longest),
                 session_id: "s1".into(),
+                steer_turn_id: None,
                 text: "hi".into(),
                 turn_id: "u1".into(),
             })
@@ -2196,6 +2225,7 @@ mod tests {
                     Some(AcpCommand::Send {
                         context: None,
                         session_id: "s1".into(),
+                        steer_turn_id: None,
                         text: "hi".into(),
                         turn_id: "u1".into(),
                     })
@@ -2208,11 +2238,74 @@ mod tests {
             serde_json::to_value(AcpCommand::Send {
                 context: None,
                 session_id: "s1".into(),
+                steer_turn_id: None,
                 text: "hi".into(),
                 turn_id: "u1".into(),
             })
             .unwrap(),
             json!({ "kind": "send", "sessionId": "s1", "text": "hi", "turnId": "u1" })
+        );
+    }
+
+    #[test]
+    fn a_send_may_name_the_running_turn_it_adds_to_and_nothing_else_is_a_steer() {
+        let (state, _dir, _) = state("steer");
+        let prepared = state
+            .acp_prepare(&call(
+                "acp_send",
+                json!({ "sessionId": "s1", "turnId": "u2", "text": "go left", "steer": { "turnId": "u1" } }),
+            ))
+            .unwrap();
+
+        assert_eq!(
+            prepared.command,
+            Some(AcpCommand::Send {
+                context: None,
+                session_id: "s1".into(),
+                steer_turn_id: Some("u1".into()),
+                text: "go left".into(),
+                turn_id: "u2".into(),
+            })
+        );
+
+        // Null is no steer; anything but exactly the one key is refused, never run as a prompt.
+        let plain = state
+            .acp_prepare(&call(
+                "acp_send",
+                json!({ "sessionId": "s1", "turnId": "u2", "text": "hi", "steer": null }),
+            ))
+            .unwrap();
+
+        assert!(matches!(
+            plain.command,
+            Some(AcpCommand::Send {
+                steer_turn_id: None,
+                ..
+            })
+        ));
+
+        for steer in [
+            json!({}),
+            json!({ "turnId": "" }),
+            json!({ "turnId": 7 }),
+            json!({ "turnId": "u1", "extra": true }),
+            json!("u1"),
+            json!(true),
+        ] {
+            let input = json!({ "sessionId": "s1", "turnId": "u2", "text": "hi", "steer": steer });
+
+            assert!(send_refusal(&state, input).is_some(), "{steer}");
+        }
+    }
+
+    #[test]
+    fn a_steer_carries_no_guidance() {
+        let (state, _dir, _) = state_with_context("steer-context", true);
+        let input = json!({ "sessionId": "s1", "turnId": "u2", "text": "hi", "context": "g", "steer": { "turnId": "u1" } });
+
+        assert_eq!(
+            send_refusal(&state, input).as_deref(),
+            Some("a steer carries no guidance")
         );
     }
 
