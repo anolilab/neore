@@ -466,6 +466,7 @@ describe("DiffView with a pointer that can hover", () => {
         expect(document.activeElement?.getAttribute("aria-label")).toContain("line 100:");
 
         await user.keyboard("{ArrowUp}");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(last);
     });
 });
