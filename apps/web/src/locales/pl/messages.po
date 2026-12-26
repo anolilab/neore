@@ -12759,6 +12759,7 @@ msgstr "Nie udało się przesłać notatki głosowej"
 msgid "Couldn't load follow state"
 msgstr "Nie udało się wczytać stanu obserwowania"
 
+#: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Couldn't load the model list."
 msgstr "Nie udało się wczytać listy modeli."
@@ -22833,9 +22834,14 @@ msgstr "wstęp"
 msgid "Invalid chat ID"
 msgstr "Nieprawidłowy identyfikator czatu"
 
+#: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email address"
 msgstr "Nieprawidłowy adres e-mail"
+
+#: src/features/auth/hooks/use-email-schema.ts
+msgid "Invalid email format or aliasing not allowed"
+msgstr "Nieprawidłowy adres e-mail lub niedozwolony alias"
 
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email or password"
@@ -44940,6 +44946,18 @@ msgstr "Mikrofon został odłączony. To, co nagrano do tej pory, zostaje zachow
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "Tryb, w którym zaczyna się każdy nowy czat z tym botem. Nadal możesz go zmienić w każdym czacie. Zaplanowane uruchomienia używają go tylko wtedy, gdy wymaga więcej potwierdzeń."
 
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” does not support a reasoning effort."
+msgstr "Model „{model}” nie obsługuje poziomu rozumowania."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” does not support the feature “{feature}”."
+msgstr "Model „{model}” nie obsługuje funkcji „{feature}”."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” is no longer available. Pick another."
+msgstr "Model „{model}” nie jest już dostępny. Wybierz inny."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The model asks to use a tool you set to Ask. The run stops before the tool executes."
 msgstr "Model prosi o użycie narzędzia ustawionego na Pytaj. Uruchomienie zatrzymuje się przed wykonaniem narzędzia."
@@ -45269,6 +45287,10 @@ msgstr "Cytat pozostaje ukryty, dopóki nie możesz otworzyć jego czatu."
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "Uzasadnienie jest za długie. Limit to {whyLimit} bajtów."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The reasoning effort must be between {EFFORT_MIN} and {EFFORT_MAX}."
+msgstr "Poziom rozumowania musi mieścić się między {EFFORT_MIN} a {EFFORT_MAX}."
 
 #: src/features/organization-security/components/domains-card.tsx
 msgid "The record is not there yet. DNS changes can take a while: try again later."
@@ -47749,6 +47771,7 @@ msgstr "Tytuł"
 msgid "Title (optional)"
 msgstr "Tytuł (opcjonalnie)"
 
+#: src/features/projects/components/project-form-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Title is required"

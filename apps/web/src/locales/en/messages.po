@@ -12758,6 +12758,7 @@ msgstr "Could not upload the voice note"
 msgid "Couldn't load follow state"
 msgstr "Couldn't load follow state"
 
+#: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Couldn't load the model list."
 msgstr "Couldn't load the model list."
@@ -22832,9 +22833,14 @@ msgstr "intro"
 msgid "Invalid chat ID"
 msgstr "Invalid chat ID"
 
+#: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email address"
 msgstr "Invalid email address"
+
+#: src/features/auth/hooks/use-email-schema.ts
+msgid "Invalid email format or aliasing not allowed"
+msgstr "Invalid email format or aliasing not allowed"
 
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email or password"
@@ -44939,6 +44945,18 @@ msgstr "The microphone was disconnected. What was recorded until then is kept."
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” does not support a reasoning effort."
+msgstr "The model “{model}” does not support a reasoning effort."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” does not support the feature “{feature}”."
+msgstr "The model “{model}” does not support the feature “{feature}”."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” is no longer available. Pick another."
+msgstr "The model “{model}” is no longer available. Pick another."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The model asks to use a tool you set to Ask. The run stops before the tool executes."
 msgstr "The model asks to use a tool you set to Ask. The run stops before the tool executes."
@@ -45268,6 +45286,10 @@ msgstr "The quote stays hidden while you can't open its chat."
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "The reason is too long. The limit is {whyLimit} bytes."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The reasoning effort must be between {EFFORT_MIN} and {EFFORT_MAX}."
+msgstr "The reasoning effort must be between {EFFORT_MIN} and {EFFORT_MAX}."
 
 #: src/features/organization-security/components/domains-card.tsx
 msgid "The record is not there yet. DNS changes can take a while: try again later."
@@ -47748,6 +47770,7 @@ msgstr "Title"
 msgid "Title (optional)"
 msgstr "Title (optional)"
 
+#: src/features/projects/components/project-form-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Title is required"

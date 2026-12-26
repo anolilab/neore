@@ -13,13 +13,11 @@ type FieldControlProps = Pick<ComponentProps<"button">, "aria-describedby" | "ar
 
 interface PromptModelSelectorProps extends FieldControlProps {
     disabled?: boolean;
-    errorMessage?: string;
     onChange: (modelId: string | undefined) => void;
-    showError?: boolean;
     value: string | undefined;
 }
 
-const PromptModelSelector: FC<PromptModelSelectorProps> = ({ disabled, errorMessage, onChange, showError, value, ...fieldControl }) => {
+const PromptModelSelector: FC<PromptModelSelectorProps> = ({ disabled, onChange, value, ...fieldControl }) => {
     const { t } = useLingui();
     const models = useFeatureFlaggedModels();
     const selectedModel = findModelById(models, value);
@@ -29,27 +27,24 @@ const PromptModelSelector: FC<PromptModelSelectorProps> = ({ disabled, errorMess
     };
 
     return (
-        <div className="space-y-2">
-            <ModelPickerButton
-                className={clsx(
-                    "h-9 w-full",
-                    "bg-background/60 dark:bg-sidebar/80",
-                    "border-border dark:border-sidebar-border/15",
-                    "hover:bg-accent/50 dark:hover:bg-sidebar-accent/30",
-                    "hover:border-border dark:hover:border-sidebar-border/50",
-                    "text-foreground dark:text-white",
-                    "transition-colors",
-                    showError && "border-destructive",
-                )}
-                disabled={disabled}
-                model={selectedModel}
-                modelId={value}
-                onSelect={handleSelect}
-                placeholder={t`Select model (optional)`}
-                triggerProps={fieldControl}
-            />
-            {showError && errorMessage && <p className="text-destructive text-xs">{errorMessage}</p>}
-        </div>
+        <ModelPickerButton
+            className={clsx(
+                "h-9 w-full",
+                "bg-background/60 dark:bg-sidebar/80",
+                "border-border dark:border-sidebar-border/15",
+                "hover:bg-accent/50 dark:hover:bg-sidebar-accent/30",
+                "hover:border-border dark:hover:border-sidebar-border/50",
+                "text-foreground dark:text-white",
+                "transition-colors",
+                fieldControl["aria-invalid"] && "border-destructive",
+            )}
+            disabled={disabled}
+            model={selectedModel}
+            modelId={value}
+            onSelect={handleSelect}
+            placeholder={t`Select model (optional)`}
+            triggerProps={fieldControl}
+        />
     );
 };
 
