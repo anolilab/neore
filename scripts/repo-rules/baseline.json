@@ -37,7 +37,6 @@
         "backend/lunora/acp/gdpr.ts": 1,
         "backend/lunora/acp/preview.ts": 5,
         "backend/lunora/acp/switch.ts": 2,
-        "backend/lunora/agent/streams.ts": 1,
         "backend/lunora/agent/thread-lock.ts": 2,
         "backend/lunora/agent/thread-search.ts": 2,
         "backend/lunora/agent/thread-vector-archived.ts": 1,

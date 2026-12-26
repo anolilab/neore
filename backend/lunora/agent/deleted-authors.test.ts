@@ -1,4 +1,3 @@
-/* eslint-disable unicorn/no-await-expression-member */
 /**
  * What a person wrote in other people's chats after their account goes: the words stay, and nothing that points to the person does.
  */
@@ -84,6 +83,18 @@ const say = async (userId: string | undefined, text: string, fields: Record<stri
 
 const messages = async (): Promise<Record<string, any>[]> => await run(async (ctx) => await ctx.db.query("messages").collect());
 
+const authorsOfMessages = async (): Promise<string[]> => {
+    const rows = await messages();
+
+    return rows.map((row) => row.userId);
+};
+
+const messageById = async (id: unknown): Promise<Record<string, any> | undefined> => {
+    const rows = await messages();
+
+    return rows.find((row) => row._id === id);
+};
+
 const joined = async (fields: Record<string, unknown>): Promise<string> =>
     await run(
         async (ctx) =>
@@ -134,7 +145,9 @@ describe("a deleted person's messages in somebody else's chat", () => {
                 }),
         );
 
-        expect((await messages()).at(-1)).toMatchObject({ maskOwner: WRITER, userId: OWNER });
+        const sent = await messages();
+
+        expect(sent.at(-1)).toMatchObject({ maskOwner: WRITER, userId: OWNER });
 
         await drainBatch(WRITER);
 
@@ -208,13 +221,19 @@ describe("a deleted person's messages in somebody else's chat", () => {
         await drainBatch(WRITER);
 
         const left = await run(async (ctx) => {
+            const owners = async (rows: Promise<{ userId: string }[]>) => {
+                const found = await rows;
+
+                return found.map((row) => row.userId);
+            };
+
             return {
                 approvals: await ctx.db.query("toolApprovalRuns").collect(),
-                documents: (await ctx.db.query("documents").collect()).map((row: { userId: string }) => row.userId),
-                presentations: (await ctx.db.query("presentations").collect()).map((row: { userId: string }) => row.userId),
+                documents: await owners(ctx.db.query("documents").collect()),
+                presentations: await owners(ctx.db.query("presentations").collect()),
                 thread: await ctx.db.get("threads", threadId),
                 variables: await ctx.db.query("threadVariables").collect(),
-                versions: (await ctx.db.query("documentVersions").collect()).map((row: { userId: string }) => row.userId),
+                versions: await owners(ctx.db.query("documentVersions").collect()),
             };
         });
 
@@ -301,7 +320,7 @@ describe("the account erasure", () => {
 
         await erase(WRITER);
 
-        expect((await messages()).map((row) => row.userId)).toStrictEqual([DELETED, DELETED]);
+        expect(await authorsOfMessages()).toStrictEqual([DELETED, DELETED]);
     });
 
     it("stops a reply of theirs that still runs there, lets it save its last words, and only then takes the person out", async () => {
@@ -329,7 +348,7 @@ describe("the account erasure", () => {
 
         expect(stopped).toMatchObject({ status: "done", userId: WRITER });
         expect(stopped.stoppedAt).toBeTypeOf("number");
-        expect((await messages()).find((row) => row._id === pending)).toMatchObject({ status: "pending", userId: WRITER });
+        expect(await messageById(pending)).toMatchObject({ status: "pending", userId: WRITER });
 
         // It has saved what it owed (`finishStoppedReply` clears the mark).
         await run(async (ctx) => {
@@ -376,7 +395,11 @@ describe("the account erasure", () => {
             await run(async (ctx) => await revokeThreadGrantsPage({ ...ctx, now: Date.now() }, threadId as never, true));
         }
 
-        const invites = await run(async (ctx) => (await ctx.db.threadInvites.findMany({})).page);
+        const invites = await run(async (ctx) => {
+            const { page } = await ctx.db.threadInvites.findMany({});
+
+            return page;
+        });
 
         // Who joined whose chat, with no address and no link.
         expect(invites).toMatchObject([{ acceptedBy: WRITER, invitedEmail: "", inviteToken: "", ownerId: OWNER }]);
@@ -426,9 +449,11 @@ describe("the daily check for authors whose account is gone", () => {
 
         await check();
 
-        expect((await messages()).at(-1)).toMatchObject({ maskOwner: DELETED, userId: OTHER });
+        const settled = await messages();
 
-        const authors = (await messages()).map((row) => row.userId);
+        expect(settled.at(-1)).toMatchObject({ maskOwner: DELETED, userId: OTHER });
+
+        const authors = settled.map((row) => row.userId);
 
         expect(authors.filter((author) => author === DELETED)).toHaveLength(16);
         expect(authors.slice(15)).toStrictEqual([OWNER, OTHER, DELETED, OTHER]);
@@ -436,7 +461,7 @@ describe("the daily check for authors whose account is gone", () => {
         // Safe to repeat, and once a day: the claim holds the second one off.
         await check();
 
-        expect((await messages()).map((row) => row.userId)).toStrictEqual(authors);
+        expect(await authorsOfMessages()).toStrictEqual(authors);
     });
 
     it("does not call a guest gone who lives on as an account", async () => {
@@ -447,6 +472,6 @@ describe("the daily check for authors whose account is gone", () => {
 
         await check();
 
-        expect((await messages()).map((row) => row.userId)).toStrictEqual([GUEST, "guest-of-other"]);
+        expect(await authorsOfMessages()).toStrictEqual([GUEST, "guest-of-other"]);
     });
 });
