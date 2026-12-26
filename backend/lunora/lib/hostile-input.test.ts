@@ -7,7 +7,6 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
@@ -252,12 +251,8 @@ describe("hostile input", () => {
 });
 
 describe("hostile input: the table covers every reader of markup", () => {
-    const roots = [
-        fileURLToPath(new URL("..", import.meta.url)),
-        fileURLToPath(new URL("../../../services", import.meta.url)),
-        fileURLToPath(new URL("../../../packages/ai/src", import.meta.url)),
-    ];
-    const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+    const roots = [join(import.meta.dirname, ".."), join(import.meta.dirname, "../../../services"), join(import.meta.dirname, "../../../packages/ai/src")];
+    const repoRoot = join(import.meta.dirname, "../../..");
 
     const sourceFiles = (directory: string, found: string[] = []): string[] => {
         for (const entry of readdirSync(directory)) {
@@ -322,7 +317,7 @@ describe("hostile input: the table covers every reader of markup", () => {
 
     it("names modules that exist", () => {
         for (const row of ROWS) {
-            expect(statSync(fileURLToPath(new URL(`../${row.file}`, import.meta.url))).isFile()).toBe(true);
+            expect(statSync(join(import.meta.dirname, "..", row.file)).isFile()).toBe(true);
         }
     });
 });
