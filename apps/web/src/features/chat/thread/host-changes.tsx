@@ -13,6 +13,7 @@ import { useDiffCommentStore, useDiffDraftFull } from "@/features/chat/host/diff
 import type { UIMessage } from "@/lib/agent";
 
 import HostDiffViewer from "./host-diff-viewer";
+import ReviewPath from "./review-path";
 import { turnDiffChannel } from "./turn-diff-request";
 
 type HostChangesData = NonNullable<UIMessage["hostChanges"]>;
@@ -67,11 +68,17 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
     };
 
     return (
-        <section aria-label={t`Files changed by this turn`} className="surface-raised my-2 overflow-hidden rounded-xl text-sm" data-testid="host-changes">
-            <div className="flex items-center justify-between gap-2 px-3 py-2">
+        <section
+            aria-label={t`Files changed by this turn`}
+            className="not-prose surface-raised my-2 overflow-hidden rounded-xl text-sm"
+            data-testid="host-changes"
+        >
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <p className="font-medium">
                     <Plural one="# file changed" other="# files changed" value={files.length} />{" "}
-                    <span className="text-green-700 dark:text-green-400">+{added}</span> <span className="text-red-700 dark:text-red-400">−{removed}</span>
+                    <span dir="ltr">
+                        <span className="text-green-700 dark:text-green-400">+{added}</span> <span className="text-red-700 dark:text-red-400">−{removed}</span>
+                    </span>
                 </p>
                 {typeof patch === "string" && (
                     <Button
@@ -91,10 +98,10 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
             <ul className="border-border/50 divide-border/50 divide-y border-t">
                 {files.map((file) => (
                     <li key={file.path}>
-                        <div className="flex items-center justify-between gap-2 px-3 py-1">
-                            <span className="min-w-0 truncate font-mono text-xs">{file.path}</span>
-                            <span className="flex shrink-0 items-center gap-2 font-mono text-xs">
-                                <span>
+                        <div className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs">
+                            <ReviewPath path={file.path} />
+                            <span className="flex shrink-0 items-center gap-2 font-mono">
+                                <span dir="ltr">
                                     <span className="text-green-700 dark:text-green-400">+{file.added}</span>{" "}
                                     <span className="text-red-700 dark:text-red-400">−{file.removed}</span>
                                 </span>
