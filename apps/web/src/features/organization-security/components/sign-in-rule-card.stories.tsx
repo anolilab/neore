@@ -18,6 +18,7 @@ const fixturesFor = ({ members = [], signInRule = null }: { members?: string[]; 
         domainJoin: false,
         ipRanges: [],
         isAddressLimited: false,
+        isTeamPlan: true,
         organizationId: ORGANIZATION.id,
         revision: 1,
         sessionMaxHours: null,
