@@ -1271,7 +1271,8 @@ export const schema = defineSchema({
         .index("by_user_and_status", ["userId", "status"])
         .index("by_user_and_createdAt", ["userId", "createdAt"])
         .index("by_user_and_toolCallId", ["userId", "toolCallId"])
-        .index("by_task_and_createdAt", ["taskId", "createdAt"]),
+        .index("by_task_and_createdAt", ["taskId", "createdAt"])
+        .index("by_threadId", ["threadId"]),
 
     connectorDefinitions: defineTable({
         availabilityNote: v.optional(v.string()),
