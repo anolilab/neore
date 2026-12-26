@@ -5,6 +5,11 @@ on:
         - cron: "37 14 * * 6"
     push:
         branches: ["main"]
+# One run and one waiting, the waiting one replaced by the newest: merges minutes apart otherwise queue a run each.
+concurrency:
+    group: "${{ github.workflow }}-${{ github.ref }}"
+    cancel-in-progress: false
+
 permissions: {}
 jobs:
     scorecards:
