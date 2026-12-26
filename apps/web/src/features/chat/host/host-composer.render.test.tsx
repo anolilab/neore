@@ -803,7 +803,6 @@ describe("the coding-agent composer", () => {
         const add = async () => await screen.findByRole("button", { name: "Add to this turn" });
 
         it("is offered only while a turn runs and the agent was reported as taking words", async () => {
-            const user = userEvent.setup();
             mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
             await screen.findByLabelText("Message to the coding agent");
             expect(screen.queryByRole("button", { name: "Add to this turn" })).toBeNull();
@@ -811,6 +810,7 @@ describe("the coding-agent composer", () => {
 
         it("says why a refusal happened when nothing is queued, and shows the queue's line only when something is", async () => {
             const user = userEvent.setup();
+
             harness.sendResults = [
                 { error: "offline", ok: false },
                 { error: "offline", ok: false },
@@ -830,6 +830,7 @@ describe("the coding-agent composer", () => {
 
         it("keeps one request id for the same words until an answer settles them, and a new one for the same words sent again after they were taken", async () => {
             const user = userEvent.setup();
+
             harness.sendResults = [
                 { error: "unreachable", ok: false },
                 { ok: true, steered: true },
@@ -882,6 +883,7 @@ describe("the coding-agent composer", () => {
 
         it("gives the words back when the computer never took the call, in front of what was typed since", async () => {
             const user = userEvent.setup();
+
             harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
             running();
 
