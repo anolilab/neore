@@ -139,18 +139,47 @@ describe("erasing what a person wrote on other people's pages", () => {
         expect(await left()).toStrictEqual({ comments: [OTHER], invites: [OTHER], versions: ["deleted-user", "deleted-user", "deleted-user", OTHER] });
     });
 
-    it("finds what a guest wrote before it became the account", async () => {
-        await joinAndWrite(OWNER, GUEST);
+    it("finds what a guest wrote before it became the account, and what the account wrote after", async () => {
+        const pageId = await joinAndWrite(OWNER, GUEST);
+
         await run(async (ctx) => {
+            await ctx.db.insert("pageComments", {
+                authorName: "Real Name",
+                body: "later",
+                commentId: "c-2",
+                createdAt: 2,
+                pageId,
+                status: "open",
+                userId: WRITER,
+            });
+
             // As the merge does (`lib/account-merge.ts`): the invite follows the account, the comment keeps the guest's id.
             const { page } = await ctx.db.pageInvites.findMany({ where: { acceptedBy: GUEST } });
 
             await ctx.db.patch("pageInvites", page[0]._id, { acceptedBy: WRITER });
         });
 
+        const exported = (await harness.action(async (ctx: any) => await ctx.runAction(collectPagesForExport, { userId: WRITER }))) as {
+            commentsOnOthersPages: Record<string, unknown>[];
+        };
+
+        expect(new Set(exported.commentsOnOthersPages.map((comment) => comment["body"]))).toStrictEqual(new Set([`by ${GUEST}`, "later"]));
+
         await sweep(WRITER);
 
         expect(await left()).toStrictEqual({ comments: [], invites: [], versions: ["deleted-user"] });
+    });
+
+    it("keeps an owner's invites until that shard is done, when one action cannot reach every owner", async () => {
+        for (let index = 0; index < 25; index += 1) {
+            await joinAndWrite(`owner-${String(index)}`, WRITER);
+        }
+
+        await sweep(WRITER);
+
+        expect(new Set(shards.called).size).toBe(25);
+        expect((await left()).comments).toStrictEqual([]);
+        expect((await left()).invites).toStrictEqual([]);
     });
 
     it("keeps the invite another person accepted when its maker is erased, without the maker's id", async () => {

@@ -63,10 +63,19 @@ describe("the invites to chats", () => {
         await invite({ invitedEmail: EMAIL });
 
         const kept = await invite({ acceptedBy: "someone-else", status: "accepted" });
+        // Made by the person and sent to their address, but somebody else joined another's chat by it: a lock of that chat finds them by the row.
+        const anothers = await invite({ acceptedBy: "someone-else", invitedBy: USER, invitedEmail: EMAIL, status: "accepted" });
 
         await drain(deleteUserThreadInvites, { userEmail: " User@Example.com ", userId: USER });
 
-        expect(await run(async (ctx) => (await ctx.db.threadInvites.findMany({})).page.map((row: { _id: string }) => row._id))).toStrictEqual([kept]);
+        const left = await run(async (ctx) => (await ctx.db.threadInvites.findMany({})).page);
+
+        expect(new Set(left.map((row: { _id: string }) => row._id))).toStrictEqual(new Set([anothers, kept]));
+        expect(left.find((row: { _id: string }) => row._id === anothers)).toMatchObject({
+            acceptedBy: "someone-else",
+            invitedBy: "deleted-user",
+            invitedEmail: "",
+        });
     });
 });
 
@@ -137,18 +146,21 @@ describe("what could start a run or sign in during the erasure", () => {
                 });
             }
 
+            // A code the CLI could still trade for a new key.
+            await ctx.db.insert("deviceCode", { deviceCode: "d", expiresAt: 1, status: "approved", userCode: "u", userId: USER });
             await ctx.runMutation(revokeUserSessions, { userId: USER });
         });
         await drain(stopUserInboundRuns, { userId: USER });
 
         const owners = await run(async (ctx) => {
             return {
+                codes: (await ctx.db.deviceCode.findMany({})).page,
                 connections: (await ctx.db.query("messengerConnections").collect()).map((row: { userId: string }) => row.userId),
                 keys: (await ctx.db.apikey.findMany({})).page.map((row: { referenceId: string }) => row.referenceId),
                 triggers: (await ctx.db.query("triggers").collect()).map((row: { userId: string }) => row.userId),
             };
         });
 
-        expect(owners).toStrictEqual({ connections: [FRIEND], keys: [FRIEND], triggers: [FRIEND] });
+        expect(owners).toStrictEqual({ codes: [], connections: [FRIEND], keys: [FRIEND], triggers: [FRIEND] });
     });
 });

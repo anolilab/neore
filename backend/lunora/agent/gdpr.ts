@@ -17,6 +17,7 @@ import { patchRow } from "../lib/patch";
 import { storedRow, storedRows } from "../lib/stored-row";
 import { countedWorkflowFileIds } from "../workflow/images";
 import { changeRefcount, ensureChatFileMetadata } from "./files";
+import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { ORG_SHARES_READ_BYTES } from "../gdpr/read-budget";
 import { MAX_LENGTH } from "../lib/validators";
 import { GRANT_PAGE_STATEMENTS, WRITE_STATEMENTS } from "./grant-revision";
@@ -659,13 +660,14 @@ export const eraseThreadSuggestionsAndInvites = async (ctx: MutationCtx, threadI
     return full(suggestions) || full(summaries) || full(invites);
 };
 
-/** Invites one {@link eraseThreadInvitesForUser} batch deletes, within the invocation's D1 statements: one read, then each delete. */
+/** Invites one {@link eraseThreadInvitesForUser} batch takes, within the invocation's D1 statements: one read, then a write each. */
 const INVITES_ERASED = Math.floor((GRANT_PAGE_STATEMENTS - 1) / WRITE_STATEMENTS);
 
 /**
  * One batch of the chat invites that name the user in any way: to their own chats, made by them on another's, accepted by them, or sent to
- * their address. An invite outlives its use and its chat's grants, so the walk over the user's chats does not reach them all. From the primary, as
- * {@link eraseGrantRevisionsForUser}.
+ * their address. An invite outlives its use and its chat's grants, so the walk over the user's chats does not reach them all. One that
+ * somebody else accepted on another's chat stays, without the user: a lock of that chat finds its former readers by it
+ * (`notifications/locked-redact.ts`). From the primary, as {@link eraseGrantRevisionsForUser}.
  */
 export const eraseThreadInvitesForUser = async (
     ctx: Pick<MutationCtx, "db">,
@@ -678,8 +680,15 @@ export const eraseThreadInvitesForUser = async (
         where: { OR: [{ ownerId: userId }, { invitedBy: userId }, { acceptedBy: userId }, ...(invitedEmail === "" ? [] : [{ invitedEmail }])] },
     });
 
-    for (const invite of page) {
-        await ctx.db.delete("threadInvites", invite._id);
+    for (const invite of storedRows(page)) {
+        const isAnothers = invite.acceptedBy !== undefined && invite.acceptedBy !== userId && invite.ownerId !== userId;
+
+        await (isAnothers
+            ? ctx.db.patch("threadInvites", invite._id, {
+                  ...(invite.invitedBy === userId && { invitedBy: DELETED_USER_MARKER }),
+                  ...(invite.invitedEmail === invitedEmail && { invitedEmail: "" }),
+              })
+            : ctx.db.delete("threadInvites", invite._id));
     }
 
     return { hasMore: page.length >= INVITES_ERASED };

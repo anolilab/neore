@@ -148,9 +148,13 @@ describe("account deletion workflow: order", () => {
         failOn = (entry) => entry.kind === "run" && (entry.ref === walk || entry.ref === "gdpr_steps_posthog_steps:deletePostHogPerson");
 
         await expect(execute()).rejects.toThrow("failed");
-        expect(new Set(runs().flatMap((entry) => (entry.args["status"] === "failed" ? [entry.args["errorMessage"]] : [])))).toStrictEqual(
-            new Set(["Some chats could not be deleted"]),
+
+        // Every write that may replace what a failed request says. The end of the run writes only over one still open.
+        const messages = runs().flatMap((entry) =>
+            entry.args["status"] === "failed" && (entry.args["fromStatus"] as string[]).includes("failed") ? [entry.args["errorMessage"]] : [],
         );
+
+        expect(new Set(messages)).toStrictEqual(new Set(["Some chats could not be deleted"]));
     });
 
     it("completes when only the first walk failed: the last one starts over and says whether a chat is left", async () => {
@@ -607,6 +611,25 @@ describe("account deletion workflow: failure", () => {
         expect(completionIndex()).toBe(-1);
     });
 
+    it("fails the request when a step ends the run, so the person is not kept out of an account nothing works on", async () => {
+        failOn = (entry) => entry.kind === "run" && entry.ref === "gdpr_steps_deletion_steps:deleteUserFiles";
+
+        await expect(execute()).rejects.toThrow("deleteUserFiles failed");
+
+        // Only over an open request: one that failed for a reason of its own keeps its message.
+        expect(runs().at(-1)?.args).toStrictEqual({
+            errorMessage: "The deletion stopped before it was complete",
+            fromStatus: ["pending", "processing"],
+            requestId: PARAMS.requestId,
+            status: "failed",
+        });
+
+        // And the failure the instance reports is the step's, also when that write fails.
+        failOn = (entry) => entry.kind === "run" && (entry.ref === "gdpr_steps_deletion_steps:deleteUserFiles" || entry.args["status"] === "failed");
+
+        await expect(execute()).rejects.toThrow("deleteUserFiles failed");
+    });
+
     it("keeps the auth records when an earlier data step fails, so the deletion can resume", async () => {
         failOn = (entry) => entry.kind === "run" && entry.ref === "gdpr_steps_deletion_steps:deleteUserFiles";
 
@@ -817,7 +840,7 @@ describe("account deletion workflow: replay", () => {
             ),
         ).rejects.toThrow("deleteAuthRecords failed");
 
-        expect(request.status).toBe("processing");
+        expect(request.status).toBe("failed");
         expect(sweeps()).toBe(1);
 
         await accountDeletionWorkflowConfig.handler(replayingContext(effects, cache, [], { instanceId: "instance-2", request }) as never);

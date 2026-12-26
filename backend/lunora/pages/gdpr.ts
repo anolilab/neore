@@ -11,10 +11,11 @@
  *   and grants on those pages go too — the page they point at is gone);
  * - comments they wrote, grants they hold, their favorites and presence rows,
  *   on anyone's page: what is on another owner's shard is reached through the
- *   invite they accepted ({@link listJoinedPageOwners});
+ *   invite they accepted ({@link listJoinedPages});
  * - version snapshots they authored on SOMEONE ELSE'S page hold that owner's
  *   content, so they stay — with the author id replaced by the deleted marker.
  */
+import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -23,7 +24,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { BATCH, type BatchResult, full } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
-import { type ClaimRoute, SWEEP_CALL_BUDGET, sweepClaimOwners } from "../gdpr/owner-sweep";
+import { SWEEP_CALL_BUDGET } from "../gdpr/owner-sweep";
 import { callOnShard } from "../lib/cross-shard";
 import { gdprLogger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
@@ -35,34 +36,27 @@ const PAGES_PER_CALL = 10;
 
 const EXPORT_VERSIONS_PER_PAGE = 20;
 
+/** An invite the account accepted, with every id its rows on that owner's shard can carry. */
+const vJoinedPage = v.object({ authorIds: v.array(v.string()), inviteId: v.id("pageInvites"), ownerId: v.string() });
+
 /**
- * The owners whose pages the account joined, a page of accepted invites at a time, each with the id its rows on that owner's shard carry (the
- * account's own, or a guest's that merged into it). A person joins a page only by an invite (`sharing.ts#redeemPageInvite`).
+ * The invites to other people's pages the account accepted, a page at a time: the one way to the shards it wrote on, since a person joins a
+ * page only by an invite (`sharing.ts#redeemPageInvite`). A guest that merged into the account wrote under its own id before, and the account
+ * under its id after, so both are named.
  */
-export const listJoinedPageOwners = internalQuery
+export const listJoinedPages = internalQuery
     .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), limit: v.number(), userId: v.string().max(MAX_LENGTH.id) })
-    .output(
-        v.object({
-            continueCursor: v.union(v.string(), v.null()),
-            isDone: v.boolean(),
-            page: v.array(v.object({ ownerId: v.string(), senderId: v.string() })),
-        }),
-    )
+    .output(v.object({ continueCursor: v.union(v.string(), v.null()), isDone: v.boolean(), page: v.array(vJoinedPage) }))
     .query(async ({ args: { cursor, limit, userId }, ctx }) => {
         const result = await ctx.db.pageInvites.findMany({ consistency: "primary", cursor: cursor ?? undefined, limit, where: { acceptedBy: userId } });
-        const owners = new Map<string, ClaimRoute>();
 
-        for (const { acceptedAs, ownerId } of result.page) {
-            if (!ownerId) {
-                continue;
-            }
-
-            const senderId = acceptedAs ?? userId;
-
-            owners.set(`${ownerId}:${senderId}`, { ownerId, senderId });
-        }
-
-        return { continueCursor: result.continueCursor ?? null, isDone: result.isDone, page: [...owners.values()] };
+        return {
+            continueCursor: result.continueCursor ?? null,
+            isDone: result.isDone,
+            page: result.page.flatMap(({ _id, acceptedAs, ownerId }) =>
+                ownerId ? [{ authorIds: [...new Set([acceptedAs ?? userId, userId])], inviteId: _id, ownerId }] : [],
+            ),
+        };
     });
 
 const COMMENTS_PER_EXPORT_PAGE = 200;
@@ -131,18 +125,23 @@ export const collectPagesForExport = internalAction.input({ userId: v.string() }
     const commentsOnOthersPages: unknown[] = [];
     const read = new Set<string>();
     let unreadableOwners = 0;
-    let routeCursor: string | null = null;
-    let routesDone = false;
+    let inviteCursor: string | null = null;
+    let invitesDone = false;
 
-    while (!routesDone) {
-        const routes: { continueCursor: string | null; isDone: boolean; page: ClaimRoute[] } = await ctx.runQuery(internal.pages.gdpr.listJoinedPageOwners, {
-            cursor: routeCursor,
-            limit: BATCH,
-            userId,
-        });
+    while (!invitesDone) {
+        const invites: { continueCursor: string | null; isDone: boolean; page: Infer<typeof vJoinedPage>[] } = await ctx.runQuery(
+            internal.pages.gdpr.listJoinedPages,
+            { cursor: inviteCursor, limit: BATCH, userId },
+        );
 
-        for (const { ownerId, senderId } of routes.page) {
-            const key = `${ownerId}:${senderId}`;
+        const authors = invites.page.flatMap(({ authorIds, ownerId }) =>
+            authorIds.map((authorId) => {
+                return { authorId, ownerId };
+            }),
+        );
+
+        for (const { authorId, ownerId } of authors) {
+            const key = `${ownerId}:${authorId}`;
 
             // Two pages of one owner are two invites, and their comments sit on the one shard.
             if (read.has(key)) {
@@ -158,7 +157,7 @@ export const collectPagesForExport = internalAction.input({ userId: v.string() }
                 while (!isDone) {
                     const result: { continueCursor: string | null; isDone: boolean; page: unknown[] } = await callOnShard(
                         internal.pages.gdpr.listCommentsByAuthorForExport,
-                        { authorId: senderId, cursor },
+                        { authorId, cursor },
                         { shardKey: ownerId },
                     );
 
@@ -173,8 +172,8 @@ export const collectPagesForExport = internalAction.input({ userId: v.string() }
             }
         }
 
-        routeCursor = routes.continueCursor;
-        routesDone = routes.isDone;
+        inviteCursor = invites.continueCursor;
+        invitesDone = invites.isDone;
     }
 
     return { ...own, commentsOnOthersPages, ...(unreadableOwners > 0 && { unreadableOwners }) };
@@ -244,48 +243,57 @@ export const erasePageTracesOnShard = internalMutation
     .output(v.object({ hasMore: v.boolean() }))
     .mutation(async ({ args: { userId }, ctx }) => await erasePageTraces(ctx, userId));
 
-/** Accepted invites one sweep action reads, and one {@link deleteAcceptedPageInvites} deletes: two D1 statements a delete. */
+/** Accepted invites one sweep action reads and {@link deletePageInvites} deletes: two D1 statements a delete. */
 const JOINED_PER_ACTION = 15;
 
-/** Deletes the invites the account accepted on `ownerId`'s pages, once nothing of it is left on that shard. */
-export const deleteAcceptedPageInvites = internalMutation
-    .input({ accountId: v.string().max(MAX_LENGTH.id), ownerId: v.string().max(MAX_LENGTH.id), senderId: v.string().max(MAX_LENGTH.id) })
+export const deletePageInvites = internalMutation
+    .input({ inviteIds: v.array(v.id("pageInvites")) })
     .output(v.null())
-    .mutation(async ({ args: { accountId, ownerId, senderId }, ctx }) => {
-        const { page } = await ctx.db.pageInvites.findMany({ consistency: "primary", limit: JOINED_PER_ACTION, where: { acceptedBy: accountId, ownerId } });
-
-        for (const invite of page) {
-            if ((invite.acceptedAs ?? accountId) === senderId) {
-                await ctx.db.delete("pageInvites", invite._id);
-            }
+    .mutation(async ({ args: { inviteIds }, ctx }) => {
+        for (const inviteId of inviteIds) {
+            await ctx.db.delete("pageInvites", inviteId);
         }
 
         return null;
     });
 
 /**
- * Erases what the user wrote on other people's pages, from each owner's shard, and then the invites that lead there. After
- * {@link deleteUserPages}, which removes their grants, so nothing new is written behind it.
+ * Erases what the user wrote on other people's pages, from each owner's shard, and an owner's invites only once that shard holds nothing of
+ * them: nothing else leads back there. After {@link deleteUserPages}, which removes their grants, so nothing new is written behind it. Stops
+ * within `SWEEP_CALL_BUDGET` calls; the next action starts from the first invite left.
  */
 export const erasePageTracesOnOwnerShards = internalAction
     .input({ userId: v.string() })
     .output(v.object({ hasMore: v.boolean() }))
     .action(async ({ args: { userId }, ctx }) => {
-        const { page } = await ctx.runQuery(internal.pages.gdpr.listJoinedPageOwners, { cursor: null, limit: JOINED_PER_ACTION, userId });
+        const { page } = await ctx.runQuery(internal.pages.gdpr.listJoinedPages, { cursor: null, limit: JOINED_PER_ACTION, userId });
+        // The read above is the first.
+        let calls = 1;
 
-        await sweepClaimOwners(
-            page,
-            {
-                dropRoute: async ({ ownerId, senderId }) => {
-                    await ctx.runMutation(internal.pages.gdpr.deleteAcceptedPageInvites, { accountId: userId, ownerId, senderId });
-                },
-                eraseBatch: async ({ ownerId, senderId }) =>
-                    await callOnShard(internal.pages.gdpr.erasePageTracesOnShard, { userId: senderId }, { shardKey: ownerId }),
-            },
-            { budget: SWEEP_CALL_BUDGET - 1 },
-        );
+        const invitesByOwner = Map.groupBy(page, (invite) => invite.ownerId);
 
-        // An owner that is done is gone from the list, and one with more invites than a call deletes comes back: only an empty read ends it.
+        for (const [ownerId, joined] of invitesByOwner) {
+            const authorIds = new Set(joined.flatMap((invite) => invite.authorIds));
+
+            for (const authorId of authorIds) {
+                let more = true;
+
+                while (more) {
+                    // Room for this batch and for the delete that ends the owner.
+                    if (calls + 2 > SWEEP_CALL_BUDGET) {
+                        return { hasMore: true };
+                    }
+
+                    ({ hasMore: more } = await callOnShard(internal.pages.gdpr.erasePageTracesOnShard, { userId: authorId }, { shardKey: ownerId }));
+                    calls += 1;
+                }
+            }
+
+            await ctx.runMutation(internal.pages.gdpr.deletePageInvites, { inviteIds: joined.map((invite) => invite.inviteId) });
+            calls += 1;
+        }
+
+        // Only an empty read ends it: more invites than one action reads are behind these.
         return { hasMore: page.length > 0 };
     });
 
