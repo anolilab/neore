@@ -62,6 +62,27 @@ export const isForbiddenSecretHeader = (name: string): boolean => {
 /** A header value that could end the header and start another (CR, LF), that no server accepts (NUL), or that is not a ByteString (above U+00FF, which the `Headers` constructor throws on). */
 export const SECRET_HEADER_VALUE_FORBIDDEN_RE = /[\0\n\r\u{100}-\u{10FFFF}]/u;
 
+const isLineBreak = (character: string | undefined): boolean => character === "\n" || character === "\r";
+
+/**
+ * A secret as the person typed it: every client and the server take it through this and nothing else, because a password can start or end
+ * with a space. Only line breaks at its ends go, which nobody can type in a one-line field: they come along with a paste.
+ */
+export const asTypedSecret = (value: string): string => {
+    let start = 0;
+    let end = value.length;
+
+    while (start < end && isLineBreak(value[start])) {
+        start += 1;
+    }
+
+    while (end > start && isLineBreak(value[end - 1])) {
+        end -= 1;
+    }
+
+    return value.slice(start, end);
+};
+
 /** What the model is told when the user declines to give the secret. */
 export const SECRET_DECLINED_REASON =
     "The user declined to provide the secret. Do not ask again unless they bring it up; continue without it or suggest they add it in Settings.";

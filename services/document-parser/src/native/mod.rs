@@ -21,6 +21,8 @@ mod inputs;
 mod job;
 #[cfg(all(test, feature = "ocr"))]
 mod ocr_tests;
+#[cfg(feature = "ocr")]
+mod orientation;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -1033,6 +1035,16 @@ fn prepare_jobs_dir(path: &std::path::Path) -> std::io::Result<()> {
 
 async fn serve() -> std::io::Result<()> {
     let config = Arc::new(Config::from_env());
+
+    // A missing model would leave turned pages unstraightened without a word, so it stops the server here.
+    #[cfg(feature = "ocr")]
+    {
+        orientation::check(|name| std::env::var(name).ok()).map_err(std::io::Error::other)?;
+        orientation::probe(|name| std::env::var(name).ok())
+            .await
+            .map_err(std::io::Error::other)?;
+    }
+
     let state = AppState {
         config: config.clone(),
         running: Arc::default(),

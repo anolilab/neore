@@ -46,6 +46,7 @@ import { DEFAULT_USAGE_LIMIT_PREFERENCES, type UsageLimitPreferences, usageLimit
 import { gatewayFetch } from "../../lib/services";
 import getAgent from "./get-agent";
 import type { ConnectorSignInCalls } from "./connector-sign-in-pause";
+import { readLeadMode } from "./lead-mode";
 import type { AutoApprovals } from "./low-risk-approval";
 import { sharedBatchMaskFor } from "./shared-thread-mask";
 import { countSearchWords, MIN_SEARCH_WORDS } from "./search-words";
@@ -2108,6 +2109,10 @@ export const resumeApprovedRun = async (
           })
         : null;
 
+    // And at least as strictly as the chat that started it, as that chat is now: the child's own thread leads there.
+    const leadMode = subAgentChild ? await readLeadMode(ctx, { organizationId: runOrganizationId, threadId, userId }) : null;
+    const childMode = leadMode ?? childBotMode;
+
     // A paused run that offered `instruction_read` offers it again, over the `auto` files of the project it listed them from
     // (`config.projectId`), read anew: never the project the thread was moved to meanwhile. A file removed since, or a
     // project no longer reachable, is answered as not found, never an unknown tool. Built with the other tools, so the
@@ -2147,8 +2152,8 @@ export const resumeApprovedRun = async (
                 headlessCanAsk: true,
                 // Read from the snapshot, as the first run read it from its claim: an answer never widens what the child had.
                 ...(chainMayAskQuestions(config.chainSource, config.dispatchOrigin) && { headlessMayQuestion: true }),
-                ...(config.headlessApproved && { headlessApproved: config.headlessApproved }),
-                ...(childBotMode && { unattendedMode: childBotMode }),
+                ...(config.headlessApproved && leadMode === null && { headlessApproved: config.headlessApproved }),
+                ...(childMode && { unattendedMode: childMode }),
             }),
             // As the paused run: what it had found is in its messages, and stays offered.
             ...(leanTools && { lean: true }),

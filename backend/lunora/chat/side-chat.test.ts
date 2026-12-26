@@ -182,6 +182,28 @@ describe("sideChatRefusalOf", () => {
 });
 
 describe("createSideChat", () => {
+    it("starts supervised from a sub-agent's chat whose lead is supervised, whatever that chat stores", async () => {
+        const parentId = await parentWith(OWNER, { permissionMode: "auto" });
+
+        await withMessages(parentId, OWNER, ["question"]);
+        await harness.run(async (ctx: any) => {
+            const leadId = await ctx.db.insert("threads", { permissionMode: "supervised", status: "active", title: "Lead", userId: OWNER });
+
+            await ctx.db.insert("threadRelationships", {
+                branchPoint: 0,
+                branchType: "subagent",
+                createdAt: 1,
+                parentThreadId: leadId,
+                threadId: parentId,
+                userId: OWNER,
+            });
+        });
+
+        const outcome = (await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)) as { threadId: string };
+
+        expect(await threadRow(outcome.threadId)).toMatchObject({ permissionMode: "supervised" });
+    });
+
     it("forks the parent's settled history into a new thread linked as side, keeps its mode, and leaves the parent as it was", async () => {
         const parentId = await parentWith(OWNER, { permissionMode: "supervised" });
 

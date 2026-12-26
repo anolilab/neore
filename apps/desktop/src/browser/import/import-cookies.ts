@@ -82,6 +82,11 @@ export const readImportRequest = (value: unknown): ImportRequest => {
 export class CookieImporter {
     private isRunning = false;
 
+    /** The round of the panel's sign-outs an import belongs to: one that a sign-out overtook writes nothing. */
+    private round = 0;
+
+    private writing: Promise<unknown> | undefined;
+
     public constructor(private readonly io: ImportIo) {}
 
     /** The browsers to choose from: an id and a name, never where they keep their data. */
@@ -89,6 +94,12 @@ export class CookieImporter {
         return this.io.sources().map(({ id, label }) => {
             return { id, label };
         });
+    }
+
+    /** Stops an import that is under way before it writes a cookie, and waits for one that is writing. */
+    public async abandon(): Promise<void> {
+        this.round += 1;
+        await this.writing;
     }
 
     /** Undefined when the person said no. Throws only words of ours. */
@@ -119,6 +130,7 @@ export class CookieImporter {
     }
 
     private async copy(source: CookieSource, site: string, profile: string): Promise<ImportResult | undefined> {
+        const { round } = this;
         const label = this.io.profileLabel(profile);
         // A login is often a cookie of the parent domain, which goes to every address under it: the person has to know how far it reaches.
         const reach = cookieHosts(site)
@@ -145,14 +157,24 @@ export class CookieImporter {
         }
 
         const cookies = await this.io.read(source, site);
+
+        if (round !== this.round) {
+            throw new CookieImportError("This computer's pairing changed, so the login was not copied.");
+        }
+
         const now = this.io.now() / 1000;
         const live = cookies.filter((cookie) => cookie.expires === undefined || cookie.expires > now);
+
         const { cookies: store } = this.io.session(profile);
-        const results = await Promise.allSettled(
+        const writing = Promise.allSettled(
             live.map(async (cookie) => {
                 await store.set(detailsOf(cookie));
             }),
         );
+
+        this.writing = writing;
+
+        const results = await writing;
         const imported = results.filter((result) => result.status === "fulfilled").length;
 
         if (imported === 0) {

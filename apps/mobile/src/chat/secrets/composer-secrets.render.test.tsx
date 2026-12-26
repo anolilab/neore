@@ -195,7 +195,7 @@ describe("a secret in the message box", () => {
         await press(words.add);
         await press(words.mcp);
         await press("Linear");
-        type(words.secret, "Bearer abc123");
+        type(words.secret, "Bearer abc123  \n");
 
         expect(mounted.container.querySelector(`[aria-label='${CSS.escape(words.secret)}']`)?.getAttribute("type")).toBe("password");
 
@@ -203,7 +203,7 @@ describe("a secret in the message box", () => {
 
         expect(mutation).toHaveBeenCalledExactlyOnceWith(
             expect.anything(),
-            { expectedUrl: "https://mcp.linear.test", use: { header: "Authorization", kind: "mcp_header", server: "Linear" }, value: "Bearer abc123" },
+            { expectedUrl: "https://mcp.linear.test", use: { header: "Authorization", kind: "mcp_header", server: "Linear" }, value: "Bearer abc123  " },
             { onlineOnly: true },
         );
         expect(wiring.draft?.get()).toBe("I saved the Authorization header for my Linear MCP server.");

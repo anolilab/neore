@@ -2,7 +2,13 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { ThreadPermissionMode } from "@neore/backend/chat/permission-mode";
-import { COMPARISON_COLUMN_MODE_CODE, isThreadPermissionMode, MODE_ABOVE_CEILING_CODE, THREAD_PERMISSION_MODES } from "@neore/backend/chat/permission-mode";
+import {
+    COMPARISON_COLUMN_MODE_CODE,
+    isThreadPermissionMode,
+    MODE_ABOVE_CEILING_CODE,
+    SUPERVISED_BY_LEAD_CODE,
+    THREAD_PERMISSION_MODES,
+} from "@neore/backend/chat/permission-mode";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
@@ -22,13 +28,13 @@ import { showError } from "@/lib/toast";
 import { COMPOSER_STRIP_ON } from "./composer-strip-select";
 
 /**
- * The server refused the save and changed nothing: the thread is a comparison column (its mode is the comparison's), or the mode is above
+ * The server refused the save and changed nothing: the thread is a comparison column (its mode is the comparison's), its lead chat is supervised, or the mode is above
  * the organization's ceiling. The message is shown, and no queued prompt is held for a save that never started.
  */
 const isRefusedSave = (error: unknown): boolean => {
     const code = (error as { data?: { code?: unknown } } | null)?.data?.code;
 
-    return code === COMPARISON_COLUMN_MODE_CODE || code === MODE_ABOVE_CEILING_CODE;
+    return [COMPARISON_COLUMN_MODE_CODE, MODE_ABOVE_CEILING_CODE, SUPERVISED_BY_LEAD_CODE].includes(code as string);
 };
 
 /** The menu lists the backend's modes in this order (`THREAD_PERMISSION_MODES`); a mode added there is a compile error here until labelled. */

@@ -162,7 +162,7 @@ export const useComposerSecretReview = ({ getChatKey, setText, threadId }: Compo
             }
 
             useHeldSecretsStore.getState().settle(line);
-            setText(withSecretLine(useChatUIStore.getState().composerText, containsSecret(value) ? [value] : [], line));
+            setText(withSecretLine(useChatUIStore.getState().composerText, containsSecret(value) ? [value, value.trim()] : [], line));
             setAttaching(null);
         },
         [attaching, setText],

@@ -180,6 +180,15 @@ describe("the secret request card", () => {
         expect(screen.getByRole("button", { name: SHOW_REVEAL }).className).toContain("max-sm:size-11");
     });
 
+    it("sends the value exactly as typed, spaces at its ends included", async () => {
+        mountCard({ kind: "provider_key", provider: "openai" });
+        fireEvent.change(screen.getByPlaceholderText("Paste it here — it is not shown in the chat"), { target: { value: `  ${SECRET} ` } });
+        fireEvent.click(screen.getByRole("button", { name: SAVE }));
+
+        await waitFor(() => expect(answer).toHaveBeenCalledTimes(1));
+        expect(answer.mock.calls[0]?.[0]).toMatchObject({ value: `  ${SECRET} ` });
+    });
+
     it("keeps the value out of the mutation cache once the answer is sent", async () => {
         servers.current = [{ name: "Files", url: "https://files.example.com/mcp" }];
 

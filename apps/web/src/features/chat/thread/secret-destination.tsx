@@ -7,7 +7,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
-import { SECRET_HEADER_VALUE_MAX, SECRET_PROVIDERS, secretProviderName } from "@neore/backend/request-secret-limits";
+import { asTypedSecret, SECRET_HEADER_VALUE_MAX, SECRET_PROVIDERS, secretProviderName } from "@neore/backend/request-secret-limits";
 import type { SecretDestination } from "@neore/backend/secret-destination";
 import { MCP_DESTINATION, uniquelyNamed } from "@neore/backend/secret-destination";
 import { Button } from "@neore/ui/components/button";
@@ -54,7 +54,7 @@ export const useSaveSecret = (servers: SecretServers) => {
                 await mutateAsync({
                     ...(isMcp && { expectedUrl: servers.find((candidate) => candidate.name === server)?.url }),
                     use: isMcp ? { header: headerName, kind: "mcp_header", server } : { kind: "provider_key", provider: kind },
-                    value: value.trim(),
+                    value: asTypedSecret(value),
                 });
             } catch (error) {
                 // The failed call's variables hold the value: they are dropped now, not when the dialog closes.

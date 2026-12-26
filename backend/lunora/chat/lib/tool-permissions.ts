@@ -280,7 +280,7 @@ export interface ToolPermissionOptions {
      */
     timedGrants?: ToolPermissionGrants;
     /**
-     * Headless only: the mode of the bot the run belongs to (`bots.permissionMode`). Nobody is there to widen anything, so it
+     * Headless only: the mode of the bot the run belongs to (`bots.permissionMode`), or of the chat that started a sub-agent. Nobody is there to widen anything, so it
      * applies only when it asks MORE than the headless defaults: `supervised` moves a default as it does in a chat, and its
      * `ask` then meets the headless clamp below (removed, or paused when `headlessCanAsk`). `auto` and `full` change nothing.
      */
