@@ -14,6 +14,7 @@ mod recall;
 mod refresh;
 mod saved;
 mod session;
+mod steer;
 mod together;
 mod turn;
 
@@ -119,6 +120,10 @@ pub struct Config {
     /// The closing check (S7, an arm of the eval): off unless the starter switches it on, and then the system prompt carries one
     /// more paragraph (`session::CLOSING_CHECK`). Off, the system prompt is byte for byte what it was.
     pub closing_check: bool,
+    /// Steering (S11, an arm of the eval): off unless the starter switches it on, and then `neore/steer` adds the person's words
+    /// to a running turn at the next safe point (`steer.rs`) and the handshake says so. Off, `neore/steer` is a method this agent
+    /// does not have and no frame, line or request differs.
+    pub steering: bool,
     /// A standalone start only: `session/new` is refused for a working directory this does not admit. A start for the
     /// desktop leaves it `None` (its tools refuse such a folder when they run).
     pub admit_cwd: Option<CwdCheckFn>,
@@ -161,6 +166,7 @@ impl Config {
             sessions: None,
             loop_guard: false,
             closing_check: false,
+            steering: false,
             admit_cwd: None,
             permission_timeout: None,
             confinement: None,
@@ -265,6 +271,9 @@ struct Turn {
     open: Vec<String>,
     /// What the loop guard has seen of this prompt; `None` when the arm is off.
     guard: Option<LoopGuard>,
+    /// Steers waiting for the turn's next safe point (arm `s11`), and the characters they hold; always empty with the arm off.
+    steers: Vec<steer::Steer>,
+    steer_chars: usize,
 }
 
 impl End {
@@ -480,6 +489,9 @@ impl Agent {
             (Some("neore/stopProcess"), Some(id)) if self.controls_processes() => {
                 self.stop_process(id, &params)
             }
+            // Words for the turn that runs (the `s11` arm): answered when decided, and otherwise as any method this agent does
+            // not have. It reads nothing of `turn.answers`, so it never answers a permission request.
+            (Some("neore/steer"), Some(id)) if self.cfg.steering => self.steer(id, &params, turn),
             (Some(_), Some(id)) => self.out.send(error_frame(id, -32601, "method not found")),
             _ => {}
         }
