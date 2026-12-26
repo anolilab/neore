@@ -6,6 +6,7 @@ import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { ChatMessagesContext, ChatStreamingContext, ChatThreadContext } from "@/features/chat/core/context/chat-context-hooks";
 import type { ChatMessagesContextValue, ChatStreamingContextValue, ThreadData } from "@/features/chat/core/context/chat-context-types";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
+import { useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import type { UIMessage } from "@/lib/agent";
 import { ago, HOUR } from "@/storybook/clock";
 import {
@@ -101,7 +102,10 @@ const openDialog = async (): Promise<HTMLElement> => {
 const meta = {
     // No message stands above the card here, so there is no gap for it to take back.
     args: { isLast: true, message: REVIEW as unknown as UIMessage },
-    beforeEach: () => () => useDiffCommentStore.setState({ drafts: {}, editing: {}, focusDue: {} }),
+    beforeEach: () => () => {
+        useDiffCommentStore.setState({ drafts: {}, editing: {}, focusDue: {} });
+        useUnfinishedCommentsStore.setState({ boxes: {} });
+    },
     component: ReviewFollowUp,
     decorators: [inChat],
     parameters: { layout: "padded", msw: { handlers: handlers() } },
@@ -169,11 +173,12 @@ export const DialogThreeReplies: Story = {
     },
 };
 
-/** A second reply opened, with a comment being written in it: closing the section and opening it again keeps the text. */
+/** A second reply opened, with a comment being written in it: closing the section or the dialog and opening it again keeps the text. */
 export const DialogSecondReplyOpened: Story = {
     parameters: THREE_REPLIES,
     play: async () => {
-        const dialog = within(await openDialog());
+        const popup = await openDialog();
+        const dialog = within(popup);
         const toggle = dialog.getByRole("button", { name: reply(2) });
 
         await userEvent.click(toggle);
@@ -186,6 +191,18 @@ export const DialogSecondReplyOpened: Story = {
         await expect(second.queryByRole("textbox")).not.toBeInTheDocument();
         await userEvent.click(toggle);
         await expect(second.getByRole("textbox")).toHaveValue("Add a case with a refund.");
+
+        // Closing the whole dialog keeps it as well, beside a comment started in another reply.
+        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.keyboard("{Enter}Use the helper.");
+        await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+        await exitAnimationEnded(popup);
+
+        const again = within(await openDialog());
+
+        await userEvent.click(again.getByRole("button", { name: reply(2) }));
+        await expect(again.getByRole("textbox", { name: "Comment on src/billing/invoice.ts, lines 39" })).toHaveValue("Use the helper.");
+        await expect(again.getByRole("textbox", { name: "Comment on the whole file src/billing/invoice.test.ts" })).toHaveValue("Add a case with a refund.");
     },
 };
 

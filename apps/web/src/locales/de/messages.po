@@ -37472,6 +37472,7 @@ msgstr "Login speichern"
 msgid "Save or cancel your team note first."
 msgstr "Speichere oder verwirf zuerst deine Teamnotiz."
 
+#: src/features/chat/host/diff-comment-form.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Save or discard your earlier comment on this file before you start another."
 msgstr "Speichere oder verwirf deinen früheren Kommentar zu dieser Datei, bevor du einen neuen beginnst."

@@ -6,10 +6,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, Di
 import { FileDiffIcon, MessageSquarePlusIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 
 import DiffCommentForm from "@/features/chat/host/diff-comment-form";
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
 import { useDiffCommentStore, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
+import { boxKey, useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import type { UIMessage } from "@/lib/agent";
 
 import HostDiffViewer from "./host-diff-viewer";
@@ -36,7 +38,6 @@ interface HostChangesProps {
 const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, threadId }) => {
     const { t } = useLingui();
     const [open, setOpen] = useState(false);
-    const [commenting, setCommenting] = useState<string | undefined>();
     const [focusPath, setFocusPath] = useState<string | undefined>();
     const { files, patch } = changes;
     const hasPatch = typeof patch === "string";
@@ -62,8 +63,13 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
     // The button that opened each file's comment box: closing the box hands keyboard focus back to it.
     const openers = useRef(new Map<string, HTMLButtonElement>());
 
+    const rowBox = (path: string): string => boxKey(threadId ?? "", messageId ?? "", "row", path);
+    const commenting = useUnfinishedCommentsStore(
+        useShallow((state) => files.map(({ path }) => path).filter((path) => state.boxes[rowBox(path)] !== undefined)),
+    );
+
     const closeComment = (path: string): void => {
-        setCommenting(undefined);
+        useUnfinishedCommentsStore.getState().close(rowBox(path));
         openers.current.get(path)?.focus();
     };
 
@@ -107,9 +113,19 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                                 </span>
                                 {commentable && (
                                     <Button
-                                        aria-expanded={commenting === file.path}
+                                        aria-expanded={commenting.includes(file.path)}
                                         aria-label={t`Comment on ${file.path}`}
-                                        onClick={() => setCommenting(commenting === file.path ? undefined : file.path)}
+                                        onClick={() => {
+                                            const { boxes, close, open: openBox } = useUnfinishedCommentsStore.getState();
+                                            const box = rowBox(file.path);
+
+                                            // A box with text in it stays, and takes the focus.
+                                            if (boxes[box]?.text.trim() === "") {
+                                                close(box);
+                                            } else {
+                                                openBox(box);
+                                            }
+                                        }}
                                         ref={(element) => {
                                             if (element) {
                                                 openers.current.set(file.path, element);
@@ -126,8 +142,9 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                                 )}
                             </span>
                         </div>
-                        {commentable && commenting === file.path && (
+                        {commentable && commenting.includes(file.path) && (
                             <DiffCommentForm
+                                box={rowBox(file.path)}
                                 full={full}
                                 label={t`Comment on the whole file ${file.path}`}
                                 onCancel={() => closeComment(file.path)}
