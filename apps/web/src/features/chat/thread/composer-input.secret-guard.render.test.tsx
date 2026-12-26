@@ -4,6 +4,7 @@
  */
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode, Ref } from "react";
 import { useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -573,10 +574,10 @@ describe("ComposerInput with the attach flag on", () => {
     it("saves the secret exactly as typed, and still takes it out of a draft that holds it without the spaces", async () => {
         useChatUIStore.getState().setComposerText(`my key is ${SECRET} ok`);
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
-        fireEvent.change(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), { target: { value: `  ${SECRET} ` } });
-        fireEvent.change(screen.getByLabelText("Where it goes"), { target: { value: "openai" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+        await userEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
+        await userEvent.type(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), `  ${SECRET} `);
+        await userEvent.selectOptions(screen.getByLabelText("Where it goes"), "openai");
+        await userEvent.click(screen.getByRole("button", { name: "Save secret" }));
 
         await waitFor(() => expect(harness.saves).toStrictEqual([{ use: { kind: "provider_key", provider: "openai" }, value: `  ${SECRET} ` }]), {
             timeout: SLOW,
