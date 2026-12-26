@@ -41,6 +41,7 @@ import type { AccessReader } from "./organization-security/access-reader";
 import { accessReaderFor } from "./organization-security/access-reader";
 import { INSTALLATION_SSO_METHOD } from "./organization-security/rules";
 import { impersonationCredentialGuard } from "./auth/impersonation-credential-guard";
+import { refuseSessionWhileDeleting } from "./auth/deletion-sign-in-guard";
 import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
 import { withoutBearerDestinations } from "./auth/bearer-destination";
 import { RETURN_TO_HEADER, withVerificationReturn } from "./auth/verification-return";
@@ -817,6 +818,13 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
             },
         }),
         databaseHooks: {
+            session: {
+                create: {
+                    before: refuseSessionWhileDeleting(
+                        async (userId) => (await shard.call(internal.gdpr.functions.isDeletionUnderwayFor, { userId }, { shardKey: userId })) === true,
+                    ),
+                },
+            },
             user: {
                 create: {
                     after: async (user) => {

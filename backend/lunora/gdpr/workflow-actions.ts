@@ -1,7 +1,9 @@
 import { v } from "lunorash/server";
 
+import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { withDependency } from "../lib/dependency";
+import { DELETION_STOPPED_MESSAGE } from "./constants";
 
 /**
  * Cloudflare's answer to a `create` whose id is already taken (`instance.already_exists`, `AlreadyExists`, "already exists"): the instance
@@ -49,6 +51,17 @@ export const startDeletionWorkflow = internalAction
             );
         } catch (error) {
             if (instanceId === undefined || !INSTANCE_EXISTS.test(String(error instanceof Error ? `${error.message} ${String(error.cause ?? "")}` : error))) {
+                // While the request stays open the person cannot sign in (`auth/deletion-sign-in-guard.ts`), and nothing works on it. A successor's
+                // start is retried by the run that makes it.
+                if (instanceId === undefined) {
+                    await context.runMutation(internal.gdpr.functions.updateRequestProgress, {
+                        errorMessage: DELETION_STOPPED_MESSAGE,
+                        fromStatus: ["pending"],
+                        requestId: params.requestId,
+                        status: "failed",
+                    });
+                }
+
                 throw error;
             }
         }

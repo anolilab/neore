@@ -9,6 +9,7 @@ type TranslateFunction = ReturnType<typeof useLingui>["t"];
  * in name only, and every arm is the same shape.
  */
 const ERROR_TRANSLATIONS: Record<string, (t: TranslateFunction) => string> = {
+    ACCOUNT_BEING_DELETED: (t) => t`This account is being deleted.`,
     ACCOUNT_LOCKED: (t) => t`Account locked`,
     ACCOUNT_NOT_FOUND: (t) => t`Account not found`,
     ALREADY_SUBSCRIBED_PLAN: (t) => t`You're already subscribed to this plan`,
