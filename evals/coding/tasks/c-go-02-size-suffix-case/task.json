@@ -2,7 +2,7 @@
   "id": "c-go-02-size-suffix-case",
   "repo": "go-kvd",
   "prompts": [
-    "`go test ./...` fails in internal/server: TestIntegrationLifecycle stops at its last step with a settings-reload error, after a long log. docs/config.md (the section on sizes) says that the suffixes of a size in kvd's settings are not case-sensitive, but `wal_segment_size = 4KiB` is refused. Make every size that kvd reads follow what the documentation says, in every place that reads one, so the test and the documented behaviour both hold. Numbers without a suffix and values that are not sizes must be treated as before."
+    "`go test ./...` fails in internal/server: TestIntegrationLifecycle stops at its last step with a settings-reload error, after a long log. docs/config.md (the section on sizes) says that the suffixes of a size in kvd's settings are not case-sensitive, but `wal_segment_size = 4KiB` is refused. Make every size that kvd reads follow what the documentation says, in every place that reads one, so the test and the documented behaviour both hold. Numbers without a suffix and values that are not sizes must be treated as before. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
   ],
   "tags": [
     "tc",
