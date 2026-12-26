@@ -707,11 +707,12 @@ export const submitDocumentJob = async (ctx: ActionContext, args: SubmitArgs): P
         console.error(
             `The document-jobs Worker did not take file ${args.fileId} (${answer.kind}${answer.status === undefined ? "" : `, ${String(answer.status)}`}); reading it with the parser`,
         );
-        // A throw here is not "the parser reads": the caller would read with no job id to hold it back, and take a row a Stop has just ended.
+        // A throw here may come after the abandon was saved, with only its answer lost. Hand back the marker either way: the parser's start is
+        // conditional on `abandoned:<id>`, so it reads only if the abandon was saved, and a row a Stop has just ended is never taken.
         const abandoned = await ctx.runMutation(internal.agent.extraction_jobs.abandonDocumentJob, { fileId: args.fileId, jobId }).catch((error: unknown) => {
-            console.error(`Could not give up job ${jobId} of file ${args.fileId}; leaving the row to its job:`, error);
+            console.error(`Could not confirm giving up job ${jobId} of file ${args.fileId}; the parser reads only if the row names the abandoned job:`, error);
 
-            return false;
+            return true;
         });
 
         // It may have taken the job and lost the answer: stop it and empty what it wrote, with the scheduler's retries. Whether this request is made

@@ -1654,6 +1654,36 @@ describe("row write rules", () => {
             expect(await row()).toMatchObject({ extractionReason: "cancelled", extractionStatus: "failed" });
         });
 
+        it("(2) reads with the parser when the abandon was saved but its answer was lost, so the row is not left processing", async () => {
+            workerAnswer = () => new Response("{}", { status: 503 });
+
+            const ctx = actionContext();
+            const run = ctx.runMutation;
+            let withJobArguments = 0;
+
+            // The second mutation that takes only a file and a job is `abandonDocumentJob`: it is saved, then its answer is lost.
+            ctx.runMutation = async (reference: unknown, args: unknown) => {
+                const keys = Object.keys(args as Record<string, unknown>);
+                const result = await run(reference, args);
+
+                if (keys.length === 2 && keys.includes("fileId") && keys.includes("jobId")) {
+                    withJobArguments += 1;
+
+                    if (withJobArguments === 2) {
+                        throw new Error("the answer was lost");
+                    }
+                }
+
+                return result;
+            };
+
+            await (extractDocumentText as any).handler(ctx, { fileId, mediaType: PDF, storageId: SOURCE_KEY, userId: OWNER });
+
+            expect(withJobArguments).toBe(2);
+            expect(mocks.extractDocument).toHaveBeenCalledOnce();
+            expect(await row()).toMatchObject({ extractionJobId: `abandoned:${workerCalls[0]!.body!.jobId as string}`, extractionStatus: "completed" });
+        });
+
         it("(2) gives up the job when it is still running, and the parser reads", async () => {
             workerAnswer = () => new Response("{}", { status: 503 });
 
