@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 /** The permission card of a coding agent's turn: what it offers, that it answers once, and what a failed answer leaves. */
+import { MAX_UNSEEN_PIECES } from "@neore/ai/utils/unseen-text";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
@@ -104,6 +105,45 @@ describe("the permission requests of a coding agent", () => {
             mounted.root.unmount();
         });
         vi.useRealTimers();
+    });
+
+    it("writes a hidden character of the command out in place and says so, and not for a plain accent or a typed U+202E", () => {
+        render();
+        show(request({ command: "ls \u{202E}evil\u{200B}" }));
+
+        expect(mounted.container.textContent).toContain("ls  U+202E evil U+200B ");
+        expect(mounted.container.textContent).not.toContain("\u{202E}");
+        expect(mounted.container.textContent).toContain(text.hidden);
+
+        show(request({ command: "echo caf\u{00E9} <U+202E>" }));
+
+        expect(mounted.container.textContent).toContain("echo café <U+202E>");
+        expect(mounted.container.textContent).not.toContain(text.hidden);
+    });
+
+    it("writes the name of an option and a plan's hidden character out too, and counts them for the warning", () => {
+        render();
+        show(
+            request({
+                options: [{ kind: "allow_once", name: "Yes, only this \u{202E}one", optionId: "yes" }],
+                plan: "1. Read\u{200B}the file",
+                tool: "Run \u{200B}it",
+                toolKind: "switch_mode",
+            }),
+        );
+
+        expect(mounted.container.textContent).toContain("Yes, only this <U+202E>one");
+        expect(mounted.container.textContent).not.toContain("\u{202E}");
+        expect(mounted.container.textContent).not.toContain("\u{200B}");
+        expect(mounted.container.textContent).toContain(text.hidden);
+    });
+
+    it("draws a bounded number of marks, writes the rest as text where each stands, and warns", () => {
+        render();
+        show(request({ command: `${"\u{A0}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{A0}b\u{A0}c` }));
+
+        expect(mounted.container.textContent).toContain("; rm a<U+00A0>b<U+00A0>c");
+        expect(mounted.container.textContent).toContain(text.hidden);
     });
 
     it("shows the whole request, says it, and allows it once with the agent's own option, online only", async () => {

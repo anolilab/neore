@@ -684,6 +684,7 @@ describe("a child that asks its owner a question", () => {
             alwaysRefused: false,
             approvalId: QUESTION_ID,
             childThreadId: childId,
+            hidesText: false,
             input: "",
             omittedCharacters: 0,
             othersOpen: 0,
@@ -1326,6 +1327,7 @@ describe("a waiting child's requests in its parent conversation", () => {
             alwaysRefused: false,
             approvalId: APPROVAL_ID,
             childThreadId: childId,
+            hidesText: false,
             input: JSON.stringify({ path: "/tmp/old.txt" }, null, 2),
             omittedCharacters: 0,
             othersOpen: 1,
@@ -1394,7 +1396,8 @@ describe("a waiting child's requests in its parent conversation", () => {
     it("is bounded: ten requests at most across its waiting sub-agents, a long input cut whole characters short with the count of what it left out, and no input shown as none", async () => {
         const ids = Array.from({ length: 12 }, (_, index) => `approval-many-${String(index)}`);
         // A cut at 4,000 units would split the first emoji's surrogate pair.
-        const long = `${"x".repeat(3999)}${"😀".repeat(1000)}`;
+        // The last character is a hidden one, past the cut.
+        const long = `${"x".repeat(3999)}${"😀".repeat(999)}\u{202E}`;
 
         await run(async (context) => {
             await context.db.insert("messages", {
@@ -1482,10 +1485,10 @@ describe("a waiting child's requests in its parent conversation", () => {
         expect(cut).not.toContain(runId);
         expect([...byId.keys()]).not.toContain("approval-many-2");
         expect([...byId.keys()]).toContain("approval-many-10");
-        // 1,000 emoji left out: characters, not UTF-16 units.
-        expect(byId.get("approval-many-0")).toMatchObject({ input: "x".repeat(3999), omittedCharacters: 1000 });
+        // 1,000 characters left out (999 emoji and a hidden one): characters, not UTF-16 units. The card still warns of the one after the cut.
+        expect(byId.get("approval-many-0")).toMatchObject({ hidesText: true, input: "x".repeat(3999), omittedCharacters: 1000 });
         // An unlabelled call shows its runtime name and no server.
-        expect(byId.get("approval-many-1")).toMatchObject({ input: "", omittedCharacters: 0, server: null, toolName: TOOL });
+        expect(byId.get("approval-many-1")).toMatchObject({ hidesText: false, input: "", omittedCharacters: 0, server: null, toolName: TOOL });
     });
 
     it("reads each child's latest turn on its own, past newer messages in the parent conversation", async () => {

@@ -38,6 +38,7 @@
 import { computeTaint } from "../../devices/lib/taint";
 import { messagesCarryAttachedText } from "./attached-text";
 import { isCompressedHistory } from "./auto-continue";
+import { inputHidesText } from "./input-hides-text";
 import { mcpNameKey } from "./mcp-tool-key";
 import { isSendOrPayTool } from "./send-pay-tools";
 import type { ToolDescriptor, ToolPermissionOptions } from "./tool-permissions";
@@ -412,6 +413,12 @@ export const createLowRiskApprover =
             // Not knowing is the same as yes.
             if (await dependencies.untrustedContext().catch(() => true)) {
                 return done("tainted");
+            }
+
+            // What the person cannot read as it is, a model does not clear for them: a hidden character in the arguments keeps the call for
+            // the person's own look, before any budget is spent.
+            if (inputHidesText(call.input)) {
+                return done("kept-for-person");
             }
 
             const prompt = buildLowRiskPrompt(call.key, call.input);

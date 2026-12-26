@@ -38,7 +38,7 @@ vi.mock(import("@/offline/offline-context"), () => {
 });
 
 const request = (approvalId: string, childThreadId: string, question?: unknown) => {
-    return { alwaysRefused: false, approvalId, childThreadId, input: "", omittedCharacters: 0, othersOpen: 0, question: question === undefined ? { question: `Question ${approvalId}?` } : question, runId: `run-${childThreadId}`, server: null, skillSlug: null, toolName: null };
+    return { alwaysRefused: false, approvalId, childThreadId, hidesText: false, input: "", omittedCharacters: 0, othersOpen: 0, question: question === undefined ? { question: `Question ${approvalId}?` } : question, runId: `run-${childThreadId}`, server: null, skillSlug: null, toolName: null };
 };
 
 /** What the server answers, by the thread whose list is asked for. */

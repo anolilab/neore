@@ -22348,7 +22348,7 @@ msgstr "正在优化..."
 msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "涉及 {0, plural, other {# 个文件}}"
 
-#. placeholder {0}: request.folder
+#. placeholder {0}: spelled(request.folder)
 #: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "位于 {0}"
@@ -46082,7 +46082,7 @@ msgstr "此{requestNoun}已关联了所能保留的最多聊天数。"
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "此{requestNoun}位于一个无法在此合并的堆栈中。请在{hostLabel}上合并。"
 
-#. placeholder {0}: stack.baseBranch
+#. placeholder {0}: spelled(stack.baseBranch)
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
@@ -47540,6 +47540,10 @@ msgstr "该建议已过期。"
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "此任务尚未运行。"
+
+#: src/features/chat/host/unseen-text.tsx
+msgid "This text contains hidden characters. Each one is shown as its code, where it stands. Check it before you allow it."
+msgstr "此文本包含隐藏字符。每个字符都会在原位置显示为其编码。请在允许之前仔细检查。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."

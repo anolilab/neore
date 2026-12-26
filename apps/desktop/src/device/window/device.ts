@@ -6,6 +6,8 @@
  * Everything in a prompt came from a model or the network, so it is rendered
  * with textContent only — never as HTML.
  */
+import { markUnseen, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
+
 import { describeLink, multiplexingNote } from "../link-status";
 import { NETWORK_LABELS } from "../network-labels";
 import { promptHeading, promptOrigin } from "../prompt-origin";
@@ -106,6 +108,19 @@ const guardClicks = (id: number): void => {
     }, CLICK_THROUGH_GUARD_MS);
 };
 
+/**
+ * Each hidden character is already spelled in `detail` and `input` (the core does it); the line says there are some, and the Allow
+ * button carries it too, since a screen reader reads a button's description when it is reached.
+ */
+const showHiddenWarning = (isHidden: boolean): void => {
+    setHidden("prompt-hidden", !isHidden);
+    setText("prompt-hidden", UNSEEN_WARNING);
+
+    if (isHidden) {
+        $("once").setAttribute("aria-describedby", "prompt-hidden");
+    }
+};
+
 const renderPrompt = (prompt: Prompt | null): void => {
     state.current = prompt;
     setHidden("prompt", !prompt);
@@ -124,6 +139,8 @@ const renderPrompt = (prompt: Prompt | null): void => {
     const { body } = prompt;
 
     setHidden("prompt-warning", true);
+    setHidden("prompt-hidden", true);
+    $("once").removeAttribute("aria-describedby");
     setHidden("prompt-sandbox", true);
     setHidden("prompt-input-box", true);
     setHidden("prompt-secret-box", true);
@@ -253,8 +270,9 @@ const renderPrompt = (prompt: Prompt | null): void => {
             break;
         }
         default: {
-            setText("prompt-heading", promptHeading(body.tool, body.host));
-            setText("prompt-context", promptOrigin(body.tool, body.threadTitle));
+            // The tool, the server and the chat's title are the agent's or the page's words: hidden characters in them are written out too.
+            setText("prompt-heading", markUnseen(promptHeading(body.tool, body.host), { kind: "prose" }).plain);
+            setText("prompt-context", markUnseen(promptOrigin(body.tool, body.threadTitle), { kind: "prose" }).plain);
 
             const taints = body.taintedBy.map((source) => TAINT_LABELS[source] ?? source);
 
@@ -264,6 +282,8 @@ const renderPrompt = (prompt: Prompt | null): void => {
                 `This request follows content from outside (${taints.join(", ")}). Text there can try to steer the agent — check exactly what will run before allowing it.`,
             );
             setText("prompt-detail", body.detail);
+
+            showHiddenWarning(body.hiddenCharacters);
 
             const sandboxLine = body.sandbox?.note ?? "";
 

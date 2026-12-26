@@ -26,6 +26,8 @@ export type ClaimResult =
     | { kind: "already-resolved"; status: "approved" | "denied" | "pending"; streamId: string | null }
     | {
           config: ToolRunConfig;
+          /** The arguments of the call the request holds, as the card showed them. */
+          input: unknown;
           kind: "claimed";
           ownerId: string;
           runId: Id<"toolApprovalRuns">;
@@ -270,7 +272,7 @@ export const claimToolApproval = async (
         return { kind: "already-resolved", status: run.status, streamId: run.streamId ?? null };
     }
 
-    const pending = await findPendingApprovalOnLatestTurn(ctx, threadId, approvalId);
+    const pending = await findPendingRequestOnLatestTurn(ctx, threadId, approvalId);
 
     if (!pending) {
         throw new LunoraError("CONFLICT", "This tool request is no longer pending");
@@ -311,6 +313,7 @@ export const claimToolApproval = async (
 
     return {
         config,
+        input: pending.input,
         kind: "claimed",
         ownerId: run.userId,
         runId: run._id,

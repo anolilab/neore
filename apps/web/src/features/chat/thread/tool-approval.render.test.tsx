@@ -249,8 +249,11 @@ describe("tool approval card", () => {
 
         render(<ToolApproval part={part("tool-createAgent", input)} />);
 
-        expect(screen.getByText("Search the web for information").textContent).toContain("May run without asking");
-        expect(screen.getByText("Generate images from text prompts").textContent).not.toContain("May run without asking");
+        const items = screen.getAllByRole("listitem");
+        const itemOf = (label: string) => items.find((item) => item.textContent.includes(label));
+
+        expect(itemOf("Search the web for information")?.textContent).toContain("May run without asking");
+        expect(itemOf("Generate images from text prompts")?.textContent).not.toContain("May run without asking");
     });
 
     it("says the tool details failed to load, retries them and holds Approve", () => {

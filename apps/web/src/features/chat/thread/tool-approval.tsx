@@ -42,6 +42,7 @@ import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import { hasUnseenAlarm, UnseenText } from "../host/unseen-text";
 import ArrangeChatsDetails, { readChatMoves } from "./arrange-chats-details";
 import ConnectorSignInGate from "./connector-sign-in-approval";
 import CreateAgentDetails, { readCreateAgentInput } from "./create-agent-details";
@@ -70,6 +71,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
     canAllowForAPeriod,
     canAlwaysAllow = true,
     details,
+    hasHiddenText,
     heading,
     input,
     isOwner,
@@ -112,6 +114,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
             canAlwaysAllow={canAlwaysAllow}
             details={details}
             disabled={isDisabled}
+            hasHiddenText={hasHiddenText}
             heading={heading}
             input={input}
             isOwner={isOwner}
@@ -180,6 +183,10 @@ const ArrangeChatsApproval: FC<ArrangeChatsApprovalProps> = ({ approvalId, input
             approveBlocked={data === undefined}
             canAllowForAPeriod={false}
             details={<ArrangeChatsDetails isOwner={isOwner} moves={moves} names={data} onRetry={isError ? retry : undefined} />}
+            hasHiddenText={hasUnseenAlarm(
+                [],
+                [...(data?.chats.map((chat) => chat.title) ?? []), ...(data?.collections.map((collection) => collection.name) ?? [])],
+            )}
             heading={t`Arrange your chats?`}
             input={input}
             isOwner={isOwner}
@@ -428,7 +435,9 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
                     isOwner ? (
                         <ul aria-label={t`Memories to forget`} className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-900 dark:text-amber-100">
                             {forgotten.map((entry: { key: string; text: string }) => (
-                                <li key={entry.key}>{entry.text}</li>
+                                <li key={entry.key}>
+                                    <UnseenText kind="prose" text={entry.text} />
+                                </li>
                             ))}
                         </ul>
                     ) : (

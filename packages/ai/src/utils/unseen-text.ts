@@ -1,0 +1,463 @@
+/**
+ * Text a person approves must read as what runs. A command or a file can hold characters that draw nothing or turn the direction
+ * of the text around them (a right-to-left override, a zero-width space, a byte order mark), so what is on the screen
+ * is not what the shell reads. This module spells each of them out where it stands, as `<U+202E>`, and says whether the text
+ * needs a warning. It is for DISPLAY ONLY: the text that runs, is quoted or is sent back is never the marked one.
+ *
+ * The Rust twin is `packages/device-core/src/unseen.rs`. Both read the ranges in `device-core/tests/common/unseen_text.json`,
+ * and the tests of both check their own lists against it and run the same cases.
+ *
+ * What is marked: every control character but a newline and a tab (a carriage return too), every format character, the line
+ * and paragraph separators and every other default-ignorable character (soft hyphen, tag characters, variation selectors,
+ * fillers), and the look-alikes that draw nothing (the braille blank, two musical null noteheads), private use characters and
+ * unpaired surrogates. A mark is either:
+ * - an ALARM: nothing in the text explains it, so the person is warned; or
+ * - QUIET: spelled out, no warning. That is a joiner or non-joiner between two letters of a script that uses them (Arabic,
+ *   Indic, Khmer, Myanmar, ...), an ideographic variation selector after an ideograph, the look-alikes and private use
+ *   characters above, a look-alike space (no-break space, the wide and narrow spaces, the ideographic space) in a command or
+ *   a path, and a byte order mark at the very start of a file's content.
+ * What is left alone because it draws what it should: a zero-width joiner between emoji, an emoji selector after an emoji (or a
+ * keycap base), the tag letters of the three subdivision flags, and a `\r\n` where the text is a file or prose (its lines).
+ * A letter with an accent, or a letter of a right-to-left script, is never marked: only the controls that reorder them are.
+ * A look-alike space is never marked in prose or a file: French and Japanese need them.
+ */
+
+/** What the text is: a command or a path (carriage returns and look-alike spaces matter), a file's content, or prose (a plan, instructions). */
+export type UnseenKind = "command" | "file" | "prose";
+
+/** The two expressions the rule reads, and which kind of them is in use. */
+export type UnseenPatterns = { emoji: RegExp; hidden: RegExp; source: "fallback" | "properties" };
+
+type MakeRegExp = (source: string, flags: string) => RegExp;
+
+/** The format characters that draw something stay unmarked (Arabic number signs, end of ayah, Syriac abbreviation mark ...). */
+const DRAWN_FORMAT = String.raw`\u{600}-\u{605}\u{6DD}\u{70F}\u{8E2}\u{110BD}\u{110CD}`;
+/** Characters marked quietly wherever they stand: look-alikes that draw nothing, private use, unpaired surrogates. */
+const QUIET_CLASS = String.raw`\u{2800}\u{1D159}-\u{1D15A}\u{D800}-\u{DFFF}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}`;
+
+/**
+ * The expressions are built when the module loads, and a phone's JavaScript engine may refuse the Unicode property escapes of the
+ * first attempt. Then explicit ranges of the characters that matter most (controls, the bidirectional controls, the zero-width
+ * characters, the line separators, a few format characters) and of the emoji blocks stand in, so a failure there never takes
+ * the screen that imports this module down with it.
+ */
+export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new RegExp(source, flags)): UnseenPatterns => {
+    try {
+        return {
+            emoji: make(String.raw`^[\p{Extended_Pictographic}\p{Emoji_Presentation}]$`, "u"),
+            hidden: make(String.raw`(?![${DRAWN_FORMAT}])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u{2028}\u{2029}${QUIET_CLASS}]`, "u"),
+            source: "properties",
+        };
+    } catch {
+        const controls = String.raw`\u{0}-\u{8}\u{B}-\u{1F}\u{7F}-\u{9F}\u{AD}\u{34F}\u{61C}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180B}-\u{180F}`;
+        const invisible = String.raw`\u{200B}-\u{200F}\u{2028}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FE00}-\u{FE0F}\u{FEFF}\u{FFA0}\u{FFF0}-\u{FFFB}\u{E0000}-\u{E0FFF}\u{890}\u{891}\u{13430}-\u{1343F}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}`;
+
+        return {
+            emoji: make(
+                String.raw`^[\u{A9}\u{AE}\u{203C}\u{2049}\u{2122}\u{2139}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F000}-\u{1FAFF}\u{1FC00}-\u{1FFFD}\u{24C2}\u{25AA}\u{25AB}\u{25B6}\u{25C0}\u{25FB}-\u{25FE}\u{2934}\u{2935}\u{3030}\u{303D}\u{3297}\u{3299}]$`,
+                "u",
+            ),
+            hidden: make(`[${controls}${invisible}${QUIET_CLASS}]`, "u"),
+            source: "fallback",
+        };
+    }
+};
+
+const PATTERNS = buildUnseenPatterns();
+
+const KEYCAP_BASE = /^[#*0-9]$/u;
+const KEYCAP = 0x20_e3;
+const ZWNJ = 0x20_0c;
+const ZWJ = 0x20_0d;
+const BLACK_FLAG = 0x1_f3_f4;
+const CANCEL_TAG = 0xe_00_7f;
+/** The tag letters of the three flags that are emoji sequences (England, Scotland, Wales). */
+const SUBDIVISIONS = ["gbeng", "gbsct", "gbwls"];
+
+/** Scripts that write a joiner or non-joiner between their own letters (Persian, Urdu, Indic scripts, Khmer, Myanmar, Mongolian). */
+export const JOINER_SCRIPT_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0x6_00, 0x6_ff],
+    [0x7_00, 0x7_7f],
+    [0x8_60, 0x8_ff],
+    [0x9_00, 0xd_ff],
+    [0x10_00, 0x10_9f],
+    [0x17_80, 0x17_ff],
+    [0x18_00, 0x18_af],
+    [0xfb_50, 0xfd_ff],
+    [0xfe_70, 0xfe_fe],
+];
+
+/** Scripts that are written without spaces and take a zero-width space between words (Thai, Lao, Burmese, Khmer). */
+export const SPACE_SCRIPT_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0xe_00, 0xe_ff],
+    [0x10_00, 0x10_9f],
+    [0x17_80, 0x17_ff],
+    [0xa9_e0, 0xa9_ff],
+    [0xaa_60, 0xaa_7f],
+];
+
+/** Right-to-left scripts, which take a direction mark beside their letters (Hebrew, Arabic, Syriac, Thaana, and their presentation forms). */
+export const RTL_SCRIPT_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0x5_90, 0x8_ff],
+    [0xfb_1d, 0xfd_3f],
+    [0xfd_50, 0xfd_ff],
+    [0xfe_70, 0xfe_fe],
+];
+
+/** Where ideographs are, which may take an ideographic variation selector (a name written in Japanese, for one). */
+export const IDEOGRAPH_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0x2e_80, 0x2f_df],
+    [0x30_05, 0x30_07],
+    [0x34_00, 0x4d_bf],
+    [0x4e_00, 0x9f_ff],
+    [0xf9_00, 0xfa_ff],
+    [0x2_00_00, 0x3_ff_ff],
+];
+
+const within = (ranges: ReadonlyArray<readonly [number, number]>, codePoint: number | undefined): boolean =>
+    codePoint !== undefined && ranges.some(([low, high]) => codePoint >= low && codePoint <= high);
+
+/** One code point of the text and where it starts (UTF-16 offset). */
+type Unit = { at: number; character: string; code: number };
+
+const unitsOf = (text: string): Unit[] => {
+    const units: Unit[] = [];
+    let at = 0;
+
+    for (const character of text) {
+        units.push({ at, character, code: character.codePointAt(0) ?? 0 });
+        at += character.length;
+    }
+
+    return units;
+};
+
+/** Characters that look like a space and are not one: no-break and wide and narrow spaces, the ideographic space. */
+const SPACE_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0xa0, 0xa0],
+    [0x20_00, 0x20_0a],
+    [0x20_2f, 0x20_2f],
+    [0x20_5f, 0x20_5f],
+    [0x30_00, 0x30_00],
+];
+
+/** Marked quietly wherever they stand: look-alikes that draw nothing, private use, unpaired surrogates. */
+const QUIET_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0x28_00, 0x28_00],
+    [0x1_d1_59, 0x1_d1_5a],
+    [0xd8_00, 0xdf_ff],
+    [0xe0_00, 0xf8_ff],
+    [0xf_00_00, 0xf_ff_fd],
+    [0x10_00_00, 0x10_ff_fd],
+];
+
+const isEmoji = (unit: Unit | undefined, emoji: RegExp): boolean => unit !== undefined && emoji.test(unit.character);
+
+const isEmojiSelector = (code: number): boolean => code === 0xfe_0e || code === 0xfe_0f;
+
+/** The tag characters of well-formed subdivision flags: the units after a black flag, up to and with the cancel tag. */
+const flagTags = (units: Unit[]): Set<number> => {
+    const inFlag = new Set<number>();
+
+    for (const [index, unit] of units.entries()) {
+        if (unit.code !== BLACK_FLAG) {
+            continue;
+        }
+
+        for (const code of SUBDIVISIONS) {
+            const tags = [...code].map((letter) => 0xe_00_00 + (letter.codePointAt(0) ?? 0));
+            const run = units.slice(index + 1, index + 2 + tags.length);
+
+            if (run.length === tags.length + 1 && tags.every((tag, offset) => run[offset]?.code === tag) && run.at(-1)?.code === CANCEL_TAG) {
+                for (let offset = index + 1; offset <= index + 1 + tags.length; offset += 1) {
+                    inFlag.add(offset);
+                }
+            }
+        }
+    }
+
+    return inFlag;
+};
+
+/** A mark's own kind: the text stays as drawn, or it is spelled out and does or does not raise the warning. */
+type Kind = "alarm" | "plain" | "quiet";
+
+/** A ZWJ between emoji, where the first may carry its own emoji selector, joins them into one picture. */
+const joinsEmoji = (units: Unit[], index: number, emoji: RegExp): boolean => {
+    const before = units[index - 1];
+    const base = before !== undefined && isEmojiSelector(before.code) && isEmoji(units[index - 2], emoji) ? units[index - 2] : before;
+
+    return isEmoji(base, emoji) && isEmoji(units[index + 1], emoji);
+};
+
+/** An emoji selector after an emoji, or after a keycap base that is followed by the keycap, belongs where it stands. */
+const selectsEmoji = (units: Unit[], index: number, emoji: RegExp): boolean => {
+    const before = units[index - 1];
+
+    return isEmoji(before, emoji) || (before !== undefined && KEYCAP_BASE.test(before.character) && units[index + 1]?.code === KEYCAP);
+};
+
+const isIdeographSelector = (code: number): boolean => (code >= 0xe_01_00 && code <= 0xe_01_ef) || (code >= 0xfe_00 && code <= 0xfe_0d);
+
+const BYTE_ORDER_MARK = 0xfe_ff;
+const ZERO_WIDTH_SPACE = 0x20_0b;
+const LEFT_TO_RIGHT_MARK = 0x20_0e;
+const RIGHT_TO_LEFT_MARK = 0x20_0f;
+
+/** The scripts beside which a mark of words is ordinary: a zero-width space between Thai or Khmer words, a direction mark by Hebrew or Arabic. */
+const WORD_MARK_RANGES: Readonly<Record<number, ReadonlyArray<readonly [number, number]>>> = {
+    [LEFT_TO_RIGHT_MARK]: RTL_SCRIPT_RANGES,
+    [RIGHT_TO_LEFT_MARK]: RTL_SCRIPT_RANGES,
+    [ZERO_WIDTH_SPACE]: SPACE_SCRIPT_RANGES,
+};
+
+/** What the rule reads about one text: the expressions, and what the text is. */
+type Reading = { inFlag: ReadonlySet<number>; kind: UnseenKind; patterns: UnseenPatterns };
+
+/** Whether a letter of `ranges` stands right before or right after the character at `index`. */
+const isBeside = (units: Unit[], index: number, ranges: ReadonlyArray<readonly [number, number]>): boolean =>
+    within(ranges, units[index - 1]?.code) || within(ranges, units[index + 1]?.code);
+
+/** Marked quietly whatever is around: look-alikes and private use say nothing about what runs; a space that is not one only matters in a command or a path; a file that starts with a byte order mark is an ordinary file. */
+const isQuietByItself = (code: number, index: number, kind: UnseenKind): boolean =>
+    within(QUIET_RANGES, code) || (kind === "command" && within(SPACE_RANGES, code)) || (kind === "file" && index === 0 && code === BYTE_ORDER_MARK);
+
+const kindOf = (units: Unit[], index: number, { inFlag, kind, patterns }: Reading): Kind => {
+    const code = units[index]?.code;
+
+    if (code === undefined || inFlag.has(index)) {
+        return "plain";
+    }
+
+    if ((code === ZWJ && joinsEmoji(units, index, patterns.emoji)) || (isEmojiSelector(code) && selectsEmoji(units, index, patterns.emoji))) {
+        return "plain";
+    }
+
+    if (code === ZWJ || code === ZWNJ) {
+        // Between two letters of a script that uses them; in prose one such letter is enough (a Persian suffix after a Latin word, an old
+        // Malayalam joiner before a space).
+        const isBetween = within(JOINER_SCRIPT_RANGES, units[index - 1]?.code) && within(JOINER_SCRIPT_RANGES, units[index + 1]?.code);
+
+        return isBetween || (kind === "prose" && isBeside(units, index, JOINER_SCRIPT_RANGES)) ? "quiet" : "alarm";
+    }
+
+    const wordRanges = kind === "prose" ? WORD_MARK_RANGES[code] : undefined;
+
+    if ((wordRanges !== undefined && isBeside(units, index, wordRanges)) || isQuietByItself(code, index, kind)) {
+        return "quiet";
+    }
+
+    return isIdeographSelector(code) && within(IDEOGRAPH_RANGES, units[index - 1]?.code) ? "quiet" : "alarm";
+};
+
+export type UnseenOptions = {
+    /** What the text is; a command by default. A `\r\n` is plain layout in a file or prose, and marked in a command: the shell reads the `\r`. */
+    kind?: UnseenKind;
+    /** The expressions to read with; the ones built when the module loaded by default. */
+    patterns?: UnseenPatterns;
+};
+
+export type UnseenPiece = { kind: "text"; text: string } | { alarm: boolean; character: string; codePoint: number; kind: "mark"; label: string };
+
+export type UnseenText = {
+    /** At least one mark has no explanation: the person is told the text has hidden characters. */
+    hasAlarm: boolean;
+    /** Any mark at all, quiet or not. */
+    hasMarks: boolean;
+    pieces: UnseenPiece[];
+    /** The same text as one string, with each mark spelled `<U+202E>`; a literal `<U+` is spelled so that it cannot pass for a mark. */
+    plain: string;
+};
+
+/** `U+202E`: the code point as people write it, at least four digits. */
+export const codePointLabel = (codePoint: number): string => `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
+
+/** What a literal `<U+` becomes in a plain string: the `<` is itself spelled, as a mark never is. */
+const ESCAPED_OPEN = `<${codePointLabel(0x3c)}>U+`;
+
+const NAMES: Readonly<Record<number, string>> = {
+    0x00_0d: "carriage return",
+    0x00_a0: "no-break space",
+    0x00_ad: "soft hyphen",
+    0x20_0b: "zero width space",
+    0x20_0c: "zero width non-joiner",
+    0x20_0d: "zero width joiner",
+    0x20_0e: "left-to-right mark",
+    0x20_0f: "right-to-left mark",
+    0x20_28: "line separator",
+    0x20_29: "paragraph separator",
+    0x20_2a: "left-to-right embedding",
+    0x20_2b: "right-to-left embedding",
+    0x20_2c: "pop directional formatting",
+    0x20_2d: "left-to-right override",
+    0x20_2e: "right-to-left override",
+    0x20_2f: "narrow no-break space",
+    0x20_5f: "medium mathematical space",
+    0x20_60: "word joiner",
+    0x20_66: "left-to-right isolate",
+    0x20_67: "right-to-left isolate",
+    0x20_68: "first strong isolate",
+    0x20_69: "pop directional isolate",
+    0x28_00: "braille pattern blank",
+    0x30_00: "ideographic space",
+    0xfe_ff: "byte order mark",
+};
+
+/** The name of a character that is spelled out, as a reader would say it (its code point where it has none here). */
+export const unseenName = (codePoint: number): string => {
+    const known = NAMES[codePoint];
+
+    if (known !== undefined) {
+        return known;
+    }
+
+    if (codePoint >= 0xe_00_00 && codePoint <= 0xe_00_7f) {
+        return "tag character";
+    }
+
+    if ((codePoint >= 0xfe_00 && codePoint <= 0xfe_0f) || (codePoint >= 0xe_01_00 && codePoint <= 0xe_01_ef)) {
+        return "variation selector";
+    }
+
+    if (codePoint < 0x20 || (codePoint >= 0x7f && codePoint <= 0x9f)) {
+        return "control character";
+    }
+
+    if (codePoint >= 0xd8_00 && codePoint <= 0xdf_ff) {
+        return "unpaired surrogate";
+    }
+
+    if (codePoint !== 0x28_00 && codePoint !== 0x1_d1_59 && codePoint !== 0x1_d1_5a && within(QUIET_RANGES, codePoint)) {
+        return "private use character";
+    }
+
+    if (within(SPACE_RANGES, codePoint)) {
+        return "space that is not a plain space";
+    }
+
+    return "invisible character";
+};
+
+const isLayout = (character: string): boolean => character === "\n" || character === "\t";
+
+/** The kind of the character at `index`, which is one that may be marked: a carriage return, or a hidden character. */
+const kindAt = (units: Unit[], index: number, reading: Reading): Kind => {
+    if (units[index]?.code !== 0x0d) {
+        return kindOf(units, index, reading);
+    }
+
+    return reading.kind !== "command" && units[index + 1]?.character === "\n" ? "plain" : "alarm";
+};
+
+/** The most pieces (runs of text and marks) a card draws as elements of its own: a text of a million hidden characters must not hang the page. */
+export const MAX_UNSEEN_PIECES = 1000;
+
+/**
+ * Splits `text` into plain pieces and marks. Nothing is removed or changed in the text pieces; a mark carries the character it
+ * stands for. Characters with no mark are returned as they were, in the longest runs possible.
+ *
+ * Past {@link MAX_UNSEEN_PIECES} the rest is one more text piece, with each mark in it written `<U+200B>` where it stands: nothing is
+ * left out and the page stays fast. A text that was folded this way warns (`hasAlarm`) by that alone, whatever the marks in it are.
+ */
+export const markUnseen = (text: string, { kind = "command", patterns = PATTERNS }: UnseenOptions = {}): UnseenText => {
+    const units = unitsOf(text);
+    const reading: Reading = { inFlag: flagTags(units), kind, patterns };
+    const pieces: UnseenPiece[] = [];
+    let plain = "";
+    let run = "";
+    let folded = "";
+    let hasAlarm = false;
+    let hasFoldedMarks = false;
+    let hasMarks = false;
+
+    const flush = (): void => {
+        if (run === "") {
+            return;
+        }
+
+        const escaped = run.replaceAll("<U+", () => ESCAPED_OPEN);
+
+        if (pieces.length < MAX_UNSEEN_PIECES) {
+            pieces.push({ kind: "text", text: run });
+        } else {
+            folded += escaped;
+        }
+
+        plain += escaped;
+        run = "";
+    };
+
+    for (const [index, unit] of units.entries()) {
+        const { character, code } = unit;
+        const isCarriageReturn = code === 0x0d;
+        const isMarkable =
+            isCarriageReturn || (!isLayout(character) && (patterns.hidden.test(character) || (kind === "command" && within(SPACE_RANGES, code))));
+        const mark: Kind = isMarkable ? kindAt(units, index, reading) : "plain";
+
+        if (mark === "plain") {
+            run += character;
+            continue;
+        }
+
+        flush();
+
+        const alarm = mark === "alarm";
+        const label = codePointLabel(code);
+
+        hasAlarm ||= alarm;
+        hasMarks = true;
+        plain += `<${label}>`;
+
+        if (pieces.length < MAX_UNSEEN_PIECES) {
+            pieces.push({ alarm, character, codePoint: code, kind: "mark", label });
+        } else {
+            folded += `<${label}>`;
+            hasFoldedMarks = true;
+        }
+    }
+
+    flush();
+
+    if (folded !== "") {
+        pieces.push({ kind: "text", text: folded });
+    }
+
+    return { hasAlarm: hasAlarm || hasFoldedMarks, hasMarks, pieces, plain };
+};
+
+/**
+ * Every string of the arguments of a call, the keys too, and what each is: the `content` of the call is a file's (a byte order mark at its
+ * start is ordinary), the rest is prose. Judge these, not the arguments written as JSON, where a carriage return or an escape character is
+ * already spelled `\\r` or `\\u001b` and so hides nothing.
+ */
+export const inputTexts = (input: unknown): { kind: UnseenKind; text: string }[] => {
+    const texts: { kind: UnseenKind; text: string }[] = [];
+    const visit = (value: unknown, kind: UnseenKind): void => {
+        if (typeof value === "string") {
+            texts.push({ kind, text: value });
+        } else if (Array.isArray(value)) {
+            for (const entry of value) {
+                visit(entry, "prose");
+            }
+        } else if (value !== null && typeof value === "object") {
+            for (const [key, entry] of Object.entries(value)) {
+                texts.push({ kind: "prose", text: key });
+                visit(entry, "prose");
+            }
+        }
+    };
+
+    if (input !== null && typeof input === "object" && !Array.isArray(input)) {
+        for (const [key, entry] of Object.entries(input)) {
+            texts.push({ kind: "prose", text: key });
+            visit(entry, key === "content" ? "file" : "prose");
+        }
+    } else {
+        visit(input, "prose");
+    }
+
+    return texts;
+};
+
+/** The warning line every surface shows once, above or below a command or a file that holds an alarm. */
+export const UNSEEN_WARNING = "This text contains hidden characters. Each one is shown as its code, in place.";
