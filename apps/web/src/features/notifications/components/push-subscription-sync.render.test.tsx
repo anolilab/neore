@@ -1,4 +1,4 @@
-/** A replaced session: the server may answer for the old one while the bearer still names it, so this browser asks only once the bearer is the new one's. */
+/** The server answers for the session the bearer names, so a replaced session counts from the moment its own bearer is there. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => {
     return {
         register: vi.fn(async () => null),
-        sessionId: "old",
         status: vi.fn(async () => {
             return { current: false, subscribed: true };
         }),
@@ -18,15 +17,6 @@ vi.mock("@lunora/react", () => {
     return {
         useAuth: () => {
             return { token: state.token };
-        },
-    };
-});
-vi.mock("@/lib/auth/client", () => {
-    return {
-        authClient: {
-            useSession: () => {
-                return { data: { session: { id: state.sessionId } } };
-            },
         },
     };
 });
@@ -67,12 +57,11 @@ vi.mock("@/lib/lunora/crpc", () => {
 
 const { default: PushSubscriptionSync } = await import("./push-subscription-sync");
 
-const bearerOf = (sid: string): string => `e30.${btoa(JSON.stringify({ sid, sub: "user" }))}.signature`;
+const bearerOf = (sid: string, iat = 1): string => `e30.${btoa(JSON.stringify({ iat, sid, sub: "user" }))}.signature`;
 
 describe("PushSubscriptionSync", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        state.sessionId = "old";
         state.token = bearerOf("old");
         state.status.mockResolvedValue({ current: true, subscribed: true });
     });
@@ -89,7 +78,8 @@ describe("PushSubscriptionSync", () => {
         await waitFor(() => expect(state.status).toHaveBeenCalledOnce());
         expect(state.register).not.toHaveBeenCalled();
 
-        state.sessionId = "new";
+        // The same session's bearer, renewed on schedule: nothing to ask.
+        state.token = bearerOf("old", 2);
         rerender(app());
         await Promise.resolve();
         expect(state.status).toHaveBeenCalledOnce();
