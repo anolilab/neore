@@ -83,3 +83,14 @@ export interface SavedDraft {
     draftFrom?: DraftFrom;
     text: string;
 }
+
+/** A message that did not go out, as the phone keeps it (`chat/unsent-keeper.ts`, which reads and writes `value`). */
+export interface StoredPrompt {
+    /** The chat it is shown in: a thread's id, or the key of a new chat that has none yet. */
+    chatKey: string;
+    createdAt: number;
+    id: string;
+    /** The chat the server saved it into, once that is known: it goes with that chat too. */
+    savedThreadId?: string;
+    value: string;
+}

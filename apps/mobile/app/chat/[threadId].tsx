@@ -77,6 +77,7 @@ import { relayReply } from "@/chat/stream";
 import { SubAgentQuestions } from "@/chat/sub-agent-questions/sub-agent-questions";
 import { suggestibleReplyId, useSuggestedPrompt } from "@/chat/suggested-prompt/use-suggested-prompt";
 import { ChatHeader } from "@/chat/thread-menu/chat-header";
+import { unsentKeeper } from "@/chat/unsent-keeper";
 import type { SendStage } from "@/chat/unsent-send";
 import {
     failedSendAnnouncement,
@@ -118,12 +119,14 @@ const NEW_THREAD = "new";
 
 /** Each unsaved chat gets its own returned-prompt key, so two new chats never share one; it lasts until the server gives the chat its thread id. */
 const nextUnsavedChat = ((): () => string => {
+    // A chat an earlier run of the app left keeps its key (`unsent-keeper.ts`): this run's never meet it.
+    const run = Date.now().toString(36);
     let count = 0;
 
     return () => {
         count += 1;
 
-        return `${UNSAVED_CHAT_PREFIX}${String(count)}`;
+        return `${UNSAVED_CHAT_PREFIX}${run}-${String(count)}`;
     };
 })();
 
@@ -310,6 +313,29 @@ const startSend = async ({
     }
 
     return await startChat({ body: { clientMessageId, draftFrom, fileIds, model: DEFAULT_CHAT_MODEL, prompt, threadId: target }, fetch, gatewayUrl, jwt });
+};
+
+/** Notes a message for as long as its first send is on its way, and returns what ends the note. A resend is an item already, marked as being resent. */
+const noteSending = (
+    chatKey: string,
+    isResend: boolean,
+    { clientMessageId, draftFrom, files, prompt, target }: Pick<ReturnedPrompt, "clientMessageId" | "draftFrom" | "prompt"> & { files: ReadonlyArray<SentFile>; target: string | undefined },
+) => {
+    if (isResend) {
+        return () => {};
+    }
+
+    const id = returnedPrompts.beginSending(chatKey, {
+        clientMessageId,
+        ...draftFrom !== undefined && { draftFrom },
+        ...files.length > 0 && { files },
+        prompt,
+        ...target !== undefined && { threadId: target },
+    });
+
+    return () => {
+        returnedPrompts.endSending(id);
+    };
 };
 
 /** What a send takes from its message. `composed` is set for the message box's own, which the send empties. */
@@ -1094,6 +1120,9 @@ const Chat = () => {
             AccessibilityInfo.announceForAccessibility("Assistant is replying");
         }
 
+        // Kept on the phone from before the message leaves the box, so an app that is killed meanwhile shows it again (`unsent-keeper.ts`).
+        const endSending = noteSending(chatKey, resent !== undefined, { clientMessageId, draftFrom, files, prompt, target });
+
         if (composed) {
             clearSent(draft, composed.text);
             attachments.clear();
@@ -1139,6 +1168,9 @@ const Chat = () => {
 
             const isHostSend = await host.isHostSend(target);
 
+            // No request before the message is on the phone: one that was sent and then forgotten could be sent a second time, under another id.
+            await unsentKeeper.whenWritten();
+
             // Nothing is held back for later: a send that finds the app offline is refused, not queued. Online, the same send
             // is tried again while its first try is still being saved, or when a try gets no answer (`startWithRetries`). A
             // resend the server already took answers with that send's ids (`duplicate`), and opens that chat like any start.
@@ -1173,6 +1205,8 @@ const Chat = () => {
             if (resent) {
                 returnedPrompts.remove(resent.id);
             }
+
+            endSending();
 
             if (isStoppedAfterStart({ controller, ids: { assistant: assistantId, user: userId }, sendSession })) {
                 return;
@@ -1371,6 +1405,7 @@ const Chat = () => {
             },
             () => {
                 sendSession.end();
+                endSending();
 
                 if (resent) {
                     returnedPrompts.setResending(resent.id, false);

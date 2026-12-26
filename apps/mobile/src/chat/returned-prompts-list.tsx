@@ -25,6 +25,12 @@ const preview = (prompt: string): string => {
     return `${prompt.slice(0, 40)}…`;
 };
 
+/** Why an item goes when the app is closed, unlike the others. */
+const MEMORY_ONLY: Record<NonNullable<ReturnedPrompt["memoryOnly"]>, string> = {
+    secret: "It holds a secret, so it is not saved on this phone: it is gone when the app is closed.",
+    too_long: "It is too long to be saved on this phone: it is gone when the app is closed.",
+};
+
 /** The most the list takes of the screen, so the message box stays in view with the keyboard open; it scrolls past this. */
 const MAX_LIST_HEIGHT = 200;
 
@@ -95,6 +101,7 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                 <View key={item.id} style={{ borderColor: COLORS.line, borderRadius: 8, borderWidth: 1, gap: 6, padding: 10 }}>
                     <PromptText prompt={message} />
                     <Text style={{ color: COLORS.quiet, fontSize: 12 }}>{item.reason}</Text>
+                    {item.memoryOnly === undefined ? null : <Text style={{ color: COLORS.quiet, fontSize: 12 }}>{MEMORY_ONLY[item.memoryOnly]}</Text>}
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
                         <Pressable
                             accessibilityHint="Removes this message from the list. It is not sent."

@@ -7,6 +7,7 @@ import { useAuth } from "../auth/auth-state";
 import { sweepChatFiles } from "../chat/files/file-tools";
 import { withChatFiles } from "../chat/files/with-chat-files";
 import { bindLastThreadOwner } from "../chat/last-thread-store";
+import { unsentKeeper } from "../chat/unsent-keeper";
 import { withCatch } from "../lib/guarded";
 import { getClient } from "../lib/lunora";
 import type { ScopedCache } from "./cache";
@@ -111,6 +112,7 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
     useEffect(() => {
         const offlineCache = getOfflineCache();
         let isCancelled = false;
+        let stopKeeping: (() => void) | undefined;
 
         sweepChatFiles();
 
@@ -122,8 +124,19 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
                 bindLastThreadOwner(userId);
                 await offlineCache.bindOwner(userId);
 
-                if (!isCancelled) {
-                    setBound({ cache: withChatFiles(offlineCache.forOwner(userId)), userId });
+                if (isCancelled) {
+                    return;
+                }
+
+                const cache = withChatFiles(offlineCache.forOwner(userId));
+
+                // Before any screen reads the cache: a draft whose words are a message that did not go out is not restored beside it.
+                stopKeeping = await unsentKeeper.bind(cache);
+
+                if (isCancelled) {
+                    stopKeeping();
+                } else {
+                    setBound({ cache, userId });
                 }
             }
         };
@@ -139,6 +152,7 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
 
         return () => {
             isCancelled = true;
+            stopKeeping?.();
         };
     }, [status, userId]);
 

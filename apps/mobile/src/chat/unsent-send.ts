@@ -26,6 +26,9 @@ export const shouldKeepClientMessageId = (error: unknown): boolean => !isClientM
 /** The notice that ends the reason of a send that may have reached the server: its prompt is kept, and resending it unchanged is safe. */
 export const MAY_HAVE_BEEN_SENT_NOTICE = "It may have been sent: it is kept above the message box. Resending it unchanged will not send it twice.";
 
+/** The reason of a message whose send was out when the app was closed: what became of it was never heard. */
+export const APP_CLOSED_MESSAGE = `The app was closed while this message was being sent. ${MAY_HAVE_BEEN_SENT_NOTICE}`;
+
 /** A send whose first try was still being saved when the wait ran out. */
 export const STILL_SENDING_MESSAGE = `The message is still being sent. ${MAY_HAVE_BEEN_SENT_NOTICE}`;
 

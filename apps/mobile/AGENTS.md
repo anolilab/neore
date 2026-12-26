@@ -3,7 +3,7 @@
 ## INVARIANTS
 
 - **Mobile offline cache** (`src/offline/`; read [the reference](../../docs/agents/mobile.md#offline-cache) before a change) — a read-only copy, bound to one
-  account and emptied at sign-out BEFORE the server is asked. No outbox: offline, `write-gate.ts` disables every write control. Any Lunora `.mutation(` call
+  account and emptied at sign-out BEFORE the server is asked. No outbox: offline, `write-gate.ts` disables every write control, and the app never sends anything it saved by itself. Any Lunora `.mutation(` call
   must pass `onlineOnly: true` (`reconnect.test.ts` scans for it). Locked chats are never cached, and a chat the server refuses is forgotten. A row absent
   from a read proves no deletion, except in a COMPLETE first-page list read: after every list read, and when an open chat is no longer shown, the phone asks
   about what it has saved and was not listed (`chat/gone-chats.ts`, `getGoneChats`) and forgets what is deleted, locked or in the trash. A read stamps its rows with the moment it STARTED. `canWrite` stays false after
@@ -30,8 +30,8 @@
     - A send that still fails keeps its prompt as a returned prompt (`returned-prompts.ts`): an item above the message box,
       per chat, never merged into the composer. Resend reuses the item's id (`clientMessageIdFor`), and sending its exact
       text from the box is a resend too, but only when exactly one item holds that text (with two, each item's own Resend
-      says which). An item leaves only when the start answers or the person discards it; it outlives the screen (in memory:
-      a relaunch clears it). The reason is on the item only, not repeated in the red notice. The list is height-bounded and
+      says which). An item leaves only when the start answers or the person discards it; it outlives the screen and the app (`unsent-keeper.ts`: written
+      as it changes, from before the first request, so a send that was out or held when the app was killed is shown again under its id, never sent by itself). One that holds a secret or is too long is `memoryOnly`: never written, and the item says so. The reason is on the item only, not repeated in the red notice. The list is height-bounded and
       scrolls, so the message box stays in view. An item being resent is marked in the shared store (`setResending`), so its
       Discard and Resend are off in every screen until it settles. An unsaved chat has its own key until the server gives it a thread id (two new chats never share items); its items then follow it there (`move`).
       A send stopped before any try went out says so, not "may have been sent". A chat the server refuses forgets its

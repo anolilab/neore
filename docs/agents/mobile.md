@@ -37,7 +37,7 @@ to `apps/mobile` unless they start with a top-level folder.
   `expo-sqlite` copy of the thread list, the last 50 messages of the 20 newest threads, and host/worker status. Every
   row has `syncedAt`; every upsert is guarded in SQL (`updated_at`, then `synced_at`) and `mergeRows` keeps the newer
   copy and drops nothing, because a row absent from either side proves no deletion (eviction by the caps is not a
-  delete either). There is deliberately no outbox table: offline, `write-gate.ts` disables the composer, send,
+  delete either). There is deliberately no outbox (nothing saved is ever sent by the app itself): offline, `write-gate.ts` disables the composer, send,
   approve, cancel and start controls, and `reconnect.ts` only re-runs reads. Any Lunora `.mutation(` call in the app
   must pass `onlineOnly: true` (actions are never queued and take no such option), or the client queues it and replays it on reconnect (`reconnect.test.ts`
   scans for it). The cache is bound to one account (`bindOwner`; a different id empties it) and `clear()` runs on
@@ -68,6 +68,14 @@ to `apps/mobile` unless they start with a top-level folder.
   messages (`forgetThreads`, `pruneThreads`: refused, locked, deleted), with the account at sign-out, and are never written for a refused chat.
   The text written is `DraftSecrets.forStorage`: every secret as a token, no value, so after a restart a token reads as a missing secret and Send
   asks first. Words that are already a returned prompt of the chat are not restored.
+  **Messages that did not go out** (`unsent_prompts`, `chat/unsent-keeper.ts`): the returned prompts of every chat, and each send from before its first
+  request until its start answers (also while it waits for a computer's agent to open), follow the store in memory onto the phone; the request waits for
+  that write, or a sent and forgotten message could be sent again under another id. After a kill they are shown again in their chats and wait for their
+  person: a send that was out reads "may have been sent", and its Resend uses the first id, which the server remembers for a year (`duplicate: true`). The
+  keeper is bound before the screens read the cache, so the saved draft of the same words is not restored beside its message. They go where the drafts go
+  (sign-out, another account, a refused, locked or deleted chat, also one the server saved the message into). A message in which the detector finds a
+  secret, or over `MAX_KEPT_PROMPT_CHARS`, is `memoryOnly`: a token would not be the message, so it is not written at all. At most `MAX_UNSENT_PROMPTS`,
+  the oldest go first. Files are kept by the ids of their uploads; a file that was not uploaded yet stays with the message box and is lost with it.
 
 ## COLLECTIONS
 

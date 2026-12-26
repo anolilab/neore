@@ -1,3 +1,4 @@
+import { holdSecrets } from "@neore/ai/utils";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -17,6 +18,8 @@ export interface ReturnedPrompt {
     id: string;
     /** Some attempt of this prompt got as far as a request, so the server may hold it: kept across every later attempt. */
     mayHaveBeenSent?: boolean;
+    /** Why it is never written to the phone (`unsent-keeper.ts`), and gone when the app is closed: it holds a secret, or is too long to keep. */
+    memoryOnly?: "secret" | "too_long";
     prompt: string;
     /** Why the send failed, and whether it may have reached the server. */
     reason: string;
@@ -49,17 +52,32 @@ export interface UnsavedChat {
     preview: string;
 }
 
+/** One message of the store: an item of a chat's list, or a send on its way. */
+export interface UnsentEntry {
+    chat: string;
+    /** A send of it is out and has not settled, so it may be the server's by now. */
+    isSending: boolean;
+    item: ReturnedPrompt;
+}
+
 export interface ReturnedPrompts {
     /** Adds an item to the end of the chat's list, and returns its id. */
-    add: (chat: string, item: Omit<ReturnedPrompt, "id">) => string;
+    add: (chat: string, item: Omit<ReturnedPrompt, "id" | "memoryOnly">) => string;
 
     /**
      * Lets a chat the server refused hold items again: a read of it that BEGAN after the refusal succeeded. An older read that
      * lands late says nothing about the refusal.
      */
     allow: (chat: string, readStartedAt: number) => void;
+
+    /** Notes a message whose first send is on its way, in no chat's list: what is kept of it if the app goes before the send settles. Returns its id. */
+    beginSending: (chat: string, item: Omit<ReturnedPrompt, "id" | "memoryOnly" | "reason">) => string;
     /** Drops every item: sign-out. */
     clear: () => void;
+    /** The send of `beginSending` settled: it is the server's, or an item now. */
+    endSending: (id: string) => void;
+    /** Everything the store holds, in the order it came to each chat. */
+    entries: () => ReadonlyArray<UnsentEntry>;
 
     /**
      * Drops a chat's items: the server refused the chat, so none of them can be resent. `observedAt` is when the refusal was
@@ -81,6 +99,8 @@ export interface ReturnedPrompts {
     remove: (id: string) => void;
     /** The ids of the items a resend is still settling, in any screen. The same set until it changes. */
     resending: () => ReadonlySet<string>;
+    /** Puts back what an earlier run of the app left, ahead of what is there. A chat the server refused takes nothing, and a message that is here already is not doubled. */
+    restore: (left: ReadonlyArray<{ chat: string; item: ReturnedPrompt }>) => void;
     /** Marks an item as being resent, or settled: its Discard and Resend are off in every screen meanwhile. */
     setResending: (id: string, isResending: boolean) => void;
     subscribe: (listener: () => void) => () => void;
@@ -103,13 +123,30 @@ const retargeted = (item: ReturnedPrompt, chat: string): ReturnedPrompt => {
     return { ...item, threadId: chat };
 };
 
+/** The longest message written to the phone, its files' names included: with the count the cache keeps, what bounds the space they take. */
+export const MAX_KEPT_PROMPT_CHARS = 100_000;
+
+/** Why a message must not be written to the phone, if it must not: judged as the message box judges a draft (`secrets/held-secrets.ts`). */
+const memoryOnlyOf = ({ files, prompt }: Pick<ReturnedPrompt, "files" | "prompt">): Pick<ReturnedPrompt, "memoryOnly"> => {
+    const text = messageTextOf(prompt, files);
+
+    if (text.length > MAX_KEPT_PROMPT_CHARS) {
+        return { memoryOnly: "too_long" };
+    }
+
+    return holdSecrets(text, { random: Math.random }).held.length > 0 ? { memoryOnly: "secret" } : {};
+};
+
 /**
  * The app's returned prompts, per chat key. They live outside any screen, so a prompt whose send failed while its chat was
- * left is still there when the chat is opened again. They do not outlive the app: nothing is written to storage.
+ * left is still there when the chat is opened again, and `unsent-keeper.ts` keeps them on the phone, so they outlive the app.
  */
 export const createReturnedPrompts = ({ now = Date.now }: { now?: () => number } = {}): ReturnedPrompts => {
     const chats = new Map<string, ReadonlyArray<ReturnedPrompt>>();
+    const sends = new Map<string, { chat: string; item: ReturnedPrompt }>();
     const listeners = new Set<() => void>();
+    // An item an earlier run left keeps its id: this run's never meet it.
+    const run = now().toString(36);
     let counter = 0;
     const refused = new Map<string, number>();
     const allowedFrom = new Map<string, number>();
@@ -147,13 +184,17 @@ export const createReturnedPrompts = ({ now = Date.now }: { now?: () => number }
         notify();
     };
 
+    const nextId = (): string => {
+        counter += 1;
+
+        return `returned-${run}-${String(counter)}`;
+    };
+
     return {
         add: (chat, item) => {
-            counter += 1;
+            const id = nextId();
 
-            const id = `returned-${counter}`;
-
-            replace(chat, [...itemsOf(chat), { ...item, id }]);
+            replace(chat, [...itemsOf(chat), { ...item, ...memoryOnlyOf(item), id }]);
 
             return id;
         },
@@ -169,14 +210,36 @@ export const createReturnedPrompts = ({ now = Date.now }: { now?: () => number }
                 refused.delete(chat);
             }
         },
+        beginSending: (chat, item) => {
+            const id = nextId();
+
+            sends.set(id, { chat, item: { ...item, ...memoryOnlyOf(item), id, reason: "" } });
+            notify();
+
+            return id;
+        },
         clear: () => {
             chats.clear();
+            sends.clear();
             refused.clear();
             allowedFrom.clear();
             gone.clear();
             resendingIds = new Set();
             notify();
         },
+        endSending: (id) => {
+            if (sends.delete(id)) {
+                notify();
+            }
+        },
+        entries: () => [
+            ...Array.from(chats, ([chat, items]) => items.map((item) => {
+                return { chat, isSending: resendingIds.has(item.id), item };
+            })).flat(),
+            ...Array.from(sends.values(), (send) => {
+                return { ...send, isSending: true };
+            }),
+        ],
         forget: (chat, observedAt = now(), options = {}) => {
             if (options.isGone === true) {
                 gone.add(chat);
@@ -186,6 +249,13 @@ export const createReturnedPrompts = ({ now = Date.now }: { now?: () => number }
 
             refused.set(chat, now());
             refusalCounts.set(chat, (refusalCounts.get(chat) ?? 0) + 1);
+
+            for (const [id, send] of sends) {
+                if (send.chat === chat) {
+                    sends.delete(id);
+                }
+            }
+
             replace(chat, []);
 
             // An item the server saved into this chat is its content wherever the item is shown now.
@@ -227,6 +297,22 @@ export const createReturnedPrompts = ({ now = Date.now }: { now?: () => number }
             }
         },
         resending: () => resendingIds,
+        restore: (left) => {
+            const known = [...Array.from(chats.values(), (items) => items).flat(), ...Array.from(sends.values(), ({ item }) => item)];
+            const isKnown = (item: ReturnedPrompt): boolean =>
+                known.some(({ clientMessageId, id }) => id === item.id || (clientMessageId !== null && clientMessageId === item.clientMessageId));
+
+            for (const { chat, item } of left.toReversed()) {
+                if (refused.has(chat) || gone.has(chat) || isKnown(item)) {
+                    continue;
+                }
+
+                known.push(item);
+                chats.set(chat, [item, ...itemsOf(chat)]);
+            }
+
+            notify();
+        },
         setResending: (id, isResending) => {
             if (resendingIds.has(id) === isResending) {
                 return;

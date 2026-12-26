@@ -16,6 +16,7 @@ import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
 import { SESSION_STARTING_WAIT_MS, START_IN_PROGRESS_RETRY_MS } from "@/chat/start-send";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
+import { unsentKeeper } from "@/chat/unsent-keeper";
 import { STOPPED_BEFORE_SENDING_MESSAGE } from "@/chat/unsent-send";
 import { incomingShares } from "@/share-in/share-store";
 
@@ -2250,6 +2251,33 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(harness.startedIds).toStrictEqual([]);
     });
 
+    it("sends nothing before the message is on the phone", async () => {
+        let written = (): void => {};
+        const release = await unsentKeeper.bind({
+            loadUnsentPrompts: async () => [],
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in this package's TypeScript lib
+            saveUnsentPrompts: async () => await new Promise<void>((resolve) => {
+                written = resolve;
+            }),
+        });
+
+        try {
+            answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            await open();
+            type("Fix the build");
+            await press("Send", () => expect(returnedPrompts.entries()).toHaveLength(1));
+            expect(posted).toHaveLength(0);
+
+            written();
+            await until(() => {
+                expect(posted).toHaveLength(1);
+            });
+            written();
+        } finally {
+            release();
+        }
+    });
+
     describe("whose agent is opening its session again", () => {
         const starting = () => Response.json({ error: "session_starting" }, { status: 409 });
         const pause = async (ms: number) => {
@@ -2280,6 +2308,18 @@ describe("the chat screen of a chat that runs on a computer", () => {
                 { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
             ]);
             expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        it("is kept for the phone while it waits, as a message on its way, and no more once it went", async () => {
+            expect(returnedPrompts.entries()).toMatchObject([
+                { chat: "t1", isSending: true, item: { clientMessageId: "client-message-id-1", prompt: "Fix the build", threadId: "t1" } },
+            ]);
+
+            answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            await pause(START_IN_PROGRESS_RETRY_MS);
+
+            expect(posted).toHaveLength(2);
+            expect(returnedPrompts.entries()).toStrictEqual([]);
         });
 
         it("gives the message back with the reason when the session cannot start", async () => {
