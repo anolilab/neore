@@ -47,6 +47,7 @@ export const useDraftSource = ({ cache, chatKey, isRefused, isUnsaved, threadId 
                 load: async (draftKey) => await latest.current.cache?.loadDraft(draftKey),
                 save: async (draftKey, saved) => {
                     // The words left the box for a message: the draft goes only once that message is on the phone, or an app killed in between loses both.
+                    // One the phone could not take says so itself. Its draft goes all the same: shown again after a restart, it would be sent a second time.
                     if (saved === undefined) {
                         await unsentKeeper.whenWritten();
                     }

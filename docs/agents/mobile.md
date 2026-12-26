@@ -68,19 +68,28 @@ to `apps/mobile` unless they start with a top-level folder.
   messages (`forgetThreads`, `pruneThreads`: refused, locked, deleted), with the account at sign-out, and are never written for a refused chat.
   The text written is `DraftSecrets.forStorage`: every secret as a token, no value, so after a restart a token reads as a missing secret and Send
   asks first. Words that are already a returned prompt of the chat are not restored.
-  **Messages that did not go out** (`unsent_prompts`, `chat/unsent-keeper.ts`): the returned prompts of every chat, and each send from before its first
-  request until its start answers (also while it waits for a computer's agent to open), follow the store in memory onto the phone; the request waits for
-  that write, or a sent and forgotten message could be sent again under another id. After a kill they are shown again in their chats and wait for their
-  person: a send that was out reads "may have been sent", and its Resend uses the first id, which the server remembers for a year (`duplicate: true`). The
-  keeper is bound before the screens read the cache, so the saved draft of the same words is not restored beside its message. They go where the drafts go
-  (sign-out, another account, a refused, locked or deleted chat, also one the server saved the message into). A message in which the detector finds a
-  secret, or over `MAX_KEPT_PROMPT_CHARS`, is `memoryOnly`: a token would not be the message, so it is not written at all. At most `MAX_UNSENT_PROMPTS`,
-  the oldest go first, and none past `UNSENT_PROMPT_TTL_MS` (30 days from its first send), far inside the year the server remembers an id. The id is bound to
-  the whole request, its model included, so an item keeps the `model` it was sent with: an update of the app that changes the default would else be refused
-  with `CLIENT_MESSAGE_ID_REUSED`, and the next Resend would save a second message. Files are kept by the ids of their uploads, which the server deletes
-  after a day when no message names them (`UNTOUCHED_FILE_RETENTION_MS`): "Use text only" puts the text in the message box, with its mark, and drops the
-  item. A file that was not uploaded yet stays with the message box and is lost with it; its text is the saved draft. A sent draft is removed only once its
-  message is on the phone, and the new chat's box does not restore words that are a message of any unsaved chat: an app killed in between shows them once.
+
+### Messages that did not go out
+
+`chat/returned-prompts.ts` holds one record of each message: `sending` from before its first request, `settled` once that failed (an item above the message
+box), `resending` while a resend is out. The store alone changes or drops a record. `chat/unsent-keeper.ts` copies the records into `unsent_prompts` after each
+change, one write after another from the store as it is by then, and never drops a row by itself; the cache does not either.
+
+- **Order.** The request waits for the write, and the write for a cache that is still opening: a message that was sent and then forgotten could be sent again
+  under another id. A phone that cannot write holds no send up. The keeper is bound before the screens read the cache, so the saved draft of the same words is
+  not restored beside its message, and a sent draft is removed only after the write.
+- **After a kill** the messages are shown again and wait for their person. One that was out reads "may have been sent", and its Resend uses the id it went out
+  under, which the server remembers for a year (`duplicate: true`). The id is bound to the whole request, its model included, so the record keeps the `model`:
+  an update that changes the default would else be refused with `CLIENT_MESSAGE_ID_REUSED`, and the next Resend would save a second message.
+- **What goes.** All of them at sign-out (`unsentKeeper.signOut`, which also stops a read of the phone still under way) and with another account; those of a chat
+  that is refused, locked, deleted or in the trash. The server may have saved a new chat's lost message into a chat the phone never heard of: after every list
+  read `followSavedStart` asks where it is and links it, or drops it with its chat. In the trash too: the message is in that chat, and restoring it shows it.
+- **What is not written.** A message in which the detector finds a secret, or over `MAX_KEPT_PROMPT_CHARS` (`memoryOnly`: a token would not be the message), all
+  but the newest `MAX_UNSENT_PROMPTS`, and what the disk refuses. Each says that it is gone when the app is closed (`kept`). None is kept past
+  `UNSENT_PROMPT_TTL_MS`, 30 days from its first send.
+- **Files** are kept by the ids of their uploads, which the server deletes after a day when no message names them (`UNTOUCHED_FILE_RETENTION_MS`). "Remove files"
+  keeps the text as an item, which gets a new id when it is sent. It is not offered while the message may have been sent: the server answers "File not found"
+  only for a message it never saved, and that answer brings the button. A file that was not uploaded yet stays with the message box and is lost with it.
 
 ## COLLECTIONS
 

@@ -90,7 +90,5 @@ export interface StoredPrompt {
     chatKey: string;
     createdAt: number;
     id: string;
-    /** The chat the server saved it into, once that is known: it goes with that chat too. */
-    savedThreadId?: string;
     value: string;
 }

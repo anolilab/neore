@@ -3,7 +3,7 @@ import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
 import type { StoredPrompt } from "@/offline/types";
 
 import type { SentFile } from "./attachments/attachment-list";
-import type { ReturnedPrompt, ReturnedPrompts } from "./returned-prompts";
+import type { ReturnedPrompt, ReturnedPrompts, UnsentEntry } from "./returned-prompts";
 import { returnedPrompts } from "./returned-prompts";
 import { APP_CLOSED_MESSAGE } from "./unsent-send";
 
@@ -39,7 +39,7 @@ const readPrompt = ({ id, value }: StoredPrompt): ReturnedPrompt | undefined => 
     const draftFrom = parseNotTypedDraft(stored.draftFrom);
 
     return {
-        // eslint-disable-next-line unicorn/no-null -- `null` is an item whose id the server refused (`ReturnedPrompt`)
+        // eslint-disable-next-line unicorn/no-null -- `null` is an item without an id (`ReturnedPrompt`)
         clientMessageId: isText(stored.clientMessageId) ? stored.clientMessageId : null,
         ...draftFrom !== null && draftFrom !== undefined && { draftFrom },
         ...Array.isArray(stored.files) && { files: stored.files.filter((file) => isSentFile(file)) },
@@ -53,112 +53,119 @@ const readPrompt = ({ id, value }: StoredPrompt): ReturnedPrompt | undefined => 
     };
 };
 
+/** Messages kept on the phone at once; the oldest go first. Each one's size is bounded too (`MAX_KEPT_PROMPT_CHARS`). */
+export const MAX_UNSENT_PROMPTS = 50;
+
+/** The records as they lie on the phone. One on its way is written as what it is once the app is gone: perhaps sent, and never confirmed. */
+const rowsOf = (entries: ReadonlyArray<UnsentEntry>): ReadonlyArray<StoredPrompt> =>
+    entries
+        .filter(({ item }) => item.memoryOnly === undefined)
+        .toSorted((a, b) => a.createdAt - b.createdAt)
+        .slice(-MAX_UNSENT_PROMPTS)
+        .map(({ chat, createdAt, item: { id, ...item }, state }) => {
+            return { chatKey: chat, createdAt, id, value: JSON.stringify(state === "settled" ? item : { ...item, mayHaveBeenSent: true, reason: APP_CLOSED_MESSAGE }) };
+        });
+
 /**
- * Keeps the messages that did not go out on the phone, so an app that is killed loses none: those on their way, and those given back. Every change of the
- * store is written as it happens. One on its way is written as what it is once the app is gone: perhaps sent, and never confirmed. A message the store marks
- * `memoryOnly` (it holds a secret, or is too long) is never written.
+ * Copies the records of the messages that did not go out to the phone, so an app that is killed loses none: those on their way, and those
+ * given back. The store alone decides what there is (`returned-prompts.ts`); the phone follows each change of it, and the store is told what
+ * the phone holds. A message the store marks `memoryOnly` (it holds a secret, or is too long) is never written.
  *
- * After a start they are shown again in their chats, and nothing is sent: each waits for its person, under the id its first send used.
+ * After a start they are shown again in their chats, and nothing is sent: each waits for its person, under the id its last send used.
  */
-export const keepUnsentPrompts = ({ now = Date.now, storage, store }: { now?: () => number; storage: UnsentStorage; store: ReturnedPrompts }) => {
-    const written = new Map<string, StoredPrompt>();
-    // Rows whose removal failed: a message that was sent or dropped must not come back with the next start.
-    const unremoved = new Set<string>();
-    // The last thing asked for of the phone: the read of what is left there, then each write in its turn.
-    let tail: Promise<void> = Promise.resolve();
-    let unsubscribe: (() => void) | undefined;
+export const keepUnsentPrompts = ({ storage, store }: { storage: Promise<UnsentStorage>; store: ReturnedPrompts }) => {
+    // What the phone holds, changed only by a write that went through: a failed one is made again, and a row is never forgotten there.
+    const onPhone = new Map<string, StoredPrompt>();
+    let isRead = false;
     let isStopped = false;
 
-    const write = async (before: Promise<void>, removedIds: ReadonlyArray<string>, saved: ReadonlyArray<StoredPrompt>) => {
-        await before;
-
-        try {
-            await storage.saveUnsentPrompts({ removedIds, saved });
-        } catch {
-            // Still in memory; the next change writes it again, and removes what is still to go.
-            for (const { id } of saved) {
-                written.delete(id);
-            }
-
-            for (const id of removedIds) {
-                unremoved.add(id);
-            }
-        }
-    };
-
-    const sync = () => {
-        const kept = new Set<string>();
-        const saved: StoredPrompt[] = [];
-
-        for (const { chat, isSending, item } of store.entries()) {
-            if (item.memoryOnly !== undefined) {
-                continue;
-            }
-
-            const { id, ...rest } = item;
-            const value = JSON.stringify(isSending ? { ...rest, mayHaveBeenSent: true, reason: APP_CLOSED_MESSAGE } : rest);
-            const before = written.get(id);
-
-            kept.add(id);
-
-            if (before?.value !== value || before.chatKey !== chat) {
-                const next = { chatKey: chat, createdAt: before?.createdAt ?? now(), id, ...item.savedThreadId !== undefined && { savedThreadId: item.savedThreadId }, value };
-
-                written.set(id, next);
-                saved.push(next);
-            }
-        }
-
-        const removedIds = [...unremoved, ...written.keys()].filter((id) => !kept.has(id));
-
-        unremoved.clear();
-
-        for (const id of removedIds) {
-            written.delete(id);
-        }
-
-        if (removedIds.length > 0 || saved.length > 0) {
-            tail = write(tail, removedIds, saved);
-        }
-    };
-
-    const load = async (): Promise<void> => {
-        let stored: StoredPrompt[] = [];
-
-        try {
-            stored = await storage.loadUnsentPrompts();
-        } catch {
-            // An unreadable cache is an empty one.
-        }
+    const readPhone = async (): Promise<void> => {
+        const { loadUnsentPrompts } = await storage;
+        const rows = await loadUnsentPrompts();
 
         if (isStopped) {
             return;
         }
 
-        const restored = stored.flatMap((row) => {
-            const item = readPrompt(row);
+        isRead = true;
 
-            written.set(row.id, row);
+        for (const row of rows) {
+            onPhone.set(row.id, row);
+        }
 
-            return item === undefined ? [] : [{ chat: row.chatKey, item }];
-        });
+        store.restore(
+            rows.flatMap((row) => {
+                const item = readPrompt(row);
 
-        store.restore(restored);
-        unsubscribe = store.subscribe(sync);
-        sync();
+                return item === undefined ? [] : [{ chat: row.chatKey, createdAt: row.createdAt, item }];
+            }),
+        );
     };
 
+    const writePhone = async (): Promise<void> => {
+        const rows = rowsOf(store.entries());
+        const ids = new Set(rows.map(({ id }) => id));
+        const removedIds = [...onPhone].map(([id]) => id).filter((id) => !ids.has(id));
+        const saved = rows.filter(({ chatKey, id, value }) => {
+            const before = onPhone.get(id);
+
+            return before?.value !== value || before.chatKey !== chatKey;
+        });
+
+        if (removedIds.length === 0 && saved.length === 0) {
+            return;
+        }
+
+        const { saveUnsentPrompts } = await storage;
+
+        await saveUnsentPrompts({ removedIds, saved });
+
+        for (const id of removedIds) {
+            onPhone.delete(id);
+        }
+
+        for (const row of saved) {
+            onPhone.set(row.id, row);
+        }
+    };
+
+    const follow = async (before: Promise<void>): Promise<void> => {
+        await before;
+
+        if (isStopped) {
+            return;
+        }
+
+        try {
+            // Tried with every change until it goes through: rows nobody read would stay there after their chats are locked or deleted.
+            if (!isRead) {
+                await readPhone();
+            }
+
+            await writePhone();
+        } catch {
+            // Still in memory, and the store says which messages the phone does not hold. The next change tries again.
+        }
+
+        if (!isStopped) {
+            store.setKept(new Set(onPhone.keys()));
+        }
+    };
+
+    // The steps on the phone, one after another, each from the store as it is by then.
+    let tail = follow(Promise.resolve());
+    const unsubscribe = store.subscribe(() => {
+        tail = follow(tail);
+    });
+
     return {
-        /** Shows again what an earlier run left, then follows the store. Resolves when that is done; a failed read leaves the store as it is. */
-        start: async (): Promise<void> => {
-            tail = load();
-            await tail;
-        },
+        /** Resolves once what an earlier run left is shown again, or could not be read. */
+        started: tail,
         stop: (): void => {
             isStopped = true;
-            unsubscribe?.();
+            unsubscribe();
         },
-        /** Resolves when everything asked for so far was written, or failed to be, a message from before the phone was read included. */
+        /** Resolves when everything asked for so far was written, or failed to be. */
         whenWritten: async (): Promise<void> => {
             let awaited: Promise<void> | undefined;
 
@@ -176,21 +183,23 @@ export const unsentKeeper = (() => {
     let current: ReturnType<typeof keepUnsentPrompts> | undefined;
 
     return {
-        /** Follows the app's store into this account's storage until the returned function runs. */
-        bind: async (storage: UnsentStorage): Promise<() => void> => {
+        /**
+         * Follows the app's store into this account's storage, from now on: `storage` may still be opening, and a send waits for it. One that
+         * does not open keeps nothing, and holds no send up.
+         */
+        bind: (storage: Promise<UnsentStorage>): Pick<ReturnType<typeof keepUnsentPrompts>, "started" | "stop"> => {
+            current?.stop();
+
             const keeper = keepUnsentPrompts({ storage, store: returnedPrompts });
 
-            current?.stop();
             current = keeper;
-            await keeper.start();
 
-            return () => {
-                keeper.stop();
-
-                if (current === keeper) {
-                    current = undefined;
-                }
-            };
+            return keeper;
+        },
+        /** The account leaves: its messages go, and a read of the phone still under way brings none of them back. */
+        signOut: (): void => {
+            current?.stop();
+            returnedPrompts.clear();
         },
         whenWritten: async (): Promise<void> => await current?.whenWritten(),
     };

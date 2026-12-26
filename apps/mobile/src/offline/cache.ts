@@ -13,8 +13,6 @@ export const MAX_CACHED_THREADS = 200;
 export const MAX_CACHED_STATUSES = 100;
 /** Unsent messages kept at once; the oldest go first. */
 export const MAX_SAVED_DRAFTS = 50;
-/** Messages that did not go out, kept at once (`chat/unsent-keeper.ts`, which bounds each one's size); the oldest go first. */
-export const MAX_UNSENT_PROMPTS = 50;
 
 /**
  * How long a message that did not go out is kept from its first send: long enough to come back to a chat, and far inside the year the server remembers the id
@@ -78,7 +76,6 @@ CREATE TABLE IF NOT EXISTS chat_drafts (
 CREATE TABLE IF NOT EXISTS unsent_prompts (
     id TEXT PRIMARY KEY NOT NULL,
     chat_key TEXT NOT NULL,
-    saved_thread_id TEXT,
     created_at INTEGER NOT NULL,
     value TEXT NOT NULL
 );
@@ -230,7 +227,7 @@ export interface ScopedCache {
     /** The unsent words of a chat (or of the new chat, `chatKey` `new`), or `undefined` when there are none. */
     loadDraft: (chatKey: string) => Promise<SavedDraft | undefined>;
     loadMessages: (threadId: string) => Promise<MessageRow[]>;
-    /** The chats anything is saved of: the list, and chats opened from elsewhere, whose messages alone, or a message that did not go out, are here. */
+    /** The chats anything is saved of: the list, and chats opened from elsewhere, whose messages alone are here. */
     loadSavedIds: () => Promise<string[]>;
     loadStatuses: () => Promise<StatusRow[]>;
     loadThreads: () => Promise<ThreadRow[]>;
@@ -407,9 +404,9 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         await database.runAsync("DELETE FROM cached_messages WHERE thread_id = ?", [threadId]);
         await database.runAsync("DELETE FROM cached_statuses WHERE thread_id = ?", [threadId]);
         await database.runAsync("DELETE FROM cached_threads WHERE id = ?", [threadId]);
-        // A chat the server refuses, locks or deletes keeps no unsent words either.
+        // A chat the server refuses, locks or deletes keeps no unsent words either. Its messages that did not go out are the store's to drop
+        // (`returned-prompts.ts`), and `unsent-keeper.ts` takes them off the phone then.
         await database.runAsync("DELETE FROM chat_drafts WHERE chat_key = ?", [threadId]);
-        await database.runAsync("DELETE FROM unsent_prompts WHERE chat_key = ? OR saved_thread_id = ?", [threadId, threadId]);
     };
 
     const forOwner = (userId: string): ScopedCache => {
@@ -502,7 +499,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
             loadSavedIds: () =>
                 scoped<string[]>([], async () => {
                     const rows = await database.getAllAsync<{ id: string }>(
-                        "SELECT id FROM cached_threads UNION SELECT thread_id FROM cached_messages UNION SELECT thread_id FROM cached_statuses WHERE thread_id IS NOT NULL UNION SELECT saved_thread_id FROM unsent_prompts WHERE saved_thread_id IS NOT NULL UNION SELECT chat_key FROM unsent_prompts WHERE chat_key NOT LIKE 'new:%'",
+                        "SELECT id FROM cached_threads UNION SELECT thread_id FROM cached_messages UNION SELECT thread_id FROM cached_statuses WHERE thread_id IS NOT NULL",
                     );
 
                     return rows.map((row) => row.id);
@@ -550,7 +547,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                 scoped<StoredPrompt[]>([], async () => {
                     await database.runAsync("DELETE FROM unsent_prompts WHERE created_at < ?", [now() - UNSENT_PROMPT_TTL_MS]);
 
-                    const rows = await database.getAllAsync<{ chat_key: string; created_at: number; id: string; saved_thread_id: string | null; value: string }>(
+                    const rows = await database.getAllAsync<{ chat_key: string; created_at: number; id: string; value: string }>(
                         "SELECT * FROM unsent_prompts ORDER BY created_at ASC, rowid ASC",
                     );
 
@@ -559,7 +556,6 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                             chatKey: row.chat_key,
                             createdAt: row.created_at,
                             id: row.id,
-                            ...row.saved_thread_id !== null && { savedThreadId: row.saved_thread_id },
                             value: row.value,
                         };
                     });
@@ -733,15 +729,11 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         for (const row of saved) {
                             // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
                             await database.runAsync(
-                                `INSERT INTO unsent_prompts (id, chat_key, saved_thread_id, created_at, value) VALUES (?, ?, ?, ?, ?)
-                                 ON CONFLICT(id) DO UPDATE SET chat_key = excluded.chat_key, saved_thread_id = excluded.saved_thread_id, value = excluded.value`,
-                                [row.id, row.chatKey, orNull(row.savedThreadId), row.createdAt, row.value],
+                                `INSERT INTO unsent_prompts (id, chat_key, created_at, value) VALUES (?, ?, ?, ?)
+                                 ON CONFLICT(id) DO UPDATE SET chat_key = excluded.chat_key, value = excluded.value`,
+                                [row.id, row.chatKey, row.createdAt, row.value],
                             );
                         }
-
-                        await database.runAsync(
-                            `DELETE FROM unsent_prompts WHERE id NOT IN (SELECT id FROM unsent_prompts ORDER BY created_at DESC, rowid DESC LIMIT ${MAX_UNSENT_PROMPTS})`,
-                        );
                     });
                 }),
             unfileThreads: (liveThreadIds, { readStartedAt }) =>

@@ -1,12 +1,13 @@
 /** Messages that did not go out, over a kill of the app: one store per run of the app, on one real cache file. */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ScopedCache } from "@/offline/cache";
-import { createOfflineCache, MAX_UNSENT_PROMPTS, UNSENT_PROMPT_TTL_MS } from "@/offline/cache";
+import { createOfflineCache, UNSENT_PROMPT_TTL_MS } from "@/offline/cache";
 import { createTestDatabase } from "@/offline/test-database";
 
-import { createReturnedPrompts, MAX_KEPT_PROMPT_CHARS } from "./returned-prompts";
-import { keepUnsentPrompts } from "./unsent-keeper";
+import { createReturnedPrompts, MAX_KEPT_PROMPT_CHARS, returnedPrompts } from "./returned-prompts";
+import { giveBack } from "./test-returned-prompt";
+import type { UnsentStorage } from "./unsent-keeper";
+import { keepUnsentPrompts, MAX_UNSENT_PROMPTS, unsentKeeper } from "./unsent-keeper";
 import { APP_CLOSED_MESSAGE } from "./unsent-send";
 
 const CHAT = "thread-1";
@@ -34,9 +35,9 @@ const startApp = async (userId = "u1") => {
 
     await cache.bindOwner(userId);
 
-    const keeper = keepUnsentPrompts({ now, storage: cache.forOwner(userId), store });
+    const keeper = keepUnsentPrompts({ storage: Promise.resolve(cache.forOwner(userId)), store });
 
-    await keeper.start();
+    await keeper.started;
 
     return { cache, keeper, store };
 };
@@ -77,7 +78,7 @@ describe("a message that did not go out", () => {
         const first = await startApp();
         const id = first.store.beginSending(CHAT, message("Fix the parser"));
 
-        first.store.endSending(id);
+        first.store.remove(id);
         await first.keeper.whenWritten();
 
         const second = await startApp();
@@ -89,8 +90,8 @@ describe("a message that did not go out", () => {
     it("keeps the reason of a refusal, and its place, over a kill", async () => {
         const first = await startApp();
 
-        first.store.add(CHAT, { ...message("One"), reason: REFUSED });
-        first.store.add(CHAT, { ...message("Two"), mayHaveBeenSent: true, reason: "No answer." });
+        giveBack(first.store, CHAT, { ...message("One"), reason: REFUSED });
+        giveBack(first.store, CHAT, { ...message("Two"), mayHaveBeenSent: true, reason: "No answer." });
         await first.keeper.whenWritten();
 
         const { store } = await startApp();
@@ -103,20 +104,34 @@ describe("a message that did not go out", () => {
 
     it("may have been sent when the app is killed during its resend", async () => {
         const first = await startApp();
-        const id = first.store.add(CHAT, { ...message("One"), reason: REFUSED });
+        const id = giveBack(first.store, CHAT, { ...message("One"), reason: REFUSED });
 
-        first.store.setResending(id, true);
+        first.store.beginResend(id, { clientMessageId: "id-One", model: "a-model" });
         await first.keeper.whenWritten();
 
         const { store } = await startApp();
 
-        expect(store.list(CHAT)).toMatchObject([{ clientMessageId: "id-One", id, mayHaveBeenSent: true, reason: APP_CLOSED_MESSAGE }]);
+        expect(store.list(CHAT)).toMatchObject([{ clientMessageId: "id-One", id, mayHaveBeenSent: true, model: "a-model", reason: APP_CLOSED_MESSAGE }]);
+    });
+
+    it("is one row whatever becomes of its first send, and is kept from when that began", async () => {
+        const first = await startApp();
+        const id = first.store.beginSending(CHAT, message("One"));
+        const began = phone.clock;
+
+        await first.keeper.whenWritten();
+        phone.clock += 5000;
+        // The server says the id is another request's: nothing but the record says that both are one message.
+        first.store.settle(id, { clientMessageId: null, mayHaveBeenSent: false, reason: REFUSED });
+        await first.keeper.whenWritten();
+
+        await expect(phone.database.getAllAsync("SELECT id, created_at FROM unsent_prompts")).resolves.toEqual([{ created_at: began, id }]);
     });
 
     it("stays away once its person discarded or changed it", async () => {
         const first = await startApp();
 
-        first.store.add(CHAT, { ...message("One"), reason: REFUSED });
+        giveBack(first.store, CHAT, { ...message("One"), reason: REFUSED });
         await first.keeper.whenWritten();
 
         const second = await startApp();
@@ -133,12 +148,12 @@ describe("a message that did not go out", () => {
     it("moves with a new chat that got its thread, and never shares an id with one of a later run", async () => {
         const first = await startApp();
 
-        first.store.add("new:a-1", { clientMessageId: "id-One", prompt: "One", reason: REFUSED });
+        giveBack(first.store, "new:a-1", { clientMessageId: "id-One", prompt: "One", reason: REFUSED });
         first.store.move("new:a-1", CHAT);
         await first.keeper.whenWritten();
 
         const { store } = await startApp();
-        const added = store.add(CHAT, { ...message("Two"), reason: REFUSED });
+        const added = giveBack(store, CHAT, { ...message("Two"), reason: REFUSED });
 
         expect(store.list("new:a-1")).toEqual([]);
         expect(store.list(CHAT).map(({ prompt, threadId }) => [prompt, threadId])).toEqual([
@@ -146,22 +161,6 @@ describe("a message that did not go out", () => {
             ["Two", CHAT],
         ]);
         expect(new Set([added, ...store.list(CHAT).map(({ id }) => id)]).size).toBe(2);
-    });
-
-    it("is not doubled when it was put in the store before the phone was read", async () => {
-        const first = await startApp();
-
-        first.store.add(CHAT, { ...message("One"), reason: REFUSED });
-        await first.keeper.whenWritten();
-
-        const store = createReturnedPrompts({ now: () => 9000 });
-        const cache = createOfflineCache(phone.database, { now: () => 9000 });
-
-        await cache.bindOwner("u1");
-        store.add(CHAT, { ...message("One"), reason: "Again." });
-        await keepUnsentPrompts({ storage: cache.forOwner("u1"), store }).start();
-
-        expect(store.list(CHAT)).toHaveLength(1);
     });
 });
 
@@ -176,7 +175,7 @@ describe("what is never on the phone", () => {
         const { keeper, store } = await startApp();
 
         store.beginSending(CHAT, message(prompt, "id-sending"));
-        store.add(CHAT, { ...message(prompt, "id-refused"), reason: REFUSED });
+        giveBack(store, CHAT, { ...message(prompt, "id-refused"), reason: REFUSED });
         await keeper.whenWritten();
 
         await expect(rowsOnPhone()).resolves.toEqual([]);
@@ -186,9 +185,9 @@ describe("what is never on the phone", () => {
     it("is a message of a chat that was deleted or locked", async () => {
         const { keeper, store } = await startApp();
 
-        store.add(CHAT, { ...message("One"), reason: REFUSED });
+        giveBack(store, CHAT, { ...message("One"), reason: REFUSED });
         store.beginSending(CHAT, message("Two"));
-        store.add("new:a-1", { clientMessageId: "id-Three", prompt: "Three", reason: REFUSED, savedThreadId: CHAT });
+        giveBack(store, "new:a-1", { clientMessageId: "id-Three", prompt: "Three", reason: REFUSED, savedThreadId: CHAT });
         await keeper.whenWritten();
         await expect(rowsOnPhone()).resolves.toHaveLength(3);
 
@@ -203,7 +202,7 @@ describe("the account the messages belong to", () => {
     it("takes them with it at sign-out", async () => {
         const { cache, keeper, store } = await startApp();
 
-        store.add(CHAT, { ...message("One"), reason: REFUSED });
+        giveBack(store, CHAT, { ...message("One"), reason: REFUSED });
         await keeper.whenWritten();
         // As `auth-context.tsx` signs out.
         store.clear();
@@ -218,15 +217,50 @@ describe("the account the messages belong to", () => {
     });
 
     it("never shows them to another account, nor lets its own late write reach that one", async () => {
-        const first = await startApp("u1");
+        const { cache, keeper, store } = await startApp("u1");
 
-        first.store.add(CHAT, { ...message("One"), reason: REFUSED });
-        await first.keeper.whenWritten();
+        giveBack(store, CHAT, { ...message("One"), reason: REFUSED });
+        await keeper.whenWritten();
 
-        const second = await startApp("u2");
+        // The app has one cache: the next account binds it while the first one's keeper still follows its store.
+        await cache.bindOwner("u2");
+        giveBack(store, CHAT, { ...message("Two"), reason: REFUSED });
+        await keeper.whenWritten();
 
-        expect(second.store.entries()).toEqual([]);
         await expect(rowsOnPhone()).resolves.toEqual([]);
+        await expect(cache.forOwner("u2").loadUnsentPrompts()).resolves.toEqual([]);
+    });
+
+    it("gets none of them back from a read of the phone that a sign-out overtook", async () => {
+        const read = Promise.withResolvers<Awaited<ReturnType<UnsentStorage["loadUnsentPrompts"]>>>();
+        const reading = Promise.withResolvers<undefined>();
+        const saveUnsentPrompts = vi.fn(async () => {});
+        const { started } = unsentKeeper.bind(
+            Promise.resolve({
+                loadUnsentPrompts: async () => {
+                    reading.resolve(undefined);
+
+                    return await read.promise;
+                },
+                saveUnsentPrompts,
+            }),
+        );
+
+        await reading.promise;
+        unsentKeeper.signOut();
+        read.resolve([{ chatKey: "new:a-1", createdAt: 1, id: "left-1", value: JSON.stringify({ clientMessageId: "x", prompt: "Private", reason: REFUSED }) }]);
+        await started;
+
+        expect(returnedPrompts.entries()).toEqual([]);
+
+        // Nor does the next account's phone take what the store holds of the one that left.
+        const next = unsentKeeper.bind(Promise.resolve({ loadUnsentPrompts: async () => [], saveUnsentPrompts }));
+
+        await next.started;
+        next.stop();
+
+        expect(returnedPrompts.unsavedChats()).toEqual([]);
+        expect(saveUnsentPrompts).not.toHaveBeenCalled();
     });
 });
 
@@ -236,7 +270,7 @@ describe("the space they take", () => {
 
         for (let index = 0; index <= MAX_UNSENT_PROMPTS; index += 1) {
             phone.clock += 1;
-            store.add(CHAT, { ...message(String(index)), reason: REFUSED });
+            giveBack(store, CHAT, { ...message(String(index)), reason: REFUSED });
         }
 
         await keeper.whenWritten();
@@ -248,6 +282,27 @@ describe("the space they take", () => {
         expect(kept).not.toContain("0");
         expect(kept.at(-1)).toBe(String(MAX_UNSENT_PROMPTS));
     });
+
+    it("is bounded for the phone alone: the oldest is still shown, and told apart from those the phone holds, until there is room", async () => {
+        const { keeper, store } = await startApp();
+        const ids = Array.from({ length: MAX_UNSENT_PROMPTS + 1 }, (_, index) => {
+            phone.clock += 1;
+
+            return giveBack(store, CHAT, { ...message(String(index)), reason: REFUSED });
+        });
+        const [oldest = "", next = ""] = ids;
+
+        await keeper.whenWritten();
+
+        expect(store.list(CHAT)).toHaveLength(MAX_UNSENT_PROMPTS + 1);
+        expect(store.kept().has(oldest)).toBe(false);
+        expect(store.kept().has(next)).toBe(true);
+
+        store.remove(next);
+        await keeper.whenWritten();
+
+        expect(store.kept().has(oldest)).toBe(true);
+    });
 });
 
 describe("the time they are kept", () => {
@@ -257,7 +312,7 @@ describe("the time they are kept", () => {
     ])("is a month: a message is %s around its end", async (_case, past, left) => {
         const first = await startApp();
 
-        first.store.add(CHAT, { ...message("One"), reason: REFUSED });
+        giveBack(first.store, CHAT, { ...message("One"), reason: REFUSED });
         await first.keeper.whenWritten();
         // `startApp` moves the clock on by a second.
         phone.clock += UNSENT_PROMPT_TTL_MS - 1000 + past;
@@ -270,109 +325,141 @@ describe("the time they are kept", () => {
 });
 
 describe("a phone that cannot write or read", () => {
-    const storageOf = (overrides: Partial<Pick<ScopedCache, "loadUnsentPrompts" | "saveUnsentPrompts">>) => {
-        return { loadUnsentPrompts: async () => [], saveUnsentPrompts: async () => {}, ...overrides };
-    };
-
-    it("writes a message again with the next change after a failed write, and never holds a send up", async () => {
-        const saves: string[][] = [];
-        let isFull = true;
+    /** A phone whose disk can be full, and what each write that was tried asked of it. */
+    const makePhone = (overrides: Partial<UnsentStorage> = {}) => {
+        const disk = { isFull: false, tried: [] as { removed: string[]; saved: string[] }[] };
         const store = createReturnedPrompts();
         const keeper = keepUnsentPrompts({
-            storage: storageOf({
-                saveUnsentPrompts: async ({ saved }) => {
-                    saves.push(saved.map(({ id }) => id));
+            storage: Promise.resolve({
+                loadUnsentPrompts: async () => [],
+                saveUnsentPrompts: async ({ removedIds, saved }) => {
+                    disk.tried.push({ removed: [...removedIds], saved: saved.map(({ id }) => id) });
 
-                    if (isFull) {
+                    if (disk.isFull) {
                         throw new Error("the disk is full");
                     }
                 },
+                ...overrides,
             }),
             store,
         });
 
-        await keeper.start();
+        return { disk, keeper, store };
+    };
 
-        const one = store.add(CHAT, { ...message("One"), reason: REFUSED });
+    it("writes a message again with the next change after a failed write, never holds a send up, and says which are not kept", async () => {
+        const { disk, keeper, store } = makePhone();
+
+        disk.isFull = true;
+
+        const one = giveBack(store, CHAT, { ...message("One"), reason: REFUSED });
 
         await expect(keeper.whenWritten()).resolves.toBeUndefined();
-        isFull = false;
+        expect(store.kept().has(one)).toBe(false);
+        disk.isFull = false;
 
-        const two = store.add(CHAT, { ...message("Two"), reason: REFUSED });
+        const two = giveBack(store, CHAT, { ...message("Two"), reason: REFUSED });
 
         await keeper.whenWritten();
-        expect(saves).toEqual([[one], [one, two]]);
+        expect(disk.tried.at(-1)).toEqual({ removed: [], saved: [one, two] });
+        expect(store.kept()).toEqual(new Set([one, two]));
     });
 
     it("removes a message that was dropped with the next change after a failed write, so it does not come back", async () => {
-        const removals: string[][] = [];
-        let isFull = false;
-        const store = createReturnedPrompts();
-        const keeper = keepUnsentPrompts({
-            storage: storageOf({
-                saveUnsentPrompts: async ({ removedIds }) => {
-                    removals.push([...removedIds]);
-
-                    if (isFull) {
-                        throw new Error("the disk is full");
-                    }
-                },
-            }),
-            store,
-        });
-
-        await keeper.start();
-
-        const one = store.add(CHAT, { ...message("One"), reason: REFUSED });
+        const { disk, keeper, store } = makePhone();
+        const one = giveBack(store, CHAT, { ...message("One"), reason: REFUSED });
 
         await keeper.whenWritten();
-        isFull = true;
+        disk.isFull = true;
         store.remove(one);
         await keeper.whenWritten();
-        isFull = false;
-        store.add(CHAT, { ...message("Two"), reason: REFUSED });
+        disk.isFull = false;
+
+        const two = giveBack(store, CHAT, { ...message("Two"), reason: REFUSED });
+
         await keeper.whenWritten();
 
-        expect(removals).toEqual([[], [one], [one]]);
+        expect(disk.tried.slice(-2)).toEqual([
+            { removed: [one], saved: [] },
+            { removed: [one], saved: [two] },
+        ]);
     });
 
-    it("waits for a message sent before the phone was read, too", async () => {
-        const read = Promise.withResolvers<[]>();
+    it("removes a message whose last change could not be written, once it was sent or discarded", async () => {
+        const { disk, keeper, store } = makePhone();
+        const one = giveBack(store, CHAT, { ...message("One"), reason: REFUSED });
+
+        await keeper.whenWritten();
+        disk.isFull = true;
+        store.beginResend(one, { clientMessageId: "id-One", model: "a-model" });
+        await keeper.whenWritten();
+        // What was written before still lies there.
+        expect(store.kept().has(one)).toBe(true);
+        disk.isFull = false;
+        store.remove(one);
+        await keeper.whenWritten();
+
+        expect(disk.tried.at(-1)).toEqual({ removed: [one], saved: [] });
+        expect(store.kept().size).toBe(0);
+    });
+
+    it("waits for a message sent before the phone was open, too", async () => {
+        const opening = Promise.withResolvers<UnsentStorage>();
         const saves: string[] = [];
         const store = createReturnedPrompts();
-        const keeper = keepUnsentPrompts({
-            storage: storageOf({
-                loadUnsentPrompts: async () => await read.promise,
-                saveUnsentPrompts: async ({ saved }) => {
-                    saves.push(...saved.map(({ id }) => id));
-                },
-            }),
-            store,
-        });
-        const started = keeper.start();
+        const keeper = keepUnsentPrompts({ storage: opening.promise, store });
         const id = store.beginSending(CHAT, message("One"));
         const written = keeper.whenWritten();
 
-        read.resolve([]);
+        opening.resolve({
+            loadUnsentPrompts: async () => [],
+            saveUnsentPrompts: async ({ saved }) => {
+                saves.push(...saved.map((row) => row.id));
+            },
+        });
         await written;
 
         expect(saves).toEqual([id]);
-        await started;
     });
 
-    it("shows what it can read, and leaves out a row it does not understand", async () => {
+    it("holds no send up when it does not open at all, and says that nothing is kept", async () => {
         const store = createReturnedPrompts();
+        const keeper = keepUnsentPrompts({ storage: Promise.reject(new Error("the file is locked")), store });
+        const id = giveBack(store, CHAT, { ...message("One"), reason: REFUSED });
+
+        await expect(keeper.whenWritten()).resolves.toBeUndefined();
+        expect(store.list(CHAT)).toHaveLength(1);
+        expect(store.kept().has(id)).toBe(false);
+    });
+
+    it("reads what an earlier run left with the next change after a failed read, so a row does not outlive its chat unseen", async () => {
+        const { keeper, store } = makePhone({
+            loadUnsentPrompts: vi
+                .fn<UnsentStorage["loadUnsentPrompts"]>()
+                .mockRejectedValueOnce(new Error("busy"))
+                .mockResolvedValue([{ chatKey: CHAT, createdAt: 1, id: "left-1", value: JSON.stringify({ clientMessageId: "x", prompt: "Left", reason: REFUSED }) }]),
+        });
+
+        await keeper.started;
+        expect(store.list(CHAT)).toEqual([]);
+
+        giveBack(store, CHAT, { ...message("New"), reason: REFUSED });
+        await keeper.whenWritten();
+
+        expect(store.list(CHAT).map(({ prompt }) => prompt)).toEqual(["Left", "New"]);
+    });
+
+    it("shows what it can read, and removes a row it does not understand", async () => {
         const row = (id: string, value: string) => {
             return { chatKey: CHAT, createdAt: 1, id, value };
         };
+        const { disk, keeper, store } = makePhone({
+            loadUnsentPrompts: async () => [row("a", "{"), row("b", "{}"), row("c", JSON.stringify({ clientMessageId: "x", prompt: "One", reason: REFUSED }))],
+        });
 
-        await keepUnsentPrompts({
-            storage: storageOf({
-                loadUnsentPrompts: async () => [row("a", "{"), row("b", "{}"), row("c", JSON.stringify({ clientMessageId: "x", prompt: "One", reason: REFUSED }))],
-            }),
-            store,
-        }).start();
+        await keeper.whenWritten();
 
         expect(store.list(CHAT).map(({ prompt }) => prompt)).toEqual(["One"]);
+        expect(disk.tried).toEqual([{ removed: ["a", "b"], saved: [] }]);
     });
 });

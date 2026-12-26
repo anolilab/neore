@@ -57,13 +57,15 @@ describe(useDraftSource, () => {
     it("removes the draft of a message only once the message is on the phone", async () => {
         const steps: string[] = [];
         const written = Promise.withResolvers<undefined>();
-        const release = await unsentKeeper.bind({
-            loadUnsentPrompts: async () => [],
-            saveUnsentPrompts: async () => {
-                await written.promise;
-                steps.push("message");
-            },
-        });
+        const { stop } = unsentKeeper.bind(
+            Promise.resolve({
+                loadUnsentPrompts: async () => [],
+                saveUnsentPrompts: async () => {
+                    await written.promise;
+                    steps.push("message");
+                },
+            }),
+        );
 
         returnedPrompts.beginSending("t1", { clientMessageId: "a", prompt: "Fix the build" });
 
@@ -73,7 +75,7 @@ describe(useDraftSource, () => {
 
         written.resolve(undefined);
         await removed;
-        release();
+        stop();
 
         expect(steps).toStrictEqual(["message", "draft"]);
     });

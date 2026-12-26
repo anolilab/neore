@@ -116,26 +116,29 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
 
         sweepChatFiles();
 
+        const open = async (owner: string) => {
+            // Like the cache, the saved chat to reopen accepts saves from this account only.
+            bindLastThreadOwner(owner);
+            await offlineCache.bindOwner(owner);
+
+            return withChatFiles(offlineCache.forOwner(owner));
+        };
         const update = async () => {
             if (status === "signed-out") {
                 await offlineCache.clear();
             } else if (status === "signed-in" && userId !== undefined) {
-                // Like the cache, the saved chat to reopen accepts saves from this account only.
-                bindLastThreadOwner(userId);
-                await offlineCache.bindOwner(userId);
+                const opening = open(userId);
+                // Bound before the cache is open: a send made meanwhile waits for it, and a sign-out stops the read of what an earlier run left.
+                const keeper = unsentKeeper.bind(opening);
 
-                if (isCancelled) {
-                    return;
-                }
+                stopKeeping = keeper.stop;
 
-                const cache = withChatFiles(offlineCache.forOwner(userId));
+                const cache = await opening;
 
                 // Before any screen reads the cache: a draft whose words are a message that did not go out is not restored beside it.
-                stopKeeping = await unsentKeeper.bind(cache);
+                await keeper.started;
 
-                if (isCancelled) {
-                    stopKeeping();
-                } else {
+                if (!isCancelled) {
                     setBound({ cache, userId });
                 }
             }
