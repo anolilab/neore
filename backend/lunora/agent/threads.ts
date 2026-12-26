@@ -2131,36 +2131,6 @@ export const getExpiredTemporaryThreadIds = internalQuery
         return expiredTemporaryThreads.map((temporaryThread) => temporaryThread.threadId);
     });
 
-export const deleteExpiredTemporaryThreads = internalMutation
-    .input({ threadIds: v.array(v.id("threads")) })
-    .output(
-        v.object({
-            deletedCount: v.number(),
-        }),
-    )
-    .mutation(async ({ args, ctx }) => {
-        const recordsToDelete = await Promise.all(
-            args.threadIds.map((threadId) =>
-                ctx.db
-                    .query("temporaryThreads")
-                    .withIndex("by_thread", (q) => q.eq("threadId", threadId))
-                    .unique(),
-            ),
-        );
-
-        const validRecords = recordsToDelete.filter((r): r is NonNullable<typeof r> => r !== null);
-
-        await Promise.all([
-            ...validRecords.map((record) => ctx.db.delete("temporaryThreads", record._id)),
-            // Clear denormalized isTemporary flag on threads
-            ...args.threadIds.map((threadId) => patchById(ctx.db, "threads", threadId, { isTemporary: undefined })),
-        ]);
-
-        return {
-            deletedCount: validRecords.length,
-        };
-    });
-
 /** The rows one usage read sums. */
 const USAGE_PAGE_ROWS = 100;
 

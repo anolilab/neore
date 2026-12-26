@@ -43,7 +43,6 @@ import { enqueueJob } from "../lib/job-queue";
 import { logger } from "../lib/logger";
 import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
-import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
 import type { NoteRow } from "./notes";
 import { replacedPatch } from "./replaced";
@@ -88,7 +87,7 @@ const deleteGrantsOfGoneMembers = async (
         limit: grants.length,
         where: { _id: { in: grants.map((grant) => ctx.db.asId("member", grant.memberId)) } },
     });
-    const members = new Map(storedRows(page).map((member) => [member._id as string, member]));
+    const members = new Map(page.map((member) => [member._id as string, member]));
     const gone = grants.filter((grant) => {
         const member = members.get(grant.memberId);
 
@@ -151,7 +150,7 @@ const ofLivingProjects = async <Row extends { projectId: Id<"projects"> }>(
     }
 
     const { page } = await ctx.db.projects.findMany({ consistency: "primary", limit: projectIds.length, where: { _id: { in: projectIds } } });
-    const places = new Map<string, Place>(storedRows(page).map((project) => [project._id as string, project]));
+    const places = new Map<string, Place>(page.map((project) => [project._id as string, project]));
     const gone = projectIds.filter((id) => !places.has(id as string));
 
     for (const projectId of gone) {
@@ -189,21 +188,22 @@ export const pruneProjectNoteGrants = internalMutation
         let next: Page;
 
         if (phase === "grants") {
-            const grants = storedPage(
-                await ctx.db.projectNoteGrants.findMany({ consistency: "primary", cursor: cursor ?? null, limit: PRUNE_PAGE, where: { organizationId } }),
-            );
+            const grants = await ctx.db.projectNoteGrants.findMany({
+                consistency: "primary",
+                cursor: cursor ?? null,
+                limit: PRUNE_PAGE,
+                where: { organizationId },
+            });
 
             await deleteGrantsOfGoneMembers(ctx, grants.page);
             next = grants;
         } else {
-            const notes = storedPage(
-                await ctx.db.projectNotes.findMany({
-                    consistency: "primary",
-                    cursor: cursor ?? null,
-                    limit: PRUNE_SUGGESTIONS_PAGE,
-                    where: { organizationId, status: "suggested" },
-                }),
-            );
+            const notes = await ctx.db.projectNotes.findMany({
+                consistency: "primary",
+                cursor: cursor ?? null,
+                limit: PRUNE_SUGGESTIONS_PAGE,
+                where: { organizationId, status: "suggested" },
+            });
             const { living, places } = await ofLivingProjects(ctx, notes.page);
 
             await deleteSuggestionsOfGoneMembers(ctx, organizationId, suggestionsToCheck(living, places));
@@ -233,7 +233,7 @@ const finishReplacements = async (ctx: MutationCtx, rows: NoteRow[]): Promise<vo
 
     const ids = candidates.flatMap((row) => [row._id, row.supersedesId!]);
     const { page } = await ctx.db.projectNotes.findMany({ consistency: "primary", limit: ids.length, where: { _id: { in: ids } } });
-    const current = new Map(storedRows(page).map((row) => [row._id as string, row]));
+    const current = new Map(page.map((row) => [row._id as string, row]));
 
     for (const candidate of candidates) {
         const row = current.get(candidate._id as string);
@@ -255,7 +255,7 @@ const finishReplacements = async (ctx: MutationCtx, rows: NoteRow[]): Promise<vo
 const rowsOf = (ownerId: string | undefined) => (ownerId === undefined ? {} : { where: { ownerId } });
 
 const sweepNotesPage = async (ctx: MutationCtx, cursor: string | null, ownerId?: string): Promise<Page> => {
-    const notes = storedPage(await ctx.db.projectNotes.findMany({ consistency: "primary", cursor, limit: SWEEP_NOTES_PAGE, ...rowsOf(ownerId) }));
+    const notes = await ctx.db.projectNotes.findMany({ consistency: "primary", cursor, limit: SWEEP_NOTES_PAGE, ...rowsOf(ownerId) });
     const { living, places } = await ofLivingProjects(ctx, notes.page);
     const suggestions = suggestionsToCheck(living, places);
     const organizationIds = new Set(suggestions.map((row) => row.organizationId));
@@ -272,7 +272,7 @@ const sweepNotesPage = async (ctx: MutationCtx, cursor: string | null, ownerId?:
 };
 
 const sweepGrantsPage = async (ctx: MutationCtx, cursor: string | null, ownerId?: string): Promise<Page> => {
-    const grants = storedPage(await ctx.db.projectNoteGrants.findMany({ consistency: "primary", cursor, limit: SWEEP_PAGE, ...rowsOf(ownerId) }));
+    const grants = await ctx.db.projectNoteGrants.findMany({ consistency: "primary", cursor, limit: SWEEP_PAGE, ...rowsOf(ownerId) });
     const { living, places } = await ofLivingProjects(ctx, grants.page);
     const expired = living.filter((grant) => {
         const place = places.get(grant.projectId as string)!;
@@ -293,7 +293,7 @@ const sweepGrantsPage = async (ctx: MutationCtx, cursor: string | null, ownerId?
 };
 
 const sweepStatePage = async (ctx: MutationCtx, cursor: string | null, ownerId?: string): Promise<Page> => {
-    const states = storedPage(await ctx.db.projectNoteState.findMany({ consistency: "primary", cursor, limit: SWEEP_PAGE, ...rowsOf(ownerId) }));
+    const states = await ctx.db.projectNoteState.findMany({ consistency: "primary", cursor, limit: SWEEP_PAGE, ...rowsOf(ownerId) });
 
     await ofLivingProjects(ctx, states.page);
 

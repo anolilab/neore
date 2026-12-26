@@ -19,7 +19,6 @@ import { INVOCATION_D1_QUERIES } from "../lib/constants";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { withoutUndefined } from "../lib/patch";
 import { mergedGuestTarget } from "../lib/shard-routes";
-import { type StoredRow, storedRow, storedRows } from "../lib/stored-row";
 import { meetsThreadPermission, type ThreadPermission } from "./thread-read-access";
 
 /** Claims a revision again when a concurrent write took the one read; more than a few means something else is wrong. */
@@ -62,7 +61,7 @@ export const PURGE_CLAIM_TTL_MS = 10 * 60 * 1000;
 const PURGE_MARK_ATTEMPTS = 4;
 
 const purgeMarkOf = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">) =>
-    storedRow(await ctx.db.threadPurgeMarks.findFirst({ consistency: "primary", where: { threadId } }));
+    await ctx.db.threadPurgeMarks.findFirst({ consistency: "primary", where: { threadId } });
 
 /**
  * Writes the chat's mark, or its claim until `claimedUntil`, over whatever is there; a mark is never made a claim again. Conditional on the
@@ -204,7 +203,7 @@ export const advanceGrantRevision = async (ctx: Pick<MutationCtx, "db">, key: Gr
     const { current, ownerId, threadId, userId } = key;
 
     for (let attempt = 0; attempt < ADVANCE_ATTEMPTS; attempt += 1) {
-        const counter = storedRow(await ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { threadId, userId } }));
+        const counter = await ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { threadId, userId } });
 
         // A merge is folding this guest's count (it marked it before its delete): claimed under the account it merges
         // into, past the revision the mark stands for, so the delete loses no revision a claim handed out.
@@ -284,7 +283,7 @@ export const removeGrant = async (
     { expected }: { expected?: number } = {},
 ): Promise<boolean> => {
     for (let attempt = 0; attempt < ADVANCE_ATTEMPTS; attempt += 1) {
-        const current = storedRow(await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: grant._id } }));
+        const current = await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: grant._id } });
 
         // Gone already: whatever removed it counted the removal (a removal advances after its delete), and a chat deleted
         // for good erased the count, which a claim here would make again.
@@ -379,7 +378,7 @@ export const settleGrant = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"th
     };
 
     const [first, counter] = await Promise.all([readCopies(), ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { threadId, userId } })]);
-    const count = grantRowRevision(storedRow(counter)?.revision);
+    const count = grantRowRevision(counter?.revision);
     let { limit, page } = first;
     let revision: number | undefined;
     /** A live copy at the count: the count is a grant's revision (a refused settle's claim), not a denial's. */
@@ -397,7 +396,7 @@ export const settleGrant = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"th
     };
 
     for (;;) {
-        const rows = storedRows(page).filter((grant) => !seen.has(grant._id));
+        const rows = page.filter((grant) => !seen.has(grant._id));
 
         for (const grant of rows) {
             seen.add(grant._id);
@@ -445,7 +444,7 @@ const SETTLE_STATEMENTS = 2 + CLAIM_STATEMENTS + GRANT_COPIES_READ * WRITE_STATE
 export const lastGrantRevision = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, userId: string): Promise<number | undefined> => {
     // Primary, as a claim reads it: a replica that has not seen the removal's second advance names a revision a
     // lagging copy of the grant still holds, and the card would keep that copy's answers.
-    const counter = storedRow(await ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { threadId, userId } }));
+    const counter = await ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { threadId, userId } });
 
     // A count a merge is folding holds its tombstone, which stands for the revision it marks.
     return counter === null ? undefined : grantRowRevision(counter.revision);
@@ -484,10 +483,10 @@ export const writeGrant = async (
 export const writeGrantOver = async (
     ctx: Pick<MutationCtx, "db">,
     grantId: Id<"threadAccess">,
-    change: (grant: StoredRow<Doc<"threadAccess">>) => GrantChange | null,
-): Promise<false | null | { replaced: StoredRow<Doc<"threadAccess">>; revision: number }> => {
+    change: (grant: Doc<"threadAccess">) => GrantChange | null,
+): Promise<false | null | { replaced: Doc<"threadAccess">; revision: number }> => {
     for (let attempt = 0; attempt < ADVANCE_ATTEMPTS; attempt += 1) {
-        const grant = storedRow(await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: grantId } }));
+        const grant = await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: grantId } });
 
         // A merge or a removal is deleting this row (it stamped its tombstone): a write here would go with it.
         if (!grant || isTombstone(grant.revision)) {
@@ -593,8 +592,8 @@ const mergeChatGrants = async (
 
         budget.left -= 2;
 
-        const guestCopies = storedRows(guest.page);
-        const ownCopies = storedRows(own.page);
+        const guestCopies = guest.page;
+        const ownCopies = own.page;
 
         if (guestCopies.length + ownCopies.length === 0 || (guestCopies.length === 0 && ownCopies.length === 1)) {
             return "done";
@@ -670,7 +669,7 @@ const mergeChatGrants = async (
 
         while (!raced && marked.length > 0) {
             // A removal of the kept row since its write: the copies left stay, and the next attempt chooses among them.
-            const still = storedRow(await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: kept._id } }));
+            const still = await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: kept._id } });
 
             budget.left -= 1;
 
@@ -732,7 +731,7 @@ export const mergeGrantsPage = async (
     const left = { left: budget - 1 };
     const limit = Math.max(1, Math.floor(left.left / (MERGE_ATTEMPT_BASE + MERGE_COPY_STATEMENTS)));
     const { page } = await ctx.db.threadAccess.findMany({ consistency: "primary", limit: limit + 1, where: { userId: from } });
-    const chats = [...new Set(storedRows(page.slice(0, limit)).map((row) => row.threadId))];
+    const chats = [...new Set(page.slice(0, limit).map((row) => row.threadId))];
 
     for (const threadId of chats) {
         if ((await mergeChatGrants(ctx, threadId, from, to, left)) !== "done") {
@@ -767,7 +766,7 @@ const mergeGrantRevision = async (
     let marked = isTombstone(row.revision);
 
     for (let attempt = 0; attempt < ADVANCE_ATTEMPTS; attempt += 1) {
-        const kept = storedRow(await ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { threadId: guest.threadId, userId: to } }));
+        const kept = await ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { threadId: guest.threadId, userId: to } });
 
         // Another fold moved this very count to the new account since it was read: nothing is left to fold.
         if (kept?._id === guest._id) {
@@ -832,7 +831,7 @@ const mergeGrantRevision = async (
         }
 
         // A claim under the guest since the read: fold in the count it took.
-        const again = storedRow(await ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { _id: guest._id } }));
+        const again = await ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { _id: guest._id } });
 
         if (!again) {
             return;
@@ -861,7 +860,7 @@ export const mergeGrantRevisionsPage = async (
 ): Promise<{ done: boolean; moved: number }> => {
     const limit = Math.max(1, Math.floor((budget - 1) / MERGE_REVISION_STATEMENTS));
     const { page } = await ctx.db.threadAccessRevisions.findMany({ consistency: "primary", limit: limit + 1, where: { userId: from } });
-    const rows = storedRows(page.slice(0, limit));
+    const rows = page.slice(0, limit);
 
     for (const row of rows) {
         await foldGuestRevision(ctx, row, to, past);
@@ -903,7 +902,7 @@ export const reassignOwnedRevisionsPage = async (
 ): Promise<{ done: boolean; moved: number }> => {
     const limit = Math.max(1, Math.floor((budget - 1) / WRITE_STATEMENTS));
     const { page } = await ctx.db.threadAccessRevisions.findMany({ consistency: "primary", limit: limit + 1, where: { ownerId: from } });
-    const rows = storedRows(page.slice(0, limit));
+    const rows = page.slice(0, limit);
 
     for (const row of rows) {
         await ctx.db.patch("threadAccessRevisions", row._id, { ownerId: to });

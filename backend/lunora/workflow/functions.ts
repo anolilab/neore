@@ -19,7 +19,6 @@ import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { throwForbidden, throwNotFound } from "../lib/error-helpers";
 import { systemDb } from "../lib/rls/scope";
 import { assertJsonWithinLimit, MAX_LENGTH, vJsonValue } from "../lib/validators";
-import { storedRow } from "../lib/stored-row";
 
 const STARTABLE_WORKFLOWS_PAGE = 50;
 
@@ -31,7 +30,7 @@ export const getWorkflow = authQuery
     .query(async ({ args: { projectId }, ctx: context }) => {
         const { userId } = context.user;
 
-        const project = storedRow(await context.db.projects.findFirst({ where: { _id: projectId as Id<"projects"> } }));
+        const project = await context.db.projects.findFirst({ where: { _id: projectId as Id<"projects"> } });
 
         if (!project) {
             return null;

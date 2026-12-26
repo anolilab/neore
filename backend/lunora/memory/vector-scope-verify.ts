@@ -1,6 +1,6 @@
 /**
  * The read-back that lets retrieval filter on `memory_scope` (`vector-scope.ts`). A vector the walk patched is upserted to the index
- * after the commit, and a failed upsert is logged and not retried (`docs/agents/lunora-upstream.md`), so a finished walk
+ * after the commit, and a failed upsert is retried for hours and then given up on (`docs/agents/lunora-upstream.md`), so a finished walk
  * does not say the index holds the keys. This action reads the index itself: the user's memories page by page (a cursor, until the
  * last page), the vector ids asked of Vectorize `getByIds` in chunks, and each one the index lacks, or holds with another key,
  * is queued for the index again from its row by a mutation on the user's shard (`requeueMemoryVectors`): the row is re-read and

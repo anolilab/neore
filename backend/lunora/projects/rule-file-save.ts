@@ -8,7 +8,6 @@ import { LunoraError } from "lunorash/server";
 import { markRuleFilesSaved, markRuleFilesSaving } from "../agent/table-writes";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { type StoredRow, storedRow } from "../lib/stored-row";
 import { eraseProjectRuleFiles } from "./gdpr";
 import { DELETION_MARKER_TTL_MS, DELETION_MARKER_URL } from "./repositories";
 import { ruleFileRow, ruleFilesOf, writeProjectRuleFiles } from "./rule-file-rows";
@@ -16,7 +15,7 @@ import { contextFingerprint, isLegacyContextFile, normalizeRuleFiles, projectRul
 
 /** Whether a delete of the project is in progress: its marker (`deleteProject`) was written within the TTL. */
 export const deleteUnderway = async (context: MutationCtx, projectId: Id<"projects">): Promise<boolean> => {
-    const marker = storedRow(await context.db.projectRepositories.findFirst({ consistency: "primary", where: { projectId, url: DELETION_MARKER_URL } }));
+    const marker = await context.db.projectRepositories.findFirst({ consistency: "primary", where: { projectId, url: DELETION_MARKER_URL } });
 
     return marker?.deletingAt !== undefined && marker.deletingAt > context.now - DELETION_MARKER_TTL_MS;
 };
@@ -28,7 +27,7 @@ export const deleteUnderway = async (context: MutationCtx, projectId: Id<"projec
  */
 export const commitRuleFiles = async (
     context: MutationCtx,
-    project: StoredRow<Doc<"projects">>,
+    project: Doc<"projects">,
     { keepContext, prepare }: { keepContext: boolean; prepare: (current: RuleFile[]) => RuleFile[] },
 ): Promise<{ files: RuleFile[]; revision: string }> => {
     const projectId = project._id;

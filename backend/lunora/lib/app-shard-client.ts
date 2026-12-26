@@ -16,4 +16,4 @@ export type AppShardClient = ReturnType<typeof createShardClient>;
 
 /** A system-privileged client: authorization is the caller's job (`cross-shard.ts`). */
 export const appShardClient = (namespace: ShardNamespaceLike, env: ShardRoutingEnv): AppShardClient =>
-    createShardClient(routedShardNamespace(namespace, env), { jurisdiction: SHARD_JURISDICTION });
+    createShardClient(routedShardNamespace(namespace, env), { env, jurisdiction: SHARD_JURISDICTION });

@@ -33,13 +33,22 @@ seeds are not, so `MAX_CONCURRENT_SEEDS` stays) and [#822](https://github.com/an
 the SQL LIMIT on the legacy builder; fixed in `@lunora/server@alpha.145`. The ORM-facade reads and
 `agent/admitted-thread-db.ts` stay, as ordinary code, not as a workaround).
 
-**Not filed yet (owner to decide):** `rls()` (`@lunora/server@alpha.273`) ignores a range on the second index field of
-`messages` (read policy: `OR` of `{ userId }` and `{ threadId: { in } }`); the owner-policy `threadGuestLinks` honours it.
-Once a request admitted two or more threads it drops the `threadId` range too, so a read returns every admitted thread's
-rows. `lunoraTest` runs the production engine (`createShardCtxDb` from `@lunora/shard-engine` with this middleware), so
-this is not test-only: a procedure that admits several threads reads each one's messages through a reader keyed on it
-(`admittedThreadDb`, `admittedThreadMessages`; `findSentNote`, `listSubAgentApprovals`).
-`agent/messages.ts#pinFollowingRowParent` is exposed.
+**Filed 2026-12-25 from an audit of how we use Lunora ([#2278](https://github.com/anolilab/lunora/issues/2278) to
+[#2290](https://github.com/anolilab/lunora/issues/2290)).** What the next Lunora update lets us drop or change:
+
+- `rls()` ranges on a second index field: fixed since `@lunora/shard-engine@alpha.255`, which we have. The per-thread readers
+  (`admittedThreadDb`, `admittedThreadMessages`) stay as ordinary code.
+- #2278: more than 50 parallel writes to a table with a trigger. The "one at a time" rule for `AUDIT_TABLES` (`backend/AGENTS.md`)
+  then only concerns the statement budget.
+- #2279: an optional key or a wider union inside an object no longer needs a no-op `defineMigration`.
+- #2280, #2286: `ctx.scheduler.cancel` and `ctx.queues` sends in a mutation wait for the commit. `enqueueJob` does not go through
+  `ctx.queues`, so `enqueueJobAfterCommit` stays until it does.
+- #2281: a failed `resolveIdentity` answers `IDENTITY_UNAVAILABLE`, which clients retry; we answer `SHARD_UNAVAILABLE` for it today.
+- #2283: `AuthAdmin.removeUser` leaves a refused user untouched.
+- #2284: `defineMigration` runs on a `.global()` table, so a D1 backfill no longer needs an admin route.
+- #2287: `lunoraTest` resolves generated references through `functions`, which `backend/test/registered-api.ts` does by mocking.
+- #2288: `shardForCaller` picks the shard of a call that names none, which `withCallerShard` does by rewriting requests.
+- #2289: `lunora verify --check-baseline` replaces `check:schema-baseline`. #2290: `RateLimiter.refund` replaces the hand-written refund.
 
 **Fixed ([#2143](https://github.com/anolilab/lunora/issues/2143)): a failed vector upsert is retried.** Each write to a
 vectorized table records the sync it owes in the same step as the row; the shard's alarm retries what is left, from 30
@@ -98,9 +107,9 @@ column that accepts `null` (`db.unsetOnNullFields` names the others). `projects.
   `chat/lib/search-terms.ts`; their tests compare them with `searchTerms`.
 - [#2154](https://github.com/anolilab/lunora/issues/2154): `lunoraTest` keeps rows per shard and shares `.global()` tables.
 
-[#929](https://github.com/anolilab/lunora/issues/929) and [#930](https://github.com/anolilab/lunora/issues/930) (service
-entrypoints and `ctx.services` in the test harness) are closed; the workarounds for them (`backend/AGENTS.md`) have not
-been re-checked. [#964](https://github.com/anolilab/lunora/issues/964) (the `cf` CLI and its config) is open, and is why
+[#929](https://github.com/anolilab/lunora/issues/929) shipped as `rpc: false`, which both named entrypoints use
+(`backend/lunora.config.ts`). [#930](https://github.com/anolilab/lunora/issues/930) (`ctx.services` in the test harness) is
+closed; its workaround has not been re-checked. [#964](https://github.com/anolilab/lunora/issues/964) (the `cf` CLI and its config) is open, and is why
 `@cloudflare/vite-plugin` stays on 1.x (`pnpm-workspace.yaml`).
 
 Moving queue, mail, push and uploads onto Lunora (2026-10) filed and saw fixed,
@@ -224,7 +233,7 @@ gate (strict under `CI`) and the deploy preflight then skip it, and codegen list
 (codegen 428): two plain helpers whose parameter is named `args` (`openHostSession`, `createAcpCall`: a helper
 write the advisor cannot trace to a procedure is ERROR by design, lunora#954/#960, so do not file it), and two
 public procedures whose owner or key is a column of a row the caller was checked against (`createPageInvite`,
-`getChatFileImageUrl`). Wrapping a `ctx.db` read in a call (`storedRow(await ctx.db…)`) hides the row's origin from
+`getChatFileImageUrl`). Wrapping a `ctx.db` read in a call hides the row's origin from
 the advisor: in a procedure that stamps an owner from that row, narrow at the use instead (`duplicatePrompt`).
 
 Three rules are worth knowing by name:

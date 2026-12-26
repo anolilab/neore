@@ -50,7 +50,7 @@ cd backend && pnpm codegen     # lunora codegen, then backend/scripts/check-gene
 - `v` differences: `.check()` for refinements; `.safeParse()` returns `{ ok, value }`; no `enum` (union of literals); no `.strict()`/`.extend()`/`looseObject`; `.default()` is a column default, so use `v.optional` and default in the handler.
 - `.output()` REJECTS undeclared keys: spread the full doc fields (`{ ...vThreadDocFields }`), never a hand-listed subset.
 - A bare `v.any()` is an optional key; write `v.optional(v.any())` only for truly optional fields.
-- Codegen cannot read a bare const reference, `v.object(fieldsConst)` or a call: inline or spread (`v.object({ ...fieldsConst })`). A call in `.input()` yields an empty argument shape (`lib/argument-shapes.guard.test.ts`).
+- Codegen reads a const validator and `v.object(fieldsConst)`, but not a call that returns fields: inline or spread it. A call in `.input()` yields an empty argument shape (`lib/argument-shapes.guard.test.ts`).
 - Trust a typecheck's exit code, never an error count: run `pnpm lint:types` to completion.
 - Declare `.output()` on every procedure; otherwise import types from the declaring module, never a barrel.
 
@@ -65,7 +65,7 @@ cd backend && pnpm codegen     # lunora codegen, then backend/scripts/check-gene
 - `findMany` without `limit` returns every row and always a `QueryPage` (`.page`); test past 25 rows before claiming read completeness. `findUnique` throws `NOT_UNIQUE`, takes no `limit`/`cursor`.
 - Index `.eq()` takes `null`, never `undefined` (`args.x ?? null`).
 - Never pass `undefined` to `ctx.db.patch`: use `lib/patch.ts` (`patchRow`/`patchById` remove the field, `withoutUndefined` leaves it). A `null` removes a `v.optional` column that does not accept `null`.
-- Since codegen 443 (lunora#1668, closed), `Doc_*` types an optional `.global()` column as absent, so `lib/stored-row.ts` (`storedRow`/`storedRows`/`storedPage`) is a no-op on those reads. Existing call sites stay until a follow-up removes them. Filter an optional column for "not set" with `{ isNull: true }`, not `null`. Clients name such a row `StoredRow<Doc<…>>` (`@neore/backend/stored-row`).
+- `Doc_*` types an optional `.global()` column as absent, never `null`. Filter an optional column for "not set" with `{ isNull: true }`, not `null`.
 - `.global()` D1 tables are created lazily: exercise the route before checking `sqlite_master`; drop the `globalSchemaMarker` row if you drop a table by hand.
 - `lunora build` gates schema drift against `backend/lunora/.lunora-schema.json`: commit it with schema changes; with data at rest, widen → migrate → narrow.
 - `defineMigration` never reaches a `.global()` table (it runs in the shard DOs): backfill D1 through an admin route the deploy calls (`docs/agents/build-and-deploy.md`).

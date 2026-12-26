@@ -13,7 +13,7 @@ import { hasMeasurementConsent } from "../gdpr/consent";
 import { assertOk, FETCH_TIMEOUT_SHORT_MS, fetchWithDeadline } from "../lib/fetch-timeout";
 import { logger } from "../lib/logger";
 import { currentUserShard } from "../lib/shard-context";
-import { runAfterOnShard } from "../lib/shard-scheduler";
+import { type RunAfter, runAfterOnShard } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import { deletionUnderwayOnPrimary } from "./gdpr";
 import type { EndedRun } from "./run-analytics-logic";
@@ -27,15 +27,11 @@ const TRAILING_SLASH = /\/$/u;
 
 const isConfigured = (): boolean => Boolean(process.env["POSTHOG_API_KEY"]?.trim());
 
-interface SchedulerLike {
-    runAfter: (delayMs: number, target: never, args: never) => Promise<unknown>;
-}
-
 /**
  * Reports a run, once, where it ends: a run that pauses for an answer or a rate limit has not ended. Queued on the person's own shard,
  * where their consent is. Never throws and never waits: a run must neither fail nor end later for what it is measured by.
  */
-export const reportRunEnd = (scheduler: SchedulerLike, userId: string, run: EndedRun): void => {
+export const reportRunEnd = (scheduler: RunAfter, userId: string, run: EndedRun): void => {
     if (!isConfigured()) {
         return;
     }

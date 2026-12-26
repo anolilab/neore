@@ -106,7 +106,6 @@
         "./source-control/repo-address": "./lunora/source-control/repo-address.ts",
         "./source-control/stack-merge": "./lunora/source-control/stack-merge.ts",
         "./source-control/types": "./lunora/source-control/types.ts",
-        "./stored-row": "./lunora/lib/stored-row.ts",
         "./triggers/cron": "./lunora/triggers/cron.ts",
         "./triggers/event-limits": "./lunora/triggers/event-sources/types.ts",
         "./triggers/presets": "./lunora/triggers/presets.ts",
@@ -216,7 +215,9 @@
                 "ADVISOR_COMPANION",
                 "SERVICE_BROWSER_RENDERER",
                 "SERVICE_DOCUMENT_PARSER",
-                "SERVICE_NSFW_CHECKER"
+                "SERVICE_LLM_GATEWAY",
+                "SERVICE_NSFW_CHECKER",
+                "SERVICE_PREVIEW_RELAY"
             ],
             "env.preview.services": [
                 "ADVISOR_COMPANION",
