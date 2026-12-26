@@ -100,7 +100,8 @@ vi.mock("@tanstack/react-query", () => {
             return { isPending: false, mutate: () => {}, mutateAsync: async () => {} };
         },
         useQueryClient: () => {
-            return {};
+            // A hovered row asks for its chat after a moment; one that is cached needs no request.
+            return { getQueryData: () => true };
         },
     };
 });
