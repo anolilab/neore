@@ -59,7 +59,7 @@ const PromptToWorkflowDialog = () => {
                 setIsOpen(false);
                 setPrompt("");
                 requestAnimationFrame(() => {
-                    fitView({ duration: 400, padding: 0.15 });
+                    void fitView({ duration: 400, padding: 0.15 });
                 });
             }
         } catch (error_) {
@@ -105,7 +105,7 @@ const PromptToWorkflowDialog = () => {
                                 }
 
                                 e.preventDefault();
-                                handleGenerate();
+                                void handleGenerate();
                             }}
                             placeholder={t`Describe your workflow... e.g., 'Generate an image from text, upscale it, then remove the background'`}
                             rows={3}

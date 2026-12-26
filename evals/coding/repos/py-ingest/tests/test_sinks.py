@@ -37,7 +37,8 @@ class SinkTests(unittest.TestCase):
 
     def test_path_is_expanded(self):
         sink = JsonlSink("${OUT:-fallback}/x.jsonl", env={"OUT": self.dir})
-        self.assertEqual(sink.path, os.path.join(self.dir, "x.jsonl"))
+        # `expand_path` keeps the separators the pattern wrote; the folder from `env` is the platform's own, so compare them as one path.
+        self.assertEqual(os.path.normpath(sink.path), os.path.join(self.dir, "x.jsonl"))
         self.assertEqual(expand_path("${OUT:-fallback}/x", {}), "fallback/x")
 
     def test_unwritable_path_gives_up(self):

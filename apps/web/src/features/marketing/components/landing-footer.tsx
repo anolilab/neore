@@ -279,6 +279,11 @@ const LandingFooter: FC<{ slogan?: boolean }> = ({ slogan = true }) => {
                                 </Link>
                             </li>
                             <li>
+                                <Link className={LINK} to="/developers">
+                                    {t`Developers`}
+                                </Link>
+                            </li>
+                            <li>
                                 <Link className={LINK} hash="faq" onClick={() => focusSection("faq")} to="/">
                                     {t`Questions`}
                                 </Link>

@@ -63,6 +63,7 @@ import { Route as chatWorkflowGalleryRouteImport } from './routes/(chat)/workflo
 import { Route as publicChatgptAlternativeIndexRouteImport } from './routes/(public)/chatgpt-alternative/index'
 import { Route as publicCodingAgentsIndexRouteImport } from './routes/(public)/coding-agents/index'
 import { Route as publicCompareIndexRouteImport } from './routes/(public)/compare/index'
+import { Route as publicDevelopersIndexRouteImport } from './routes/(public)/developers/index'
 import { Route as publicGatewayIndexRouteImport } from './routes/(public)/gateway/index'
 import { Route as publicInviteInviteTokenRouteImport } from './routes/(public)/invite/$inviteToken'
 import { Route as publicModelsIndexRouteImport } from './routes/(public)/models/index'
@@ -359,6 +360,11 @@ const publicCompareIndexRoute = publicCompareIndexRouteImport.update({
   path: '/compare/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const publicDevelopersIndexRoute = publicDevelopersIndexRouteImport.update({
+  id: '/(public)/developers/',
+  path: '/developers/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const publicGatewayIndexRoute = publicGatewayIndexRouteImport.update({
   id: '/(public)/gateway/',
   path: '/gateway/',
@@ -559,6 +565,7 @@ export interface FileRoutesByFullPath {
   '/chatgpt-alternative/': typeof publicChatgptAlternativeIndexRoute
   '/coding-agents/': typeof publicCodingAgentsIndexRoute
   '/compare/': typeof publicCompareIndexRoute
+  '/developers/': typeof publicDevelopersIndexRoute
   '/gateway/': typeof publicGatewayIndexRoute
   '/models/': typeof publicModelsIndexRoute
   '/pricing/': typeof publicPricingIndexRoute
@@ -633,6 +640,7 @@ export interface FileRoutesByTo {
   '/chatgpt-alternative': typeof publicChatgptAlternativeIndexRoute
   '/coding-agents': typeof publicCodingAgentsIndexRoute
   '/compare': typeof publicCompareIndexRoute
+  '/developers': typeof publicDevelopersIndexRoute
   '/gateway': typeof publicGatewayIndexRoute
   '/models': typeof publicModelsIndexRoute
   '/pricing': typeof publicPricingIndexRoute
@@ -716,6 +724,7 @@ export interface FileRoutesById {
   '/(public)/chatgpt-alternative/': typeof publicChatgptAlternativeIndexRoute
   '/(public)/coding-agents/': typeof publicCodingAgentsIndexRoute
   '/(public)/compare/': typeof publicCompareIndexRoute
+  '/(public)/developers/': typeof publicDevelopersIndexRoute
   '/(public)/gateway/': typeof publicGatewayIndexRoute
   '/(public)/models/': typeof publicModelsIndexRoute
   '/(public)/pricing/': typeof publicPricingIndexRoute
@@ -798,6 +807,7 @@ export interface FileRouteTypes {
     | '/chatgpt-alternative/'
     | '/coding-agents/'
     | '/compare/'
+    | '/developers/'
     | '/gateway/'
     | '/models/'
     | '/pricing/'
@@ -872,6 +882,7 @@ export interface FileRouteTypes {
     | '/chatgpt-alternative'
     | '/coding-agents'
     | '/compare'
+    | '/developers'
     | '/gateway'
     | '/models'
     | '/pricing'
@@ -954,6 +965,7 @@ export interface FileRouteTypes {
     | '/(public)/chatgpt-alternative/'
     | '/(public)/coding-agents/'
     | '/(public)/compare/'
+    | '/(public)/developers/'
     | '/(public)/gateway/'
     | '/(public)/models/'
     | '/(public)/pricing/'
@@ -999,6 +1011,7 @@ export interface RootRouteChildren {
   publicChatgptAlternativeIndexRoute: typeof publicChatgptAlternativeIndexRoute
   publicCodingAgentsIndexRoute: typeof publicCodingAgentsIndexRoute
   publicCompareIndexRoute: typeof publicCompareIndexRoute
+  publicDevelopersIndexRoute: typeof publicDevelopersIndexRoute
   publicGatewayIndexRoute: typeof publicGatewayIndexRoute
   publicModelsIndexRoute: typeof publicModelsIndexRoute
   publicPricingIndexRoute: typeof publicPricingIndexRoute
@@ -1384,6 +1397,13 @@ declare module '@tanstack/react-router' {
       path: '/compare'
       fullPath: '/compare/'
       preLoaderRoute: typeof publicCompareIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(public)/developers/': {
+      id: '/(public)/developers/'
+      path: '/developers'
+      fullPath: '/developers/'
+      preLoaderRoute: typeof publicDevelopersIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(public)/gateway/': {
@@ -1786,6 +1806,7 @@ const rootRouteChildren: RootRouteChildren = {
   publicChatgptAlternativeIndexRoute: publicChatgptAlternativeIndexRoute,
   publicCodingAgentsIndexRoute: publicCodingAgentsIndexRoute,
   publicCompareIndexRoute: publicCompareIndexRoute,
+  publicDevelopersIndexRoute: publicDevelopersIndexRoute,
   publicGatewayIndexRoute: publicGatewayIndexRoute,
   publicModelsIndexRoute: publicModelsIndexRoute,
   publicPricingIndexRoute: publicPricingIndexRoute,

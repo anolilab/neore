@@ -76,6 +76,8 @@ interface PromptQueueStore {
     offlineHolds: Record<string, { explicit: boolean }>;
     queues: Record<string, ThreadQueue>;
     remove: (threadId: string, id: string) => void;
+    /** Marks messages as held by the server (`QueuedPrompt.heldAt`), or as no longer held. */
+    setHeld: (threadId: string, ids: ReadonlyArray<string>, held: boolean) => void;
     /** `byError`: the pause is a reply's error (the only pause an explicit held send may lift); any other pause clears that mark. */
     setPaused: (threadId: string, paused: boolean, byError?: boolean) => void;
     /** `steerRun` answered: keeps the steer (`accepted`) or makes it an ordinary queued message (`refused`). */
@@ -288,6 +290,16 @@ export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
         offlineHolds: {},
         queues: {},
         remove: (threadId, id) => update(threadId, (queue) => removeQueuedPrompt(queue, id)),
+        setHeld: (threadId, ids, held) =>
+            update(threadId, (queue) => {
+                if (queue.items.every((item) => !ids.includes(item.id) || (!held && item.heldAt === undefined))) {
+                    return queue;
+                }
+
+                const heldAt = held ? Date.now() : undefined;
+
+                return { ...queue, items: queue.items.map((item) => (ids.includes(item.id) ? { ...item, heldAt } : item)) };
+            }),
         setPaused: (threadId, paused, byError = false) => {
             update(threadId, (queue) => (queue.paused === paused ? queue : { ...queue, paused }));
             useQueueEditStore.getState().markErrorPause(threadId, paused && byError);

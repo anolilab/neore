@@ -36,14 +36,16 @@ export const recordSessionGone = async (ctx: Pick<MutationCtx, "db">, thread: Pi
     const { page } = await ctx.db.acpSessions.findMany({ limit: SESSIONS_RECORDED, where: { threadId: thread._id } });
 
     for (const session of page) {
-        if (session.userId === thread.userId) {
-            const key = keyOf(session.deviceId as string, session.hostSessionId);
-            const claimedAt = await claimFence(ctx, SCOPE, key, { ttlMs: SESSION_GONE_TTL_MS, userId: session.userId });
+        if (session.userId !== thread.userId) {
+            continue;
+        }
 
-            // The chat's id rides on the record, so a redelivered open is answered as it was while the row stood.
-            if (claimedAt !== null) {
-                await recordClaimResult(ctx, SCOPE, key, claimedAt, thread._id as string);
-            }
+        const key = keyOf(session.deviceId as string, session.hostSessionId);
+        const claimedAt = await claimFence(ctx, SCOPE, key, { ttlMs: SESSION_GONE_TTL_MS, userId: session.userId });
+
+        // The chat's id rides on the record, so a redelivered open is answered as it was while the row stood.
+        if (claimedAt !== null) {
+            await recordClaimResult(ctx, SCOPE, key, claimedAt, thread._id as string);
         }
     }
 };

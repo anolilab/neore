@@ -173,7 +173,7 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
                         onSubmit={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            form.handleSubmit();
+                            void form.handleSubmit();
                         }}
                     >
                         <form.AppField name="email">

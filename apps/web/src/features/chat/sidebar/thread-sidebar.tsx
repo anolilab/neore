@@ -103,7 +103,7 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
         }
 
         promptTimeoutRef.current = setTimeout(() => {
-            updateThread({ customSystemPrompt: value || undefined });
+            void updateThread({ customSystemPrompt: value || undefined });
             promptTimeoutRef.current = null;
         }, 500);
     };
@@ -214,7 +214,7 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
                                     promptTimeoutRef.current = null;
                                 }
 
-                                updateThread({ customSystemPrompt: e.target.value || undefined });
+                                void updateThread({ customSystemPrompt: e.target.value || undefined });
                             }}
                             onChange={(e) => {
                                 handleCustomSystemPromptChange(e.target.value);

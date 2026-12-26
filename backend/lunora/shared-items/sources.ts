@@ -17,7 +17,6 @@ import { isTombstonedGrant } from "../agent/live-grant";
 import { cardMayShowTitle } from "../agent/share-card";
 import { snapshotStillShows } from "../chat/lib/snapshot-draft";
 import { systemDb } from "../lib/rls/scope";
-import { storedPage } from "../lib/stored-row";
 
 export const vSharedItem = v.object({
     /** Who a link or a skill is for, where it is not everyone. */
@@ -178,14 +177,12 @@ export const SOURCES: Readonly<Record<SharedItemKind, Source>> = {
     },
     chat_invite: {
         read: async (ctx, userId, cursor, meter) => {
-            const result = storedPage(
-                await systemDb(ctx).threadInvites.findMany({
-                    consistency: "primary",
-                    cursor,
-                    limit: HEAVY_PAGE,
-                    where: { expiresAt: { gt: ctx.now }, ownerId: userId, status: "pending" },
-                }),
-            );
+            const result = await systemDb(ctx).threadInvites.findMany({
+                consistency: "primary",
+                cursor,
+                limit: HEAVY_PAGE,
+                where: { expiresAt: { gt: ctx.now }, ownerId: userId, status: "pending" },
+            });
             const chats = await ownChats(
                 ctx,
                 userId,
@@ -248,9 +245,7 @@ export const SOURCES: Readonly<Record<SharedItemKind, Source>> = {
     },
     chat_person: {
         read: async (ctx, userId, cursor, meter) => {
-            const result = storedPage(
-                await systemDb(ctx).threadAccess.findMany({ consistency: "primary", cursor, limit: HEAVY_PAGE, where: { ownerId: userId } }),
-            );
+            const result = await systemDb(ctx).threadAccess.findMany({ consistency: "primary", cursor, limit: HEAVY_PAGE, where: { ownerId: userId } });
             const live = result.page.filter(
                 (grant) => !isTombstonedGrant(grant) && grant.userId !== userId && (grant.expiresAt === undefined || grant.expiresAt >= ctx.now),
             );
@@ -317,14 +312,12 @@ export const SOURCES: Readonly<Record<SharedItemKind, Source>> = {
     // links show is only known on its owner's shard, so such a link is listed until it is ended or runs out.
     chat_snapshot: {
         read: async (ctx, userId, cursor, meter) => {
-            const result = storedPage(
-                await systemDb(ctx).chatSnapshots.findMany({
-                    consistency: "primary",
-                    cursor,
-                    limit: HEAVY_PAGE,
-                    where: { AND: [{ expiresAt: { gt: ctx.now } }, { OR: [{ ownerId: userId }, { createdBy: userId }] }] },
-                }),
-            );
+            const result = await systemDb(ctx).chatSnapshots.findMany({
+                consistency: "primary",
+                cursor,
+                limit: HEAVY_PAGE,
+                where: { AND: [{ expiresAt: { gt: ctx.now } }, { OR: [{ ownerId: userId }, { createdBy: userId }] }] },
+            });
 
             const chats = await ownChats(
                 ctx,
@@ -362,14 +355,12 @@ export const SOURCES: Readonly<Record<SharedItemKind, Source>> = {
     // `organizationId` is there only while its owner shares it (`knowledge/collections.ts`), also once they left that organization.
     knowledge_collection: {
         read: async (ctx, userId, cursor) => {
-            const result = storedPage(
-                await systemDb(ctx).knowledgeCollections.findMany({
-                    consistency: "primary",
-                    cursor,
-                    limit: LIGHT_PAGE,
-                    where: { organizationId: { isNull: false }, userId },
-                }),
-            );
+            const result = await systemDb(ctx).knowledgeCollections.findMany({
+                consistency: "primary",
+                cursor,
+                limit: LIGHT_PAGE,
+                where: { organizationId: { isNull: false }, userId },
+            });
 
             return {
                 items: result.page.map((collection) => {
@@ -390,14 +381,12 @@ export const SOURCES: Readonly<Record<SharedItemKind, Source>> = {
     page_invite: {
         isHeavy: true,
         read: async (ctx, userId, cursor) => {
-            const result = storedPage(
-                await systemDb(ctx).pageInvites.findMany({
-                    consistency: "primary",
-                    cursor,
-                    limit: HEAVY_PAGE,
-                    where: { expiresAt: { gt: ctx.now }, ownerId: userId, status: "pending" },
-                }),
-            );
+            const result = await systemDb(ctx).pageInvites.findMany({
+                consistency: "primary",
+                cursor,
+                limit: HEAVY_PAGE,
+                where: { expiresAt: { gt: ctx.now }, ownerId: userId, status: "pending" },
+            });
             const ids = [...new Set(result.page.map((invite) => invite.pageId))];
             const { page: pages } = ids.length === 0 ? { page: [] } : await ctx.db.pages.findMany({ limit: ids.length, where: { _id: { in: ids }, userId } });
             const titles = new Map(pages.map((page) => [page._id as string, page.title]));
@@ -426,9 +415,7 @@ export const SOURCES: Readonly<Record<SharedItemKind, Source>> = {
     },
     page_person: {
         read: async (ctx, userId, cursor) => {
-            const result = storedPage(
-                await systemDb(ctx).pageAccess.findMany({ consistency: "primary", cursor, limit: LIGHT_PAGE, where: { ownerId: userId } }),
-            );
+            const result = await systemDb(ctx).pageAccess.findMany({ consistency: "primary", cursor, limit: LIGHT_PAGE, where: { ownerId: userId } });
             const people = await peopleOf(
                 ctx,
                 result.page.map((grant) => grant.userId),
@@ -476,14 +463,12 @@ export const SOURCES: Readonly<Record<SharedItemKind, Source>> = {
     skill: {
         isHeavy: true,
         read: async (ctx, userId, cursor) => {
-            const result = storedPage(
-                await ctx.db.skills.findMany({
-                    consistency: "primary",
-                    cursor,
-                    limit: HEAVY_PAGE,
-                    where: { userId, visibility: { in: ["organization", "public"] } },
-                }),
-            );
+            const result = await ctx.db.skills.findMany({
+                consistency: "primary",
+                cursor,
+                limit: HEAVY_PAGE,
+                where: { userId, visibility: { in: ["organization", "public"] } },
+            });
 
             return {
                 items: result.page.map((skill) => {
@@ -505,14 +490,12 @@ export const SOURCES: Readonly<Record<SharedItemKind, Source>> = {
     workflow_public: {
         isHeavy: true,
         read: async (ctx, userId, cursor) => {
-            const result = storedPage(
-                await ctx.db.projects.findMany({
-                    consistency: "primary",
-                    cursor,
-                    limit: HEAVY_PAGE,
-                    where: { isPublic: true, projectType: "workflow", userId },
-                }),
-            );
+            const result = await ctx.db.projects.findMany({
+                consistency: "primary",
+                cursor,
+                limit: HEAVY_PAGE,
+                where: { isPublic: true, projectType: "workflow", userId },
+            });
 
             return {
                 items: result.page.map((workflow) => {

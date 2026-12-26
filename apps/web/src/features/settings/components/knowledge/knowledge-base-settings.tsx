@@ -93,7 +93,7 @@ const KnowledgeBaseSettings: FC = () => {
             toast.error(t`Failed to remove file`);
         },
         onSuccess: () => {
-            refetchFiles();
+            void refetchFiles();
             toast.success(t`File removed from knowledge base`);
         },
     });
@@ -106,7 +106,7 @@ const KnowledgeBaseSettings: FC = () => {
     const { mutateAsync: addKnowledgeFile } = useMutation({
         ...crpc.knowledge.functions.addFile.mutationOptions(),
         onSuccess: () => {
-            refetchFiles();
+            void refetchFiles();
         },
     });
 
@@ -212,7 +212,7 @@ const KnowledgeBaseSettings: FC = () => {
             }
         } finally {
             setIsRemovingAll(false);
-            refetchFiles();
+            void refetchFiles();
         }
     }, [visibleFiles, removeFile, refetchFiles, t]);
 
@@ -220,7 +220,7 @@ const KnowledgeBaseSettings: FC = () => {
         async (fileId: Id<"knowledgeFiles">, collectionId: Id<"knowledgeCollections"> | undefined) => {
             try {
                 await setFileCollection({ collectionId, fileIds: [fileId] });
-                refetchFiles();
+                void refetchFiles();
             } catch {
                 toast.error(t`Failed to move file`);
             }
@@ -253,7 +253,9 @@ const KnowledgeBaseSettings: FC = () => {
         // The vault cap the upload is saved under (`backend/lunora/vault/lib/file-constants.ts`).
         maxSize: MAX_DOCUMENT_BYTES,
         multiple: true,
-        onDrop,
+        onDrop: (dropped) => {
+            void onDrop(dropped);
+        },
         onDropRejected: (fileRejections) => {
             const rejection = fileRejections[0];
 

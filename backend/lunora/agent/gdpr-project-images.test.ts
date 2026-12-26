@@ -7,7 +7,6 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
-import { storedRow } from "../lib/stored-row";
 import { addFile, changeRefcount } from "./files";
 import { eraseChatFileAccessForUser, releaseProjectImagesForUser } from "./gdpr";
 
@@ -60,7 +59,7 @@ const retainCounted = async (fileIds: string[]): Promise<void> => {
 };
 
 const refcountOf = async (fileId: string): Promise<number> => {
-    const row = (await harness.run(async (ctx: any) => storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: fileId } })))) as { refcount: number } | null;
+    const row = (await harness.run(async (ctx: any) => await ctx.db.chatFiles.findFirst({ where: { _id: fileId } }))) as { refcount: number } | null;
 
     return row?.refcount ?? 0;
 };

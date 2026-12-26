@@ -47,8 +47,8 @@ export const SCOPE_CLAIM = "memory-vector-scope";
 const DONE = "done";
 
 /**
- * A vector the walk patched is upserted to the index after the commit, and a failed upsert is logged and not retried, so a
- * finished walk does not say the index holds the keys: until `vector-scope-verify.ts` has read every memory vector back from the
+ * A vector the walk patched is upserted to the index after the commit. Lunora retries a failed upsert, but
+ * up to 4 hours apart, and gives up after 8 tries, so a finished walk does not say the index holds the keys: until `vector-scope-verify.ts` has read every memory vector back from the
  * index (`getByIds`), re-upserted what it lacked and found nothing wrong, retrieval does not filter on `memory_scope`. The
  * verification's claim holds `verified:<ms>` once it has; before that, its attempts and the lease of the one running.
  */

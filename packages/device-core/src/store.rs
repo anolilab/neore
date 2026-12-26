@@ -17,7 +17,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::acp::{AcpAgent, AcpConsent, EnvVars};
-use super::acp_worktree::{AcpWorktree, FolderFeatures};
+use super::acp_worktree::{AcpWorktree, FolderFeatures, UpdatedFolder};
 use super::mcp::McpServerConfig;
 use super::sandbox::NetworkTier;
 
@@ -109,6 +109,10 @@ pub struct Settings {
     /// (`acp_worktree.rs`). Only the main process writes it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acp_worktrees: Vec<AcpWorktree>,
+    /// The folders with worktrees that an agent's update took the approval of. It approves nothing: it only keeps those worktrees
+    /// registered until that agent is approved for the folder again (`acp_worktree.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acp_updated_folders: Vec<UpdatedFolder>,
     /// What the person switched on for each approved folder, by folder id. Off unless set in the local window; a
     /// signed call cannot change it, and a pairing or an unpair switches every folder off.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

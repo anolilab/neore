@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { LayoutAnimation, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { K } from "react-native-external-keyboard";
 
 import { COLORS } from "../lib/colors";
@@ -15,10 +15,12 @@ import type { SecretClient } from "./secrets/save-secret";
 import { SecretReview } from "./secrets/secret-review";
 import { secretText } from "./secrets/text";
 import { useComposerSecrets } from "./secrets/use-composer-secrets";
+import type { StopText } from "./stop-text";
 import { stopText } from "./stop-text";
 import { SuggestedPrompt } from "./suggested-prompt/suggested-prompt";
 import { suggestionText } from "./suggested-prompt/text";
 import type { Suggestion } from "./suggested-prompt/use-suggested-prompt";
+import { useIsMotionReduced } from "./use-is-motion-reduced";
 import type { SavedDraftSource } from "./use-saved-draft";
 import { useSavedDraft } from "./use-saved-draft";
 
@@ -42,8 +44,13 @@ interface ChatComposerProps {
     savedDraft?: SavedDraftSource;
     /** Why sending waits, if it does; shown under the composer and given as the send control's hint. */
     sendReason: string | undefined;
-    /** Set while a reply runs in the chat: the Stop, its write control, and whether a press is still out. */
-    stop?: { control: { disabled: boolean; reason: string | undefined }; isStopping: boolean; onStop: () => void };
+    /** Set while a reply runs in the chat: the Stop, its write control, and whether a press is still out. `words`: something else that can be ended has the row. */
+    stop?: {
+        control: { disabled: boolean; reason: string | undefined };
+        isStopping: boolean;
+        onStop: () => void;
+        words?: Pick<StopText, "label" | "replying" | "stop">;
+    };
     /** The next prompt suggested for the chat: offered while the box has been empty since it came. */
     suggestion?: Suggestion;
 }
@@ -69,14 +76,131 @@ const openSuggestion = ({
 
 const hasContent = (text: string, hasFiles: boolean): boolean => hasFiles || text.trim() !== "";
 
+/** The box is open while there is something to write, say or decide, and one line otherwise. */
+const isBoxOpen = ({ hasFiles, hasSecret, isFocused, isReviewing, text, voiceIsBusy }: { hasFiles: boolean; hasSecret: boolean; isFocused: boolean; isReviewing: boolean; text: string; voiceIsBusy: boolean }): boolean =>
+    isFocused || hasFiles || hasSecret || isReviewing || voiceIsBusy || text !== "";
+
+/** Dictation is busy from the press until its words are in the draft or its failure is dealt with. */
+const isVoiceBusy = ({ error, phase }: { error: string | undefined; phase: string }): boolean => phase !== "idle" || error !== undefined;
+
+const secretCountOf = ({ missing, secrets }: { missing: ReadonlyArray<unknown>; secrets: ReadonlyArray<unknown> }): number => missing.length + secrets.length;
+
+/** Beside Stop, Send shows only while it could send something. */
+const canSendBeside = (text: string, hasFiles: boolean, isSendBlocked: boolean): boolean => !isSendBlocked && hasContent(text, hasFiles);
+
+/** A touch target's side. */
+const TARGET = 44;
+/** The card's text grows to this many lines, then scrolls. */
+const MAX_LINES = 6;
+const LINE_HEIGHT = 22;
+const OPEN_PADDING_TOP = 12;
+const OPEN_PADDING_BOTTOM = 8;
+const OPEN_ANIMATION = { create: { property: "opacity", type: "easeInEaseOut" }, delete: { property: "opacity", type: "easeInEaseOut" }, duration: 200, update: { type: "easeInEaseOut" } } as const;
+
+/**
+ * The field's room: one line between the buttons at rest (`hasAttach`: the "+" takes the left), the card's whole width when open. The row of
+ * buttons below the open text is the card's own bottom padding, so long text scrolls inside the field and never under the buttons. The
+ * text grows to `MAX_LINES` lines at the system's text size (`fontScale`), then scrolls.
+ */
+const fieldStyle = ({ fontScale, hasAttach, isOpen }: { fontScale: number; hasAttach: boolean; isOpen: boolean }) => {
+    // What a line takes on the screen. The style gets the plain value: the text engine scales a `lineHeight` with the text by itself.
+    const scaledLine = LINE_HEIGHT * fontScale;
+    const restPadding = Math.max(0, (TARGET - scaledLine) / 2);
+
+    return {
+        color: COLORS.ink,
+        fontSize: 16,
+        lineHeight: LINE_HEIGHT,
+        maxHeight: MAX_LINES * scaledLine + OPEN_PADDING_TOP + OPEN_PADDING_BOTTOM,
+        minHeight: isOpen ? 0 : TARGET,
+        paddingBottom: isOpen ? OPEN_PADDING_BOTTOM : restPadding,
+        paddingLeft: isOpen || !hasAttach ? 14 : TARGET + 4,
+        paddingRight: isOpen ? 14 : TARGET + 4,
+        paddingTop: isOpen ? OPEN_PADDING_TOP : restPadding,
+    } as const;
+};
+
+/**
+ * Asks for a short animation of the next change of height when the box opens or closes; none with reduced motion. A change that comes with
+ * the field's focus is left to the keyboard's own animation. On Android `LayoutAnimation` does nothing unless the app enables
+ * it on the UI manager, which this one does not, so there the box changes height at once.
+ */
+const useOpenAnimation = (isOpen: boolean): void => {
+    const isReduced = useIsMotionReduced();
+    const [wasOpen, setWasOpen] = useState(isOpen);
+
+    if (wasOpen !== isOpen) {
+        setWasOpen(isOpen);
+
+        // Asked for before this render commits, so the change of height is the one that is animated.
+        if (!isReduced) {
+            LayoutAnimation.configureNext(OPEN_ANIMATION);
+        }
+    }
+};
+
+/** The round send button: ink when it can send, grey with its reason as the hint when it cannot. */
+const SendButton = ({ isDisabled, onPress, reason }: { isDisabled: boolean; onPress: () => void; reason: string | undefined }) => (
+    <Pressable
+        accessibilityHint={reason}
+        accessibilityLabel="Send"
+        accessibilityRole="button"
+        accessibilityState={{ disabled: isDisabled }}
+        disabled={isDisabled}
+        onPress={onPress}
+        style={{ alignItems: "center", justifyContent: "center", minHeight: TARGET, minWidth: TARGET }}
+    >
+        <View style={{ alignItems: "center", backgroundColor: isDisabled ? COLORS.edge : COLORS.ink, borderRadius: 18, height: 36, justifyContent: "center", width: 36 }}>
+            <Text maxFontSizeMultiplier={1.3} style={{ color: COLORS.paper, fontSize: 20, fontWeight: "600" }}>
+                ↑
+            </Text>
+        </View>
+    </Pressable>
+);
+
+/** Whether the box is open, and the animation of a change of it that focus did not bring. */
+const useIsBoxOpen = ({ hasFiles, isFocused, isReviewing, secretCount, text, voice }: { hasFiles: boolean; isFocused: boolean; isReviewing: boolean; secretCount: number; text: string; voice: { error: string | undefined; phase: string } }): boolean => {
+    const reasons = { hasFiles, hasSecret: secretCount > 0, isReviewing, text, voiceIsBusy: isVoiceBusy(voice) };
+
+    useOpenAnimation(isBoxOpen({ ...reasons, isFocused: false }));
+
+    return isBoxOpen({ ...reasons, isFocused });
+};
+
+/** What runs, on top of the tray, with its Stop. */
+const ReplyRow = ({ stop }: { stop: NonNullable<ChatComposerProps["stop"]> }) => {
+    const words = stop.words ?? stopText();
+    const isOff = stop.control.disabled || stop.isStopping;
+
+    return (
+        <View style={{ alignItems: "center", flexDirection: "row", gap: 8, minHeight: TARGET, paddingLeft: 12 }}>
+            <View style={{ backgroundColor: COLORS.ink, borderRadius: 4, height: 8, width: 8 }} />
+            <Text style={{ color: COLORS.ink, flex: 1, fontWeight: "600" }}>{words.replying}</Text>
+            <Pressable
+                accessibilityHint={stop.control.reason}
+                accessibilityLabel={words.label}
+                accessibilityRole="button"
+                accessibilityState={{ busy: stop.isStopping, disabled: isOff }}
+                disabled={isOff}
+                onPress={stop.onStop}
+                style={{ alignItems: "center", justifyContent: "center", minHeight: TARGET, minWidth: TARGET, opacity: isOff ? 0.5 : 1 }}
+            >
+                <View style={{ backgroundColor: COLORS.paper, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 6 }}>
+                    <Text style={{ color: COLORS.ink, fontWeight: "600" }}>{words.stop}</Text>
+                </View>
+            </Pressable>
+        </View>
+    );
+};
+
 /**
  * The message box, voice input and send. It owns the draft's subscription, so typing and dictation re-render this and
  * nothing above it: the chat screen and its message list stay as they are on every keystroke.
  */
 export const ChatComposer = ({ attach, client, control, draft, hasFiles = false, isSendBlocked, isShown, onSend, safeBottom, savedDraft, sendReason, stop, suggestion }: ChatComposerProps) => {
     const text = useDraft(draft);
-    // Stop takes Send's place while a reply runs; Send stays beside it only while there is something it could send.
-    const isSendShown = stop === undefined || (!isSendBlocked && hasContent(text, hasFiles));
+    // While a reply runs, Send is shown only while there is something it could send.
+    const isSendShown = stop === undefined || canSendBeside(text, hasFiles, isSendBlocked);
     // A secret stays out of the draft, and a send with one undecided opens its review first.
     const secrets = useComposerSecrets({ draft, isShown, onSend });
 
@@ -101,6 +225,12 @@ export const ChatComposer = ({ attach, client, control, draft, hasFiles = false,
         setSpentReplyId(suggestion.replyId);
     }
 
+    // One line at rest, open while there is something to write, say or decide. The field is the same element in both: only its room changes.
+    const [isFocused, setIsFocused] = useState(false);
+    const isOpen = useIsBoxOpen({ hasFiles, isFocused, isReviewing: secrets.review !== undefined, secretCount: secretCountOf(secrets.read(text)), text, voice });
+    const { fontScale } = useWindowDimensions();
+
+    const isSendDisabled = isSendBlocked || !hasContent(text, hasFiles);
     const offered = openSuggestion({ isDisabled: control.disabled, spentReplyId, suggestion, text });
     const accept = () => {
         if (offered !== undefined) {
@@ -140,58 +270,54 @@ export const ChatComposer = ({ attach, client, control, draft, hasFiles = false,
                 />
                 )}
             {attachMenu.menu}
-            <View style={{ flexDirection: "row", gap: 8, padding: 12, paddingBottom: sendReason ? 12 : 12 + safeBottom }}>
-                {attachMenu.button}
-                <K.Input
-                    accessibilityHint={control.reason}
-                    accessibilityLabel="Message"
-                    accessibilityState={{ disabled: control.disabled }}
-                    containerStyle={{ flex: 1 }}
-                    editable={!control.disabled}
-                    haloEffect={false}
-                    multiline
-                    onChangeText={change}
-                    onSubmitEditing={(event) => hardwareEnter.submit(event.nativeEvent.text, enter)}
-                    placeholder="Message"
-                    style={{ borderColor: COLORS.edge, borderRadius: 10, borderWidth: 1, flex: 1, padding: 10 }}
-                    // "newline" keeps the on-screen Return key a newline and the field focused after a send; the wrapper reports the hardware Enter.
-                    submitBehavior="newline"
-                    value={text}
-                />
-                <AddSecretButton control={control} label={words.add} onPress={secrets.add} />
-                <VoiceButton disabledReason={control.reason} isDisabled={control.disabled} voice={voice} />
-                {stop
-                    ? (
-                    <Pressable
-                        accessibilityHint={stop.control.reason}
-                        accessibilityLabel={stopText().label}
-                        accessibilityRole="button"
-                        accessibilityState={{ busy: stop.isStopping, disabled: stop.control.disabled || stop.isStopping }}
-                        disabled={stop.control.disabled || stop.isStopping}
-                        onPress={stop.onStop}
-                        style={{ justifyContent: "center", minHeight: 44, minWidth: 44, opacity: stop.control.disabled || stop.isStopping ? 0.5 : 1, padding: 12 }}
+            <View
+                style={{
+                    backgroundColor: COLORS.tray,
+                    borderColor: COLORS.line,
+                    borderRadius: 28,
+                    borderWidth: 1,
+                    marginBottom: sendReason ? 8 : 8 + safeBottom,
+                    marginHorizontal: 8,
+                    marginTop: 8,
+                    padding: 6,
+                }}
+            >
+                {stop ? <ReplyRow stop={stop} /> : null}
+                <View style={{ backgroundColor: COLORS.paper, borderColor: isOpen ? COLORS.edge : COLORS.line, borderRadius: 22, borderWidth: 1, overflow: "hidden", paddingBottom: isOpen ? TARGET : 0 }}>
+                    {/* The field never moves in the tree: at rest the buttons sit over its padding on one line, open its text has the card's width and they take a row below it. */}
+                    <K.Input
+                        accessibilityHint={control.reason}
+                        accessibilityLabel="Message"
+                        accessibilityState={{ disabled: control.disabled }}
+                        editable={!control.disabled}
+                        haloEffect={false}
+                        maxFontSizeMultiplier={2}
+                        multiline
+                        onBlur={() => setIsFocused(false)}
+                        onChangeText={change}
+                        onFocus={() => setIsFocused(true)}
+                        onSubmitEditing={(event) => hardwareEnter.submit(event.nativeEvent.text, enter)}
+                        placeholder="Message"
+                        placeholderTextColor={COLORS.quiet}
+                        style={fieldStyle({ fontScale: Math.min(fontScale, 2), hasAttach: attach !== undefined, isOpen })}
+                        // "newline" keeps the on-screen Return key a newline and the field focused after a send; the wrapper reports the hardware Enter.
+                        submitBehavior="newline"
+                        value={text}
+                    />
+                    <View
+                        pointerEvents="box-none"
+                        style={{ alignItems: "center", bottom: 0, flexDirection: "row", height: isOpen ? TARGET : undefined, left: 0, paddingHorizontal: 4, position: "absolute", right: 0, top: isOpen ? undefined : 0, zIndex: 1 }}
                     >
-                        <Text style={{ fontWeight: "600" }}>{stopText().stop}</Text>
-                    </Pressable>
-                    )
-                    : null}
-                {isSendShown
-                    ? (
-                    <Pressable
-                        accessibilityHint={sendReason}
-                        accessibilityRole="button"
-                        accessibilityState={{ disabled: isSendBlocked }}
-                        disabled={isSendBlocked}
-                        onPress={secrets.send}
-                        style={{ justifyContent: "center", opacity: isSendBlocked ? 0.5 : 1, padding: 12 }}
-                    >
-                        <Text style={{ fontWeight: "600" }}>Send</Text>
-                    </Pressable>
-                    )
-                    : null}
+                        {attachMenu.button}
+                        {isOpen ? <AddSecretButton control={control} label={words.add} onPress={secrets.add} /> : null}
+                        <View style={{ flex: 1 }} />
+                        <VoiceButton disabledReason={control.reason} isDisabled={control.disabled} voice={voice} />
+                        {isOpen && isSendShown ? <SendButton isDisabled={isSendDisabled} onPress={secrets.send} reason={sendReason} /> : null}
+                    </View>
+                </View>
+                <VoiceBar voice={voice} />
             </View>
-            <VoiceBar voice={voice} />
-            {sendReason ? <Text style={{ fontSize: 12, paddingBottom: 8 + safeBottom, paddingHorizontal: 12 }}>{sendReason}</Text> : null}
+            {sendReason ? <Text style={{ fontSize: 12, paddingBottom: 8 + safeBottom, paddingHorizontal: 20 }}>{sendReason}</Text> : null}
         </>
     );
 };

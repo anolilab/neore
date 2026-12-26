@@ -173,7 +173,8 @@ const runsHere: ToolProbe = (name) => {
     if (answer === undefined) {
         const [command, ...argumentsOf] = PROBES[name] as [string, ...string[]];
 
-        answer = spawnSync(command, argumentsOf, { env: probeEnvironment(), stdio: "ignore" }).status === 0;
+        // A package manager's `tsc` is a `.cmd` shim on Windows, which only a shell starts (the same as `evals/coding/real/check.mjs`).
+        answer = spawnSync(command, argumentsOf, { env: probeEnvironment(), shell: name === "tsc" && process.platform === "win32", stdio: "ignore" }).status === 0;
         works.set(name, answer);
     }
 

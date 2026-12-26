@@ -9,7 +9,7 @@ import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentRef } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Pressable, Share, Text, View } from "react-native";
+import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Platform, Pressable, Share, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "@/auth/auth-state";
@@ -25,7 +25,7 @@ import { clearSent, controlWhile, sendWithAttachments } from "@/chat/attachments
 import { useAddFiles } from "@/chat/attachments/use-add-files";
 import { useAttachmentList } from "@/chat/attachments/use-attachment-list";
 import type { StartedChat } from "@/chat/chat-api";
-import { ChatError, isThreadRefusal, startChat } from "@/chat/chat-api";
+import { ChatError, isSessionStarting, isThreadRefusal, startChat } from "@/chat/chat-api";
 import { ChatComposer } from "@/chat/chat-composer";
 import type { ChatHistory, HistoryGap, HistoryPage } from "@/chat/chat-history";
 import {
@@ -82,7 +82,6 @@ import {
     failedSendMessage,
     failedSendOutcome,
     hasPromptPossiblySaved,
-    MAY_HAVE_BEEN_SENT_NOTICE,
     replyCheckAnnouncement,
     shouldKeepClientMessageId,
     withoutUnsentRows,
@@ -399,6 +398,8 @@ const Chat = () => {
     const { isUploading, items: attached } = useAttachmentList(attachments);
     const { add: addFiles, adding } = useAddFiles(attachments);
     const [sending, setSending] = useState(false);
+    // Set while a send waits for its computer's agent to open (up to `SESSION_STARTING_WAIT_MS`): what ends the wait and gives the message back.
+    const [cancelHeld, setCancelHeld] = useState<(() => void) | undefined>();
     const [error, setError] = useState<string | null>(null);
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
     // A list entry reopens the unsaved chat it names; a param that is not an unsaved chat's key (a crafted link) is ignored, and any
@@ -427,8 +428,23 @@ const Chat = () => {
     }, []);
 
     useEffect(() => {
-        const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardShown(true));
-        const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardShown(false));
+        // The on-screen keyboard went up since the last time it went down: only then does its going down mean anything for focus.
+        let isSoftKeyboardUp = false;
+        const show = Keyboard.addListener("keyboardDidShow", () => {
+            isSoftKeyboardUp = true;
+            setKeyboardShown(true);
+        });
+        const hide = Keyboard.addListener("keyboardDidHide", () => {
+            setKeyboardShown(false);
+
+            // Android's Back closes the keyboard and keeps the focus, so the message box would never fold. A hardware keyboard that types with no
+            // on-screen keyboard never raised one, so no hide follows and it keeps its focus.
+            if (isSoftKeyboardUp && Platform.OS === "android") {
+                TextInput.State.currentlyFocusedInput()?.blur();
+            }
+
+            isSoftKeyboardUp = false;
+        });
 
         return () => {
             show.remove();
@@ -887,14 +903,12 @@ const Chat = () => {
         }
 
         // An earlier attempt may have reached the server: a later one stopped before its request does not erase that.
-        const isRefusal = failure instanceof ChatError && failure.isRefusal;
-        const isMayHaveBeenSent = held?.mayHaveBeenSent === true || mayHaveSaved || (stage === "requested" && !isRefusal);
-        const reason = failedSendMessage(failure, stage, isAborted);
+        const hasEarlierTry = held?.mayHaveBeenSent === true || mayHaveSaved;
+        const isMayHaveBeenSent = hasEarlierTry || (stage === "requested" && hasPromptPossiblySaved(failure));
         const kept = {
             clientMessageId: shouldKeepClientMessageId(failure) ? clientMessageId : null,
             ...isMayHaveBeenSent && { mayHaveBeenSent: isMayHaveBeenSent },
-            // A refusal of this try says nothing of an earlier one that may have been saved.
-            reason: isMayHaveBeenSent && !reason.includes(MAY_HAVE_BEEN_SENT_NOTICE) ? `${reason} ${MAY_HAVE_BEEN_SENT_NOTICE}` : reason,
+            reason: failedSendMessage(failure, stage, { hasEarlierTry, isAborted }),
         };
 
         if (held) {
@@ -1096,6 +1110,18 @@ const Chat = () => {
 
         // How far the send got decides whether a failure gives the prompt back (`settleFailedSend`).
         const progress: { mayHaveSaved: boolean; stage: SendStage } = { mayHaveSaved: false, stage: "before-request" };
+        // Ends the tries alone: by the person's Cancel of a held message, or with the send. A try the server takes before a Cancel reaches it goes on as any send.
+        const tries = new AbortController();
+
+        const endTries = () => {
+            tries.abort();
+        };
+        const showHeld = (isHeld: boolean) => {
+            // A state setter calls a function it is given, so the callback goes in as the result of one.
+            setCancelHeld(isHeld ? () => endTries : undefined);
+        };
+
+        controller.signal.addEventListener("abort", endTries, { once: true });
 
         // The send as a closure run by `withCatch` and `withFinally` below, not a `try` around it: the React Compiler skips
         // a component that holds a `finally`, or a `throw` inside a `try`.
@@ -1122,6 +1148,8 @@ const Chat = () => {
                     try {
                         return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, prompt, target });
                     } catch (attemptError) {
+                        showHeld(isSessionStarting(attemptError));
+
                         // A try with no answer may have been saved; a later try's refusal says nothing of it.
                         if (hasPromptPossiblySaved(attemptError)) {
                             progress.mayHaveSaved = true;
@@ -1130,12 +1158,14 @@ const Chat = () => {
                         throw attemptError;
                     }
                 },
-                signal: controller.signal,
+                signal: tries.signal,
                 // Cut short when the send is stopped, so a stopped send settles at once, not after its retry delay.
                 sleep: async (ms) => {
-                    await abortableSleep(ms, controller.signal);
+                    await abortableSleep(ms, tries.signal);
                 },
             }));
+
+            setCancelHeld(undefined);
 
             // The start answered, so the server has the message: a resent prompt is done, even if the screen was left meanwhile.
             if (resent) {
@@ -1314,7 +1344,7 @@ const Chat = () => {
                 files,
                 held: resent,
                 ids: { assistant: assistantId, user: userId },
-                isAborted: controller.signal.aborted,
+                isAborted: tries.signal.aborted,
                 mayHaveSaved: progress.mayHaveSaved,
                 prompt,
                 stage: progress.stage,
@@ -1344,6 +1374,7 @@ const Chat = () => {
                     returnedPrompts.setResending(resent.id, false);
                 }
 
+                setCancelHeld(undefined);
                 setSending(false);
             },
         );
@@ -1404,6 +1435,9 @@ const Chat = () => {
     const composerControl = controlWhile(isUploading, composer);
     const sendReason = sendControl.reason ?? host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : composerControl.reason) ?? adding;
     const isSendBlocked = sending || sendControl.disabled || isAwaitingReply || host.block !== undefined || isUploading || adding !== undefined;
+    // Nothing runs while a message is held, so the row above the box is free to say so, with the way out of the wait.
+    const heldStop = cancelHeld && { control: { disabled: false, reason: undefined }, isStopping: false, onStop: cancelHeld, words: { label: hostText.cancelSendLabel, replying: hostText.heldSend, stop: hostText.cancelSend } };
+    const composerStop = stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : heldStop;
     const suggestion = useSuggestedPrompt({
         client: getClient,
         isRunning: sending || stopping.isRunning,
@@ -1447,7 +1481,19 @@ const Chat = () => {
             <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={topOffset} style={{ flex: 1 }}>
                 <View
                     onLayout={(event) => {
-                        metrics.current = { ...metrics.current, layoutHeight: event.nativeEvent.layout.height };
+                        const { contentHeight, layoutHeight } = metrics.current;
+                        const { height } = event.nativeEvent.layout;
+                        // Without content there is no end to stay at.
+                        const wasAtEnd = contentHeight > 0 && layoutHeight > 0 && isScrolledToEnd(metrics.current);
+
+                        // The message box opening with the keyboard, or closing, changes this room: a list that was at its end stays there. Its offset
+                        // is set to the end it is moving to, so a second change right behind the first (box, then keyboard) still counts as at the end.
+                        if (wasAtEnd && height !== layoutHeight) {
+                            settleQuietly(listRef.current?.scrollToEnd({ animated: false }));
+                            metrics.current = { ...metrics.current, offsetY: Math.max(0, contentHeight - height) };
+                        }
+
+                        metrics.current = { ...metrics.current, layoutHeight: height };
                         updateIsAtEnd();
                     }}
                     style={{ flex: 1 }}
@@ -1561,7 +1607,7 @@ const Chat = () => {
                     safeBottom={safeBottom}
                     savedDraft={savedDraft}
                     sendReason={sendReason}
-                    stop={stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : undefined}
+                    stop={composerStop}
                     suggestion={suggestion}
                 />
             </KeyboardAvoidingView>

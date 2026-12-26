@@ -36,7 +36,7 @@ export const useOwnedOrganizationSecurity = (): OwnedOrganizationSecurity | unde
         features,
         organizationId: organization.id,
         refresh: () => {
-            queryClient.invalidateQueries({ queryKey: options.queryKey });
+            void queryClient.invalidateQueries({ queryKey: options.queryKey });
         },
         rules,
     };

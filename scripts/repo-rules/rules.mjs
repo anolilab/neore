@@ -21,6 +21,7 @@ import { testTimeoutOverride, unrestoredStub } from "./test-rules.mjs";
 import { sliceSplitsPair } from "./text-rules.mjs";
 import {
     enterWithoutCompositionCheck,
+    formValidatorReturnsResult,
     leadingImportantModifier,
     liveRegionMountedWithItsMessage,
     numberShownWithToFixed,
@@ -43,6 +44,7 @@ export default [
     // Components and routes load through the query client, which has its own retries and limits.
     fetchWithoutDeadline((path) => isSource(path) && !/\.tsx$|(?:^|\/)(?:client|components|e2e|features|pages|routes|scripts|tools)\//u.test(path)),
     fireEventForInput,
+    formValidatorReturnsResult,
     hostMatchedAsText,
     leadingImportantModifier,
     liveRegionMountedWithItsMessage,

@@ -140,7 +140,7 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className, comp
     const handleSelect = (modelId: string) => {
         // Single model selected — exit comparison mode (also clears selectedModelsForComparison)
         setComparisonMode(false);
-        changeModel(modelId);
+        void changeModel(modelId);
     };
 
     const handleSelectMultiple = (modelIds: string[]) => {

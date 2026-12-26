@@ -17,7 +17,6 @@ import { v } from "lunorash/server";
 import { internalQuery } from "../_generated/server";
 import { mediaPartsOf, referenceableImageKey } from "./lib/message-reference-ids";
 import { MAX_LENGTH } from "../lib/validators";
-import { storedRow } from "../lib/stored-row";
 
 export interface MessageReference {
     messageId: string;
@@ -136,7 +135,7 @@ export const messageReferenceKeys = internalQuery
                 return refused;
             }
 
-            const file = storedRow(await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: fileId } }));
+            const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: fileId } });
             const key = referenceableImageKey({ file, part, rowStatus: message.status });
 
             if (key === null) {

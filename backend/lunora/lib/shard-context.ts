@@ -5,7 +5,7 @@
  * whichever Durable Object executes the write.
  * So work a shard hands off (a `ctx.scheduler` job, a queue job) must name the
  * shard it came from, or it lands on `__root__`, where none of the user's rows
- * are. Nothing in the handler ctx says which shard that is, so `src/server.ts`
+ * are. A handler reads its shard from `ctx.shardKey`; code that has no ctx cannot, so `src/server.ts`
  * runs every `ShardDO` entry point inside {@link runInShard}, and the scheduler
  * namespace wrapper (`shard-scheduler.ts`) and `enqueueJob` default to
  * {@link currentUserShard}.
