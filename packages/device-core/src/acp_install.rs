@@ -1522,9 +1522,7 @@ mod tests {
         assert!(!covered());
 
         // Withdrawn by hand, the folder's worktrees are forgotten.
-        update(
-            serde_json::json!({ "op": "revoke", "agentKey": "demo", "folderId": folder_id.clone() }),
-        );
+        update(serde_json::json!({ "op": "revoke", "agentKey": "demo", "folderId": folder_id }));
         assert!(state.settings().acp_worktrees.is_empty());
 
         assert_eq!(
