@@ -7,8 +7,9 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { hasLiveDocumentJob } from "../lib/document-job-id";
 import { extractedPrefixFor, readDocumentTexts } from "../lib/extracted-text";
-import { EXTRACTION_MESSAGES } from "../lib/extraction-reason";
+import { STALE_JOB_MS, isStalePending } from "../lib/extraction-reason";
 import { parseDocumentExtractionMessage } from "../queues";
 import schema from "../schema";
 import { deleteStoredObjects } from "./client/object-deletes";
@@ -16,6 +17,7 @@ import { extractDocumentText } from "./extraction";
 import { jobManifestKey, jobTextKey } from "./extraction-assemble";
 import {
     DOCUMENT_JOBS_FLAG,
+    DONE_LEASE_MS,
     JOB_MAX_AGE_MS,
     RECONCILE_FIRST_MS,
     RECONCILE_INTERVAL_MS,
@@ -33,6 +35,8 @@ const registry = vi.hoisted(() => new Map<string, unknown>());
 const mocks = vi.hoisted(() => {
     return {
         bound: { jobs: true },
+        enqueued: [] as { args: Record<string, unknown>; options: unknown }[],
+        enqueueError: undefined as Error | undefined,
         extractDocument: vi.fn(),
         flag: vi.fn(),
         secret: { value: "s3cret" },
@@ -61,6 +65,18 @@ vi.mock("../env", async (importOriginal) => {
 vi.mock("../lib/feature-flag", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/feature-flag")>()), isFeatureFlagEnabled: mocks.flag };
 });
+vi.mock("../lib/job-queue", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/job-queue")>()),
+        enqueueJob: async (_ref: unknown, args: Record<string, unknown>, options: unknown) => {
+            if (mocks.enqueueError !== undefined) {
+                throw mocks.enqueueError;
+            }
+
+            mocks.enqueued.push({ args, options });
+        },
+    };
+});
 vi.mock("../lib/services", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/services")>()),
@@ -75,6 +91,7 @@ const SOURCE_KEY = `agent-files/${HASH}`;
 const OTHER_KEY = `agent-files/${"b".repeat(64)}`;
 const PDF = "application/pdf";
 const JOB_ID = /^[\w-]{1,64}$/u;
+const DROPPED_OR_ORPHAN = /^(dropped|orphan)$/u;
 const byName = (a: string, b: string): number => a.localeCompare(b);
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -156,7 +173,8 @@ const call = async (procedure: unknown, args: unknown) => await harness.run(asyn
 const apply = async (message: Record<string, unknown>) => await call(applyExtractionMessage, { fileId, pagesDone: 0, pagesTotal: 0, ...message });
 const consume = async (message: Record<string, unknown>) =>
     await (consumeExtractionMessage as any).handler(actionContext(), { fileId, pagesDone: 0, pagesTotal: 0, ...message });
-const extract = async (mediaType = PDF) => await (extractDocumentText as any).handler(actionContext(), { fileId, mediaType, storageId: SOURCE_KEY });
+const extract = async (mediaType = PDF) =>
+    await (extractDocumentText as any).handler(actionContext(), { fileId, mediaType, storageId: SOURCE_KEY, userId: OWNER });
 
 /** Starts a job as `extractDocumentText` does, without the Worker: the row names `jobId` and is `processing`. */
 const startJob = async (jobId = "job1") => {
@@ -180,6 +198,22 @@ const leaveOutput = (jobId: string, slices: { content?: string; tables?: { markd
     return entries.map((entry) => entry.key);
 };
 
+/** The stops (and purges) of a job the code scheduled: each a `cancelDocumentJob` call. */
+const cancels = () =>
+    harness.scheduler
+        .list()
+        .filter((job) => "purge" in job.args)
+        .map((job) => job.args);
+
+/** What was scheduled to delete stored objects (`deleteStoredObjectsJob`), run now. */
+const runScheduledDeletes = async () => {
+    for (const job of harness.scheduler.list()) {
+        if ("deleteIds" in job.args) {
+            await deleteStoredObjects(actionContext() as never, job.args.deleteIds as never);
+        }
+    }
+};
+
 const status = (jobId: string, patch: Record<string, unknown> = {}) => {
     return { fileId, jobId, pagesDone: 0, pagesTotal: 0, state: "running", ...patch };
 };
@@ -197,6 +231,8 @@ beforeEach(async () => {
         .mockReset()
         .mockResolvedValue({ data: { content: "text from the parser", tables: [] }, error: undefined, response: { ok: true, status: 200 } });
     mocks.flag.mockReset().mockResolvedValue(true);
+    mocks.enqueued.length = 0;
+    mocks.enqueueError = undefined;
     mocks.secret.value = "s3cret";
     mocks.bound.jobs = true;
     workerCalls = [];
@@ -261,18 +297,11 @@ describe("the gate", () => {
         expect(mocks.extractDocument).toHaveBeenCalledOnce();
     });
 
-    it("reads the file with the parser when the flag cannot be asked for (a file with no grant)", async () => {
-        await harness.run(async (ctx: any) => {
-            const { page } = await ctx.db.chatFileAccess.findMany({ where: { fileId } });
-
-            for (const grant of page) {
-                await ctx.db.delete("chatFileAccess", grant._id);
-            }
-        });
-
-        await extract();
+    it("reads the file with the parser when no uploader is named: the flag is never asked for someone else", async () => {
+        await (extractDocumentText as any).handler(actionContext(), { fileId, mediaType: PDF, storageId: SOURCE_KEY });
 
         expect(mocks.flag).not.toHaveBeenCalled();
+        expect(mocks.worker).not.toHaveBeenCalled();
         expect(mocks.extractDocument).toHaveBeenCalledOnce();
     });
 
@@ -288,7 +317,7 @@ describe("the gate", () => {
 
 describe("submitting a job", () => {
     it("stores the job id before the Worker is called, and sends the row's own key, never the argument's", async () => {
-        await (extractDocumentText as any).handler(actionContext(), { fileId, mediaType: PDF, storageId: OTHER_KEY });
+        await (extractDocumentText as any).handler(actionContext(), { fileId, mediaType: PDF, storageId: OTHER_KEY, userId: OWNER });
 
         expect(mocks.extractDocument).not.toHaveBeenCalled();
         expect(workerCalls).toHaveLength(1);
@@ -302,20 +331,23 @@ describe("submitting a job", () => {
         expect(await row()).toMatchObject({ extractionJobId: post!.body!.jobId, extractionStatus: "processing" });
     });
 
-    it("falls back to the parser once when the Worker is away, and tells it to forget the job", async () => {
-        workerAnswer = (method) => new Response("{}", { status: method === "DELETE" ? 200 : 503 });
+    it("falls back to the parser once when the Worker is away, and has the job stopped and its output emptied, retried by the scheduler", async () => {
+        workerAnswer = () => new Response("{}", { status: 503 });
 
         await extract();
 
-        expect(workerCalls.map((entry) => entry.method)).toEqual(["POST", "DELETE"]);
+        const jobId = workerCalls[0]!.body!.jobId as string;
+
+        expect(workerCalls.map((entry) => entry.method)).toEqual(["POST"]);
+        expect(cancels()).toEqual([{ fileId, jobId, purge: "job" }]);
         expect(mocks.extractDocument).toHaveBeenCalledOnce();
 
         const settled = (await row())!;
 
         expect(settled).toMatchObject({ extractedText: "text from the parser", extractionStatus: "completed" });
-        // The job is no longer the row's: a message of it is dropped.
-        expect(settled.extractionJobId).toBe(`abandoned:${workerCalls[0]!.body!.jobId as string}`);
-        await expect(apply({ jobId: workerCalls[0]!.body!.jobId, type: "failed" })).resolves.toMatchObject({ outcome: "dropped" });
+        // The job is no longer the row's: a message of it is an orphan, and never applied.
+        expect(settled.extractionJobId).toBe(`abandoned:${jobId}`);
+        await expect(apply({ jobId, type: "failed" })).resolves.toMatchObject({ outcome: "orphan" });
         expect((await row())!.extractionStatus).toBe("completed");
     });
 
@@ -344,14 +376,87 @@ describe("submitting a job", () => {
         expect((await row())!.extractionJobId).toBeUndefined();
     });
 
-    it("starts a new job over a stalled one and cancels the old", async () => {
+    it("starts a new job over a failed one and cancels the old", async () => {
         await startJob("old");
+        await patchRow({ extractionReason: "cancelled", extractionStatus: "failed" });
         await startJob("new");
 
         expect(await row()).toMatchObject({ extractionJobId: "new", extractionStatus: "processing" });
-        // Messages of the old job are dropped.
-        await expect(apply({ jobId: "old", type: "failed" })).resolves.toMatchObject({ outcome: "dropped" });
+        expect(cancels()).toEqual([{ fileId, jobId: "old", purge: "job" }]);
+        // Messages of the old job are an orphan's.
+        await expect(apply({ jobId: "old", type: "failed" })).resolves.toMatchObject({ outcome: "orphan" });
         expect((await row())!.extractionStatus).toBe("processing");
+    });
+
+    it("leaves a file that was read alone when its bytes are uploaded again: no job, no read, and the text its row names stays", async () => {
+        const key = jobTextKey(fileId, "job0");
+
+        objects.set(key, encoder.encode("a long text"));
+        await patchRow({ extractedChars: 11, extractedText: "a long", extractedTextKey: key, extractionJobId: "job0", extractionStatus: "completed" });
+
+        await extract();
+
+        expect(mocks.worker).not.toHaveBeenCalled();
+        expect(mocks.extractDocument).not.toHaveBeenCalled();
+        expect(await row()).toMatchObject({ extractedTextKey: key, extractionJobId: "job0", extractionStatus: "completed" });
+        expect(objects.has(key)).toBe(true);
+        expect(cancels()).toEqual([]);
+    });
+
+    it("leaves a job that is running alone when the same bytes are uploaded again, whatever the flag says, and never reads beside it", async () => {
+        await startJob("job1");
+        mocks.flag.mockResolvedValue(false);
+
+        await extract();
+
+        expect(mocks.worker).not.toHaveBeenCalled();
+        expect(mocks.extractDocument).not.toHaveBeenCalled();
+        expect(await row()).toMatchObject({ extractionJobId: "job1", extractionStatus: "processing" });
+        expect(cancels()).toEqual([]);
+    });
+
+    it("stops a job the file's deletion beat to the Worker: its cancel found nothing to stop, and the job was created after it", async () => {
+        workerAnswer = async (method) => {
+            if (method === "POST") {
+                await patchRow({ discardingAt: Date.now() });
+            }
+
+            return Response.json(status("x", { state: "queued" }), { status: 202 });
+        };
+
+        await extract();
+
+        expect(cancels()).toEqual([{ fileId, jobId: workerCalls[0]!.body!.jobId, purge: "job" }]);
+    });
+
+    describe("when the Worker parser reads a file that had a job", () => {
+        it("gives the job up: the chip offers no stop, shows no old pages, and does not read as stalled, whatever the job had reported", async () => {
+            await startJob("job1");
+            await apply({ jobId: "job1", pagesDone: 40, pagesTotal: 400, type: "progress" });
+            await apply({ jobId: "job1", reason: "container_failed", type: "failed" });
+            // The retry, with the flag off (or PostHog failing closed): the parser reads it.
+            await patchRow({ extractionPendingAt: Date.now(), extractionStatus: "pending" });
+            mocks.flag.mockResolvedValue(false);
+
+            let during: Record<string, any> | null = null;
+
+            mocks.extractDocument.mockImplementation(async () => {
+                during = await row();
+
+                return { data: { content: "text from the parser", tables: [] }, error: undefined, response: { ok: true, status: 200 } };
+            });
+
+            await extract();
+
+            expect(during).toMatchObject({ extractionJobId: "abandoned:job1", extractionStatus: "processing" });
+            expect(during!.extractionProgress).toBeUndefined();
+            expect(hasLiveDocumentJob(during!)).toBe(false);
+            // Stalled only by the rule of a row with no job: never, for a row the parser reads.
+            expect(isStalePending(during!, Date.now() + 3 * STALE_JOB_MS)).toBe(false);
+            // The job it gave up may still run: it is stopped.
+            expect(cancels()).toEqual([{ fileId, jobId: "job1", purge: "job" }]);
+            expect(await row()).toMatchObject({ extractedText: "text from the parser", extractionStatus: "completed" });
+        });
     });
 });
 
@@ -381,33 +486,38 @@ describe("applying a message", () => {
         expect((await row())!.extractionProgress).toMatchObject({ pagesDone: 10, pagesTotal: 400 });
     });
 
-    it("drops a message of another job, whatever its type", async () => {
-        for (const type of ["progress", "failed", "done"]) {
-            await expect(apply({ jobId: "someone-elses", pagesDone: 50, pagesTotal: 50, type })).resolves.toMatchObject({ outcome: "dropped" });
+    it("answers a message of another job as an orphan's, whatever its type, and has a job that keeps reporting stopped, once in a while", async () => {
+        for (const type of ["failed", "done"]) {
+            await expect(apply({ jobId: "someone-elses", pagesDone: 50, pagesTotal: 50, type })).resolves.toEqual({ cancel: false, outcome: "orphan" });
         }
 
+        const progress = { jobId: "someone-elses", pagesDone: 50, pagesTotal: 50, type: "progress" };
+
+        await expect(apply(progress)).resolves.toEqual({ cancel: true, outcome: "orphan" });
+        await expect(apply(progress)).resolves.toEqual({ cancel: false, outcome: "orphan" });
         expect(await row()).toMatchObject({ extractionJobId: "job1", extractionStatus: "processing" });
         expect((await row())!.extractionProgress).toBeUndefined();
     });
 
-    it("drops a message for a file that is gone, or that names no row at all", async () => {
+    it("drops a message that names no row at all, and answers one for a file that is gone as an orphan's", async () => {
         await expect(call(applyExtractionMessage, { fileId: "not-an-id", jobId: "job1", pagesDone: 0, pagesTotal: 0, type: "failed" })).resolves.toMatchObject({
-            outcome: "dropped",
+            outcome: expect.stringMatching(DROPPED_OR_ORPHAN),
         });
         await harness.run(async (ctx: any) => await ctx.db.delete("chatFiles", fileId));
-        await expect(apply({ jobId: "job1", type: "failed" })).resolves.toMatchObject({ outcome: "dropped" });
+        await expect(apply({ jobId: "job1", type: "failed" })).resolves.toMatchObject({ outcome: "orphan" });
     });
 
-    it("maps the Worker's reason to a worded one, never keeping its own words, and ignores the same message again", async () => {
+    it("maps the Worker's reason to a worded one, never keeping its own words, and answers the same message again as an orphan's", async () => {
         await expect(apply({ jobId: "job1", reason: "too_many_pages", type: "failed" })).resolves.toMatchObject({ outcome: "applied" });
         expect(await row()).toMatchObject({
-            extractionError: EXTRACTION_MESSAGES.too_many_pages,
+            extractionError: "This document has more than 20000 pages, so its text could not be read. Split it into smaller files.",
             extractionReason: "too_many_pages",
             extractionStatus: "failed",
         });
 
-        await expect(apply({ jobId: "job1", reason: "too_many_pages", type: "failed" })).resolves.toMatchObject({ outcome: "dropped" });
-        await expect(apply({ jobId: "job1", pagesDone: 99, pagesTotal: 99, type: "progress" })).resolves.toMatchObject({ outcome: "dropped" });
+        // The row failed this job: what it writes now is nobody's.
+        await expect(apply({ jobId: "job1", reason: "too_many_pages", type: "failed" })).resolves.toMatchObject({ outcome: "orphan" });
+        await expect(apply({ jobId: "job1", pagesDone: 99, pagesTotal: 99, type: "progress" })).resolves.toMatchObject({ outcome: "orphan" });
         expect((await row())!.extractionProgress).toBeUndefined();
     });
 
@@ -454,7 +564,7 @@ describe("assembling a finished job", () => {
         await startJob();
     });
 
-    it("keeps a short text in the row, deletes the slices and the manifest, and reads the same again as a no-op", async () => {
+    it("keeps a short text in the row, has the slices and the manifest deleted, and reads the same again as a no-op", async () => {
         const slices = leaveOutput("job1", [{ content: "First part." }, { content: "Second part.", tables: [{ markdown: "| a |" }] }]);
 
         await consume({ jobId: "job1", pagesDone: 20, pagesTotal: 20, type: "done" });
@@ -466,13 +576,19 @@ describe("assembling a finished job", () => {
         expect(saved.extractedChars).toBe(saved.extractedText.length);
         expect(saved.extractedTextKey).toBeUndefined();
         expect(saved.extractionProgress).toBeUndefined();
+
+        // The assembly spent no subrequests on them: the deletes are recorded and run apart.
+        expect(slices.every((key) => objects.has(key))).toBe(true);
+        await runScheduledDeletes();
         expect(slices.every((key) => !objects.has(key))).toBe(true);
         expect(objects.has(jobManifestKey(fileId, "job1"))).toBe(false);
 
         // A redelivery changes nothing, and reads nothing.
         bucket.download.mockClear();
+        bucket.list.mockClear();
         await consume({ jobId: "job1", pagesDone: 20, pagesTotal: 20, type: "done" });
         expect(bucket.download).not.toHaveBeenCalled();
+        expect(bucket.list).not.toHaveBeenCalled();
         expect(await row()).toEqual(saved);
     });
 
@@ -583,6 +699,76 @@ describe("assembling a finished job", () => {
     });
 });
 
+describe("the output of a job nobody waits for", () => {
+    const outputOf = (jobId: string) => [...objects.keys()].filter((key) => key.startsWith(`extracted/${fileId}/${jobId}/`));
+
+    it("is emptied by the job's last word when the file is gone", async () => {
+        leaveOutput("ghost", [{ content: "a" }, { content: "b" }]);
+        await harness.run(async (ctx: any) => await ctx.db.delete("chatFiles", fileId));
+
+        await consume({ jobId: "ghost", pagesDone: 20, pagesTotal: 20, type: "done" });
+
+        expect(outputOf("ghost")).toEqual([]);
+    });
+
+    it("is emptied when the file is being deleted, though the delete's own prefix purge already ran", async () => {
+        await startJob("job1");
+        await patchRow({ discardingAt: Date.now() });
+        leaveOutput("job1", [{ content: "written after the purge" }]);
+
+        await consume({ jobId: "job1", reason: "cancelled", type: "failed" });
+
+        expect(outputOf("job1")).toEqual([]);
+    });
+
+    it("is emptied when the row names another job, except the text the row still names", async () => {
+        await startJob("jobB");
+
+        const textA = jobTextKey(fileId, "jobA");
+
+        objects.set(textA, encoder.encode("the older text"));
+        await patchRow({ extractedChars: 14, extractedText: "the older", extractedTextKey: textA });
+        leaveOutput("jobA", [{ content: "slice" }]);
+
+        await consume({ jobId: "jobA", pagesDone: 10, pagesTotal: 10, type: "done" });
+
+        expect(outputOf("jobA")).toEqual([textA]);
+        expect(await row()).toMatchObject({ extractionJobId: "jobB", extractionStatus: "processing" });
+    });
+
+    it("is emptied when the row failed that job (a stop), by its late last word", async () => {
+        await startJob("job1");
+        await patchRow({ extractionReason: "cancelled", extractionStatus: "failed" });
+        leaveOutput("job1", [{ content: "the slice that was being written" }]);
+
+        await consume({ jobId: "job1", reason: "cancelled", type: "failed" });
+
+        expect(outputOf("job1")).toEqual([]);
+    });
+
+    it("is stopped when it keeps reporting, once in a while, and its output is left until its last word", async () => {
+        leaveOutput("ghost", [{ content: "a" }]);
+        await harness.run(async (ctx: any) => await ctx.db.delete("chatFiles", fileId));
+
+        await consume({ jobId: "ghost", pagesDone: 10, pagesTotal: 40, type: "progress" });
+        await consume({ jobId: "ghost", pagesDone: 20, pagesTotal: 40, type: "progress" });
+
+        expect(cancels()).toEqual([{ fileId, jobId: "ghost", purge: "job" }]);
+        expect(outputOf("ghost")).not.toEqual([]);
+    });
+
+    it("builds no prefix from ids that are not ids", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.delete("chatFiles", fileId));
+        bucket.list.mockClear();
+
+        await consume({ jobId: "job/../1", type: "failed" });
+        await consume({ fileId: "a/../b", jobId: "job1", type: "failed" });
+
+        expect(bucket.list).not.toHaveBeenCalled();
+        expect(cancels()).toEqual([]);
+    });
+});
+
 describe("a lost message", () => {
     beforeEach(async () => {
         await startJob();
@@ -600,7 +786,7 @@ describe("a lost message", () => {
         expect(mocks.worker).not.toHaveBeenCalled();
     });
 
-    it("settles the row from a done the queue lost, and assembles it", async () => {
+    it("hands a done the queue lost to the queue's own consumer, in an invocation of its own, and the row settles there", async () => {
         leaveOutput("job1", [{ content: "recovered" }]);
         workerAnswer = () => Response.json(status("job1", { pagesDone: 10, pagesTotal: 10, state: "done" }), { status: 200 });
         vi.setSystemTime(Date.now() + RECONCILE_QUIET_MS + 1);
@@ -608,6 +794,25 @@ describe("a lost message", () => {
         await check();
 
         expect(workerCalls.map((entry) => `${entry.method} ${entry.path}`)).toEqual(["GET /jobs/job1"]);
+        // Enqueued on the jobs queue's root shard, not assembled by this scheduled check.
+        expect(mocks.enqueued).toEqual([{ args: { fileId, jobId: "job1", pagesDone: 10, pagesTotal: 10, type: "done" }, options: { shardKey: "__root__" } }]);
+        expect((await row())!.extractionStatus).toBe("processing");
+        expect(bucket.download).not.toHaveBeenCalled();
+
+        await consume(mocks.enqueued[0]!.args);
+        expect(await row()).toMatchObject({ extractedText: "recovered", extractionStatus: "completed" });
+    });
+
+    it("retries an assembly that died, from the next check: the lease it held lapses by itself", async () => {
+        leaveOutput("job1", [{ content: "recovered" }]);
+        // The delivery that took the lease dies without giving it back.
+        await expect(apply({ jobId: "job1", pagesDone: 10, pagesTotal: 10, type: "done" })).resolves.toMatchObject({ outcome: "assemble" });
+        workerAnswer = () => Response.json(status("job1", { pagesDone: 10, pagesTotal: 10, state: "done" }), { status: 200 });
+        vi.setSystemTime(Date.now() + DONE_LEASE_MS + RECONCILE_QUIET_MS + 1);
+
+        await check();
+        await consume(mocks.enqueued[0]!.args);
+
         expect(await row()).toMatchObject({ extractedText: "recovered", extractionStatus: "completed" });
     });
 
@@ -685,18 +890,21 @@ describe("a lost message", () => {
         expect(checks()).toHaveLength(before);
     });
 
-    it("checks again after its interval while the job runs, and not when it is the lease's lapse", async () => {
-        const first = checks();
-
-        // The check `startDocumentJob` scheduled with the job, on the root shard where the queue's messages run.
-        expect(first).toEqual([RECONCILE_FIRST_MS]);
+    it("checks again after its interval while the job runs, once, even when this check's work throws", async () => {
+        // The first check was scheduled with the job, on the root shard where the queue's messages run.
+        expect(checks()).toEqual([RECONCILE_FIRST_MS]);
         expect(harness.scheduler.list().every((job) => (job as unknown as { shardKey?: string }).shardKey === "__root__")).toBe(true);
 
-        await check({});
+        await check();
         expect(checks()).toEqual([RECONCILE_FIRST_MS, RECONCILE_INTERVAL_MS]);
 
-        await check({ once: true });
-        expect(checks()).toEqual([RECONCILE_FIRST_MS, RECONCILE_INTERVAL_MS]);
+        // The scheduler retries a job that throws, which would start a second chain: this one logs and goes on.
+        workerAnswer = () => Response.json(status("job1", { state: "done" }), { status: 200 });
+        mocks.enqueueError = new Error("queue down");
+        vi.setSystemTime(Date.now() + RECONCILE_QUIET_MS + 1);
+
+        await expect(check()).resolves.toBeNull();
+        expect(checks()).toEqual([RECONCILE_FIRST_MS, RECONCILE_INTERVAL_MS, RECONCILE_INTERVAL_MS]);
     });
 });
 
@@ -709,6 +917,29 @@ describe("stopping and erasing", () => {
 
         expect(workerCalls.map((entry) => `${entry.method} ${entry.path}`)).toEqual(["DELETE /jobs/job1"]);
         expect([...objects.keys()].filter((key) => key.startsWith(`extracted/${fileId}/`))).toEqual([]);
+    });
+
+    it("stops the job and empties its output, but never the text the row names, and has the scheduler try again while the Worker cannot be reached", async () => {
+        const text = jobTextKey(fileId, "job0");
+
+        objects.set(text, encoder.encode("the text a reader uses"));
+        leaveOutput("job0", [{ content: "a" }]);
+        await patchRow({ extractedText: "the", extractedTextKey: text, extractionJobId: "job0", extractionStatus: "completed" });
+        workerAnswer = () => new Response("{}", { status: 503 });
+
+        await expect((cancelDocumentJob as any).handler(actionContext(), { fileId, jobId: "job0", purge: "job" })).rejects.toThrow(
+            "Could not tell the document-jobs Worker",
+        );
+
+        expect([...objects.keys()].filter((key) => key.startsWith(`extracted/${fileId}/job0/`))).toEqual([text]);
+    });
+
+    it("stops a job a given-up marker names when the file is deleted, though its row is no longer processing", async () => {
+        await patchRow({ extractionJobId: "abandoned:job9", extractionStatus: "completed" });
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(deleteFiles, { fileIds: [fileId], force: true }));
+
+        expect(cancels()).toEqual([{ fileId, jobId: "job9", purge: "file" }]);
     });
 
     it("empties everything under the file's prefix when the file is deleted, and the file's own object stays out of it", async () => {
@@ -769,6 +1000,11 @@ describe("the queue's messages", () => {
             { fileId: "", jobId: "j", pagesDone: 1, pagesTotal: 2, type: "done" },
             { fileId: "f", jobId: 5, pagesDone: 1, pagesTotal: 2, type: "done" },
             { fileId: "f", jobId: "j", pagesDone: 1, pagesTotal: 2, reason: 5, type: "failed" },
+            // Ids a prefix is built from are the Worker's own shape, or the message is refused.
+            { fileId: "a/../b", jobId: "j", pagesDone: 1, pagesTotal: 2, type: "failed" },
+            { fileId: "..", jobId: "j", pagesDone: 1, pagesTotal: 2, type: "failed" },
+            { fileId: "f", jobId: "j/1", pagesDone: 1, pagesTotal: 2, type: "failed" },
+            { fileId: "f", jobId: "abandoned:j", pagesDone: 1, pagesTotal: 2, type: "failed" },
         ]) {
             expect(parseDocumentExtractionMessage(bad), JSON.stringify(bad)).toBeUndefined();
         }

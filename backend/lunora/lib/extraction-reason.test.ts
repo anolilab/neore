@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     classifyParserAnswer,
+    extractionMessageFor,
     EXTRACTION_MESSAGES,
     extractionFailureNote,
     isStalePending,
@@ -24,7 +25,9 @@ describe("classifyParserAnswer", () => {
 
     it("words too_many_pages for the chip and for the model, and never offers a retry", () => {
         expect(EXTRACTION_MESSAGES.too_many_pages).toBe("This document has more than 600 pages, so its text could not be read. Split it into smaller files.");
-        expect(extractionFailureNote("report.pdf", "too_many_pages")).toBe("report.pdf could not be read: it has more than 600 pages");
+        // The note to the model names no limit: which reader tried, the parser (600 pages) or the document jobs (20,000), is not in a reason.
+        expect(extractionFailureNote("report.pdf", "too_many_pages")).toBe("report.pdf could not be read: it has too many pages");
+        expect(extractionFailureNote("report.pdf", "too_large")).toBe("report.pdf could not be read: it is too large");
         expect(RETRYABLE_EXTRACTION_REASONS.has("too_many_pages")).toBe(false);
     });
 });
@@ -74,9 +77,25 @@ describe("isStalePending", () => {
         expect(isStalePending({ extractionJobId: "j", extractionStatus: "processing" }, now)).toBe(false);
     });
 
+    it("does not call a row stale for a job that was given up: the parser is reading it, and has its own limits", () => {
+        expect(isStalePending({ extractionJobId: "abandoned:j", extractionPendingAt: now - 10 * STALE_JOB_MS, extractionStatus: "processing" }, now)).toBe(
+            false,
+        );
+        expect(isStalePending({ extractionJobId: "abandoned:j", extractionProgress: { updatedAt: 1 }, extractionStatus: "processing" }, now)).toBe(false);
+    });
+
     it("does not call a finished or failed job stale", () => {
         expect(isStalePending({ extractionJobId: "j", extractionPendingAt: 1, extractionStatus: "completed" }, now)).toBe(false);
         expect(isStalePending({ extractionJobId: "j", extractionPendingAt: 1, extractionStatus: "failed" }, now)).toBe(false);
+    });
+});
+
+describe("extractionMessageFor", () => {
+    it("words the limits of the reader that failed: a job's, never the Worker parser's", () => {
+        expect(extractionMessageFor("too_large", true)).toBe("This document is larger than 2 GB, so its text could not be read.");
+        expect(extractionMessageFor("too_many_pages", true)).toContain("more than 20000 pages");
+        expect(extractionMessageFor("too_large", false)).toBe(EXTRACTION_MESSAGES.too_large);
+        expect(extractionMessageFor("no_text", true)).toBe(EXTRACTION_MESSAGES.no_text);
     });
 });
 

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { documentTextOf } from "./extraction";
-import { assembleJobText, jobManifestKey, jobTextKey, permanentFailureOf, sliceText } from "./extraction-assemble";
+import { assembleJobText, jobManifestKey, jobTextKey, MAX_SLICES, permanentFailureOf, sliceText } from "./extraction-assemble";
 import { EXTRACTED_TEXT_PREVIEW_BYTES } from "../lib/extracted-text";
 import { DocumentJobError } from "../lib/document-job-error";
 import type { TextObjectStore } from "../lib/extracted-text-writer";
@@ -160,10 +160,10 @@ describe("assembleJobText", () => {
     });
 
     it("streams a long document in order into the stored shape, with a preview of the first 256 KB, never holding it whole", async () => {
-        // 300 slices of 2,000 pages: about 14 MB of text, in a store whose parts are the real 8 MiB.
+        // The most slices one assembly reads, about 14 MB of text, in a store whose parts are the real 8 MiB.
         const line = `${"lorem ipsum ".repeat(50)}\n`;
-        const slices: Slice[] = Array.from({ length: 300 }, (_, index) => {
-            return { content: `[${String(index)}] ${line.repeat(80)}`, from: index * 10 + 1, to: index * 10 + 10 };
+        const slices: Slice[] = Array.from({ length: MAX_SLICES }, (_, index) => {
+            return { content: `[${String(index)}] ${line.repeat(95)}`, from: index * 10 + 1, to: index * 10 + 10 };
         });
         const { objects, parts, storage } = bucket(slices);
 
@@ -173,7 +173,7 @@ describe("assembleJobText", () => {
         expect(written.key).toBe(jobTextKey(FILE, JOB));
         expect(stored).toHaveLength(written.chars);
         expect(stored.startsWith("[0] lorem")).toBe(true);
-        expect(stored.indexOf("[299] ")).toBeGreaterThan(stored.indexOf("[298] "));
+        expect(stored.indexOf("[249] ")).toBeGreaterThan(stored.indexOf("[248] "));
         expect(stored.indexOf("[1] ")).toBeLessThan(stored.indexOf("[2] "));
         expect(written.preview).toBe(stored.slice(0, written.preview.length));
         expect(new TextEncoder().encode(written.preview).byteLength).toBeLessThanOrEqual(EXTRACTED_TEXT_PREVIEW_BYTES);
@@ -201,6 +201,22 @@ describe("assembleJobText", () => {
         objects.delete(slicePath(1, 1));
 
         await expect(assembleJobText(storage, FILE, JOB)).rejects.toMatchObject({ reason: "failed" });
+    });
+
+    it("reads at most MAX_SLICES slices in one assembly, and fails a longer manifest for good before reading any", async () => {
+        const listed = (count: number) =>
+            Array.from({ length: count }, (_, index) => {
+                return { from: index + 1, key: slicePath(index + 1, index + 1), to: index + 1 };
+            });
+        const within = bucket([{ content: "a", from: 1, to: 1 }], { fileId: FILE, jobId: JOB, slices: listed(MAX_SLICES) });
+
+        // Empty slices: all missing, so the assembly stops at the first read, but past the manifest's check.
+        await expect(assembleJobText(within.storage, FILE, JOB)).rejects.toMatchObject({ message: expect.stringContaining("cannot be read") });
+
+        const past = bucket([{ content: "a", from: 1, to: 1 }], { fileId: FILE, jobId: JOB, slices: listed(MAX_SLICES + 1) });
+
+        await expect(assembleJobText(past.storage, FILE, JOB)).rejects.toMatchObject({ message: expect.stringContaining("at most"), reason: "failed" });
+        expect(past.reads).toEqual([jobManifestKey(FILE, JOB)]);
     });
 
     it("says no text when every slice is empty", async () => {

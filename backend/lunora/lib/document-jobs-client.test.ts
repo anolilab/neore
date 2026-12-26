@@ -1,16 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { parseJobSpec } from "../../../services/document-jobs/src/validate";
-import {
-    ABANDONED_JOB,
-    JOB_ID_PATTERN,
-    createDocumentJobsClient,
-    hasLiveDocumentJob,
-    isSubmittableDocument,
-    newDocumentJobId,
-    parseDocumentJobStatus,
-    type DocumentJobSpec,
-} from "./document-jobs-client";
+import { ABANDONED_JOB, documentJobIdOf, hasLiveDocumentJob, isSafeJobPath, JOB_ID_PATTERN } from "./document-job-id";
+import { createDocumentJobsClient, isSubmittableDocument, newDocumentJobId, parseDocumentJobStatus, type DocumentJobSpec } from "./document-jobs-client";
 
 const SECRET_REQUIRED = /secret/u;
 const KEY = `agent-files/${"a".repeat(64)}/123e4567-e89b-12d3-a456-426614174000`;
@@ -52,10 +44,32 @@ describe("what the Worker takes", () => {
         expect(JOB_ID_PATTERN.test(`${ABANDONED_JOB}x`)).toBe(false);
     });
 
+    it("builds a prefix only from ids the Worker's own rules allow, since a queue message names them", () => {
+        expect(isSafeJobPath("file1", "job-1_x")).toBe(true);
+        expect(isSafeJobPath("k57:abc.def", "123e4567-e89b-12d3-a456-426614174000")).toBe(true);
+
+        for (const [fileId, jobId] of [
+            ["", "job1"],
+            ["file1", ""],
+            ["..", "job1"],
+            ["a/../b", "job1"],
+            ["file1", "job/1"],
+            ["file1", "abandoned:job1"],
+            ["file1", "j".repeat(65)],
+            ["f".repeat(129), "job1"],
+        ] as const) {
+            expect(isSafeJobPath(fileId, jobId), `${fileId} ${jobId}`).toBe(false);
+        }
+    });
+
     it("tells a run of the Worker from one given up", () => {
         expect(hasLiveDocumentJob({})).toBe(false);
         expect(hasLiveDocumentJob({ extractionJobId: "abc" })).toBe(true);
         expect(hasLiveDocumentJob({ extractionJobId: `${ABANDONED_JOB}abc` })).toBe(false);
+        // The marker keeps the id a cancel is sent for.
+        expect(documentJobIdOf({})).toBeUndefined();
+        expect(documentJobIdOf({ extractionJobId: "abc" })).toBe("abc");
+        expect(documentJobIdOf({ extractionJobId: `${ABANDONED_JOB}abc` })).toBe("abc");
     });
 });
 

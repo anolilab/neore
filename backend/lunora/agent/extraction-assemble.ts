@@ -18,8 +18,14 @@ import { readStoredText, type StorageReader } from "../lib/storage-read";
 /** The Worker holds an event line to 8 MiB (`MAX_EVENT_LINE_BYTES`); a slice object is that line, with a little to spare for its framing. */
 const MAX_SLICE_BYTES = 9 * 1024 * 1024;
 
-/** The most slices a manifest may list: a 20,000-page job is 2,000 slices of 10 pages (OCR), so more is not ours. */
-const MAX_SLICES = 20_000;
+/**
+ * The most slices one assembly reads. Each slice costs a read, a second read when it holds a table, and a delete when its job is cleaned up, so 250
+ * slices stay near 750 subrequests with the upload's parts, under the 1,000 one invocation may make. The Worker cannot send more here: a PDF is
+ * cut every 200 pages (100 slices at its 20,000-page limit) and, with OCR on, every 10 pages up to 2,000 pages (200 slices); a document that is not a
+ * PDF is one slice. A manifest past it is not this Worker's, and fails for good rather than retrying until the job's own limit. An assembly that
+ * resumes across invocations is for a Worker that sends more.
+ */
+export const MAX_SLICES = 250;
 
 const MAX_MANIFEST_BYTES = 8 * 1024 * 1024;
 
@@ -71,8 +77,12 @@ const readJson = async (storage: StorageReader, key: string, maxBytes: number): 
 
 /** The manifest's slices, in page order, each a key under the job's own `slices/` prefix and nothing else. */
 const slicesOf = (manifest: Record<string, unknown>, fileId: string, jobId: string): SliceRef[] => {
-    if (manifest.fileId !== fileId || manifest.jobId !== jobId || !Array.isArray(manifest.slices) || manifest.slices.length > MAX_SLICES) {
+    if (manifest.fileId !== fileId || manifest.jobId !== jobId || !Array.isArray(manifest.slices)) {
         throw new DocumentJobError("failed", "The manifest is not this job's");
+    }
+
+    if (manifest.slices.length > MAX_SLICES) {
+        throw new DocumentJobError("failed", `The manifest lists ${String(manifest.slices.length)} slices; one assembly reads at most ${String(MAX_SLICES)}`);
     }
 
     const slicePrefix = `${jobOutputPrefix(fileId, jobId)}slices/`;

@@ -16,7 +16,7 @@ import { FILE_ATTACH_SCOPE, FILE_ATTACH_TTL_MS } from "./file-attach-claim";
 import { checkThreadAccessBatchHandler } from "./threads";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { paginatedDocsOf } from "../lib/output-validators";
-import { hasLiveDocumentJob } from "../lib/document-jobs-client";
+import { abandonedMarkerOf, documentJobIdOf, hasLiveDocumentJob } from "../lib/document-job-id";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { extractedPrefixFor, extractedTextKeyFor, extractedTextOwner } from "../lib/extracted-text";
@@ -947,7 +947,6 @@ const discardFileRow = async (
         _id: Id<"chatFiles">;
         discardingAt?: number;
         extractionJobId?: string;
-        extractionStatus?: string;
         hash: string;
         mediaType: string;
         storageId: string;
@@ -986,20 +985,21 @@ const discardFileRow = async (
         await record(extractedTextKeyFor(file._id));
     }
 
-    // A document job (`agent/extraction-jobs.ts`) wrote under `extracted/<fileId>/`, and may still be writing: it is told to stop and the prefix is emptied
-    // after it answered. The prefix is recorded as well, so the sweep empties it if that action dies. Only a file that ever had a job has either.
-    if (file.extractionJobId !== undefined) {
-        await record(extractedPrefixFor(file._id));
+    // A document job (`agent/extraction-jobs.ts`) wrote under `extracted/<fileId>/`, and may still be writing: it is told to stop (retried by the
+    // scheduler until the Worker answers) and the prefix is emptied after it did. The prefix is recorded as well, so the sweep empties it if that action
+    // dies, and a message of the job that comes later, naming a row that is gone, empties what it wrote since. Only a file that ever had a job has any.
+    const jobId = documentJobIdOf(file);
 
-        if (file.extractionStatus === "processing" && hasLiveDocumentJob(file)) {
-            await runAfterOnShard(
-                context.scheduler,
-                0,
-                internal.agent.extraction_jobs.cancelDocumentJob,
-                { fileId: file._id, jobId: file.extractionJobId, purge: "file" },
-                ROOT_SHARD_KEY,
-            );
-        }
+    if (jobId !== undefined) {
+        await record(extractedPrefixFor(file._id));
+        // Whatever the row's status: a run given up (`abandoned:<id>`), or one the person cancelled, may still be running if its stop never got through.
+        await runAfterOnShard(
+            context.scheduler,
+            0,
+            internal.agent.extraction_jobs.cancelDocumentJob,
+            { fileId: file._id, jobId, purge: "file" },
+            ROOT_SHARD_KEY,
+        );
     }
 
     const { page: grants } = await context.db.chatFileAccess.findMany({ where: { fileId: file._id } });
@@ -1211,8 +1211,27 @@ export const markExtractionProcessing = internalMutation
             return null;
         }
 
-        // A retry starts from a clean row: the last failure's wording goes while it reads again.
-        await patchRow(ctx.db, "chatFiles", file, { extractionError: undefined, extractionReason: undefined, extractionStatus: "processing" });
+        // A retry starts from a clean row: the last failure's wording goes while it reads again. The Worker parser is reading it now, so a job the row
+        // still names (it failed or was stopped, and this is the retry on the other path) is given up: the row stops naming it, its progress goes, and
+        // a run that may still be going is told to stop. Left as it was, the chip would offer to stop a read that is no job's, and read as stalled.
+        const job = hasLiveDocumentJob(file) ? file.extractionJobId : undefined;
+
+        await patchRow(ctx.db, "chatFiles", file, {
+            extractionError: undefined,
+            extractionReason: undefined,
+            extractionStatus: "processing",
+            ...(job !== undefined && { extractionJobId: abandonedMarkerOf(job), extractionProgress: undefined }),
+        });
+
+        if (job !== undefined) {
+            await runAfterOnShard(
+                ctx.scheduler,
+                0,
+                internal.agent.extraction_jobs.cancelDocumentJob,
+                { fileId: file._id, jobId: job, purge: "job" },
+                ROOT_SHARD_KEY,
+            );
+        }
 
         return null;
     });

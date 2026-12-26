@@ -27,6 +27,7 @@
 import { defineQueue } from "@lunora/queue";
 import type { QueueMessage } from "@lunora/queue";
 
+import { isSafeJobPath } from "./lib/document-job-id";
 import { CONSUME_EXTRACTION_MESSAGE_REF } from "./lib/document-jobs-refs";
 import { withTransportRetry } from "./lib/job-dispatch";
 import { LAPSE_UNCLAIMED_JOB_REF, RUN_JOB_ONCE_REF } from "./lib/job-once-refs";
@@ -176,9 +177,8 @@ export const parseDocumentExtractionMessage = (body: unknown): DocumentExtractio
 
     if (
         typeof fileId !== "string" ||
-        fileId === "" ||
         typeof jobId !== "string" ||
-        jobId === "" ||
+        !isSafeJobPath(fileId, jobId) ||
         !TYPES.has(type) ||
         !isCount(pagesDone) ||
         !isCount(pagesTotal) ||

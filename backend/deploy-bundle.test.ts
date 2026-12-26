@@ -165,6 +165,8 @@ describe("deployed Worker bundles", () => {
             expect(text, workflow).toContain('DOCUMENT_JOBS_SECRET: "${{ secrets.DOCUMENT_JOBS_SECRET }}"');
             // eslint-disable-next-line no-template-curly-in-string -- the needles are GitHub Actions expressions
             expect(text, workflow).toContain('DOCUMENT_JOBS_PROBE: "${{ vars.DOCUMENT_JOBS_PROBE }}"');
+            // eslint-disable-next-line no-template-curly-in-string -- the needles are GitHub Actions expressions
+            expect(text, workflow).toContain('DOCUMENT_JOBS_EU_VERIFIED: "${{ vars.DOCUMENT_JOBS_EU_VERIFIED }}"');
         }
     });
 

@@ -35,6 +35,16 @@ describe("AttachmentExtractionNotice", () => {
         expect((screen.getByRole("button", { name: "Try again to read plan.docx" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
+    it("says a stopped read was stopped, in its own words, and offers Try again", () => {
+        const retry = vi.fn();
+
+        render(<AttachmentExtractionNotice id="notice" name="plan.docx" onRetry={retry} reason="cancelled" />);
+
+        expect(screen.getByText("Reading this document was stopped.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Try again to read plan.docx" }));
+        expect(retry).toHaveBeenCalledOnce();
+    });
+
     it("does not offer Try again when the file itself is the problem", () => {
         render(<AttachmentExtractionNotice id="notice" name="plan.docx" onRetry={vi.fn()} reason="unreadable" />);
 

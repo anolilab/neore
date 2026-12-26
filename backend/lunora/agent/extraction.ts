@@ -136,7 +136,7 @@ export const extractDocumentText = internalAction
         fileId: v.id("chatFiles"),
         mediaType: v.string(),
         storageId: v.string(),
-        /** The person the flag is read for. Absent: the holder of the file's grant (`getExtractionUser`). */
+        /** The person the flag is read for: the uploader, or whoever asked for the retry. Absent: the file is read with the parser. */
         userId: v.optional(v.string()),
     })
     .action(async ({ args, ctx }) => {

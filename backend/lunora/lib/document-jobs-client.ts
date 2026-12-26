@@ -10,16 +10,6 @@ import { SERVICE_ORIGIN, type ServiceFetch } from "./services";
 const STORED_FILE_KEY = /^agent-files\/[\da-f]{64}(?:\/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})?$/u;
 const MIME_PATTERN = /^[\w!#$&+.^-]+\/[\w!#$&+.^-]+$/u;
 
-/** A job id is a path segment of the container's API (`^[\w-]{1,64}$`). */
-export const JOB_ID_PATTERN = /^[\w-]{1,64}$/u;
-
-/** What `chatFiles.extractionJobId` starts with after the run it named was given up for the Worker parser: no job id can (`:` is not one). */
-export const ABANDONED_JOB = "abandoned:";
-
-/** Whether the row names a run of the jobs Worker (not one given up for the Worker parser). */
-export const hasLiveDocumentJob = (file: { extractionJobId?: string }): boolean =>
-    file.extractionJobId !== undefined && !file.extractionJobId.startsWith(ABANDONED_JOB);
-
 /** Whether the Worker would accept this stored file (its key and media type) as a job. */
 export const isSubmittableDocument = (key: string, mime: string): boolean => STORED_FILE_KEY.test(key) && mime.length <= 255 && MIME_PATTERN.test(mime);
 

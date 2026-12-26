@@ -277,6 +277,20 @@ describe("deploy env bindings", () => {
         expect(alchemyScript).toContain(`Cloudflare.Queues.Queue("document-extractions", { name: named("${documentExtractions.name}") })`);
     });
 
+    // The first switch is a variable that could be set for every environment at once; this one is the owner's word that the EU check passed.
+    it("refuses a production deploy of the document-jobs Worker unless DOCUMENT_JOBS_EU_VERIFIED says its EU placement was checked", () => {
+        expect(alchemyScript).toContain('const documentJobsEuVerified = process.env.DOCUMENT_JOBS_EU_VERIFIED === "true";');
+        expect(alchemyScript).toContain('if (documentJobsEnabled && stage === "production" && !documentJobsEuVerified && !destroying) {');
+
+        // The guard stands before anything of the Worker is declared, and both workflows pass the variable (the deploy-bundle test pins the rest).
+        expect(alchemyScript.indexOf("!documentJobsEuVerified")).toBeLessThan(alchemyScript.indexOf("export const DocumentJobs = "));
+        // eslint-disable-next-line no-template-curly-in-string -- the needle is a GitHub Actions expression
+        const needle = 'DOCUMENT_JOBS_EU_VERIFIED: "${{ vars.DOCUMENT_JOBS_EU_VERIFIED }}"';
+
+        expect(deployWorkflow).toContain(needle);
+        expect(readFileSync(join(REPO_ROOT, ".github/workflows/drift.yml"), "utf8")).toContain(needle);
+    });
+
     it("refuses to deploy the document-jobs Worker without its secret", () => {
         expect(alchemyScript).toContain('if (documentJobsEnabled && documentJobsSecret === "" && !destroying) {');
     });

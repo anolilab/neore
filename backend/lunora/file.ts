@@ -30,7 +30,7 @@ import { fileGatedByLockedChat } from "./agent/files";
 import { finalizeStagedUpload, purgeStagedUploads } from "./lib/chat-upload";
 import { finalizeStagedReferenceMedia } from "./lib/reference-media-upload";
 import { authAction, authMutation, authQuery, rateLimit } from "./lib/crpc";
-import { hasLiveDocumentJob } from "./lib/document-jobs-client";
+import { hasLiveDocumentJob } from "./lib/document-job-id";
 import { EXTRACTION_MESSAGES, RETRYABLE_EXTRACTION_REASONS, extractionReasonOf, isStalePending } from "./lib/extraction-reason";
 import { vExtractionReason } from "./lib/extraction-reason-validator";
 import { displayUrlExpiresInSeconds } from "./lib/storage-ref";

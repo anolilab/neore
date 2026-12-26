@@ -5,4 +5,3 @@
  * `_generated/internal`. `document-jobs-refs.test.ts` pins the string to the generated reference.
  */
 export const CONSUME_EXTRACTION_MESSAGE_REF = "agent_extraction_jobs:consumeExtractionMessage";
-export const RECONCILE_DOCUMENT_JOB_REF = "agent_extraction_jobs:reconcileDocumentJob";

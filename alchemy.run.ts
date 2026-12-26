@@ -156,6 +156,18 @@ if (documentJobsEnabled && documentJobsSecret === "" && !destroying) {
     );
 }
 
+// The container-backed reader sends document text through a container, so production gets it only after its EU placement was checked on staging
+// (`services/document-jobs/README.md`, "Location"). `DOCUMENT_JOBS_ENABLED` is a repository-or-environment variable and could reach production by
+// accident; this second, explicit switch is the owner saying that check passed. Without it a production deploy with the first one set stops here, before
+// the Worker, its container, the binding or the consumer is declared.
+const documentJobsEuVerified = process.env.DOCUMENT_JOBS_EU_VERIFIED === "true";
+
+if (documentJobsEnabled && stage === "production" && !documentJobsEuVerified && !destroying) {
+    throw new Error(
+        'Cannot deploy: DOCUMENT_JOBS_ENABLED is true for production, but DOCUMENT_JOBS_EU_VERIFIED is not. Check the container\'s placement on staging first (services/document-jobs/README.md, "Location"), then set DOCUMENT_JOBS_EU_VERIFIED=true for production.',
+    );
+}
+
 // OFF by default, only with `DOCUMENT_JOBS_ENABLED`, and never on production (a repository-level variable cannot expose it): the document-jobs Worker gets a workers.dev URL, so the owner can call its
 // `GET /placement` (with the secret) and read where the container runs. For a staging check only; unset it and redeploy to remove the URL.
 const documentJobsProbe = documentJobsEnabled && stage !== "production" && process.env.DOCUMENT_JOBS_PROBE === "true";

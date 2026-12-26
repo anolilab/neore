@@ -5,6 +5,7 @@
  *
  * Only imports the document limits, which import nothing.
  */
+import { hasLiveDocumentJob } from "./document-job-id";
 import { MAX_EXTRACTION_DOCUMENT_MEGABYTES, MAX_EXTRACTION_DOCUMENT_PAGES } from "./document-limits";
 
 export const EXTRACTION_REASONS = [
@@ -39,6 +40,19 @@ export const EXTRACTION_MESSAGES: Record<ExtractionReason, string> = {
     unsupported: "This file type is not supported, so its text could not be read.",
 };
 
+/** What the document-jobs Worker reads (`services/document-jobs/README.md`, "Limits"): its failures say these, not the parser's. */
+export const MAX_JOB_DOCUMENT_GIB = 2;
+export const MAX_JOB_DOCUMENT_PAGES = 20_000;
+
+const JOB_EXTRACTION_MESSAGES: Partial<Record<ExtractionReason, string>> = {
+    too_large: `This document is larger than ${String(MAX_JOB_DOCUMENT_GIB)} GB, so its text could not be read.`,
+    too_many_pages: `This document has more than ${String(MAX_JOB_DOCUMENT_PAGES)} pages, so its text could not be read. Split it into smaller files.`,
+};
+
+/** The sentence stored with a failed row. A failure of the document jobs words its own limits, never the Worker parser's. */
+export const extractionMessageFor = (reason: ExtractionReason, fromJob: boolean): string =>
+    (fromJob ? JOB_EXTRACTION_MESSAGES[reason] : undefined) ?? EXTRACTION_MESSAGES[reason];
+
 /** The reason in a clause that follows "<file> could not be read:", for the note a message carries to the model. */
 const EXTRACTION_CLAUSES: Record<ExtractionReason, string> = {
     cancelled: "reading it was stopped",
@@ -46,8 +60,9 @@ const EXTRACTION_CLAUSES: Record<ExtractionReason, string> = {
     no_text: "it contains no text",
     scanned: "it is a scan without a text layer",
     timeout: "reading it took too long",
-    too_large: `it is larger than ${String(MAX_EXTRACTION_DOCUMENT_MEGABYTES)} MB`,
-    too_many_pages: `it has more than ${String(MAX_EXTRACTION_DOCUMENT_PAGES)} pages`,
+    // No number: the limit depends on which reader tried (the Worker parser's, or the document jobs'), and the note only has the reason.
+    too_large: "it is too large",
+    too_many_pages: "it has too many pages",
     unavailable: "the document reader was not available",
     unreadable: "it may be damaged or protected",
     unsupported: "this file type is not supported",
@@ -131,7 +146,7 @@ export const jobLastSeenAt = (file: StaleCandidate): number | undefined => file.
  * job is judged by its progress, never by how long it has run, so a long document that keeps reporting is never shown as failed.
  */
 export const isStalePending = (file: StaleCandidate, now: number): boolean => {
-    if (file.extractionStatus === "processing" && file.extractionJobId !== undefined) {
+    if (file.extractionStatus === "processing" && hasLiveDocumentJob(file)) {
         const seen = jobLastSeenAt(file);
 
         return seen !== undefined && now - seen > STALE_JOB_MS;

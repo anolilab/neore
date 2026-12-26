@@ -34959,6 +34959,10 @@ msgid "Reading the reviews…"
 msgstr "Lecture des revues…"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document was stopped."
+msgstr "La lecture de ce document a été arrêtée."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading this document took too long."
 msgstr "La lecture de ce document a pris trop de temps."
 

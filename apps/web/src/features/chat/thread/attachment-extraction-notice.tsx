@@ -11,6 +11,9 @@ export const useExtractionReasonText = (): ((reason: ExtractionReason | undefine
 
     return (reason) => {
         switch (reason) {
+            case "cancelled": {
+                return t`Reading this document was stopped.`;
+            }
             case "no_text": {
                 return t`No text was found in this document.`;
             }
