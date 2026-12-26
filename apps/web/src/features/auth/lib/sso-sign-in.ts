@@ -3,6 +3,7 @@ import { msg } from "@lingui/core/macro";
 
 import type { useAuth } from "./auth-ui-provider";
 import { SSO_PATH } from "./auth-view-paths";
+import { outboundDestination } from "./sign-in-redirect";
 
 type AuthClient = ReturnType<typeof useAuth>["authClient"];
 
@@ -10,8 +11,15 @@ type AuthClient = ReturnType<typeof useAuth>["authClient"];
  * Starts an organization's single sign-on: by a work address, or by the provider the backend named to a refused member. The answer carries
  * the provider's page, and better-auth's client goes there.
  */
-export const startSso = async (authClient: AuthClient, by: { email: string } | { providerId: string }, callbackURL: string): Promise<void> => {
-    await authClient.$fetch("/sign-in/sso", { body: { ...by, callbackURL, errorCallbackURL: SSO_PATH }, method: "POST", throw: true });
+export const startSso = async (
+    authClient: AuthClient,
+    by: { email: string } | { providerId: string },
+    { callbackURL, redirectTo }: { callbackURL: string; redirectTo: string },
+): Promise<void> => {
+    // A refusal comes back to the page above, and a second try from there still goes where the first one was going.
+    const errorCallbackURL = `${SSO_PATH}?redirectTo=${encodeURIComponent(outboundDestination(redirectTo))}`;
+
+    await authClient.$fetch("/sign-in/sso", { body: { ...by, callbackURL, errorCallbackURL }, method: "POST", throw: true });
 };
 
 const REASONS: Record<string, MessageDescriptor> = {

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,11 +55,26 @@ describe("signing in with a company", () => {
 
         await waitFor(() =>
             expect(state.fetch).toHaveBeenCalledWith("/sign-in/sso", {
-                body: { callbackURL: "/chat/t1", email: "ada@acme.com", errorCallbackURL: "/auth/sso" },
+                body: { callbackURL: "/chat/t1", email: "ada@acme.com", errorCallbackURL: "/auth/sso?redirectTo=%2Fchat%2Ft1" },
                 method: "POST",
                 throw: true,
             }),
         );
+    });
+
+    it("can be used again after Back brings the page from the provider's", async () => {
+        const user = userEvent.setup();
+
+        state.fetch.mockResolvedValue({});
+        render(<SsoSignIn />);
+        await user.type(screen.getByLabelText("Work email"), "ada@acme.com");
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Continue" })).toBeNull());
+
+        act(() => {
+            globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+        });
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Continue" }).disabled).toBe(false);
     });
 
     it("says that an address has none, and takes another", async () => {

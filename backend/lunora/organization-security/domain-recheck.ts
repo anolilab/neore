@@ -112,6 +112,11 @@ export const recheckDomains = internalAction
                     await sendDomainProofMissing({ domain, isLapsed: change!.isLapsed, lapsesAt: change!.lapsesAt, to });
                 } catch (error) {
                     recheckLogger.error("A mail about a domain whose DNS record is gone could not be queued", { domainId: id, error });
+
+                    // The week starts again tomorrow: a domain is not taken back over a warning nobody was sent.
+                    if (!change!.isLapsed) {
+                        await ctx.runMutation(internal.organization_security.domain_recheck.recordRecheck, { domainId: id, isProved: true });
+                    }
                 }
             }
         }

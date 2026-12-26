@@ -77,9 +77,16 @@ describe(judgeSignIn, () => {
             ]);
         });
 
+        it("counts no more once the provider is gone, or signs the address in no longer", () => {
+            for (const rules of [STRONG, { ...STRONG, signInRule: "sso" } as OrganizationRules, { ...SSO, sso: { ...sso, domains: ["acme.de"] } }]) {
+                expect(judgeSignIn([rules], through, covered)).toMatchObject([{ reason: "two_factor" }]);
+                expect(judgeSignIn([rules], session({ ...through, secondFactorKind: "totp" } as never), covered)).toStrictEqual([]);
+            }
+        });
+
         it("leaves an owner the second factor as a way in, and no one else", () => {
             expect(judgeSignIn([{ ...SSO, isOwner: true }], withCode, covered)).toStrictEqual([]);
-            expect(judgeSignIn([{ ...SSO, isOwner: true }], session(), covered)).toHaveLength(1);
+            expect(judgeSignIn([{ ...SSO, isOwner: true }], session(), covered)).toMatchObject([{ acceptsSecondFactor: true, reason: "sso" }]);
         });
 
         it("asks a second factor of whom it cannot sign in: another address, or no working provider", () => {

@@ -180,6 +180,7 @@ describe("the screen of a refused sign-in", () => {
             refusals: [{ organizationId: "org-1", organizationName: "Acme", providerId: "org-sso-org-1", reason: "sso" }],
         };
         state.fetch.mockRejectedValueOnce({ error: { code: "SSO_NOT_AVAILABLE" } }).mockResolvedValueOnce({});
+        vi.stubGlobal("location", { hash: "", pathname: "/chat", reload, search: "?settings=true" });
         renderScreen();
 
         await user.click(await screen.findByRole("button", { name: "Continue to sign-in" }));
@@ -190,11 +191,25 @@ describe("the screen of a refused sign-in", () => {
         await user.click(screen.getByRole("button", { name: "Continue to sign-in" }));
         await waitFor(() => expect(state.fetch).toHaveBeenCalledTimes(2));
         expect(state.fetch).toHaveBeenLastCalledWith("/sign-in/sso", {
-            body: { callbackURL: "/", errorCallbackURL: "/auth/sso", providerId: "org-sso-org-1" },
+            body: { callbackURL: "/chat?settings=true", errorCallbackURL: "/auth/sso?redirectTo=%2Fchat%3Fsettings%3Dtrue", providerId: "org-sso-org-1" },
             method: "POST",
             throw: true,
         });
         expect(screen.queryByLabelText("Code from your authenticator app")).toBeNull();
+    });
+
+    it("lets an owner use a code instead, for when the provider is down", async () => {
+        const user = userEvent.setup();
+        const refusal = { acceptsSecondFactor: true, organizationId: "org-1", organizationName: "Acme", providerId: "org-sso-org-1", reason: "sso" };
+
+        state.standing.current = refused("sso", { refusals: [refusal], twoFactorEnabled: true });
+        state.verifyTotp.mockResolvedValue({});
+        renderScreen();
+
+        await screen.findByRole("button", { name: "Continue to sign-in" });
+        await user.type(screen.getByLabelText("Code from your authenticator app"), "123456");
+        await user.click(screen.getByRole("button", { name: "Confirm code" }));
+        await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     });
 
     it("lets the person leave the organization, after asking, or sign out", async () => {

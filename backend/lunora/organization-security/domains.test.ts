@@ -16,13 +16,14 @@ const OWNER = "user-owner";
 const ADMIN = "user-admin-member";
 const RIVAL_OWNER = "user-rival";
 
-const { dns, flag, mails, sessionFrom, sessions } = vi.hoisted(() => {
+const { dns, flag, mailer, mails, sessionFrom, sessions } = vi.hoisted(() => {
     const sessionByUser = new Map<string, { id: string; role: string }>();
 
     return {
         /** TXT records by name; `null` for a resolver that is down. */
         dns: { records: new Map<string, string[]>() as Map<string, string[]> | null },
         flag: { on: true },
+        mailer: { isDown: false },
         mails: [] as object[],
         sessionFrom: async (context: { auth: { userId?: string | null } }) => {
             const { userId } = context.auth;
@@ -49,6 +50,10 @@ vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await 
 vi.mock("../email/functions", () => {
     return {
         sendDomainProofMissing: async (mail: object) => {
+            if (mailer.isDown) {
+                throw new Error("queue down");
+            }
+
             mails.push(mail);
         },
     };
@@ -108,6 +113,13 @@ describe(normalizeDomain, () => {
     ])("refuses %s", (value) => {
         expect(normalizeDomain(value)).toBeUndefined();
     });
+});
+
+it("refuses a name whose proof would not fit in DNS", () => {
+    const label = "a".repeat(60);
+
+    expect(normalizeDomain(`${label}.${label}.${label}.${"b".repeat(50)}.com`)).toBeDefined();
+    expect(normalizeDomain(`${label}.${label}.${label}.${"b".repeat(58)}.com`)).toBeUndefined();
 });
 
 describe(domainOfEmail, () => {
@@ -329,6 +341,24 @@ describe("an organization's domains", () => {
             expect(mails).toHaveLength(2);
         });
 
+        it("starts the week again when the warning could not be sent", async () => {
+            const id = await addWithRecord("acme.com");
+
+            await check(id);
+            dns.records!.clear();
+
+            const start = Date.now();
+
+            mailer.isDown = true;
+            await recheck(start);
+            await expect(list()).resolves.toMatchObject([{ isVerified: true, lapsesAt: null }]);
+
+            mailer.isDown = false;
+            await recheck(start + 8 * DAY);
+            await expect(list()).resolves.toMatchObject([{ isVerified: true, lapsesAt: start + 15 * DAY }]);
+            expect(mails).toHaveLength(1);
+        });
+
         it("is kept while DNS does not answer, and when the record comes back", async () => {
             const id = await addWithRecord("acme.com");
 
@@ -373,6 +403,13 @@ describe("an organization's domains", () => {
         await expect(add("one-too-many.com")).rejects.toMatchObject({ code: "BAD_REQUEST" });
     });
 
+    /** The erase as the scheduler runs it: a step at a time, until nothing is left to do. */
+    const eraseAll = async () => {
+        for (let step = 0; step < 8; step += 1) {
+            await t.run(async (ctx: any) => await ctx.runMutation(deleteOrganizationSecurity, { organizationId: ORG }));
+        }
+    };
+
     describe("with an identity provider", () => {
         beforeEach(async () => {
             await t.run(async (ctx: any) => {
@@ -408,9 +445,8 @@ describe("an organization's domains", () => {
                 for (const providerId of ["org-sso-1", "google"]) {
                     await ctx.db.insert("account", { accountId: "x", createdAt: 1, providerId, updatedAt: 1, userId: OWNER });
                 }
-
-                await ctx.runMutation(deleteOrganizationSecurity, { organizationId: ORG });
             });
+            await eraseAll();
 
             await expect(rowsOf("organizationDomains")).resolves.toStrictEqual([]);
             await expect(rowsOf("ssoProvider")).resolves.toStrictEqual([]);
@@ -428,6 +464,7 @@ describe("an organization's domains", () => {
 
             await t.run(async (ctx: any) => await ctx.db.delete("organization", ORG));
             await sweep("ssoProvider");
+            await eraseAll();
             await expect(rowsOf("ssoProvider")).resolves.toStrictEqual([]);
         });
     });

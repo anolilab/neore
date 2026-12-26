@@ -308,6 +308,20 @@ describe("an organization's single sign-on", { timeout: 30_000 }, () => {
             expect(world.db.session).toStrictEqual([]);
         });
 
+        it("refuses a linked person whom the provider now gives an address outside the domains", async () => {
+            const person: Person = { email: "ada@acme.com", sub: "ada" };
+            const world = await connectedWorld(person);
+
+            await world.addUser("ada@acme.com", "member");
+            await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ pathname: "/chat" });
+
+            person.email = "ada@elsewhere.com";
+            world.db.session = [];
+            world.cookies.clear();
+            await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ search: expect.stringContaining("SSO_EMAIL_OUTSIDE_DOMAIN") });
+            expect(world.db.session).toStrictEqual([]);
+        });
+
         it("keeps none of the provider's tokens", async () => {
             const world = await connectedWorld({ email: "ada@acme.com", sub: "ada" });
 

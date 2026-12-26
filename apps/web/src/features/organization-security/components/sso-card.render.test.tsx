@@ -267,6 +267,36 @@ describe("company domains and single sign-on", () => {
         expect(screen.getByRole("switch").getAttribute("aria-disabled") ?? String(screen.getByRole<HTMLButtonElement>("switch").disabled)).toBe("true");
     });
 
+    it("says when the settings could not be read, and reads them again", async () => {
+        const user = userEvent.setup();
+
+        state.fetch.mockRejectedValueOnce(new Error("503"));
+        renderCards();
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("These settings could not be loaded.");
+        await user.click(within(alert).getByRole("button", { name: "Try again" }));
+        await screen.findByRole("button", { name: "Set up" });
+    });
+
+    it("empties a custom email field back to the usual one", async () => {
+        const user = userEvent.setup();
+
+        state.connection.current = { ...OIDC, emailField: "upn" };
+        renderCards();
+        await user.click(await screen.findByRole("button", { name: "Change" }));
+        await user.clear(screen.getByLabelText("Email field (optional)"));
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        await waitFor(() =>
+            expect(state.fetch).toHaveBeenCalledWith("/organization-sso/update", {
+                body: { oidc: { clientId: "client", emailField: "email" }, organizationId: "org-1" },
+                method: "POST",
+                throw: true,
+            }),
+        );
+    });
+
     it("shows nothing without the feature, but keeps what is there in reach", async () => {
         state.features.current = { sso: false };
         renderCards();

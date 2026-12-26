@@ -198,17 +198,28 @@ const assertSsoUser = async (ctx: HookContext, person: { email?: unknown; userId
  * The link an answer writes or refreshes, before it is stored. The provider's tokens are for reading a profile Neore already has, so none is
  * kept. And an address the provider itself calls unverified is nobody's: on an issuer that others share, anybody could have typed it.
  */
-const judgeSsoLink = (ctx: HookContext, link: { idToken?: unknown }): { data: Record<string, null> } | undefined => {
-    if (ssoProviderOf(ctx) === undefined) {
+const judgeSsoLink = async (ctx: HookContext, link: { idToken?: unknown }): Promise<{ data: Record<string, null> } | undefined> => {
+    const providerId = ssoProviderOf(ctx);
+
+    if (providerId === undefined || !ctx) {
         return undefined;
     }
 
-    if (ctx?.path === SSO_OIDC_CALLBACK_PATH) {
+    if (ctx.path === SSO_OIDC_CALLBACK_PATH) {
         // The callback checked the token's signature; only what it says is read here. Some providers send the claim as text.
         const claims = typeof link.idToken === "string" ? decodeJwt(link.idToken) : undefined;
 
         if (claims === undefined || String(claims.email_verified) === "false") {
             throw refuse(SSO_EMAIL_UNVERIFIED, "Your identity provider has not verified your email address.");
+        }
+
+        // The account keeps the address it has. One the provider now gives another address, outside the domains, is not signed in any more.
+        const provider = await readProvider((await getCurrentAdapter(ctx.context.adapter as never)) as unknown as SsoAdapter, providerId);
+        const { mapping } = JSON.parse(provider?.oidcConfig ?? "{}") as { mapping?: { email?: string } };
+        const address = claims[mapping?.email ?? "email"];
+
+        if (typeof address === "string" && provider?.domain.split(",").includes(domainOfEmail(address) ?? "") !== true) {
+            throw refuse(SSO_EMAIL_OUTSIDE_DOMAIN, "Your identity provider sent an address outside your organization's domains.");
         }
     }
 
@@ -530,14 +541,19 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                             },
                         }),
                     });
-                    // The domains were proved by the organization itself, so this provider needs no proof of its own. Read again: one may have gone meanwhile.
-                    const current = await provedDomains(adapter, organizationId);
 
-                    await adapter.update({
-                        model: "ssoProvider",
-                        update: current.length === 0 ? { domainVerified: false } : { domain: current.join(","), domainVerified: true },
-                        where: [{ field: "providerId", value: providerId }],
-                    });
+                    // The domains were proved by the organization itself, so this provider needs no proof of its own. Twice: a domain taken
+                    // back between the read and the write of the first would stay on the provider.
+                    for (let round = 0; round < 2; round += 1) {
+                        const current = await provedDomains(adapter, organizationId);
+
+                        await adapter.update({
+                            model: "ssoProvider",
+                            update: current.length === 0 ? { domainVerified: false } : { domain: current.join(","), domainVerified: true },
+                            where: [{ field: "providerId", value: providerId }],
+                        });
+                    }
+
                     await onChanged?.({ actorId: userId, kind: "sso.added", organizationId, protocol: oidc ? "oidc" : "saml" });
 
                     return ctx.json({ connection: describe(await requireProvider(adapter, organizationId)) });
@@ -702,7 +718,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                                 before: async (account, ctx) => {
                                     await assertSsoUser(ctx, { userId: account.userId });
 
-                                    return judgeSsoLink(ctx, account) as undefined;
+                                    return (await judgeSsoLink(ctx, account)) as undefined;
                                 },
                             },
                             update: { before: async (account, ctx) => await (judgeSsoLink(ctx, account) as undefined) },

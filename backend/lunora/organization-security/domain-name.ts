@@ -1,5 +1,7 @@
 import { parse } from "tldts";
 
+import { proofName } from "./domain-proof";
+
 const TRAILING_DOT = /\.$/u;
 
 /** Anything but a host: a port, a path or a login in the text would be cut off by the URL parser instead of refused. */
@@ -28,7 +30,8 @@ const canonicalHost = (value: string): string | undefined => {
 export const normalizeDomain = (value: string): string | undefined => {
     const host = canonicalHost(value);
 
-    if (host === undefined || host.length > 253) {
+    // Its proof is a name below it, which has to fit in a DNS name as well.
+    if (host === undefined || proofName(host).length > 253) {
         return undefined;
     }
 

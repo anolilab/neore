@@ -19,6 +19,7 @@ import { useOwnedOrganizationSecurity } from "../hooks/use-organization-security
 import { organizationSsoKey, useOrganizationSso } from "../hooks/use-organization-sso";
 import { useSignInRule } from "../hooks/use-sign-in-rule";
 import { removeOrganizationSso } from "../lib/organization-sso";
+import CardReadError from "./card-read-error";
 import ConfirmSecondFactorDialog from "./confirm-second-factor-dialog";
 import OwnSignInFirst from "./own-sign-in-first";
 import SsoConnectionForm from "./sso-connection-form";
@@ -33,11 +34,15 @@ const OwnedSsoCard = ({
     const queryClient = useQueryClient();
     const switchId = useId();
     const { organizationId } = security;
-    const sso = useOrganizationSso(organizationId);
+    const { data: sso, isError, refetch } = useOrganizationSso(organizationId);
     const rule = useSignInRule(security);
     const fresh = useFreshSignIn();
     const [isEditing, setIsEditing] = useState(false);
     const [isRemoving, setIsRemoving] = useState(false);
+
+    if (isError && !sso) {
+        return <CardReadError className={className} classNames={classNames} onRetry={async () => await refetch()} title={t`Single sign-on`} />;
+    }
 
     // A connection that is there stays in reach when the feature is taken away, so the owner can end it.
     if (!sso || (sso.connection === null && security.features?.sso !== true)) {
