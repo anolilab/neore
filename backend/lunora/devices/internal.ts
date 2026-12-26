@@ -35,7 +35,7 @@ import { announceNewDevice, assertRoomForDevice, insertDevice, sendDevicePairedA
 import { mergeTaint } from "./lib/taint";
 import { clearMachineFromProjects } from "../projects/machine-location";
 import { noteShardActivity } from "../lib/shard-housekeeping";
-import { runAfterWithRetry } from "../lib/shard-scheduler";
+import { type RunAfter, runAfterWithRetry } from "../lib/shard-scheduler";
 import { isSimulatorTool, parseSimulatorOutput } from "./lib/simulator-output";
 import { countOpenCalls, isAcpTool, isDeviceOnline, isDeviceOutdated, isTerminalCallStatus, OPEN_CALL_STATUSES, usesActionBudget } from "./lib/state";
 import { vDeviceCallStatus, vDeviceManifestTool, vDevicePlatform, vDeviceTaintSource } from "./validators";
@@ -427,7 +427,7 @@ const assertAccountMayPair = async (ctx: QueryCtx, userId: string): Promise<void
 const CLEAR_PROJECTS_RETRY = { forever: true } as const;
 
 /** Queues a `clearDeviceProjects` run for the machine, retried forever. Shared by the revoke and by a run that cleared a full batch. */
-export const scheduleClearDeviceProjects = async (scheduler: unknown, args: { machineId: Id<"devices">; userId: string }): Promise<void> => {
+export const scheduleClearDeviceProjects = async (scheduler: RunAfter, args: { machineId: Id<"devices">; userId: string }): Promise<void> => {
     await runAfterWithRetry(scheduler, 0, internal.devices.internal.clearDeviceProjects, args, CLEAR_PROJECTS_RETRY);
 };
 
@@ -587,7 +587,7 @@ export const sendRemovedDeviceAlert = internalMutation
  * that fails queues nothing, and one that commits always leaves its alert queued. The alert is never written inline, so a
  * failing notification write cannot keep the device from being removed.
  */
-export const scheduleRemovedDeviceAlert = async (scheduler: unknown, args: { deviceId: string; name: string; userId: string }): Promise<void> => {
+export const scheduleRemovedDeviceAlert = async (scheduler: RunAfter, args: { deviceId: string; name: string; userId: string }): Promise<void> => {
     await runAfterWithRetry(scheduler, 0, internal.devices.internal.sendRemovedDeviceAlert, args, ALERT_RETRY);
 };
 

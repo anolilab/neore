@@ -566,6 +566,8 @@ jobs:
                   OIDC_BUTTON_LABEL: "${{ secrets.OIDC_BUTTON_LABEL }}"
                   # Organization security features open to every organization without a feature flag; unset opens none.
                   ORGANIZATION_SECURITY_FEATURES: "${{ vars.ORGANIZATION_SECURITY_FEATURES }}"
+                  # "true" or "1": adding people and teams needs an organization on the Team plan; unset is off.
+                  TEAM_PLAN_LIMITS: "${{ vars.TEAM_PLAN_LIMITS }}"
                   # Web Push — optional; push is off unless BOTH keys are set.
                   # Generate a P-256 pair once (e.g. `npx web-push
                   # generate-vapid-keys`); SUBJECT is a mailto: or https: URL.

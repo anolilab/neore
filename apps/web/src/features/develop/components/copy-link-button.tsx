@@ -413,15 +413,17 @@ interface RowAction {
  *
  * `action` is for a row with no other tab stop (no comment button): the row is then a button named for what it does, and one row of the diff
  * is the tab stop (a long patch is one stop, not one per line); Up and Down move to the other rows, Enter or Space copies the line's link.
+ *
+ * `onFocusLost` is for a row without an action that can hold focus all the same (the first line of a change).
  */
-export const useRowReveal = (keep: boolean, action?: RowAction) => {
+export const useRowReveal = (keep: boolean, action?: RowAction, onFocusLost?: () => void) => {
     const [hovered, setHovered] = useState(false);
     const [focused, setFocused] = useState(false);
     const row = useRef<HTMLElement | null>(null);
     const setRow = useCallback((node: HTMLElement | null) => {
         row.current = node;
     }, []);
-    const latestFocusLost = useRef(action?.onFocusLost);
+    const latestFocusLost = useRef(action?.onFocusLost ?? onFocusLost);
 
     const hadAction = useRef(action !== undefined);
 
@@ -429,6 +431,8 @@ export const useRowReveal = (keep: boolean, action?: RowAction) => {
     useLayoutEffect(() => {
         if (action !== undefined) {
             latestFocusLost.current = action.onFocusLost;
+        } else if (onFocusLost !== undefined) {
+            latestFocusLost.current = onFocusLost;
         }
     });
 

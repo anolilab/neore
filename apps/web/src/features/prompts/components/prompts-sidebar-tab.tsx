@@ -4,7 +4,6 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import type { Doc, Id } from "@neore/backend/dataModel";
-import type { StoredRow } from "@neore/backend/stored-row";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
@@ -39,7 +38,7 @@ import PromptFormDialog from "./prompt-form-dialog";
 import VariableFillDialog from "./variable-fill-dialog";
 
 /** A prompt row as the backend sends it: an unset optional column is absent, never `null`. */
-type SavedPrompt = StoredRow<Doc<"prompts">>;
+type SavedPrompt = Doc<"prompts">;
 
 interface PromptsSidebarTabProps {
     threadId?: string;
@@ -734,7 +733,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             aria-label={t`Copy ${prompt.name} to clipboard`}
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
-                                                                                handleCopy(prompt);
+                                                                                void handleCopy(prompt);
                                                                             }}
                                                                             size="icon-xs"
                                                                             variant="ghost"
@@ -775,7 +774,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                     <DropdownMenuItem
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
-                                                                            handleToggleFavorite(prompt._id);
+                                                                            void handleToggleFavorite(prompt._id);
                                                                         }}
                                                                     >
                                                                         <Star className="mr-2 size-3 fill-current" />
@@ -873,7 +872,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             aria-label={t`Copy ${prompt.name} to clipboard`}
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
-                                                                                handleCopy(prompt);
+                                                                                void handleCopy(prompt);
                                                                             }}
                                                                             size="icon-xs"
                                                                             variant="ghost"
@@ -914,7 +913,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                     <DropdownMenuItem
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
-                                                                            handleToggleFavorite(prompt._id);
+                                                                            void handleToggleFavorite(prompt._id);
                                                                         }}
                                                                     >
                                                                         <Star className="mr-2 size-3" />

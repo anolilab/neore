@@ -110,7 +110,7 @@ export const createQuitGuard = (options: QuitGuardOptions): QuitGuard => {
                 }
 
                 asking = true;
-                decide(running);
+                void decide(running);
             }
 
             event.preventDefault();

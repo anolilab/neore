@@ -56,8 +56,6 @@ import { deleteSkillRows } from "./functions";
 import { canReadSkill, skillVisibility } from "./access";
 import { toSkillSlug } from "./markdown";
 import { pickFreeSlug } from "./slug";
-import { storedRow } from "../lib/stored-row";
-
 /** The newest chats scanned for group chats: `threads` has no index on `groupChat`. */
 const GROUP_SCAN_LIMIT = 300;
 
@@ -341,7 +339,7 @@ export const loadBundleSources = internalQuery
         };
         // From the primary: an export that labels the file with a plugin's version reads the same state that version was judged on.
         const skills = await Promise.all(
-            args.skillIds.map(async (skillId) => storedRow(await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skillId } }))),
+            args.skillIds.map(async (skillId) => await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skillId } })),
         );
         const triggers = await Promise.all(args.triggerIds.map(async (triggerId) => await ctx.db.get("triggers", triggerId)));
         const threads = await Promise.all(args.groupChatIds.map(async (threadId) => await ctx.db.get("threads", threadId)));

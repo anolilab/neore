@@ -479,7 +479,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                                 return;
                             }
 
-                            navigate(
+                            void navigate(
                                 survivor === undefined
                                     ? { replace: true, to: "/chat" }
                                     : { params: { threadId: survivor }, replace: true, to: "/chat/$threadId" },

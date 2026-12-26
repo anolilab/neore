@@ -5,8 +5,8 @@
  * module boundary, and types, sends and streams a reply through its real composer and `send`: what is measured is the
  * screen's own wiring of the draft store, the batcher, the row writes and the memoised rows, not a copy of it.
  */
-import type { ReactNode } from "react";
-import { act, createElement, Fragment } from "react";
+import type { ReactNode, Ref } from "react";
+import { act, createElement, Fragment, useImperativeHandle } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttachmentList } from "@/chat/attachments/attachment-list";
 import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
+import { SESSION_STARTING_WAIT_MS, START_IN_PROGRESS_RETRY_MS } from "@/chat/start-send";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
+import { STOPPED_BEFORE_SENDING_MESSAGE } from "@/chat/unsent-send";
 import { incomingShares } from "@/share-in/share-store";
 
 import ChatScreen from "../../app/chat/[threadId]";
@@ -24,6 +26,7 @@ const harness = vi.hoisted(() => {
         /** Answers a read of an older page; each test that has older history sets it. */
         /** What the screen asked a screen reader to say, in order. */
         announcements: [] as string[],
+        blurs: 0,
         /** Hands the message box dictated words, as a transcription that just ended does. */
         dictate: undefined as ((text: string) => void) | undefined,
         /** Called while a file uploads. */
@@ -40,6 +43,15 @@ const harness = vi.hoisted(() => {
         hostSession: null as { status: string } | null,
         /** What a read of the running computer turn answers (`getStreamBody`). */
         hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[]; waitsForServer?: true }; text: string } | undefined,
+        /** The keyboard's listeners by event, and what the screen asked the focused input to do. */
+        keyboardListeners: {} as Record<string, () => void>,
+        /** The message list's own handlers, which the native list calls, and the layout of the room around it. */
+        list: {
+            layout: undefined as ((event: { nativeEvent: { layout: { height: number } } }) => void) | undefined,
+            onContentSizeChange: undefined as ((width: number, height: number) => void) | undefined,
+            onScroll: undefined as ((event: unknown) => void) | undefined,
+            scrollToEnd: vi.fn(),
+        },
         /** One entry per render of the message list: it renders exactly when the screen does. */
         listRenders: [] as number[],
         /** The screen's live queries, in the order it opened them. */
@@ -170,9 +182,13 @@ vi.mock(import("@/app-lock/phone-lock"), () => ({ appLock: { handOff: async <T,>
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node; the screen imports it directly
 vi.mock(import("react-native"), () => ({
     AccessibilityInfo: {
+        addEventListener: () => {
+            return { remove: () => {} };
+        },
         announceForAccessibility: (message: string) => {
             harness.announcements.push(message);
         },
+        isReduceMotionEnabled: async () => true,
     },
     // The app is in the front (`useIsAppActive`).
     AppState: {
@@ -183,11 +199,14 @@ vi.mock(import("react-native"), () => ({
     },
     Image: () => null,
     Keyboard: {
-        addListener: () => {
+        addListener: (event: string, listener: () => void) => {
+            harness.keyboardListeners[event] = listener;
+
             return { remove: () => {} };
         },
     },
     KeyboardAvoidingView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    LayoutAnimation: { configureNext: () => {} },
     Modal: ({ children, visible }: { children: ReactNode; visible: boolean }) => {
         if (!visible) {
             return null;
@@ -196,8 +215,8 @@ vi.mock(import("react-native"), () => ({
         return <div>{children}</div>;
     },
     Platform: { OS: "android" },
-    Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
-            <button disabled={disabled} onClick={onPress} type="button">
+    Pressable: ({ accessibilityLabel, children, disabled, onPress }: { accessibilityLabel?: string; children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
+            <button aria-label={accessibilityLabel} disabled={disabled} onClick={onPress} type="button">
                 {children}
             </button>
     ),
@@ -209,10 +228,33 @@ vi.mock(import("react-native"), () => ({
 
         return <span>{children}</span>;
     },
-    TextInput: ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
+    // The list's room is the last view with a layout handler: it is the child of the screen's own.
+    TextInput: Object.assign(
+        ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
             <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />
+        ),
+        {
+            State: {
+                currentlyFocusedInput: () => {
+                    return {
+                        blur: () => {
+                            harness.blurs += 1;
+                        },
+                    };
+                },
+            },
+        },
     ),
-    View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    useWindowDimensions: () => {
+        return { fontScale: 1 };
+    },
+    View: ({ children, onLayout }: { children: ReactNode; onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void }) => {
+        if (onLayout) {
+            harness.list.layout = onLayout;
+        }
+
+        return <div>{children}</div>;
+    },
 } as never));
 
 // The message box's keyboard wrapper, as the plain text box it wraps.
@@ -233,15 +275,27 @@ vi.mock(import("@legendapp/list/react-native"), () => ({
         keyExtractor,
         ListFooterComponent,
         ListHeaderComponent,
+        onContentSizeChange,
+        onScroll,
+        ref,
         renderItem,
     }: {
         data: unknown[];
         keyExtractor: (item: unknown) => string;
         ListFooterComponent?: ReactNode;
         ListHeaderComponent?: ReactNode;
+        onContentSizeChange: (width: number, height: number) => void;
+        onScroll: (event: unknown) => void;
+        ref?: Ref<unknown>;
         renderItem: (info: { item: unknown }) => ReactNode;
     }) => {
         harness.listRenders.push(1);
+        harness.list.onContentSizeChange = onContentSizeChange;
+        harness.list.onScroll = onScroll;
+
+        useImperativeHandle(ref, () => {
+            return { scrollToEnd: harness.list.scrollToEnd };
+        });
 
         return (
                 <div>
@@ -464,7 +518,6 @@ describe("the chat screen streaming a reply", () => {
         });
 
         const box = mounted.container?.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']");
-        const send = [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === "Send");
 
         act(() => {
             if (!box) {
@@ -474,6 +527,9 @@ describe("the chat screen streaming a reply", () => {
             Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, "Go on");
             box.dispatchEvent(new Event("input", { bubbles: true }));
         });
+
+        const send = [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.getAttribute("aria-label") === "Send");
+
         await act(async () => {
             send?.click();
             await vi.waitFor(() => {
@@ -631,7 +687,7 @@ describe("the chat screen's composer", () => {
         expect(harness.listRenders).toHaveLength(listBefore);
     });
 
-    const buttonNamed = (name: string): HTMLButtonElement | undefined => [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === name);
+    const buttonNamed = (name: string): HTMLButtonElement | undefined => [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === name || button.getAttribute("aria-label") === name);
 
     /** Sends `text` from the box, and refuses its start: the prompt is kept in the chat's list, not put back in the box. */
     const sendAndRefuse = async (text: string) => {
@@ -1588,6 +1644,83 @@ describe("the chat screen's composer", () => {
         expect(mounted.container?.textContent).toContain("Go on");
         expect(buttonNamed("Resend")).toBeDefined();
     });
+
+    describe("the message list when the room around it changes", () => {
+        beforeEach(async () => {
+            harness.list.scrollToEnd.mockClear();
+            harness.blurs = 0;
+            harness.keyboardListeners = {};
+            await openChat();
+        });
+
+        const layout = (height: number) => {
+            act(() => {
+                harness.list.layout?.({ nativeEvent: { layout: { height } } });
+            });
+        };
+        /** The list as the native one reports it: its content, and how far it is scrolled. */
+        const show = ({ content, offset, room }: { content: number; offset: number; room: number }) => {
+            act(() => {
+                harness.list.onContentSizeChange?.(0, content);
+                harness.list.onScroll?.({ nativeEvent: { contentOffset: { y: offset }, contentSize: { height: content }, layoutMeasurement: { height: room } } });
+            });
+        };
+        const jump = () => mounted.container?.querySelector("button[aria-label='Jump to the latest message']") ?? null;
+
+        it("keeps a list that was at its end at its end when the room shrinks", () => {
+            layout(600);
+            show({ content: 1000, offset: 400, room: 600 });
+            layout(500);
+
+            expect(harness.list.scrollToEnd).toHaveBeenCalledOnce();
+        });
+
+        it("leaves a list that was scrolled up where it is", () => {
+            layout(600);
+            show({ content: 1000, offset: 0, room: 600 });
+            layout(500);
+
+            expect(harness.list.scrollToEnd).not.toHaveBeenCalled();
+            expect(jump()).not.toBeNull();
+        });
+
+        it("still counts as at the end for a second change right after the first, and never shows the jump button", () => {
+            layout(600);
+            show({ content: 1000, offset: 400, room: 600 });
+            layout(500);
+            layout(300);
+
+            expect(harness.list.scrollToEnd).toHaveBeenCalledTimes(2);
+            expect(jump()).toBeNull();
+        });
+
+        it("does not scroll a list with no content", () => {
+            layout(600);
+            show({ content: 0, offset: 0, room: 600 });
+            layout(500);
+
+            expect(harness.list.scrollToEnd).not.toHaveBeenCalled();
+        });
+
+        it("lets go of the focus when Android's Back closes the keyboard it raised, so the box folds", () => {
+            act(() => {
+                harness.keyboardListeners.keyboardDidShow?.();
+            });
+            act(() => {
+                harness.keyboardListeners.keyboardDidHide?.();
+            });
+
+            expect(harness.blurs).toBe(1);
+        });
+
+        it("keeps the focus of a hardware keyboard that never raised the on-screen one", () => {
+            act(() => {
+                harness.keyboardListeners.keyboardDidHide?.();
+            });
+
+            expect(harness.blurs).toBe(0);
+        });
+    });
 });
 
 describe("the chat screen filling its history after the newest page", () => {
@@ -1939,7 +2072,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
     const mounted: { container?: HTMLElement; root?: Root } = {};
     const session = { _id: "s1", agentKey: "claude", agentLabel: "Claude Code", createdAt: 1, deviceId: "d1", folderId: "f1", folderLabel: "my-app", status: "idle", threadId: "t1" };
     const posted: { body: { text: string }; url: string }[] = [];
-    let answer: () => Response = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+    let answer: () => Promise<Response> | Response = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
 
     /** Plays one answer to every live query of that name. */
     const push = (name: string, value: unknown) => {
@@ -1952,7 +2085,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
         });
     };
     const content = () => mounted.container?.textContent ?? "";
-    const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name);
+    const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name || entry.getAttribute("aria-label") === name);
     const open = async (
         over: { canReopen?: boolean; lastEndReason?: string; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string } = {},
     ) => {
@@ -2117,6 +2250,92 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(harness.startedIds).toStrictEqual([]);
     });
 
+    describe("whose agent is opening its session again", () => {
+        const starting = () => Response.json({ error: "session_starting" }, { status: 409 });
+        const pause = async (ms: number) => {
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(ms);
+            });
+        };
+
+        beforeEach(async () => {
+            vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+            answer = starting;
+            await open({ canReopen: true, status: "ended" });
+            type("Fix the build");
+            await press("Send", () => expect(posted).toHaveLength(1));
+        });
+
+        it("keeps the message on screen and sends it by itself, once, when the session is ready", async () => {
+            expect(content()).toContain("Fix the build");
+            expect(content()).not.toContain("Try again");
+            expect(button("Resend")).toBeUndefined();
+
+            answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            await pause(START_IN_PROGRESS_RETRY_MS);
+            await pause(SESSION_STARTING_WAIT_MS);
+
+            expect(posted.map(({ body }) => body)).toStrictEqual([
+                { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
+                { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
+            ]);
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        it("gives the message back with the reason when the session cannot start", async () => {
+            answer = () => Response.json({ error: "offline" }, { status: 409 });
+            await pause(START_IN_PROGRESS_RETRY_MS);
+
+            expect(button("Resend")).toBeDefined();
+            expect(content()).toContain("Your computer is offline.");
+            expect(content()).not.toContain("may have been sent");
+        });
+
+        it("says that it waits, and gives the message back at once when the person cancels", async () => {
+            expect(content()).toContain("Starting the agent. Your message goes out once it is up.");
+
+            await press("Cancel this message", () => expect(button("Resend")).toBeDefined());
+            await pause(SESSION_STARTING_WAIT_MS);
+
+            expect(posted).toHaveLength(1);
+            expect(button("Cancel this message")).toBeUndefined();
+            expect(returnedPrompts.list("t1")).toMatchObject([{ clientMessageId: "client-message-id-1", prompt: "Fix the build", reason: STOPPED_BEFORE_SENDING_MESSAGE }]);
+        });
+
+        it("goes on with a message the server took before the cancel reached it", async () => {
+            let take: (() => void) | undefined;
+
+            answer = async () => {
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node 22.11; the package allows 22.0
+                await new Promise<void>((resolve) => {
+                    take = resolve;
+                });
+
+                return Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            };
+            await pause(START_IN_PROGRESS_RETRY_MS);
+            await press("Cancel this message", () => expect(take).toBeDefined());
+            await act(async () => {
+                take?.();
+            });
+
+            expect(posted).toHaveLength(2);
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+            expect(button("Resend")).toBeUndefined();
+            expect(button("Cancel this message")).toBeUndefined();
+        });
+
+        it("stops waiting when the chat is left, and keeps the message for that chat alone", async () => {
+            act(() => {
+                mounted.root?.unmount();
+            });
+            await pause(SESSION_STARTING_WAIT_MS);
+
+            expect(posted).toHaveLength(1);
+            expect(returnedPrompts.list("t1")).toMatchObject([{ clientMessageId: "client-message-id-1", prompt: "Fix the build", threadId: "t1" }]);
+        });
+    });
+
     it("says why the computer never answered, from the saved failure", async () => {
         harness.newerMessages = [{ _creationTime: 3, error: "The computer did not answer.", id: "a2", parts: [], role: "assistant", status: "failed" }];
         await open();
@@ -2147,6 +2366,9 @@ describe("the chat screen of a chat that runs on a computer", () => {
 
     it("takes a message in a session whose agent never opened: the server opens a new one", async () => {
         await open({ canReopen: true, status: "ended" });
+
+        expect(content()).toContain("Claude Code · my-app · Ready");
+
         type("Fix the build");
         await press("Send", () => expect(posted).toHaveLength(1));
     });
@@ -2158,6 +2380,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
         await open({ canReopen: true, status: "ended", ...over });
 
         expect(content()).toContain(reason);
+        expect(content()).toContain("Claude Code · my-app · Ended");
         type("Fix the build");
         await press("Send", () => expect(posted).toHaveLength(1));
     });
@@ -2167,6 +2390,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
         type("Fix the build");
 
         expect(button("Send")?.disabled).toBe(true);
+        expect(content()).toContain("Claude Code · my-app · Ended");
         expect(content().split("trust the project under Coding agents")).toHaveLength(2);
     });
 

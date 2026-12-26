@@ -177,6 +177,20 @@ describe("a profile's session", () => {
         expect(check(contents, "media", "https://meet.example/", { mediaType: "video" })).toBe(false);
     });
 
+    it("refuses a camera request whose question failed, so the page is not left waiting for an answer", async () => {
+        profileSession("person", downloads);
+
+        const contents = contentsAt("https://failing.example/room");
+        const ask = vi.fn(async () => {
+            throw new Error("the panel was closed");
+        });
+
+        registerPage(contents as never, { ask, notify: vi.fn() });
+
+        await expect(requestPermission("person", contents, "media", { mediaTypes: ["video"], requestingUrl: "https://failing.example/room" })).resolves.toBe(false);
+        expect(ask).toHaveBeenCalledOnce();
+    });
+
     it("saves nothing for an agent's page", () => {
         profileSession("agent-a1", downloads);
 

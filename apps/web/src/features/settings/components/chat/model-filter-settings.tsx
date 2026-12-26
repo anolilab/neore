@@ -70,13 +70,13 @@ const ModelFilterSettings: FC = () => {
     };
 
     const toggleRegion = (regionCode: string, listType: "allowedRegions" | "blockedRegions") => {
-        updateRules((current) => {
+        void updateRules((current) => {
             return { ...current, [listType]: toggled(current[listType], regionCode) };
         });
     };
 
     const toggleProvider = (providerId: string, listType: "allowedProviders" | "blockedProviders") => {
-        updateRules((current) => {
+        void updateRules((current) => {
             return { ...current, [listType]: toggled(current[listType], providerId) };
         });
     };
@@ -96,14 +96,14 @@ const ModelFilterSettings: FC = () => {
             return;
         }
 
-        updateRules((current) => {
+        void updateRules((current) => {
             return { ...current, blockedModels: [...(current.blockedModels ?? []).filter((m) => resolveRetiredModelId(m) !== blocked), blocked] };
         });
         setModelInput("");
     };
 
     const removeBlockedModel = (modelId: string) => {
-        updateRules((current) => {
+        void updateRules((current) => {
             // Every saved spelling of the model goes, or a block saved under a removed id would keep applying.
             return { ...current, blockedModels: (current.blockedModels ?? []).filter((m) => resolveRetiredModelId(m) !== resolveRetiredModelId(modelId)) };
         });

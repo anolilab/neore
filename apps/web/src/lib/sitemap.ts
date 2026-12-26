@@ -16,7 +16,7 @@ const PUBLIC_ROUTES: SitemapEntry[] = [
     { changefreq: "monthly", path: "/compare", priority: "0.8" },
     { changefreq: "monthly", path: "/chatgpt-alternative", priority: "0.8" },
     { changefreq: "weekly", path: "/models", priority: "0.7" },
-    { changefreq: "monthly", path: "/gateway", priority: "0.7" },
+    { changefreq: "monthly", path: "/developers", priority: "0.7" },
     { changefreq: "monthly", path: "/use-cases", priority: "0.7" },
     { changefreq: "monthly", path: "/use-cases/routines", priority: "0.6" },
     { changefreq: "monthly", path: "/use-cases/approvals", priority: "0.6" },

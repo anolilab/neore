@@ -84,7 +84,9 @@ const VaultUploadZone = ({ children, onUpload }: Properties) => {
         maxFiles: 25,
         maxSize: 5 * 1024 * 1024, // 5MB
         multiple: true,
-        onDrop,
+        onDrop: (files) => {
+            void onDrop(files);
+        },
         onDropRejected: (fileRejections) => {
             const rejection = fileRejections[0];
 

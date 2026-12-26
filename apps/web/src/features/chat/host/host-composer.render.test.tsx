@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { onComposerRestore, requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
+import { restorePromptQueue } from "@/features/chat/core/utils/prompt-queue";
 import { scrollToMessageChannel } from "@/features/chat/core/utils/scroll-to-message";
 import { clearDraftsForSessionSwitch, peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
@@ -624,23 +625,26 @@ describe("the coding-agent composer", () => {
             return release;
         };
 
-        it("comes back into the box that is open again by then, with the reason, and stays when the chat is left once more", async () => {
-            const refuse = await sendAndLeave("rate_limited");
-            const { unmount } = mount(session());
+        it.each(["rate_limited", "session_starting"])(
+            "comes back into the box that is open again by then, with the reason (%s), and stays when the chat is left once more",
+            async (error) => {
+                const refuse = await sendAndLeave(error);
+                const { unmount } = mount(session());
 
-            expect(await boxValue()).toBe("");
-            fireEvent.change(await box(), { target: { value: "and the docs" } });
-            vi.mocked(toast.error).mockClear();
-            refuse();
+                expect(await boxValue()).toBe("");
+                fireEvent.change(await box(), { target: { value: "and the docs" } });
+                vi.mocked(toast.error).mockClear();
+                refuse();
 
-            await waitFor(async () => expect(await boxValue()).toBe("ship it\n\nand the docs"));
-            expect(toast.error).toHaveBeenCalledTimes(1);
+                await waitFor(async () => expect(await boxValue()).toBe("ship it\n\nand the docs"));
+                expect(toast.error).toHaveBeenCalledTimes(1);
 
-            unmount();
-            mount(session());
+                unmount();
+                mount(session());
 
-            expect(await boxValue()).toBe("ship it\n\nand the docs");
-        });
+                expect(await boxValue()).toBe("ship it\n\nand the docs");
+            },
+        );
 
         it("waits for the next box when none is open, which then says why it is there", async () => {
             const refuse = await sendAndLeave("rate_limited");
@@ -743,6 +747,25 @@ describe("the coding-agent composer", () => {
         // The message went out once; the box keeps only the prompt, so the next Send cannot post it again.
         await waitFor(() => expect(box.value).toBe("Fix checks on octo/hello#7"));
         expect(sendCalls().map(([, args]: [string, unknown]) => (args as { text: string }).text)).toEqual(["first message"]);
+    });
+
+    it("takes the text of a held message out of the box, and keeps a prompt the header added while it was sent", async () => {
+        harness.sendResults = [{ error: "session_starting", ok: false }];
+        harness.onSend = () => {
+            act(() => {
+                prefillComposer("thread-1", "Fix checks on octo/hello#7");
+            });
+        };
+        mount(session());
+
+        const user = userEvent.setup();
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        await user.type(box, "first message");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(box.value).toBe("Fix checks on octo/hello#7"));
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items.map((item) => item.text)).toEqual(["first message"]);
     });
 
     it("does not send an empty message", async () => {
@@ -853,6 +876,65 @@ describe("the coding-agent composer", () => {
         const [first, second] = sendCalls().map(([, input]) => (input as { requestId: string }).requestId);
 
         expect(second).toBe(first);
+    });
+
+    it("queues a typed message whose send reopened the chat's session, with no error and no second press", async () => {
+        harness.sendResults = [{ error: "session_starting", ok: false }];
+        mount(session());
+
+        const user = userEvent.setup();
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        await user.type(box, "carry on");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        // The text moved from the box to the queue under the id of the send, unpaused and untried, and nothing was reported as an error.
+        await screen.findByText("carry on");
+        expect(box.value).toBe("");
+        expect(screen.queryByRole("button", { name: "Send next" })).toBeNull();
+        expect(toast.error).not.toHaveBeenCalled();
+        // What is told is that the agent starts, not that the chat moves, and another message may be typed behind this one.
+        expect(screen.getByText("Starting the agent on your computer. A message you send now goes out once it is up.")).toBeTruthy();
+        expect(screen.queryByText("This chat is moving to its worktree. You can send in a moment.")).toBeNull();
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]).toMatchObject({
+            id: (sendCalls()[0]?.[1] as { requestId: string }).requestId,
+            text: "carry on",
+        });
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.paused).not.toBe(true);
+    });
+
+    it("sends a message that was held when the page was loaded again, under its id, once the session is open, also after a turn that was cut off", async () => {
+        const starting = session({ lastEndReason: "interrupted" });
+
+        harness.sendResults = [{ error: "session_starting", ok: false }];
+
+        const { unmount } = mount(session());
+        const user = userEvent.setup();
+
+        await user.type(await screen.findByLabelText("Message to the coding agent"), "carry on");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await screen.findByText("carry on");
+        unmount();
+
+        // What a page load does: the queue is read back from the tab's storage, paused.
+        const restored = restorePromptQueue(sessionStorage.getItem("neore:prompt-queue:thread-1"));
+
+        expect(restored?.paused).toBe(true);
+        usePromptQueueStore.setState({ queues: { "thread-1": restored as never } });
+
+        (starting["acp.functions.getHostSession"] as { status: string }).status = "starting";
+        mount(starting);
+        await screen.findByText("carry on");
+        expect(sendCalls()).toHaveLength(1);
+        expect(screen.queryByRole("button", { name: "Send next" })).toBeNull();
+
+        harness.data = { ...harness.data, ...session({ lastEndReason: "interrupted" }) };
+        await harness.client?.invalidateQueries();
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(2));
+        expect(sendCalls()[1]).toEqual(sendCalls()[0]);
+        await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toHaveLength(0));
     });
 
     it("keeps a queued message unpaused and untried when its send is refused because a move began", async () => {

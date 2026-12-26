@@ -42,7 +42,7 @@ const PasskeyCell = ({ className, classNames, passkey }: PasskeyCellProperties) 
 
         try {
             await deletePasskey({ id: passkey.id });
-            refetch?.();
+            void refetch?.();
         } catch {
             setIsLoading(false);
 

@@ -5,6 +5,7 @@
  */
 import { setTimeout as setTimeoutAsync } from "node:timers/promises";
 
+import { guarded } from "../../../guarded";
 import type { Link } from "../link";
 import { Caller } from "./caller";
 import type { Door, Route } from "./door";
@@ -157,7 +158,7 @@ export const openViewer = async (page: SharedPage, dependencies: ViewerDependenc
             dependencies.log("[preview] the direct connection broke off");
             dependencies.onRoute(current()?.name);
             // It may have ended because the share did.
-            stay();
+            void stay();
         });
 
         state.alone = 0;
@@ -167,7 +168,7 @@ export const openViewer = async (page: SharedPage, dependencies: ViewerDependenc
 
     const directChanged = (): void => {
         if (dependencies.isDirectOn()) {
-            goDirect();
+            void goDirect();
         } else if (state.direct !== undefined) {
             state.direct.close();
             state.direct = undefined;
@@ -192,10 +193,10 @@ export const openViewer = async (page: SharedPage, dependencies: ViewerDependenc
         if (state.alone > MAX_ALONE) {
             dependencies.onEnded();
         } else {
-            goDirect();
+            void goDirect();
         }
     }, RETRY_MS);
-    const staying = setInterval(stay, STAY_MS);
+    const staying = setInterval(guarded(stay), STAY_MS);
 
     retry.unref();
     staying.unref();

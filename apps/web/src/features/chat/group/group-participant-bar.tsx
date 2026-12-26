@@ -80,7 +80,7 @@ const ManageParticipants: FC<{ group: GroupChatData; threadId: Id<"threads"> }> 
             return;
         }
 
-        save({ skillIds: next });
+        void save({ skillIds: next });
     };
 
     return (
@@ -104,7 +104,7 @@ const ManageParticipants: FC<{ group: GroupChatData; threadId: Id<"threads"> }> 
                             disabled={isPending}
                             onValueChange={(value) => {
                                 if (isGroupChatMode(value) && value !== group.mode) {
-                                    save({ mode: value });
+                                    void save({ mode: value });
                                 }
                             }}
                             value={group.mode}

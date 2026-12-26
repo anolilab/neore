@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { tokenRefreshDelayMs, tokenStillValid } from "./token-refresh";
+import { tokenRefreshDelayMs, tokenSessionId, tokenStillValid } from "./token-refresh";
 
 const encode = (value: unknown) => btoa(JSON.stringify(value)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 
@@ -9,6 +9,14 @@ const jwt = (claims: Record<string, unknown>) => `${encode({ alg: "EdDSA" })}.${
 // A fixed "now" in seconds, so the arithmetic below reads directly.
 const NOW_S = 1_800_000_000;
 const at = (seconds: number) => seconds * 1000;
+
+describe("tokenSessionId", () => {
+    it("reads the web session a bearer names, and nothing from an app's grant or another string", () => {
+        expect(tokenSessionId(jwt({ sid: "session-1" }))).toBe("session-1");
+        expect(tokenSessionId(jwt({ gsid: "grant-1" }))).toBeUndefined();
+        expect(tokenSessionId("not-a-jwt")).toBeUndefined();
+    });
+});
 
 describe("tokenRefreshDelayMs", () => {
     it("renews at 80% of the token's own lifetime when it was just issued", () => {

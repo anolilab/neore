@@ -396,6 +396,7 @@ export const NOT_USER_REFERENCE_FIELDS: Readonly<Record<string, string>> = {
     platformUsername: "the person's name on a messenger platform",
     resultTakenBy: "a reply key: the id of the reply whose sub-agent wait took the result",
     resumedBy: "an approval id",
+    stoppedBy: "a cause (`app_stopped` or `stop_unanswered`), never an id",
     supersededBy: "a memory id",
     taintedBy: "the untrusted sources a device call or summary read",
     trustedAuthorizationServerHosts: "host names",

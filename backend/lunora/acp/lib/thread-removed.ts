@@ -103,6 +103,11 @@ export const restoreHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"thre
         return;
     }
 
+    // A session the app's stop ended (`stoppedBy`) stays ended too: nothing is there to take a turn, and the restored chat goes on with the next send in a new one.
+    if (session?.stoppedBy !== undefined) {
+        return;
+    }
+
     // The computer was told to end the agent, so nothing is there to take a turn: the session stays ended, as one closed at the computer.
     if (session?.agentStoppedAt !== undefined) {
         return;

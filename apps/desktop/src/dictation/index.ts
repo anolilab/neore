@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainEvent, Session } from "electron";
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, Notification, session, systemPreferences } from "electron";
 
+import { reportLoadFailure } from "../load-failure.js";
 import type { ModelSpec } from "./catalog.js";
 import { offeredModels, resolveModel, unsupportedReason } from "./catalog.js";
 import type { CaptureFailure } from "./channels.js";
@@ -239,7 +240,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
             controller?.windowClosed();
         });
-        win.loadFile(PAGE);
+        reportLoadFailure(win.loadFile(PAGE), "the dictation window");
 
         if (process.platform === "darwin") {
             app.focus({ steal: true });
@@ -436,7 +437,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
             }),
         );
 
-        (async () => {
+        void (async () => {
             try {
                 await mkdir(dictationFolder, { mode: 0o700, recursive: true });
                 await models.sweepPartials();

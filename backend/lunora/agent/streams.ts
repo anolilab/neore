@@ -466,19 +466,10 @@ async function heartbeatStream(context: MutationContext, args: { streamId: Id<"s
         return null;
     }
 
-    if (!innerStream.state.timeoutFnId) {
-        throw new Error("Stream has no timeout function");
-    }
-
-    // See `cleanupTimeoutFn`: a null record means the timeout already fired, and
-    // re-arming the heartbeat is exactly what should happen then. The previous runtime threw
-    // here because its system table kept completed rows around and a non-pending
-    // one meant something was wrong; Lunora's simply drops them.
-    await context.scheduler.cancel(innerStream.state.timeoutFnId);
-    const timeoutFunctionId = await context.scheduler.runAfter(TIMEOUT_INTERVAL, internal.agent.streams.timeoutStream, { streamId: args.streamId });
-
+    // Only the row: the pending timeout reads it when it fires (`timeoutStream`). Cancelling it for a new one here would leave
+    // the stream without any if this mutation failed, because a cancel is not undone with it.
     await context.db.patch("streamingMessages", args.streamId, {
-        state: { kind: "streaming", lastHeartbeat: Date.now(), timeoutFnId: timeoutFunctionId },
+        state: { ...innerStream.state, lastHeartbeat: Date.now() },
         stateKind: "streaming",
     });
 
@@ -493,6 +484,17 @@ export const timeoutStream = internalMutation
 
         if (!innerStream || innerStream.state.kind !== "streaming") {
             console.warn("Stream not found", args.streamId);
+
+            return null;
+        }
+
+        const remaining = innerStream.state.lastHeartbeat + TIMEOUT_INTERVAL - Date.now();
+
+        // It has been heard from since this was set, so it times out that long after the last heartbeat.
+        if (remaining > 0) {
+            const timeoutFunctionId = await ctx.scheduler.runAfter(remaining, internal.agent.streams.timeoutStream, { streamId: args.streamId });
+
+            await ctx.db.patch("streamingMessages", args.streamId, { state: { ...innerStream.state, timeoutFnId: timeoutFunctionId }, stateKind: "streaming" });
 
             return null;
         }

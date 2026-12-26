@@ -29,6 +29,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { writeFileAtomic } from "../atomic-file";
+import { guarded } from "../guarded";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
@@ -446,7 +447,7 @@ export class HostPoster implements SessionObserver {
 
         // A session the backend started already has its thread; the open still goes out, to turn it from starting to idle.
         link.threadId = threadId;
-        link.open();
+        void link.open();
     }
 
     /**
@@ -961,7 +962,7 @@ export class HostPoster implements SessionObserver {
             this.endedSessions.delete(sessionId);
         }
 
-        this.sessions.get(sessionId)?.announceClose();
+        void this.sessions.get(sessionId)?.announceClose();
         this.forgetStateOf(sessionId);
     }
 
@@ -1060,9 +1061,12 @@ export class HostPoster implements SessionObserver {
             return;
         }
 
-        this.checkTimer = setInterval(async () => {
-            await this.checkSessions();
-        }, SESSION_CHECK_MS);
+        this.checkTimer = setInterval(
+            guarded(async () => {
+                await this.checkSessions();
+            }),
+            SESSION_CHECK_MS,
+        );
         this.checkTimer.unref();
     }
 
@@ -1110,11 +1114,14 @@ export class HostPoster implements SessionObserver {
 
         clearTimeout(this.stateTimer);
         this.stateDueAt = dueAt;
-        this.stateTimer = setTimeout(async () => {
-            this.stateTimer = undefined;
-            this.stateDueAt = undefined;
-            await this.runStateFlush();
-        }, ms);
+        this.stateTimer = setTimeout(
+            guarded(async () => {
+                this.stateTimer = undefined;
+                this.stateDueAt = undefined;
+                await this.runStateFlush();
+            }),
+            ms,
+        );
     }
 
     /**

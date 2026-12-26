@@ -181,7 +181,7 @@ The rules are summarized in `backend/lunora/chat/AGENTS.md`, which agents load a
   restriction. `storedToolMode` reads both, on the server and on the settings page: an `auto` under the name alone does not count.
   The settings save (`auth/functions.ts`) drops the allows of a server the saved list no longer holds, so the same name and address added again
   asks, and an allow is stored only for a server that is still saved (`canKeepAllow`), whatever the paused call recorded.
-  Connectors keep their slug.
+  Connectors keep their slug. Picking Ask, Off or the default ends the tool's time-boxed allows under every address of that name (`writeToolGrant`).
 - **Who a server offers a tool to** (`lib/mcp-tool-visibility.ts`) — `_meta.ui.visibility` holds in both directions: a tool for the app
   only is never offered to a model (a chat's run, a coding agent on a computer), and an app's call of a tool for the model only is
   refused, also when the person always allows it. A tool that declares none is for both.

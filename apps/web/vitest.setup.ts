@@ -9,8 +9,8 @@ if (isBrowserMode) {
         // Dynamic import for browser-only code
         const { cleanup } = await import("vitest-browser-react");
 
-        afterEach(() => {
-            cleanup();
+        afterEach(async () => {
+            await cleanup();
         });
     } catch {
         // Ignore if not available (unit test mode)

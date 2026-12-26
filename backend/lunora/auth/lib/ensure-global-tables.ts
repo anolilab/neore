@@ -41,44 +41,6 @@ const isProvisioned = async (exec: SqlExec, fingerprint: string): Promise<boolea
     }
 };
 
-/**
- * Columns an earlier build's table lacks that must be there BEFORE the sweep runs. The sweep creates a missing table with every column and
- * adds an ordinary missing column to a table that exists itself (`alterGlobalTableDrift` in `@lunora/sql-store`; `chatSnapshots.slotId` is
- * one, pinned by `ensure-global-tables.snapshot-slot.test.ts`), so a plain optional field needs no entry. An entry is for a column the sweep's
- * own index statements name (`accountMoves.cleanupKey`: an index on a column the table lacks fails), so it is added here, before the sweep.
- * The marker is written after both, so a failed step is retried.
- */
-const DUPLICATE_COLUMN = /duplicate column name/iu;
-
-const COLUMNS_ADDED_SINCE: ReadonlyArray<{ column: string; table: string; type: string }> = [
-    { column: "writerId", table: "pinWriteLeases", type: "TEXT" },
-    // The admin cleanup's erasing marker (`lib/account-moves.ts`): the run that set it, and the unique key that admits one run per account.
-    { column: "leaseId", table: "accountMoves", type: "TEXT" },
-    { column: "cleanupKey", table: "accountMoves", type: "TEXT" },
-    { column: "admittedAt", table: "accountMoves", type: "REAL" },
-    { column: "deletionBegunAt", table: "accountMoves", type: "REAL" },
-];
-
-const addMissingColumns = async (exec: SqlExec): Promise<void> => {
-    for (const { column, table, type } of COLUMNS_ADDED_SINCE) {
-        const columns = await exec.all(`PRAGMA table_info("${table}")`, []);
-
-        // A table that does not exist yet is created whole by the sweep, with every column.
-        if (columns.length === 0 || columns.some((row) => (row as { name?: unknown }).name === column)) {
-            continue;
-        }
-
-        try {
-            await exec.run(`ALTER TABLE "${table}" ADD COLUMN "${column}" ${type}`, []);
-        } catch (error) {
-            // Another isolate added it between the read and this write: the column is there, which is what this step is for.
-            if (!DUPLICATE_COLUMN.test(String(error))) {
-                throw error;
-            }
-        }
-    }
-};
-
 const provision = async (exec: SqlExec): Promise<void> => {
     // `schema` is structurally the same shape, but the tree carries more than
     // one `@lunora`/* copy (see `docs/agents/lunora-upstream.md`), so `TriggerDefinition` here and
@@ -92,8 +54,7 @@ const provision = async (exec: SqlExec): Promise<void> => {
         return;
     }
 
-    // Before the sweep: it also creates each table's indexes, and an index on a column the table lacks (`accountMoves.cleanupKey`) fails.
-    await addMissingColumns(exec);
+    // It creates a missing table, and adds a missing column to a table that exists before it creates the indexes that name it.
     await runD1GlobalTableMigrations(exec, schemaLike);
 
     // Recorded only after the sweep succeeded, so a failed one is retried by

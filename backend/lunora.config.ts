@@ -34,18 +34,16 @@ export default {
         // The gateway is also PUBLIC (the browser posts to `/v1/*`), so a binding
         // to its default `fetch` would be indistinguishable from an internet
         // request: the backend must bind its `InternalApi` named entrypoint, which
-        // only a service binding reaches. That entrypoint is set in a HAND-WRITTEN
-        // `services[]` entry in `wrangler.jsonc` (Lunora leaves an entry it did not
-        // write alone, with a warning), NOT with `entrypoint:` here — that would
-        // type `ctx.services.llmGateway` from the gateway's own sources, which then
-        // join the type check of every project compiling `_generated/` (apps/web,
-        // the browser extension) under THEIR compiler options. `InternalApi` only
-        // serves `fetch`, so the fetch typing is the right one anyway.
-        llmGateway: { dir: "../services/llm-gateway" },
+        // only a service binding reaches. `rpc: false` because the entrypoint only
+        // serves `fetch`: without it `ctx.services.llmGateway` is typed from the
+        // gateway's own sources, which then join the type check of every project
+        // compiling `_generated/` (apps/web, the browser extension) under THEIR
+        // compiler options.
+        llmGateway: { dir: "../services/llm-gateway", entrypoint: "InternalApi", rpc: false },
         nsfwChecker: { dir: "../services/nsfw-checker" },
-        // The relay serves the internet on its own domain, so the backend must bind its `RelayControl` named entrypoint: hand-written in
-        // `wrangler.jsonc`, like the gateway's. Deployed only where a preview domain is set up (`alchemy.run.ts`); unbound, the feature is off.
-        previewRelay: { dir: "../services/preview-relay" },
+        // The relay serves the internet on its own domain, so the backend must bind its `RelayControl` named entrypoint, for the same reasons.
+        // Deployed only where a preview domain is set up (`alchemy.run.ts`); unbound, the feature is off.
+        previewRelay: { dir: "../services/preview-relay", entrypoint: "RelayControl", rpc: false },
     },
     // Codegen emits a companion Worker (`lunora/_generated/companion/`) that serves the
     // advisor procedure list, so a hosted Studio can show the Advisors health score

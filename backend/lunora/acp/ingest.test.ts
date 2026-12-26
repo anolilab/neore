@@ -2671,6 +2671,28 @@ describe("a session the desktop closed", () => {
         expect(await assistantRepliesOf(threadId)).toHaveLength(1);
     });
 
+    it.each([
+        ["app_stopped", "app_stopped"],
+        ["stop_unanswered", "stop_unanswered"],
+        // A word of a newer desktop, or one of another type, is a plain close: never a refusal.
+        ["the_future", undefined],
+        [7, undefined],
+        [undefined, undefined],
+    ])("keeps the reason a signed close names (%s) only when it is one of the two", async (reason, stoppedBy) => {
+        const device = await pair(ownerId);
+
+        await openSession(device);
+
+        const closed = await ingest(device, { close: true, events: [], ...(reason !== undefined && { reason }) });
+
+        expect(closed).toMatchObject({ json: { ended: true }, status: 200 });
+
+        const [session] = await sessionRows();
+
+        expect(session?.status).toBe("ended");
+        expect(session?.stoppedBy).toBe(stoppedBy);
+    });
+
     it("is idempotent, and a session it does not know is not an error", async () => {
         const device = await pair(ownerId);
 
