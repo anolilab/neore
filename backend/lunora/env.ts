@@ -101,6 +101,13 @@ export const OIDC_BUTTON_LABEL = read("OIDC_BUTTON_LABEL");
  */
 export const ORGANIZATION_SECURITY_FEATURES = read("ORGANIZATION_SECURITY_FEATURES");
 
+/**
+ * `"true"` or `"1"` makes the member entry points ask for an organization on the Team plan (`billing/team-plan.ts`). Anything else, including unset,
+ * is off and nothing is limited. An environment setting and not a PostHog flag: better-auth's hooks and the mutations that add people have no
+ * `ctx.flags` and may not call out, and a flag service that cannot be reached must not decide who is let in.
+ */
+export const TEAM_PLAN_LIMITS = read("TEAM_PLAN_LIMITS") === "true" || read("TEAM_PLAN_LIMITS") === "1";
+
 export const JWKS = read("JWKS");
 
 export const E2B_API_KEY = read("E2B_API_KEY");

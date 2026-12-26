@@ -60,3 +60,38 @@ export const deleteParentsWithChildren = async <P extends Row, C extends Row>(
 
     return hasMore;
 };
+
+/**
+ * {@link deleteParentsWithChildren} for parents whose children are large: one budget of child rows is spent across the whole call, so a call
+ * reads at most `budget` children whatever the number of parents. `childrenOf` is asked for no more than the budget that is left; a parent is
+ * deleted only once its children came back short of that, and the call ends when the budget is spent. `true` while anything may remain.
+ */
+export const deleteParentsWithinBudget = async <P extends Row, C extends Row>(
+    parents: ReadonlyArray<P>,
+    childrenOf: (parent: P, limit: number) => Promise<C[]>,
+    remove: { child: (child: C) => Promise<unknown>; parent: (parent: P) => Promise<unknown> },
+    budget: number,
+): Promise<boolean> => {
+    let room = budget;
+
+    for (const parent of parents) {
+        if (room <= 0) {
+            return true;
+        }
+
+        const children = await childrenOf(parent, room);
+
+        for (const child of children) {
+            await remove.child(child);
+        }
+
+        if (children.length >= room) {
+            return true;
+        }
+
+        room -= children.length;
+        await remove.parent(parent);
+    }
+
+    return parents.length >= BATCH;
+};

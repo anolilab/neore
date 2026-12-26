@@ -16,7 +16,7 @@ import type { Doc, Id } from "../../../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../_generated/server";
 import { type HostActivity, hostActivityOf } from "../../../acp/lib/activity";
 import { stopHostTurn } from "../../../acp/lib/finish";
-import { enqueueJob } from "../../../lib/job-queue";
+import { enqueueJob, enqueueJobAfterCommit } from "../../../lib/job-queue";
 import { activeGoalsOf, endActiveGoals, endGoalsOfStream } from "../../goals/rows";
 import { patchRow } from "../../../lib/patch";
 import { pauseScopeOfThread } from "../../lib/pause-scope";
@@ -1576,7 +1576,8 @@ export const resumePausedRuns = async (
             ...(stream.pauseHeld !== true && { pause: due }),
             ...(early && !stream.earlySteps?.includes(pause.from) && { earlySteps: [...(stream.earlySteps ?? []), pause.from] }),
         });
-        await enqueueRunResume(due, 0);
+        // The pause keeps its id, so the resume's claim would pass even if this mutation failed.
+        await enqueueJobAfterCommit(ctx, internal.chat.execute.runStreamingAgent, { ...due.run, resume: due.id });
         resumes.push(stream);
         resumed = true;
     }

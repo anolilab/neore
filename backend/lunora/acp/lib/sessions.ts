@@ -5,7 +5,7 @@ import { patchById } from "../../lib/patch";
 import { SESSION_TOUCH_MS } from "./constants";
 import { revokeTokensOfSession } from "./gateway-token";
 import { markerOfEndedSession } from "./move-marker";
-import { endPreview, queuePreviewClose } from "./preview";
+import { closePreviewAfterCommit, endPreview } from "./preview";
 import { offerOf } from "./start";
 import { forkStartStillLive } from "./undecided-fork";
 
@@ -103,7 +103,7 @@ export const touchSession = async (ctx: Pick<MutationCtx, "db">, session: Sessio
  * meanwhile (`ingest.ts#openSession`), which has already removed the mark in the same write that decided the fork.
  * The row is read again when it carries the mark, so a stale copy never writes old fields back.
  */
-export const endSessionRow = async (ctx: Pick<MutationCtx, "db">, session: Session, now: number): Promise<void> => {
+export const endSessionRow = async (ctx: Pick<MutationCtx, "db" | "scheduler">, session: Session, now: number): Promise<void> => {
     // The gateway tokens the session was given end with it, whichever path ended it, and so does a dev server it shares.
     await revokeTokensOfSession(ctx, session, now);
     await endPreview(ctx, session);
@@ -129,8 +129,8 @@ export const endSessionRow = async (ctx: Pick<MutationCtx, "db">, session: Sessi
 };
 
 /** Removes a session's row for good (its thread is gone, or its import was stale): its gateway tokens end with it, as with {@link endSessionRow}. */
-export const deleteSessionRow = async (ctx: Pick<MutationCtx, "db">, session: Session, now: number): Promise<void> => {
+export const deleteSessionRow = async (ctx: Pick<MutationCtx, "db" | "scheduler">, session: Session, now: number): Promise<void> => {
     await revokeTokensOfSession(ctx, session, now);
-    await queuePreviewClose(session.preview?.share, session.userId);
+    await closePreviewAfterCommit(ctx, session.preview?.share, session.userId);
     await ctx.db.delete("acpSessions", session._id);
 };

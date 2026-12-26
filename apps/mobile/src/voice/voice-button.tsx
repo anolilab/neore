@@ -40,7 +40,7 @@ export const VoiceButton = ({
             onPressOut={() => settleQuietly(voice.release())}
             style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, opacity: isBlocked ? 0.5 : 1 }}
         >
-            <Text style={{ color: isRecording ? COLORS.error : undefined, fontWeight: "600" }}>{isRecording ? "● Rec" : "Mic"}</Text>
+            <Text maxFontSizeMultiplier={1.3} style={{ color: isRecording ? COLORS.error : undefined, fontWeight: "600" }}>{isRecording ? "● Rec" : "Mic"}</Text>
         </Pressable>
     );
 };

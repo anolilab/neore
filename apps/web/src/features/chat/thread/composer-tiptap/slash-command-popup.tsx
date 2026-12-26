@@ -9,7 +9,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { GatewayModel } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import type { Doc } from "@neore/backend/dataModel";
-import type { StoredRow } from "@neore/backend/stored-row";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandItem, CommandList } from "@neore/ui/components/command";
 import { useMutation } from "@tanstack/react-query";
@@ -34,9 +33,9 @@ import { clearedCommandRange, isBareCommand, isBareCommandId, isPrefixOfCommand 
 import { POPUP_ENTER_MOTION, POPUP_ROW_MOTION } from "./popup-motion";
 
 /** A prompt row as the backend sends it: an unset optional column is absent, never `null`. */
-type SavedPrompt = StoredRow<Doc<"prompts">>;
+type SavedPrompt = Doc<"prompts">;
 /** A skill row as the backend sends it: an unset optional column is absent, never `null`. */
-type SavedSkill = StoredRow<Doc<"skills">>;
+type SavedSkill = Doc<"skills">;
 
 ("use client");
 

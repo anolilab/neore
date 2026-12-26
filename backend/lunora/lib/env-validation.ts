@@ -179,6 +179,8 @@ const optionalEnvSchema = z.object({
     SIGNUP_INVITE_ONLY: z.string().trim().optional(),
     SLACK_CONNECTOR_CLIENT_ID: z.string().trim().optional(),
     SLACK_CONNECTOR_CLIENT_SECRET: z.string().trim().optional(),
+    // "true"/"1" makes adding people and teams need the Team plan (`billing/team-plan.ts`); unset is off.
+    TEAM_PLAN_LIMITS: z.string().trim().optional(),
     // "true"/"1" lets a teammate propose a message into the owner's running reply (`env.ts`).
     TEAMMATE_STEERING: z.string().trim().optional(),
     // `identity.launchWebAuthFlow` redirect URIs for the browser extension's sign-in,
