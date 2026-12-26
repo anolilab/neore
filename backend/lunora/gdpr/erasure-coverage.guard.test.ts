@@ -337,11 +337,7 @@ const THREAD_PENDING: Record<string, string> = {
     acpGatewayTokens: "a coding agent's sign-in tokens for the chat",
     acpHandoffWork: "a coding agent's hand-off state",
     acpSessions: "a coding agent's session for the chat: ended with it, and the row stays",
-    browserSessions: "a cloud browser session of the chat, with the last address it had open",
     codingAgentRuns: "a coding agent's runs for the chat",
-    knowledgeCollectionLinks: "the links from the chat to knowledge collections",
-    sandboxSessions: "a sandbox the chat used: ended, and the row stays",
-    skillInvocations: "the log of skills run in the chat",
     threadInvites: "the chat's invites: a pending one is only revoked, and the row keeps the invited person's e-mail address",
     usageBackfill: "usage rows being counted back for the chat",
 };
