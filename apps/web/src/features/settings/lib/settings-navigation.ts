@@ -18,6 +18,7 @@ import {
     MessageCircle,
     Plug,
     Settings,
+    Share2,
     Shield,
     ShieldCheck,
     Sparkles,
@@ -58,6 +59,7 @@ export const SETTINGS_TABS = [
     "auth-members",
     "auth-teams",
     "privacy",
+    "privacy-shared",
 ] as const;
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
@@ -145,7 +147,10 @@ export const SETTINGS_NAVIGATION: ReadonlyArray<SettingsNavGroupDefinition> = [
         label: msg`Account`,
     },
     {
-        items: [{ icon: Lock, label: msg`Privacy & Data`, tab: "privacy" }],
+        items: [
+            { icon: Lock, label: msg`Privacy & Data`, tab: "privacy" },
+            { icon: Share2, label: msg`Shared by you`, requiresAuth: true, tab: "privacy-shared" },
+        ],
         label: msg`Privacy`,
     },
 ];

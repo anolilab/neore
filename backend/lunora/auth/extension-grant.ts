@@ -54,6 +54,9 @@
  */
 import { sha256Bytes, timingSafeEqual } from "../lib/crypto";
 import { type ClientGrantKind, clientGrantKindOf } from "./lib/sign-in-standing";
+import type { AccessVerdict } from "../organization-security/access-reader";
+import { accessRefusalMessage } from "../organization-security/rules";
+import type { SessionProof } from "./organization-access-guard";
 
 /** How long a code lives. It only has to survive one redirect and one POST. */
 export const CODE_TTL_MS = 60_000;
@@ -92,7 +95,7 @@ export interface ExtensionGrantStore {
     consumeCode: (identifier: string) => Promise<null | { expiresAt: Date; value: string }>;
     createSession: (
         userId: string,
-        meta: { clientGrant: ClientGrantKind; ipAddress?: string; userAgent?: string },
+        meta: { clientGrant: ClientGrantKind; ipAddress?: string; proof: SessionProof; userAgent?: string },
     ) => Promise<{ expiresAt: Date; token: string }>;
     deleteSession: (token: string) => Promise<void>;
     extendSession: (token: string, expiresAt: Date) => Promise<void>;
@@ -108,7 +111,10 @@ export type ExtensionGrantErrorCode = "access_denied" | "invalid_grant" | "inval
 /** `reason` of the refusal to sign an app in while an admin impersonates the user. */
 export const EXTENSION_GRANT_IMPERSONATING = "impersonating";
 
-export type ExtensionGrantRefusal = typeof EXTENSION_GRANT_IMPERSONATING;
+/** `reason` of the refusal of an app's session by an organization's sign-in rule: a new sign-in in the browser can satisfy it. */
+export const EXTENSION_GRANT_ORGANIZATION_RULE = "organization_rule";
+
+export type ExtensionGrantRefusal = typeof EXTENSION_GRANT_IMPERSONATING | typeof EXTENSION_GRANT_ORGANIZATION_RULE;
 
 export class ExtensionGrantError extends Error {
     public readonly code: ExtensionGrantErrorCode;
@@ -164,6 +170,8 @@ const randomCode = (): string => toBase64Url(crypto.getRandomValues(new Uint8Arr
 
 interface StoredCode {
     codeChallenge: string;
+    /** How the approving web sign-in was proved. The app's session inherits it, so it passes an organization's rule exactly when that one did. */
+    proof?: SessionProof;
     redirectUri: string;
     userId: string;
 }
@@ -223,7 +231,7 @@ export const authorizeExtension = async (
         now?: number;
         redirectUri: string;
         /** The web sign-in approving, as read from its session row; `null` when it is not one, or is gone. */
-        session: null | { impersonating?: boolean };
+        session: null | { impersonating?: boolean; proof?: SessionProof };
         trustedRedirectUris: ReadonlyArray<string>;
         userId: null | string | undefined;
     },
@@ -254,7 +262,12 @@ export const authorizeExtension = async (
 
     const code = randomCode();
     const expiresAt = (input.now ?? Date.now()) + CODE_TTL_MS;
-    const value: StoredCode = { codeChallenge: input.codeChallenge, redirectUri: input.redirectUri, userId: input.userId };
+    const value: StoredCode = {
+        codeChallenge: input.codeChallenge,
+        ...(input.session.proof && { proof: input.session.proof }),
+        redirectUri: input.redirectUri,
+        userId: input.userId,
+    };
 
     await store.saveCode(await codeIdentifier(code), JSON.stringify(value), new Date(expiresAt));
 
@@ -272,7 +285,7 @@ export const authorizeExtension = async (
 export const exchangeExtensionCode = async (
     store: ExtensionGrantStore,
     input: { code: string; codeVerifier: string; ipAddress?: string; now?: number; redirectUri: string; userAgent?: string },
-): Promise<{ expiresAt: number; token: string; user: ExtensionGrantProfile }> => {
+): Promise<{ app: ClientGrantKind; expiresAt: number; proof: SessionProof; token: string; user: ExtensionGrantProfile }> => {
     const invalid = new ExtensionGrantError("invalid_grant", "The sign-in code is invalid or has expired. Try signing in again.");
 
     if (!CODE.test(input.code)) {
@@ -302,10 +315,18 @@ export const exchangeExtensionCode = async (
     const session = await store.createSession(user.id, {
         clientGrant: clientGrantKindOf(stored.redirectUri),
         ipAddress: input.ipAddress,
+        // A code with no proof (minted by an older build) starts a session that proves nothing, never one that looks fresh.
+        proof: stored.proof ?? {},
         userAgent: input.userAgent,
     });
 
-    return { expiresAt: session.expiresAt.getTime(), token: session.token, user: profileOf(user) };
+    return {
+        app: clientGrantKindOf(stored.redirectUri),
+        expiresAt: session.expiresAt.getTime(),
+        proof: stored.proof ?? {},
+        token: session.token,
+        user: profileOf(user),
+    };
 };
 
 /**
@@ -319,7 +340,13 @@ export const exchangeExtensionCode = async (
  */
 export const mintExtensionAccessToken = async (
     store: ExtensionGrantStore,
-    input: { now?: number; origin: string; token: string },
+    input: {
+        /** The rules of the person's organizations, asked before a token is signed, so the app can say why it was signed out. */
+        access?: (sessionId: string, userId: string) => Promise<AccessVerdict>;
+        now?: number;
+        origin: string;
+        token: string;
+    },
 ): Promise<{ token: string; user: ExtensionGrantProfile }> => {
     const now = input.now ?? Date.now();
     const found = input.token ? await store.findSession(input.token) : null;
@@ -329,6 +356,11 @@ export const mintExtensionAccessToken = async (
     }
 
     const user = assertEligible(found.user);
+    const verdict = await input.access?.(found.session.id, user.id);
+
+    if (verdict?.status === "refused" && verdict.refusals[0]) {
+        throw new ExtensionGrantError("access_denied", `${accessRefusalMessage(verdict.refusals[0])} Sign in again.`, EXTENSION_GRANT_ORGANIZATION_RULE);
+    }
 
     if (found.session.expiresAt.getTime() - now < SESSION_TTL_MS - SESSION_UPDATE_AGE_MS) {
         await store.extendSession(input.token, new Date(now + SESSION_TTL_MS));
@@ -400,6 +432,7 @@ export const createExtensionGrantStore = (auth: unknown): ExtensionGrantStore =>
             const internal = await adapter();
             const session = await internal.createSession(userId, false, {
                 clientGrant: meta.clientGrant,
+                ...meta.proof,
                 ...(meta.ipAddress && { ipAddress: meta.ipAddress }),
                 ...(meta.userAgent && { userAgent: meta.userAgent }),
             });

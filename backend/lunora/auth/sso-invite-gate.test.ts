@@ -261,6 +261,7 @@ describe("GET /api/auth/sign-in-methods", { timeout: 30_000 }, () => {
         expect(await readMethods()).toStrictEqual({
             inviteOnly: true,
             oidc: { label: "Acme SSO", providerId: "oidc" },
+            organizationSso: false,
             passkey: true,
             social: ["google", "github", "microsoft"],
         });
@@ -277,7 +278,7 @@ describe("GET /api/auth/sign-in-methods", { timeout: 30_000 }, () => {
         vi.stubEnv("OIDC_ISSUER", "https://idp.example.com");
         vi.stubEnv("OIDC_CLIENT_ID", "");
 
-        expect(await readMethods()).toStrictEqual({ inviteOnly: true, oidc: null, passkey: true, social: [] });
+        expect(await readMethods()).toStrictEqual({ inviteOnly: true, oidc: null, organizationSso: false, passkey: true, social: [] });
     });
 
     it.each([

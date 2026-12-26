@@ -155,14 +155,14 @@ const RunStep = ({
                             <Plural one="# token" other="# tokens" value={step.usage.totalTokens} />
                         </p>
                     )}
-                    {step.question !== undefined && !isAsking && <ValueView label={t`Question`} value={step.question.text} />}
-                    {step.prompt !== undefined && <ValueView label={t`Instructions sent`} value={step.prompt} />}
+                    {step.question !== undefined && !isAsking && <ValueView heading="h3" label={t`Question`} value={step.question.text} />}
+                    {step.prompt !== undefined && <ValueView heading="h3" label={t`Instructions sent`} value={step.prompt} />}
                     {step.outputOmitted && !hasResult && (
                         <p className="text-muted-foreground text-xs" role="status">
                             <Trans>Loading the result…</Trans>
                         </p>
                     )}
-                    {hasResult && !isEditing && <ValueView label={t`Result`} value={step.output} />}
+                    {hasResult && !isEditing && <ValueView heading="h3" label={t`Result`} value={step.output} />}
                     {isEditing && (
                         <ResultEditor
                             isBusy={isBusy}

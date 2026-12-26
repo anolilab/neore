@@ -570,9 +570,17 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     memberCredits: "org billing rows managed by org and platform admins",
     nodeExecutions: "no owner column; internal only",
     organization: "better-auth organizations; org-scoped",
+    organizationAuditEvents:
+        "an organization's audit log; written past RLS by `organization-security/audit-record.ts`, read only by the procedures of `audit-log.ts`, which prove the owner role",
+    organizationDomains:
+        "the domains an organization proved; read and written only by the procedures of `organization-security/domains.ts`, which prove the owner role, and by better-auth's adapter",
+    organizationExclusions:
+        "whom an owner removed; written by better-auth's member routes, read only to decide whether the caller may join by their address, and never answered to anyone",
     organizationPolicies: "an organization's policy document; the owner writes and any member reads, both decided by the caller's active-organization role",
     organizationPolicyCreations:
         "the exclusive admission for an organization's first policy row; internal to `setOrganizationPolicy`, no client reads or writes it",
+    organizationSecurity:
+        "an organization's sign-in rules; read and written only by the procedures of `organization-security/`, which prove the role, and raw by the Worker's access reader",
     payment_customers:
         "`@lunora/payment` store (Creem customers); read through `ctx.payments`, written only through the store and `billing/customers.ts` `seedCustomer`, on `__root__`",
     payment_events: "`@lunora/payment` webhook claim log; system only",
@@ -598,6 +606,9 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     rateLimit: "better-auth rate limiter",
     rateLimits: "rate-limit counters written by every procedure's rate-limit middleware",
     sandboxActions: "no owner column; internal only",
+    scimTokens: "the hash of an organization's provisioning token; read by hash on `/scim/v2`, written by owner-only actions, and never answered",
+    scimUsers:
+        "the people an organization's directory sent; written by `/scim/v2` under the organization's own token, and read for a count by its owner and to decide about the caller's own account",
     shardActivity: "per-shard housekeeping bookkeeping; system only",
     shardPinFences:
         "an erasure's fence on one owner shard: read by the pin write in its own transaction and written only by the erasure's sweep; no client reads it",
@@ -609,6 +620,7 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     skillHistory: "`userId` is the EDITOR (an org admin edits another member's skill); read under the skill's rule",
     skillRatings: "public ratings of public skills, aggregated across users",
     skillStats: "per-skill counters with no owner, bumped by any user of a public skill",
+    ssoProvider: "better-auth's own table: an organization's identity provider, its configuration encrypted; reached through its adapter by owner-only routes",
     startClaimRoutes:
         "the owner shards that hold an erased collaborator's saved send claims: written by the claim's writer, read only by the erasure sweep (internal); no client reads it",
     streamDeltas: "no owner column; read by `streamId` only after the parent `streamingMessages` row passed its policy",

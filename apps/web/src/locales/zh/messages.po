@@ -748,6 +748,16 @@ msgstr "{0}（{1} 个评分）"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "每百万 token：输入 {0}，输出 {1}"
 
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+#~ msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data."
+#~ msgstr ""
+
 #. placeholder {0}: chosen.name
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} is offline. Open the desktop app on it to continue."
@@ -757,6 +767,11 @@ msgstr "{0} 已离线。请在该电脑上打开桌面应用以继续。"
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{0} is required"
 msgstr "{0} 为必填项"
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+msgid "{0} is verified"
+msgstr ""
 
 #. placeholder {0}: done.items.length
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -842,6 +857,12 @@ msgstr "已完成 {0}/{1} 个用例"
 msgid "{0} of {1} conversations imported"
 msgstr "已导入 {0}/{1} 个对话"
 
+#. placeholder {0}: missing.length
+#. placeholder {1}: readiness?.total ?? 0
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "{0} of {1} members have no second factor. They are asked to set one up right away, and their API keys and paired computers stop until they do."
+msgstr ""
+
 #. placeholder {0}: progress.done
 #. placeholder {1}: progress.total
 #: src/features/tasks/components/goal-list.tsx
@@ -897,6 +918,12 @@ msgstr "{1} 上的 {0}"
 msgid "{0} on {1}, in {2}"
 msgstr "{0}，位于 {1}，目录 {2}"
 
+#. placeholder {0}: connection.people
+#. placeholder {1}: connection.closed
+#: src/features/organization-security/components/scim-card.tsx
+msgid "{0} people listed, {1} accounts closed. {lastUsed}"
+msgstr ""
+
 #. placeholder {0}: stats.pinned
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "{0} pinned"
@@ -937,7 +964,7 @@ msgstr "{0} 个待审核"
 msgid "{0} tok/s"
 msgstr "{0} 个 token/秒"
 
-#. placeholder {0}: tokPerSec.toFixed(1)
+#. placeholder {0}: formatFixed(tokPerSec, i18n.locale, 1)
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{0} tokens/s"
 msgstr "{0} 个 token/秒"
@@ -1254,6 +1281,10 @@ msgstr "{count, plural, other {# 个正在运行的命令将停止。}}"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
 msgstr "{count, plural, other {# 条引导——回复会在下一步读取}}"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "{count, plural, one {# thing shared} other {# things shared}}"
+msgstr "{count, plural, other {# 项共享}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
@@ -2001,6 +2032,25 @@ msgstr "{open, plural, other {至少 # 个未解决的讨论。}}"
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "{openCount} open comments"
 msgstr "{openCount} 条未解决的评论"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} has closed this account"
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires its own single sign-on. Sign in with it to continue as {0}."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
+msgstr ""
 
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "{overflowCount, plural, one {# more user} other {# more users}}"
@@ -3059,6 +3109,10 @@ msgstr "已固定目标：持续到完成"
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "群聊。所有者的问题由三个智能体依次回答：安全审查员、性能审查员，以及负责总结的负责人。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "A guest left messages you have not answered. Open the chat to read them, then revoke the link there."
+msgstr "访客留下了你尚未处理的消息。请打开聊天阅读，然后在那里撤销链接。"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "A guest's message cannot be sent as a goal."
 msgstr "访客的消息不能作为目标发送。"
@@ -3131,6 +3185,10 @@ msgstr "一个登录信息最多可指定 {MAX_TEAMMATES} 个机器人。"
 #: src/features/develop/components/issue-view.tsx
 msgid "A maintainer hid this comment."
 msgstr "维护者隐藏了此评论。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "A member signs in with an authenticator app, a passkey that checks their face, finger or PIN, or single sign-on. Until they do, Neore asks them to set it up and shows nothing else."
+msgstr ""
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "A menu or a list of choices is open"
@@ -3641,10 +3699,18 @@ msgstr "接受邀请后，聊天就会打开。"
 msgid "Accept the suggested next prompt with Tab"
 msgstr "用 Tab 接受建议的下一条提示"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Accept your organization's invitation first: open the link in its email and sign in another way."
+msgstr ""
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Accepted"
 msgstr "已接受"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "access"
+msgstr "访问权限"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
@@ -3663,6 +3729,10 @@ msgstr "访问权限已更改"
 msgid "Access changes and suggestions for this project's rule files, kept for 12 months."
 msgstr "此项目规则文件的访问权限变更和建议，保留 12 个月。"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access closed by the company directory"
+msgstr ""
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Access for {name}"
 msgstr "{name} 的访问权限"
@@ -3674,6 +3744,10 @@ msgstr "访问密钥 ID"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Access removed"
 msgstr "访问权限已移除"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access restored by the company directory"
+msgstr ""
 
 #: src/features/marketing/data/models-data.ts
 msgid "Access to real-time information from X/Twitter data"
@@ -3719,6 +3793,10 @@ msgstr "账号转换成功！请查收邮件以验证你的账号。"
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Account Created:"
 msgstr "账号创建时间："
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "account deleted"
+msgstr ""
 
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "Account deletion started. You will be signed out."
@@ -3817,6 +3895,7 @@ msgstr "每月活动"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/local-models/components/local-server-finder.tsx
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -3856,6 +3935,10 @@ msgstr "添加评论"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add a decision"
 msgstr "添加决策"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Add a domain"
+msgstr ""
 
 #. placeholder {0}: team.name
 #: src/features/auth/components/team/add-team-member-dialog.tsx
@@ -3919,6 +4002,10 @@ msgstr "添加提醒"
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Add an alert above to be notified when your usage crosses a threshold."
 msgstr "在上方添加提醒，在用量超过阈值时收到通知。"
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Add an authenticator app to your account. You need to have signed in within the last 15 minutes."
+msgstr ""
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
@@ -4175,6 +4262,10 @@ msgstr "保存前请添加已输入的工具，或清空该字段。"
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "将其作为 webhook 添加到仓库（内容类型 JSON）。选择单个事件并勾选 Pull requests 和 Pull request reviews：否则新的审查请求要等到下一次轮询，最长 30 分钟。密钥仅显示一次。"
 
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Add this TXT record where you manage the domain's DNS, then check. It can take up to an hour to be seen. Keep the record afterwards."
+msgstr ""
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Add this under the project's webhooks, with the secret as the secret token, and tick merge request events. Without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "在项目的 Webhook 中添加此项，将密钥填为 Secret token，并勾选合并请求事件。如果不添加，新的评审请求要等到下一次轮询，最长 30 分钟。密钥只显示一次。"
@@ -4342,6 +4433,10 @@ msgstr "添加以下工具："
 msgid "Adjust"
 msgstr "调整"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "admin"
+msgstr ""
+
 #: src/features/admin/components/user-cell.tsx
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
@@ -4353,6 +4448,7 @@ msgstr "调整"
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/routes/admin/route.tsx
 msgid "Admin"
@@ -4898,6 +4994,7 @@ msgstr "所有检查均已通过。"
 msgid "All Directions"
 msgstr "所有方向"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "All events"
 msgstr "所有事件"
@@ -5132,6 +5229,10 @@ msgstr "允许的地区"
 msgid "Allowed tools"
 msgstr "允许的工具"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Allowing it means, in the agent's words: {allowName}"
+msgstr "允许的含义（代理的原话）：{allowName}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "allowlist"
 msgstr "允许列表"
@@ -5248,6 +5349,10 @@ msgstr "管理员代此人操作"
 #: src/features/settings/connectors/connector-card.tsx
 msgid "An administrator needs to register an OAuth app for this connector before it can be used."
 msgstr "管理员需要先为此连接器注册 OAuth 应用才能使用。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "An administrator's account cannot be opened through a company's single sign-on. Sign in another way."
+msgstr ""
 
 #: src/features/chat/group/group-mode.ts
 msgid "An advocate and a skeptic argue for and against over two rounds; a moderator weighs both sides."
@@ -5381,6 +5486,10 @@ msgstr "此处未列出的旧项目"
 msgid "An opt-in quick check can approve clearly read-only calls from servers you mark as trusted. It is off by default."
 msgstr "可选的快速检查可以批准你标记为可信的服务器中明显只读的调用。默认关闭。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "An organization you left"
+msgstr "你已离开的组织"
+
 #: src/lib/errors/index.ts
 msgid "An unexpected error occurred."
 msgstr "发生意外错误。"
@@ -5489,6 +5598,10 @@ msgstr "已有另一次移动正在进行。"
 #: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "Another of your servers has the same address, so coding agents can use neither. Remove one of them first."
 msgstr "你的另一个服务器使用相同的地址，因此编程代理无法使用其中任何一个。请先删除其中一个。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Another person's chat"
+msgstr "其他人的聊天"
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
@@ -5642,6 +5755,10 @@ msgstr "任意你选择的字符串；在 Meta 应用中填入相同的值作为
 msgid "Any time"
 msgstr "不限时长"
 
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Anyone who proves an address of {names} can create a Neore account and join as a member, without an invitation. Whoever you remove stays out until you invite them."
+msgstr ""
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Anyone with a guest link can leave you a message here. Nothing they write runs until you send it."
 msgstr "任何拥有访客链接的人都可以在这里给你留言。在你发送之前，他们写的内容都不会运行。"
@@ -5658,6 +5775,10 @@ msgstr "任何拥有链接的人都可以阅读此页面。评论永远不会显
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Anyone with the link can view this chat"
 msgstr "任何拥有链接的人都可以查看此聊天"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Anyone with the link, or everyone"
+msgstr "拥有链接的任何人，或所有人"
 
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Anything else I should know?"
@@ -5696,9 +5817,21 @@ msgstr "API 密钥"
 msgid "API key (optional)"
 msgstr "API 密钥（可选）"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "API key changed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "API key created"
+msgstr ""
+
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 msgid "API Key Created"
 msgstr "API 密钥已创建"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "API key deleted"
+msgstr ""
 
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
@@ -5760,6 +5893,10 @@ msgstr "适用于"
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
 msgstr "适用于属于此组织的聊天，绝不影响成员的个人聊天。成员若选择了更短的时间，则保持不变。每位成员会在聊天删除前一周收到通知。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Applies to every member's whole account, on the web, in the apps and with API keys."
+msgstr ""
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
@@ -6363,6 +6500,10 @@ msgstr "宽高比"
 msgid "Aspect Ratio"
 msgstr "宽高比"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Assertion consumer service (ACS) address"
+msgstr ""
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Assigned to"
@@ -6539,11 +6680,27 @@ msgstr "音频波形空闲"
 msgid "audio-video"
 msgstr "音视频"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Audit log"
+msgstr ""
+
 #: src/features/admin/components/audit-log-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Audit Log"
 msgstr "审计日志"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Audit log exported"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Audit log turned off"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Audit log turned on"
+msgstr ""
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Australia"
@@ -6885,6 +7042,10 @@ msgstr "背景移除"
 msgid "backup"
 msgstr "备份"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Backup code"
+msgstr ""
+
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
 msgid "Backup Code"
 msgstr "备用码"
@@ -7212,6 +7373,10 @@ msgstr "账单邮箱"
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Billing Settings"
 msgstr "账单设置"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Billing settings changed"
+msgstr ""
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Billing settings updated successfully"
@@ -7558,6 +7723,10 @@ msgstr "浏览器点击"
 msgid "Browser error"
 msgstr "浏览器错误"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "browser extension"
+msgstr ""
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Browser notes"
 msgstr "浏览器说明"
@@ -7682,6 +7851,10 @@ msgstr "商业"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Business Card"
 msgstr "名片"
+
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "By {actor}"
+msgstr ""
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "By {name}"
@@ -7856,6 +8029,7 @@ msgid "Camera Type"
 msgstr "相机类型"
 
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/shared-items/lib/shared-item.ts
 msgid "Can comment"
 msgstr "可评论"
 
@@ -7987,6 +8161,7 @@ msgstr "加拿大"
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 #: src/features/local-models/components/ollama-model-manager.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/projects/components/add-project-dialog.tsx
@@ -8271,6 +8446,7 @@ msgid "Chain-of-thought transparency at speed"
 msgstr "快速且透明的思维链"
 
 #: src/features/evals/components/run-comparison.tsx
+#: src/features/organization-security/components/sso-card.tsx
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 msgid "Change"
 msgstr "变化"
@@ -8303,6 +8479,10 @@ msgstr "修改密码"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Change suggested"
 msgstr "已提出修改建议"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Change the connection"
+msgstr ""
 
 #. placeholder {0}: pinned.text
 #: src/features/chat/goal/pinned-goal.tsx
@@ -8685,6 +8865,30 @@ msgstr "聊天、图片、视频、文档和代码。一个工作区，一份订
 msgid "Chat: {title}"
 msgstr "对话：{title}"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: a person's access"
+msgstr "聊天：个人访问权限"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: guest link"
+msgstr "聊天：访客链接"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: invite"
+msgstr "聊天：邀请"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: public link"
+msgstr "聊天：公开链接"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: shared with an organization"
+msgstr "聊天：已与组织共享"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: snapshot link"
+msgstr "聊天：快照链接"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "chatgpt"
 msgstr "chatgpt"
@@ -8789,6 +8993,10 @@ msgstr "先查看，仅在有变化时运行"
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
 msgstr "检查过时的软件包"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Check now"
+msgstr ""
 
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "Check the agent first, then start the sign-in."
@@ -9347,9 +9555,14 @@ msgstr "点击编辑..."
 msgid "Clicking element..."
 msgstr "正在点击元素..."
 
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Client ID"
 msgstr "客户端 ID"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Client secret"
+msgstr ""
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Client secret (App password) of the bot's app registration"
@@ -9617,6 +9830,11 @@ msgstr "代码执行和沙盒文件"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Code execution failed"
 msgstr "代码执行失败"
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Code from your authenticator app"
+msgstr ""
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Code Highlighting Theme"
@@ -10154,6 +10372,18 @@ msgstr "正在压缩对话..."
 msgid "Company"
 msgstr "公司"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory connected"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory disconnected"
+msgstr ""
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Company domains"
+msgstr ""
+
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Compare"
 msgstr "比较"
@@ -10384,9 +10614,17 @@ msgstr "电脑"
 msgid "Computer"
 msgstr "电脑"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Computer paired"
+msgstr ""
+
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Computer paused. It wakes when the bot needs it. Last used {lastUsed}."
 msgstr "电脑已暂停。机器人需要时会自动唤醒。上次使用：{lastUsed}。"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Computer removed"
+msgstr ""
 
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Computer running. Last used {lastUsed}."
@@ -10487,6 +10725,15 @@ msgstr "取消置顶对话前确认"
 msgid "Confirm cleanup"
 msgstr "确认清理"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Confirm code"
+msgstr ""
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/confirm-second-factor-dialog.tsx
+msgid "Confirm it's you"
+msgstr ""
+
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Confirm new password"
@@ -10530,6 +10777,7 @@ msgid "Conflicts with {baseBranch}."
 msgstr "与 {baseBranch} 存在冲突。"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/skills/components/skill-builder-setup.tsx
@@ -10561,6 +10809,10 @@ msgstr "连接 {label}，即可在此查看需要你审查的内容。"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Connect a bot you own to a messaging app and message your agent from your phone. Messages from the app have their own pairing and rate-limit checks, then land in the same chat history as your web chats."
 msgstr "将你自己的机器人连接到消息应用，即可在手机上给智能体发消息。来自应用的消息有各自的配对和频率限制检查，随后进入与网页聊天相同的聊天记录。"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Connect a directory"
+msgstr ""
 
 #: src/features/code/components/git-host-step.tsx
 msgid "Connect a Git host"
@@ -10727,6 +10979,14 @@ msgstr "已连接的应用"
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Connected to {0}"
 msgstr "已连接到 {0}"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Connected with OpenID Connect"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Connected with SAML"
+msgstr ""
 
 #: src/routes/auth/extension.tsx
 msgid "Connected. You can close this window."
@@ -10950,11 +11210,13 @@ msgid "Context-aware edits that preserve the original"
 msgstr "保留原图的上下文感知编辑"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
+#: src/features/auth/components/auth/sso-sign-in.tsx
 #: src/features/auth/components/device-code-parts.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
 msgstr "继续"
@@ -10983,6 +11245,10 @@ msgstr "在另一台电脑上继续…"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Continue the same chat"
 msgstr "在同一聊天中继续"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Continue to sign-in"
+msgstr ""
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Continue where you left off."
@@ -11596,6 +11862,10 @@ msgstr "无法更改此设备的可用范围。"
 msgid "Could not check"
 msgstr "无法检查"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Could not check for changes. This list may be out of date."
+msgstr "无法检查更改。此列表可能不是最新的。"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
 msgstr "无法检查你的自定义端点，因此这条消息未发送。使用“发送下一条”可用聊天的模型发送。"
@@ -11899,6 +12169,10 @@ msgstr "无法加载工具：{error}"
 #: src/features/chat/host/host-guidance.tsx
 msgid "Could not load what the agent was told."
 msgstr "无法加载已告知智能体的内容。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Could not load what you share."
+msgstr "无法加载你共享的内容。"
 
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Could not load where this memory came from."
@@ -12494,6 +12768,10 @@ msgstr "创建账号"
 #: src/features/chat/translation/message-translation.tsx
 msgid "Create an account to translate messages."
 msgstr "创建账号即可翻译消息。"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Create an app for Neore at your identity provider, and enter this there:"
+msgstr ""
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Create an Azure Bot resource in the Azure portal and note its Microsoft App ID, a client secret (App password) and, for single-tenant bots, the Tenant ID."
@@ -13850,6 +14128,11 @@ msgstr "已删除"
 msgid "Deleted {0, plural, one {# prompt} other {# prompts}}"
 msgstr "{0, plural, other {已删除 # 个提示词}}"
 
+#: src/features/organization-security/lib/describe-audit.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Deleted account"
+msgstr "已删除的账户"
+
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Deleted chat"
 msgstr "已删除的聊天"
@@ -14175,6 +14458,10 @@ msgstr "桌面"
 msgid "Desktop (1280 px)"
 msgstr "桌面 (1280 px)"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "desktop app"
+msgstr ""
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
 msgstr "破坏性"
@@ -14336,6 +14623,10 @@ msgstr "方向"
 msgid "Directory (tenant) ID — required for single-tenant bots, leave unset for multi-tenant"
 msgstr "目录（租户）ID——单租户机器人必填，多租户请留空"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Directory connected"
+msgstr ""
+
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Disable 2FA"
 msgstr "停用双重验证"
@@ -14409,6 +14700,7 @@ msgid "Discard your team note?"
 msgstr "要放弃你的团队笔记吗？"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/scim-card.tsx
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Disconnect"
 msgstr "断开连接"
@@ -14426,6 +14718,10 @@ msgstr "断开 {0}？"
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Disconnect {name}"
 msgstr "断开 {name}"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Disconnect your directory?"
+msgstr ""
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Disconnected account"
@@ -14614,6 +14910,22 @@ msgstr "不存在"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Does not repeat"
 msgstr "不重复"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain added"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain no longer verified"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain removed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain verified"
+msgstr ""
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Dominican Republic"
@@ -15630,9 +15942,17 @@ msgstr "邮箱地址"
 msgid "Email banner"
 msgstr "邮件横幅"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "email code"
+msgstr ""
+
 #: src/features/auth/components/auth/auth-card.tsx
 msgid "Email Code"
 msgstr "邮箱验证码"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Email field (optional)"
+msgstr ""
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Email Header"
@@ -15645,6 +15965,10 @@ msgstr "邮件主视觉"
 #: src/features/auth/components/settings/security/change-email-card.tsx
 msgid "Email is the same"
 msgstr "邮箱未改变"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "email link"
+msgstr ""
 
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Email or Username"
@@ -15848,6 +16172,10 @@ msgstr "端点已更新"
 msgid "Endpoint URL is required"
 msgstr "请输入端点 URL"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Ends {until}"
+msgstr "结束于 {until}"
+
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Ends soon"
 msgstr "即将过期"
@@ -15938,6 +16266,23 @@ msgstr "回车"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Enter {requestNouns} as owner/name#123, or paste their links."
 msgstr "以 owner/name#123 的格式输入{requestNouns}，或粘贴其链接。"
+
+#: src/features/organization-security/components/own-sign-in-first.tsx
+msgid "Enter a code first, so this rule does not lock you out yourself."
+msgstr ""
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Enter a code from your authenticator app to disable two-factor authentication"
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Enter a code to change how your directory is connected."
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Enter a code to change how your members sign in."
+msgstr ""
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a date and time."
@@ -16224,12 +16569,17 @@ msgstr "输入你的标题指令..."
 msgid "Enter your username"
 msgstr "输入你的用户名"
 
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Enter your work email. We take you to your company's own sign-in page."
+msgstr ""
+
 #: src/features/marketing/data/models-data.ts
 msgid "enterprise"
 msgstr "企业级"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 msgid "Enterprise"
 msgstr "企业版"
 
@@ -16248,6 +16598,10 @@ msgstr "企业级品质，支持思维链"
 #: src/features/marketing/data/models-data.ts
 msgid "Enterprise-grade reliability and quality"
 msgstr "企业级的可靠性与品质"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Entity ID (audience)"
+msgstr ""
 
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Entries"
@@ -16421,6 +16775,10 @@ msgstr "事件 Webhook 主机"
 msgid "events"
 msgstr "事件"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Events are kept for 12 months from the day they happen. Only owners can read them. Tell your members before you turn it on."
+msgstr ""
+
 #. placeholder {0}: row.host
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
@@ -16487,6 +16845,10 @@ msgstr "工作日 {from} 至 {to} 每小时一次({zone})"
 msgid "Every hour in a time window"
 msgstr "在时间段内每小时一次"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Every link, invite and person that can reach something of yours, and what you published. Projects and prompts in an organization's space are not listed: every member can open them."
+msgstr "所有可以访问你内容的链接、邀请和人员，以及你发布的内容。组织空间中的项目和提示词不在此列：每位成员都可以打开它们。"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Every maker’s models"
 msgstr "各家厂商的模型"
@@ -16498,6 +16860,14 @@ msgstr "任何成员都可以在未经审核的情况下修改此技能给助手
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Every member can read this chat. They cannot change it."
 msgstr "所有成员都可以阅读此聊天，但不能修改。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member has a second factor."
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member now needs two-factor sign-in"
+msgstr ""
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Every member of an organization"
@@ -16575,6 +16945,7 @@ msgstr "以实惠的品质和成本进行日常照片级图像生成"
 msgid "everyday use"
 msgstr "日常使用"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Everyone"
 msgstr "所有人"
@@ -16587,9 +16958,17 @@ msgstr "所有人回答"
 msgid "Everyone gets the same words, and the same files. Not every model can read pictures."
 msgstr "每个模型都会收到相同的文字和相同的文件。并非每个模型都能读取图片。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Everyone in an organization"
+msgstr "组织中的所有人"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Everyone who can read the repository can read the branch. It stays until you delete it."
 msgstr "所有能读取该仓库的人都能读取此分支。它会一直保留，直到你将其删除。"
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Everyone with an address of {names} can become a member, also contractors and shared mailboxes. On a paid plan each new member is a seat that is billed."
+msgstr ""
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
@@ -16962,6 +17341,10 @@ msgstr "导出已取消"
 msgid "Export chat"
 msgstr "导出聊天"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Export CSV"
+msgstr ""
+
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Export failed"
 msgstr "导出失败"
@@ -16969,6 +17352,10 @@ msgstr "导出失败"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Export incomplete"
 msgstr "导出未完成"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Export JSON"
+msgstr ""
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 #: src/features/slides/components/presentation-viewer.tsx
@@ -16995,6 +17382,10 @@ msgstr "导出工作流 (ZIP)"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Exported {0} items"
 msgstr "已导出 {0} 个项目"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Exporting…"
+msgstr ""
 
 #: src/features/marketing/data/models-data.ts
 msgid "Expressive dynamic motion"
@@ -19187,6 +19578,7 @@ msgstr "法国"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Free"
 msgstr "免费"
@@ -20165,6 +20557,10 @@ msgstr "Google Veo 2 — 高质量电影级视频生成"
 #: src/lib/model-descriptions.ts
 msgid "Google Veo 3 — frontier video generation with native audio"
 msgstr "Google Veo 3 — 支持原生音频的前沿视频生成"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Google, GitHub or Microsoft"
+msgstr ""
 
 #: src/lib/model-descriptions.ts
 msgid "Google's advanced LLM with thinking"
@@ -22305,6 +22701,10 @@ msgstr "已接受邀请"
 msgid "Invitation cancelled"
 msgstr "邀请已取消"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Invitation declined"
+msgstr ""
+
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 msgid "Invitation expired"
 msgstr "邀请已过期"
@@ -22318,13 +22718,25 @@ msgstr "未找到邀请"
 msgid "Invitation rejected"
 msgstr "已拒绝邀请"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Invitation sent"
+msgstr ""
+
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Invitation sent successfully"
 msgstr "邀请已发送"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Invitation withdrawn"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-invitations-card.tsx
 msgid "Invitations waiting for a response"
 msgstr "等待回复的邀请"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "invite"
+msgstr "邀请"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Invite a new member to join your organization"
@@ -22381,9 +22793,18 @@ msgstr "由 {0} 邀请"
 msgid "Invited to join"
 msgstr "受邀加入"
 
+#. placeholder {0}: entry.invited
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Invited: {0}"
+msgstr ""
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Invites"
 msgstr "邀请"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Invites not used yet"
+msgstr "尚未使用的邀请"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Invoke a skill"
@@ -22463,6 +22884,10 @@ msgstr "这份租约里有没有允许房东提前涨租的条款？"
 msgid "Is this change safe to ship?"
 msgstr "这项更改可以安全发布吗？"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Is your identity provider not working? As an owner you can use two-factor instead."
+msgstr ""
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Israel"
 msgstr "以色列"
@@ -22483,6 +22908,10 @@ msgstr "议题已分配"
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Issue tracking and project management"
 msgstr "问题跟踪与项目管理"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Issuer address"
+msgstr ""
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/develop/components/develop-header.tsx
@@ -22564,6 +22993,10 @@ msgstr "将对所有人删除，且无法恢复。"
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "It is saved encrypted in your settings and used from your next message. The message carries a short note, never the secret."
 msgstr "它会加密保存在你的设置中，从你的下一条消息开始使用。消息中只带一条简短说明，绝不包含密钥。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "It is still shared: ending it did not work. Try again in a moment."
+msgstr "仍在共享：停止共享失败。请稍后重试。"
 
 #: src/features/pages/components/page-view.tsx
 msgid "It may have been deleted, or you no longer have access."
@@ -22688,6 +23121,14 @@ msgstr "无法使用其字段：{problem}"
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "此流程已由其所有者编辑，因此在你以其身份操作时无法编辑或删除。"
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Its owners see that you are a member. If they set rules for how members sign in, those apply to your whole account. You can leave at any time."
+msgstr ""
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Its owners see that you are a member. The organization has rules for how its members sign in, and they apply to your whole account right away. You can leave at any time."
+msgstr ""
+
 #: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "文件视图无法读取它的路径。"
@@ -22725,9 +23166,25 @@ msgstr "爪哇语（印度尼西亚）"
 msgid "job"
 msgstr "作业"
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Join"
+msgstr ""
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Join {name}?"
+msgstr ""
+
 #: src/features/admin/components/user-cell.tsx
 msgid "Joined {createdDate}"
 msgstr "加入于 {createdDate}"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Joining by company address turned off"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Joining by company address turned on"
+msgstr ""
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "JPEG image"
@@ -22822,6 +23279,10 @@ msgstr "保留 {title}"
 #: src/features/settings/components/chat/rotate-webhook-secret-dialog.tsx
 msgid "Keep accepting the old secret for 24 hours"
 msgstr "继续接受旧密钥 24 小时"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Keep an audit log"
+msgstr ""
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "Keep answers short, and show the code first."
@@ -22974,6 +23435,7 @@ msgctxt "fact about a model"
 msgid "Kind"
 msgstr "类型"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Kind of event"
 msgstr "事件类型"
@@ -23004,6 +23466,10 @@ msgstr "知识库"
 #: src/features/knowledge/components/knowledge-source-group.tsx
 msgid "Knowledge base sources"
 msgstr "知识库来源"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Knowledge collection"
+msgstr "知识集合"
 
 #: src/features/knowledge/components/project-knowledge-collections.tsx
 msgid "Knowledge collections"
@@ -23249,6 +23715,11 @@ msgstr "最后一帧"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Last heard from it"
 msgstr "最近一次收到消息"
+
+#. placeholder {0}: i18n.date(new Date(connection.lastUsedAt), { dateStyle: "medium" })
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Last heard from on {0}."
+msgstr ""
 
 #. placeholder {0}: importStatus.importedConversations
 #. placeholder {1}: PROVIDER_LABELS[importStatus.provider as ImportProvider] ?? importStatus.provider
@@ -23527,6 +23998,10 @@ msgctxt "step with a coding agent"
 msgid "Leave"
 msgstr "离开"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave {organizationName}?"
+msgstr ""
+
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/routes/(public)/guest.tsx
 msgid "Leave a message"
@@ -23556,9 +24031,17 @@ msgstr "留空则使用透明背景"
 msgid "Leave empty to keep the saved password"
 msgstr "留空以保留已保存的密码"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Leave empty to keep the secret that is stored."
+msgstr ""
+
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Leave empty to use input from connected node"
 msgstr "留空则使用已连接节点的输入"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave organization"
+msgstr ""
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
@@ -23683,6 +24166,14 @@ msgstr "允许运行：{0}"
 msgid "Let maintainers push to this branch"
 msgstr "允许维护者推送到此分支"
 
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Let people with a company address join"
+msgstr ""
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Let people with a company address join?"
+msgstr ""
+
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Let replies use tools"
 msgstr "允许回复使用工具"
@@ -23706,6 +24197,10 @@ msgstr ""
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Let the bot use its computer"
 msgstr "让机器人使用它的电脑"
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Let them join"
+msgstr ""
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Let’s talk"
@@ -24428,6 +24923,10 @@ msgstr "正在加载 Webhook 主机…"
 msgid "Loading what it will do…"
 msgstr "正在加载它将执行的操作…"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Loading what you share"
+msgstr "正在加载你共享的内容"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 #: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Loading workflow..."
@@ -24994,6 +25493,14 @@ msgstr "推理和指令遵循能力大幅提升"
 msgid "Make {name} the default repository"
 msgstr "将 {name} 设为默认仓库"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token"
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token?"
+msgstr ""
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Make a picture for our 2.0 release: one big number on green."
 msgstr "为我们的 2.0 版本做一张图片：绿色背景上一个大数字。"
@@ -25488,6 +25995,10 @@ msgstr "借助阿里巴巴最新 Wan 改进的中等质量通用视频生成"
 msgid "Melbourne"
 msgstr "墨尔本"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "member"
+msgstr ""
+
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/invite-member-dialog.tsx
@@ -25509,9 +26020,29 @@ msgstr "成员对技能的访问权限已更改"
 msgid "Member access to rule files changed"
 msgstr "成员对规则文件的访问权限已更改"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member added to a team"
+msgstr ""
+
 #: src/features/auth/components/team/add-team-member-dialog.tsx
 msgid "Member added to team"
 msgstr "已将成员添加到团队"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member joined"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member left"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member removed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member removed from a team"
+msgstr ""
 
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Member removed from team"
@@ -25521,6 +26052,10 @@ msgstr "已将成员移出团队"
 msgid "Member removed successfully"
 msgstr "成员已移除"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member role changed"
+msgstr ""
+
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 msgid "Member role updated"
 msgstr "成员角色已更新"
@@ -25529,11 +26064,19 @@ msgstr "成员角色已更新"
 msgid "Member role updated successfully"
 msgstr "成员角色已更新"
 
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Member: {subject}"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-members-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Members"
 msgstr "成员"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Members and teams"
+msgstr ""
 
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Members by default"
@@ -25542,6 +26085,14 @@ msgstr "成员默认权限"
 #: src/features/skills/components/skill-item.tsx
 msgid "Members can edit"
 msgstr "成员可编辑"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Members can no longer read its files, and their chats stop using them."
+msgstr "成员将无法再阅读其中的文件，他们的聊天也不再使用这些文件。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Members can no longer read this chat. People you invited keep their access."
+msgstr "成员将无法再阅读此聊天。你邀请的人保留其访问权限。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members can offer changes. You or an organization admin approve them."
@@ -25567,6 +26118,30 @@ msgstr "组织成员"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of your active organization can use it."
 msgstr "你当前组织的成员可以使用它。"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members sign in to Neore through your company's identity provider, such as Okta, Microsoft Entra or Google Workspace."
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Members stay. Accounts your directory closed can be used again, but are not in your organization. People you remove in your directory from now on keep their access here."
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members who are signed in another way have to sign in again right away. Their API keys and paired computers stop until they have signed in this way once."
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Members who are signed in without a second factor are asked for one right away."
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members with an address of a verified domain can sign in no other way. Everyone else needs two-factor sign-in. An owner can still use two-factor, in case your identity provider is down."
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members with an address of your domains now need your single sign-on"
+msgstr ""
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "memories"
@@ -25949,6 +26524,10 @@ msgstr "Meta 的 MusicGen 文生音乐 — 通过透传提供 medium / large / m
 #: src/features/marketing/data/models-data.ts
 msgid "Meta's well-established and widely-deployed model"
 msgstr "Meta 成熟且部署广泛的模型"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Metadata document (XML)"
+msgstr ""
 
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
@@ -26868,6 +27447,7 @@ msgstr "名称"
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
@@ -27093,6 +27673,7 @@ msgstr "反向提示词（可选）"
 msgid "Neither of the two computers is online. Open Neore on one to delete the branch."
 msgstr "两台电脑都不在线。请在其中一台上打开 Neore 以删除该分支。"
 
+#: src/features/organization-security/lib/describe-audit.ts
 #: src/features/settings/components/chat/background-model-setting.tsx
 msgid "Neore"
 msgstr "Neore"
@@ -27212,6 +27793,14 @@ msgstr "你电脑上的 Neore 版本过旧。"
 #: src/features/chat/move/move-copy.ts
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "你电脑上的 Neore 版本过旧。请更新后重试。"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Neore support"
+msgstr ""
+
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Neore support acted for this person"
+msgstr ""
 
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Neore use cases"
@@ -27522,9 +28111,17 @@ msgstr "新文本"
 msgid "New this week"
 msgstr "本周新增"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "New token"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "New Trigger"
 msgstr "新建触发器"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "New two-factor backup codes made"
+msgstr ""
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "New user registrations per day"
@@ -27991,6 +28588,10 @@ msgstr "没有已配对的设备。"
 msgid "No diff data available for this version"
 msgstr "此版本没有可用的差异数据"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "No directory connected"
+msgstr ""
+
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "No emoji found"
 msgstr "未找到表情"
@@ -28101,6 +28702,10 @@ msgstr "未找到图标"
 msgid "No ideas are made while memory is off."
 msgstr "记忆关闭时不会生成想法。"
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "No identity provider connected"
+msgstr ""
+
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "No images yet"
@@ -28151,6 +28756,7 @@ msgid "no longer available"
 msgstr "已不可用"
 
 #: src/features/chat/shared/shared-thread-list.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "No longer shared"
 msgstr "已不再共享"
 
@@ -28466,6 +29072,14 @@ msgstr "还没有运行记录。开始一次运行来为每个用例评分。"
 msgid "No search"
 msgstr "不搜索"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named}"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named} and {more} more"
+msgstr ""
+
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
 msgstr "未发送任何密钥。"
@@ -28681,6 +29295,14 @@ msgstr "不需要。导入不会改变 ChatGPT 中的任何内容，两边你想
 #: src/features/develop/components/issue-filters.tsx
 msgid "Nobody"
 msgstr "无人"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Nobody can sign in through it any more, and every member needs two-factor sign-in instead."
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Nobody can sign in through it any more. Members use their other ways to sign in, or a link sent to their address."
+msgstr ""
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "Nobody is there to approve anything, so an agent step can only read."
@@ -28979,6 +29601,10 @@ msgstr "不发送"
 msgid "Not sent to {names}."
 msgstr "未发送给 {names}。"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "not set"
+msgstr ""
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
@@ -29005,6 +29631,10 @@ msgstr "排除这些"
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Not typing in a field"
 msgstr "未在输入框中输入时"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Not verified"
+msgstr ""
 
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/workflow/components/nodes/comment-node.tsx
@@ -29103,6 +29733,14 @@ msgstr "没有需要记住的内容了。"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
 msgstr "不会开始任何新内容：包括回复、任务、例行程序和即时通讯应答。正在进行的回复会尽可能在当前步骤后停止。群聊回复、工具批准后的回复、中途发送过消息的回复、你在他人聊天中的回复，以及已在运行的任务和例行程序会继续完成。每日简报、记忆反思、旁支提问以及发给你电脑上编程代理的消息不会暂停。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Nothing of yours is shared by a link, an invite or a person's access. Projects and prompts you made in an organization's space are open to its members."
+msgstr "你没有通过链接、邀请或个人访问权限共享任何内容。你在组织空间中创建的项目和提示词对其成员开放。"
+
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Nothing recorded yet."
+msgstr ""
 
 #: src/features/marketing/landing-chat/places-answer.tsx
 #: src/features/marketing/landing-chat/site-links.ts
@@ -29311,6 +29949,10 @@ msgstr "关闭：在回复流式输出时发送的消息会排队，回复结束
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Off: no tool calls"
 msgstr "关闭：不允许工具调用"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Off: none of your domains is verified."
+msgstr ""
 
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Offer at most 10 different answers, and wait at most 30 days for one"
@@ -29623,6 +30265,7 @@ msgid "One-time password is invalid"
 msgstr "一次性密码无效"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "One-time password is required"
 msgstr "请输入一次性密码"
 
@@ -29660,6 +30303,10 @@ msgstr "仅当你刚刚在自己拥有的设备上运行 `neore-host pair` 发�
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an OR binds tighter than the space around it, and the terms are saved with every group in parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
+msgstr ""
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Only if your provider sends the email address under another name than \"email\"."
 msgstr ""
 
 #: src/features/evals/components/run-comparison.tsx
@@ -29831,6 +30478,10 @@ msgstr "仅当包含时（可选）"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Only when:"
 msgstr "仅当："
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Only you can find and use this skill from now on. Copies others already made stay theirs."
+msgstr "从现在起，只有你能找到并使用此技能。其他人已创建的副本仍归他们所有。"
 
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "Only you can read it, until {until}. It is not in the chat."
@@ -30092,6 +30743,10 @@ msgstr "打开运行聊天"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Open search"
 msgstr "打开搜索"
+
+#: src/features/organization-security/components/own-sign-in-first.tsx
+msgid "Open security settings"
+msgstr ""
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/features/home/components/daily-brief-offer.tsx
@@ -30506,6 +31161,10 @@ msgstr "由 {0} 创建，{1}"
 msgid "Opened from this chat"
 msgstr "从此聊天打开"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "OpenID Connect"
+msgstr ""
+
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Opening {requestNoun}…"
@@ -30547,6 +31206,10 @@ msgstr "正在打开页面，最多可能需要一分钟。"
 #: src/features/pages/components/page-invite-accept.tsx
 msgid "Opening the shared page…"
 msgstr "正在打开共享页面…"
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Opening your company's sign-in page"
+msgstr ""
 
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
@@ -30778,6 +31441,10 @@ msgstr "组织已创建"
 msgid "Organization deleted successfully"
 msgstr "组织已删除"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Organization details changed"
+msgstr ""
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-name-card.tsx
 msgid "Organization Name"
@@ -30804,9 +31471,17 @@ msgstr "仅限组织"
 msgid "Organization policy"
 msgstr "组织策略"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Organization policy changed"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Organization policy saved"
 msgstr "组织策略已保存"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Organization settings"
+msgstr ""
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-slug-card.tsx
@@ -31040,6 +31715,10 @@ msgstr "覆盖"
 msgid "Overwrite with mine"
 msgstr "用我的版本覆盖"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "owner"
+msgstr ""
+
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/invite-member-dialog.tsx
@@ -31108,6 +31787,18 @@ msgstr "Page Up"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Page: {0}"
 msgstr "页面：{0}"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: a person's access"
+msgstr "页面：个人访问权限"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: invite link"
+msgstr "页面：邀请链接"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: public link"
+msgstr "页面：公开链接"
 
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/pages/components/pages-layout.tsx
@@ -31281,6 +31972,18 @@ msgstr "已通过"
 msgid "Passed check"
 msgstr "已通过检查"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "passkey"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Passkey added"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Passkey removed"
+msgstr ""
+
 #: src/features/auth/components/settings/passkey/passkeys-card.tsx
 msgid "Passkeys"
 msgstr "通行密钥"
@@ -31288,6 +31991,10 @@ msgstr "通行密钥"
 #: src/features/auth/components/settings/passkey/passkeys-card.tsx
 msgid "Passkeys allow you to sign in securely using your device's biometric authentication or security key."
 msgstr "通行密钥让你可以使用设备的生物识别或安全密钥安全登录。"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "password"
+msgstr ""
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
@@ -31297,6 +32004,10 @@ msgstr "通行密钥让你可以使用设备的生物识别或安全密钥安全
 #: src/features/vault/components/site-logins.tsx
 msgid "Password"
 msgstr "密码"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Password changed"
+msgstr ""
 
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Password changed successfully"
@@ -31337,6 +32048,10 @@ msgstr "密码重置成功"
 msgid "Password set"
 msgstr "已设置密码"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Password was reset"
+msgstr ""
+
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
@@ -31359,6 +32074,10 @@ msgstr "过去的运行会保留此用例的结果。"
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Paste"
 msgstr "粘贴"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Paste a new document when your provider changes its certificate. Leave empty to keep the stored one."
+msgstr ""
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Paste as the Callback URL in your Meta app's WhatsApp webhook configuration."
@@ -31542,9 +32261,26 @@ msgstr "待处理：在你提交审查时发布"
 msgid "people"
 msgstr "人物"
 
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "People need an invitation to join again"
+msgstr ""
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "People with a company address can join now"
+msgstr ""
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "People with access"
 msgstr "有访问权限的人"
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+msgid "People with an address of {0} can no longer use your single sign-on or join without an invitation. Members stay. You can verify the domain again later."
+msgstr ""
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "People you gave access"
+msgstr "你授予访问权限的人"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Per tool, choose Ask, Auto or Off. Off blocks the tool, and Auto runs it without a card."
@@ -31627,6 +32363,7 @@ msgstr "波斯语"
 msgid "Persian (Iran)"
 msgstr "波斯语（伊朗）"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Person"
 msgstr "人员"
@@ -31659,6 +32396,10 @@ msgstr "个性化"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Phone (390 px)"
 msgstr "手机 (390 px)"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "phone app"
+msgstr ""
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
@@ -31915,6 +32656,10 @@ msgstr "计划"
 #: src/features/chat/thread/host-activity.tsx
 msgid "Plan"
 msgstr "计划"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Plan changed"
+msgstr ""
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Plan my week"
@@ -33067,6 +33812,7 @@ msgstr "提议的计划"
 msgid "Pros & cons debate"
 msgstr "正反辩论"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Protocol"
 msgstr "协议"
@@ -33074,6 +33820,14 @@ msgstr "协议"
 #: src/features/marketing/data/models-data.ts
 msgid "prototyping"
 msgstr "原型设计"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Prove that a domain is your organization's. Only people with an address of a verified domain can use single sign-on, or join without an invitation."
+msgstr ""
+
+#: src/features/organization-security/components/domains-card.tsx
+#~ msgid "Prove that a domain is your organization's. Single sign-on works for addresses of verified domains only."
+#~ msgstr ""
 
 #: src/features/marketing/data/models-data.ts
 msgid "Proven cinematic aesthetic"
@@ -33145,6 +33899,10 @@ msgstr "公开访问"
 msgid "Public key from the Discord Developer Portal for signature verification"
 msgstr "来自 Discord Developer Portal 的公钥，用于签名验证"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "public link"
+msgstr "公开链接"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Public link"
 msgstr "公开链接"
@@ -33172,6 +33930,10 @@ msgstr "发布"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Publish to Gallery"
 msgstr "发布到画廊"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "published"
+msgstr "已发布"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Published"
@@ -33642,6 +34404,7 @@ msgid "Read"
 msgstr "阅读"
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Read & Write"
 msgstr "读写"
@@ -33675,6 +34438,7 @@ msgid "Read only"
 msgstr "只读"
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Read Only"
 msgstr "只读"
@@ -34039,6 +34803,10 @@ msgstr "红色通道"
 msgid "Reddit"
 msgstr "Reddit"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Redirect address"
+msgstr ""
+
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Redirect URI to register"
 msgstr "需要注册的重定向 URI"
@@ -34387,6 +35155,8 @@ msgstr "删除"
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/domains-card.tsx
+#: src/features/organization-security/components/sso-card.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/favorite-models-settings.tsx
@@ -34417,12 +35187,13 @@ msgstr "从最近搜索中移除“{query}”"
 msgid "Remove \"{query}\" in messages from recent searches"
 msgstr "从最近搜索中移除消息中的“{query}”"
 
+#. placeholder {0}: domain.domain
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
-#. placeholder {0}: provider.name
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/prompts/components/thread-variables-config.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
@@ -34433,6 +35204,11 @@ msgstr "移除 {0}"
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Remove {0} knowledge base files?"
 msgstr "要从知识库中移除 {0} 个文件吗？"
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Remove {0}?"
+msgstr ""
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "Remove {fileName}"
@@ -34632,6 +35408,10 @@ msgstr "移除参考图像"
 msgid "Remove reference image {ordinal}"
 msgstr "移除参考图 {ordinal}"
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Remove single sign-on?"
+msgstr ""
+
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Remove sort"
@@ -34654,6 +35434,10 @@ msgstr "移除标签 {tag}"
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Remove the comment on {0}"
 msgstr "移除对 {0} 的评论"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Remove the connection to use another provider."
+msgstr ""
 
 #. placeholder {0}: issue.reference
 #: src/features/chat/sidebar/thread-issues.tsx
@@ -34997,6 +35781,27 @@ msgstr "请求"
 #: src/features/chat/requests/request-tray.tsx
 msgid "Requests waiting for you"
 msgstr "等待你处理的请求"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require it"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require single sign-on"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require single sign-on?"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in?"
+msgstr ""
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
@@ -35371,7 +36176,7 @@ msgid "Retrieval · {0} cases"
 msgstr "检索 · {0} 个用例"
 
 #. placeholder {0}: formatPercent(result.retrieval.hitAtK)
-#. placeholder {1}: result.retrieval.mrr.toFixed(2)
+#. placeholder {1}: formatFixed(result.retrieval.mrr, i18n.locale, 2)
 #. placeholder {2}: formatPercent(result.retrieval.contextPrecision)
 #. placeholder {3}: formatPercent(result.retrieval.contextRecall)
 #: src/features/evals/components/run-detail.tsx
@@ -35557,6 +36362,10 @@ msgstr "审查者：{reviewers}"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Reviews"
 msgstr "审查"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "revoke"
+msgstr "撤销"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
@@ -36127,6 +36936,11 @@ msgstr "同一仓库"
 msgid "Same seed = reproducible results"
 msgstr "相同种子 = 可复现的结果"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "SAML"
+msgstr ""
+
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Sampler"
 msgstr "采样器"
@@ -36174,6 +36988,7 @@ msgstr "沙特阿拉伯"
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-labels-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -36314,6 +37129,10 @@ msgstr "保存技能"
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 msgid "Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device."
 msgstr "请将这些备用码保存在安全的地方。如果你丢失了双重验证设备，可以用它们访问你的账号。"
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Save these backup codes now: they are shown once, and each signs you in once if you lose your device."
+msgstr ""
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Save this policy anyway?"
@@ -36492,6 +37311,10 @@ msgstr "缩放：{scaleLabel}x"
 msgid "Scan not working? Copy this code key and enter it manually in your authentication app."
 msgstr "扫描不了？复制此密钥并在身份验证应用中手动输入。"
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Scan this code with your authenticator app, or enter the key by hand."
+msgstr ""
+
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "scan this QR code. it will generate a 6 digit code for you to enter below."
 msgstr "扫描此二维码，它会生成一个 6 位数的验证码，请在下方输入。"
@@ -36554,6 +37377,10 @@ msgstr "调度器"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Schedules and webhooks"
 msgstr "计划任务和 webhook"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "SCIM address (base URL)"
+msgstr ""
 
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -36973,6 +37800,10 @@ msgstr "正在搜索..."
 msgid "Searching…"
 msgstr "正在搜索…"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "second factor"
+msgstr ""
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "secret"
 msgstr "密钥"
@@ -37018,6 +37849,10 @@ msgstr "安全"
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "Security Reviewer"
 msgstr "安全审查员"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Security rules reset by support"
+msgstr ""
 
 #: src/features/chat/group/group-mode.ts
 msgid "Security, performance and maintainability reviewers answer side by side; the review lead merges their findings."
@@ -37764,6 +38599,10 @@ msgstr "设置焦距（毫米）"
 msgid "Set the text direction for the application. RTL is used for languages like Arabic, Hebrew, and Persian."
 msgstr "设置应用的文字方向。RTL 用于阿拉伯语、希伯来语和波斯语等语言。"
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Set up"
+msgstr ""
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Set up a local model server"
 msgstr "设置本地模型服务器"
@@ -37800,6 +38639,14 @@ msgstr ""
 #: src/features/marketing/data/tutorials.ts
 msgid "Set up triggers to automate tasks on a schedule, via webhooks, or in response to events."
 msgstr "设置触发器，按计划、通过 Webhook 或响应事件来自动执行任务。"
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Set up two-factor"
+msgstr ""
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Set up two-factor sign-in"
+msgstr ""
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
@@ -37903,6 +38750,10 @@ msgstr "仍在测量的分片：{0}。测量更多分片以完成。"
 msgid "Shards that could not be measured are left out of the totals: {0}."
 msgstr "无法测量的分片未计入合计：{0}。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "share"
+msgstr "共享"
+
 #: src/features/pages/components/page-view.tsx
 msgid "Share"
 msgstr "分享"
@@ -37955,6 +38806,11 @@ msgstr "共享"
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "shared by guest link"
 msgstr "已通过访客链接共享"
+
+#: src/features/settings/lib/settings-navigation.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Shared by you"
+msgstr "你共享的内容"
 
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "Shared chat"
@@ -38165,6 +39021,10 @@ msgstr "显示方式"
 msgid "Show attached content"
 msgstr "显示附加内容"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Show earlier events"
+msgstr ""
+
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Show every maker"
 msgstr "显示所有厂商"
@@ -38248,6 +39108,7 @@ msgstr "显示更多文件夹"
 msgid "Show more projects"
 msgstr "显示更多项目"
 
+#: src/features/organization-security/components/audit-log-list.tsx
 #: src/features/sharing-history/components/history-list.tsx
 msgid "Show older events"
 msgstr "显示更早的事件"
@@ -38448,6 +39309,10 @@ msgstr "重新登录"
 msgid "Sign in again to send."
 msgstr "请重新登录后再发送。"
 
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Sign in another way"
+msgstr ""
+
 #: src/features/auth/hooks/use-credential-change-block.ts
 msgid "Sign in as yourself to change this. It can't be changed while impersonating."
 msgstr "请使用你自己的账号登录后再更改。模拟用户期间无法更改。"
@@ -38521,6 +39386,10 @@ msgstr "登录你的账户即可使用。"
 msgid "Sign in with {0}"
 msgstr "使用 {0} 登录"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Sign in with {organizationName}"
+msgstr ""
+
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
 msgstr "使用邮箱验证码登录"
@@ -38538,7 +39407,12 @@ msgstr "使用通行密钥登录"
 msgid "Sign in with password"
 msgstr "使用密码登录"
 
+#: src/features/auth/components/auth/sso-button.tsx
+msgid "Sign in with your company"
+msgstr ""
+
 #: src/features/devices/components/agent-sign-in.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Sign out"
 msgstr "退出登录"
 
@@ -38607,6 +39481,18 @@ msgstr "登录进度检查：{count}"
 msgid "Sign-in request"
 msgstr "登录请求"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Sign-in rule changed"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Sign-in security"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Sign-ins and credentials"
+msgstr ""
+
 #: src/features/layout/components/nav-user.tsx
 msgid "Sign-out failed. Please try again."
 msgstr "退出登录失败，请重试。"
@@ -38620,6 +39506,7 @@ msgid "Signature"
 msgstr "签名"
 
 #: src/features/devices/components/agent-sign-in.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in"
 msgstr "已登录"
@@ -38659,6 +39546,10 @@ msgstr "相比 Gemini 2.5 Pro 能力显著提升"
 msgid "Significant improvements over Gemini 3 Pro"
 msgstr "相比 Gemini 3 Pro 显著提升"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Signing in did not work. Try again, or ask your administrator to check the connection."
+msgstr ""
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "Signing in from other devices is switched off on this computer. Turn it on in the Neore app there."
 msgstr "此电脑已关闭来自其他设备的登录。请在该电脑的 Neore 应用中开启。"
@@ -38679,6 +39570,10 @@ msgstr "正在退出登录…"
 msgid "Signing secret from your Slack App's Basic Information page"
 msgstr "Slack 应用 Basic Information 页面中的 Signing secret"
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Signs in addresses of {domains}."
+msgstr ""
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Simple centered card"
 msgstr "简洁居中卡片"
@@ -38690,6 +39585,10 @@ msgstr "简化"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Simulator screen on {device}"
 msgstr "{device} 上的模拟器屏幕"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Since {since}"
+msgstr "自 {since} 起"
 
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "since replaced"
@@ -38703,6 +39602,44 @@ msgstr "新加坡"
 #: src/components/model-picker/model-picker.tsx
 msgid "Single"
 msgstr "单个"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "single sign-on"
+msgstr ""
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+#: src/features/organization-security/components/sso-card.tsx
+#: src/routes/auth/sso.tsx
+msgid "Single sign-on"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Single sign-on changed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Single sign-on connected"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is changed"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is connected"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is no longer required"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is removed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Single sign-on removed"
+msgstr ""
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Sinhala"
@@ -38749,6 +39686,7 @@ msgstr "最大分片的大小"
 #: src/features/chat/forward/forward-dialog.tsx
 #: src/features/chat/host/host-guidance.tsx
 #: src/features/evals/components/run-dialog.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Skill"
 msgstr "技能"
@@ -39070,6 +40008,10 @@ msgstr "流畅的动作"
 msgid "Smooth transitions"
 msgstr "平滑过渡"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "snapshot"
+msgstr "快照"
+
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Snapshot link"
 msgstr "快照链接"
@@ -39263,6 +40205,10 @@ msgstr "保存后有人向包含此聊天工作的分支推送过，因此未将
 #: src/features/chat/thread/message-author.tsx
 msgid "Someone"
 msgstr "某人"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Someone already used this invite and has access now. Find them under the people to end it."
+msgstr "已有人使用此邀请并获得了访问权限。请在人员列表中找到此人以结束其访问。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
@@ -40228,8 +41174,22 @@ msgid "Stop reading"
 msgstr "停止朗读"
 
 #: src/features/chat/host/host-preview.tsx
+#: src/features/settings/lib/settings-keywords.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Stop sharing"
 msgstr "停止共享"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {askedTitle}?"
+msgstr "停止共享 {askedTitle}？"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {title} ({kind})"
+msgstr "停止共享 {title}（{kind}）"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {title} with {person}"
+msgstr "停止与 {person} 共享 {title}"
 
 #. placeholder {0}: watched.repository
 #: src/features/develop/components/watched-repositories.tsx
@@ -41011,6 +41971,10 @@ msgstr "监督模式"
 msgid "Supervised: a person at every step"
 msgstr "受监督：每一步都有人参与"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Support signed in as a member"
+msgstr ""
+
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Support tickets"
 msgstr "支持工单"
@@ -41472,6 +42436,7 @@ msgstr "青色"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 msgid "Team"
 msgstr "团队"
 
@@ -41479,9 +42444,21 @@ msgstr "团队"
 msgid "Team bundle"
 msgstr "团队捆绑包"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Team changed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Team created"
+msgstr ""
+
 #: src/features/auth/components/team/create-team-dialog.tsx
 msgid "Team created successfully"
 msgstr "团队已创建"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Team deleted"
+msgstr ""
 
 #: src/features/auth/components/team/delete-team-dialog.tsx
 msgid "Team deleted successfully"
@@ -42483,6 +43460,18 @@ msgstr "助手只根据你输入的内容，保存自己摸索出的步骤，并
 msgid "The assistant turned this on because work is left to do here."
 msgstr "助手已将其开启，因为这里还有未完成的工作。"
 
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "The audit log could not be loaded."
+msgstr ""
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "The audit log is off"
+msgstr ""
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "The audit log is on"
+msgstr ""
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
 msgstr "自你打开此页面以来，基础分支已前进，因此没有合并任何内容。请再看一遍列表。"
@@ -42940,6 +43929,10 @@ msgstr "差异过大，无法保留。这里显示文件及其行数。"
 msgid "The diff of this reply is not available. Its files and their line counts are shown."
 msgstr "此回复的差异不可用。这里显示其文件及行数。"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The directory is disconnected"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The document is valid."
 msgstr "文档有效。"
@@ -42951,6 +43944,10 @@ msgstr "文档读取服务目前不可用。"
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "答案应检索自的文档。用于计算命中率、MRR、精确率和召回率。"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "The domain's DNS did not answer. Try again in a few minutes."
+msgstr ""
 
 #: src/features/settings/components/personalization/memory-export-button.tsx
 msgid "The download could not be prepared. Please try again in a moment."
@@ -43187,6 +44184,10 @@ msgstr "发送给模型的完整系统提示词..."
 msgid "The goal is removed; its tasks stay, without a goal."
 msgstr "目标将被删除；其任务会保留，但不再属于任何目标。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The guest can no longer open the link or leave a message."
+msgstr "访客将无法再打开链接或留言。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "The guest link could not be loaded."
 msgstr "无法加载访客链接。"
@@ -43312,6 +44313,14 @@ msgstr "导入的文件似乎是空的。"
 msgid "The improved prompt will appear here..."
 msgstr "优化后的提示词将显示在这里..."
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The invite can no longer be used."
+msgstr "该邀请将无法再使用。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The invite link can no longer be used."
+msgstr "该邀请链接将无法再使用。"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "The invoice total is a cent off when an item has a discount. Find out why and fix it."
 msgstr "有商品打折时，发票总额会差一分钱。请找出原因并修复。"
@@ -43363,6 +44372,14 @@ msgstr "链接可能有误，或者所有者已将该对话设为私有或删除
 #: src/features/pages/components/public-page-view.tsx
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "链接可能有误，或者所有者已取消发布或删除该页面。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The link stops working for everyone. Publishing the page again makes a new link."
+msgstr "该链接将对所有人失效。再次发布该页面会生成新链接。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The link stops working for everyone. Sharing the chat again makes a new link."
+msgstr "该链接将对所有人失效。再次共享该聊天会生成新链接。"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -43621,6 +44638,10 @@ msgstr "其他人可以阅读此聊天，因此未显示具体数字。"
 msgid "The operating system keychain"
 msgstr "操作系统钥匙串"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "the organization's single sign-on"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
 msgstr "无法读取已保存的组织策略，因此不会删除任何聊天。请先在“组织策略”卡片中替换它。"
@@ -43795,6 +44816,14 @@ msgstr "在你无法打开其聊天期间，引用将保持隐藏。"
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "原因过长。上限为 {whyLimit} 字节。"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "The record is not there yet. DNS changes can take a while: try again later."
+msgstr ""
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "The record you added to its DNS will no longer be accepted."
+msgstr ""
 
 #: src/features/chat/thread/voice-note/use-voice-note-recording.ts
 msgid "The recorder could not load. Check your connection and try again."
@@ -44086,6 +45115,10 @@ msgstr "技能已保存，但无法更改可编辑它的人。"
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "此机器人的聊天会列出并可通过斜杠命令运行的技能，以及其新聊天开始所在的项目。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The snapshot link stops working for everyone. It cannot be brought back."
+msgstr "该快照链接将对所有人失效，且无法恢复。"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
 msgstr "自你打开此页面以来，堆栈已发生变化，因此没有合并任何内容。请再看一遍列表。"
@@ -44184,6 +45217,10 @@ msgstr "该令牌缺少以下权限：{scopes}。"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "The Token you entered in the server configuration"
 msgstr "你在服务器配置中输入的 Token"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The token your directory uses now stops working at once. Until you enter the new one there, no change of your directory reaches Neore."
+msgstr ""
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "The tool does not run. The agent is told, and goes on without it."
@@ -44290,6 +45327,10 @@ msgstr "工作流文件过大。"
 msgid "The workflow has too many nodes."
 msgstr "工作流的节点过多。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The workflow leaves the gallery and its link stops working. Copies others already made stay theirs. Publishing it again brings back the same link."
+msgstr "该工作流将从图库中移除，其链接失效。其他人已创建的副本仍归他们所有。再次发布会恢复同一链接。"
+
 #: src/features/settings/components/chat/trigger-workflow-fields.tsx
 msgid "The workflow no longer takes the input “{name}”."
 msgstr "工作流不再接受输入“{name}”。"
@@ -44338,6 +45379,10 @@ msgstr "聊天中 Mermaid 图表的主题。"
 msgid "Then download a model and use this base URL:"
 msgstr "然后下载一个模型并使用此基础 URL："
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Then enter what your identity provider gives you:"
+msgstr ""
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "评论数量超出了已读取的范围：其中一些可能尚未解决。"
@@ -44358,6 +45403,10 @@ msgstr "草稿评论过多，无法同时打开此审查。请先发送或丢弃
 msgid "There are too many worktrees; remove one first."
 msgstr "工作树太多了，请先删除一个。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "There is more than this list can show. End some of these to see the rest."
+msgstr "还有更多内容无法在此列表中显示。停止共享其中一些即可查看其余内容。"
+
 #: src/features/chat/fork/use-fork-chat.ts
 #: src/features/chat/host/host-composer.tsx
 msgid "There is no finished reply to fork from yet."
@@ -44374,6 +45423,10 @@ msgstr "还没有可朗读的回复"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "此回合没有已保存的状态。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "There is no single sign-on for this address."
+msgstr ""
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There is not enough free disk space for another worktree."
@@ -44438,6 +45491,10 @@ msgstr "这些提供商将永远不会用于处理你的请求。"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "These rule files were changed meanwhile. Discard your changes to see the saved ones, then edit again."
 msgstr "这些规则文件在此期间已被更改。请放弃你的更改以查看已保存的版本，然后重新编辑。"
+
+#: src/features/organization-security/components/card-read-error.tsx
+msgid "These settings could not be loaded."
+msgstr ""
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "These skills"
@@ -44581,6 +45638,10 @@ msgstr "此账户正在合并，因此暂时无法更改其主机。"
 msgid "This account is not connected any more. Reconnect it in Connectors, or pick another account, before changing what this trigger watches."
 msgstr ""
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is suspended."
+msgstr ""
+
 #: src/features/auth/components/team/delete-team-dialog.tsx
 msgid "This action cannot be undone. All team members will be removed."
 msgstr "此操作无法撤销。所有团队成员都将被移除。"
@@ -44600,6 +45661,10 @@ msgstr "此智能体无法复刻会话。"
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "此智能体无法恢复其自身会话，因此已移交对话"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This agent offers no safe way to accept the plan once. You can only decline it."
+msgstr "此代理没有提供一次性安全接受计划的方式。你只能拒绝。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is required."
@@ -45635,6 +46700,14 @@ msgstr "这将永久删除该技能及其历史记录。所有安装了它的人
 msgid "This permanently deletes your account and all associated data. It cannot be undone or cancelled."
 msgstr "这将永久删除你的账号及所有相关数据。此操作无法撤销或取消。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "This person's own access ends. They can still open the chat if it is also shared by a public link or with their organization."
+msgstr "此人自身的访问权限将结束。如果该聊天还通过公开链接或与其组织共享，对方仍可打开。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "This person's own access ends. They can still read the page if it also has a public link."
+msgstr "此人自身的访问权限将结束。如果该页面还有公开链接，对方仍可阅读。"
+
 #: src/features/marketing/components/landing-footer.tsx
 msgid "This platform is an independent product and is not affiliated with, endorsed by, or officially connected to any AI model provider. All model names, trademarks, and brand identities are the property of their respective owners."
 msgstr "本平台为独立产品，与任何 AI 模型提供商无任何关联，未获其背书，也无官方联系。所有模型名称、商标和品牌标识均归其各自所有者所有。"
@@ -45703,6 +46776,11 @@ msgstr "此提示词将配置："
 #: src/features/chat/host/host-questions.tsx
 msgid "This question was already answered."
 msgstr "此问题已被回答。"
+
+#. placeholder {0}: i18n.date(new Date(domain.lapsesAt), { dateStyle: "long" })
+#: src/features/organization-security/components/domains-card.tsx
+msgid "This record has gone from the domain's DNS. Put it back by {0}, or the domain is no longer verified."
+msgstr ""
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."
@@ -45851,6 +46929,10 @@ msgstr "此会话是从之前的会话恢复的，因此这里无法得知它已
 msgid "This sheet appears to be empty."
 msgstr "此工作表似乎为空。"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This sign-in could not be connected to your Neore account. Its address has to be verified and belong to one of your organization's domains."
+msgstr ""
+
 #: src/routes/auth/extension.tsx
 msgid "This sign-in link is incomplete. Start signing in from the extension again."
 msgstr "此登录链接不完整。请从扩展中重新开始登录。"
@@ -45858,6 +46940,10 @@ msgstr "此登录链接不完整。请从扩展中重新开始登录。"
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This sign-in method is finished on the computer itself."
 msgstr "此登录方式需在电脑本机上完成。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This sign-in was started in another browser, or too long ago. Start it again here."
+msgstr ""
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-list.tsx
@@ -45958,6 +47044,10 @@ msgstr "此视频超过 {0} MB，必须先裁剪。"
 #: src/features/projects/lib/team-note-messages.ts
 msgid "This was changed meanwhile. Check it and try again."
 msgstr "内容已在此期间被修改。请检查后重试。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "This was no longer shared."
+msgstr "此内容已不再共享。"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 msgid "This Week"
@@ -46301,9 +47391,17 @@ msgstr "令牌于 {ends} 到期"
 msgid "Token expired"
 msgstr "令牌已过期"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Token of the company directory renewed"
+msgstr ""
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "所选期间内每个模型的 token 用量和成本明细"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Token. Copy it now: it is shown only once."
+msgstr ""
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
@@ -46890,6 +47988,9 @@ msgstr "尝试调整搜索词。"
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/audit-log-list.tsx
+#: src/features/organization-security/components/card-read-error.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
@@ -46914,6 +48015,7 @@ msgstr "重试"
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Try Again"
 msgstr "重试"
 
@@ -47108,6 +48210,22 @@ msgstr "双重验证已启用。登录时需要使用身份验证器应用或备
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Two-factor authentication is currently enabled for your account. This adds an extra layer of security."
 msgstr "你的账号当前已启用双重验证，为账号增加了一层额外的安全保护。"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "two-factor or single sign-on"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Two-factor sign-in is no longer required"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Two-factor turned off"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Two-factor turned on"
+msgstr ""
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -47423,6 +48541,7 @@ msgid "United States"
 msgstr "美国"
 
 #: src/features/auth/components/device-code-parts.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 msgid "unknown"
 msgstr "未知"
 
@@ -47440,6 +48559,10 @@ msgstr "未知设备"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "Unknown model"
 msgstr "未知模型"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Unknown person"
+msgstr ""
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
@@ -47635,6 +48758,7 @@ msgstr "直到其{requestNoun}有变化"
 #: src/features/pages/components/pages-sidebar.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/thread-select.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Untitled"
 msgstr "无标题"
 
@@ -48073,6 +49197,10 @@ msgstr "用 {VARIABLE_PLACEHOLDER} 表示技能运行时提供的值。"
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "使用 {VARIABLE_PLACEHOLDER} 语法添加动态内容。示例：“Hello {EXAMPLE_PLACEHOLDER}!”"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use a backup code"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Use a time zone name such as Europe/Berlin or UTC."
@@ -48180,6 +49308,10 @@ msgstr "使用智能体的文本"
 #: src/features/marketing/data/tutorials.ts
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "使用 AI 记忆系统在不同对话间记住偏好、事实和上下文。"
+
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use the authenticator app"
+msgstr ""
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
@@ -48291,6 +49423,10 @@ msgstr "用户输入"
 #: src/features/admin/components/users-management-card.tsx
 msgid "User Management"
 msgstr "用户管理"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "User provisioning (SCIM)"
+msgstr ""
 
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "User said:"
@@ -48405,6 +49541,7 @@ msgstr "有效的 JSON"
 msgid "Validate data quality and prioritize authoritative sources. Essential for research tasks and fact-checking."
 msgstr "验证数据质量并优先采用权威来源。对研究任务和事实核查至关重要。"
 
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Value"
 msgstr "值"
@@ -48522,6 +49659,10 @@ msgstr "验证邮件已发送"
 msgid "Verification Token from Events & Callbacks > Encryption Strategy"
 msgstr "“事件与回调 > 加密策略”中的 Verification Token"
 
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Verified"
+msgstr ""
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Verifier: not passed"
 msgstr "验证器：未通过"
@@ -48534,6 +49675,18 @@ msgstr "验证器：已通过"
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Verify"
 msgstr "验证"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Verify a domain above first. Only people in your organization, or invited to it, can sign in this way."
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Verify a domain above first. Only people with an address of a verified domain can be provisioned."
+msgstr ""
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Verify a domain first."
+msgstr ""
 
 #: src/features/auth/components/auth/forms/email-otp-form.tsx
 msgid "Verify Code"
@@ -49286,9 +50439,21 @@ msgstr "仅监视此部分（可选）"
 msgid "Watched repositories"
 msgstr "已监视的仓库"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Way to sign in added"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Way to sign in removed"
+msgstr ""
+
 #: src/features/auth/components/device-approval.tsx
 msgid "We could not check that you are signed in. Try again in a moment."
 msgstr "无法确认你是否已登录，请稍后重试。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "We could not check your sign-in"
+msgstr ""
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
@@ -49999,6 +51164,10 @@ msgstr "谁在开发 Neore？"
 msgid "Who shared, unshared or changed access, kept for 12 months."
 msgstr "记录谁共享、取消共享或更改了访问权限，保留 12 个月。"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Who signed in, who joined or left, and which settings changed. Never what a chat, a file or a key contains."
+msgstr ""
+
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Who the plan covers"
 msgstr "方案适用于谁"
@@ -50136,6 +51305,10 @@ msgstr "Wix 开发者文档、Velo 代码辅助和网站管理"
 msgid "work"
 msgstr "工作"
 
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Work email"
+msgstr ""
+
 #. placeholder {0}: state.directory
 #: src/features/chat/host/host-clone.tsx
 msgid "Work in the {0} folder I just cloned."
@@ -50202,6 +51375,10 @@ msgstr "工作流运行完成"
 #: src/features/workflow/components/template-picker.tsx
 msgid "Workflow Templates"
 msgstr "工作流模板"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Workflow: in the gallery"
+msgstr "工作流：在图库中"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
@@ -50562,6 +51739,10 @@ msgstr "你（另一个标签页）"
 msgid "You are a helpful assistant that summarizes emails..."
 msgstr "你是一个帮助总结电子邮件的助手..."
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "You are a member of {name} now"
+msgstr ""
+
 #: src/features/vault/components/item-actions.tsx
 msgid "You are about to delete \"{fileName}\" from your vault. This action cannot be undone."
 msgstr "你即将从文件库中删除“{fileName}”。此操作无法撤销。"
@@ -50607,6 +51788,10 @@ msgstr "你已不再是此聊天所属组织的成员，因此其智能体无法
 #: src/features/chat/sharing/organization-share.tsx
 msgid "You are not a member of this chat's organization."
 msgstr "你不是此聊天所属组织的成员。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "You are not in this organization. Ask one of its owners to invite you."
+msgstr ""
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "You are not watching any repository."
@@ -50677,6 +51862,10 @@ msgstr "你可以评论此页面，但不能编辑。"
 msgid "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
 msgstr "如对你的个人数据、GDPR 权利或隐私有任何疑问，可以联系我们的数据保护官。"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You can continue"
+msgstr ""
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "You can edit the optimized prompt before applying it."
 msgstr "应用前你可以编辑优化后的提示词。"
@@ -50701,6 +51890,10 @@ msgstr "你可以查看此页面，但不能编辑。"
 msgid "You cannot ask a side question in this chat."
 msgstr "你不能在此聊天中提出旁支问题。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "You cannot end this one from here. It is still shared."
+msgstr "你无法在此处结束此共享。它仍处于共享状态。"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "You cannot see that {requestNoun} on the host."
 msgstr "你在托管方上看不到该{requestNoun}。"
@@ -50717,6 +51910,10 @@ msgstr "这些是你在智能体构建器中选择的集成。每一个都会先
 msgid "You declined this check. The agent will not use this site again in this reply."
 msgstr "你已拒绝此验证。在本次回复中，智能体不会再使用此网站。"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You do not want this? Leave {organizationName} and keep using Neore on your own."
+msgstr ""
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
 msgstr "运行完成、需要你审阅或失败时，你会收到通知。已完成的运行会链接到其聊天，需要审阅的运行会链接到任务看板。"
@@ -50724,6 +51921,10 @@ msgstr "运行完成、需要你审阅或失败时，你会收到通知。已完
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "You handed the browser back to the agent."
 msgstr "你已将浏览器交还给智能体。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "You have a Neore account already. Sign in another way and join your company in Settings, under Organizations. After that you can sign in here."
+msgstr ""
 
 #: src/features/develop/components/approve-action.tsx
 msgid "You have a review of this change under way. Finish or discard it first. Nothing was posted."
@@ -50768,6 +51969,10 @@ msgstr "你没有知识文件。"
 #: src/features/projects/components/project-tools-option.tsx
 msgid "You have no MCP servers or connected apps yet. Chats in this project use none."
 msgstr "你还没有 MCP 服务器或已连接的应用。此项目中的聊天不会使用任何一个。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "You have no Neore account yet, and creating one needs an invitation. Ask one of your organization's owners."
+msgstr ""
 
 #: src/features/devices/components/device-scope.tsx
 msgid "You have no projects yet."
@@ -50821,6 +52026,10 @@ msgstr "你今天的消息额度已用完。请稍后再试。"
 #: src/features/chat/translation/message-translation.tsx
 msgid "You have used today's translations. Try again later."
 msgstr "今天的翻译次数已用完。请稍后再试。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You lose access to what {organizationName} shares with you. An owner has to invite you again to come back."
+msgstr ""
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You marked this check done. The agent looks at the page again before it goes on."
@@ -50964,6 +52173,10 @@ msgstr "你在 {host} 上的账号无法读取此仓库。"
 msgid "Your account uses {savedZone}. Schedules that follow your time zone move when you switch."
 msgstr "你的账户使用 {savedZone}。切换后，跟随你时区的计划也会随之调整。"
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Your address belongs to this organization, so you can join it without an invitation."
+msgstr ""
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/workflow/components/run/question-card.tsx
 msgid "Your answer"
@@ -51096,6 +52309,14 @@ msgstr "你在此差异未显示的行上的评论"
 msgid "Your comments were written on an earlier version of this change. They are posted against that version, and the lines shown below may have moved."
 msgstr "你的评论是针对此变更的较早版本撰写的。它们会发布到该版本上，下方显示的行可能已移动。"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away."
+msgstr ""
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Your company is on Neore"
+msgstr ""
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "your computer"
 msgstr "你的电脑"
@@ -51189,6 +52410,10 @@ msgstr "你的默认设置（{inheritedModelName}）"
 msgid "Your default (off)"
 msgstr "你的默认设置（关闭）"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your directory has not called yet."
+msgstr ""
+
 #: src/features/auth/components/settings/account/update-name-card.tsx
 msgid "Your display name for your account"
 msgstr "你账号的显示名称"
@@ -51240,6 +52465,23 @@ msgstr "你的第一次聊天"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Your Git servers could not be loaded."
 msgstr "无法加载你的 Git 服务器。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your identity provider did not let you in. Ask your administrator for access to Neore."
+msgstr ""
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your identity provider has not verified your email address. Ask your administrator."
+msgstr ""
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+#~ msgid "Your identity provider no longer signs in people with an address of {0}. You can verify the domain again later."
+#~ msgstr ""
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your identity provider sent an address outside your organization's domains."
+msgstr ""
 
 #. placeholder {0}: formatNumber(contextStats.estimatedTokens, i18n.locale)
 #: src/features/chat/thread/composer-input.tsx
@@ -51353,6 +52595,10 @@ msgstr "无法加载你的消息。它们仍然存在；请稍后再试。"
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "你以前的对话会在 Neore 中打开，你可以用任何模型继续，而不只是一家厂商的模型。"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your organization asks for more before you can continue, but we could not read what."
+msgstr ""
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
 msgstr "你的组织会在 {organizationDays} 天后删除属于组织的已归档聊天。对这些聊天，以较短的时间为准。你的个人聊天不受影响。"
@@ -51391,6 +52637,10 @@ msgstr "无法加载你的概览。"
 msgid "Your own"
 msgstr "你自己的"
 
+#: src/features/organization-security/components/own-sign-in-first.tsx
+msgid "Your own account has no second factor, so this would lock you out. Set it up first."
+msgstr ""
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "你自己的 Anthropic 密钥。将工作委派给 Claude Code 时必需。"
@@ -51419,6 +52669,10 @@ msgstr "你自己的 OpenAI 密钥——用于 OpenAI 模型，将工作委派�
 msgid "Your pages"
 msgstr "你的页面"
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Your password"
+msgstr ""
+
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Your personalization"
 msgstr "你的个性化设置"
@@ -51442,6 +52696,10 @@ msgstr "无法加载你的项目。"
 #: src/components/command-palette.tsx
 msgid "Your projects could not be loaded. Try again in a moment."
 msgstr "无法加载你的项目。请稍后再试。"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Your provider must sign its assertions and send the person's email address."
+msgstr ""
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Your rating"
@@ -51542,6 +52800,10 @@ msgstr "你的旁支问题"
 #: src/features/develop/components/approve-action.tsx
 msgid "Your sign-in changed before the approval was sent. Nothing was posted."
 msgstr "在发送批准之前你的登录状态已更改。未发布任何内容。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your sign-in is accepted."
+msgstr ""
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."

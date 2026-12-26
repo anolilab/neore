@@ -29,6 +29,8 @@ interface Row {
     name: string;
     /** What the plan says. */
     plan?: (plan: MovePlan) => void;
+    /** `false` where the platform cannot make the state. */
+    runs?: boolean;
     /** Makes the folder's state (and may commit). */
     setup: (world: MoveWorld) => void;
     want: Record<string, Want>;
@@ -193,6 +195,8 @@ const rows: Row[] = [
             expect(plan.totals.stays.new).toBe(1);
             expect(plan.rows.map((each) => each.path)).toEqual(["fine.txt"]);
         },
+        // MacOS makes no file with such a name. By platform, so CI never skips it.
+        runs: process.platform !== "darwin",
         setup: (world) => {
             writeFileSync(Buffer.concat([Buffer.from(`${world.folder}/bad`), Buffer.from([0xff, 0xfe]), Buffer.from(".txt")]), "x");
             world.write("fine.txt", "fine\n");
@@ -386,7 +390,7 @@ const rows: Row[] = [
 ];
 
 describe("what the worktree holds after a move, for each state of the folder", () => {
-    it.each(rows.map((each) => [each.name, each] as const))("%s", async (_name, each) => {
+    it.each(rows.filter((each) => each.runs !== false).map((each) => [each.name, each] as const))("%s", async (_name, each) => {
         const world = makeMoveWorld();
 
         each.setup(world);

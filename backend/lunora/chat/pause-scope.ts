@@ -5,13 +5,17 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { internalQuery } from "../_generated/server";
+import { internalMutation, internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { enqueueJob } from "../lib/job-queue";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
+import { isClosedByDirectory } from "../organization-security/access-rows";
 import { loadTaskAccount } from "../tasks/account";
+import { patchThread } from "../agent/table-writes";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { everythingPausedAt, pausedSinceOf, type PauseScope, pauseScopeOf, pauseScopeOfThread } from "./lib/pause-scope";
 import { notePauseEnded, releasePausedWork } from "./pause-release";
@@ -36,10 +40,12 @@ const liveStreams = async (ctx: MutationCtx) => {
 
 /**
  * Holds the live replies the pause covers and nothing holds yet. Only those in the caller's own chats are here (their shard):
- * a pause of everything takes their own runs, a bot's pause whoever's turn runs in their chats with it.
+ * a pause of everything takes their own runs, a bot's pause whoever's turn runs in their chats with it. Answers the replies of a
+ * kind that cannot stop between two steps (`lib/pausable.ts`): they go on.
  */
-const holdReplies = async (ctx: MutationCtx, userId: string): Promise<void> => {
+const holdReplies = async (ctx: MutationCtx, userId: string): Promise<Doc<"persistentStreams">[]> => {
     const streams = await liveStreams(ctx);
+    const goingOn: Doc<"persistentStreams">[] = [];
 
     for (const stream of streams) {
         // A wait only the person can end starts nothing by itself, and resuming it here would undo their setting.
@@ -61,9 +67,58 @@ const holdReplies = async (ctx: MutationCtx, userId: string): Promise<void> => {
             if (current !== null) {
                 await patchRow(ctx.db, "persistentStreams", current, { pauseScoped: true });
             }
+        } else if (result === "unsupported") {
+            goingOn.push(stream);
         }
     }
+
+    return goingOn;
 };
+
+/** Ends replies that cannot be held, as the person's own Stop does: each keeps what it has written. Only that reply, should it still run by then. */
+const stopReplies = async (ctx: MutationCtx, userId: string, streams: Doc<"persistentStreams">[]): Promise<void> => {
+    for (const { messageId, threadId } of streams) {
+        const thread = await ctx.db.get("threads", threadId as Id<"threads">);
+
+        // The next speaker of a group's turn would start after the one that is stopped.
+        if (thread?.groupChat) {
+            await patchThread(ctx.db, thread._id, { groupChat: { ...thread.groupChat, stopRequestedAt: ctx.now } });
+        }
+
+        await enqueueJob(internal.chat.streaming.persistent.library.stopActiveForThread, { messageId, onlyNamed: true, threadId }, { shardKey: userId });
+    }
+};
+
+/** Pausing keeps the time of the first pause. */
+const markEverything = async (ctx: MutationCtx, userId: string, paused: boolean): Promise<void> => {
+    const preferences = await ctx.db
+        .query("aiUserPreferences")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .first();
+
+    if (preferences === null) {
+        await ctx.db.insert("aiUserPreferences", { ...(paused && { pausedAllAt: ctx.now }), userId });
+    } else {
+        await patchRow(ctx.db, "aiUserPreferences", preferences, { pausedAllAt: paused ? (preferences.pausedAllAt ?? ctx.now) : undefined });
+    }
+};
+
+/**
+ * Pauses everything of an account an organization's directory closed (`auth/account-access.ts`), on its own shard: the replies that are
+ * running are held, or stopped where a reply cannot be held, and schedules, triggers and workflows wait. Whoever is let back in finds it
+ * paused, and resumes it themselves.
+ */
+export const pauseClosedAccount = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { userId }, ctx }) => {
+        if (await isClosedByDirectory(ctx, userId)) {
+            await markEverything(ctx, userId, true);
+            await stopReplies(ctx, userId, await holdReplies(ctx, userId));
+        }
+
+        return null;
+    });
 
 /**
  * Pausing keeps the time of the first pause. A resume names the pause it saw (`since`): one that lands after the person
@@ -84,21 +139,11 @@ export const setEverythingPaused = authMutation
             await requireAccount(ctx, userId);
         }
 
-        const preferences = await ctx.db
-            .query("aiUserPreferences")
-            .withIndex("by_userId", (q) => q.eq("userId", userId))
-            .first();
-        const current = preferences?.pausedAllAt;
-
-        if (!paused && since !== current) {
+        if (!paused && since !== (await everythingPausedAt(ctx, userId))) {
             return { applied: false };
         }
 
-        if (preferences === null) {
-            await ctx.db.insert("aiUserPreferences", { ...(paused && { pausedAllAt: ctx.now }), userId });
-        } else {
-            await patchRow(ctx.db, "aiUserPreferences", preferences, { pausedAllAt: paused ? (current ?? ctx.now) : undefined });
-        }
+        await markEverything(ctx, userId, paused);
 
         if (paused) {
             await holdReplies(ctx, userId);

@@ -6,7 +6,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Progress } from "@neore/ui/components/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
-import { formatDateTime, formatNumber } from "@neore/ui/utils/locale-format";
+import { formatDateTime, formatFixed, formatNumber } from "@neore/ui/utils/locale-format";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -40,7 +40,7 @@ const ResultStatus = ({ result }: { result: EvalResult }) => {
 };
 
 const ResultDetail = ({ result }: { result: EvalResult }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const checkLabels = useCheckLabels();
 
     return (
@@ -101,7 +101,7 @@ const ResultDetail = ({ result }: { result: EvalResult }) => {
             {result.retrieval && (
                 <div>
                     <h4 className="text-xs font-medium">
-                        {t`Retrieval: hit ${formatPercent(result.retrieval.hitAtK)} · MRR ${result.retrieval.mrr.toFixed(2)} · precision ${formatPercent(result.retrieval.contextPrecision)} · recall ${formatPercent(result.retrieval.contextRecall)}`}
+                        {t`Retrieval: hit ${formatPercent(result.retrieval.hitAtK)} · MRR ${formatFixed(result.retrieval.mrr, i18n.locale, 2)} · precision ${formatPercent(result.retrieval.contextPrecision)} · recall ${formatPercent(result.retrieval.contextRecall)}`}
                     </h4>
                     <ol className="mt-1 list-decimal pl-5 text-xs">
                         {result.retrieval.retrieved.map((chunk, index) => (

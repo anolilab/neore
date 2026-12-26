@@ -83,6 +83,10 @@ const fakeCtx = () =>
                 return true;
             }
 
+            if (reference === "organization_security_session_proof:isAccountClosedQuery") {
+                return false;
+            }
+
             throw new Error(`unexpected query ${reference}`);
         }),
         scheduler: { runAfter: vi.fn(async () => {}) },

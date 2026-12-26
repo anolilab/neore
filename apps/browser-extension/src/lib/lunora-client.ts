@@ -1,6 +1,7 @@
 import { LunoraClient } from "@lunora/client";
-import { createWsTicketMinter, wireLiveSocket } from "@neore/client-runtime";
+import { createWsTicketMinter, watchAccessRefusal, wireLiveSocket } from "@neore/client-runtime";
 
+import { getAccessToken } from "./access-token";
 import { LUNORA_URL } from "./env";
 
 /**
@@ -11,15 +12,23 @@ import { LUNORA_URL } from "./env";
 const fetchWithoutCookies: typeof fetch = async (input, init) => await fetch(input, { ...init, credentials: "omit" });
 
 /**
+ * An organization that refuses the sign-in refuses its next token too, and that answer is what ends the grant and says why
+ * (`requestGrantAccessToken`). Asked now, or the panel would show errors until the current token runs out.
+ */
+const backendFetch = watchAccessRefusal(fetchWithoutCookies, () => {
+    void getAccessToken({ force: true });
+});
+
+/**
  * A Lunora client that sends no cookie. Live queries run over a socket, which
  * cannot carry a header and (with no cookie) has no credential of its own: each
  * connect trades the bearer for a single-use ticket, as the web and mobile
  * clients do.
  */
 export const createLunoraClient = (url: string): LunoraClient => {
-    const client = new LunoraClient({ fetch: fetchWithoutCookies, url });
+    const client = new LunoraClient({ fetch: backendFetch, url });
 
-    wireLiveSocket(client, createWsTicketMinter(url, fetchWithoutCookies));
+    wireLiveSocket(client, createWsTicketMinter(url, backendFetch));
 
     return client;
 };

@@ -34,6 +34,22 @@ vi.mock(import("@lunora/testing"), async (importOriginal) => {
     };
 });
 
+/**
+ * The Worker's access reader asks D1 for a caller's session and organization rules; an HTTP action under test has no D1 binding, so
+ * every caller passes here. `organization-security/access-reader.test.ts` covers the reader itself, over a real SQLite.
+ */
+vi.mock(import("../lunora/organization-security/access-worker"), () => {
+    return {
+        auditAccountEvent: async () => {},
+        credentialAccess: async () => {
+            return { status: "ok" as const };
+        },
+        sessionAccess: async () => {
+            return { status: "ok" as const };
+        },
+    };
+});
+
 vi.mock(import("../lunora/lib/cross-shard"), () => {
     return {
         callOnShard: (async (reference: { __lunoraRef?: string; kind?: string }, args: Record<string, unknown>) => {

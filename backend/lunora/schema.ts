@@ -2926,6 +2926,69 @@ export const schema = defineSchema({
         .index("slug", ["slug"])
         .triggers((t) => auditTriggersFor(t, "organization", AUDIT_TABLES["organization"]!)),
 
+    /**
+     * An organization's audit log (`organization-security/audit-record.ts`), written only while its owner keeps one. Ids and fixed
+     * words: no name, address, title, key or text a person typed; names are looked up when an owner reads it. Kept 12 months.
+     */
+    organizationAuditEvents: defineTable({
+        /** A user id, `system`, `support` (never which administrator) or `deleted-user`. */
+        actorId: v.string(),
+        at: v.number(),
+        /** One row per event and organization, however often the job that writes it runs. */
+        eventKey: v.string(),
+        from: v.optional(v.string()),
+        itemId: v.optional(v.string()),
+        kind: v.string(),
+        organizationId: v.string(),
+        subjectId: v.optional(v.string()),
+        to: v.optional(v.string()),
+        viaSupport: v.optional(v.boolean()),
+    })
+        .global()
+        .index("actorId_and_at", ["actorId", "at"])
+        .index("at", ["at"])
+        .index("eventKey", ["eventKey"], { unique: true })
+        .index("organizationId_and_at", ["organizationId", "at"])
+        .index("subjectId_and_at", ["subjectId", "at"]),
+
+    /**
+     * The domains an organization says are its own (`organization-security/domains.ts`), proved by a DNS record. Also read through
+     * better-auth's adapter (`auth/organization-sso.ts`), so its columns are part of that plugin's schema.
+     */
+    organizationDomains: defineTable({
+        createdAt: v.number(),
+        domain: v.string(),
+        organizationId: v.string(),
+        /** When the daily check first found a proved domain's record gone; unset again once it is back (`organization-security/domain-recheck.ts`). */
+        proofMissingSince: v.optional(v.number()),
+        /** The random part of the DNS record that proves it. */
+        token: v.string(),
+        verifiedAt: v.optional(v.number()),
+        /** `domain` again once it is proved. Unique, so a domain is one organization's at a time, while anybody may list it. */
+        verifiedDomain: v.optional(v.string()),
+    })
+        .externallyManaged()
+        .global()
+        .index("organizationId", ["organizationId"])
+        .index("verifiedDomain", ["verifiedDomain"], { unique: true }),
+
+    /**
+     * People an owner removed from an organization: their address is still of its domain, so without this row they could join again by
+     * themselves (`auth/domain-join.ts`). An invitation they accept takes it away.
+     */
+    organizationExclusions: defineTable({
+        /** Who, by a keyed digest of their address (`auth/lib/excluded-address.ts`): it also finds them with a new account. */
+        addressDigest: v.string(),
+        createdAt: v.number(),
+        organizationId: v.string(),
+        /** Their account, until it is erased. The row then lapses 12 months after the removal (`organization-security/erase.ts`). */
+        userId: v.optional(v.string()),
+    })
+        .externallyManaged()
+        .global()
+        .index("organizationId_addressDigest", ["organizationId", "addressDigest"], { unique: true })
+        .index("userId", ["userId"]),
+
     organizationPolicies: defineTable({
         // The policy as canonical JSON text, written only after `auth/lib/organization-policy.ts`
         // accepted it. Text, not a typed object, so the parser stays the one place that knows its shape.
@@ -2949,6 +3012,26 @@ export const schema = defineSchema({
     organizationPolicyCreations: defineTable({
         createdAt: v.number(),
         organizationId: v.string(),
+    })
+        .global()
+        .index("organizationId", ["organizationId"], { unique: true }),
+
+    /**
+     * What an organization asks of its members' sign-ins (`organization-security/`). One row per organization that set any
+     * rule: the unique key is what refuses a second owner's first save. Read raw from D1 by the Worker on every request of a
+     * member, so a column's name is part of `access-reader.ts` too.
+     */
+    organizationSecurity: defineTable({
+        /** When the owner turned the audit log on; unset keeps none (`organizationAuditEvents`). */
+        auditLogSince: v.optional(v.number()),
+        /** People with an address of a proved domain may join by themselves (`auth/domain-join.ts`). */
+        domainJoin: v.optional(v.boolean()),
+        organizationId: v.string(),
+        // Moves on every write, so a screen never overwrites a change it did not see.
+        revision: v.number(),
+        /** `strong`: a second factor or single sign-on. `sso`: the organization's own identity provider. */
+        signInRule: v.optional(v.union(v.literal("strong"), v.literal("sso"))),
+        updatedAt: v.number(),
     })
         .global()
         .index("organizationId", ["organizationId"], { unique: true }),
@@ -2991,7 +3074,9 @@ export const schema = defineSchema({
         // `.global()`, not `.shardBy("userId")`: read across users.
         .global()
         .index("by_page_and_user", ["pageId", "userId"])
-        .index("by_user_and_owner", ["userId", "ownerId"]),
+        .index("by_user_and_owner", ["userId", "ownerId"])
+        // Everyone a person's pages are shared with (`shared-items/sources.ts`).
+        .index("by_owner", ["ownerId"]),
 
     // A root comment carries `commentId` (the anchor mark's id) and `anchorText`;
     // a reply carries `parentId` and neither. `userId` is the AUTHOR.
@@ -3041,7 +3126,9 @@ export const schema = defineSchema({
         // `.global()`, not `.shardBy("userId")`: read across users.
         .global()
         .index("by_tokenHash", ["tokenHash"])
-        .index("by_page", ["pageId"]),
+        .index("by_page", ["pageId"])
+        // The open invites to a person's pages (`shared-items/sources.ts`).
+        .index("by_owner", ["ownerId"]),
 
     pagePresence: defineTable({
         isEditing: v.boolean(),
@@ -3081,6 +3168,8 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_user", ["userId"])
+        // The person's own public pages (`shared-items/sources.ts`).
+        .index("by_user_and_isPublic", ["userId", "isPublic"])
         .index("by_parent", ["parentPageId"])
         .index("by_publicAccessToken", ["publicAccessToken"]),
 
@@ -4245,6 +4334,48 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_origin", ["userId", "origin"]),
 
+    /** The token an organization's directory calls `/scim/v2` with (`scim/`), one each, by its hash alone. */
+    scimTokens: defineTable({
+        /** When the directory was connected. A renewed token keeps it: it tells the users of this connection from those of one before. */
+        connectedAt: v.number(),
+        createdAt: v.number(),
+        lastUsedAt: v.optional(v.number()),
+        organizationId: v.string(),
+        tokenHash: v.string(),
+    })
+        .global()
+        .index("organizationId", ["organizationId"], { unique: true })
+        .index("tokenHash", ["tokenHash"], { unique: true }),
+
+    /**
+     * The people an organization's directory sent (`scim/store.ts`). An active one may join; one that is not active keeps the account in
+     * `userId` closed (`organization-security/access-reader.ts`), so a deleted one stays, with `deletedAt`.
+     */
+    scimUsers: defineTable({
+        active: v.boolean(),
+        /** Their address, in the form accounts are compared in. */
+        address: v.string(),
+        createdAt: v.number(),
+        deletedAt: v.optional(v.number()),
+        displayName: v.optional(v.string()),
+        /** The domain of `address`: a closed account is closed only while the organization still proves it. */
+        domain: v.string(),
+        externalId: v.optional(v.string()),
+        organizationId: v.string(),
+        updatedAt: v.number(),
+        /** The account whose access was closed: a member's, bound when it was. */
+        userId: v.optional(v.string()),
+        userName: v.string(),
+        /** `userName` in lower case: a directory's names differ in more than case. */
+        userNameKey: v.string(),
+    })
+        .global()
+        .index("organizationId_address", ["organizationId", "address"], { unique: true })
+        .index("organizationId_userNameKey", ["organizationId", "userNameKey"])
+        .index("organizationId_externalId", ["organizationId", "externalId"])
+        .index("address", ["address"])
+        .index("userId", ["userId"]),
+
     /**
      * A secret the agent handed to the person with `sendSecret`, read out of a sandbox file. `encryptedValue` is ciphertext
      * (`lib/encryption.ts`, `sent-secrets`) and leaves the row when the person deletes it; the housekeeping sweep deletes the row
@@ -4270,6 +4401,9 @@ export const schema = defineSchema({
     session: defineTable({
         activeOrganizationId: v.optional(v.string()),
         activeTeamId: v.optional(v.string()),
+        // How the sign-in was made (`auth/organization-access-guard.ts`): when it was proved, by which method, and whether a second
+        // factor was shown in it. An app's grant inherits them from the web sign-in that approved it. Unset on older rows.
+        authenticatedAt: v.optional(v.number()),
         // Which app a grant's session was made for (`auth/lib/sign-in-standing.ts#ClientGrantKind`), set only by the code
         // exchange from the code's redirect URI; unset on a web session. A browser extension's text is not the owner's typing.
         clientGrant: v.optional(v.string()),
@@ -4277,6 +4411,12 @@ export const schema = defineSchema({
         expiresAt: v.number(),
         impersonatedBy: v.optional(v.string()),
         ipAddress: v.optional(v.string()),
+        secondFactorAt: v.optional(v.number()),
+        /** `totp` or `passkey`. */
+        secondFactorKind: v.optional(v.string()),
+        signInMethod: v.optional(v.string()),
+        /** The organization whose own identity provider made this sign-in. */
+        ssoOrganizationId: v.optional(v.string()),
         token: v.string(),
         updatedAt: v.number(),
         userAgent: v.optional(v.string()),
@@ -4626,6 +4766,28 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_user_and_host", ["userId", "origin", "basePath"]),
+
+    /**
+     * An organization's identity provider (`@better-auth/sso`, `auth/organization-sso.ts`), one each. better-auth's columns: the two
+     * configurations are JSON text, encrypted because they hold the client secret.
+     */
+    ssoProvider: defineTable({
+        /** The organization's proved domains, comma-separated: kept by `organization-security/domain-store.ts`. */
+        domain: v.string(),
+        domainVerified: v.optional(v.boolean()),
+        issuer: v.string(),
+        oidcConfig: v.optional(v.string()),
+        organizationId: v.optional(v.string()),
+        providerId: v.string(),
+        samlConfig: v.optional(v.string()),
+        /** The owner who connected it. */
+        userId: v.string(),
+    })
+        .externallyManaged()
+        .global()
+        .index("organizationId", ["organizationId"], { unique: true })
+        .index("providerId", ["providerId"], { unique: true })
+        .index("userId", ["userId"]),
 
     /**
      * Where a collaborator's saved send claims live: the chat owner's shard. A collaborator's send is claimed on the owner's shard
@@ -5594,6 +5756,8 @@ export const schema = defineSchema({
         .index("by_user_and_status_createdAt", ["userId", "status", "deleted", "createdAt"])
         .index("by_user_and_pinned", ["userId", "pinnedAt"])
         .index("by_publicAccessToken", ["publicAccessToken"])
+        // The person's own public chats, for the list of what they share (`shared-items/sources.ts`).
+        .index("by_user_and_isPublic", ["userId", "isPublic"])
         .index("by_user_and_pinned_deleted", ["userId", "deleted", "pinnedAt"])
         .index("by_projectId", ["projectId"])
         .index("by_user_and_organization", ["userId", "organizationId"])

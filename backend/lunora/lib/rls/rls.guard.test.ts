@@ -47,6 +47,7 @@ const SYSTEM_DB_IMPORTERS = [
     // Whether a project still EXISTS, read for the ids of the caller's own saved server choices when making room at the cap: the guarded read shows
     // only some spaces, and an entry for a live project elsewhere must not read as gone. Ids only; no project row is returned or used.
     "projects/tool-choice.ts",
+    "scim/functions.ts",
     // Whether the thread OWNER has a tool approval open, which a collaborator's scope cannot see: a refusal, never rows.
     "chat/lib/reply-gate.ts",
     // The owner's suggestion setting (one row, absent = on), read as the cache gate reads it: a shared thread's cached suggestion is shown
@@ -129,6 +130,13 @@ const SYSTEM_DB_IMPORTERS = [
     "sharing-history/record.ts",
     // The wider owner views of the sharing history: each proves the organization or project role first, then reads past the policy.
     "sharing-history/functions.ts",
+    // An organization's audit log: every read proves the owner role on the primary first, then reads that organization's index only.
+    "organization-security/audit-log.ts",
+    // Which members have no second factor: the owner's role is proved first, and only names come back, never a credential row.
+    "organization-security/functions.ts",
+    // What the caller shares now: grants, invites, snapshot links and collections by their owner's (or a link's maker's) id, which is the
+    // caller's; the policies would hide the grants of a chat or page that was not opened first. Built field by field, never a token.
+    "shared-items/sources.ts",
     // The steps of a workflow run, whose rows only the engine writes: read after the caller was found to own the run.
     "workflow/functions.ts",
 ].toSorted(byName);

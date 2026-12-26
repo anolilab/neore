@@ -140,6 +140,15 @@ describe("a headless run", () => {
         expect(sorted(requiresApproval)).toStrictEqual([AGENT, "webSearch"]);
     });
 
+    it("of a supervised chat's sub-agent asks for its automatic tools, or goes without them where nobody can answer", async () => {
+        const child = { ...base, headless: true, organizationId: null, unattendedMode: "supervised" } as const;
+        const pausing = await buildAgentTools(ctx(), { ...child, headlessCanAsk: true });
+        const worker = await buildAgentTools(ctx(), child);
+
+        expect(pausing.tools.webSearch).toMatchObject({ needsApproval: true });
+        expect(names(worker.tools)).toStrictEqual(["dateTime"]);
+    });
+
     it("keeps every tool the run could use with no ceiling, and under an auto ceiling, whatever the bot's mode", async () => {
         for (const value of [null, "auto"] as const) {
             ceiling = value;

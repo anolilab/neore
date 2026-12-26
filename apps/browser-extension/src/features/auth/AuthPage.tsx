@@ -2,7 +2,7 @@ import { LogInIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { LLM_GATEWAY_URL, LUNORA_URL } from "@/lib/env";
-import { signInWithWebAuthFlow, watchReconnectNeeded } from "@/lib/extension-grant";
+import { readSignInRefusal, signInWithWebAuthFlow, watchReconnectNeeded } from "@/lib/extension-grant";
 import { useSignOutUnfinished } from "@/lib/session";
 
 /** The backend and gateway host patterns, as `manifest.config.ts` declares them. */
@@ -32,7 +32,15 @@ export function AuthPage() {
     const [reconnect, setReconnect] = useState(false);
     const signOutUnfinished = useSignOutUnfinished();
 
+    const [refusal, setRefusal] = useState<string>();
+
     useEffect(() => watchReconnectNeeded(setReconnect), []);
+    // Written before the grant goes, and this page mounts because it went: one read finds it.
+    useEffect(() => {
+        readSignInRefusal()
+            .then(setRefusal)
+            .catch(() => undefined);
+    }, []);
 
     const signIn = () => {
         setError(undefined);
@@ -72,6 +80,11 @@ export function AuthPage() {
                 {reconnect && (
                     <p className="rounded-md bg-gray-100 p-2 text-center text-sm text-gray-800 dark:bg-gray-800 dark:text-gray-100" role="status">
                         Neore has a new way to sign in. Connect your account once to keep chatting.
+                    </p>
+                )}
+                {refusal && (
+                    <p className="rounded-md bg-gray-100 p-2 text-center text-sm text-gray-800 dark:bg-gray-800 dark:text-gray-100" role="status">
+                        {refusal}
                     </p>
                 )}
                 <p className="text-center text-sm text-gray-600 dark:text-gray-400">

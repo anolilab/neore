@@ -28,7 +28,7 @@ import { type StatementBudget, spend } from "../lib/statement-budget";
 import { MAX_LENGTH } from "../lib/validators";
 import { SNAPSHOT_MAX_PER_OWNER, SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot";
 import { repairOverCapMakersPage, SNAPSHOT_REPAIR_BUDGET } from "./lib/snapshot-cap-repair";
-import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotRefusal } from "./lib/snapshot-draft";
+import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotStillShows } from "./lib/snapshot-draft";
 import { SNAPSHOT_ERROR_CODES } from "./lib/snapshot-error-codes";
 import { snapshotCreateDeadline, snapshotCreateMayWrite } from "./lib/snapshot-lease";
 import { findLiveSnapshot } from "./lib/snapshot-read";
@@ -458,7 +458,7 @@ export const threadStillShareable = internalQuery
     .query(async ({ args, ctx: context }) => {
         const thread = await systemDb(context).get("threads", args.threadId);
 
-        return thread !== null && snapshotRefusal(thread) === null && (thread.snapshotsEndedAt === undefined || args.createdAt > thread.snapshotsEndedAt);
+        return thread !== null && snapshotStillShows(thread, args.createdAt);
     });
 
 export const readSnapshotBody = internalQuery

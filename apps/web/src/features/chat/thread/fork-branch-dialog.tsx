@@ -10,6 +10,8 @@ import { GitBranch } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
+
 interface ForkBranchDialogProps {
     onCancel: () => void;
     onCreate: (title: string) => Promise<void>;
@@ -53,7 +55,7 @@ const ForkBranchDialog: FC<ForkBranchDialogProps> = ({ onCancel, onCreate, open 
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key !== "Enter" || e.shiftKey) {
+        if (e.key !== "Enter" || e.shiftKey || isImeKey(e.nativeEvent)) {
             return;
         }
 

@@ -18,6 +18,8 @@ interface FlagEnv {
 export interface FlagOptions {
     env?: FlagEnv;
     fetchImpl?: FetchWithDeadlineInit["via"];
+    /** PostHog groups to evaluate the flag for beside the person, under the group types the web app sends (`organization`). */
+    groups?: Record<string, string>;
 }
 
 /** PostHog's `/flags?v=2` answer, in either shape (`flags`, or the older `featureFlags` and `featureFlagPayloads`). Every field is read defensively. */
@@ -45,7 +47,12 @@ export const lookUpFlag = async (flag: string, distinctId: string, options: Flag
     const host = (config.POSTHOG_HOST?.trim() || DEFAULT_HOST).replace(TRAILING_SLASH, "");
 
     try {
-        const body = JSON.stringify({ api_key: apiKey, distinct_id: distinctId, flag_keys_to_evaluate: [flag] });
+        const body = JSON.stringify({
+            api_key: apiKey,
+            distinct_id: distinctId,
+            flag_keys_to_evaluate: [flag],
+            ...(options.groups && { groups: options.groups }),
+        });
         const init = { body, headers: { "Content-Type": "application/json" }, method: "POST" };
         const response = await fetchWithDeadline(`${host}/flags?v=2`, {
             ...init,

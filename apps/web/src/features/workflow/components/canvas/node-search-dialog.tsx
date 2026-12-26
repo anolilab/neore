@@ -39,6 +39,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
+
 import { useWorkflowStore } from "../../stores/workflow-store";
 import type { WorkflowNodeType } from "../../types";
 import NODE_CONFIGS from "../../types";
@@ -147,6 +149,11 @@ const NodeSearchDialogContent = ({ onClose }: Omit<NodeSearchDialogProps, "open"
 
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent) => {
+            // An input method's keys are its own: the arrows pick a candidate and Enter confirms the text.
+            if (isImeKey(e.nativeEvent)) {
+                return;
+            }
+
             switch (e.key) {
                 case "ArrowDown": {
                     e.preventDefault();

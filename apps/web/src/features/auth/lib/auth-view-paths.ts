@@ -22,6 +22,9 @@ const authViewPaths = {
 /** On the sign-out page's address when signing out is what the person asked for, not a step of something else (deleting the account). */
 export const SIGN_OUT_CHOSEN = "chosen";
 
+/** The page that looks an organization's identity provider up by address, and shows why one refused. The backend sends people there too. */
+export const SSO_PATH = "/auth/sso";
+
 /** The page after a chosen sign-out. */
 export const SIGNED_OUT_PATH = "/auth/signed-out";
 

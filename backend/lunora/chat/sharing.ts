@@ -6,10 +6,12 @@ import { v } from "lunorash/server";
 import { refuseHostThread } from "../acp/lib/host-thread";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { listActivePathPage } from "../agent/branches";
 import { throwThreadPurged } from "../agent/grant-revision";
 import { viewRowsFor } from "./sensitive-terms-store";
+import { GRANT_COPIES_SCANNED } from "../agent/live-grant";
 import { listMessagesByThreadIdHandler } from "../agent/messages";
 import {
     getThreadInvitesWithAccessCheckHandler,
@@ -379,6 +381,25 @@ export const setThreadOrgShare = authMutation
         return { organizationId, shared: true };
     });
 
+/**
+ * The chat, when the caller may end its shares: its owner, or an admin grantee. The owner also while it is locked: ending a share reads
+ * nothing of the chat, and a lock must never hold a share open (as the organization share and the guest link).
+ */
+const chatWhoseSharesEnd = async (context: MutationCtx, threadId: Id<"threads">, userId: string): Promise<{ userId?: string } | null> => {
+    const own = await context.db.get("threads", threadId);
+
+    if (own?.userId === userId) {
+        return await requireOwnedThreadIgnoringLock(context, threadId, userId);
+    }
+
+    const access = await context.runQuery(internal.chat.sharing.checkThreadAccessWithData, { requiredPermission: "admin", threadId, userId });
+
+    return access.hasAccess ? access.thread : null;
+};
+
+/** The invite somebody used before it could be revoked: they have access now, which only removing the person ends. */
+const INVITE_USED_CODE = "INVITE_USED";
+
 // Create an invite for a thread
 export const createThreadInvite = authMutation
     .use(rateLimit("sharing/create"))
@@ -407,6 +428,11 @@ export const createThreadInvite = authMutation
 
         if (!accessResult.hasAccess || !accessResult.thread.userId) {
             throw new LunoraError("FORBIDDEN", "Admin access required to create invites");
+        }
+
+        // The trash ends every share of a chat, and restoring it brings none back.
+        if (accessResult.thread.deleted === true) {
+            throw new LunoraError("BAD_REQUEST", "Restore this chat from the trash before you share it.");
         }
 
         refuseHostThread(accessResult.thread, "shared");
@@ -518,24 +544,22 @@ export const revokeThreadInvite = authMutation
             throw new LunoraError("NOT_FOUND", "Invite not found");
         }
 
-        // Check if user has admin access to this thread
-        const hasAccess = await context.runQuery(internal.chat.sharing.checkThreadAccess, {
-            requiredPermission: "admin",
-            threadId: invite.threadId as string,
-            userId,
-        });
-
-        if (!hasAccess) {
+        if ((await chatWhoseSharesEnd(context, invite.threadId, userId)) === null) {
             throw new LunoraError("FORBIDDEN", "Admin access required to revoke invites");
         }
 
-        await context.runMutation(internal.agent.sharing.updateThreadInvite, {
+        const { applied, status } = await context.runMutation(internal.agent.sharing.updateThreadInvite, {
             inviteId,
+            onlyPending: true,
             status: "revoked",
         });
 
-        // Only a pending invite was ended by this call; a used or expired one revoked again changes nothing.
-        if (invite.status === "pending" && invite.ownerId !== undefined) {
+        if (!applied && status === "accepted") {
+            throw new LunoraError("CONFLICT", "This invite was already used. Remove the person's access instead.", { data: { code: INVITE_USED_CODE } });
+        }
+
+        // Only a pending invite was ended by this call; an expired or revoked one changes nothing.
+        if (applied && invite.ownerId !== undefined) {
             await recordSharingEvent(context, {
                 actorId: userId,
                 itemId: invite.threadId,
@@ -651,11 +675,7 @@ export const acceptThreadInvite = authMutation
         // before this call, or one the person changed since, is kept. Not under the chat's revoke hold
         // (`holdFollowupRevoke`): that lease is on the chat's row, on the owner's shard, and this runs on the invitee's;
         // the grant taken back is this call's.
-        // The mark seen decides the refusal: the merge may end before a second look, and its grant is already taken back.
-        // The same for a deletion of the chat that began since: a new grant has looked again itself, a raised one has not.
-        const [mergedInto, isDeleting] = await Promise.all([mergedGuestTarget(context, ownerId), isGoing()]);
-
-        if (mergedInto !== null || isDeleting) {
+        const takeBack = async (): Promise<void> => {
             if (written !== undefined) {
                 await context.runMutation(internal.agent.sharing.undoInviteGrant, written);
             }
@@ -664,6 +684,14 @@ export const acceptThreadInvite = authMutation
             if (followed !== null) {
                 await withdrawThreadFollowDefault(context, followed);
             }
+        };
+
+        // The mark seen decides the refusal: the merge may end before a second look, and its grant is already taken back.
+        // The same for a deletion of the chat that began since: a new grant has looked again itself, a raised one has not.
+        const [mergedInto, isDeleting] = await Promise.all([mergedGuestTarget(context, ownerId), isGoing()]);
+
+        if (mergedInto !== null || isDeleting) {
+            await takeBack();
 
             if (isDeleting) {
                 throwThreadPurged();
@@ -672,13 +700,21 @@ export const acceptThreadInvite = authMutation
             throwOwnerMerging();
         }
 
-        // Mark invite as accepted
-        await context.runMutation(internal.agent.sharing.updateThreadInvite, {
+        const marked = await context.runMutation(internal.agent.sharing.updateThreadInvite, {
             acceptedAt: context.now,
             acceptedBy: userId,
             inviteId: invite._id,
+            onlyPending: true,
             status: "accepted",
         });
+
+        // Revoked since it was read above: whoever revoked it was told that it cannot be used, so the grant goes again. The same person
+        // accepting twice at once is no revoke, and keeps what the first accept gave.
+        if (!marked.applied && !(marked.status === "accepted" && marked.acceptedBy === userId)) {
+            await takeBack();
+
+            throw new LunoraError("BAD_REQUEST", "Invite is no longer valid");
+        }
 
         // After the invite is marked accepted and past the merge's undo above: the grant stands. The person appears here, and nowhere on
         // the invite itself; the address it was sent to never does.
@@ -717,20 +753,14 @@ export const removeThreadAccess = authMutation
     .mutation(async ({ args: { targetUserId, threadId }, ctx: context }) => {
         const { userId } = context.user;
 
-        // Check if user has admin access and get thread data in one call
-        // Using checkThreadAccessWithData eliminates a duplicate thread fetch
-        const accessResult = await context.runQuery(internal.chat.sharing.checkThreadAccessWithData, {
-            requiredPermission: "admin",
-            threadId,
-            userId,
-        });
+        const thread = await chatWhoseSharesEnd(context, threadId, userId);
 
-        if (!accessResult.hasAccess || !accessResult.thread) {
+        if (thread === null) {
             throw new LunoraError("FORBIDDEN", "Admin access required to remove users");
         }
 
         // Don't allow removing the thread owner
-        if (accessResult.thread.userId === targetUserId) {
+        if (thread.userId === targetUserId) {
             throw new LunoraError("BAD_REQUEST", "Cannot remove thread owner");
         }
 
@@ -744,7 +774,10 @@ export const removeThreadAccess = authMutation
         }
 
         try {
+            // On the primary: a grant made a moment ago that a replica misses would read as "nothing to remove", and the caller would be told
+            // that the person's access is gone.
             const access = await context.runQuery(internal.agent.sharing.getThreadAccess, {
+                primary: true,
                 threadId,
                 userId: targetUserId,
             });
@@ -754,7 +787,8 @@ export const removeThreadAccess = authMutation
             // cleanup must leave the grant in place so the removal can be retried.
             await context.runMutation(internal.chat.follows.functions.deleteFollowRowOfRemovedMember, { threadId, userId: targetUserId });
 
-            if (access) {
+            // Every copy: nothing makes a grant unique, and one left behind would keep the person in.
+            for (let copies = 0, grant = access; grant && copies < GRANT_COPIES_SCANNED; copies += 1) {
                 // Renewed right before the grant goes: the steps above may have taken a while, and a hold that lapsed would let a request
                 // start on the chat before the grant is deleted. A hold that cannot be renewed stops the removal.
                 if (!(await context.runMutation(internal.agent.followup_suggestions.renewFollowupRevoke, { claimedAt: revokeClaim, threadId }))) {
@@ -762,22 +796,24 @@ export const removeThreadAccess = authMutation
                 }
 
                 await context.runMutation(internal.agent.sharing.deleteThreadAccess, {
-                    accessId: access._id,
+                    accessId: grant._id,
                 });
 
-                // Only a grant that existed was removed. The owner's id is the thread's, never the caller's: an admin grantee removes too.
-                if (accessResult.thread.userId !== undefined) {
-                    await recordSharingEvent(context, {
-                        actorId: userId,
-                        itemId: threadId,
-                        itemKind: "thread",
-                        kind: "thread.access_removed",
-                        levelFrom: access.permission,
-                        ownerId: accessResult.thread.userId,
-                        subjectId: targetUserId,
-                        viaAdmin: viaAdminOf(context.user),
-                    });
-                }
+                grant = await context.runQuery(internal.agent.sharing.getThreadAccess, { primary: true, threadId, userId: targetUserId });
+            }
+
+            // Only a grant that existed was removed. The owner's id is the thread's, never the caller's: an admin grantee removes too.
+            if (access && thread.userId !== undefined) {
+                await recordSharingEvent(context, {
+                    actorId: userId,
+                    itemId: threadId,
+                    itemKind: "thread",
+                    kind: "thread.access_removed",
+                    levelFrom: access.permission,
+                    ownerId: thread.userId,
+                    subjectId: targetUserId,
+                    viaAdmin: viaAdminOf(context.user),
+                });
             }
 
             // Again once the grant is gone: a change the member made between the two writes wrote a row back, and with no grant

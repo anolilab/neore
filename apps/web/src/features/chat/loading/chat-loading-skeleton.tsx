@@ -42,12 +42,12 @@ const ChatLoadingSkeleton: FC = () => {
                         </div>
                     </div>
                     <Sidebar
-                        className="top-(--shell-top) left-(--rail-width) h-[calc(100svh-var(--shell-top))] [--sidebar-offset:var(--rail-width)] [&>div]:flex-row"
+                        className="start-(--rail-width) top-(--shell-top) h-[calc(100svh-var(--shell-top))] [--sidebar-offset:var(--rail-width)] [&>div]:flex-row"
                         collapsible="offcanvas"
                         name="left"
                         variant="inset"
                     >
-                        <div className="bg-sidebar relative z-10 flex w-(--sidebar-width) flex-col rounded-l-xl">
+                        <div className="bg-sidebar relative z-10 flex w-(--sidebar-width) flex-col rounded-s-xl">
                             <SidebarContent>
                                 {/* Two-line cards, as the thread list draws them. */}
                                 <div className="flex flex-col items-stretch gap-1.5 px-3 pt-3">

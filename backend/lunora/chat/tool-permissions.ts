@@ -36,6 +36,7 @@ import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import type { RunToolSelection } from "../bots/run-tool-selection";
 import { readRunToolSelection } from "../bots/run-tool-selection";
 import { readRunProjectId } from "../projects/run-project";
+import { SUB_AGENT_MAX_DEPTH } from "../sub-agents/logic";
 import { readRunOffEntries } from "./lib/run-off-entries";
 import type { ThreadPermissionMode } from "./lib/thread-permission-mode";
 import { internalMutation, internalQuery } from "../_generated/server";
@@ -54,6 +55,7 @@ import { checkRateLimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
 import type { MCPServerConfig } from "./lib/mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./lib/mcp-tools";
+import { mcpTransport } from "./lib/mcp-transport";
 import type { ToolPermissionGrants } from "./lib/tool-permission-grants";
 import { activeGrants, grantExpiry, isGrantableKey, MAX_TOOL_GRANTS } from "./lib/tool-permission-grants";
 import type { ToolApprovalDecision } from "./lib/tool-approval-claim";
@@ -241,6 +243,8 @@ const linksOf = async (ctx: QueryCtx, threadId: Id<"threads">) =>
         .withIndex("by_thread", (q) => q.eq("threadId", threadId))
         .take(MAX_LINKS_CHECKED);
 
+type ThreadLink = Awaited<ReturnType<typeof linksOf>>[number];
+
 /** A parent that is gone, or in the trash, gives a column nothing to take a mode from. */
 const isLive = (parent: Doc<"threads"> | null): parent is Doc<"threads"> => parent !== null && parent.deleted !== true;
 
@@ -249,11 +253,9 @@ const isLive = (parent: Doc<"threads"> | null): parent is Doc<"threads"> => pare
  * one read, they name no comparison parent or several, or the one parent is gone or trashed (its link rows outlive it). The setter's
  * guard and the resolver both read it, so a thread the setter refuses is exactly one that runs under a parent's mode.
  */
-const comparisonParentOf = async (ctx: QueryCtx, threadId: Id<"threads">): Promise<Doc<"threads"> | null> => {
+const comparisonParentAmong = async (ctx: QueryCtx, links: ReadonlyArray<ThreadLink>): Promise<Doc<"threads"> | null> => {
     // Every link is read, not the first: a child with a comparison link and another link must still find its parent, whichever is listed
     // first. The rows per child are few; the bound only keeps a runaway row count from being read whole.
-    const links = await linksOf(ctx, threadId);
-
     if (links.length >= MAX_LINKS_CHECKED) {
         return null;
     }
@@ -271,12 +273,62 @@ const comparisonParentOf = async (ctx: QueryCtx, threadId: Id<"threads">): Promi
 };
 
 /** Whether a thread runs under a comparison parent's mode. A mode set on such a column would never apply, so `setThreadPermissionMode` refuses it. */
-export const isComparisonColumn = async (ctx: QueryCtx, threadId: Id<"threads">): Promise<boolean> => (await comparisonParentOf(ctx, threadId)) !== null;
+export const isComparisonColumn = async (ctx: QueryCtx, threadId: Id<"threads">): Promise<boolean> =>
+    (await comparisonParentAmong(ctx, await linksOf(ctx, threadId))) !== null;
+
+/**
+ * Whether the chat that started a sub-agent's or worker's thread is supervised, or any above it. Read as it is now, never copied at the
+ * start, so a change there holds for the children it has. A lead in the trash still counts. One deleted for good leads nothing any more: its
+ * children start no further run, and what the owner types there runs under that chat's own mode. The walk ends at the nesting cap: a longer
+ * chain (its runs' rows can be pruned before the links are) is taken as supervised.
+ */
+const isLedBySupervised = async (ctx: QueryCtx, links: ReadonlyArray<ThreadLink>, userId: string, depth = 0): Promise<boolean> => {
+    for (const { branchType, parentThreadId } of links) {
+        if (branchType !== "subagent") {
+            continue;
+        }
+
+        if (depth >= SUB_AGENT_MAX_DEPTH) {
+            return true;
+        }
+
+        const lead = await ctx.db.get("threads", parentThreadId);
+
+        if (!lead) {
+            continue;
+        }
+
+        if ((await modeUnderLeads(ctx, lead, userId, depth + 1)) === "supervised") {
+            return true;
+        }
+    }
+
+    return false;
+};
+
+/** The mode the thread stores, or its comparison's for a column, unless a chat that leads it (or its comparison) is supervised. */
+const modeUnderLeads = async (ctx: QueryCtx, thread: Doc<"threads">, userId: string, depth = 0): Promise<ThreadPermissionMode | null> => {
+    const links = await linksOf(ctx, thread._id);
+    // A host thread has no mode, and a comparison link must not give it one.
+    const comparison = thread.runner === "host" ? null : await comparisonParentAmong(ctx, links);
+    const mode = modeFor(comparison ?? thread, userId);
+
+    if (mode === "supervised" || (await isLedBySupervised(ctx, links, userId, depth))) {
+        return "supervised";
+    }
+
+    return comparison !== null && (await isLedBySupervised(ctx, await linksOf(ctx, comparison._id), userId, depth)) ? "supervised" : mode;
+};
+
+/** Whether `threadId` is held at `supervised` by the chat that started it. A wider mode set there would never apply, so `setThreadPermissionMode` refuses it. */
+export const isHeldByLead = async (ctx: QueryCtx, threadId: Id<"threads">, userId: string): Promise<boolean> =>
+    await isLedBySupervised(ctx, await linksOf(ctx, threadId), userId);
 
 /**
  * A comparison column is a thread of its own, but the mode is chosen once, on the comparison it belongs to: a column with a live parent runs
  * under that parent's mode, whatever mode it holds, so the shared composer's choice reaches every send. Any other thread, a column whose
- * parent cannot decide included, runs under its own stored mode (none stored: the defaults, as for any thread without a mode).
+ * parent cannot decide included, runs under its own stored mode (none stored: the defaults, as for any thread without a mode). A sub-agent's
+ * or worker's thread asks at least as much as the chat that started it: it is supervised while that chat, or one above it, is.
  */
 export const modeOfThread = async (ctx: QueryCtx, thread: Doc<"threads"> | null, userId: string): Promise<ThreadPermissionMode | null> => {
     // A host thread has no mode, and a comparison link must not give it one.
@@ -284,9 +336,7 @@ export const modeOfThread = async (ctx: QueryCtx, thread: Doc<"threads"> | null,
         return modeFor(thread, userId);
     }
 
-    const parent = await comparisonParentOf(ctx, thread._id);
-
-    return modeFor(parent ?? thread, userId);
+    return await modeUnderLeads(ctx, thread, userId);
 };
 
 /** The continuation hops a computer's thread is walked back through before the walk gives up. */
@@ -434,7 +484,11 @@ export const threadModeForApp = async (
         connectorAccess,
         // Read here on the thread's own shard, where the owner's list lives, so a collaborator's app call is held to it too.
         disabledServers: await readRunOffEntries(ctx, access.thread._id),
-        mode: await effectiveModeOfThread(ctx, access.thread, userId),
+        // A worker on a computer has no mode of its own, but the servers its agent calls through the backend are asked about here, not there.
+        mode:
+            access.thread.runner === "host" && (await isHeldByLead(ctx, access.thread._id, owner))
+                ? ("supervised" as const)
+                : await effectiveModeOfThread(ctx, access.thread, userId),
         organizationId: access.thread.organizationId ?? access.thread.capOrganizationId ?? null,
         projectId: await readRunProjectId(ctx, access.thread._id),
         // The selection of the bot the chat runs as, read here on the thread's shard, where its bot lives too.
@@ -596,9 +650,7 @@ export const listMcpToolPermissions = authAction
                 assertSafeMcpUrl(config.url);
 
                 const headers = headersToRecord(config.headers);
-                const client = await createMCPClient({
-                    transport: { type: config.protocol, url: config.url, ...(headers && { headers }) },
-                });
+                const client = await createMCPClient({ transport: mcpTransport(config, headers) });
 
                 try {
                     const { tools } = await client.listTools();

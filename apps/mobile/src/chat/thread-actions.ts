@@ -21,7 +21,7 @@ export type ThreadAction
 /**
  * The threads an action finished with, and the ones it did not. `skipped` are snooze or wake choices the server dropped because a
  * newer one (made on another device) was already stored. `isLimited` says the server's request limit stopped the batch: the chat
- * that hit it is in `failed`, and the chats after it, never sent, are in `unsent`. `deletedCount` is set when a delete answered with fewer chats than were asked for: which ones
+ * that hit it is in `failed`, and the chats after it, never sent, are in `unsent`. `deletedCount` is set when an older server answered a delete with fewer chats than were asked for: which ones
  * remain is not known, so none is in `done` and the list should be read again. `withoutPullRequest` are the chats that were to be snoozed until
  * their pull request changes and have no open one: they are as they were.
  */
@@ -91,10 +91,23 @@ const applyToOne = async (
 /** Chats per delete request: the server looks each one up at once, and a request of more than 32 is refused whole. */
 const DELETE_CHUNK = 25;
 
+/** The chats an answer confirms as deleted. `undefined` when it only says that fewer went than were asked for. */
+const deletedOf = (answer: { deletedCount: number; deletedIds?: string[]; success: boolean }, chunk: ReadonlyArray<string>): ReadonlySet<string> | undefined => {
+    if (!answer.success) {
+        return new Set();
+    }
+
+    if (answer.deletedIds !== undefined) {
+        return new Set(answer.deletedIds);
+    }
+
+    return answer.deletedCount >= chunk.length ? new Set(chunk) : undefined;
+};
+
 /**
- * Deletes in requests of at most `DELETE_CHUNK` chats, one after another. A request answers how many it deleted, not which: one
- * that deleted all of its chats confirms them, any other confirms none (`deletedCount` then says how many went, so the list is
- * read again). The request limit stops the rest.
+ * Deletes in requests of at most `DELETE_CHUNK` chats, one after another. A request answers which chats it deleted. An older server says
+ * only how many: a request that deleted all of its chats confirms them, any other confirms none (`deletedCount` then says how many went,
+ * so the list is read again). The request limit stops the rest.
  */
 const deleteInChunks = async (client: ThreadActionClient, threadIds: ReadonlyArray<string>): Promise<ActionResult> => {
     const result: ActionResult = { done: [], failed: [], skipped: [], unsent: [] };
@@ -108,15 +121,14 @@ const deleteInChunks = async (client: ThreadActionClient, threadIds: ReadonlyArr
             // eslint-disable-next-line no-await-in-loop -- one request at a time: the server rate-limits a burst
             const answer = await client.mutation(api.chat.functions.deleteThreads, { threadIds: chunk }, { onlineOnly: true });
 
-            if (answer.success && answer.deletedCount >= chunk.length) {
-                result.done.push(...chunk);
-            } else {
-                result.failed.push(...chunk);
+            const deleted = deletedOf(answer, chunk);
 
-                if (answer.success) {
-                    hasShortAnswer = true;
-                    partlyDeleted += answer.deletedCount;
-                }
+            result.done.push(...chunk.filter((threadId) => deleted?.has(threadId)));
+            result.failed.push(...chunk.filter((threadId) => !deleted?.has(threadId)));
+
+            if (deleted === undefined) {
+                hasShortAnswer = true;
+                partlyDeleted += answer.deletedCount;
             }
         } catch (error) {
             result.failed.push(...chunk);

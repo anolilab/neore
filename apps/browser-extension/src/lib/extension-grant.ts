@@ -1,3 +1,5 @@
+import { GRANT_REFUSED_BY_ORGANIZATION } from "@neore/client-runtime";
+
 import { hasCookieBuildReads } from "./cookie-build-trace";
 import { APP_URL, LUNORA_URL } from "./env";
 import { GrantReadError } from "./grant-read-error";
@@ -53,6 +55,9 @@ export const STORAGE_KEY = "neore.extensionGrant";
 
 /** Set once a Chrome install that rode the web cookie has been told to connect; cleared by a sign-in. */
 export const RECONNECT_KEY = "neore.reconnectNeeded";
+
+/** Why the server ended this sign-in (an organization's sign-in rule), in the server's words, for the sign-in page; cleared by a sign-in. */
+export const REFUSED_KEY = "neore.signInRefused";
 
 /**
  * The key (`grantKey`) of a grant whose sign-out began, written before the
@@ -290,6 +295,14 @@ export const migrateFromCookieSession = async (input: { hadCookieSession?: () =>
     });
 };
 
+/** What the server said when it ended the last sign-in, or `undefined`. */
+export const readSignInRefusal = async (): Promise<string | undefined> => {
+    const stored = await chrome.storage.local.get(REFUSED_KEY);
+    const message = stored[REFUSED_KEY];
+
+    return typeof message === "string" && message.length > 0 ? message : undefined;
+};
+
 export const readReconnectNeeded = async (): Promise<boolean> => {
     const stored = await chrome.storage.local.get(RECONNECT_KEY);
 
@@ -482,7 +495,7 @@ export const signInWithWebAuthFlow = async (): Promise<GrantUser> => {
     const { token, user } = (await response.json()) as StoredGrant;
 
     await writeGrant({ id: randomToken(), token, user });
-    await chrome.storage.local.remove(RECONNECT_KEY);
+    await chrome.storage.local.remove([RECONNECT_KEY, REFUSED_KEY]);
 
     return user;
 };
@@ -505,6 +518,18 @@ export const requestGrantAccessToken = async (grant: StoredGrant | undefined): P
         if (response.status === 401) {
             await response.body?.cancel();
             await clearGrant(grant.token);
+
+            return null;
+        }
+
+        if (response.status === 403) {
+            const { message, reason } = (await response.json()) as { message?: string; reason?: string };
+
+            // A new sign-in in the browser can satisfy the rule, so this one ends and the sign-in page says why.
+            if (reason === GRANT_REFUSED_BY_ORGANIZATION) {
+                await chrome.storage.local.set({ [REFUSED_KEY]: message ?? "" });
+                await clearGrant(grant.token);
+            }
 
             return null;
         }

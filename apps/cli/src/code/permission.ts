@@ -3,6 +3,9 @@
  * agent's allow-once option is approval; every other path (no terminal, no answer, a withdrawn question, anything but `y` or
  * `yes`) picks its reject-once option or, when it offers none, a cancel.
  */
+// eslint-disable-next-line import/no-extraneous-dependencies -- bundled into `dist`, as in `commands.ts`: the CLI installs nothing
+import { answerableOptions, isPlanLike } from "@neore/ai/utils/permission-options";
+
 import type { Context } from "../commands";
 import { CONFIRM_ANSWERS } from "../commands";
 import { isRecord } from "./acp";
@@ -20,6 +23,7 @@ interface Option {
     /** The option as the agent sent it. */
     asSent: Record<string, unknown>;
     kind: string;
+    name: string;
     optionId: string;
 }
 
@@ -29,14 +33,17 @@ const PLAIN_ALLOW = { kind: "allow_once", name: "Allow once", optionId: "allow" 
 const isPlainAllow = (option: Record<string, unknown>): boolean =>
     Object.keys(option).length === Object.keys(PLAIN_ALLOW).length && Object.entries(PLAIN_ALLOW).every(([name, value]) => option[name] === value);
 
-const optionsOf = (value: unknown): Option[] =>
-    Array.isArray(value)
-        ? value.flatMap((option: unknown) =>
-              isRecord(option) && typeof option["optionId"] === "string" && typeof option["kind"] === "string"
-                  ? [{ asSent: option, kind: option["kind"], optionId: option["optionId"] }]
-                  : [],
-          )
-        : [];
+/** None when one of them cannot be read: its id may be another's. */
+const optionsOf = (value: unknown): Option[] => {
+    const sent: unknown[] = Array.isArray(value) ? value : [];
+    const options = sent.flatMap((option: unknown) =>
+        isRecord(option) && typeof option["optionId"] === "string" && typeof option["kind"] === "string"
+            ? [{ asSent: option, kind: option["kind"], name: typeof option["name"] === "string" ? option["name"] : "", optionId: option["optionId"] }]
+            : [],
+    );
+
+    return options.length === sent.length ? options : [];
+};
 
 /** The answers a client can give to a request, in the agent's own option ids. */
 export interface Verdict {
@@ -50,7 +57,13 @@ export interface Verdict {
 }
 
 export const verdictsOf = (params: Record<string, unknown>): Verdict => {
-    const offered = optionsOf(params["options"]);
+    const call = isRecord(params["toolCall"]) ? params["toolCall"] : {};
+    const input = isRecord(call["rawInput"]) ? call["rawInput"] : {};
+    // An option that ends the agent's permission checks is never approval, whatever it is called on the line below.
+    const offered = answerableOptions(
+        optionsOf(params["options"]),
+        isPlanLike({ command: input["command"] ?? input["cmd"], kind: call["kind"], plan: input["plan"] }),
+    );
     const [allow, ...otherAllows] = offered.filter((option) => option.kind === "allow_once");
     const reject = offered.find((option) => option.kind === "reject_once");
     const cancelled = { outcome: { outcome: "cancelled" } };

@@ -44,6 +44,19 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
   someone typing `co.uk`.
 - **Idle tabs** (30 minutes off screen) lose their page and keep their address.
 
+- **A pairing or an unpair signs every profile out**, the person's too (`sign-out.ts`): cookies (those copied from another browser included), storage,
+  caches, kept logins, the agents' names and the recordings. The next account to have this computer must not find the last one's logins.
+    - **Made up for.** It is written down as owed (`browser.json`, `signOut`) directly before an unpair and struck out only when every profile is empty.
+      A pairing cannot be marked before the core makes it, so the file also says which device the profiles were used under (`pairedAs`), compared at
+      each start. Until it is done nothing opens in the panel, for the person or an agent, and a failure is shown. It has a time limit, since a
+      pairing waits for it, last of all it does.
+    - **Late answers** (`request-rounds.ts`). A `keepalive` request or a beacon outlives its page and `closeAllConnections`, and the cookies of its answer
+      are stored: a site that renews its cookie on every answer signed the emptied profile in again, up to seconds later (measured in Electron 45). So a
+      request belongs to the round it was sent in, a sign-out begins a new one, and an answer to an older round is refused. A second round begins once the
+      profile is empty, for what was sent while it was being emptied.
+    - Pages are waited for, and an import under way writes nothing.
+    - An unpair on the web does not reach this computer; the next pairing here does it.
+
 ## An agent in the panel
 
 - **Why the core asks the panel first.** The person has to see "Click the button “Place order”", not "click 14", and only the panel knows
@@ -70,7 +83,7 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
   1.1 GB of the main process.
 - **After a step** the page gets a moment (`afterStep`), or the next step would land in the page the last one is leaving.
 - **Its own profile per agent**, by the agent id the backend signs, and only for an agent of the person who owns the device. The
-  plain assistant's belongs to the paired account. A pairing or unpair closes the agents' tabs and forgets every plan. It is signed in where the
+  plain assistant's belongs to the paired account. A pairing or unpair closes every tab, forgets every plan and empties every profile. It is signed in where the
   person signed it in: in its tab, or by copying one site's login to it.
 - **Local addresses.** An agent may open one itself (the person sees that it is local), but never a debugger's, a database's or another
   service's port, and a page from the internet cannot send it there.
@@ -96,7 +109,7 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
 
 `pnpm --filter @neore/desktop exec playwright test e2e/browser.spec.ts` (not part of CI, like the other desktop e2e tests): the menu
 entry only when switched on; the site narrower with the panel and after a reload, and full again after it closes; the site's cookie
-absent from a page on the same host; no bridge and no app name in a page; a popup that reaches its opener; `file:` refused from the
+absent from a page on the same host; no login left after a sign-out, also when a request is answered after it; no bridge and no app name in a page; a popup that reaches its opener; `file:` refused from the
 address field and from a page; a foreign frame in a local page reaching no other port; a tab that outlives its opener; tab buttons that
 still work under a page that keeps changing its title.
 

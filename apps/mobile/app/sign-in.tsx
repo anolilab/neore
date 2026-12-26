@@ -2,6 +2,7 @@ import { Link } from "expo-router";
 import { useState } from "react";
 import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 
+import { useSignedOutNotice } from "@/auth/access-refusal";
 import { useAuth } from "@/auth/auth-state";
 import { withFinally } from "@/lib/guarded";
 
@@ -9,6 +10,7 @@ import { COLORS } from "../src/lib/colors";
 
 const SignInScreen = () => {
     const { signIn } = useAuth();
+    const notice = useSignedOutNotice();
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
 
@@ -34,6 +36,7 @@ const SignInScreen = () => {
 
     return (
         <View style={{ flex: 1, gap: 16, justifyContent: "center", padding: 24 }}>
+            {notice ? <Text accessibilityRole="alert">{notice}</Text> : null}
             <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ busy, disabled: busy }}

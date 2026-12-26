@@ -748,6 +748,16 @@ msgstr "{1} 件の評価で {0}"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "入力 {0}、出力 {1}（100 万トークンあたり）"
 
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+#~ msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data."
+#~ msgstr ""
+
 #. placeholder {0}: chosen.name
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} is offline. Open the desktop app on it to continue."
@@ -757,6 +767,11 @@ msgstr "{0} はオフラインです。続けるには、そのコンピュー�
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{0} is required"
 msgstr "{0} は必須です"
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+msgid "{0} is verified"
+msgstr ""
 
 #. placeholder {0}: done.items.length
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -842,6 +857,12 @@ msgstr "{1} 件中 {0} 件のケースが完了"
 msgid "{0} of {1} conversations imported"
 msgstr "{1} 件中 {0} 件の会話をインポートしました"
 
+#. placeholder {0}: missing.length
+#. placeholder {1}: readiness?.total ?? 0
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "{0} of {1} members have no second factor. They are asked to set one up right away, and their API keys and paired computers stop until they do."
+msgstr ""
+
 #. placeholder {0}: progress.done
 #. placeholder {1}: progress.total
 #: src/features/tasks/components/goal-list.tsx
@@ -897,6 +918,12 @@ msgstr "{1} の {0}"
 msgid "{0} on {1}, in {2}"
 msgstr "{2} の {1} 上の {0}"
 
+#. placeholder {0}: connection.people
+#. placeholder {1}: connection.closed
+#: src/features/organization-security/components/scim-card.tsx
+msgid "{0} people listed, {1} accounts closed. {lastUsed}"
+msgstr ""
+
 #. placeholder {0}: stats.pinned
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "{0} pinned"
@@ -937,7 +964,7 @@ msgstr "要レビュー {0} 件"
 msgid "{0} tok/s"
 msgstr "{0} トークン/秒"
 
-#. placeholder {0}: tokPerSec.toFixed(1)
+#. placeholder {0}: formatFixed(tokPerSec, i18n.locale, 1)
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{0} tokens/s"
 msgstr "{0} トークン/秒"
@@ -1254,6 +1281,10 @@ msgstr "{count, plural, other {実行中の#件のコマンドが停止します
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
 msgstr "{count, plural, other {# 件のステアリング: 返信は次のステップで読み取ります}}"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "{count, plural, one {# thing shared} other {# things shared}}"
+msgstr "{count, plural, other {共有中: #件}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
@@ -2001,6 +2032,25 @@ msgstr "{open, plural, other {未解決のスレッド # 件以上。}}"
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "{openCount} open comments"
 msgstr "未解決のコメント {openCount} 件"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} has closed this account"
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires its own single sign-on. Sign in with it to continue as {0}."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
+msgstr ""
 
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "{overflowCount, plural, one {# more user} other {# more users}}"
@@ -3059,6 +3109,10 @@ msgstr "目標が固定されています：完了まで続けます"
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "グループチャットです。所有者の質問には、セキュリティレビュアー、パフォーマンスレビュアー、そして要点をまとめるリードの 3 つのエージェントが順番に答えます。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "A guest left messages you have not answered. Open the chat to read them, then revoke the link there."
+msgstr "ゲストからの未対応のメッセージがあります。チャットを開いて読んでから、そこでリンクを取り消してください。"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "A guest's message cannot be sent as a goal."
 msgstr "ゲストのメッセージは目標として送信できません。"
@@ -3131,6 +3185,10 @@ msgstr "1 つのログインに指定できるボットは最大 {MAX_TEAMMATES}
 #: src/features/develop/components/issue-view.tsx
 msgid "A maintainer hid this comment."
 msgstr "このコメントはメンテナーによって非表示にされました。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "A member signs in with an authenticator app, a passkey that checks their face, finger or PIN, or single sign-on. Until they do, Neore asks them to set it up and shows nothing else."
+msgstr ""
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "A menu or a list of choices is open"
@@ -3641,10 +3699,18 @@ msgstr "招待を承諾すると、チャットが開きます。"
 msgid "Accept the suggested next prompt with Tab"
 msgstr "Tab で提案された次のプロンプトを受け入れる"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Accept your organization's invitation first: open the link in its email and sign in another way."
+msgstr ""
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Accepted"
 msgstr "承認済み"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "access"
+msgstr "アクセス"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
@@ -3663,6 +3729,10 @@ msgstr "アクセス権を変更"
 msgid "Access changes and suggestions for this project's rule files, kept for 12 months."
 msgstr "このプロジェクトのルールファイルに対するアクセス権の変更と提案です。12か月間保存されます。"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access closed by the company directory"
+msgstr ""
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Access for {name}"
 msgstr "{name} のアクセス権"
@@ -3674,6 +3744,10 @@ msgstr "アクセスキー ID"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Access removed"
 msgstr "アクセス権を削除"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access restored by the company directory"
+msgstr ""
 
 #: src/features/marketing/data/models-data.ts
 msgid "Access to real-time information from X/Twitter data"
@@ -3719,6 +3793,10 @@ msgstr "アカウントの変換が完了しました！メールを確認して
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Account Created:"
 msgstr "アカウント作成日："
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "account deleted"
+msgstr ""
 
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "Account deletion started. You will be signed out."
@@ -3817,6 +3895,7 @@ msgstr "月別アクティビティ"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/local-models/components/local-server-finder.tsx
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -3856,6 +3935,10 @@ msgstr "コメントを追加"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add a decision"
 msgstr "決定事項を追加"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Add a domain"
+msgstr ""
 
 #. placeholder {0}: team.name
 #: src/features/auth/components/team/add-team-member-dialog.tsx
@@ -3919,6 +4002,10 @@ msgstr "アラートを追加"
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Add an alert above to be notified when your usage crosses a threshold."
 msgstr "使用量がしきい値を超えたときに通知を受け取るには、上でアラートを追加してください。"
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Add an authenticator app to your account. You need to have signed in within the last 15 minutes."
+msgstr ""
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
@@ -4175,6 +4262,10 @@ msgstr "保存する前に、入力したツールを追加するか、欄を空
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "これをリポジトリの Webhook として追加してください（コンテンツタイプは JSON）。個別のイベントを選び、Pull requests と Pull request reviews にチェックを入れてください。チェックしないと、新しいレビューリクエストは次のポーリングまで最大 30 分待つことになります。シークレットは一度だけ表示されます。"
 
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Add this TXT record where you manage the domain's DNS, then check. It can take up to an hour to be seen. Keep the record afterwards."
+msgstr ""
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Add this under the project's webhooks, with the secret as the secret token, and tick merge request events. Without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "プロジェクトの Webhook にこれを追加し、シークレットをシークレットトークンとして設定して、マージリクエストイベントにチェックを入れてください。設定しない場合、新しいレビュー依頼は次の定期確認まで、最大 30 分待つことになります。シークレットは一度だけ表示されます。"
@@ -4342,6 +4433,10 @@ msgstr "次のツールが追加されます:"
 msgid "Adjust"
 msgstr "調整"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "admin"
+msgstr ""
+
 #: src/features/admin/components/user-cell.tsx
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
@@ -4353,6 +4448,7 @@ msgstr "調整"
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/routes/admin/route.tsx
 msgid "Admin"
@@ -4898,6 +4994,7 @@ msgstr "すべてのチェックに合格しました。"
 msgid "All Directions"
 msgstr "全方向"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "All events"
 msgstr "すべてのイベント"
@@ -5132,6 +5229,10 @@ msgstr "許可されたリージョン"
 msgid "Allowed tools"
 msgstr "許可するツール"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Allowing it means, in the agent's words: {allowName}"
+msgstr "許可した場合の意味（エージェントの表現）：{allowName}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "allowlist"
 msgstr "許可リスト"
@@ -5248,6 +5349,10 @@ msgstr "管理者がこの人の代わりに操作しました"
 #: src/features/settings/connectors/connector-card.tsx
 msgid "An administrator needs to register an OAuth app for this connector before it can be used."
 msgstr "このコネクタを使用するには、管理者が OAuth アプリを登録する必要があります。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "An administrator's account cannot be opened through a company's single sign-on. Sign in another way."
+msgstr ""
 
 #: src/features/chat/group/group-mode.ts
 msgid "An advocate and a skeptic argue for and against over two rounds; a moderator weighs both sides."
@@ -5381,6 +5486,10 @@ msgstr "ここに表示されていない古いプロジェクト"
 msgid "An opt-in quick check can approve clearly read-only calls from servers you mark as trusted. It is off by default."
 msgstr "オプトインの簡易チェックにより、信頼済みとしてマークしたサーバーからの明らかに読み取り専用の呼び出しを承認できます。既定ではオフです。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "An organization you left"
+msgstr "あなたが退出した組織"
+
 #: src/lib/errors/index.ts
 msgid "An unexpected error occurred."
 msgstr "予期しないエラーが発生しました。"
@@ -5489,6 +5598,10 @@ msgstr "別の移動がすでに進行中でした。"
 #: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "Another of your servers has the same address, so coding agents can use neither. Remove one of them first."
 msgstr "同じアドレスのサーバーがほかにもあるため、コーディングエージェントはどちらも使用できません。先にどちらかを削除してください。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Another person's chat"
+msgstr "ほかの人のチャット"
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
@@ -5642,6 +5755,10 @@ msgstr "任意の文字列を指定し、Meta アプリの Webhook Verify token 
 msgid "Any time"
 msgstr "期間を問わず"
 
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Anyone who proves an address of {names} can create a Neore account and join as a member, without an invitation. Whoever you remove stays out until you invite them."
+msgstr ""
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Anyone with a guest link can leave you a message here. Nothing they write runs until you send it."
 msgstr "ゲストリンクを持っている人は、ここにメッセージを残せます。あなたが送信するまで、書かれた内容は実行されません。"
@@ -5658,6 +5775,10 @@ msgstr "リンクを知っている人は誰でもこのページを閲覧でき
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Anyone with the link can view this chat"
 msgstr "リンクを知っている人は誰でもこのチャットを閲覧できます"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Anyone with the link, or everyone"
+msgstr "リンクを知っている人、またはすべての人"
 
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Anything else I should know?"
@@ -5696,9 +5817,21 @@ msgstr "API キー"
 msgid "API key (optional)"
 msgstr "API キー（任意）"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "API key changed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "API key created"
+msgstr ""
+
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 msgid "API Key Created"
 msgstr "API キーを作成しました"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "API key deleted"
+msgstr ""
 
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
@@ -5760,6 +5893,10 @@ msgstr "適用先"
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
 msgstr "この組織に属するチャットにのみ適用され、メンバーの個人チャットには適用されません。メンバーがより短い期間を選んでいる場合はそれが維持されます。チャットが削除される 1 週間前に、各メンバーに通知が届きます。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Applies to every member's whole account, on the web, in the apps and with API keys."
+msgstr ""
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
@@ -6363,6 +6500,10 @@ msgstr "アスペクト比"
 msgid "Aspect Ratio"
 msgstr "アスペクト比"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Assertion consumer service (ACS) address"
+msgstr ""
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Assigned to"
@@ -6539,11 +6680,27 @@ msgstr "音声波形（待機中）"
 msgid "audio-video"
 msgstr "音声・動画"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Audit log"
+msgstr ""
+
 #: src/features/admin/components/audit-log-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Audit Log"
 msgstr "監査ログ"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Audit log exported"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Audit log turned off"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Audit log turned on"
+msgstr ""
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Australia"
@@ -6885,6 +7042,10 @@ msgstr "背景除去"
 msgid "backup"
 msgstr "バックアップ"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Backup code"
+msgstr ""
+
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
 msgid "Backup Code"
 msgstr "バックアップコード"
@@ -7212,6 +7373,10 @@ msgstr "請求先メールアドレス"
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Billing Settings"
 msgstr "請求設定"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Billing settings changed"
+msgstr ""
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Billing settings updated successfully"
@@ -7558,6 +7723,10 @@ msgstr "ブラウザのクリック"
 msgid "Browser error"
 msgstr "ブラウザーエラー"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "browser extension"
+msgstr ""
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Browser notes"
 msgstr "ブラウザーに関する注意"
@@ -7682,6 +7851,10 @@ msgstr "ビジネス"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Business Card"
 msgstr "名刺"
+
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "By {actor}"
+msgstr ""
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "By {name}"
@@ -7856,6 +8029,7 @@ msgid "Camera Type"
 msgstr "カメラの種類"
 
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/shared-items/lib/shared-item.ts
 msgid "Can comment"
 msgstr "コメント可"
 
@@ -7987,6 +8161,7 @@ msgstr "カナダ"
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 #: src/features/local-models/components/ollama-model-manager.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/projects/components/add-project-dialog.tsx
@@ -8271,6 +8446,7 @@ msgid "Chain-of-thought transparency at speed"
 msgstr "高速かつ透明性のある思考の連鎖"
 
 #: src/features/evals/components/run-comparison.tsx
+#: src/features/organization-security/components/sso-card.tsx
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 msgid "Change"
 msgstr "変更"
@@ -8303,6 +8479,10 @@ msgstr "パスワードを変更"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Change suggested"
 msgstr "変更が提案されました"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Change the connection"
+msgstr ""
 
 #. placeholder {0}: pinned.text
 #: src/features/chat/goal/pinned-goal.tsx
@@ -8685,6 +8865,30 @@ msgstr "チャット、画像、動画、文書、コード。1 つのワーク�
 msgid "Chat: {title}"
 msgstr "チャット: {title}"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: a person's access"
+msgstr "チャット: 個人のアクセス"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: guest link"
+msgstr "チャット: ゲストリンク"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: invite"
+msgstr "チャット: 招待"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: public link"
+msgstr "チャット: 公開リンク"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: shared with an organization"
+msgstr "チャット: 組織と共有"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: snapshot link"
+msgstr "チャット: スナップショットのリンク"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "chatgpt"
 msgstr "chatgpt"
@@ -8789,6 +8993,10 @@ msgstr "先に確認し、変更があったときだけ実行"
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
 msgstr "古いパッケージを調べる"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Check now"
+msgstr ""
 
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "Check the agent first, then start the sign-in."
@@ -9347,9 +9555,14 @@ msgstr "クリックして編集..."
 msgid "Clicking element..."
 msgstr "要素をクリックしています..."
 
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Client ID"
 msgstr "クライアント ID"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Client secret"
+msgstr ""
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Client secret (App password) of the bot's app registration"
@@ -9617,6 +9830,11 @@ msgstr "コード実行とサンドボックスのファイル"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Code execution failed"
 msgstr "コードの実行に失敗しました"
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Code from your authenticator app"
+msgstr ""
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Code Highlighting Theme"
@@ -10154,6 +10372,18 @@ msgstr "会話を圧縮しています..."
 msgid "Company"
 msgstr "会社情報"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory connected"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory disconnected"
+msgstr ""
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Company domains"
+msgstr ""
+
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Compare"
 msgstr "比較"
@@ -10384,9 +10614,17 @@ msgstr "コンピュータ"
 msgid "Computer"
 msgstr "コンピュータ"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Computer paired"
+msgstr ""
+
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Computer paused. It wakes when the bot needs it. Last used {lastUsed}."
 msgstr "コンピューターは一時停止中です。ボットが必要とすると再開します。最終使用：{lastUsed}"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Computer removed"
+msgstr ""
 
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Computer running. Last used {lastUsed}."
@@ -10487,6 +10725,15 @@ msgstr "チャットのピン留めを解除する前に確認"
 msgid "Confirm cleanup"
 msgstr "クリーンアップを確認"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Confirm code"
+msgstr ""
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/confirm-second-factor-dialog.tsx
+msgid "Confirm it's you"
+msgstr ""
+
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Confirm new password"
@@ -10530,6 +10777,7 @@ msgid "Conflicts with {baseBranch}."
 msgstr "{baseBranch} と競合しています。"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/skills/components/skill-builder-setup.tsx
@@ -10561,6 +10809,10 @@ msgstr "{label} に接続すると、ここでレビューが必要なものを�
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Connect a bot you own to a messaging app and message your agent from your phone. Messages from the app have their own pairing and rate-limit checks, then land in the same chat history as your web chats."
 msgstr "お持ちのボットをメッセージングアプリに接続して、スマートフォンからエージェントにメッセージを送れます。アプリからのメッセージには独自のペアリングとレート制限のチェックが行われ、その後ウェブのチャットと同じチャット履歴に保存されます。"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Connect a directory"
+msgstr ""
 
 #: src/features/code/components/git-host-step.tsx
 msgid "Connect a Git host"
@@ -10727,6 +10979,14 @@ msgstr "接続済みのアプリ"
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Connected to {0}"
 msgstr "{0} に接続済み"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Connected with OpenID Connect"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Connected with SAML"
+msgstr ""
 
 #: src/routes/auth/extension.tsx
 msgid "Connected. You can close this window."
@@ -10950,11 +11210,13 @@ msgid "Context-aware edits that preserve the original"
 msgstr "元の画像を保つ、コンテキストを考慮した編集"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
+#: src/features/auth/components/auth/sso-sign-in.tsx
 #: src/features/auth/components/device-code-parts.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
 msgstr "続行"
@@ -10983,6 +11245,10 @@ msgstr "別のコンピュータで続ける…"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Continue the same chat"
 msgstr "同じチャットで続ける"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Continue to sign-in"
+msgstr ""
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Continue where you left off."
@@ -11596,6 +11862,10 @@ msgstr "このデバイスの提供先を変更できませんでした。"
 msgid "Could not check"
 msgstr "確認できませんでした"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Could not check for changes. This list may be out of date."
+msgstr "変更を確認できませんでした。この一覧は最新でない可能性があります。"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
 msgstr "カスタムエンドポイントを確認できなかったため、このメッセージは送信されませんでした。「次を送信」でチャットのモデルを使って送信できます。"
@@ -11899,6 +12169,10 @@ msgstr "ツールを読み込めませんでした：{error}"
 #: src/features/chat/host/host-guidance.tsx
 msgid "Could not load what the agent was told."
 msgstr "エージェントに伝えた内容を読み込めませんでした。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Could not load what you share."
+msgstr "共有中の項目を読み込めませんでした。"
 
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Could not load where this memory came from."
@@ -12494,6 +12768,10 @@ msgstr "アカウントを作成"
 #: src/features/chat/translation/message-translation.tsx
 msgid "Create an account to translate messages."
 msgstr "メッセージを翻訳するにはアカウントを作成してください。"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Create an app for Neore at your identity provider, and enter this there:"
+msgstr ""
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Create an Azure Bot resource in the Azure portal and note its Microsoft App ID, a client secret (App password) and, for single-tenant bots, the Tenant ID."
@@ -13850,6 +14128,11 @@ msgstr "削除"
 msgid "Deleted {0, plural, one {# prompt} other {# prompts}}"
 msgstr "{0, plural, other {# 件のプロンプトを削除しました}}"
 
+#: src/features/organization-security/lib/describe-audit.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Deleted account"
+msgstr "削除されたアカウント"
+
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Deleted chat"
 msgstr "削除されたチャット"
@@ -14175,6 +14458,10 @@ msgstr "デスクトップ"
 msgid "Desktop (1280 px)"
 msgstr "デスクトップ (1280 px)"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "desktop app"
+msgstr ""
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
 msgstr "破壊的"
@@ -14336,6 +14623,10 @@ msgstr "方向"
 msgid "Directory (tenant) ID — required for single-tenant bots, leave unset for multi-tenant"
 msgstr "ディレクトリ（テナント）ID — シングルテナントのボットでは必須、マルチテナントでは未設定のままにします"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Directory connected"
+msgstr ""
+
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Disable 2FA"
 msgstr "2FA を無効化"
@@ -14409,6 +14700,7 @@ msgid "Discard your team note?"
 msgstr "チームメモを破棄しますか？"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/scim-card.tsx
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Disconnect"
 msgstr "切断"
@@ -14426,6 +14718,10 @@ msgstr "{0} を切断しますか？"
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Disconnect {name}"
 msgstr "{name} を切断"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Disconnect your directory?"
+msgstr ""
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Disconnected account"
@@ -14614,6 +14910,22 @@ msgstr "存在しない"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Does not repeat"
 msgstr "繰り返さない"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain added"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain no longer verified"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain removed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Domain verified"
+msgstr ""
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Dominican Republic"
@@ -15630,9 +15942,17 @@ msgstr "メールアドレス"
 msgid "Email banner"
 msgstr "メールバナー"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "email code"
+msgstr ""
+
 #: src/features/auth/components/auth/auth-card.tsx
 msgid "Email Code"
 msgstr "メールコード"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Email field (optional)"
+msgstr ""
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Email Header"
@@ -15645,6 +15965,10 @@ msgstr "メールヒーロー"
 #: src/features/auth/components/settings/security/change-email-card.tsx
 msgid "Email is the same"
 msgstr "メールアドレスが同じです"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "email link"
+msgstr ""
 
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Email or Username"
@@ -15848,6 +16172,10 @@ msgstr "エンドポイントを更新しました"
 msgid "Endpoint URL is required"
 msgstr "エンドポイント URL は必須です"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Ends {until}"
+msgstr "終了: {until}"
+
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Ends soon"
 msgstr "まもなく期限切れ"
@@ -15938,6 +16266,23 @@ msgstr "enter"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Enter {requestNouns} as owner/name#123, or paste their links."
 msgstr "{requestNouns}は owner/name#123 の形式で入力するか、リンクを貼り付けてください。"
+
+#: src/features/organization-security/components/own-sign-in-first.tsx
+msgid "Enter a code first, so this rule does not lock you out yourself."
+msgstr ""
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Enter a code from your authenticator app to disable two-factor authentication"
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Enter a code to change how your directory is connected."
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Enter a code to change how your members sign in."
+msgstr ""
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a date and time."
@@ -16224,12 +16569,17 @@ msgstr "タイトルの指示を入力..."
 msgid "Enter your username"
 msgstr "ユーザー名を入力"
 
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Enter your work email. We take you to your company's own sign-in page."
+msgstr ""
+
 #: src/features/marketing/data/models-data.ts
 msgid "enterprise"
 msgstr "エンタープライズ"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 msgid "Enterprise"
 msgstr "エンタープライズ"
 
@@ -16248,6 +16598,10 @@ msgstr "思考の連鎖を備えたエンタープライズ級の品質"
 #: src/features/marketing/data/models-data.ts
 msgid "Enterprise-grade reliability and quality"
 msgstr "エンタープライズ級の信頼性と品質"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Entity ID (audience)"
+msgstr ""
 
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Entries"
@@ -16421,6 +16775,10 @@ msgstr "イベント Webhook のホスト"
 msgid "events"
 msgstr "イベント"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Events are kept for 12 months from the day they happen. Only owners can read them. Tell your members before you turn it on."
+msgstr ""
+
 #. placeholder {0}: row.host
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
@@ -16487,6 +16845,10 @@ msgstr "平日の {from} から {to} まで 1 時間ごと ({zone})"
 msgid "Every hour in a time window"
 msgstr "時間帯の中で 1 時間ごと"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Every link, invite and person that can reach something of yours, and what you published. Projects and prompts in an organization's space are not listed: every member can open them."
+msgstr "あなたのものにアクセスできるすべてのリンク、招待、人と、公開したものです。組織のスペースにあるプロジェクトとプロンプトは、メンバー全員が開けるため表示されません。"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Every maker’s models"
 msgstr "あらゆる提供元のモデル"
@@ -16498,6 +16860,14 @@ msgstr "どのメンバーも、このスキルがアシスタントに伝える
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Every member can read this chat. They cannot change it."
 msgstr "メンバー全員がこのチャットを読めますが、変更はできません。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member has a second factor."
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member now needs two-factor sign-in"
+msgstr ""
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Every member of an organization"
@@ -16575,6 +16945,7 @@ msgstr "手頃な品質とコストで行う日常的なフォトリアル画像
 msgid "everyday use"
 msgstr "日常利用"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Everyone"
 msgstr "全員"
@@ -16587,9 +16958,17 @@ msgstr "全員が回答"
 msgid "Everyone gets the same words, and the same files. Not every model can read pictures."
 msgstr "すべてのモデルに同じ文章と同じファイルが届きます。画像を読めないモデルもあります。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Everyone in an organization"
+msgstr "組織の全員"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Everyone who can read the repository can read the branch. It stays until you delete it."
 msgstr "リポジトリを読める人は全員このブランチを読めます。ブランチは削除するまで残ります。"
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Everyone with an address of {names} can become a member, also contractors and shared mailboxes. On a paid plan each new member is a seat that is billed."
+msgstr ""
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
@@ -16962,6 +17341,10 @@ msgstr "エクスポートをキャンセルしました"
 msgid "Export chat"
 msgstr "チャットをエクスポート"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Export CSV"
+msgstr ""
+
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Export failed"
 msgstr "エクスポートに失敗しました"
@@ -16969,6 +17352,10 @@ msgstr "エクスポートに失敗しました"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Export incomplete"
 msgstr "エクスポートが不完全です"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Export JSON"
+msgstr ""
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 #: src/features/slides/components/presentation-viewer.tsx
@@ -16995,6 +17382,10 @@ msgstr "ワークフローをエクスポート (ZIP)"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Exported {0} items"
 msgstr "{0} 件のアイテムをエクスポートしました"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Exporting…"
+msgstr ""
 
 #: src/features/marketing/data/models-data.ts
 msgid "Expressive dynamic motion"
@@ -19187,6 +19578,7 @@ msgstr "フランス"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Free"
 msgstr "無料"
@@ -20165,6 +20557,10 @@ msgstr "Google Veo 2 — 高品質なシネマティック動画生成"
 #: src/lib/model-descriptions.ts
 msgid "Google Veo 3 — frontier video generation with native audio"
 msgstr "Google Veo 3 — ネイティブ音声付きのフロンティア動画生成"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Google, GitHub or Microsoft"
+msgstr ""
 
 #: src/lib/model-descriptions.ts
 msgid "Google's advanced LLM with thinking"
@@ -22305,6 +22701,10 @@ msgstr "招待を承諾しました"
 msgid "Invitation cancelled"
 msgstr "招待を取り消しました"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Invitation declined"
+msgstr ""
+
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 msgid "Invitation expired"
 msgstr "招待の有効期限が切れています"
@@ -22318,13 +22718,25 @@ msgstr "招待が見つかりません"
 msgid "Invitation rejected"
 msgstr "招待を拒否しました"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Invitation sent"
+msgstr ""
+
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Invitation sent successfully"
 msgstr "招待を送信しました"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Invitation withdrawn"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-invitations-card.tsx
 msgid "Invitations waiting for a response"
 msgstr "返答待ちの招待"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "invite"
+msgstr "招待"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Invite a new member to join your organization"
@@ -22381,9 +22793,18 @@ msgstr "{0} さんからの招待"
 msgid "Invited to join"
 msgstr "招待先："
 
+#. placeholder {0}: entry.invited
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Invited: {0}"
+msgstr ""
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Invites"
 msgstr "招待"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Invites not used yet"
+msgstr "まだ使われていない招待"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Invoke a skill"
@@ -22463,6 +22884,10 @@ msgstr "この賃貸契約に、大家が早めに家賃を上げられる条項
 msgid "Is this change safe to ship?"
 msgstr "この変更はリリースしても安全ですか？"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Is your identity provider not working? As an owner you can use two-factor instead."
+msgstr ""
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Israel"
 msgstr "イスラエル"
@@ -22483,6 +22908,10 @@ msgstr "課題が割り当てられました"
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Issue tracking and project management"
 msgstr "課題管理とプロジェクト管理"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Issuer address"
+msgstr ""
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/develop/components/develop-header.tsx
@@ -22564,6 +22993,10 @@ msgstr "全員から削除され、元に戻すことはできません。"
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "It is saved encrypted in your settings and used from your next message. The message carries a short note, never the secret."
 msgstr "設定に暗号化して保存され、次のメッセージから使われます。メッセージには短いメモだけが入り、シークレットは含まれません。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "It is still shared: ending it did not work. Try again in a moment."
+msgstr "まだ共有されています。共有を停止できませんでした。少し待ってからもう一度お試しください。"
 
 #: src/features/pages/components/page-view.tsx
 msgid "It may have been deleted, or you no longer have access."
@@ -22688,6 +23121,14 @@ msgstr "フィールドを使用できません: {problem}"
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "この手順は所有者が編集したため、所有者として操作している間は編集も削除もできません。"
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Its owners see that you are a member. If they set rules for how members sign in, those apply to your whole account. You can leave at any time."
+msgstr ""
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Its owners see that you are a member. The organization has rules for how its members sign in, and they apply to your whole account right away. You can leave at any time."
+msgstr ""
+
 #: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "このパスはファイルビューでは読み取れません。"
@@ -22725,9 +23166,25 @@ msgstr "ジャワ語（インドネシア）"
 msgid "job"
 msgstr "ジョブ"
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Join"
+msgstr ""
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Join {name}?"
+msgstr ""
+
 #: src/features/admin/components/user-cell.tsx
 msgid "Joined {createdDate}"
 msgstr "{createdDate} に参加"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Joining by company address turned off"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Joining by company address turned on"
+msgstr ""
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "JPEG image"
@@ -22822,6 +23279,10 @@ msgstr "{title} を残す"
 #: src/features/settings/components/chat/rotate-webhook-secret-dialog.tsx
 msgid "Keep accepting the old secret for 24 hours"
 msgstr "古いシークレットを 24 時間引き続き受け付ける"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Keep an audit log"
+msgstr ""
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "Keep answers short, and show the code first."
@@ -22974,6 +23435,7 @@ msgctxt "fact about a model"
 msgid "Kind"
 msgstr "種類"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Kind of event"
 msgstr "イベントの種類"
@@ -23004,6 +23466,10 @@ msgstr "ナレッジベース"
 #: src/features/knowledge/components/knowledge-source-group.tsx
 msgid "Knowledge base sources"
 msgstr "ナレッジベースのソース"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Knowledge collection"
+msgstr "ナレッジコレクション"
 
 #: src/features/knowledge/components/project-knowledge-collections.tsx
 msgid "Knowledge collections"
@@ -23249,6 +23715,11 @@ msgstr "最後のフレーム"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Last heard from it"
 msgstr "最後に応答があった日時"
+
+#. placeholder {0}: i18n.date(new Date(connection.lastUsedAt), { dateStyle: "medium" })
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Last heard from on {0}."
+msgstr ""
 
 #. placeholder {0}: importStatus.importedConversations
 #. placeholder {1}: PROVIDER_LABELS[importStatus.provider as ImportProvider] ?? importStatus.provider
@@ -23527,6 +23998,10 @@ msgctxt "step with a coding agent"
 msgid "Leave"
 msgstr "離れる"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave {organizationName}?"
+msgstr ""
+
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/routes/(public)/guest.tsx
 msgid "Leave a message"
@@ -23556,9 +24031,17 @@ msgstr "透明な背景にする場合は空欄のままにしてください"
 msgid "Leave empty to keep the saved password"
 msgstr "保存済みのパスワードを維持するには空のままにしてください"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Leave empty to keep the secret that is stored."
+msgstr ""
+
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Leave empty to use input from connected node"
 msgstr "接続されたノードの入力を使う場合は空欄のままにしてください"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave organization"
+msgstr ""
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
@@ -23683,6 +24166,14 @@ msgstr "実行を許可: {0}"
 msgid "Let maintainers push to this branch"
 msgstr "メンテナーがこのブランチにプッシュできるようにする"
 
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Let people with a company address join"
+msgstr ""
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Let people with a company address join?"
+msgstr ""
+
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Let replies use tools"
 msgstr "返信でツールを使う"
@@ -23706,6 +24197,10 @@ msgstr ""
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Let the bot use its computer"
 msgstr "ボットにコンピュータを使わせる"
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Let them join"
+msgstr ""
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Let’s talk"
@@ -24428,6 +24923,10 @@ msgstr "Webhook ホストを読み込み中…"
 msgid "Loading what it will do…"
 msgstr "実行する内容を読み込んでいます…"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Loading what you share"
+msgstr "共有中の項目を読み込んでいます"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 #: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Loading workflow..."
@@ -24994,6 +25493,14 @@ msgstr "推論と指示追従が大幅に向上"
 msgid "Make {name} the default repository"
 msgstr "{name} をデフォルトのリポジトリにする"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token"
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token?"
+msgstr ""
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Make a picture for our 2.0 release: one big number on green."
 msgstr "2.0 のリリース用に画像を作って。緑の地に大きな数字をひとつ。"
@@ -25488,6 +25995,10 @@ msgstr "Alibaba の最新 Wan の改良による汎用ミディアム品質の�
 msgid "Melbourne"
 msgstr "メルボルン"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "member"
+msgstr ""
+
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/invite-member-dialog.tsx
@@ -25509,9 +26020,29 @@ msgstr "スキルへのメンバーのアクセス権を変更"
 msgid "Member access to rule files changed"
 msgstr "ルールファイルへのメンバーのアクセス権を変更"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member added to a team"
+msgstr ""
+
 #: src/features/auth/components/team/add-team-member-dialog.tsx
 msgid "Member added to team"
 msgstr "メンバーをチームに追加しました"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member joined"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member left"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member removed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member removed from a team"
+msgstr ""
 
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Member removed from team"
@@ -25521,6 +26052,10 @@ msgstr "メンバーをチームから削除しました"
 msgid "Member removed successfully"
 msgstr "メンバーを削除しました"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Member role changed"
+msgstr ""
+
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 msgid "Member role updated"
 msgstr "メンバーのロールを更新しました"
@@ -25529,11 +26064,19 @@ msgstr "メンバーのロールを更新しました"
 msgid "Member role updated successfully"
 msgstr "メンバーのロールを更新しました"
 
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Member: {subject}"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-members-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Members"
 msgstr "メンバー"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Members and teams"
+msgstr ""
 
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Members by default"
@@ -25542,6 +26085,14 @@ msgstr "メンバーのデフォルト"
 #: src/features/skills/components/skill-item.tsx
 msgid "Members can edit"
 msgstr "メンバーが編集可"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Members can no longer read its files, and their chats stop using them."
+msgstr "メンバーはファイルを読めなくなり、メンバーのチャットでも使われなくなります。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Members can no longer read this chat. People you invited keep their access."
+msgstr "メンバーはこのチャットを読めなくなります。招待した人のアクセスは残ります。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members can offer changes. You or an organization admin approve them."
@@ -25567,6 +26118,30 @@ msgstr "組織のメンバー"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of your active organization can use it."
 msgstr "アクティブな組織のメンバーが使用できます。"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members sign in to Neore through your company's identity provider, such as Okta, Microsoft Entra or Google Workspace."
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Members stay. Accounts your directory closed can be used again, but are not in your organization. People you remove in your directory from now on keep their access here."
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members who are signed in another way have to sign in again right away. Their API keys and paired computers stop until they have signed in this way once."
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Members who are signed in without a second factor are asked for one right away."
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members with an address of a verified domain can sign in no other way. Everyone else needs two-factor sign-in. An owner can still use two-factor, in case your identity provider is down."
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Members with an address of your domains now need your single sign-on"
+msgstr ""
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "memories"
@@ -25949,6 +26524,10 @@ msgstr "Meta の MusicGen テキストから音楽生成 — パススルー経�
 #: src/features/marketing/data/models-data.ts
 msgid "Meta's well-established and widely-deployed model"
 msgstr "実績があり広く導入されている Meta のモデル"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Metadata document (XML)"
+msgstr ""
 
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
@@ -26868,6 +27447,7 @@ msgstr "名前"
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
@@ -27093,6 +27673,7 @@ msgstr "ネガティブプロンプト (任意)"
 msgid "Neither of the two computers is online. Open Neore on one to delete the branch."
 msgstr "2 台のコンピュータはどちらもオフラインです。ブランチを削除するには、どちらかで Neore を開いてください。"
 
+#: src/features/organization-security/lib/describe-audit.ts
 #: src/features/settings/components/chat/background-model-setting.tsx
 msgid "Neore"
 msgstr "Neore"
@@ -27212,6 +27793,14 @@ msgstr "お使いのコンピュータの Neore が古くなっています。"
 #: src/features/chat/move/move-copy.ts
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "お使いのコンピュータの Neore が古くなっています。更新してから、もう一度お試しください。"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Neore support"
+msgstr ""
+
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Neore support acted for this person"
+msgstr ""
 
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Neore use cases"
@@ -27522,9 +28111,17 @@ msgstr "新しいテキスト"
 msgid "New this week"
 msgstr "今週の新着"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "New token"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "New Trigger"
 msgstr "新しいトリガー"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "New two-factor backup codes made"
+msgstr ""
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "New user registrations per day"
@@ -27991,6 +28588,10 @@ msgstr "ペアリングされたデバイスはありません。"
 msgid "No diff data available for this version"
 msgstr "このバージョンの差分データはありません"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "No directory connected"
+msgstr ""
+
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "No emoji found"
 msgstr "絵文字が見つかりません"
@@ -28101,6 +28702,10 @@ msgstr "アイコンが見つかりません"
 msgid "No ideas are made while memory is off."
 msgstr "メモリーがオフの間は、アイデアは作成されません。"
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "No identity provider connected"
+msgstr ""
+
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "No images yet"
@@ -28151,6 +28756,7 @@ msgid "no longer available"
 msgstr "利用できなくなりました"
 
 #: src/features/chat/shared/shared-thread-list.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "No longer shared"
 msgstr "共有は終了しました"
 
@@ -28466,6 +29072,14 @@ msgstr "実行はまだありません。実行を開始してすべてのケー
 msgid "No search"
 msgstr "検索しない"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named}"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named} and {more} more"
+msgstr ""
+
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
 msgstr "シークレットは送信されませんでした。"
@@ -28681,6 +29295,14 @@ msgstr "いいえ。取り込んでも ChatGPT 側は何も変わらないので
 #: src/features/develop/components/issue-filters.tsx
 msgid "Nobody"
 msgstr "なし"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Nobody can sign in through it any more, and every member needs two-factor sign-in instead."
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Nobody can sign in through it any more. Members use their other ways to sign in, or a link sent to their address."
+msgstr ""
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "Nobody is there to approve anything, so an agent step can only read."
@@ -28979,6 +29601,10 @@ msgstr "送信しない"
 msgid "Not sent to {names}."
 msgstr "{names} には送信されませんでした。"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "not set"
+msgstr ""
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
@@ -29005,6 +29631,10 @@ msgstr "これらは除外"
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Not typing in a field"
 msgstr "入力欄に入力していないとき"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Not verified"
+msgstr ""
 
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/workflow/components/nodes/comment-node.tsx
@@ -29103,6 +29733,14 @@ msgstr "覚えていることはもうありません。"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
 msgstr "返信、タスク、ルーティン、メッセンジャーの応答など、新しい処理は始まりません。実行中の返信は、可能な場合は現在のステップの後で停止します。グループチャットの返信、ツール承認後の返信、途中でメッセージを送った返信、他の人のチャットでのあなたの返信、すでに実行中のタスクやルーティンは最後まで実行されます。デイリーブリーフ、メモリの振り返り、サイドの質問、コンピューター上のコーディングエージェントへのメッセージは一時停止されません。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Nothing of yours is shared by a link, an invite or a person's access. Projects and prompts you made in an organization's space are open to its members."
+msgstr "リンク、招待、個人のアクセスで共有しているものはありません。組織のスペースで作ったプロジェクトとプロンプトは、そのメンバーが開けます。"
+
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "Nothing recorded yet."
+msgstr ""
 
 #: src/features/marketing/landing-chat/places-answer.tsx
 #: src/features/marketing/landing-chat/site-links.ts
@@ -29311,6 +29949,10 @@ msgstr "オフ: 返信のストリーミング中に送ったメッセージは�
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Off: no tool calls"
 msgstr "オフ: ツール呼び出し不可"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Off: none of your domains is verified."
+msgstr ""
 
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Offer at most 10 different answers, and wait at most 30 days for one"
@@ -29623,6 +30265,7 @@ msgid "One-time password is invalid"
 msgstr "ワンタイムパスワードが無効です"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "One-time password is required"
 msgstr "ワンタイムパスワードは必須です"
 
@@ -29660,6 +30303,10 @@ msgstr "所有するコンピューターで `neore-host pair` を今実行し�
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an OR binds tighter than the space around it, and the terms are saved with every group in parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
+msgstr ""
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Only if your provider sends the email address under another name than \"email\"."
 msgstr ""
 
 #: src/features/evals/components/run-comparison.tsx
@@ -29831,6 +30478,10 @@ msgstr "含む場合のみ（任意）"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Only when:"
 msgstr "条件:"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Only you can find and use this skill from now on. Copies others already made stay theirs."
+msgstr "今後、このスキルを見つけて使えるのはあなただけになります。ほかの人がすでに作ったコピーはそのまま残ります。"
 
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "Only you can read it, until {until}. It is not in the chat."
@@ -30092,6 +30743,10 @@ msgstr "実行のチャットを開く"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Open search"
 msgstr "検索を開く"
+
+#: src/features/organization-security/components/own-sign-in-first.tsx
+msgid "Open security settings"
+msgstr ""
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/features/home/components/daily-brief-offer.tsx
@@ -30506,6 +31161,10 @@ msgstr "{0} が作成、{1}"
 msgid "Opened from this chat"
 msgstr "このチャットから開きました"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "OpenID Connect"
+msgstr ""
+
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Opening {requestNoun}…"
@@ -30547,6 +31206,10 @@ msgstr "ページを開いています。最大 1 分ほどかかることがあ
 #: src/features/pages/components/page-invite-accept.tsx
 msgid "Opening the shared page…"
 msgstr "共有ページを開いています…"
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Opening your company's sign-in page"
+msgstr ""
 
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
@@ -30778,6 +31441,10 @@ msgstr "組織を作成しました"
 msgid "Organization deleted successfully"
 msgstr "組織を削除しました"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Organization details changed"
+msgstr ""
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-name-card.tsx
 msgid "Organization Name"
@@ -30804,9 +31471,17 @@ msgstr "組織のみ"
 msgid "Organization policy"
 msgstr "組織のポリシー"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Organization policy changed"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Organization policy saved"
 msgstr "組織のポリシーを保存しました"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Organization settings"
+msgstr ""
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-slug-card.tsx
@@ -31040,6 +31715,10 @@ msgstr "上書き"
 msgid "Overwrite with mine"
 msgstr "自分の内容で上書き"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "owner"
+msgstr ""
+
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/invite-member-dialog.tsx
@@ -31108,6 +31787,18 @@ msgstr "Page Up"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Page: {0}"
 msgstr "ページ: {0}"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: a person's access"
+msgstr "ページ: 個人のアクセス"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: invite link"
+msgstr "ページ: 招待リンク"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: public link"
+msgstr "ページ: 公開リンク"
 
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/pages/components/pages-layout.tsx
@@ -31281,6 +31972,18 @@ msgstr "合格"
 msgid "Passed check"
 msgstr "合格したチェック"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "passkey"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Passkey added"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Passkey removed"
+msgstr ""
+
 #: src/features/auth/components/settings/passkey/passkeys-card.tsx
 msgid "Passkeys"
 msgstr "パスキー"
@@ -31288,6 +31991,10 @@ msgstr "パスキー"
 #: src/features/auth/components/settings/passkey/passkeys-card.tsx
 msgid "Passkeys allow you to sign in securely using your device's biometric authentication or security key."
 msgstr "パスキーを使うと、デバイスの生体認証やセキュリティキーで安全にサインインできます。"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "password"
+msgstr ""
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
@@ -31297,6 +32004,10 @@ msgstr "パスキーを使うと、デバイスの生体認証やセキュリテ
 #: src/features/vault/components/site-logins.tsx
 msgid "Password"
 msgstr "パスワード"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Password changed"
+msgstr ""
 
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Password changed successfully"
@@ -31337,6 +32048,10 @@ msgstr "パスワードをリセットしました"
 msgid "Password set"
 msgstr "パスワード設定済み"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Password was reset"
+msgstr ""
+
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
@@ -31359,6 +32074,10 @@ msgstr "過去の実行では、このケースの結果が保持されます。
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Paste"
 msgstr "貼り付け"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Paste a new document when your provider changes its certificate. Leave empty to keep the stored one."
+msgstr ""
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Paste as the Callback URL in your Meta app's WhatsApp webhook configuration."
@@ -31542,9 +32261,26 @@ msgstr "保留中: レビューを送信すると投稿されます"
 msgid "people"
 msgstr "人物"
 
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "People need an invitation to join again"
+msgstr ""
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "People with a company address can join now"
+msgstr ""
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "People with access"
 msgstr "アクセスできるユーザー"
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+msgid "People with an address of {0} can no longer use your single sign-on or join without an invitation. Members stay. You can verify the domain again later."
+msgstr ""
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "People you gave access"
+msgstr "アクセスを許可した人"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Per tool, choose Ask, Auto or Off. Off blocks the tool, and Auto runs it without a card."
@@ -31627,6 +32363,7 @@ msgstr "ペルシア語"
 msgid "Persian (Iran)"
 msgstr "ペルシア語（イラン）"
 
+#: src/features/organization-security/components/audit-log-card.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Person"
 msgstr "ユーザー"
@@ -31659,6 +32396,10 @@ msgstr "パーソナライズ"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Phone (390 px)"
 msgstr "スマートフォン (390 px)"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "phone app"
+msgstr ""
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
@@ -31915,6 +32656,10 @@ msgstr "プラン"
 #: src/features/chat/thread/host-activity.tsx
 msgid "Plan"
 msgstr "プラン"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Plan changed"
+msgstr ""
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Plan my week"
@@ -33067,6 +33812,7 @@ msgstr "提案された計画"
 msgid "Pros & cons debate"
 msgstr "賛否ディベート"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Protocol"
 msgstr "プロトコル"
@@ -33074,6 +33820,14 @@ msgstr "プロトコル"
 #: src/features/marketing/data/models-data.ts
 msgid "prototyping"
 msgstr "プロトタイピング"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Prove that a domain is your organization's. Only people with an address of a verified domain can use single sign-on, or join without an invitation."
+msgstr ""
+
+#: src/features/organization-security/components/domains-card.tsx
+#~ msgid "Prove that a domain is your organization's. Single sign-on works for addresses of verified domains only."
+#~ msgstr ""
 
 #: src/features/marketing/data/models-data.ts
 msgid "Proven cinematic aesthetic"
@@ -33145,6 +33899,10 @@ msgstr "公開アクセス"
 msgid "Public key from the Discord Developer Portal for signature verification"
 msgstr "署名検証用の Discord Developer Portal の公開鍵"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "public link"
+msgstr "公開リンク"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Public link"
 msgstr "公開リンク"
@@ -33172,6 +33930,10 @@ msgstr "公開"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Publish to Gallery"
 msgstr "ギャラリーに公開"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "published"
+msgstr "公開済み"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Published"
@@ -33642,6 +34404,7 @@ msgid "Read"
 msgstr "読む"
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Read & Write"
 msgstr "読み取りと書き込み"
@@ -33675,6 +34438,7 @@ msgid "Read only"
 msgstr "読み取り専用"
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Read Only"
 msgstr "読み取り専用"
@@ -34039,6 +34803,10 @@ msgstr "赤チャンネル"
 msgid "Reddit"
 msgstr "Reddit"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Redirect address"
+msgstr ""
+
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Redirect URI to register"
 msgstr "登録するリダイレクト URI"
@@ -34387,6 +35155,8 @@ msgstr "削除"
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/domains-card.tsx
+#: src/features/organization-security/components/sso-card.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/favorite-models-settings.tsx
@@ -34417,12 +35187,13 @@ msgstr "最近の検索から「{query}」を削除"
 msgid "Remove \"{query}\" in messages from recent searches"
 msgstr "最近の検索からメッセージ内の「{query}」を削除"
 
+#. placeholder {0}: domain.domain
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
-#. placeholder {0}: provider.name
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/prompts/components/thread-variables-config.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
@@ -34433,6 +35204,11 @@ msgstr "{0} を削除"
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Remove {0} knowledge base files?"
 msgstr "ナレッジベースから {0} 件のファイルを削除しますか？"
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Remove {0}?"
+msgstr ""
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "Remove {fileName}"
@@ -34632,6 +35408,10 @@ msgstr "参照画像を削除"
 msgid "Remove reference image {ordinal}"
 msgstr "参照画像 {ordinal} を削除"
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Remove single sign-on?"
+msgstr ""
+
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Remove sort"
@@ -34654,6 +35434,10 @@ msgstr "タグ {tag} を削除"
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Remove the comment on {0}"
 msgstr "{0} のコメントを削除"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Remove the connection to use another provider."
+msgstr ""
 
 #. placeholder {0}: issue.reference
 #: src/features/chat/sidebar/thread-issues.tsx
@@ -34997,6 +35781,27 @@ msgstr "リクエスト"
 #: src/features/chat/requests/request-tray.tsx
 msgid "Requests waiting for you"
 msgstr "あなたの対応を待っているリクエスト"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require it"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require single sign-on"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require single sign-on?"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in?"
+msgstr ""
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
@@ -35371,7 +36176,7 @@ msgid "Retrieval · {0} cases"
 msgstr "検索 · {0} ケース"
 
 #. placeholder {0}: formatPercent(result.retrieval.hitAtK)
-#. placeholder {1}: result.retrieval.mrr.toFixed(2)
+#. placeholder {1}: formatFixed(result.retrieval.mrr, i18n.locale, 2)
 #. placeholder {2}: formatPercent(result.retrieval.contextPrecision)
 #. placeholder {3}: formatPercent(result.retrieval.contextRecall)
 #: src/features/evals/components/run-detail.tsx
@@ -35557,6 +36362,10 @@ msgstr "レビュアー: {reviewers}"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Reviews"
 msgstr "レビュー"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "revoke"
+msgstr "取り消し"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
@@ -36127,6 +36936,11 @@ msgstr "同じリポジトリ"
 msgid "Same seed = reproducible results"
 msgstr "同じシード = 再現可能な結果"
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "SAML"
+msgstr ""
+
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Sampler"
 msgstr "サンプラー"
@@ -36174,6 +36988,7 @@ msgstr "サウジアラビア"
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-labels-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
+#: src/features/organization-security/components/sso-connection-form.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -36314,6 +37129,10 @@ msgstr "スキルを保存"
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 msgid "Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device."
 msgstr "これらのバックアップコードを安全な場所に保存してください。二要素認証のデバイスを紛失した場合に、アカウントへのアクセスに使えます。"
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Save these backup codes now: they are shown once, and each signs you in once if you lose your device."
+msgstr ""
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Save this policy anyway?"
@@ -36492,6 +37311,10 @@ msgstr "拡大率: {scaleLabel}x"
 msgid "Scan not working? Copy this code key and enter it manually in your authentication app."
 msgstr "スキャンできない場合は、このコードキーをコピーして認証アプリに手動で入力してください。"
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Scan this code with your authenticator app, or enter the key by hand."
+msgstr ""
+
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "scan this QR code. it will generate a 6 digit code for you to enter below."
 msgstr "この QR コードをスキャンしてください。下に入力する 6 桁のコードが生成されます。"
@@ -36554,6 +37377,10 @@ msgstr "スケジューラー"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Schedules and webhooks"
 msgstr "スケジュールと Webhook"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "SCIM address (base URL)"
+msgstr ""
 
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -36973,6 +37800,10 @@ msgstr "検索しています..."
 msgid "Searching…"
 msgstr "検索しています…"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "second factor"
+msgstr ""
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "secret"
 msgstr "シークレット"
@@ -37018,6 +37849,10 @@ msgstr "セキュリティ"
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "Security Reviewer"
 msgstr "セキュリティレビュアー"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Security rules reset by support"
+msgstr ""
 
 #: src/features/chat/group/group-mode.ts
 msgid "Security, performance and maintainability reviewers answer side by side; the review lead merges their findings."
@@ -37764,6 +38599,10 @@ msgstr "焦点距離をミリメートルで設定します"
 msgid "Set the text direction for the application. RTL is used for languages like Arabic, Hebrew, and Persian."
 msgstr "アプリケーションのテキストの方向を設定します。RTL はアラビア語、ヘブライ語、ペルシア語などの言語で使われます。"
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Set up"
+msgstr ""
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Set up a local model server"
 msgstr "ローカルモデルサーバーをセットアップ"
@@ -37800,6 +38639,14 @@ msgstr ""
 #: src/features/marketing/data/tutorials.ts
 msgid "Set up triggers to automate tasks on a schedule, via webhooks, or in response to events."
 msgstr "トリガーを設定して、スケジュール、Webhook、またはイベントに応じてタスクを自動化しましょう。"
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Set up two-factor"
+msgstr ""
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Set up two-factor sign-in"
+msgstr ""
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
@@ -37903,6 +38750,10 @@ msgstr "測定中のシャード: {0}。完了させるには、さらにシャ�
 msgid "Shards that could not be measured are left out of the totals: {0}."
 msgstr "測定できなかったシャードは合計から除外されています: {0}。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "share"
+msgstr "共有"
+
 #: src/features/pages/components/page-view.tsx
 msgid "Share"
 msgstr "共有"
@@ -37955,6 +38806,11 @@ msgstr "共有"
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "shared by guest link"
 msgstr "ゲストリンクで共有中"
+
+#: src/features/settings/lib/settings-navigation.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Shared by you"
+msgstr "あなたが共有中"
 
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "Shared chat"
@@ -38165,6 +39021,10 @@ msgstr "表示形式"
 msgid "Show attached content"
 msgstr "添付コンテンツを表示"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Show earlier events"
+msgstr ""
+
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Show every maker"
 msgstr "すべての開発元を表示"
@@ -38248,6 +39108,7 @@ msgstr "さらにフォルダーを表示"
 msgid "Show more projects"
 msgstr "さらにプロジェクトを表示"
 
+#: src/features/organization-security/components/audit-log-list.tsx
 #: src/features/sharing-history/components/history-list.tsx
 msgid "Show older events"
 msgstr "以前のイベントを表示"
@@ -38448,6 +39309,10 @@ msgstr "再度サインイン"
 msgid "Sign in again to send."
 msgstr "送信するには、もう一度サインインしてください。"
 
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Sign in another way"
+msgstr ""
+
 #: src/features/auth/hooks/use-credential-change-block.ts
 msgid "Sign in as yourself to change this. It can't be changed while impersonating."
 msgstr "変更するにはご自身のアカウントでサインインしてください。なりすまし中は変更できません。"
@@ -38521,6 +39386,10 @@ msgstr "利用するにはアカウントにサインインしてください。
 msgid "Sign in with {0}"
 msgstr "{0} でサインイン"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Sign in with {organizationName}"
+msgstr ""
+
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
 msgstr "メールコードでサインイン"
@@ -38538,7 +39407,12 @@ msgstr "パスキーでサインイン"
 msgid "Sign in with password"
 msgstr "パスワードでサインイン"
 
+#: src/features/auth/components/auth/sso-button.tsx
+msgid "Sign in with your company"
+msgstr ""
+
 #: src/features/devices/components/agent-sign-in.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Sign out"
 msgstr "サインアウト"
 
@@ -38607,6 +39481,18 @@ msgstr "サインインの進行チェック: {count}"
 msgid "Sign-in request"
 msgstr "サインインのリクエスト"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Sign-in rule changed"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Sign-in security"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Sign-ins and credentials"
+msgstr ""
+
 #: src/features/layout/components/nav-user.tsx
 msgid "Sign-out failed. Please try again."
 msgstr "サインアウトに失敗しました。もう一度お試しください。"
@@ -38620,6 +39506,7 @@ msgid "Signature"
 msgstr "署名"
 
 #: src/features/devices/components/agent-sign-in.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in"
 msgstr "サインイン済み"
@@ -38659,6 +39546,10 @@ msgstr "Gemini 2.5 Pro から大幅に機能向上"
 msgid "Significant improvements over Gemini 3 Pro"
 msgstr "Gemini 3 Pro から大幅に改良"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Signing in did not work. Try again, or ask your administrator to check the connection."
+msgstr ""
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "Signing in from other devices is switched off on this computer. Turn it on in the Neore app there."
 msgstr "このコンピューターでは、ほかのデバイスからのサインインがオフになっています。そのコンピューターの Neore アプリでオンにしてください。"
@@ -38679,6 +39570,10 @@ msgstr "サインアウトしています…"
 msgid "Signing secret from your Slack App's Basic Information page"
 msgstr "Slack アプリの「Basic Information」ページにある Signing secret"
 
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Signs in addresses of {domains}."
+msgstr ""
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Simple centered card"
 msgstr "シンプルな中央配置カード"
@@ -38690,6 +39585,10 @@ msgstr "簡潔にする"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Simulator screen on {device}"
 msgstr "{device} のシミュレーター画面"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Since {since}"
+msgstr "開始: {since}"
 
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "since replaced"
@@ -38703,6 +39602,44 @@ msgstr "シンガポール"
 #: src/components/model-picker/model-picker.tsx
 msgid "Single"
 msgstr "単一"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "single sign-on"
+msgstr ""
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+#: src/features/organization-security/components/sso-card.tsx
+#: src/routes/auth/sso.tsx
+msgid "Single sign-on"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Single sign-on changed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Single sign-on connected"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is changed"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is connected"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is no longer required"
+msgstr ""
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Single sign-on is removed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Single sign-on removed"
+msgstr ""
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Sinhala"
@@ -38749,6 +39686,7 @@ msgstr "最大のシャードのサイズ"
 #: src/features/chat/forward/forward-dialog.tsx
 #: src/features/chat/host/host-guidance.tsx
 #: src/features/evals/components/run-dialog.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Skill"
 msgstr "スキル"
@@ -39070,6 +40008,10 @@ msgstr "なめらかな動き"
 msgid "Smooth transitions"
 msgstr "滑らかなトランジション"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "snapshot"
+msgstr "スナップショット"
+
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Snapshot link"
 msgstr "スナップショットのリンク"
@@ -39263,6 +40205,10 @@ msgstr "保存した後に誰かがこのチャットの作業のブランチに
 #: src/features/chat/thread/message-author.tsx
 msgid "Someone"
 msgstr "誰か"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Someone already used this invite and has access now. Find them under the people to end it."
+msgstr "この招待はすでに使われ、その人は現在アクセスできます。終了するには「人」の一覧から探してください。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
@@ -40228,8 +41174,22 @@ msgid "Stop reading"
 msgstr "読み上げを停止"
 
 #: src/features/chat/host/host-preview.tsx
+#: src/features/settings/lib/settings-keywords.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Stop sharing"
 msgstr "共有を停止"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {askedTitle}?"
+msgstr "{askedTitle}の共有を停止しますか？"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {title} ({kind})"
+msgstr "{title}の共有を停止（{kind}）"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {title} with {person}"
+msgstr "{person}との{title}の共有を停止"
 
 #. placeholder {0}: watched.repository
 #: src/features/develop/components/watched-repositories.tsx
@@ -41011,6 +41971,10 @@ msgstr "監督付き"
 msgid "Supervised: a person at every step"
 msgstr "監督付き: すべての手順に人が付く"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Support signed in as a member"
+msgstr ""
+
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Support tickets"
 msgstr "サポートチケット"
@@ -41472,6 +42436,7 @@ msgstr "ティール"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 msgid "Team"
 msgstr "チーム"
 
@@ -41479,9 +42444,21 @@ msgstr "チーム"
 msgid "Team bundle"
 msgstr "チームバンドル"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Team changed"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Team created"
+msgstr ""
+
 #: src/features/auth/components/team/create-team-dialog.tsx
 msgid "Team created successfully"
 msgstr "チームを作成しました"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Team deleted"
+msgstr ""
 
 #: src/features/auth/components/team/delete-team-dialog.tsx
 msgid "Team deleted successfully"
@@ -42483,6 +43460,18 @@ msgstr "アシスタントは、あなたが入力した内容だけをもとに
 msgid "The assistant turned this on because work is left to do here."
 msgstr "ここに残っている作業があるため、アシスタントがオンにしました。"
 
+#: src/features/organization-security/components/audit-log-list.tsx
+msgid "The audit log could not be loaded."
+msgstr ""
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "The audit log is off"
+msgstr ""
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "The audit log is on"
+msgstr ""
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
 msgstr "このページを開いてからベースブランチが進んだため、何もマージされませんでした。一覧をもう一度確認してください。"
@@ -42940,6 +43929,10 @@ msgstr "差分が大きすぎて保持できません。ファイルとその行
 msgid "The diff of this reply is not available. Its files and their line counts are shown."
 msgstr "この返信の差分は利用できません。ファイルとその行数を表示しています。"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The directory is disconnected"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The document is valid."
 msgstr "ドキュメントは有効です。"
@@ -42951,6 +43944,10 @@ msgstr "ドキュメントリーダーは現在利用できません。"
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "回答の取得元となるべきドキュメント。ヒット率、MRR、適合率、再現率の計算に使われます。"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "The domain's DNS did not answer. Try again in a few minutes."
+msgstr ""
 
 #: src/features/settings/components/personalization/memory-export-button.tsx
 msgid "The download could not be prepared. Please try again in a moment."
@@ -43187,6 +44184,10 @@ msgstr "モデルに送信する完全なシステムプロンプト..."
 msgid "The goal is removed; its tasks stay, without a goal."
 msgstr "目標は削除されます。タスクは目標なしの状態で残ります。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The guest can no longer open the link or leave a message."
+msgstr "ゲストはリンクを開くことも、メッセージを残すこともできなくなります。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "The guest link could not be loaded."
 msgstr "ゲストリンクを読み込めませんでした。"
@@ -43312,6 +44313,14 @@ msgstr "インポートしたファイルは空のようです。"
 msgid "The improved prompt will appear here..."
 msgstr "改善されたプロンプトがここに表示されます..."
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The invite can no longer be used."
+msgstr "この招待は使えなくなります。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The invite link can no longer be used."
+msgstr "この招待リンクは使えなくなります。"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "The invoice total is a cent off when an item has a discount. Find out why and fix it."
 msgstr "割引商品があると、請求書の合計が 1 セントずれます。原因を見つけて直してください。"
@@ -43363,6 +44372,14 @@ msgstr "リンクが間違っているか、所有者が会話を非公開にし
 #: src/features/pages/components/public-page-view.tsx
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "リンクが間違っているか、所有者がページの公開を停止したか削除した可能性があります。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The link stops working for everyone. Publishing the page again makes a new link."
+msgstr "このリンクは誰も使えなくなります。ページをもう一度公開すると新しいリンクが作られます。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The link stops working for everyone. Sharing the chat again makes a new link."
+msgstr "このリンクは誰も使えなくなります。チャットをもう一度共有すると新しいリンクが作られます。"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -43621,6 +44638,10 @@ msgstr "他の人もこのチャットを読めるため、数値は表示され
 msgid "The operating system keychain"
 msgstr "OS のキーチェーン"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "the organization's single sign-on"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
 msgstr "保存された組織のポリシーを読み取れないため、チャットは削除されません。先に「組織のポリシー」カードで置き換えてください。"
@@ -43795,6 +44816,14 @@ msgstr "このチャットを開けない間、引用は非表示のままです
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "理由が長すぎます。上限は {whyLimit} バイトです。"
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "The record is not there yet. DNS changes can take a while: try again later."
+msgstr ""
+
+#: src/features/organization-security/components/domains-card.tsx
+msgid "The record you added to its DNS will no longer be accepted."
+msgstr ""
 
 #: src/features/chat/thread/voice-note/use-voice-note-recording.ts
 msgid "The recorder could not load. Check your connection and try again."
@@ -44086,6 +45115,10 @@ msgstr "スキルは保存されましたが、編集できる人の設定は変
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "このボットのチャットが一覧に表示し、スラッシュコマンドで実行できるスキルと、新しいチャットが始まるプロジェクトです。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The snapshot link stops working for everyone. It cannot be brought back."
+msgstr "このスナップショットのリンクは誰も使えなくなります。元に戻すことはできません。"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
 msgstr "このページを開いてからスタックが変わったため、何もマージされませんでした。一覧をもう一度確認してください。"
@@ -44184,6 +45217,10 @@ msgstr "トークンに次の権限がありません: {scopes}。"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "The Token you entered in the server configuration"
 msgstr "サーバー設定で入力した Token"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The token your directory uses now stops working at once. Until you enter the new one there, no change of your directory reaches Neore."
+msgstr ""
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "The tool does not run. The agent is told, and goes on without it."
@@ -44290,6 +45327,10 @@ msgstr "ワークフローファイルが大きすぎます。"
 msgid "The workflow has too many nodes."
 msgstr "ワークフローのノード数が多すぎます。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The workflow leaves the gallery and its link stops working. Copies others already made stay theirs. Publishing it again brings back the same link."
+msgstr "ワークフローはギャラリーから外れ、リンクは使えなくなります。ほかの人がすでに作ったコピーはそのまま残ります。もう一度公開すると同じリンクが戻ります。"
+
 #: src/features/settings/components/chat/trigger-workflow-fields.tsx
 msgid "The workflow no longer takes the input “{name}”."
 msgstr "ワークフローは入力「{name}」を受け付けなくなりました。"
@@ -44338,6 +45379,10 @@ msgstr "チャット内の Mermaid 図のテーマ。"
 msgid "Then download a model and use this base URL:"
 msgstr "次に、モデルをダウンロードして以下のベース URL を使用してください："
 
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Then enter what your identity provider gives you:"
+msgstr ""
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "読み込んだ数より多くのコメントがあります。未解決のものが残っている可能性があります。"
@@ -44358,6 +45403,10 @@ msgstr "下書きのコメントが多すぎるため、このレビューを一
 msgid "There are too many worktrees; remove one first."
 msgstr "ワークツリーが多すぎます。先に1つ削除してください。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "There is more than this list can show. End some of these to see the rest."
+msgstr "この一覧に表示しきれない項目があります。残りを見るには、いくつかの共有を停止してください。"
+
 #: src/features/chat/fork/use-fork-chat.ts
 #: src/features/chat/host/host-composer.tsx
 msgid "There is no finished reply to fork from yet."
@@ -44374,6 +45423,10 @@ msgstr "読み上げる返信はまだありません"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "このターンには保存された状態がありません。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "There is no single sign-on for this address."
+msgstr ""
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There is not enough free disk space for another worktree."
@@ -44438,6 +45491,10 @@ msgstr "これらのプロバイダーがリクエストに使われることは
 #: src/features/projects/components/project-rule-files.tsx
 msgid "These rule files were changed meanwhile. Discard your changes to see the saved ones, then edit again."
 msgstr "これらのルールファイルはその間に変更されました。変更を破棄して保存済みの内容を表示してから、もう一度編集してください。"
+
+#: src/features/organization-security/components/card-read-error.tsx
+msgid "These settings could not be loaded."
+msgstr ""
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "These skills"
@@ -44581,6 +45638,10 @@ msgstr "このアカウントは統合中のため、現在ホストを変更で
 msgid "This account is not connected any more. Reconnect it in Connectors, or pick another account, before changing what this trigger watches."
 msgstr ""
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is suspended."
+msgstr ""
+
 #: src/features/auth/components/team/delete-team-dialog.tsx
 msgid "This action cannot be undone. All team members will be removed."
 msgstr "この操作は元に戻せません。チームメンバーは全員削除されます。"
@@ -44600,6 +45661,10 @@ msgstr "このエージェントはセッションをフォークできません
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "このエージェントは自身のセッションを再開できないため、会話を引き継ぎました"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This agent offers no safe way to accept the plan once. You can only decline it."
+msgstr "このエージェントには、計画を今回だけ安全に承認する方法がありません。拒否のみできます。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is required."
@@ -45635,6 +46700,14 @@ msgstr "スキルとその履歴が完全に削除されます。インストー
 msgid "This permanently deletes your account and all associated data. It cannot be undone or cancelled."
 msgstr "アカウントと関連するすべてのデータが完全に削除されます。元に戻したり取り消したりすることはできません。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "This person's own access ends. They can still open the chat if it is also shared by a public link or with their organization."
+msgstr "この人自身のアクセスは終了します。公開リンクやその人の組織とも共有されている場合は、引き続きチャットを開けます。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "This person's own access ends. They can still read the page if it also has a public link."
+msgstr "この人自身のアクセスは終了します。ページに公開リンクもある場合は、引き続き読めます。"
+
 #: src/features/marketing/components/landing-footer.tsx
 msgid "This platform is an independent product and is not affiliated with, endorsed by, or officially connected to any AI model provider. All model names, trademarks, and brand identities are the property of their respective owners."
 msgstr "本プラットフォームは独立した製品であり、いかなる AI モデルプロバイダーとも提携、承認、または公式な関係はありません。すべてのモデル名、商標、ブランドは各所有者に帰属します。"
@@ -45703,6 +46776,11 @@ msgstr "このプロンプトで設定される内容："
 #: src/features/chat/host/host-questions.tsx
 msgid "This question was already answered."
 msgstr "この質問にはすでに回答済みです。"
+
+#. placeholder {0}: i18n.date(new Date(domain.lapsesAt), { dateStyle: "long" })
+#: src/features/organization-security/components/domains-card.tsx
+msgid "This record has gone from the domain's DNS. Put it back by {0}, or the domain is no longer verified."
+msgstr ""
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."
@@ -45851,6 +46929,10 @@ msgstr "このセッションは以前のセッションから再開されたた
 msgid "This sheet appears to be empty."
 msgstr "このシートは空のようです。"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This sign-in could not be connected to your Neore account. Its address has to be verified and belong to one of your organization's domains."
+msgstr ""
+
 #: src/routes/auth/extension.tsx
 msgid "This sign-in link is incomplete. Start signing in from the extension again."
 msgstr "このサインインリンクは不完全です。拡張機能からもう一度サインインを始めてください。"
@@ -45858,6 +46940,10 @@ msgstr "このサインインリンクは不完全です。拡張機能からも
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This sign-in method is finished on the computer itself."
 msgstr "このサインイン方法はコンピューター上で完了します。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This sign-in was started in another browser, or too long ago. Start it again here."
+msgstr ""
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-list.tsx
@@ -45958,6 +47044,10 @@ msgstr "この動画は {0} MB を超えているため、トリミングが必�
 #: src/features/projects/lib/team-note-messages.ts
 msgid "This was changed meanwhile. Check it and try again."
 msgstr "この間に変更されました。内容を確認して、もう一度お試しください。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "This was no longer shared."
+msgstr "これはすでに共有されていませんでした。"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 msgid "This Week"
@@ -46301,9 +47391,17 @@ msgstr "トークンの有効期限: {ends}"
 msgid "Token expired"
 msgstr "トークンの期限切れ"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Token of the company directory renewed"
+msgstr ""
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "選択した期間のモデル別トークン使用量とコストの内訳"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Token. Copy it now: it is shown only once."
+msgstr ""
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
@@ -46890,6 +47988,9 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/audit-log-list.tsx
+#: src/features/organization-security/components/card-read-error.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
@@ -46914,6 +48015,7 @@ msgstr "再試行"
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Try Again"
 msgstr "もう一度試す"
 
@@ -47108,6 +48210,22 @@ msgstr "二要素認証が有効です。サインインには認証アプリま
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Two-factor authentication is currently enabled for your account. This adds an extra layer of security."
 msgstr "お使いのアカウントでは現在、二要素認証が有効になっています。これによりセキュリティが強化されます。"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "two-factor or single sign-on"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Two-factor sign-in is no longer required"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Two-factor turned off"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Two-factor turned on"
+msgstr ""
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -47423,6 +48541,7 @@ msgid "United States"
 msgstr "米国"
 
 #: src/features/auth/components/device-code-parts.tsx
+#: src/features/organization-security/lib/describe-audit.ts
 msgid "unknown"
 msgstr "不明"
 
@@ -47440,6 +48559,10 @@ msgstr "不明なデバイス"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "Unknown model"
 msgstr "不明なモデル"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Unknown person"
+msgstr ""
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
@@ -47635,6 +48758,7 @@ msgstr "{requestNoun}に変更があるまで"
 #: src/features/pages/components/pages-sidebar.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/thread-select.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Untitled"
 msgstr "無題"
 
@@ -48073,6 +49197,10 @@ msgstr "スキルの実行時に渡される値には {VARIABLE_PLACEHOLDER} を
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "動的な内容を追加するには {VARIABLE_PLACEHOLDER} 構文を使用します。例：「こんにちは、{EXAMPLE_PLACEHOLDER}！」"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use a backup code"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Use a time zone name such as Europe/Berlin or UTC."
@@ -48180,6 +49308,10 @@ msgstr "エージェントのテキストを使う"
 #: src/features/marketing/data/tutorials.ts
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "AI メモリシステムを使って、会話をまたいで好み、事実、コンテキストを記憶します。"
+
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use the authenticator app"
+msgstr ""
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
@@ -48291,6 +49423,10 @@ msgstr "ユーザー入力"
 #: src/features/admin/components/users-management-card.tsx
 msgid "User Management"
 msgstr "ユーザー管理"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "User provisioning (SCIM)"
+msgstr ""
 
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "User said:"
@@ -48405,6 +49541,7 @@ msgstr "有効な JSON"
 msgid "Validate data quality and prioritize authoritative sources. Essential for research tasks and fact-checking."
 msgstr "データ品質を検証し、信頼できる情報源を優先します。リサーチやファクトチェックに不可欠です。"
 
+#: src/features/organization-security/components/domains-card.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Value"
 msgstr "値"
@@ -48522,6 +49659,10 @@ msgstr "確認メールを送信しました"
 msgid "Verification Token from Events & Callbacks > Encryption Strategy"
 msgstr "「Events & Callbacks > Encryption Strategy」にある Verification Token"
 
+#: src/features/organization-security/components/domains-card.tsx
+msgid "Verified"
+msgstr ""
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Verifier: not passed"
 msgstr "検証役：不合格"
@@ -48534,6 +49675,18 @@ msgstr "検証役：合格"
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Verify"
 msgstr "確認"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Verify a domain above first. Only people in your organization, or invited to it, can sign in this way."
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Verify a domain above first. Only people with an address of a verified domain can be provisioned."
+msgstr ""
+
+#: src/features/organization-security/components/domain-join-row.tsx
+msgid "Verify a domain first."
+msgstr ""
 
 #: src/features/auth/components/auth/forms/email-otp-form.tsx
 msgid "Verify Code"
@@ -49286,9 +50439,21 @@ msgstr "この部分のみ監視（任意）"
 msgid "Watched repositories"
 msgstr "監視中のリポジトリ"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Way to sign in added"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Way to sign in removed"
+msgstr ""
+
 #: src/features/auth/components/device-approval.tsx
 msgid "We could not check that you are signed in. Try again in a moment."
 msgstr "サインインしているかを確認できませんでした。しばらくしてからもう一度お試しください。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "We could not check your sign-in"
+msgstr ""
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
@@ -49999,6 +51164,10 @@ msgstr "Neore は誰が作っていますか？"
 msgid "Who shared, unshared or changed access, kept for 12 months."
 msgstr "共有、共有の解除、アクセス権の変更を行った人を12か月間保存します。"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Who signed in, who joined or left, and which settings changed. Never what a chat, a file or a key contains."
+msgstr ""
+
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Who the plan covers"
 msgstr "プランの対象"
@@ -50136,6 +51305,10 @@ msgstr "Wix 開発者ドキュメント、Velo コードのサポート、サイ
 msgid "work"
 msgstr "仕事"
 
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Work email"
+msgstr ""
+
 #. placeholder {0}: state.directory
 #: src/features/chat/host/host-clone.tsx
 msgid "Work in the {0} folder I just cloned."
@@ -50202,6 +51375,10 @@ msgstr "ワークフローの実行が完了しました"
 #: src/features/workflow/components/template-picker.tsx
 msgid "Workflow Templates"
 msgstr "ワークフローテンプレート"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Workflow: in the gallery"
+msgstr "ワークフロー: ギャラリーに公開"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
@@ -50562,6 +51739,10 @@ msgstr "あなた（別のタブ）"
 msgid "You are a helpful assistant that summarizes emails..."
 msgstr "あなたはメールを要約する有能なアシスタントです..."
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "You are a member of {name} now"
+msgstr ""
+
 #: src/features/vault/components/item-actions.tsx
 msgid "You are about to delete \"{fileName}\" from your vault. This action cannot be undone."
 msgstr "ボールトから「{fileName}」を削除しようとしています。この操作は元に戻せません。"
@@ -50607,6 +51788,10 @@ msgstr "このチャットの組織のメンバーではなくなったため、
 #: src/features/chat/sharing/organization-share.tsx
 msgid "You are not a member of this chat's organization."
 msgstr "あなたはこのチャットの組織のメンバーではありません。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "You are not in this organization. Ask one of its owners to invite you."
+msgstr ""
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "You are not watching any repository."
@@ -50677,6 +51862,10 @@ msgstr "このページにはコメントできますが、編集はできませ
 msgid "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
 msgstr "個人データ、GDPR に基づく権利、プライバシーに関するご質問は、データ保護責任者にお問い合わせください。"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You can continue"
+msgstr ""
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "You can edit the optimized prompt before applying it."
 msgstr "最適化されたプロンプトは、適用する前に編集できます。"
@@ -50701,6 +51890,10 @@ msgstr "このページは閲覧できますが、編集はできません。"
 msgid "You cannot ask a side question in this chat."
 msgstr "このチャットではサイドクエスチョンはできません。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "You cannot end this one from here. It is still shared."
+msgstr "ここからは停止できません。まだ共有されています。"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "You cannot see that {requestNoun} on the host."
 msgstr "その{requestNoun}はホスト上で表示できません。"
@@ -50717,6 +51910,10 @@ msgstr "これらはエージェントビルダーで選択した連携です。
 msgid "You declined this check. The agent will not use this site again in this reply."
 msgstr "この確認を拒否しました。この返信の間、エージェントはこのサイトを再び使いません。"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You do not want this? Leave {organizationName} and keep using Neore on your own."
+msgstr ""
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
 msgstr "実行が完了したとき、レビューが必要なとき、または失敗したときに通知を受け取ります。完了した実行はそのチャットにリンクされ、レビューが必要な実行はタスクボードにリンクされます。"
@@ -50724,6 +51921,10 @@ msgstr "実行が完了したとき、レビューが必要なとき、または
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "You handed the browser back to the agent."
 msgstr "ブラウザーの操作をエージェントに返しました。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "You have a Neore account already. Sign in another way and join your company in Settings, under Organizations. After that you can sign in here."
+msgstr ""
 
 #: src/features/develop/components/approve-action.tsx
 msgid "You have a review of this change under way. Finish or discard it first. Nothing was posted."
@@ -50768,6 +51969,10 @@ msgstr "ナレッジファイルがありません。"
 #: src/features/projects/components/project-tools-option.tsx
 msgid "You have no MCP servers or connected apps yet. Chats in this project use none."
 msgstr "MCP サーバーや連携アプリがまだありません。このプロジェクトのチャットは何も使いません。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "You have no Neore account yet, and creating one needs an invitation. Ask one of your organization's owners."
+msgstr ""
 
 #: src/features/devices/components/device-scope.tsx
 msgid "You have no projects yet."
@@ -50821,6 +52026,10 @@ msgstr "今日のメッセージ数の上限に達しました。後でもう一
 #: src/features/chat/translation/message-translation.tsx
 msgid "You have used today's translations. Try again later."
 msgstr "本日の翻訳の上限に達しました。後でもう一度お試しください。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You lose access to what {organizationName} shares with you. An owner has to invite you again to come back."
+msgstr ""
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You marked this check done. The agent looks at the page again before it goes on."
@@ -50964,6 +52173,10 @@ msgstr "{host} のアカウントではこのリポジトリを読み取れま�
 msgid "Your account uses {savedZone}. Schedules that follow your time zone move when you switch."
 msgstr "アカウントは {savedZone} を使用しています。切り替えると、あなたのタイムゾーンに追従するスケジュールも移動します。"
 
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Your address belongs to this organization, so you can join it without an invitation."
+msgstr ""
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/workflow/components/run/question-card.tsx
 msgid "Your answer"
@@ -51096,6 +52309,14 @@ msgstr "この差分に表示されていない行へのコメント"
 msgid "Your comments were written on an earlier version of this change. They are posted against that version, and the lines shown below may have moved."
 msgstr "コメントは、この変更の以前のバージョンに対して書かれています。そのバージョンに対して投稿され、下に表示されている行は移動している可能性があります。"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away."
+msgstr ""
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "Your company is on Neore"
+msgstr ""
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "your computer"
 msgstr "このコンピューター"
@@ -51189,6 +52410,10 @@ msgstr "既定（{inheritedModelName}）"
 msgid "Your default (off)"
 msgstr "既定（オフ）"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your directory has not called yet."
+msgstr ""
+
 #: src/features/auth/components/settings/account/update-name-card.tsx
 msgid "Your display name for your account"
 msgstr "アカウントの表示名"
@@ -51240,6 +52465,23 @@ msgstr "はじめてのチャット"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Your Git servers could not be loaded."
 msgstr "Git サーバーを読み込めませんでした。"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your identity provider did not let you in. Ask your administrator for access to Neore."
+msgstr ""
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your identity provider has not verified your email address. Ask your administrator."
+msgstr ""
+
+#. placeholder {0}: domain.domain
+#: src/features/organization-security/components/domains-card.tsx
+#~ msgid "Your identity provider no longer signs in people with an address of {0}. You can verify the domain again later."
+#~ msgstr ""
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your identity provider sent an address outside your organization's domains."
+msgstr ""
 
 #. placeholder {0}: formatNumber(contextStats.estimatedTokens, i18n.locale)
 #: src/features/chat/thread/composer-input.tsx
@@ -51353,6 +52595,10 @@ msgstr "メッセージを読み込めませんでした。メッセージは残
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "以前の会話が Neore で開き、1 社だけでなく、どのモデルでも続けられます。"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your organization asks for more before you can continue, but we could not read what."
+msgstr ""
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
 msgstr "組織に属するアーカイブ済みチャットは {organizationDays} 日後に削除されます。これらのチャットには短いほうの期間が適用されます。個人のチャットには影響しません。"
@@ -51391,6 +52637,10 @@ msgstr "概要を読み込めませんでした。"
 msgid "Your own"
 msgstr "自分用"
 
+#: src/features/organization-security/components/own-sign-in-first.tsx
+msgid "Your own account has no second factor, so this would lock you out. Set it up first."
+msgstr ""
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "ご自身の Anthropic キー。Claude Code に作業を任せるために必要です。"
@@ -51419,6 +52669,10 @@ msgstr "ご自身の OpenAI キー。OpenAI のモデルに使用され、Codex 
 msgid "Your pages"
 msgstr "自分のページ"
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Your password"
+msgstr ""
+
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Your personalization"
 msgstr "あなたのパーソナライズ"
@@ -51442,6 +52696,10 @@ msgstr "プロジェクトを読み込めませんでした。"
 #: src/components/command-palette.tsx
 msgid "Your projects could not be loaded. Try again in a moment."
 msgstr "プロジェクトを読み込めませんでした。しばらくしてからもう一度お試しください。"
+
+#: src/features/organization-security/components/sso-connection-form.tsx
+msgid "Your provider must sign its assertions and send the person's email address."
+msgstr ""
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Your rating"
@@ -51542,6 +52800,10 @@ msgstr "あなたのサイドクエスチョン"
 #: src/features/develop/components/approve-action.tsx
 msgid "Your sign-in changed before the approval was sent. Nothing was posted."
 msgstr "承認を送信する前にサインインが変わりました。何も投稿されていません。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your sign-in is accepted."
+msgstr ""
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."

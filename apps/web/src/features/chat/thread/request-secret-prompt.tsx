@@ -21,6 +21,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import type { SecretFormat } from "@neore/backend/request-secret-limits";
 import {
+    asTypedSecret,
     SECRET_HEADER_VALUE_MAX as HEADER_VALUE_MAX,
     SECRET_PROVIDER_KEY_MAX as PROVIDER_KEY_MAX,
     secretFormatProblem,
@@ -155,7 +156,7 @@ const RequestSecretPrompt: FC<{ part: ToolPart }> = ({ part }) => {
         (server) => server?.kind === "failed" || (server?.kind === "loading" && preferencesFetching && preferenceFailures > 0),
     );
     const valueMaxOf = (field: RequestedField) => (field.use?.kind === "provider_key" ? PROVIDER_KEY_MAX : HEADER_VALUE_MAX);
-    const draftOf = (index: number) => (drafts[index] ?? "").trim();
+    const draftOf = (index: number) => asTypedSecret(drafts[index] ?? "");
     // Checked before anything is sent: the card clears the drafts once they go, and the server would refuse them after that.
     const tooLong = fields.map((field, index) => draftOf(index).length > valueMaxOf(field));
     const formatProblems = fields.map((field, index) => (draftOf(index).length > 0 ? secretFormatProblem(draftOf(index), field.format) : undefined));
