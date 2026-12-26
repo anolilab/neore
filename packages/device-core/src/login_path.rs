@@ -327,16 +327,24 @@ pub mod test_shell {
     /// (`-l -i -c <command>`, so the command is the last argument).
     #[cfg(unix)]
     pub fn fake_shell(dir: &std::path::Path, body: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-
         let path = dir.join("fake-shell");
 
-        std::fs::write(
-            &path,
-            format!("#!/bin/sh\nfor last; do :; done\n{body}\neval \"$last\"\n"),
-        )
-        .unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Written by another process: a write handle of this one could be copied by a test that forks at that moment, and
+        // Linux starts no program that is still open for writing (`ETXTBSY`).
+        let written = std::process::Command::new("/bin/sh")
+            .args([
+                "-c",
+                "printf '%s' \"$2\" > \"$1\" && chmod 755 \"$1\"",
+                "sh",
+            ])
+            .arg(&path)
+            .arg(format!(
+                "#!/bin/sh\nfor last; do :; done\n{body}\neval \"$last\"\n"
+            ))
+            .status()
+            .unwrap();
+
+        assert!(written.success());
 
         path
     }
