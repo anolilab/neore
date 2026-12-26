@@ -53,6 +53,7 @@ import { type ThreadDoc, vPaginationResult, vThreadCreateFields, vThreadDoc as v
 import { systemDb } from "../lib/rls/scope";
 import { readPasscodeRow } from "./thread-passcode";
 import { deleteDocumentsOfThread } from "./thread-documents";
+import { deleteSuggestionsOfThread } from "./thread-suggestions";
 import { deleteDecksOfThread } from "../chat/slides/thread-decks";
 import { deleteVariablesOfThread } from "../prompts/thread-variables";
 import { clearAwaitingInput, patchThread } from "./table-writes";
@@ -912,12 +913,13 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             return { cursor: CONTINUED, isDone: false };
         }
 
-        // Its canvas documents, slide decks and the variable values typed into its prompts: what the person made in it, one batch of each
-        // per call as the rows above.
+        // Its canvas documents, slide decks, the variable values typed into its prompts and the replies suggested from its text, one batch
+        // of each per call as the rows above.
         const work = [
             await deleteDocumentsOfThread(context, args.threadId),
             await deleteDecksOfThread(context, args.threadId),
             await deleteVariablesOfThread(context, args.threadId),
+            await deleteSuggestionsOfThread(context, args.threadId),
             // A coding agent's sessions, checkpoints and hand-off state; the first page recorded the sessions as gone, so a late open makes no chat.
             await deleteAcpRowsOfThread(context, args.threadId),
         ];

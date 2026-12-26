@@ -254,9 +254,9 @@ const ACCOUNT_KEPT: Record<string, string> = {
     embeddings_256: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_512: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_768: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
+    embeddings_1024: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_1408: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_1536: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
-    embeddings_1024: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     gdprAuditLog: "the record that the erasure happened: its details are cut to the listed keys (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
     gdprRequests:
         "the record that the erasure happened: address, error text and file are removed (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
@@ -318,14 +318,14 @@ describe("account erasure covers every table", { timeout: SCAN_TIMEOUT_MS }, () 
 const THREAD_KEPT: Record<string, string> = {
     acpGatewayTokens:
         "the ledger of what a coding agent's token was allowed to spend: hashes and counts, no chat content, and a revoke the gateway may still owe; pruned after expiry (`acp/lib/gateway-token.ts#pruneLedger`) and erased with the account",
+    deviceCalls: "a call to a paired computer, swept a fixed time after it was made (`devices/internal.ts`)",
     embeddings_128: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_256: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_512: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_768: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
+    embeddings_1024: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_1408: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_1536: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
-    deviceCalls: "a call to a paired computer, swept a fixed time after it was made (`devices/internal.ts`)",
-    embeddings_1024: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     evalResults: "a result of an evaluation run, deleted with the run (`evals/functions.ts`)",
     nodeExecutions: "a step of a workflow's run: it belongs to the run and goes with the account that started it (`workflow/gdpr.ts`)",
     persistentStreams: "a reply's live stream, swept after it ended (`chat/streaming/persistent/purge.ts`)",
@@ -342,7 +342,6 @@ const THREAD_PENDING: Record<string, string> = {
     knowledgeCollectionLinks: "the links from the chat to knowledge collections",
     sandboxSessions: "a sandbox the chat used: ended, and the row stays",
     skillInvocations: "the log of skills run in the chat",
-    threadInvites: "the chat's invites: a pending one is only revoked, and the row keeps the invited person's e-mail address",
 };
 
 describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_TIMEOUT_MS }, () => {

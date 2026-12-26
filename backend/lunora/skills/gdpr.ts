@@ -12,7 +12,6 @@ import { internalAction, internalQuery } from "../_generated/server";
 import { browserExportUserPrefix } from "../browser/export-pages";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
-import { gdprLogger } from "../lib/logger";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { deleteSkillRatings } from "./rating-cascade";
 
@@ -79,13 +78,9 @@ export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Prom
 
     const flatFiles = allFiles.flat();
 
-    // Delete stored blobs for skill files
-    await Promise.all(
-        flatFiles.map((f) =>
-            scheduleObjectDeletion(ctx, [f.storageId as string]).catch((error: unknown) => {
-                gdprLogger.error(`Failed to delete skill file blob ${f.storageId}:`, error);
-            }),
-        ),
+    await scheduleObjectDeletion(
+        ctx,
+        flatFiles.map((file) => file.storageId),
     );
 
     // Children FIRST, parents only once every child delete has landed.
