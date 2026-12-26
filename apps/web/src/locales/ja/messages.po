@@ -5151,6 +5151,10 @@ msgstr "許可されたリージョン"
 msgid "Allowed tools"
 msgstr "許可するツール"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Allowing it means, in the agent's words: {allowName}"
+msgstr "許可した場合の意味（エージェントの表現）：{allowName}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "allowlist"
 msgstr "許可リスト"
@@ -44679,6 +44683,10 @@ msgstr "このエージェントはセッションをフォークできません
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "このエージェントは自身のセッションを再開できないため、会話を引き継ぎました"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This agent offers no safe way to accept the plan once. You can only decline it."
+msgstr "このエージェントには、計画を今回だけ安全に承認する方法がありません。拒否のみできます。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is required."

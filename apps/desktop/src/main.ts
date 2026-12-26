@@ -198,6 +198,8 @@ const shellProbe: {
     openTerminal: (folder: string) => Promise<void>;
     /** Whether the Quick Composer window exists: it is created on its first use. */
     quickComposer: boolean;
+    /** What an unpair does to the browser panel. Only in an unpackaged build. */
+    signOutBrowser?: () => Promise<void>;
     /** The simulator window and what the core asks it. Only in an unpackaged build. */
     simulators?: SimulatorPanel;
     terminalPids: () => number[];
@@ -1845,6 +1847,7 @@ const start = (): void => {
 
     if (!app.isPackaged) {
         shellProbe.agentBrowser = state.browser.agent;
+        shellProbe.signOutBrowser = async () => await state.browser?.forgetPairing(null);
         shellProbe.openRecording = state.browser.recordings.open;
         shellProbe.simulators = state.simulators;
     }

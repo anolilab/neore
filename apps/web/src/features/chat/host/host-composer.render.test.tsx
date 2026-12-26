@@ -2704,6 +2704,7 @@ describe("the coding-agent composer", () => {
 });
 
 const PLAN_STEP = /Read the session code/u;
+const NO_SAFE_ALLOW = /no safe way to accept the plan once/u;
 const NO_PLAN = /plan did not come with this request/u;
 
 describe("a permission request from the agent", () => {
@@ -2737,6 +2738,7 @@ describe("a permission request from the agent", () => {
         const plan = await screen.findByRole("region", { name: "Proposed plan" });
 
         expect(plan.textContent).toContain("Read the session code");
+        expect(screen.getByText("Allowing it means, in the agent's words: Allow")).toBeTruthy();
 
         await userEvent.click(screen.getByRole("button", { name: "Quote plan" }));
 
@@ -2762,6 +2764,17 @@ describe("a permission request from the agent", () => {
         });
 
         expect(await screen.findByText(NO_PLAN)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
+    });
+
+    it("says a plan can only be declined when no way to accept it keeps the agent's checks on", async () => {
+        mount({
+            ...withRequest(),
+            "acp.remote.getHostPendingPermissions": [{ options: [OPTIONS[1]], plan: "1. Do it", requestId: "r1", tool: "Ready to code?" }],
+        });
+
+        expect(await screen.findByText(NO_SAFE_ALLOW)).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
         expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
     });
