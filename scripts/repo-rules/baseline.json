@@ -176,6 +176,9 @@
         "backend/lunora/acp/lib/finish.ts": 1,
         "backend/lunora/acp/lib/thread-removed.ts": 1
     },
+    "enter-without-composition-check": {
+        "apps/web/src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx": 1
+    },
     "eslint-disable-without-reason": {
         "apps/cli/src/commands.ts": 1,
         "apps/desktop/src/acp/ingest.test.ts": 1,

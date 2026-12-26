@@ -9,6 +9,7 @@ import { Check, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -74,7 +75,7 @@ const CommentComposer: FC<{ label: string; onCancel?: () => void; onSubmit: (bod
                 maxLength={5000}
                 onChange={(event) => setBody(event.target.value)}
                 onKeyDown={(event) => {
-                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !isImeKey(event.nativeEvent)) {
                         event.currentTarget.form?.requestSubmit();
                     }
                 }}
