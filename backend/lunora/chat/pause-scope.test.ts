@@ -129,7 +129,8 @@ describe("a suspended account", () => {
         await harness.run(async (ctx: any) => await ctx.db.patch("user", OWNER, { banned: true }));
         await stop();
 
-        expect(enqueued).toStrictEqual([{ messageId: "prompt", onlyNamed: true, threadId: plainThread }]);
+        // The last is the sign-ins' job, for a suspension queued before they had one of their own.
+        expect(enqueued).toStrictEqual([{ messageId: "prompt", onlyNamed: true, threadId: plainThread }, { userId: OWNER }]);
         await expect(state()).resolves.toStrictEqual({});
     });
 });

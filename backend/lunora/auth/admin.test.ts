@@ -249,6 +249,16 @@ describe("bans and sessions", () => {
         await expect(harness.run(async (ctx: any) => await judgeAccount(ctx, memberId))).resolves.toMatchObject({ status: closed ? "banned" : "ok" });
     });
 
+    it("counts a suspension up to the moment it ends, as the access check does", async () => {
+        const end = 1_800_000_000_000;
+        const counted = async (now: number) => await as(adminId).query(getDashboardStats as never, { now } as never);
+
+        await seed(async (db) => await db.patch("user", memberId, { banExpires: end, banned: true }));
+
+        await expect(counted(end)).resolves.toMatchObject({ totalBannedUsers: 1 });
+        await expect(counted(end + 1)).resolves.toMatchObject({ totalBannedUsers: 0 });
+    });
+
     it("refuses to ban oneself or another admin", async () => {
         await expect(as(adminId).mutation(banUser as never, { userId: adminId } as never)).rejects.toMatchObject(forbidden);
         await expect(as(adminId).mutation(banUser as never, { userId: otherAdminId } as never)).rejects.toMatchObject(forbidden);

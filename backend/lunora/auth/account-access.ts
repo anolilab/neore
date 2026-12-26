@@ -1,7 +1,7 @@
 /**
  * Closing an account's access for an organization's directory (`scim/`), and opening it again. Closing ends the membership here and now; what
  * already holds a sign-in, a key or a paired computer is ended by jobs, and is refused meanwhile by the one access check
- * (`organization-security/access-reader.ts`), which reads the directory's row.
+ * (`organization-security/access-reader.ts`), which reads the directory's row. The sign-ins of an account an administrator suspended end here too.
  */
 import { v } from "lunorash/server";
 

@@ -1,6 +1,6 @@
 /**
- * The error text a failed task round persists, which its owner reads on the
- * Tasks page. Kept apart from `execute.ts` so it is testable without loading
+ * The error text a failed task round, or a workflow's agent step, persists,
+ * which its owner reads. Kept apart from `execute.ts` so it is testable without loading
  * the action.
  */
 import { parseCustomModelId } from "@neore/ai/models";
@@ -23,7 +23,7 @@ export class TaskRunError extends Error {
 export const stopsRecurrence = (error: unknown): boolean => isAgentRunError(error, "left-organization");
 
 /**
- * What the task shows as its error. Our own {@link TaskRunError} and the
+ * What the task, or the agent step of a workflow, shows as its error. Our own {@link TaskRunError} and the
  * refusals a run words for the person (`readableRunError`) pass through;
  * anything else — provider, gateway or runtime — goes through the shared mapper,
  * which never echoes raw text (it can carry internal URLs and upstream

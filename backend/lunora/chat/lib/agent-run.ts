@@ -163,7 +163,7 @@ const READABLE_RUN_ERRORS: ReadonlySet<AgentRunErrorKind> = new Set<AgentRunErro
 
 /** The run's own words for its failure, when they may be shown as they are; `undefined` for an error to map or to word otherwise. */
 export const readableRunError = (error: unknown): string | undefined =>
-    error instanceof AgentRunError && READABLE_RUN_ERRORS.has(error.kind) ? error.message : undefined;
+    error instanceof OrganizationModelPolicyError || (error instanceof AgentRunError && READABLE_RUN_ERRORS.has(error.kind)) ? error.message : undefined;
 
 /**
  * What a failed approval continuation tells the person and a waiting parent run. A request no longer pending and a refusal
@@ -172,10 +172,6 @@ export const readableRunError = (error: unknown): string | undefined =>
 export const continuationFailureMessage = (error: unknown): string => {
     if (isAgentRunError(error, "stale-approval")) {
         return "This tool request is no longer pending.";
-    }
-
-    if (error instanceof OrganizationModelPolicyError) {
-        return error.message;
     }
 
     return readableRunError(error) ?? "An error occurred while continuing the response. Please try again.";

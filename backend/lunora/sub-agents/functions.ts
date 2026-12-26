@@ -66,7 +66,15 @@ import { systemDb } from "../lib/rls/scope";
 import { readLimitState } from "../lib/limit-state";
 import { createRatelimit, type RateLimitKey } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
-import { ACCOUNT_CLOSED_MESSAGE, admitAccount, chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, roundQuotaKeys } from "../tasks/account";
+import {
+    ACCOUNT_CLOSED_MESSAGE,
+    ACCOUNT_GONE_MESSAGE,
+    admitAccount,
+    chargeRound,
+    DAILY_LIMIT_MESSAGE,
+    loadTaskAccount,
+    roundQuotaKeys,
+} from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { threadGateOutcome, throwUnlessGranted } from "../chat/lib/thread-gate";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
@@ -1253,7 +1261,7 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
             const account = await loadTaskAccount(ctx, run.userId);
 
             if (!account || !(await chargeRound(ctx, run.userId, account))) {
-                await finishRun(ctx, run._id, { error: account ? DAILY_LIMIT_MESSAGE : "Your account no longer exists.", kind: "failed" });
+                await finishRun(ctx, run._id, { error: account ? DAILY_LIMIT_MESSAGE : ACCOUNT_GONE_MESSAGE, kind: "failed" });
 
                 return null;
             }

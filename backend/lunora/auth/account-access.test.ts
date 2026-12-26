@@ -77,8 +77,8 @@ describe("the sign-ins of a suspended account", () => {
 
         const { cost } = await measureDb(stop);
 
-        // The account and the page, then read, delete and history row for each session of it, however many more there are.
-        expect(cost.global).toBe(2 + 3 * PAGE);
+        // The account, the directory's rows for it and the page, then read, delete and history row for each session of it, however many more there are.
+        expect(cost.global).toBe(3 + 3 * PAGE);
     });
 
     it("stay from the moment the suspension is lifted", async () => {

@@ -154,7 +154,8 @@ const noteOwedRevoke = async (ctx: Pick<MutationCtx, "db">, userId: string, now:
 
 /**
  * From `now` on the gateway owes a refusal of these tokens of one person: marks each row, with what else `change` writes to it, queues the call
- * (a gateway call cannot run inside a mutation) and wakes the shard to look again. The one way to ask for a refusal, so none goes without the wake.
+ * (a gateway call cannot run inside a mutation) and wakes the shard to look again. The one way for a caller outside this file, so none
+ * goes without the wake; the sweep ({@link redriveOwedRevokes}) queues again and arms a wake of its own.
  */
 export const oweGatewayRevoke = async (
     ctx: Pick<MutationCtx, "db">,

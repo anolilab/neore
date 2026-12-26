@@ -137,6 +137,10 @@ export const stopSuspendedAccount = internalMutation
                 userId,
                 streams.filter((stream) => stream.userId === userId && stream.pause === undefined),
             );
+
+            // For a job queued before the sign-ins had one of their own; `banUser` sends that one itself now, and a second only ends what is left.
+            // It can go in the release after this one: no job of the version before is in the queue by then.
+            await enqueueJob(internal.auth.account_access.endSignInsOfSuspendedAccount, { userId }, { shardKey: userId });
         }
 
         return null;

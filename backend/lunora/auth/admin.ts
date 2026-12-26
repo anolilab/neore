@@ -441,8 +441,8 @@ export const getDashboardStats = adminQuery
 
             ctx.db.user.count({ isAnonymous: true }),
 
-            // Banned users (active bans only)
-            ctx.db.user.count({ AND: [{ banned: true }, { OR: [{ banExpires: { isNull: true } }, { banExpires: { gt: now } }] }] }),
+            // Banned users: the suspensions that still stand, by the rule of `organization-security/suspension.ts#isSuspended`
+            ctx.db.user.count({ AND: [{ banned: true }, { OR: [{ banExpires: { isNull: true } }, { banExpires: { gte: now } }] }] }),
 
             // Rows, not a count: each one is bucketed by signup day below. Bounded by
             // the seven-day window rather than by the limit in practice.
