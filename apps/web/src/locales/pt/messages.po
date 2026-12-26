@@ -18223,6 +18223,10 @@ msgstr "Falha ao encerrar a representação"
 msgid "Failed to submit the review"
 msgstr "Falha ao enviar a revisão"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Failed to turn the schedule back on"
+msgstr "Falha ao reativar o agendamento"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unarchive chat"
 msgstr "Falha ao desarquivar o chat"
@@ -37454,6 +37458,14 @@ msgstr "Ideias de tarefas agendadas ativadas"
 msgid "Schedule or webhook"
 msgstr "Agendamento ou webhook"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule paused: its runs could not start"
+msgstr "Agendamento em pausa: as execuções não puderam começar"
+
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule turned back on"
+msgstr "Agendamento reativado"
+
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Scheduled"
 msgstr "Programado"
@@ -39987,6 +39999,10 @@ msgstr "ignorada: aguardando sua revisão"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "ignorada: aguardando suas dependências"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: your account was suspended"
+msgstr "ignorada: sua conta estava suspensa"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification."
@@ -48202,6 +48218,7 @@ msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "Transforme qualquer repositório do GitHub em um endpoint MCP remoto"
 
 #: src/features/chat/thread/connector-state-card.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Turn back on"
 msgstr "Reativar"
 

@@ -165,7 +165,7 @@ export const zTaskSchema = z.object({
     lastRunThreadId: z.string().nullable(),
     lastSkippedAt: z.number().nullable().meta({ description: "The last slot of a recurring task that passed without a run." }),
     lastSkipReason: z.string().nullable().meta({
-        description: "still_running | awaiting_review | blocked | paused | nothing_new | nothing_to_do | check_failed | check_edited",
+        description: "still_running | awaiting_review | blocked | paused | nothing_new | nothing_to_do | check_failed | check_edited | account_closed",
     }),
     model: z.string().nullable(),
     nextRunAt: z.number().nullable().meta({
@@ -174,6 +174,9 @@ export const zTaskSchema = z.object({
     precheck: zPrecheckSchema.nullable(),
     precheckLookedAt: z.number().nullable().meta({ description: "When the task last looked at the sources in `precheck`." }),
     resultSummary: z.string().nullable(),
+    schedulePausedReason: z.string().nullable().meta({
+        description: "Why the schedule is off: its runs could not start several times in a row, or never can. The owner turns it back on in the app.",
+    }),
     scope: zTaskScopeSchema.nullable(),
     skillId: z.string().nullable(),
     status: z.string(),
