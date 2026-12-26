@@ -42,7 +42,11 @@ const insert = async (entries: Entry[]): Promise<void> => {
 };
 
 const all = async (): Promise<Record<string, any>[]> =>
-    await harness.run(async (ctx: any) => (await ctx.db.auditLog.findMany({})).page.toSorted((a: any, b: any) => a._creationTime - b._creationTime));
+    await harness.run(async (ctx: any) => {
+        const { page } = await ctx.db.auditLog.findMany({});
+
+        return page.toSorted((a: any, b: any) => a._creationTime - b._creationTime);
+    });
 
 const erase = async (userId: string): Promise<number> => {
     for (let round = 1; round <= 20; round += 1) {
@@ -118,11 +122,13 @@ describe("the admin audit log in an account erasure", () => {
             entry({ action: "user.update", adminId: "gone", targetUserEmail: "gone@example.test", targetUserId: "gone" }),
         ]);
 
-        const before = (await all()).slice(0, 2);
+        const before = await all();
 
         await erase("gone");
 
-        expect((await all()).slice(0, 2)).toStrictEqual(before);
+        const after = await all();
+
+        expect(after.slice(0, 2)).toStrictEqual(before.slice(0, 2));
     });
 
     it("handles an entry where the person acted on themselves, and an erasure with nothing to do", async () => {
@@ -141,7 +147,7 @@ describe("the admin audit log in an account erasure", () => {
     it("takes more entries than one batch over several rounds", async () => {
         await insert(
             Array.from({ length: 230 }, (_unused, index) =>
-                entry({ action: "user.update", adminId: "admin-1", targetUserEmail: "gone@example.test", targetUserId: "gone", details: String(index) }),
+                entry({ action: "user.update", adminId: "admin-1", details: String(index), targetUserEmail: "gone@example.test", targetUserId: "gone" }),
             ),
         );
         await insert([entry({ action: "user.update", adminId: "admin-1", targetUserEmail: "kept@example.test", targetUserId: "kept" })]);
