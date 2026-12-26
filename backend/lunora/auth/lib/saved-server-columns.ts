@@ -5,9 +5,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { McpServerHeaders } from "./mcp-secret-headers";
 import { pruneMcpSecretHeaders } from "./mcp-secret-headers";
 
-type Preferences = Doc<"aiUserPreferences">;
-
-type ServerColumns = Pick<Preferences, "lowRiskTrustedServers" | "mcpSecretHeaders" | "toolPermissionGrants" | "toolPermissions">;
+type ServerColumns = Pick<Doc<"aiUserPreferences">, "lowRiskTrustedServers" | "mcpSecretHeaders" | "toolPermissionGrants" | "toolPermissions">;
 
 /**
  * The columns to save with the list `servers`, and the tools whose "Always allow" ends with it (by the server's own names): an unattended run goes
