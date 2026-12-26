@@ -301,7 +301,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const { data: waiting } = useQuery(crpc.acp.remote.getHostPendingPermissions.queryOptions(running ? { threadId: id } : skipToken));
     // Whether the computer's agent takes a message while it works (the desktop's report, `followUp: steer`): then "Add to this turn" is offered beside the queue.
     const { data: capabilities } = useQuery(crpc.acp.functions.getThreadCapabilities.queryOptions(running ? { threadId: id } : skipToken));
-    const canSendNow = followUpControl(capabilities) === "steer";
+    const canAddToTurn = followUpControl(capabilities) === "steer";
     const cancel = useMutation(crpc.acp.remote.cancelHostTurn.mutationOptions());
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
 
@@ -1703,7 +1703,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         </div>
                         <FoldAway>
                             <div className="flex items-center justify-end gap-1.5 px-2 pb-2">
-                                {running && canSendNow && !interrupting && !anyTried && (
+                                {running && canAddToTurn && !interrupting && !anyTried && (
                                     <Button
                                         className="h-9 rounded-full px-3.5 max-sm:h-11"
                                         disabled={cancel.isPending || !canSubmit || steeringNow}
