@@ -17,8 +17,8 @@ concurrency:
 
 permissions: {}
 
-# No `concurrency` here: the shared workflow sets its own, and a caller group equal to
-# the callee's ("<workflow>-<PR number>") deadlocks the run into a startup failure.
+# The shared workflow has a group of its own, "<workflow>-<PR number or commit>". The group above keys on the ref and
+# must stay different from it: a caller group equal to the callee's deadlocks the run into a startup failure.
 jobs:
     zizmor:
         permissions:

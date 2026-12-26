@@ -2,8 +2,9 @@ name: "Lock inactive issues and pull requests"
 
 on: # yamllint disable-line rule:truthy
     schedule:
-        # The action locks about 50 threads a run, so four runs a day keep ahead of what the repository closes.
-        - cron: "0 */6 * * *"
+        # The action locks at most 50 issues and 50 pull requests a run: eight runs a day are 400 of each, and about 300
+        # pull requests closed on the busiest day so far.
+        - cron: "0 */3 * * *"
 
 permissions: {}
 
