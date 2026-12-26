@@ -206,13 +206,13 @@ const STATUS_OF: Record<HostReplyReason, "done" | "error" | "timeout"> = {
 const workerOutcomeOf = (reason: HostReplyReason, error: string | undefined, text: string, stop: HostStop | undefined): SubAgentOutcome => {
     const stopped = stop && HOST_STOP_TEXT[stop];
 
-    if (reason === "finished" && stop === "refusal" && text.trim() === "") {
-        return { error: HOST_STOP_TEXT.refusal, kind: "failed" };
-    }
-
     if (reason === "finished") {
+        if (text.trim() !== "" || stopped === undefined) {
+            return { kind: "succeeded", result: text };
+        }
+
         // An agent can do the work and end without a word: the lead is told that, not given an empty result.
-        return { kind: "succeeded", result: text.trim() === "" && stopped !== undefined ? stopped : text };
+        return stop === "refusal" ? { error: stopped, kind: "failed" } : { kind: "succeeded", result: stopped };
     }
 
     if (reason === "cancelled" || reason === "stopped") {
