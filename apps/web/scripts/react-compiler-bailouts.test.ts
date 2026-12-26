@@ -267,6 +267,7 @@ describe("names in the compiled output", () => {
     });
 
     // The unit tests run the source as written, so only the build and this see what the compiler does to a component.
+    // repo-rule-disable-next-line test-timeout-override -- the fixture is every module of the app, about 16 s to compile
     it("are all declared, in every module the web app compiles", () => {
         const lost = ["src", "../../packages/chat-ui/src", "../../packages/ui/src"].flatMap((root) =>
             readdirSync(resolve(webRoot, root), { recursive: true, withFileTypes: true })
@@ -279,7 +280,6 @@ describe("names in the compiled output", () => {
         );
 
         expect(lost).toStrictEqual([]);
-        // repo-rule-disable-next-line test-timeout-override -- the fixture is every module of the app, about 16 s to compile
     }, 120_000);
 });
 
