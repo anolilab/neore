@@ -43,24 +43,30 @@ const ENCODER = new TextEncoder();
 export const jsonBytes = (value: unknown): number => ENCODER.encode(JSON.stringify(value) ?? "").byteLength;
 
 /**
- * `text` cut, at a code point, until it takes at most `maxJsonBytes` as a JSON string (quotes and escapes counted: a control character
- * is six bytes, so counting the text alone could pass the page's limit). `cut` says it was.
+ * `text` cut, at a code point, to the longest prefix that takes at most `maxJsonBytes` as a JSON string (quotes and escapes counted: a
+ * control character is six bytes, so counting the text alone could pass the page's limit). `cut` says it was.
  */
 export const fitText = (text: string, maxJsonBytes: number): { cut: boolean; text: string } => {
-    let size = jsonBytes(text);
-
-    if (size <= maxJsonBytes) {
+    if (jsonBytes(text) <= maxJsonBytes) {
         return { cut: false, text };
     }
 
-    let points = [...text];
+    const points = [...text];
+    // The two quotes and at least one byte for each code point: no longer prefix can fit.
+    let high = Math.min(points.length - 1, Math.max(0, maxJsonBytes - 2));
+    let low = 0;
 
-    for (let attempt = 0; attempt < 30 && size > maxJsonBytes; attempt += 1) {
-        points = points.slice(0, Math.max(0, Math.floor(points.length * (maxJsonBytes / size) * 0.95)));
-        size = jsonBytes(points.join(""));
+    while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+
+        if (jsonBytes(points.slice(0, middle).join("")) <= maxJsonBytes) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
     }
 
-    return { cut: true, text: size <= maxJsonBytes ? points.join("") : "" };
+    return { cut: true, text: jsonBytes(points.slice(0, low).join("")) <= maxJsonBytes ? points.slice(0, low).join("") : "" };
 };
 
 /**
@@ -100,7 +106,7 @@ export const fitVariables = (
     // What the values may take beyond their quotes is shared out evenly among the long ones: short values take what they need first.
     const extras = kept.map((entry) => entry.size - 2).toSorted((a, b) => a - b);
     let left = RECORD_ROW_BYTES - used;
-    let cap = Number.POSITIVE_INFINITY;
+    let cap = Infinity;
 
     for (const [index, extra] of extras.entries()) {
         const share = Math.floor(left / (extras.length - index));

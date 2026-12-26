@@ -39,6 +39,21 @@ describe("fitText", () => {
         expect(jsonBytes(text)).toBeLessThanOrEqual(1000);
     });
 
+    it("keeps the longest prefix that fits, not a shorter one", () => {
+        for (const [text, max] of [
+            ["x".repeat(10_000), 1000],
+            ["\u{1}".repeat(5000), 1000],
+            ["\u{1F680}".repeat(2000), 999],
+            ["é".repeat(3000), 1001],
+        ] as const) {
+            const fitted = fitText(text, max);
+            const next = [...text][[...fitted.text].length]!;
+
+            expect(jsonBytes(fitted.text)).toBeLessThanOrEqual(max);
+            expect(jsonBytes(fitted.text + next)).toBeGreaterThan(max);
+        }
+    });
+
     it("never splits a character of two UTF-16 units or leaves a replacement character", () => {
         const { text } = fitText("\u{1F680}".repeat(2000), 999);
 
@@ -48,10 +63,11 @@ describe("fitText", () => {
 });
 
 describe("fitVariables", () => {
-    const named = (count: number, value: string) =>
-        Array.from({ length: count }, (_unused, index) => {
+    const named = (count: number, value: string) => {
+        return Array.from({ length: count }, (_unused, index) => {
             return { name: `variable_${String(index)}`, value };
         });
+    };
 
     it("keeps a short list whole", () => {
         const variables = [
