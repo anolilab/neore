@@ -16,7 +16,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { vCapabilityReport } from "../lib/capability-report";
 import type { AgentState } from "./lib/agent-state";
 import { allHandoffsOf } from "./lib/handoff-work";
-import { livePreview, queuePreviewClose } from "./lib/preview";
+import { closePreviewAfterCommit, livePreview } from "./lib/preview";
 import {
     vAcpOptionResult,
     vAcpSessionStatus,
@@ -578,7 +578,7 @@ export const deleteUserAcpSessions = internalMutation
         const { page: handoffs } = await ctx.db.acpHandoffWork.findMany({ limit: BATCH, where: { userId } });
 
         // Whoever looks at a shared dev server now is cut off at the relay as well, not only once the computer hears of it.
-        await Promise.all(page.map(async (row) => await queuePreviewClose(row.preview?.share, row.userId)));
+        await Promise.all(page.map(async (row) => await closePreviewAfterCommit(ctx, row.preview?.share, row.userId)));
         await Promise.all(page.map(async (row) => await ctx.db.delete("acpSessions", row._id)));
         // The rows name a branch and counts. The branch itself is on the person's own remote, which this app reaches only through their computer.
         await Promise.all(handoffs.map(async (row) => await ctx.db.delete("acpHandoffWork", row._id)));

@@ -29,7 +29,9 @@
  *
  * Unlike `ctx.scheduler.runAfter` inside a mutation, an enqueue is not undone if
  * the mutation later fails — another reason the claim, not the enqueue, is what
- * decides whether work happens.
+ * decides whether work happens. A mutation whose target has no claim that would
+ * notice (it tells another system something, or its claim passes on the rows as
+ * they were before) uses {@link enqueueJobAfterCommit}.
  */
 import type { QueueProducer } from "@lunora/queue";
 import { createQueueContext, queueBindingName } from "@lunora/queue";
@@ -37,6 +39,7 @@ import type { ArgsOf, FunctionReference } from "@lunora/scheduler";
 import { env } from "cloudflare:workers";
 
 import { internal } from "../_generated/internal";
+import type { MutationCtx } from "../_generated/server";
 import type { JobMessage } from "../queues";
 import { currentUserShard } from "./shard-context";
 
@@ -52,31 +55,15 @@ const QUEUE_NAMES = { jobs: "neore-backend-jobs", subAgents: "neore-backend-sub-
 const producer = (queue: keyof typeof QUEUE_NAMES): QueueProducer =>
     createQueueContext(Object.fromEntries(Object.entries(env)), [{ binding: queueBindingName(queue), exportName: queue, name: QUEUE_NAMES[queue] }])[queue]!;
 
-/**
- * `ref(args)` on the jobs queue, after `delayMs` (whole seconds; Queues delay
- * natively). The consumer dispatches it to `shardKey` — by default the shard
- * this code is serving (`lib/shard-context.ts`), so a job continues on the
- * shard that holds its rows. Code outside a shard (an HTTP action) must name
- * the owner's shard, or the job runs on `__root__`.
- *
- * `once` routes an ACTION through `runJobOnce` under a fresh `jobId` (or the
- * caller's own, so the same send twice is one run), for a
- * target that has no claim of its own (see the module comment); `userId` tags
- * the claim so account deletion erases it, and `onLapse` is what runs (with
- * `claimKey` added) if a delivery dies mid-job (`lib/job-once.ts`).
- */
-export const enqueueJob = async <F extends FunctionReference>(
-    ref: F,
-    args: ArgsOf<F>,
-    options: {
-        delayMs?: number;
-        once?: { jobId?: string; onLapse?: { args: Record<string, unknown>; ref: { __lunoraRef: string } }; userId?: string };
-        /** The queue to send on; `jobs` when unset. */
-        queue?: keyof typeof QUEUE_NAMES;
-        shardKey?: string;
-    } = {},
-): Promise<void> => {
-    const delaySeconds = options.delayMs === undefined ? undefined : Math.max(0, Math.ceil(options.delayMs / 1000));
+interface EnqueueOptions {
+    delayMs?: number;
+    once?: { jobId?: string; onLapse?: { args: Record<string, unknown>; ref: { __lunoraRef: string } }; userId?: string };
+    /** The queue to send on; `jobs` when unset. */
+    queue?: keyof typeof QUEUE_NAMES;
+    shardKey?: string;
+}
+
+const jobMessage = <F extends FunctionReference>(ref: F, args: ArgsOf<F>, options: Pick<EnqueueOptions, "once" | "shardKey">): JobMessage => {
     const shardKey = options.shardKey ?? currentUserShard();
     const message: JobMessage = options.once
         ? {
@@ -91,8 +78,44 @@ export const enqueueJob = async <F extends FunctionReference>(
           }
         : { args: args as Record<string, unknown>, functionPath: ref.__lunoraRef };
 
-    await producer(options.queue ?? "jobs").send(
-        { ...message, ...(shardKey !== undefined && { shardKey }) },
-        delaySeconds === undefined || delaySeconds === 0 ? undefined : { delaySeconds },
-    );
+    return { ...message, ...(shardKey !== undefined && { shardKey }) };
+};
+
+export const sendJob = async (message: JobMessage, queue: keyof typeof QUEUE_NAMES, delaySeconds?: number): Promise<void> => {
+    await producer(queue).send(message, delaySeconds === undefined || delaySeconds === 0 ? undefined : { delaySeconds });
+};
+
+/**
+ * `ref(args)` on the jobs queue, after `delayMs` (whole seconds; Queues delay
+ * natively). The consumer dispatches it to `shardKey` — by default the shard
+ * this code is serving (`lib/shard-context.ts`), so a job continues on the
+ * shard that holds its rows. Code outside a shard (an HTTP action) must name
+ * the owner's shard, or the job runs on `__root__`.
+ *
+ * `once` routes an ACTION through `runJobOnce` under a fresh `jobId` (or the
+ * caller's own, so the same send twice is one run), for a
+ * target that has no claim of its own (see the module comment); `userId` tags
+ * the claim so account deletion erases it, and `onLapse` is what runs (with
+ * `claimKey` added) if a delivery dies mid-job (`lib/job-once.ts`).
+ */
+export const enqueueJob = async <F extends FunctionReference>(ref: F, args: ArgsOf<F>, options: EnqueueOptions = {}): Promise<void> => {
+    const delaySeconds = options.delayMs === undefined ? undefined : Math.max(0, Math.ceil(options.delayMs / 1000));
+
+    await sendJob(jobMessage(ref, args, options), options.queue ?? "jobs", delaySeconds);
+};
+
+/**
+ * The {@link enqueueJob} of a mutation: the job goes on the queue once the mutation has committed, and not at all when it
+ * fails. `ctx.scheduler` holds it until then, and tries the send again when the queue is down (`lib/job-after-commit.ts`).
+ */
+export const enqueueJobAfterCommit = async <F extends FunctionReference>(
+    ctx: Pick<MutationCtx, "scheduler">,
+    ref: F,
+    args: ArgsOf<F>,
+    options: Omit<EnqueueOptions, "delayMs"> = {},
+): Promise<void> => {
+    await ctx.scheduler.runAfter(0, internal.lib.job_after_commit.sendCommittedJob, {
+        message: jobMessage(ref, args, options),
+        ...(options.queue !== undefined && { queue: options.queue }),
+    });
 };

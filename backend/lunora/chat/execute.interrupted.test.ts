@@ -80,6 +80,9 @@ vi.mock("../lib/job-queue", () => {
         enqueueJob: vi.fn(async (_ref: unknown, args: Record<string, unknown>, options: { delayMs?: number } = {}) => {
             enqueued.push({ args, delayMs: options.delayMs });
         }),
+        enqueueJobAfterCommit: vi.fn(async (_ctx: unknown, _ref: unknown, args: Record<string, unknown>) => {
+            enqueued.push({ args, delayMs: 0 });
+        }),
     };
 });
 

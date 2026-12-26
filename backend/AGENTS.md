@@ -82,7 +82,7 @@ cd backend && pnpm codegen     # lunora codegen, then backend/scripts/check-gene
 - A new `.global()` table with a user column belongs in `GLOBAL_USER_COLUMNS` (`lib/account-merge.ts`).
 - `__root__` holds only root work (cron `cronRuns`, HTTP-level rate limits, anonymous writes).
 - **Scheduler lanes**: one SchedulerDO per user shard via `lib/shard-scheduler.ts`; `cancel`/`get` only from the target shard. For the root shard pass `ROOT_SHARD_KEY`, never `shardKey: null` (the wrapper reads it as the calling shard), and never set `instanceName`. Keep scheduled work SHORT.
-- Long work goes on the jobs queue (`enqueueJob`); config in `lib/job-queue-config.ts`. Every queue target must claim its work in a mutation first and tolerate redelivery; a paid target without its own row uses `{ once }` (`runJobOnce`).
+- Long work goes on the jobs queue (`enqueueJob`); config in `lib/job-queue-config.ts`. Every queue target must claim its work in a mutation first and tolerate redelivery; a paid target without its own row uses `{ once }` (`runJobOnce`). An enqueue is not undone when its mutation fails: where the target's claim would not notice, a mutation uses `enqueueJobAfterCommit(ctx, …)`.
 - Crons: one one-minute `tick`. Add periodic jobs to `PERIODIC_JOBS`, never a new `crons.interval`; per-user periodic work goes in `shardSweeps()`. Census writes must never fail the caller.
 - `rateLimits` must NOT be `.global()`.
 - Never hand `.global({ d1 })` a fresh wrapper per request.
