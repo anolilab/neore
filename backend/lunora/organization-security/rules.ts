@@ -79,9 +79,7 @@ export const OWNER_AWAY_MS = 60 * 60 * 1000;
  * `session_expired`: sign in again. `sso`: sign in through the organization's identity provider. `two_factor`: enter a code. `two_factor_setup`:
  * no second factor is set up yet.
  */
-export const ACCESS_REFUSAL_REASONS = ["closed", "ip_address", "session_expired", "sso", "two_factor", "two_factor_setup"] as const;
-
-export type AccessRefusalReason = (typeof ACCESS_REFUSAL_REASONS)[number];
+export type AccessRefusalReason = "closed" | "ip_address" | "session_expired" | "sso" | "two_factor" | "two_factor_setup";
 
 export interface AccessRefusal {
     /** A second factor lets the person in all the same, because they own the organization: for `sso` its provider may be down, for `ip_address` its list may be wrong. */

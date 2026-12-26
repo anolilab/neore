@@ -15,7 +15,7 @@ import { canonicalRange, isInRanges, MAX_IP_RANGES } from "./ip-ranges";
 import { requireOwnSession } from "./own-session";
 import type { AccessRefusalReason, OrganizationRules } from "./rules";
 import { judgeSignIn } from "./rules";
-import { isSessionMaxHours } from "./session-length";
+import { SESSION_MAX_HOURS } from "./session-length";
 
 const conflict = () => new LunoraError("CONFLICT", "The organization's security settings changed since you opened them. Reload to see the change.");
 
@@ -162,7 +162,7 @@ export const saveRules = internalMutation
         const ipRanges = rules.ipRanges === undefined ? row?.ipRanges : rangesToStore(rules.ipRanges);
         const sessionMaxHours = rules.sessionMaxHours === undefined ? row?.sessionMaxHours : (rules.sessionMaxHours ?? undefined);
 
-        if (rules.sessionMaxHours !== undefined && sessionMaxHours !== undefined && !isSessionMaxHours(sessionMaxHours)) {
+        if (rules.sessionMaxHours !== undefined && sessionMaxHours !== undefined && !SESSION_MAX_HOURS.includes(sessionMaxHours)) {
             throw new LunoraError("BAD_REQUEST", "A sign-in cannot be limited to that many hours");
         }
 
