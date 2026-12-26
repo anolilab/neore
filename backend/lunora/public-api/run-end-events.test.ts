@@ -116,7 +116,7 @@ describe("a run's end in the Events log", () => {
 
     it("writes exactly one event: a redelivered end is refused by the stream, so nothing is written twice", async () => {
         await finish({ runEnd: "succeeded" });
-        await expect(finish({ runEnd: "succeeded" })).rejects.toThrow();
+        await expect(finish({ runEnd: "succeeded" })).rejects.toMatchObject({ code: "CONFLICT", message: "Stream is not streaming; did it timeout?" });
 
         expect(await eventsOf()).toHaveLength(1);
     });
@@ -232,7 +232,7 @@ describe("a group turn's end in the Events log", () => {
 
     it("writes one run.completed when the closing chunk is redelivered, because the stream refuses the second end", async () => {
         await groupEnd();
-        await expect(groupEnd()).rejects.toThrow();
+        await expect(groupEnd()).rejects.toMatchObject({ code: "CONFLICT", message: "Stream is not streaming; did it timeout?" });
 
         expect(await eventsOf()).toHaveLength(1);
     });

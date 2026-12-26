@@ -190,7 +190,7 @@ describe("recordReplyUsage + getActivityHeatmap", () => {
     });
 
     it("refuses a date that is not YYYY-MM-DD", async () => {
-        await expect(heatmap(USER, "2026-9-25")).rejects.toThrow();
+        await expect(heatmap(USER, "2026-9-25")).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.toDate") });
     });
 });
 

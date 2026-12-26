@@ -277,7 +277,7 @@ describe("offering a suggestion", () => {
         await expect(call(MEMBER, createRuleFileProposal, { file: STYLE, fileId: "style", op: "add", projectId })).rejects.toThrow("changed meanwhile");
         await expect(
             call(MEMBER, createRuleFileProposal, { base: STYLE, file: { ...STYLE, globs: [], mode: "glob" }, fileId: "style", op: "replace", projectId }),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "A rule file applied by pattern needs 1 to 10 patterns" });
         expect(await rows("contentProposals")).toStrictEqual([]);
     });
 

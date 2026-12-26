@@ -340,7 +340,10 @@ describe("rewriting a trigger of any type", () => {
     it("refuses a webhook template that could render past the prompt limit, as creation does", async () => {
         const { installId, triggerId } = await installedWith(HOOK);
 
-        await expect(rewrite(installId, { ...HOOK, inputTemplate: `{{payload}} ${"{{payload}} ".repeat(400)}` })).rejects.toThrow();
+        await expect(rewrite(installId, { ...HOOK, inputTemplate: `{{payload}} ${"{{payload}} ".repeat(400)}` })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: expect.stringContaining("This Input Template can render to"),
+        });
 
         const [after] = await triggers();
 
@@ -524,7 +527,10 @@ describe("rewriting a trigger of any type", () => {
     it("keeps the old webhook and its route when the replacement cannot be made", async () => {
         const { installId, triggerId } = await installedWith(HOOK);
 
-        await expect(rewrite(installId, { ...DAILY, cronExpression: "not a schedule" })).rejects.toThrow();
+        await expect(rewrite(installId, { ...DAILY, cronExpression: "not a schedule" })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: expect.stringContaining("Schedule must be a 5-field cron expression"),
+        });
 
         const [after] = await triggers();
 
