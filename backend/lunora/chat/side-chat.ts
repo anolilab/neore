@@ -313,9 +313,11 @@ export const createSideChat = authAction
             }
 
             // Read here, not at the start: a restriction the owner made while the child was being set up is the mode the child keeps.
-            if (current?.permissionMode) {
-                await ctx.runMutation(internal.chat.thread_state.copyThreadPermissionMode, { mode: current.permissionMode, threadId: newThreadId });
-            }
+            await ctx.runMutation(internal.chat.thread_state.copyThreadPermissionMode, {
+                ...(current?.permissionMode && { mode: current.permissionMode }),
+                sourceThreadId: threadId,
+                threadId: newThreadId,
+            });
 
             await ctx.runAction(internal.agent.messages.cloneThread, {
                 copyUserIdForVectorSearch: true,

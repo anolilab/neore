@@ -10,13 +10,20 @@ export interface BrowserSettings {
     agents: Record<string, string>;
     /** The browser panel is there at all. Opt-in: anything but `true` means off. */
     enabled: boolean;
+    /** The device this computer was paired as when the profiles were used, null for none. Absent until it was first looked at. */
+    pairedAs?: string | null;
     /** What agents do in the panel is recorded. Opt-in: anything but `true` means off. */
     record: boolean;
+    /** The pairing the profiles were used under ended, and they are not emptied yet (`sign-out.ts`). */
+    signOut: boolean;
     /** The panel's width as the person last dragged it. */
     width: number;
 }
 
-export const DEFAULT_SETTINGS: BrowserSettings = { agents: {}, enabled: false, record: false, width: DEFAULT_PANEL_WIDTH };
+export const DEFAULT_SETTINGS: BrowserSettings = { agents: {}, enabled: false, record: false, signOut: false, width: DEFAULT_PANEL_WIDTH };
+
+/** Whose the profiles are, and whether a sign-out is owed, cannot be told any more: they are signed out. */
+const UNREADABLE: BrowserSettings = { ...DEFAULT_SETTINGS, signOut: true };
 
 const MAX_WIDTH = 10_000;
 
@@ -29,10 +36,10 @@ export const parseSettings = (raw: string): BrowserSettings => {
     try {
         data = JSON.parse(raw);
     } catch {
-        return DEFAULT_SETTINGS;
+        return UNREADABLE;
     }
 
-    const { agents, enabled, record, width } = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
+    const { agents, enabled, pairedAs, record, signOut, width } = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
 
     return {
         agents: Object.fromEntries(
@@ -41,7 +48,9 @@ export const parseSettings = (raw: string): BrowserSettings => {
                 .slice(0, MAX_AGENTS),
         ),
         enabled: enabled === true,
+        ...((pairedAs === null || typeof pairedAs === "string") && { pairedAs }),
         record: record === true,
+        signOut: signOut === true,
         width: typeof width === "number" && width >= MIN_PANEL_WIDTH && width <= MAX_WIDTH ? Math.round(width) : DEFAULT_PANEL_WIDTH,
     };
 };
@@ -57,8 +66,11 @@ export const createSettingsStore = (file: string): SettingsStore => {
 
     try {
         current = parseSettings(readFileSync(file, "utf8"));
-    } catch {
-        // Not written yet.
+    } catch (error) {
+        // Not there: not written yet.
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            current = UNREADABLE;
+        }
     }
 
     return {

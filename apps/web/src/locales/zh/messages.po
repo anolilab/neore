@@ -5151,6 +5151,10 @@ msgstr "允许的地区"
 msgid "Allowed tools"
 msgstr "允许的工具"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Allowing it means, in the agent's words: {allowName}"
+msgstr "允许的含义（代理的原话）：{allowName}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "allowlist"
 msgstr "允许列表"
@@ -44679,6 +44683,10 @@ msgstr "此智能体无法复刻会话。"
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "此智能体无法恢复其自身会话，因此已移交对话"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This agent offers no safe way to accept the plan once. You can only decline it."
+msgstr "此代理没有提供一次性安全接受计划的方式。你只能拒绝。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is required."

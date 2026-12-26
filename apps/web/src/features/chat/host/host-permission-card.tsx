@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { allowSays } from "@neore/ai/utils/permission-options";
 import { ShieldQuestion } from "lucide-react";
 import type { FC } from "react";
 import { useId } from "react";
@@ -28,6 +29,8 @@ export interface PendingRequest {
     tainted?: boolean;
     target?: string;
     tool: string;
+    /** The kind the agent gave the call (`switch_mode` for a plan). Not every agent sends one. */
+    toolKind?: string;
 }
 
 /** What a card sends: one of the agent's own options, or a decline that names none (the computer says no for the agent as its own window does). */
@@ -38,6 +41,15 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
     const planId = useId();
     const allow = request.options.find((option) => option.kind === "allow_once");
     const reject = request.options.find((option) => option.kind === "reject_once");
+    const allowName = allowSays(request.options, { command: request.command, kind: request.toolKind, plan: request.plan });
+    // The computer and the server leave out an option that ends the agent's permission checks: with no other, a plan cannot be accepted.
+    const isBypassOnly =
+        allow === undefined &&
+        request.plan !== undefined &&
+        request.incomplete !== true &&
+        request.planMissing !== true &&
+        request.tainted !== true &&
+        request.restored !== true;
 
     return (
         <li className="bg-muted rounded-lg border p-3 text-sm" data-request-card="">
@@ -94,6 +106,12 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
             {request.tainted !== true && request.restored === true && (
                 <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
                     {t`This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer.`}
+                </p>
+            )}
+            {allowName !== undefined && <p className="text-muted-foreground mt-1 text-xs">{t`Allowing it means, in the agent's words: ${allowName}`}</p>}
+            {isBypassOnly && (
+                <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
+                    {t`This agent offers no safe way to accept the plan once. You can only decline it.`}
                 </p>
             )}
             <div className="mt-2 flex gap-2">

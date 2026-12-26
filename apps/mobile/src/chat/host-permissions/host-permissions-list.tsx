@@ -1,3 +1,4 @@
+import { allowSays } from "@neore/ai/utils/permission-options";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { fill } from "@/chat/collections/text";
@@ -54,7 +55,12 @@ const declineOnlyNote = (request: HostPermission, text: HostPermissionText): str
         return text.planMissing;
     }
 
-    return isCommandMissing(request) ? text.commandMissing : undefined;
+    if (isCommandMissing(request)) {
+        return text.commandMissing;
+    }
+
+    // An option that ends the agent's permission checks is left out before it reaches the phone.
+    return request.plan !== undefined && allowChoice(request) === undefined ? text.bypassOnly : undefined;
 };
 
 /** The agent's plan, whole and as it was written: Markdown is not drawn, so nothing in it (a comment, a link's address) can hide. */
@@ -85,6 +91,7 @@ interface CardProps {
 /** One request, whole: nothing of what the agent asked is shortened, since the person allows what they read here. */
 const HostPermissionCard = ({ canWrite, card, onAnswer, request, text }: CardProps) => {
     const allow = allowChoice(request);
+    const allowName = allow && allowSays(request.options, { command: request.command, kind: request.toolKind, plan: request.plan });
     const note = declineOnlyNote(request, text);
     const isDisabled = !canWrite || card.send !== "idle";
 
@@ -96,6 +103,7 @@ const HostPermissionCard = ({ canWrite, card, onAnswer, request, text }: CardPro
             {request.command === undefined ? null : <Text selectable style={{ fontFamily: "monospace", fontSize: 12 }}>{request.command}</Text>}
             {request.plan === undefined ? null : <PlanText plan={request.plan} title={text.plan} />}
             {request.folder === undefined ? null : <Text style={{ fontSize: 12 }}>{fill(text.inFolder, { folder: request.folder })}</Text>}
+            {allowName === undefined ? null : <Text style={{ fontSize: 12 }}>{fill(text.allowMeans, { option: allowName })}</Text>}
             {note === undefined ? null : <Text style={{ fontSize: 12 }}>{note}</Text>}
             {card.failure === undefined ? null : <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{card.failure}</Text>}
             {card.send === "sent" ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12 }}>{text.sent}</Text> : null}

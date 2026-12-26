@@ -60,7 +60,7 @@ const CONFIG = { autoMediaEnrichment: false, mcpServerNames: [], model: "gpt-4o"
 
 /** A context whose approval lookup finds nothing, so the resume stops before the agent runs. */
 const ctx = {
-    runQuery: vi.fn(async () => null),
+    runQuery: vi.fn(async (_reference?: unknown): Promise<unknown> => null),
 };
 
 const resume = async (options?: { admittedRun?: boolean }) =>
@@ -108,6 +108,10 @@ describe(resumeApprovedRun, () => {
 
     it("rebuilds a sub-agent child's tools headless, so no time grant or quick check answers its other ask tools", async () => {
         vi.mocked(buildAgentTools).mockClear();
+        // Its bot's mode, then its lead chat's: neither is supervised.
+        ctx.runQuery.mockImplementation(async (reference) =>
+            (reference as { __lunoraRef?: string }).__lunoraRef === "chat_tool_permissions:getThreadPermissionMode" ? { ceiling: null, mode: null } : null,
+        );
 
         await resumeApprovedRun(ctx as never, {
             approvalId: "approval-1",
