@@ -1,10 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { git, trackedWorlds } from "../testing/checkpoint-world";
-import { pruneStore } from "./prune";
+import { fitting } from "./prune";
 import { CheckpointStore } from "./store";
 
 const world = trackedWorlds();
@@ -15,6 +16,7 @@ const turn = async (made: ReturnType<typeof world>, name: string, change: () => 
 
     change();
     await made.checkpoints.afterTurn(made.root, name);
+    await made.checkpoints.idle();
 
     return event.id;
 };
@@ -81,17 +83,27 @@ describe("what a prune leaves for a restore that is not finished", () => {
         expect(references(store)).toContain(`refs/neore/${old}-before`);
     });
 
-    it("says so when what is kept is over the size limit and nothing older is left to drop", async () => {
+    it("works out which of the newest checkpoints fit before any goes, and lets the newest stay whatever its size", async () => {
         const made = world();
 
-        made.write("a.txt", "v0\n");
-        await turn(made, "t1", () => made.write("a.txt", "v1\n"));
+        for (const name of ["t1", "t2", "t3", "t4"]) {
+            // eslint-disable-next-line no-await-in-loop -- turns come one after the other
+            await turn(made, name, () => made.write("a.bin", randomBytes(100_000)));
+        }
 
         const store = await storeOf(made);
+        const plain = store.gitFor(undefined);
         const records = await made.checkpoints.list(made.root);
-        const pruned = await pruneStore(store, store.gitFor(undefined), records, Date.now(), { bytes: 1, checkpoints: 100, ms: 30 * DAY });
+        const names = async (bytes: number, from = records): Promise<string[] | undefined> => {
+            const kept = await fitting(store, plain, from, bytes);
 
-        expect(pruned.overBudget).toBe(true);
-        expect(pruned.kept).toHaveLength(1);
+            return kept?.map((record) => record.turnId);
+        };
+
+        // Each turn starts from the state the last one left, so two checkpoints hold three states.
+        expect(await names(320_000)).toEqual(["t3", "t4"]);
+        expect(await names(1)).toEqual(["t4"]);
+        expect(await names(1, records.slice(3))).toBeUndefined();
+        expect(references(store).trim().split("\n")).toHaveLength(8);
     });
 });

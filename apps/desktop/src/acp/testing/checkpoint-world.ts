@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { afterEach } from "vitest";
 
-import type { CheckpointRoot } from "../checkpoints";
+import type { CheckpointRoot, CheckpointsDependencies } from "../checkpoints";
 import { Checkpoints } from "../checkpoints";
 import type { Expect } from "../checkpoints/types";
 import type { RootWriter } from "../checkpoints/writer";
@@ -46,9 +46,13 @@ export interface WorldOptions {
     folderName?: string;
     /** Told when files are about to be put back (the manager keeps the root's hooks quiet then); returns what ends the hold. */
     hold?: (root: CheckpointRoot) => () => void;
+    isGone?: CheckpointsDependencies["isGone"];
+    limits?: CheckpointsDependencies["limits"];
     /** The root's lock, when the test holds it itself (as a restore in the middle of its apply does). */
     locks?: WorktreeLocks;
     onOverBudget?: (folderId: string) => void;
+    /** The ids of the session's root, when they are not `f1`. */
+    root?: Omit<CheckpointRoot, "path">;
     shared?: (folder: string, dataDirectory: string) => string[];
 }
 
@@ -155,7 +159,9 @@ export const makeWorld = (options: WorldOptions = {}): World => {
         enabled: () => set.enabled,
         env: options.env,
         hold: options.hold,
+        isGone: options.isGone,
         isSecret,
+        limits: options.limits,
         locks: options.locks,
         onOverBudget: options.onOverBudget,
         rootBusy: () => set.busy,
@@ -194,7 +200,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
         dataDirectory,
         folder,
         readAll,
-        root: { folderId: "f1", path: folder },
+        root: { ...(options.root ?? { folderId: "f1" }), path: folder },
         set,
         shared,
         write: (relativePath, content) => {

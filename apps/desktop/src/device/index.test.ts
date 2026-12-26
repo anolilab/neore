@@ -3600,7 +3600,12 @@ describe("the copies kept for file checkpoints", () => {
         make("0123456789abcdef", "fedcba9876543210");
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
 
+        const consent = (folderId: string) => {
+            return { agentKey: "alpha", folderId, folderLabel: folderId, folderPath: `/${folderId}` };
+        };
+
         // Removing one approval leaves the other folder's copies.
+        core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents: [consent("0123456789abcdef"), consent("fedcba9876543210")], envNames: [] }));
         core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "alpha", folderId: "0123456789abcdef", op: "revoke" });
         expect(left()).toStrictEqual(["fedcba9876543210"]);
@@ -3609,6 +3614,15 @@ describe("the copies kept for file checkpoints", () => {
         core.acpView.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
         await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
         expect(left()).toStrictEqual([]);
+    });
+
+    it("stays for a folder that an agent's update left without an approval, when another folder is approved first", async () => {
+        make("0123456789abcdef", "fedcba9876543210");
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { args: [], command: "/bin/alpha", key: "alpha", label: "Alpha", op: "saveAgent" });
+        expect(left()).toStrictEqual(["0123456789abcdef", "fedcba9876543210"]);
     });
 
     // A folder that cannot be listed is not an empty one: root can read anything, so there is nothing to refuse.

@@ -18,24 +18,26 @@ import { capture, CaptureRefused } from "./capture";
 import type { SecretTest } from "./exclude";
 import { CAPTURE_MS } from "./exclude";
 import { GitError } from "./git";
-import { pruneStore } from "./prune";
+import type { PruneLimits } from "./prune";
 import { orUndefined } from "./quiet";
 import type { ApplyResult, Environment, Plan } from "./restore";
 import { applyPlan, finishJournalOps, interruptedJournals, makePlan, supersededIds, undoJournal } from "./restore";
-import { CheckpointStore, pin, unpin } from "./store";
+import { CheckpointStore, pin, removeFolderStores, removeStore, removeUnapprovedStores, rootOfStore, storeNames, unpin } from "./store";
 import { listTree } from "./tree";
 import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RestorePhrase, StateRecord } from "./types";
 import { rootIdOf } from "./types";
+import type { RootIds } from "./upkeep";
+import { StoreUpkeep } from "./upkeep";
 import type { RootWriter } from "./writer";
 
 export { runRestore } from "./answer";
+export { isWorktreeGone } from "./gone";
 export type { ApplyResult, Plan } from "./restore";
-export { removeFolderStores, removeUnapprovedStores } from "./store";
-export type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, PlanRow, RestorePhrase } from "./types";
 
 /** Said when the copies of a folder that is no longer approved could not all be deleted. Fixed text: it is shown in the local window. */
 export const CHECKPOINTS_NOT_DELETED = "The copies kept for a folder could not all be deleted. Use \"Delete checkpoints\" on the folder to try again.";
 
+export type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, PlanRow, RestorePhrase } from "./types";
 export { rootIdOf } from "./types";
 export { coreWriter } from "./writer";
 
@@ -47,11 +49,15 @@ export interface CheckpointsDependencies {
     env?: NodeJS.ProcessEnv;
     /** Held while the files of a root are being put back (an apply, a finish, an undo) and released after: the root's file-event hooks stay quiet meanwhile. */
     hold?: (root: CheckpointRoot) => () => void;
+    /** Whether a root is a worktree that is certainly gone (`gone.ts`): its store goes too. */
+    isGone?: (root: RootIds) => Promise<boolean>;
     isSecret?: SecretTest;
+    /** What each store may keep; tests swap it. */
+    limits?: PruneLimits;
     /** The root's lock, shared with whatever else works in a root. Captures and restores take it one at a time. */
     locks?: WorktreeLocks;
     log?: (line: string) => void;
-    /** What is kept is over its size budget with nothing older left to drop: the folder's toggle goes off. (A capture that is too large does not switch it off.) */
+    /** What is kept is over its size budget and cannot be brought under it (nothing older left to drop, or a repack that fails): the folder's toggle goes off. (A capture that is too large does not switch it off.) */
     onOverBudget?: (folderId: string) => void;
     platform?: NodeJS.Platform;
     /** Whether any session of this root runs or has a turn queued: a restore is refused then. */
@@ -87,7 +93,7 @@ const eventOf = (id: string, state: "after" | "before", record: StateRecord): Ch
         : { id, kind: "checkpoint", reason: record.reason, state, status: "not_recorded" };
 
 /** The root's lock: the key the rest of the app takes for the same folder or worktree, so one `WorktreeLocks` serializes them all. */
-const lockKeyOf = (root: CheckpointRoot): string => (root.worktreeId === undefined ? folderKey(root.folderId) : worktreeKey(root.folderId, root.worktreeId));
+const lockKeyOf = (root: RootIds): string => (root.worktreeId === undefined ? folderKey(root.folderId) : worktreeKey(root.folderId, root.worktreeId));
 
 /** Why a capture or a store could not be made: the capture's own reason, git missing, or a store or folder that cannot be read. */
 const reasonOf = (error: unknown): NotRecordedReason => {
@@ -97,6 +103,9 @@ const reasonOf = (error: unknown): NotRecordedReason => {
 
     return error instanceof GitError && error.missing ? "git_missing" : "unreadable";
 };
+
+/** How often every store is looked at while the app is open; it is at launch too. */
+const LOOK_EVERY_MS = 6 * 60 * 60 * 1000;
 
 /** A root whose latest capture was too large: the folder it is in, and the one top-level name that held most of it. For the local window only. */
 export interface TooLargeNote {
@@ -114,6 +123,13 @@ export class Checkpoints {
     /** The shared secret-name list, loaded from the addon on the first capture: a manager that never records a turn never loads it. */
     private secretTest: SecretTest | undefined;
 
+    private readonly upkeep: StoreUpkeep;
+
+    private timer: ReturnType<typeof setInterval> | undefined;
+
+    /** The last reading of the list of stores. Never rejects. */
+    private listing: Promise<void> = Promise.resolve();
+
     private readonly deps: CheckpointsDependencies & Required<Pick<CheckpointsDependencies, "clock" | "env" | "isSecret" | "locks" | "platform">>;
 
     public constructor(dependencies: CheckpointsDependencies) {
@@ -125,6 +141,61 @@ export class Checkpoints {
             locks: dependencies.locks ?? new WorktreeLocks(),
             platform: dependencies.platform ?? process.platform,
         };
+        this.upkeep = new StoreUpkeep({
+            clock: this.deps.clock,
+            exclusive: async (root, work) => await this.exclusive(root, work),
+            isGone: this.deps.isGone,
+            limits: this.deps.limits,
+            log: this.deps.log,
+            onOverBudget: this.deps.onOverBudget,
+            open: async (root) => {
+                const names = await storeNames(this.deps.dataDirectory);
+
+                return names.includes(rootIdOf(root)) ? await this.open(root, { create: false }) : undefined;
+            },
+            remove: async (root) => {
+                await this.forget(root);
+            },
+        });
+    }
+
+    /** Looks after every store now and then every {@link LOOK_EVERY_MS}, so that what is kept ends in time for a chat with no more turns too. */
+    public start(): void {
+        this.timer ??= setInterval(this.lookAtAll, LOOK_EVERY_MS);
+        this.timer.unref();
+        this.lookAtAll();
+    }
+
+    /** The app is quitting: a repack ends and none starts. Waits for nothing. */
+    public stop(): void {
+        clearInterval(this.timer);
+        this.upkeep.end();
+    }
+
+    /** Resolves when no store waits to be looked after; tests only. */
+    public async idle(): Promise<void> {
+        await this.listing;
+        await this.upkeep.idle();
+    }
+
+    /** Removes the store of a root that is gone. The caller holds the root's lock (the removal of its worktree does). */
+    public async forget(root: RootIds): Promise<void> {
+        const rootId = rootIdOf(root);
+
+        await this.upkeep.pause(rootId);
+        await removeStore(this.deps.dataDirectory, rootId);
+        this.caches.delete(rootId);
+        this.tooLarge.delete(rootId);
+    }
+
+    /** Removes every store of one folder (the folder's own and its worktrees'). Returns how many went. */
+    public async removeFolder(folderId: string): Promise<number> {
+        return await this.upkeep.without(async () => await removeFolderStores(this.deps.dataDirectory, folderId));
+    }
+
+    /** Removes the stores of folders that are no longer approved: an unshared folder, an unpair. */
+    public async removeUnapproved(approvedFolderIds: ReadonlySet<string>): Promise<void> {
+        await this.upkeep.without(async () => await removeUnapprovedStores(this.deps.dataDirectory, approvedFolderIds));
     }
 
     /** The state of the root just before a prompt reaches the agent. Never throws: a state that cannot be recorded is said so and the prompt goes on. */
@@ -136,7 +207,7 @@ export class Checkpoints {
             return eventOf(id, "before", { reason: refused, status: "not_recorded" });
         }
 
-        return await this.deps.locks.run(lockKeyOf(root), async () => {
+        return await this.exclusive(root, async () => {
             let store: CheckpointStore;
 
             try {
@@ -170,7 +241,7 @@ export class Checkpoints {
             return undefined;
         }
 
-        return await this.deps.locks.run(lockKeyOf(root), async () => {
+        return await this.exclusive(root, async () => {
             const store = await orUndefined(async () => await this.open(root));
 
             if (store === undefined) {
@@ -199,19 +270,8 @@ export class Checkpoints {
                 return eventOf(found.id, "after", { reason: reasonOf(error), status: "not_recorded" });
             }
 
-            const pruned = await orUndefined(async () => await pruneStore(store, store.gitFor(undefined), index.checkpoints, this.deps.clock()));
-
-            if (pruned?.overBudget === true) {
-                // What is kept is over its budget with nothing older left to drop: the folder's switch goes off.
-                this.deps.onOverBudget?.(root.folderId);
-            }
-
-            if (pruned !== undefined && pruned.checkpoints > 0) {
-                index.checkpoints = pruned.kept;
-                await orUndefined(async () => {
-                    await store.writeIndex(index);
-                });
-            }
+            // Not waited for: the turn ends now, and what is too old or too much goes when nobody waits.
+            this.upkeep.request(root);
 
             return eventOf(found.id, "after", found.after);
         });
@@ -236,7 +296,7 @@ export class Checkpoints {
 
     /** What a restore to before the checkpoint's prompt would change. Writes nothing in the folder. */
     public async plan(root: CheckpointRoot, checkpointId: string): Promise<PlanResult> {
-        return await this.deps.locks.run(lockKeyOf(root), async () => {
+        return await this.exclusive(root, async () => {
             const prepared = await this.prepare(root, checkpointId);
 
             if (prepared.phrase !== undefined) {
@@ -254,7 +314,7 @@ export class Checkpoints {
      * capture is kept as the state "Undo restore" goes back to. Refused while a session of the root runs, or while a restore is unfinished.
      */
     public async apply(root: CheckpointRoot, checkpointId: string, token: string, selected: ReadonlyArray<number>): Promise<ApplyOutcome> {
-        return await this.deps.locks.run(lockKeyOf(root), async () => {
+        return await this.exclusive(root, async () => {
             const prepared = await this.prepare(root, checkpointId);
 
             if (prepared.phrase !== undefined) {
@@ -316,7 +376,7 @@ export class Checkpoints {
     }
 
     public async finish(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | undefined> {
-        return await this.deps.locks.run(lockKeyOf(root), async () => {
+        return await this.exclusive(root, async () => {
             if (this.blockedFor(root) !== undefined) {
                 return undefined;
             }
@@ -331,7 +391,7 @@ export class Checkpoints {
 
     /** Goes back to the state the folder held just before a restore, for the files that restore changed. */
     public async undo(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]> = ["applying", "done", "partly"]): Promise<ApplyResult | undefined> {
-        return await this.deps.locks.run(lockKeyOf(root), async () => {
+        return await this.exclusive(root, async () => {
             if (this.blockedFor(root) !== undefined) {
                 return undefined;
             }
@@ -368,6 +428,40 @@ export class Checkpoints {
 
     // ── internals ─────────────────────────────────────────────────────────────────────────────
 
+    private readonly lookAtAll = (): void => {
+        this.listing = this.requestAll();
+    };
+
+    private async requestAll(): Promise<void> {
+        let names: string[];
+
+        try {
+            names = await storeNames(this.deps.dataDirectory);
+        } catch (error) {
+            this.deps.log?.(`[checkpoints] the stores could not be listed: ${error instanceof Error ? error.message : "unknown"}`);
+
+            return;
+        }
+
+        for (const name of names) {
+            const root = rootOfStore(name);
+
+            // Any other name is not a store of this app: it stays.
+            if (root !== undefined) {
+                this.upkeep.request(root);
+            }
+        }
+    }
+
+    /** Runs `work` under the root's lock, with no repack of its store at work. */
+    private async exclusive<Result>(root: RootIds, work: () => Promise<Result>): Promise<Result> {
+        return await this.deps.locks.run(lockKeyOf(root), async () => {
+            await this.upkeep.pause(rootIdOf(root));
+
+            return await work();
+        });
+    }
+
     private secretList(): SecretTest {
         this.secretTest ??= loadSecretPath();
 
@@ -393,7 +487,7 @@ export class Checkpoints {
         return this.deps.enabled(root.folderId) ? undefined : "disabled";
     }
 
-    private async open(root: CheckpointRoot, options: { create?: boolean } = {}): Promise<CheckpointStore> {
+    private async open(root: RootIds, options: { create?: boolean } = {}): Promise<CheckpointStore> {
         const store = await CheckpointStore.open({ dataDirectory: this.deps.dataDirectory, env: this.deps.env, rootId: rootIdOf(root), shared: this.deps.shared() });
 
         if (options.create !== false) {

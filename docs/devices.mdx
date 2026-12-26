@@ -260,6 +260,22 @@ starts Claude, Codex and the other agents there only after you say yes.
 - Start a chat from your phone or the web, and the question waits on the computer:
   the chat says so, and your next message starts the agent once you have answered.
 
+### Keep copies of your files for each turn
+
+With **Checkpoints** on for a folder, the desktop app copies the folder's files
+before and after each turn of a coding agent, so **Restore files** in the chat can
+bring them back. The copies stay on this computer:
+
+- for 30 days, also when nobody uses the chat any more
+- at most the newest 100 turns and 2 GB for a folder or worktree; the oldest go
+  first
+- until you delete them with **Delete checkpoints** or take the folder's approval
+  away
+
+When a chat's worktree is removed, its copies are deleted with it. If the disk is
+too full to make room, the app keeps the copies there are and turns **Checkpoints**
+off for that folder.
+
 ### Let an agent use your SSH keys
 
 A coding agent on your computer does not reach your SSH agent, so `git push` over SSH
