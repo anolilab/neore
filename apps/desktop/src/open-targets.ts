@@ -141,7 +141,8 @@ export type OpenSpawner = (command: string, args: ReadonlyArray<string>) => Prom
 /** Detached, no shell, no inherited streams: the editor outlives Neore and never reads its terminal. */
 export const nodeSpawner: OpenSpawner = (command, args) =>
     new Promise((resolve) => {
-        const child = spawn(command, [...args], { detached: true, shell: false, stdio: "ignore" });
+        // An editor that finds an `APPIMAGE` takes it for its own.
+        const child = spawn(command, [...args], { detached: true, env: { ...process.env, APPIMAGE: undefined }, shell: false, stdio: "ignore" });
 
         child.once("error", () => resolve(false));
         child.once("spawn", () => {

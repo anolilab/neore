@@ -3,9 +3,9 @@
  * config is one to run git under. Clone, commit and the worktree engine all take them from here, so the rules cannot drift apart.
  */
 
-/** The environment git runs in: the person's own, with every `GIT_*` variable dropped (one can move the repository, the work tree or the config) and every way git has of asking for a secret turned off. */
+/** The environment git runs in: the person's own, with `APPIMAGE` (`app-image.ts`) and every `GIT_*` variable dropped (one can move the repository, the work tree or the config) and every way git has of asking for a secret turned off. */
 export const gitEnvironment = (base: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
-    const kept = Object.entries(base).filter(([name]) => !name.toUpperCase().startsWith("GIT_"));
+    const kept = Object.entries(base).filter(([name]) => name !== "APPIMAGE" && !name.toUpperCase().startsWith("GIT_"));
 
     // git-lfs has its own HTTP client, which `protocol.allow` does not govern, and a repository's `.lfsconfig` can name any address: the
     // large files stay pointers, so a clone never reaches past the host that was named.

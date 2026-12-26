@@ -335,7 +335,10 @@ impl McpProcess {
         match policy {
             None => {
                 command = Command::new(&config.command);
-                command.args(&config.args).envs(&config.env);
+                command
+                    .args(&config.args)
+                    .env_remove(shell::APP_IMAGE)
+                    .envs(&config.env);
                 _guard = sandbox::Guard::default();
             }
             Some(policy) => {
