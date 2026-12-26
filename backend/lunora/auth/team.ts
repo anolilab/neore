@@ -211,6 +211,13 @@ export const deleteTeam = authMutation
             await context.db.delete("teamMember", member._id);
         }
 
+        // Its model settings go with it: nothing else names the team once it is gone.
+        const { page: settings } = await context.db.teamSettings.findMany({ where: { teamId: args.teamId } });
+
+        for (const row of settings) {
+            await context.db.delete("teamSettings", row._id);
+        }
+
         // Delete the team
         await context.db.delete("team", teamId);
 

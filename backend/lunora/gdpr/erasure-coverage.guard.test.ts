@@ -265,15 +265,16 @@ const ACCOUNT_KEPT: Record<string, string> = {
     payment_events: "the payment provider's event ids, kept to refuse a replay",
     playgroundApiKeys: "a name list of the shared playground's keys",
     rateLimit: "the auth rate limiter's counters, swept on expiry (`auth/rate-limit-sweep.ts`)",
+    team: "an organization's, not a person's: removed with its organization (`auth/organization-teams-erase.ts`) or on its own (`auth/team.ts#deleteTeam`)",
+    teamSettings:
+        "a team's model list, no person in it: removed with its team (`auth/team.ts#deleteTeam`) or its organization (`auth/organization-teams-erase.ts`)",
+    verification: "better-auth's one-time tokens: no column names a person, so they leave on expiry (`auth/verification-sweep.ts`), hourly",
 };
 
 /** Known gaps: not decided yet. Remove the entry when the table is covered. */
 const ACCOUNT_PENDING: Record<string, string> = {
     auditLog: "the admin audit log keeps the target's e-mail and the admin's address after an erasure, and has no retention",
     organization: "the account's member row is removed, but an organization it was the only member of stays, with its name and settings",
-    team: "an organization's team: removed with the team (`auth/team.ts`), not with an account",
-    teamSettings: "a team's model list: no delete anywhere, not even when the team is deleted (`auth/team.ts`)",
-    verification: "better-auth's one-time tokens: no index by person, expire on their own, never swept",
 };
 
 /** Every table deleted by a function of the erasure files, or by anything such a function calls. */

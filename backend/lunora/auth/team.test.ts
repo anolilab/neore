@@ -219,6 +219,21 @@ describe("updateTeam and deleteTeam", () => {
         expect(await teamMembers(teamId)).toStrictEqual([]);
         expect(await seed(async (db) => await db.team.findFirst({ where: { _id: teamId } }))).toBeNull();
     });
+
+    it("deletes the team's model settings and keeps another team's", async () => {
+        const teamId = await insertTeam();
+        const otherTeamId = await insertTeam();
+
+        await seed(async (db) => {
+            await db.insert("teamSettings", { allowedModels: ["model-a"], organizationId: ORG, teamId });
+            await db.insert("teamSettings", { allowedModels: ["model-b"], organizationId: ORG, teamId: otherTeamId });
+        });
+        await as(OWNER).mutation(deleteTeam as never, { teamId } as never);
+
+        const left = await seed(async (db) => (await db.teamSettings.findMany({})).page.map((row: { teamId: string }) => row.teamId));
+
+        expect(left).toStrictEqual([otherTeamId]);
+    });
 });
 
 describe("addTeamMember", () => {
