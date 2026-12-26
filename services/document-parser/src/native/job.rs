@@ -405,13 +405,12 @@ fn clean_env(command: &mut tokio::process::Command) {
         }
     }
 
-    // Tesseract's OpenMP threads and the allocator arenas of qpdf and the child count against
-    // `RLIMIT_AS` too, so neither follows the host's core count (`cpus.rs`).
-    if std::env::var_os("OMP_THREAD_LIMIT").is_none() {
-        command.env("OMP_THREAD_LIMIT", super::cpus::budget().to_string());
-    }
-
-    command.env("MALLOC_ARENA_MAX", super::cpus::MALLOC_ARENAS);
+    // Threads and allocator arenas count against `RLIMIT_AS`, so neither follows the host's cores.
+    // xberg builds its shared tokio runtime (`run_on_large_stack`) before it reads its thread
+    // budget, so that runtime takes its worker count from this variable. `MALLOC_ARENA_MAX` is
+    // for qpdf; the child also calls `mallopt` itself, which comes to the same.
+    command.env("TOKIO_WORKER_THREADS", super::cpu_budget().to_string());
+    command.env("MALLOC_ARENA_MAX", "2");
 }
 
 struct QpdfRun {

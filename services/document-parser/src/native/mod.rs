@@ -14,7 +14,6 @@
 //! The README's "Native server" section is the reference for the API and the limits.
 
 mod child;
-mod cpus;
 pub(crate) mod email;
 #[cfg(test)]
 mod formats_tests;
@@ -60,7 +59,16 @@ use super::{
 };
 
 pub use child::run as run_extract_slice;
-pub use cpus::budget as cpu_budget;
+
+/// How many threads each pool of a child may have, whatever the host reports. Every thread reserves
+/// address space (a stack, and under glibc a 64 MiB malloc arena), and the child runs under
+/// `RLIMIT_AS`. `available_parallelism()` already honours the affinity mask and the cgroup CPU
+/// quota (rounded down: 2.5 cores is 2).
+pub fn cpu_budget() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .clamp(1, 4)
+}
 
 /// A body refused before xberg read it (`inputs::check`).
 #[derive(Debug)]
@@ -1177,6 +1185,11 @@ pub(crate) fn format_arg(format: ContentFormat) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_childs_thread_budget_is_between_one_and_four_cores() {
+        assert!((1..=4).contains(&cpu_budget()));
+    }
 
     #[test]
     fn reports_placement_from_the_runtime_variables_or_null() {
