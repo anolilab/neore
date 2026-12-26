@@ -81,12 +81,6 @@ export const contentMatchesType = (head: Uint8Array, contentType: string): boole
         case "application/vnd.oasis.opendocument.text": {
             return startsWithMimetypeEntry(head, type);
         }
-        case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
-        case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
-        case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-        case "application/zip": {
-            return startsWith(head, ZIP);
-        }
         case "application/msword":
         case "application/vnd.ms-excel":
         case "application/vnd.ms-powerpoint": {
@@ -97,6 +91,12 @@ export const contentMatchesType = (head: Uint8Array, contentType: string): boole
         }
         case "application/rtf": {
             return startsWith(head, RTF);
+        }
+        case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+        case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+        case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+        case "application/zip": {
+            return startsWith(head, ZIP);
         }
         case "audio/wav": {
             // The one recording format (16 kHz, mono, 16-bit PCM), so the size limit is a length limit too: a slower format fits more in it.

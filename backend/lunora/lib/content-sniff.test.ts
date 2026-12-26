@@ -13,7 +13,7 @@ const mimetypeZip = (type: string, extraLength = 0): Uint8Array => {
     header[26] = "mimetype".length;
     header[28] = extraLength;
 
-    return new Uint8Array([...header, ...bytes("mimetype"), ...new Array<number>(extraLength).fill(0), ...bytes(type)]);
+    return new Uint8Array([...header, ...bytes("mimetype"), ...new Uint8Array(extraLength), ...bytes(type)]);
 };
 
 const wav = (sampleRate: number, bits: number): Uint8Array => {

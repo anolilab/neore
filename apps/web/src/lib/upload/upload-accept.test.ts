@@ -5,7 +5,9 @@ import { uploadAccept, uploadContentType, uploadFormatLabels } from "./upload-ac
 
 describe(uploadAccept, () => {
     it("offers every type the server takes, and no other", () => {
-        expect(Object.keys(uploadAccept(UPLOAD_ALLOWED_MIME)).toSorted()).toStrictEqual([...UPLOAD_ALLOWED_MIME].toSorted());
+        const offered = Object.keys(uploadAccept(UPLOAD_ALLOWED_MIME));
+
+        expect(new Set(offered)).toStrictEqual(new Set(UPLOAD_ALLOWED_MIME));
     });
 
     it("offers the document formats the server takes by their extensions, and not an archive", () => {
@@ -40,7 +42,9 @@ describe(uploadContentType, () => {
     });
 
     it("sends every extension a dropzone offers as the type it is offered under", () => {
-        for (const [type, extensions] of Object.entries(uploadAccept(UPLOAD_ALLOWED_MIME))) {
+        const accept = Object.entries(uploadAccept(UPLOAD_ALLOWED_MIME));
+
+        for (const [type, extensions] of accept) {
             for (const extension of extensions) {
                 expect(uploadContentType({ name: `a${extension}`, type: "" })).toBe(type);
             }

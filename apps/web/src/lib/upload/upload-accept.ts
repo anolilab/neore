@@ -80,4 +80,4 @@ export const uploadFormatLabels = (types: ReadonlyArray<AllowedType>): string[] 
 
             return extension ? [extension.slice(1).toUpperCase()] : [];
         })
-        .toSorted();
+        .toSorted((first, second) => first.localeCompare(second));
