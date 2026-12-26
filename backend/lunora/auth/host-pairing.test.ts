@@ -251,6 +251,25 @@ describe("pairing a headless machine by code", () => {
         expect(harness.registrations).toHaveLength(1);
     });
 
+    it("pairs nothing once the sign-in that approved the code has ended, not even a machine that asks again", async () => {
+        const harness = build();
+        const owner = await signUp(harness);
+        const unused = await requestHostCode(harness);
+        const paired = await requestHostCode(harness);
+
+        await approve(harness, owner.cookie, unused.user_code);
+        await approve(harness, owner.cookie, paired.user_code);
+        vi.setSystemTime(Date.now() + 6000);
+        expect(await statusOf(harness, paired.device_code)).toBe(200);
+
+        await call(harness, "/sign-out", { body: {}, cookie: owner.cookie });
+        vi.setSystemTime(Date.now() + 6000);
+
+        expect(await errorOf(harness, unused.device_code)).toBe("access_denied");
+        expect(await errorOf(harness, paired.device_code)).toBe("access_denied");
+        expect(harness.registrations).toHaveLength(1);
+    });
+
     it("refuses for good a code whose device was revoked after it paired", async () => {
         const harness = build();
         const owner = await signUp(harness);

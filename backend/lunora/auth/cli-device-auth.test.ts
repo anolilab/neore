@@ -498,6 +498,66 @@ describe("device-code sign-in for the CLI", () => {
         return harness;
     };
 
+    it("mints no key once the sign-in that approved the code has ended", async () => {
+        const harness = build();
+        const person = await signUp(harness);
+        const code = await requestCode(harness);
+
+        await approve(harness, person.cookie, code.user_code);
+        await call(harness, "/sign-out", { body: {}, cookie: person.cookie });
+        later();
+
+        const refused = await poll(harness, code.device_code);
+
+        expect(refused.response.status).toBe(403);
+        expect(refused.body).toMatchObject({ error: "access_denied", error_description: expect.stringContaining("has ended") });
+        expect(await rowsOf(harness, "apikey")).toHaveLength(0);
+    });
+
+    it("mints no key for a code approved before codes named their sign-in", async () => {
+        const harness = build();
+        const person = await signUp(harness);
+        const code = await requestCode(harness);
+
+        await approve(harness, person.cookie, code.user_code);
+
+        const context = await harness.auth.$context;
+
+        await context.adapter.update({
+            model: "deviceCode",
+            update: { approvedSessionId: null },
+            where: [{ field: "userCode", value: code.user_code }],
+        });
+        later();
+
+        expect(await errorOf(poll(harness, code.device_code))).toBe("access_denied");
+        expect(await rowsOf(harness, "apikey")).toHaveLength(0);
+    });
+
+    it("keeps the code for the next poll when the approving sign-in cannot be read", async () => {
+        const harness = build();
+        const person = await signUp(harness);
+        const code = await requestCode(harness);
+
+        await approve(harness, person.cookie, code.user_code);
+
+        const { adapter } = await harness.auth.$context;
+        const { findOne } = adapter;
+        const failing = vi.spyOn(adapter, "findOne").mockImplementation(async (query) => {
+            if (query.model === "session") {
+                throw new Error("D1 is away");
+            }
+
+            return await findOne(query);
+        });
+
+        later();
+        expect(await statusOf(poll(harness, code.device_code))).toBeGreaterThanOrEqual(500);
+        failing.mockRestore();
+        later();
+        expect(await statusOf(poll(harness, code.device_code))).toBe(200);
+    });
+
     it("withdraws the minted key and gives the code back when the count after the mint fails", async () => {
         const harness = buildWithFailingCount(false);
         const person = await signUp(harness);

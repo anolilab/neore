@@ -18,7 +18,7 @@ import { readApiKeyIdentity } from "../public-api/identity";
 import { API_RESOURCES, scopesFromStrings, scopesToStrings } from "../public-api/scopes";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_API_KEYS_PER_USER } from "./api-key-limits";
-import { refuseEndedSignIn, standingOfSignIn } from "./lib/caller-session";
+import { refuseEndedSignIn, refuseUnreadSignIn, standingOfSignIn } from "./lib/caller-session";
 import { requestSignIn, requestSignInIsGrant } from "./lib/request-sign-in";
 
 export { MAX_API_KEYS_PER_USER } from "./api-key-limits";
@@ -42,7 +42,7 @@ export const getApiKeyCreationState = internalQuery
     )
     .query(async ({ args: { signIn, userId, viaGrant }, ctx }) => {
         const [standing, { page }, user] = await Promise.all([
-            signIn === undefined ? null : standingOfSignIn(ctx, { signIn, userId, viaGrant }),
+            signIn === undefined ? null : standingOfSignIn(ctx, { signIn, userId, viaGrant }).catch(refuseUnreadSignIn),
             ctx.db.apikey.findMany({ limit: MAX_API_KEYS_PER_USER + 1, where: { referenceId: userId } }),
             ctx.db.user.findFirst({ where: { _id: ctx.db.asId("user", userId) } }),
         ]);

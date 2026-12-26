@@ -84,7 +84,7 @@ vi.mock(import("../lunora/organization-security/access-worker"), () => {
     };
 });
 
-/** Most suites pair a computer as a caller with no session row. `devices/register-sign-in.test.ts` covers the check itself. */
+/** Most suites call as a person with no session row. `auth/lib/live-sign-in.test.ts` covers the check itself. */
 vi.mock(import("../lunora/auth/lib/live-sign-in"), () => {
     return { requireLiveSignIn: async () => {} };
 });

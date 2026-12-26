@@ -252,20 +252,24 @@ describe("getApiKeyCreationState", () => {
         expect(result).toStrictEqual({ existingKeys: 0, isAnonymous: true, standing: null });
     });
 
-    it("tells a live sign-in of the caller from one that is gone", async () => {
+    it("tells a live sign-in of the caller from one that expired or is gone", async () => {
         const standings = await harness.run(async (ctx: any) => {
             const userId = await insertUser(ctx);
             const signIn = await ctx.db.insert("session", { createdAt: 1, expiresAt: Date.now() + 60_000, token: "t", updatedAt: 1, userId });
             const live = await ctx.runQuery(getApiKeyCreationState, { signIn, userId, viaGrant: false });
 
+            await ctx.db.patch("session", signIn, { expiresAt: 1 });
+
+            const expired = await ctx.runQuery(getApiKeyCreationState, { signIn, userId, viaGrant: false });
+
             await ctx.db.delete("session", signIn);
 
             const gone = await ctx.runQuery(getApiKeyCreationState, { signIn, userId, viaGrant: false });
 
-            return [live.standing, gone.standing];
+            return [live.standing, expired.standing, gone.standing];
         });
 
-        expect(standings).toStrictEqual(["own", null]);
+        expect(standings).toStrictEqual(["own", null, null]);
     });
 
     it("stops counting one past the limit, which is all the limit check needs", async () => {

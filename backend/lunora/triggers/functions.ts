@@ -55,6 +55,7 @@ import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notifyQuietly } from "../notifications/notify";
 import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { admitAccount, ANONYMOUS_TASKS_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
@@ -756,6 +757,12 @@ export const createTrigger = authMutation
         // re-parse here to recover the `"schedule" | "webhook" | "event"` union the
         // `triggers` table declares.
         const triggerType = triggerTypeSchema.parse(args.type);
+
+        if (triggerType === "webhook") {
+            // Its secret outlives the sign-in.
+            await requireLiveSignIn(context);
+        }
+
         const { plaintextSecret, triggerId } = await insertTrigger(
             context,
             { now: context.now, organizationId: context.user.activeOrganization?.id, userId },
@@ -1201,6 +1208,9 @@ export const rotateWebhookSecret = authMutation
         if (trigger.type !== "webhook") {
             throw new LunoraError("BAD_REQUEST", "Only a webhook trigger has a secret");
         }
+
+        // The secret outlives the sign-in.
+        await requireLiveSignIn(context);
 
         const keepOld = args.keepOldFor24h === true && trigger.webhookSecret !== undefined;
         const plaintextSecret = crypto.randomUUID();

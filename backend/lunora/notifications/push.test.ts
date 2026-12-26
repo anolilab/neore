@@ -15,6 +15,7 @@ import {
     listLivePushSubscriptions,
     loadPushNotification,
     MAX_PUSH_SUBSCRIPTIONS_PER_USER,
+    PUSH_RETRY_DELAYS_MS,
     sendPushForNotification,
     subscribePush,
     unsubscribePush,
@@ -125,7 +126,19 @@ describe("push subscriptions", () => {
     });
 });
 
+const encode = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64url");
+
+/** A P-256 pair in the form VAPID keys and a browser's subscription have: the raw public point and the raw private scalar. */
+const keyPair = async (): Promise<{ privateKey: string; publicKey: string }> => {
+    const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+    const { d } = await crypto.subtle.exportKey("jwk", pair.privateKey);
+
+    return { privateKey: d ?? "", publicKey: encode(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))) };
+};
+
 describe("which browsers a push goes to", () => {
+    let keys = KEYS;
+
     const startSession = async (expiresAt = Date.now() + 60_000): Promise<string> =>
         await harness.run(
             async (ctx: any) => await ctx.db.insert("session", { createdAt: 1, expiresAt, token: crypto.randomUUID(), updatedAt: 1, userId: USER }),
@@ -133,11 +146,26 @@ describe("which browsers a push goes to", () => {
 
     const subscribe = async (endpoint: string, sessionId: string): Promise<void> => {
         signIn = sessionId;
-        await call(subscribePush, USER, { endpoint, keys: KEYS });
+        await call(subscribePush, USER, { endpoint, keys });
     };
 
-    const send = async (): Promise<string[]> => {
-        const sent = vi.spyOn(push, "send").mockResolvedValue({ successful: true } as never);
+    /** The endpoints a push was posted to. */
+    const send = async (runAfter = vi.fn(), attempt?: number): Promise<string[]> => {
+        const posted: string[] = [];
+
+        vi.stubGlobal("fetch", async (input: string | URL) => {
+            const url = new URL(input);
+
+            // The library looks the push service's address up first.
+            if (url.pathname === "/dns-query") {
+                return Response.json({ Answer: [{ data: "142.250.0.1", name: url.searchParams.get("name"), TTL: 60, type: 1 }], Status: 0 });
+            }
+
+            posted.push(url.href);
+
+            return new Response(null, { status: 201 });
+        });
+
         const notificationId = await harness.run(
             async (ctx: any) => await ctx.db.insert("notifications", { createdAt: 1, title: "Salary", type: "tool_approval", userId: USER }),
         );
@@ -148,17 +176,31 @@ describe("which browsers a push goes to", () => {
                     {
                         ...ctx,
                         push,
+                        scheduler: { runAfter },
                         runQuery: async (_reference: unknown, args: Record<string, unknown>) =>
                             await ("notificationId" in args ? (loadPushNotification as unknown as Handler<unknown>) : listLive).handler({ ...ctx, push }, args),
                     },
-                    { notificationId, userId: USER },
+                    { attempt, notificationId, userId: USER },
                 ),
         );
 
-        const devices = await push.list({ userId: USER });
-
-        return sent.mock.calls.map(([id]) => devices.find((device) => device.id === id)?.endpoint ?? "gone");
+        return posted.toSorted((left, right) => left.localeCompare(right));
     };
+
+    beforeEach(async () => {
+        const [{ publicKey: vapidPublicKey, privateKey: vapidPrivateKey }, browser] = await Promise.all([keyPair(), keyPair()]);
+
+        keys = { auth: encode(crypto.getRandomValues(new Uint8Array(16))), p256dh: browser.publicKey };
+        ({ push } = createNotify(
+            defineNotify({ store: () => memorySubscriptionStore(), webPush: { vapidPrivateKey, vapidPublicKey, vapidSubject: "mailto:a@b.c" } }),
+            {},
+            { silent: true },
+        ));
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
 
     const listLive = listLivePushSubscriptions as unknown as Handler<string[]>;
 
@@ -177,11 +219,22 @@ describe("which browsers a push goes to", () => {
         expect(await call(getPushSubscriptionStatus, USER, { endpoint: `${ENDPOINT}-ended` })).toStrictEqual({ current: false, subscribed: true });
         await subscribe(`${ENDPOINT}-ended`, signIn);
         expect(await call(getPushSubscriptionStatus, USER, { endpoint: `${ENDPOINT}-ended` })).toStrictEqual({ current: true, subscribed: true });
-        vi.restoreAllMocks();
+        expect(await send()).toStrictEqual([`${ENDPOINT}-ended`, `${ENDPOINT}-live`]);
+    });
 
-        const again = await send();
+    it("tries again later, a few times, when the sign-ins cannot be read", async () => {
+        await subscribe(ENDPOINT, await startSession());
 
-        expect(again.toSorted((left, right) => left.localeCompare(right))).toStrictEqual([`${ENDPOINT}-ended`, `${ENDPOINT}-live`]);
+        const list = vi.spyOn(push, "list").mockRejectedValue(new Error("D1 is away"));
+        const runAfter = vi.fn();
+
+        expect(await send(runAfter)).toStrictEqual([]);
+        expect(runAfter).toHaveBeenCalledExactlyOnceWith(PUSH_RETRY_DELAYS_MS[0], expect.anything(), expect.objectContaining({ attempt: 1, userId: USER }));
+
+        runAfter.mockClear();
+        expect(await send(runAfter, PUSH_RETRY_DELAYS_MS.length)).toStrictEqual([]);
+        expect(runAfter).not.toHaveBeenCalled();
+        list.mockRestore();
     });
 });
 

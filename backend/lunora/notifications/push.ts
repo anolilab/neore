@@ -199,6 +199,9 @@ export const loadPushNotification = internalQuery
         };
     });
 
+/** When the sign-ins of a user's browsers could not be read, the push is tried again after these delays. That says nothing about them. */
+export const PUSH_RETRY_DELAYS_MS: ReadonlyArray<number> = [5000, 30_000, 120_000];
+
 /**
  * The user's subscriptions to send to: those whose sign-in is still there, as for a phone (`phone-delivery.ts`). One ended from elsewhere
  * (a password reset, a session revoked on another computer) never ran this browser's own sign-out, which is what removes the row. The row
@@ -221,7 +224,7 @@ export const listLivePushSubscriptions = internalQuery
     });
 
 export const sendPushForNotification = internalAction
-    .input({ notificationId: v.id("notifications"), userId: v.string() })
+    .input({ attempt: v.optional(v.number()), notificationId: v.id("notifications"), userId: v.string() })
     .output(v.null())
     .action(async ({ args, ctx }) => {
         if (!webPushConfig(process.env)) {
@@ -240,7 +243,23 @@ export const sendPushForNotification = internalAction
             data: { link: notification.link ?? "/dashboard", tag: args.notificationId },
             urgency: pushUrgency(notification.type),
         };
-        const live = await ctx.runQuery(internal.notifications.push.listLivePushSubscriptions, { userId: args.userId });
+        let live: string[];
+
+        try {
+            live = await ctx.runQuery(internal.notifications.push.listLivePushSubscriptions, { userId: args.userId });
+        } catch (error) {
+            const attempt = args.attempt ?? 0;
+            const delay = PUSH_RETRY_DELAYS_MS[attempt];
+
+            console.warn("[notifications] Could not read which browsers are still signed in:", error);
+
+            if (delay !== undefined) {
+                await ctx.scheduler.runAfter(delay, internal.notifications.push.sendPushForNotification, { ...args, attempt: attempt + 1 });
+            }
+
+            return null;
+        }
+
         const receipts = await Promise.allSettled(live.map(async (id) => await ctx.push.send(id, payload)));
         const delivered = receipts.filter((receipt) => receipt.status === "fulfilled" && receipt.value.successful).length;
 

@@ -177,6 +177,7 @@ const makeGrant = (hostPairing: boolean) => {
             };
         },
         deviceCodeSchemaFields: {
+            approvedSessionId: { required: false, type: "string" as const },
             hostname: { required: false, type: "string" as const },
             platform: { required: false, type: "string" as const },
             storage: { required: false, type: "string" as const },
@@ -204,8 +205,10 @@ const GUARDED_PATHS = new Set(["/device", "/device/approve", "/device/deny"]);
  * Guests are disposable and uninvited; a long-lived credential (or a paired machine) for one outlives both properties. A guest also
  * must not be able to open (claim) or deny a code, which would keep the intended account from approving it.
  * A session an admin opened to act as someone else (impersonation) is refused for the same reason as a guest's.
+ * An approval's session goes onto the code, for {@link refuseEndedApproval}. Before the plugin approves it: a poll in between must not find an
+ * approved code that names none.
  */
-const refuseGuestApproval = {
+const guardApproval = {
     handler: createAuthMiddleware(async (ctx) => {
         const session = await getSessionFromCtx(ctx);
 
@@ -216,6 +219,18 @@ const refuseGuestApproval = {
         // An admin acting as someone must not hand out a long-lived key or pair a machine in that person's name.
         if ((session?.session as { impersonatedBy?: string | null } | undefined)?.impersonatedBy) {
             throw oauthError("FORBIDDEN", "access_denied", "Sign in as yourself to use this code.");
+        }
+
+        if (session && ctx.path === "/device/approve") {
+            const code = await approvedCodeOf(ctx);
+
+            if (code?.id !== undefined && code.status === "pending" && code.userId === session.user.id) {
+                await ctx.context.adapter.update({
+                    model: "deviceCode",
+                    update: { approvedSessionId: session.session.id },
+                    where: [{ field: "id", value: code.id }],
+                });
+            }
         }
     }),
     matcher: (context: { path?: string }) => GUARDED_PATHS.has(context.path ?? ""),
@@ -232,7 +247,7 @@ const approvedCodeOf = async (ctx: { body?: unknown; context: { adapter: { findO
     return (await ctx.context.adapter.findOne({
         model: "deviceCode",
         where: [{ field: "userCode", value: raw.replaceAll(/[^a-z0-9]/giu, "").toUpperCase() }],
-    } as never)) as { clientId?: string; id?: string } | null;
+    } as never)) as { clientId?: string; id?: string; status?: string; userId?: string } | null;
 };
 
 /**
@@ -302,6 +317,29 @@ const keyBodySchema = z.object({
     device_code: z.string().max(256),
 });
 
+/**
+ * A code is worth nothing once the sign-in that approved it has ended: a sign-out or a password reset in the minutes a machine takes to ask
+ * must not still hand it a key for a year. A code that names no sign-in was approved before codes named one, and is refused too. A read that
+ * fails throws, so the code stays unspent and the machine asks again.
+ */
+const refuseEndedApproval = async (
+    adapter: { findOne: <T>(input: { model: string; where: { field: string; value: string }[] }) => Promise<T | null> },
+    record: { approvedSessionId?: unknown; userId?: unknown },
+): Promise<void> => {
+    const { approvedSessionId, userId } = record;
+    const session =
+        typeof approvedSessionId === "string"
+            ? await adapter.findOne<{ expiresAt: Date | number | string; userId: string }>({
+                  model: "session",
+                  where: [{ field: "id", value: approvedSessionId }],
+              })
+            : null;
+
+    if (session?.userId !== userId || new Date(session?.expiresAt ?? 0).getTime() <= Date.now()) {
+        throw oauthError("FORBIDDEN", "access_denied", "The sign-in that approved this code has ended. Start again with a new code.");
+    }
+};
+
 /** Best effort: if the row cannot be restored, the person starts a new code. */
 const restoreClaimedCode = async (
     adapter: { create: (input: { data: Record<string, unknown>; forceAllowId?: boolean; model: string }) => Promise<unknown> },
@@ -344,6 +382,8 @@ const redeemKey = (options: CliDeviceAuthOptions) =>
                 if ((account as { isAnonymous?: boolean } | null)?.isAnonymous === true) {
                     throw oauthError("FORBIDDEN", "access_denied", "Create an account to sign in the CLI.");
                 }
+
+                await refuseEndedApproval(ctx.context.adapter, record);
 
                 const keys = await ctx.context.adapter.count({ model: "apikey", where: [{ field: "referenceId", value: record.userId as string }] });
 
@@ -494,6 +534,8 @@ const redeemHost = (options: HostPairingOptions) =>
                     throw oauthError("FORBIDDEN", "access_denied", "Create an account to pair a machine.");
                 }
 
+                await refuseEndedApproval(ctx.context.adapter, record);
+
                 try {
                     await options.precheck(record.userId as string, String((record as { id?: unknown }).id ?? ""));
                 } catch (error) {
@@ -586,7 +628,7 @@ export const cliDeviceAuth = (options: CliDeviceAuthOptions): BetterAuthPlugin[]
                 revokeCliDeviceKey: revokeKey(options),
                 ...(options.hostPairing && { redeemHostDevice: redeemHost(options.hostPairing) }),
             },
-            hooks: { after: [reportLimitAtApproval(options.hostPairing)], before: [refuseGuestApproval] },
+            hooks: { after: [reportLimitAtApproval(options.hostPairing)], before: [guardApproval] },
             id: "neore-cli-device-key",
         } satisfies BetterAuthPlugin,
     ];
