@@ -1186,22 +1186,19 @@ const runChatStartOnShard = async (
 
             const fileResults = await Promise.all(
                 body.fileIds.map(async (fileId) => {
-                    const { extractedChars, extractedText, extractedTextKey, extractionReason, extractionStatus, file, filePart, imagePart } = await getFile(
-                        context as HttpActionCtx & { storage: Signer },
-                        fileId,
-                        {
+                    const { extractedChars, extractedText, extractedTextKey, extractionJobId, extractionReason, extractionStatus, file, filePart, imagePart } =
+                        await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
                             ...(attachThreadId && { threadId: attachThreadId }),
                             unlockProof: body.unlockProof,
                             userId,
-                        },
-                    );
+                        });
 
                     return {
                         columns: { extractedChars, extractedText, extractedTextKey, fileId, filename: file.filename },
                         filename: file.filename,
                         filePart,
                         imagePart,
-                        unread: unreadDocumentPart(file.filename, { extractionReason, extractionStatus, mediaType: filePart.mediaType }),
+                        unread: unreadDocumentPart(file.filename, { extractionJobId, extractionReason, extractionStatus, mediaType: filePart.mediaType }),
                     };
                 }),
             );
@@ -2547,12 +2544,21 @@ const editMessageAttached = async (
                     fileIds.map(async (fileId) => {
                         // Same check as `/chat/start`: the caller stored it, or it is
                         // already on a message in this thread.
-                        const { extractedChars, extractedText, extractedTextKey, extractionReason, extractionStatus, file, filePart, imagePart } =
-                            await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
-                                threadId: threadId as string,
-                                unlockProof,
-                                userId,
-                            });
+                        const {
+                            extractedChars,
+                            extractedText,
+                            extractedTextKey,
+                            extractionJobId,
+                            extractionReason,
+                            extractionStatus,
+                            file,
+                            filePart,
+                            imagePart,
+                        } = await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
+                            threadId: threadId as string,
+                            unlockProof,
+                            userId,
+                        });
 
                         return {
                             columns: { extractedChars, extractedText, extractedTextKey, fileId, filename: file.filename },
@@ -2560,7 +2566,7 @@ const editMessageAttached = async (
                             filename: file.filename,
                             filePart,
                             imagePart,
-                            unread: unreadDocumentPart(file.filename, { extractionReason, extractionStatus, mediaType: filePart.mediaType }),
+                            unread: unreadDocumentPart(file.filename, { extractionJobId, extractionReason, extractionStatus, mediaType: filePart.mediaType }),
                         };
                     }),
                 );

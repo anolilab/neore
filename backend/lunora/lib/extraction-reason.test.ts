@@ -25,9 +25,12 @@ describe("classifyParserAnswer", () => {
 
     it("words too_many_pages for the chip and for the model, and never offers a retry", () => {
         expect(EXTRACTION_MESSAGES.too_many_pages).toBe("This document has more than 600 pages, so its text could not be read. Split it into smaller files.");
-        // The note to the model names no limit: which reader tried, the parser (600 pages) or the document jobs (20,000), is not in a reason.
-        expect(extractionFailureNote("report.pdf", "too_many_pages")).toBe("report.pdf could not be read: it has too many pages");
-        expect(extractionFailureNote("report.pdf", "too_large")).toBe("report.pdf could not be read: it is too large");
+        // A row no job read keeps the parser's own wording, as on main; a row a job read names no number, since the job's limits are other ones.
+        expect(extractionFailureNote("report.pdf", "too_many_pages")).toBe("report.pdf could not be read: it has more than 600 pages");
+        expect(extractionFailureNote("report.pdf", "too_large")).toBe("report.pdf could not be read: it is larger than 25 MB");
+        expect(extractionFailureNote("report.pdf", "too_many_pages", true)).toBe("report.pdf could not be read: it has too many pages");
+        expect(extractionFailureNote("report.pdf", "too_large", true)).toBe("report.pdf could not be read: it is too large");
+        expect(extractionFailureNote("report.pdf", "no_text", true)).toBe("report.pdf could not be read: it contains no text");
         expect(RETRYABLE_EXTRACTION_REASONS.has("too_many_pages")).toBe(false);
     });
 });

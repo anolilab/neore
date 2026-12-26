@@ -177,6 +177,17 @@ export const startDocumentJob = internalMutation
             return { skip: true, started: false };
         }
 
+        // The first check is scheduled BEFORE the row is written: the row is a `.global()` write, which stands if a later statement throws, and a job
+        // the row names with no check would fail only after 20 minutes of silence. A check for a job the row does not name (the write below lost) stops by
+        // itself, without scheduling another (`reconcileDocumentJob`).
+        await runAfterOnShard(
+            ctx.scheduler,
+            RECONCILE_FIRST_MS,
+            internal.agent.extraction_jobs.reconcileDocumentJob,
+            { fileId: args.fileId, jobId: args.jobId },
+            ROOT_SHARD_KEY,
+        );
+
         // Conditional on the status and the job it read, so a job another delivery started in between is not written over.
         const { applied } = await ctx.db.patchIf("chatFiles", file._id, {
             patch: {
@@ -200,14 +211,6 @@ export const startDocumentJob = internalMutation
 
             return handled ? { skip: true, started: false } : { started: false };
         }
-
-        await runAfterOnShard(
-            ctx.scheduler,
-            RECONCILE_FIRST_MS,
-            internal.agent.extraction_jobs.reconcileDocumentJob,
-            { fileId: args.fileId, jobId: args.jobId },
-            ROOT_SHARD_KEY,
-        );
 
         // A run the row had (a retry of a failed or stalled one) is told to stop; its messages are dropped either way, since the row names the new job.
         const previous = hasLiveDocumentJob(file) ? documentJobIdOf(file) : undefined;
@@ -704,7 +707,12 @@ export const submitDocumentJob = async (ctx: ActionContext, args: SubmitArgs): P
         console.error(
             `The document-jobs Worker did not take file ${args.fileId} (${answer.kind}${answer.status === undefined ? "" : `, ${String(answer.status)}`}); reading it with the parser`,
         );
-        const abandoned = await ctx.runMutation(internal.agent.extraction_jobs.abandonDocumentJob, { fileId: args.fileId, jobId });
+        // A throw here is not "the parser reads": the caller would read with no job id to hold it back, and take a row a Stop has just ended.
+        const abandoned = await ctx.runMutation(internal.agent.extraction_jobs.abandonDocumentJob, { fileId: args.fileId, jobId }).catch((error: unknown) => {
+            console.error(`Could not give up job ${jobId} of file ${args.fileId}; leaving the row to its job:`, error);
+
+            return false;
+        });
 
         // It may have taken the job and lost the answer: stop it and empty what it wrote, with the scheduler's retries. Whether this request is made
         // never decides the return below: a Stop that won must not be undone by a failure here.

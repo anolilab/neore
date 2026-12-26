@@ -30,7 +30,7 @@ import {
     reconcileDocumentJob,
     startDocumentJob,
 } from "./extraction-jobs";
-import { addFile, deleteFiles, markExtractionFailed, markExtractionProcessing, saveExtractedText } from "./files";
+import { addFile, deleteFiles, markExtractionFailed, markExtractionProcessing, markExtractionUnsupported, saveExtractedText } from "./files";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 const mocks = vi.hoisted(() => {
@@ -771,7 +771,8 @@ describe("a job that starts while another write is going", () => {
         const { ctx, scheduled } = losing([rowOf({}), rowOf({ extractionJobId: "winner", extractionStatus: "processing" })]);
 
         await expect((startDocumentJob as any).handler(ctx, { fileId: "file1", jobId: "mine" })).resolves.toEqual({ skip: true, started: false });
-        expect(scheduled).toEqual([]);
+        // Only its first check, scheduled before the write: it stops by itself for a job the row does not name. No cancel of anyone's job.
+        expect(scheduled).toHaveLength(1);
     });
 
     it("starts nothing, and does not skip, when it lost to a delete", async () => {
@@ -1616,6 +1617,43 @@ describe("row write rules", () => {
             expect(await row()).toMatchObject({ extractionReason: "cancelled", extractionStatus: "failed" });
         });
 
+        it("is not undone when the abandon itself throws: the gate hands back no job id, and the parser reads nothing", async () => {
+            workerAnswer = async (method) => {
+                if (method === "POST") {
+                    await patchRow({ extractionError: "stopped", extractionReason: "cancelled", extractionStatus: "failed" });
+
+                    return new Response("{}", { status: 503 });
+                }
+
+                return Response.json(status("x"), { status: 200 });
+            };
+
+            const ctx = actionContext();
+            const run = ctx.runMutation;
+            let withJobArguments = 0;
+
+            // `startDocumentJob` and `abandonDocumentJob` are the two mutations that take only a file and a job; the second one throws.
+            ctx.runMutation = async (reference: unknown, args: unknown) => {
+                const keys = Object.keys(args as object).sort();
+
+                if (keys.length === 2 && keys[0] === "fileId" && keys[1] === "jobId") {
+                    withJobArguments += 1;
+
+                    if (withJobArguments === 2) {
+                        throw new Error("the database is away");
+                    }
+                }
+
+                return await run(reference, args);
+            };
+
+            await (extractDocumentText as any).handler(ctx, { fileId, mediaType: PDF, storageId: SOURCE_KEY, userId: OWNER });
+
+            expect(withJobArguments).toBe(2);
+            expect(mocks.extractDocument).not.toHaveBeenCalled();
+            expect(await row()).toMatchObject({ extractionReason: "cancelled", extractionStatus: "failed" });
+        });
+
         it("(2) gives up the job when it is still running, and the parser reads", async () => {
             workerAnswer = () => new Response("{}", { status: 503 });
 
@@ -1630,6 +1668,105 @@ describe("row write rules", () => {
 
             await expect(call(abandonDocumentJob, { fileId, jobId: "job1" })).resolves.toBe(false);
             expect(await row()).toMatchObject({ extractionJobId: "job1" });
+        });
+    });
+
+    describe("a job that is started", () => {
+        it("schedules its first check before the row is written: a scheduler that throws leaves the row without a job", async () => {
+            let writes = 0;
+            const ctx = {
+                db: {
+                    chatFiles: { findFirst: async () => (await row())! },
+                    patchIf: async () => {
+                        writes += 1;
+
+                        return { applied: true };
+                    },
+                },
+                now: Date.now(),
+                scheduler: {
+                    runAfter: async () => {
+                        throw new Error("the scheduler is away");
+                    },
+                },
+            };
+
+            await expect((startDocumentJob as any).handler(ctx, { fileId, jobId: "job1" })).rejects.toThrow("the scheduler is away");
+
+            expect(writes).toBe(0);
+            expect((await row())!.extractionJobId).toBeUndefined();
+        });
+
+        it("has a check that stops by itself when the write lost: no job named, so nothing to settle or to check again", async () => {
+            await startJob("job1");
+
+            const before = harness.scheduler.list().length;
+
+            // The check a lost start leaves behind, for a job the row does not name.
+            await (reconcileDocumentJob as any).handler(actionContext(), { fileId, jobId: "ghost" });
+
+            expect(harness.scheduler.list()).toHaveLength(before);
+            expect(workerCalls).toEqual([]);
+            expect(await row()).toMatchObject({ extractionJobId: "job1", extractionStatus: "processing" });
+        });
+
+        it("schedules exactly one check when the write goes through", async () => {
+            await startJob("job1");
+
+            expect(harness.scheduler.list().filter((job) => "jobId" in job.args && !("purge" in job.args))).toHaveLength(1);
+        });
+    });
+
+    describe("the parser marks a file unsupported", () => {
+        const unsupported = async () => await call(markExtractionUnsupported, { fileId });
+
+        it.each([2, 3, 5, 6] as const)("(%i) leaves a row a job has alone, whatever the media type this upload names", async (state) => {
+            await states[state]();
+
+            const before = await row();
+
+            await unsupported();
+
+            expect(await row()).toEqual(before);
+        });
+
+        it.each([1, 4] as const)("(%i) marks a row with no live job, whatever its status, as on main", async (state) => {
+            await states[state]();
+            await patchRow({ extractionStatus: "failed" });
+
+            await unsupported();
+
+            expect(await row()).toMatchObject({ extractionStatus: "unsupported" });
+        });
+
+        it("writes over the job id it read, so a job that starts between its read and its write wins", async () => {
+            const wheres: unknown[] = [];
+            const ctx = {
+                db: {
+                    chatFiles: { findFirst: async () => (await row())! },
+                    patchIf: async (_table: string, _id: string, options: { where: unknown }) => {
+                        wheres.push(options.where);
+
+                        return { applied: false };
+                    },
+                },
+            };
+
+            await (markExtractionUnsupported as any).handler(ctx, { fileId });
+
+            expect(wheres[0]).toEqual({ extractionJobId: null });
+        });
+
+        it("(a flagged upload, a second under another media type) never flips a running job's row, and the job's done lands", async () => {
+            await states[2]();
+            await extract("application/javascript");
+
+            expect(await row()).toMatchObject({ extractionJobId: "job1", extractionStatus: "processing" });
+
+            leaveOutput("job1", [{ content: "the job's text" }]);
+            await consume({ jobId: "job1", pagesDone: 4, pagesTotal: 4, type: "done" });
+
+            expect(await row()).toMatchObject({ extractedText: "the job's text", extractionStatus: "completed" });
         });
     });
 

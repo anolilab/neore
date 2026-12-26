@@ -60,9 +60,8 @@ const EXTRACTION_CLAUSES: Record<ExtractionReason, string> = {
     no_text: "it contains no text",
     scanned: "it is a scan without a text layer",
     timeout: "reading it took too long",
-    // No number: the limit depends on which reader tried (the Worker parser's, or the document jobs'), and the note only has the reason.
-    too_large: "it is too large",
-    too_many_pages: "it has too many pages",
+    too_large: `it is larger than ${String(MAX_EXTRACTION_DOCUMENT_MEGABYTES)} MB`,
+    too_many_pages: `it has more than ${String(MAX_EXTRACTION_DOCUMENT_PAGES)} pages`,
     unavailable: "the document reader was not available",
     unreadable: "it may be damaged or protected",
     unsupported: "this file type is not supported",
@@ -73,9 +72,19 @@ const isExtractionReason = (value: unknown): value is ExtractionReason => EXTRAC
 /** The reason of a failed row; a row from before reasons existed (or an unknown value) is a plain `failed`. */
 export const extractionReasonOf = (value: unknown): ExtractionReason => (isExtractionReason(value) ? value : "failed");
 
-/** The note that stands in for a document the model cannot be given as text or as a file it reads. */
-export const extractionFailureNote = (filename: string | undefined, reason: unknown): string =>
-    `${filename?.replaceAll(/\s+/gu, " ").trim() || "The attached document"} could not be read: ${EXTRACTION_CLAUSES[extractionReasonOf(reason)]}`;
+/** The limits of the Worker parser are not the document jobs' (2 GB, 20,000 pages): for a row a job read, the clause names no number. */
+const JOB_EXTRACTION_CLAUSES: Partial<Record<ExtractionReason, string>> = {
+    too_large: "it is too large",
+    too_many_pages: "it has too many pages",
+};
+
+/** The note that stands in for a document the model cannot be given as text or as a file it reads. `fromJob`: a document job read the row. */
+export const extractionFailureNote = (filename: string | undefined, reason: unknown, fromJob = false): string => {
+    const known = extractionReasonOf(reason);
+    const clause = (fromJob ? JOB_EXTRACTION_CLAUSES[known] : undefined) ?? EXTRACTION_CLAUSES[known];
+
+    return `${filename?.replaceAll(/\s+/gu, " ").trim() || "The attached document"} could not be read: ${clause}`;
+};
 
 const field = (body: unknown, key: string): unknown => (typeof body === "object" && body !== null ? (body as Record<string, unknown>)[key] : undefined);
 

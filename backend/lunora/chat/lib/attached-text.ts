@@ -8,6 +8,7 @@
  * by its structural marker. A person typing a label by hand is refused too, which only ever asks them.
  */
 import { ATTACHED_DOCUMENT_LABEL, DOCUMENT_LABEL_PREFIX, isDocumentLabelLine } from "../../lib/attached-parts";
+import { hasLiveDocumentJob } from "../../lib/document-job-id";
 import { extractionFailureNote } from "../../lib/extraction-reason";
 import { guestNoteIdOf, isGuestTextPart } from "../../lib/guest-text";
 import { hasNotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
@@ -45,13 +46,13 @@ const NEEDS_EXTRACTION = new Set([
  */
 export const unreadDocumentPart = (
     filename: string | undefined,
-    file: { extractionReason?: unknown; extractionStatus?: string; mediaType?: string },
+    file: { extractionJobId?: string; extractionReason?: unknown; extractionStatus?: string; mediaType?: string },
 ): { text: string; type: "text" } | undefined => {
     if (file.extractionStatus !== "failed" || !NEEDS_EXTRACTION.has((file.mediaType ?? "").toLowerCase())) {
         return undefined;
     }
 
-    return documentTextPart(filename, extractionFailureNote(filename, file.extractionReason));
+    return documentTextPart(filename, extractionFailureNote(filename, file.extractionReason, hasLiveDocumentJob(file)));
 };
 
 /**

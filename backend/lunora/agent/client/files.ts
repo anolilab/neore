@@ -229,6 +229,7 @@ export const getFile = async (
         extractedChars: file.extractedChars,
         extractedText: file.extractedText,
         extractedTextKey: file.extractedTextKey,
+        extractionJobId: file.extractionJobId,
         extractionReason: file.extractionReason,
         extractionStatus: file.extractionStatus,
         file: {

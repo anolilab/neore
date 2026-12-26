@@ -487,6 +487,7 @@ export const fileForUser = async (
               extractedChars: row.extractedChars,
               extractedText: row.extractedText,
               extractedTextKey: row.extractedTextKey,
+              extractionJobId: row.extractionJobId,
               extractionReason: row.extractionReason,
               extractionStatus: row.extractionStatus,
               filename: row.filename,
@@ -568,6 +569,7 @@ export const getFileForUser = internalQuery
                 extractedChars: v.optional(v.number()),
                 extractedText: v.optional(v.string()),
                 extractedTextKey: v.optional(v.string()),
+                extractionJobId: v.optional(v.string()),
                 extractionReason: v.optional(vExtractionReason),
                 extractionStatus: v.optional(
                     v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
@@ -1226,6 +1228,12 @@ export const deleteStoredObjectsJob = internalAction
  *   failed)                  |                     | caller then reads with the parser| (a Stop, a delete, a job that finished)                  |
  *   scheduled check          | stops the chain     | settles the row, purges on a     | stops     | stops                  | stops                        |
  *                            |                     | failure; reschedules itself      |           |                        |                              |
+ *   parser: unsupported type | marks, whatever      | dropped                          | dropped   | marks (the marker is   | dropped                      |
+ *   (markExtractionUnsupported)| the status (as main) |                                 |           | the parser's)          |                              |
+ *   Try again                | applies from `failed`, or from a `pending` gone stale | applies only once the chip shows it failed (a quiet job) | refused (not failed) | applies from `failed`; refused while `processing` | applies; the next read starts a new job or gives this one up |
+ *   (startReadingAgain)      |                     |                                  |           |                        |                              |
+ *   erasure mark             | applies (`discardingAt`), every state; the job writers, the abandon, Stop and the parser's start and success name it and are then dropped (the parser's failure does not, as on main); a job id of any kind is told to stop |
+ *   (discardFileRow)         |                     |                                  |           |                        |                              |
  *
  * One difference from origin/main for state (1): a row being deleted (`discardingAt`) is not marked `processing` (nothing reads it, and the read's
  * own save is dropped there as on main).
@@ -1439,13 +1447,18 @@ export const markExtractionUnsupported = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
+        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
 
-        if (!file) {
+        // A row a job has (reading it, or having read, stopped or failed it) is the job's: the same bytes uploaded under another media type must not
+        // flip it, and a job that starts between this read and the write wins.
+        if (!file || hasLiveDocumentJob(file)) {
             return null;
         }
 
-        await ctx.db.patch("chatFiles", args.fileId, { extractionStatus: "unsupported" });
+        await ctx.db.patchIf("chatFiles", file._id, {
+            patch: { extractionStatus: "unsupported" } as never,
+            where: { extractionJobId: file.extractionJobId ?? null },
+        });
 
         return null;
     });
