@@ -280,6 +280,16 @@ export interface ForkHoldReserved {
 /** What the backend answered to a renewal of a reservation ({@link ForkHoldReserved.renew}). */
 export type ForkRenewal = "refused" | "renewed" | "unreachable";
 
+/**
+ * How a session ended here. `closed`: the person or the app ended it on purpose, and its chat stays ended. `agent_ended`: the agent exited, or gave its session
+ * up, by itself; a system that shuts down stops the agents before the app, so nobody can say that the person wanted that end. `stop_unanswered`: it was ended
+ * because it did not answer a Stop.
+ */
+export type SessionEnd = "agent_ended" | "closed" | "stop_unanswered";
+
+/** What a close post may name (`backend/lunora/acp/validators.ts#vStoppedBy`): the causes the backend lets a chat go on from. */
+export type CloseReason = "app_stopped" | "stop_unanswered";
+
 /** What an `AgentSession` tells whoever persists its turns. Every method returns at once and never throws. */
 export interface SessionObserver {
     /** The folder's files were recorded before a turn's prompt went to the agent, or after the turn ended. Posted apart from the turn's output (`turn-channel.ts`). */
@@ -302,7 +312,8 @@ export interface SessionObserver {
     /** The agent asked the person a form question: it opens a pause on the backend until `questionResolved` closes it. */
     questionRequested?: (sessionId: string, turnId: string, event: QuestionRequestEvent) => void;
     questionResolved?: (sessionId: string, turnId: string, event: QuestionResolvedEvent) => void;
-    sessionEnded: (sessionId: string) => void;
+    /** The local session is over. */
+    sessionEnded: (sessionId: string, end: SessionEnd) => void;
     /** `threadId` is known when the backend started the session (`acp_start`); otherwise opening it makes the thread. */
     sessionOpened: (sessionId: string, info: HostSessionInfo, threadId?: string) => void;
     /** The agent reported something about itself outside a turn (its usage now, or its advertised commands). Coalesced by the poster. */
