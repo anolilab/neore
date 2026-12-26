@@ -41,9 +41,9 @@ const ChangelogCard: FC = () => {
     return (
         <div
             className={cn(
-                "ring-border bg-popover text-popover-foreground group fixed bottom-4 z-40 flex w-72 flex-col gap-2 rounded-xl p-3 text-left shadow-lg ring-1 transition-shadow hover:shadow-xl",
+                "ring-border bg-popover text-popover-foreground group fixed bottom-4 z-40 flex w-72 flex-col gap-2 rounded-xl p-3 text-start shadow-lg ring-1 transition-shadow hover:shadow-xl",
                 // Beside the sidebar shortcut: its width plus a gap. A phone has no shortcut, and no room for the offset.
-                "left-4 md:left-[calc(var(--rail-width)+0.5rem)]",
+                "start-4 md:start-[calc(var(--rail-width)+0.5rem)]",
             )}
         >
             {/* Stretched overlay carrying the card's own action */}
