@@ -128,12 +128,12 @@ describe("account deletion workflow: order", () => {
 
         const pages = runs().filter((entry) => entry.ref === walk);
 
-        // Three durable steps, each page an effect of its own that goes on from the one before.
-        expect(pages).toHaveLength(450);
-        expect(stepNames().filter((name) => name.startsWith("delete-user-threads-"))).toHaveLength(3);
-        expect(new Set(pages.map((entry) => entry.dedupId)).size).toBe(450);
+        // Three durable steps, each page an effect of its own that goes on from the one before, and the last walk, which finds no chat.
+        expect(pages).toHaveLength(451);
+        expect(stepNames().filter((name) => name.startsWith("delete-user-threads-"))).toHaveLength(4);
+        expect(new Set(pages.map((entry) => entry.dedupId)).size).toBe(451);
         expect(pages[449]?.args).toMatchObject({ threadInProgress: "thread-449", userId: USER });
-        expect(trace.findLastIndex((entry) => entry.kind === "run" && entry.ref === walk)).toBeLessThan(indexOfStep("delete-user-thread-summaries"));
+        expect(indexOfStep("delete-user-threads-2")).toBeLessThan(indexOfStep("delete-user-thread-summaries"));
 
         trace = [];
         failOn = (entry) => entry.kind === "run" && entry.ref === walk;
@@ -148,9 +148,23 @@ describe("account deletion workflow: order", () => {
         failOn = (entry) => entry.kind === "run" && (entry.ref === walk || entry.ref === "gdpr_steps_posthog_steps:deletePostHogPerson");
 
         await expect(execute()).rejects.toThrow("failed");
-        expect(new Set(runs().flatMap((entry) => (entry.args["status"] === "failed" ? [entry.args["errorMessage"]] : [])))).toStrictEqual(
-            new Set(["Some chats could not be deleted"]),
+
+        // Every write that may replace what a failed request says. The end of the run writes only over one still open.
+        const messages = runs().flatMap((entry) =>
+            entry.args["status"] === "failed" && (entry.args["fromStatus"] as string[]).includes("failed") ? [entry.args["errorMessage"]] : [],
         );
+
+        expect(new Set(messages)).toStrictEqual(new Set(["Some chats could not be deleted"]));
+    });
+
+    it("completes when only the first walk failed: the last one starts over and says whether a chat is left", async () => {
+        const walk = "agent_users:_deletePageForUserId";
+
+        failOn = (entry) => entry.kind === "run" && entry.ref === walk && indexOfStep("delete-auth-records") === -1;
+        await execute();
+
+        expect(completionIndex()).toBeGreaterThan(-1);
+        expect(runs().find((entry) => entry.args["status"] === "failed")).toBeUndefined();
     });
 
     it("keeps the address for the re-run when chats are left, also when no analytics retry could be queued or a status write failed", async () => {
@@ -288,6 +302,18 @@ describe("account deletion workflow: order", () => {
         // A task or eval round in flight would recreate a thread after the cascade.
         before("stop-user-tasks", "delete-user-thread-cascade");
         before("stop-user-evals", "delete-user-thread-cascade");
+        // A routine or a message from outside would make a new chat after the walk.
+        before("deregister-messenger-webhooks", "stop-user-inbound-runs");
+        before("stop-user-inbound-runs", "delete-user-thread-cascade");
+        // What a run already under way still made goes once nobody can be admitted, before the vectors' last sweep and the history.
+        before("delete-auth-records", "delete-user-thread-metadata-final");
+        before("delete-user-thread-cascade-final", "delete-user-threads-final-0");
+        before("delete-user-persistent-streams-final", "delete-user-threads-final-0");
+        before("delete-user-threads-final-0", "delete-user-grant-revisions-final");
+        before("delete-user-threads-final-0", "delete-user-embeddings-final");
+        before("delete-auth-records", "delete-user-thread-invites");
+        // The invites that lead to other owners' shards stay until those were swept, and nothing is written there once the grants are gone.
+        before("delete-user-pages", "erase-page-traces-on-owner-shards");
         before("kill-user-sandboxes", "delete-user-thread-cascade");
         // A coding agent run in flight would post its result into a thread after the cascade.
         before("stop-user-coding-agents", "delete-user-thread-cascade");
@@ -585,6 +611,39 @@ describe("account deletion workflow: failure", () => {
         expect(completionIndex()).toBe(-1);
     });
 
+    it("fails the request when a step ends the run, so the person is not kept out of an account nothing works on", async () => {
+        failOn = (entry) => entry.kind === "run" && entry.ref === "gdpr_steps_deletion_steps:deleteUserFiles";
+
+        await expect(execute()).rejects.toThrow("deleteUserFiles failed");
+
+        // Only over an open request: one that failed for a reason of its own keeps its message.
+        expect(runs().at(-1)?.args).toStrictEqual({
+            errorMessage: "The deletion stopped before it was complete",
+            fromStatus: ["pending", "processing"],
+            requestId: PARAMS.requestId,
+            status: "failed",
+        });
+
+        // And the failure the instance reports is the step's, also when that write fails.
+        failOn = (entry) => entry.kind === "run" && (entry.ref === "gdpr_steps_deletion_steps:deleteUserFiles" || entry.args["status"] === "failed");
+
+        await expect(execute()).rejects.toThrow("deleteUserFiles failed");
+    });
+
+    it("leaves the request open when the engine pauses the run, which goes on later", async () => {
+        failOn = (entry) => {
+            if (entry.kind === "run" && entry.ref === "gdpr_steps_deletion_steps:deleteUserFiles") {
+                throw new Error("Aborting engine: User called pause");
+            }
+
+            return false;
+        };
+
+        await expect(execute()).rejects.toThrow("User called pause");
+
+        expect(runs().filter((entry) => entry.args["status"] === "failed")).toStrictEqual([]);
+    });
+
     it("keeps the auth records when an earlier data step fails, so the deletion can resume", async () => {
         failOn = (entry) => entry.kind === "run" && entry.ref === "gdpr_steps_deletion_steps:deleteUserFiles";
 
@@ -604,7 +663,9 @@ describe("account deletion workflow: batched steps", () => {
 
         await execute();
 
-        expect(runs().filter((entry) => entry.ref === "gdpr_steps_deletion_steps:deleteUserDocuments")).toHaveLength(4);
+        const documents = runs().filter((entry) => entry.ref === "gdpr_steps_deletion_steps:deleteUserDocuments");
+
+        expect(documents.filter((entry) => entry.dedupId?.startsWith("delete-user-documents:"))).toHaveLength(4);
         expect(completionIndex()).toBeGreaterThan(-1);
     });
 
@@ -620,7 +681,8 @@ describe("account deletion workflow: batched steps", () => {
             .filter((entry) => entry.ref === "gdpr_steps_deletion_steps:deleteUserThreadCascade")
             .map((entry) => entry.args["cursor"]);
 
-        expect(cursors).toStrictEqual([null, "c1", "c2"]);
+        // And once more from the start, after the auth records.
+        expect(cursors).toStrictEqual([null, "c1", "c2", null]);
     });
 
     it("fails, rather than completing, when a batched step never runs out of rows", async () => {
@@ -792,7 +854,7 @@ describe("account deletion workflow: replay", () => {
             ),
         ).rejects.toThrow("deleteAuthRecords failed");
 
-        expect(request.status).toBe("processing");
+        expect(request.status).toBe("failed");
         expect(sweeps()).toBe(1);
 
         await accountDeletionWorkflowConfig.handler(replayingContext(effects, cache, [], { instanceId: "instance-2", request }) as never);

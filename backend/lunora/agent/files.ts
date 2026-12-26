@@ -1095,6 +1095,18 @@ export const objectDeleteKeys = internalQuery
         );
     });
 
+/** Records objects whose delete failed (`lib/storage-cleanup.ts#deleteObjects`), for {@link retryObjectDeletes} to take up. */
+export const recordObjectDeletes = internalMutation
+    .input({ storageIds: v.array(v.string()) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        for (const storageId of args.storageIds) {
+            await ctx.db.insert("chatFileObjectDeletes", { deleteAfter: ctx.now + OBJECT_DELETE_RETRY_MS, kind: "delete", storageId });
+        }
+
+        return null;
+    });
+
 /** End a recorded object delete once the object delete returned. */
 export const endObjectDelete = internalMutation
     .input({ deleteId: v.id("chatFileObjectDeletes") })

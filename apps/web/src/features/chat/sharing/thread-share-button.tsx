@@ -71,6 +71,8 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
     const { data: threadInvites } = useQuery(
         crpc.chat.sharing.getThreadInvites.queryOptions(actualThreadId ? { threadId: actualThreadId, unlockProof } : skipToken),
     );
+    // The answer holds the used and revoked ones too.
+    const pendingInvites = threadInvites?.filter((invite) => invite.status === "pending") ?? [];
 
     const { mutateAsync: createInviteMutation } = useMutation(crpc.chat.sharing.createThreadInvite.mutationOptions());
     const { mutateAsync: revokeInviteMutation } = useMutation(crpc.chat.sharing.revokeThreadInvite.mutationOptions());
@@ -368,11 +370,11 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                         <Button className="w-full" onClick={handleCreateInvite}>
                             {t`Create Invite`}
                         </Button>
-                        {threadInvites && threadInvites.length > 0 && (
+                        {pendingInvites.length > 0 && (
                             <>
                                 <hr className="my-2" />
                                 <h2>{t`Pending Invites`}</h2>
-                                {threadInvites.map((invite) => (
+                                {pendingInvites.map((invite) => (
                                     <div className="flex items-center justify-between rounded-lg border p-3" key={invite._id}>
                                         <div className="flex items-center gap-3">
                                             <Share2 aria-hidden="true" className="text-muted-foreground h-4 w-4" />

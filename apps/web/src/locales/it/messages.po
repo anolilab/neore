@@ -45739,6 +45739,10 @@ msgstr "Questo account ha raggiunto il limite di host approvati. Rimuovine uno p
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "Questo account è in fase di eliminazione, quindi i suoi host non possono essere modificati."
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is being deleted."
+msgstr "Questo account è in fase di eliminazione."
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This account is being merged, so its hosts can't be changed right now."
 msgstr "Questo account è in fase di unione, quindi al momento i suoi host non possono essere modificati."

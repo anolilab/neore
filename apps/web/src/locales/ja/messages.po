@@ -45739,6 +45739,10 @@ msgstr "このアカウントは承認できるホストの上限に達しまし
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "このアカウントは削除中のため、ホストを変更できません。"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is being deleted."
+msgstr "このアカウントは削除中です。"
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This account is being merged, so its hosts can't be changed right now."
 msgstr "このアカウントは統合中のため、現在ホストを変更できません。"
