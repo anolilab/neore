@@ -465,6 +465,9 @@ fn counts(path: &Path, runs: impl Fn(&str) -> bool) -> bool {
     }
 }
 
+/// What git and the file manager leave in a folder. Any other file with a leading dot counts: an agent can load it like the rest.
+const NO_PROGRAM: &[&str] = &[".DS_Store", ".gitignore", ".gitkeep", ".keep"];
+
 /// Whether any file below `folder` counts. A folder that is too deep, too full or cannot be listed does.
 fn walk(
     folder: &Path,
@@ -496,7 +499,12 @@ fn walk(
             if depth + 1 >= MAX_DEPTH || walk(&path, depth + 1, seen, file_counts) {
                 return true;
             }
-        } else if !entry.file_name().to_string_lossy().starts_with('.') && file_counts(&path) {
+        } else if !entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| NO_PROGRAM.contains(&name))
+            && file_counts(&path)
+        {
             return true;
         }
     }
