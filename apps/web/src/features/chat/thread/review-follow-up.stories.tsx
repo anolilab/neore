@@ -84,6 +84,8 @@ const handlers = (activeStream: { streamId: typeof STREAM_ID } | null = null) =>
     };
 };
 
+const reply = (number: number): RegExp => new RegExp(String.raw`^Reply ${String(number)}\b`, "u");
+
 const openDialog = async (): Promise<HTMLElement> => {
     await userEvent.click(await screen.findByRole("button", { name: "Open later changes" }));
 
@@ -96,7 +98,8 @@ const openDialog = async (): Promise<HTMLElement> => {
 
 /** Under a review sent to a coding agent: whether a later reply changed each commented file, and those replies' diffs. */
 const meta = {
-    args: { message: REVIEW as unknown as UIMessage },
+    // No message stands above the card here, so there is no gap for it to take back.
+    args: { isLast: true, message: REVIEW as unknown as UIMessage },
     beforeEach: () => () => useDiffCommentStore.setState({ drafts: {}, editing: {}, focusDue: {} }),
     component: ReviewFollowUp,
     decorators: [inChat],
@@ -110,7 +113,7 @@ type Story = StoryObj<typeof meta>;
 
 const THREE_REPLIES = { chat: { replies: [ROUNDS_ONCE, ADDS_TESTS, HANDLES_REFUNDS] } satisfies ChatParameters };
 
-/** One file changed, one deleted, and one no reply wrote to. */
+/** One file changed, one deleted, and one no reply wrote to, which stands out: it is the one to follow up. */
 export const MixedResults: Story = { parameters: { chat: { replies: [ROUNDS_ONCE] } satisfies ChatParameters } };
 
 /** The agent works on the review: nothing is claimed about any file, and there is nothing to open. */
@@ -118,6 +121,7 @@ export const AgentStillWorking: Story = {
     parameters: { msw: { handlers: handlers({ streamId: STREAM_ID }) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findAllByText("No change reported yet")).toHaveLength(3);
+        await expect(canvas.getByText("0 of 3 commented files changed so far")).toBeVisible();
         await expect(canvas.queryByRole("button", { name: "Open later changes" })).not.toBeInTheDocument();
     },
 };
@@ -127,7 +131,7 @@ export const OneComment: Story = {
     parameters: { chat: { replies: [ROUNDS_ONCE] } satisfies ChatParameters },
 };
 
-/** Eight comments: deep paths, a comment of several lines, and one file commented twice. */
+/** Eight comments on seven files: deep paths keep their file name and lines, one comment has several lines, and one file is commented twice. */
 export const ManyComments: Story = {
     args: { message: LONG_REVIEW as unknown as UIMessage },
     parameters: { chat: { replies: [ROUNDS_ONCE, RESUMES_AT_CURSOR] } satisfies ChatParameters },
@@ -139,12 +143,12 @@ export const SharedReadOnly: Story = {
     play: async () => {
         const dialog = within(await openDialog());
 
-        await expect(dialog.getByRole("button", { name: "Reply 1 after the review" })).toHaveAttribute("aria-expanded", "true");
+        await expect(dialog.getByRole("button", { name: reply(1) })).toHaveAttribute("aria-expanded", "true");
         await expect(dialog.queryByRole("button", { name: /^Comment/u })).not.toBeInTheDocument();
     },
 };
 
-/** The first reply's diff is open, the others show their files. Closing the dialog gives the focus back to its button. */
+/** The first reply's diff is open, the others show their files, each beside what the reply said first. Closing the dialog gives the focus back to its button. */
 export const DialogThreeReplies: Story = {
     parameters: THREE_REPLIES,
     play: async () => {
@@ -158,9 +162,9 @@ export const DialogThreeReplies: Story = {
 
         const dialog = within(await openDialog());
 
-        await expect(dialog.getByRole("button", { name: "Reply 1 after the review" })).toHaveAttribute("aria-expanded", "true");
-        await expect(dialog.getByRole("button", { name: "Reply 2 after the review" })).toHaveAttribute("aria-expanded", "false");
-        await expect(dialog.getByRole("button", { name: "Reply 3 after the review" })).toHaveAttribute("aria-expanded", "false");
+        await expect(dialog.getByRole("button", { name: reply(1) })).toHaveAttribute("aria-expanded", "true");
+        await expect(dialog.getByRole("button", { name: reply(2) })).toHaveAttribute("aria-expanded", "false");
+        await expect(dialog.getByRole("button", { name: reply(3) })).toHaveAttribute("aria-expanded", "false");
     },
 };
 
@@ -169,18 +173,53 @@ export const DialogSecondReplyOpened: Story = {
     parameters: THREE_REPLIES,
     play: async () => {
         const dialog = within(await openDialog());
-        const second = dialog.getByRole("button", { name: "Reply 2 after the review" });
+        const toggle = dialog.getByRole("button", { name: reply(2) });
 
-        await userEvent.click(second);
+        await userEvent.click(toggle);
 
-        const reply = within(dialog.getByRole("region", { name: "Reply 2 after the review" }));
+        const second = within(dialog.getByRole("region", { name: "Reply 2" }));
 
-        await userEvent.click(reply.getByRole("button", { name: "Comment on file src/billing/invoice.test.ts" }));
-        await userEvent.type(reply.getByRole("textbox"), "Add a case with a refund.");
-        await userEvent.click(second);
-        await expect(reply.queryByRole("textbox")).not.toBeInTheDocument();
-        await userEvent.click(second);
-        await expect(reply.getByRole("textbox")).toHaveValue("Add a case with a refund.");
+        await userEvent.click(second.getByRole("button", { name: "Comment on file src/billing/invoice.test.ts" }));
+        await userEvent.type(second.getByRole("textbox"), "Add a case with a refund.");
+        await userEvent.click(toggle);
+        await expect(second.queryByRole("textbox")).not.toBeInTheDocument();
+        await userEvent.click(toggle);
+        await expect(second.getByRole("textbox")).toHaveValue("Add a case with a refund.");
+    },
+};
+
+/** A comment opened at its change: the latest reply that wrote the file is open, with the focus on that file, and closing goes back to the row. */
+export const DialogFromAComment: Story = {
+    parameters: THREE_REPLIES,
+    play: async ({ canvas }) => {
+        // A file no reply wrote is plain text.
+        await expect(canvas.queryByRole("button", { name: /docs\/billing\.md/u })).not.toBeInTheDocument();
+
+        const row = await canvas.findByRole("button", { name: "Open the change to src/billing/invoice.ts:39-41" });
+
+        await userEvent.click(row);
+
+        const popup = await screen.findByRole("dialog", { name: "Changes since this review" });
+
+        await userEvent.keyboard("{Escape}");
+        await exitAnimationEnded(popup);
+        await waitFor(async () => {
+            await expect(row).toHaveFocus();
+        });
+        await userEvent.keyboard("{Enter}");
+
+        const dialog = within(await screen.findByRole("dialog", { name: "Changes since this review" }));
+
+        await waitFor(async () => {
+            await expect(dialog.getByRole("region", { name: "Changes to src/billing/invoice.ts" })).toHaveFocus();
+        });
+        await expect(dialog.getByRole("button", { name: reply(1) })).toHaveAttribute("aria-expanded", "false");
+        await expect(dialog.getByRole("button", { name: reply(3) })).toHaveAttribute("aria-expanded", "true");
+
+        // On a phone too, what the header says of the file leaves its path whole.
+        const path = dialog.getByRole("heading", { name: "src/billing/invoice.ts" });
+
+        await expect(path.scrollWidth).toBeLessThanOrEqual(path.clientWidth);
     },
 };
 
@@ -194,7 +233,7 @@ export const DialogLongLinesAndMissingDiff: Story = {
 
         await expect(lines.scrollWidth).toBeGreaterThan(lines.clientWidth);
         await expect(popup.scrollWidth).toBeLessThanOrEqual(popup.clientWidth);
-        await expect(dialog.queryByRole("button", { name: "Reply 2 after the review" })).not.toBeInTheDocument();
+        await expect(dialog.queryByRole("button", { name: reply(2) })).not.toBeInTheDocument();
         await expect(dialog.getByText("The diff of this reply is not available. Its files and their line counts are shown.")).toBeInTheDocument();
     },
 };
