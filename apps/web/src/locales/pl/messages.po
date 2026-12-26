@@ -10169,6 +10169,11 @@ msgstr "Komentarz do {0}, wiersze {rangeLabel}"
 msgid "Comment on file"
 msgstr "Komentarz do pliku"
 
+#. placeholder {0}: file.path
+#: src/features/chat/thread/host-diff-viewer.tsx
+msgid "Comment on file {0}"
+msgstr "Komentarz do pliku {0}"
+
 #. placeholder {0}: strandedComposer.line
 #. placeholder {0}: target.line
 #: src/features/develop/components/review-diff.tsx

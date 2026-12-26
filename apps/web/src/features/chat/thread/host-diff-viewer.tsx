@@ -207,7 +207,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
             <div className="border-border/50 flex items-center justify-between gap-2 border-b px-3 py-1">
                 <h3 className="min-w-0 truncate font-mono text-xs font-medium">{file.path}</h3>
                 <Button
-                    aria-label={t`Comment on the whole file ${file.path}`}
+                    aria-label={t`Comment on file ${file.path}`}
                     onClick={() => setFileForm(true)}
                     ref={fileFormOpener}
                     size="xs"

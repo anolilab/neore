@@ -163,7 +163,7 @@ describe("what followed a review", () => {
 
         const later = within(screen.getByRole("region", { name: "Reply 3 after the review" }));
 
-        await user.click(later.getByRole("button", { name: "Comment on the whole file a.ts" }));
+        await user.click(later.getByRole("button", { name: "Comment on file a.ts" }));
         await user.type(later.getByRole("textbox"), "Half a thought");
         await user.click(second);
         expect(later.queryByRole("textbox")).toBeNull();

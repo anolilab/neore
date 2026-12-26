@@ -10169,6 +10169,11 @@ msgstr "评论 {0}，第 {rangeLabel} 行"
 msgid "Comment on file"
 msgstr "评论文件"
 
+#. placeholder {0}: file.path
+#: src/features/chat/thread/host-diff-viewer.tsx
+msgid "Comment on file {0}"
+msgstr "评论文件 {0}"
+
 #. placeholder {0}: strandedComposer.line
 #. placeholder {0}: target.line
 #: src/features/develop/components/review-diff.tsx

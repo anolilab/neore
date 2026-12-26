@@ -1,0 +1,201 @@
+import type { DiffComment } from "@/features/chat/host/diff-comments";
+import { composeDiffComments, parsePatchFiles, rangeOf } from "@/features/chat/host/diff-comments";
+
+import type { ChatMessage } from "./chat";
+import { assistantMessage, userMessage } from "./chat";
+
+/** One hunk: its lines as a patch has them (`+`, `-` or a space first), under a header that counts them. */
+const hunk = (start: number, lines: ReadonlyArray<string>): string => {
+    const count = (mark: string) => lines.filter((line) => !line.startsWith(mark)).length;
+
+    return [`@@ -${String(start)},${String(count("+"))} +${String(start)},${String(count("-"))} @@`, ...lines].join("\n");
+};
+
+/** A file's part of a patch, as the desktop app writes it: no `diff --git` line, `/dev/null` for a side that is not there. */
+const filePatch = (path: string, hunks: ReadonlyArray<string>, side: "created" | "deleted" | "edited" = "edited"): string =>
+    `${[`--- ${side === "created" ? "/dev/null" : `a/${path}`}`, `+++ ${side === "deleted" ? "/dev/null" : `b/${path}`}`, ...hunks].join("\n")}\n`;
+
+/** A coding agent's reply with the files it wrote, counted from its patch. */
+export const agentReply = (text: string, order: number, patch: string): ChatMessage =>
+    assistantMessage(text, order, {
+        hostChanges: {
+            files: parsePatchFiles(patch).map(({ lines, path }) => {
+                return {
+                    added: lines.filter((line) => line.kind === "add").length,
+                    path,
+                    removed: lines.filter((line) => line.kind === "remove").length,
+                };
+            }),
+            patch,
+        },
+    });
+
+/** The message "Send to agent" makes of comments drafted on a diff. */
+export const reviewMessage = (comments: ReadonlyArray<Omit<DiffComment, "id" | "messageId">>, order: number): ChatMessage => {
+    const composed = composeDiffComments(
+        comments.map((comment, index) => {
+            return { ...comment, id: String(index), messageId: "reviewed" };
+        }),
+    );
+
+    if (!composed.ok) {
+        throw new Error(`These comments make no message: ${composed.reason}`);
+    }
+
+    return userMessage(composed.text, order);
+};
+
+const INVOICE = "src/billing/invoice.ts";
+const LEGACY = "src/billing/legacy-rounding.ts";
+const DOCS = "docs/billing.md";
+
+const FIRST_PATCH =
+    filePatch(INVOICE, [
+        hunk(38, [
+            " export const invoiceTotal = (lines: InvoiceLine[]): number => {",
+            "-    return lines.reduce((sum, line) => sum + line.amount, 0);",
+            "+    const rounded = lines.map((line) => roundToCents(line.amount));",
+            "+",
+            "+    return roundToCents(rounded.reduce((sum, amount) => sum + amount, 0));",
+            " };",
+        ]),
+    ]) +
+    filePatch(LEGACY, [
+        hunk(1, ["-export const round = (value: number) => Math.round(value);", "+export const round = (value: number): number => Math.round(value);"]),
+    ]) +
+    filePatch(DOCS, [hunk(12, [" ## Totals", " ", "+Totals are rounded to cents.", " "])]);
+
+const [INVOICE_FILE] = parsePatchFiles(FIRST_PATCH);
+
+/** The added lines the first comment is on. */
+const ROUNDING_LINES = rangeOf((INVOICE_FILE?.lines ?? []).filter((line) => line.selectable).slice(2, 5));
+
+/** The work the review is about: the prompt and the reply whose diff was commented on. */
+export const REVIEWED_WORK: ChatMessage[] = [
+    userMessage("Round invoice totals to cents and note it in the docs.", 0),
+    agentReply("Invoice totals are rounded to cents now, and the billing docs say so.", 0, FIRST_PATCH),
+];
+
+/** Three comments: one on lines, two on whole files. */
+export const REVIEW = reviewMessage(
+    [
+        { path: INVOICE, range: ROUNDING_LINES, text: "This rounds twice. Round once, at the end." },
+        { path: LEGACY, text: "Nothing imports this any more. Can it go?" },
+        { path: DOCS, text: "Say which currencies this applies to." },
+    ],
+    1,
+);
+
+export const ROUNDS_ONCE = agentReply(
+    "Totals are rounded once, at the end, and the unused rounding helper is gone.",
+    1,
+    filePatch(INVOICE, [
+        hunk(38, [
+            " export const invoiceTotal = (lines: InvoiceLine[]): number => {",
+            "-    const rounded = lines.map((line) => roundToCents(line.amount));",
+            "-",
+            "-    return roundToCents(rounded.reduce((sum, amount) => sum + amount, 0));",
+            "+    return roundToCents(lines.reduce((sum, line) => sum + line.amount, 0));",
+            " };",
+        ]),
+    ]) + filePatch(LEGACY, [hunk(1, ["-export const round = (value: number): number => Math.round(value);"])], "deleted"),
+);
+
+export const ADDS_TESTS = agentReply(
+    "Added a test for a total whose lines round differently on their own.",
+    2,
+    filePatch(
+        "src/billing/invoice.test.ts",
+        [
+            hunk(1, [
+                '+import { expect, it } from "vitest";',
+                "+",
+                '+import { invoiceTotal } from "./invoice";',
+                "+",
+                '+it("rounds the total once", () => {',
+                "+    const lines = [{ amount: 0.105 }, { amount: 0.105 }];",
+                "+",
+                "+    expect(invoiceTotal(lines)).toBe(0.21);",
+                "+});",
+            ]),
+        ],
+        "created",
+    ),
+);
+
+export const HANDLES_REFUNDS = agentReply(
+    "Refund lines are subtracted before the total is rounded.",
+    3,
+    filePatch(INVOICE, [
+        hunk(38, [
+            " export const invoiceTotal = (lines: InvoiceLine[]): number => {",
+            "-    return roundToCents(lines.reduce((sum, line) => sum + line.amount, 0));",
+            '+    const signed = lines.map((line) => (line.kind === "refund" ? -line.amount : line.amount));',
+            "+",
+            "+    return roundToCents(signed.reduce((sum, amount) => sum + amount, 0));",
+            " };",
+        ]),
+    ]),
+);
+
+/** A reply whose lines are wider than the dialog. */
+export const LONG_LINES = agentReply(
+    "The error now names the invoice, the customer and the currency.",
+    1,
+    filePatch(INVOICE, [
+        hunk(61, [
+            " if (!SUPPORTED_CURRENCIES.has(invoice.currency)) {",
+            '-    throw new Error("Unsupported currency");',
+            '+    throw new BillingError(`Invoice ${invoice.number} for ${invoice.customer.name} uses ${invoice.currency}, which billing does not support yet. Supported currencies: ${[...SUPPORTED_CURRENCIES].join(", ")}.`);',
+            " }",
+        ]),
+    ]),
+);
+
+/** A reply that changed too much for its diff to be kept. */
+export const NO_DIFF_KEPT = assistantMessage("Regenerated the billing client from the new schema.", 2, {
+    hostChanges: {
+        files: [
+            { added: 2841, path: "src/billing/generated/client.ts", removed: 2390 },
+            { added: 12, path: DOCS, removed: 3 },
+        ],
+        patch: { tooLarge: true },
+    },
+});
+
+const LONG_FOLDER = "packages/billing-integrations/src/providers/subscriptions/reconciliation";
+
+/** A long review: deep paths, a comment of several lines, the same file twice. */
+export const LONG_REVIEW = reviewMessage(
+    [
+        { path: INVOICE, range: ROUNDING_LINES, text: "This rounds twice. Round once, at the end." },
+        {
+            path: `${LONG_FOLDER}/reconcile-subscription-invoices-with-provider-events.ts`,
+            text: "The retry starts from the first page again after a timeout, so a customer with many invoices never finishes.\nKeep the cursor of the last page that was saved and go on from there, and add a test with three pages.",
+        },
+        {
+            path: `${LONG_FOLDER}/__fixtures__/provider-events-with-partial-refunds-and-credit-notes.json`,
+            text: "Take the customer names out of this fixture.",
+        },
+        { path: INVOICE, text: "The file mixes totals and formatting. Can the formatting move out?" },
+        { path: LEGACY, text: "Nothing imports this any more. Can it go?" },
+        { path: DOCS, text: "Say which currencies this applies to." },
+        { path: "src/billing/currency.ts", text: "Name the unit in `amount`: cents or euros?" },
+        { path: "pnpm-lock.yaml", text: "Why did this change?" },
+    ],
+    1,
+);
+
+export const RESUMES_AT_CURSOR = agentReply(
+    "A retry goes on from the last saved page.",
+    2,
+    filePatch(`${LONG_FOLDER}/reconcile-subscription-invoices-with-provider-events.ts`, [
+        hunk(84, [
+            "-let cursor: string | undefined;",
+            "+let cursor = await savedCursor(subscription.id);",
+            " ",
+            " for (;;) {",
+            "     const page = await provider.listEvents({ cursor });",
+        ]),
+    ]),
+);
