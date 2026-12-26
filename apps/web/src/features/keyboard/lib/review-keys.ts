@@ -130,7 +130,8 @@ const focusPlace = (file: HTMLElement | undefined, hunk: number, opens: boolean)
     const target = file?.querySelectorAll<HTMLElement>(HUNK)[hunk] ?? header;
 
     target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: "start" });
+    // From its first column too: a row can be as wide as the longest line, and the diff scrolled sideways.
+    target?.scrollIntoView({ block: "start", inline: "start" });
 };
 
 interface ReviewView extends ReviewFiles {
