@@ -37,7 +37,7 @@
         "backend/lunora/acp/gdpr.ts": 1,
         "backend/lunora/acp/preview.ts": 5,
         "backend/lunora/acp/switch.ts": 2,
-        "backend/lunora/agent/streams.ts": 2,
+        "backend/lunora/agent/streams.ts": 1,
         "backend/lunora/agent/thread-lock.ts": 2,
         "backend/lunora/agent/thread-search.ts": 2,
         "backend/lunora/agent/thread-vector-archived.ts": 1,
@@ -261,7 +261,6 @@
         "apps/web/vitest.setup.ts": 2,
         "backend/lunora/acp/lib/changes.ts": 1,
         "backend/lunora/agent/connector-state-shape.ts": 1,
-        "backend/lunora/agent/deleted-authors.test.ts": 1,
         "backend/lunora/agent/org-share.test.ts": 1,
         "backend/lunora/agent/thread-summaries.test.ts": 1,
         "backend/lunora/auth.ts": 1,
@@ -739,6 +738,7 @@
         "apps/desktop/src/acp/ports/process-table.ts": 1,
         "apps/desktop/src/acp/processes.ts": 1,
         "apps/desktop/src/acp/protocol.ts": 2,
+        "apps/desktop/src/acp/session.ts": 1,
         "apps/desktop/src/acp/turn.ts": 1,
         "apps/desktop/src/acp/untrusted-project.ts": 1,
         "apps/desktop/src/browser/questions.ts": 1,
@@ -1010,9 +1010,6 @@
         "backend/lunora/plugins/install-action.test.ts": 1,
         "backend/lunora/triggers/event-sources/sources.test.ts": 1,
         "backend/lunora/vault/functions.test.ts": 1
-    },
-    "unlisted-claim-scope": {
-        "backend/lunora/agent/deleted-authors.ts": 1
     },
     "unmasked-token-argument": {
         "backend/lunora/acp/checkpoints.ts": 1,
