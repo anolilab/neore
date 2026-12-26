@@ -835,10 +835,11 @@ describe("an admin grantee's invites", () => {
     it("work while their maker is an admin, and end when the owner lowers the role", async () => {
         const threadId = await newThread();
         const friend = await insertUser();
+        const secondFriend = await insertUser();
 
         await giveAccess(threadId, "admin");
 
-        const [first, second] = [await inviteFrom(GRANTEE, threadId), await insertUser()];
+        const first = await inviteFrom(GRANTEE, threadId);
 
         await expect(as(friend).mutation(acceptThreadInvite as never, { inviteToken: first } as never)).resolves.toMatchObject({ permission: "admin" });
 
@@ -850,7 +851,7 @@ describe("an admin grantee's invites", () => {
             await ctx.db.patch("threadAccess", grant._id, { permission: "write" });
         });
 
-        await expect(as(second).mutation(acceptThreadInvite as never, { inviteToken: later } as never)).rejects.toThrow("no longer valid");
+        await expect(as(secondFriend).mutation(acceptThreadInvite as never, { inviteToken: later } as never)).rejects.toThrow("no longer valid");
     });
 
     it("are refused, with the grant taken back, when their maker is removed while the accept runs", async () => {

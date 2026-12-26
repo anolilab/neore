@@ -411,7 +411,7 @@ export const createThreadInvite = authMutation
         threadId: v.id("threads"),
     })
     .output(v.object({ expiresAt: v.number(), inviteToken: v.string() }))
-    .mutation(async ({ args: { customHours, expirationType, permission, threadId, ...args }, ctx: context }) => {
+    .mutation(async ({ args: { customHours, expirationType, invitedEmail: address, permission, threadId }, ctx: context }) => {
         const { userId } = context.user;
 
         // Validate threadId is not empty
@@ -438,7 +438,7 @@ export const createThreadInvite = authMutation
         refuseHostThread(accessResult.thread, "shared");
 
         // As an account's address is stored, so that account's erasure finds the invite (`agent/gdpr.ts#eraseThreadInvitesForUser`).
-        const invitedEmail = args.invitedEmail.trim().toLowerCase();
+        const invitedEmail = address.trim().toLowerCase();
 
         // Check if invite already exists for this email and thread
         const invites = await context.runQuery(internal.agent.sharing.listThreadInvites, {

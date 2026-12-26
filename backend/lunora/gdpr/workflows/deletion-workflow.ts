@@ -1164,41 +1164,27 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
     );
     await eraseThreadCascade("delete-user-thread-cascade-final");
 
-    const finalDrains = [
-        { call: internal.gdpr.steps.deletion_steps.deleteUserDocuments, name: "delete-user-documents-final" },
-        { call: internal.gdpr.steps.deletion_steps.deleteUserPresentations, name: "delete-user-presentations-final" },
-        { call: internal.gdpr.steps.deletion_steps.deleteUserPersistentStreams, name: "delete-user-persistent-streams-final" },
+    const { deletion_steps: deletionSteps } = internal.gdpr.steps;
+    const beforeThreads = [
+        { call: deletionSteps.deleteUserDocuments, name: "delete-user-documents-final" },
+        { call: deletionSteps.deleteUserPresentations, name: "delete-user-presentations-final" },
+        { call: deletionSteps.deleteUserPersistentStreams, name: "delete-user-persistent-streams-final" },
         { call: steps.deleteUserSubAgentRuns, name: "delete-user-sub-agent-runs-final" },
     ];
+    const afterThreads = [
+        { call: steps.deleteUserIntegrations, name: "delete-user-integrations-final" },
+        { call: steps.deleteUserThreadSummaries, name: "delete-user-thread-summaries-final" },
+        { call: steps.deleteUserGrantRevisions, name: "delete-user-grant-revisions-final" },
+    ];
+    const drainEach = async (drains: typeof beforeThreads): Promise<void> => {
+        for (const { call, name } of drains) {
+            await drain(name, async (round) => await context.run(call, { userId: args.userId }, { dedupId: stepDedupId(scope, name, round) }));
+        }
+    };
 
-    for (const { call, name } of finalDrains) {
-        await drain(name, async (round) => await context.run(call, { userId: args.userId }, { dedupId: stepDedupId(scope, name, round) }));
-    }
-
+    await drainEach(beforeThreads);
     await eraseThreads("delete-user-threads-final", MAX_FINAL_THREAD_WALK_STEPS);
-    await drain(
-        "delete-user-integrations-final",
-        async (round) =>
-            await context.run(steps.deleteUserIntegrations, { userId: args.userId }, { dedupId: stepDedupId(scope, "delete-user-integrations-final", round) }),
-    );
-    await drain(
-        "delete-user-thread-summaries-final",
-        async (round) =>
-            await context.run(
-                steps.deleteUserThreadSummaries,
-                { userId: args.userId },
-                { dedupId: stepDedupId(scope, "delete-user-thread-summaries-final", round) },
-            ),
-    );
-    await drain(
-        "delete-user-grant-revisions-final",
-        async (round) =>
-            await context.run(
-                steps.deleteUserGrantRevisions,
-                { userId: args.userId },
-                { dedupId: stepDedupId(scope, "delete-user-grant-revisions-final", round) },
-            ),
-    );
+    await drainEach(afterThreads);
 
     // Every chat invite that names them, on anyone's chat: an invite outlives its use, and the chat it was for.
     await drain(
