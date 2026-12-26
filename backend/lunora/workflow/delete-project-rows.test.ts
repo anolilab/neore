@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
+import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 import type { WorkflowNode } from "./core";
 import { cancelRun, claimStep, finishStep, startRun, STEP_DEADLINE_MS, stopRunOfDeletedWorkflow, sweepRuns } from "./engine";
@@ -73,7 +74,8 @@ const statusOf = async (id: string): Promise<string> =>
     });
 
 /** One page of the erase, as the job runs it: what it answered. */
-const page = async (projectId: string): Promise<WorkflowErasePage> => await harness.run(async (ctx: any) => await eraseWorkflowRowsOfProject(ctx, projectId));
+const page = async (projectId: string): Promise<WorkflowErasePage> =>
+    await harness.run(async (ctx: any) => await eraseWorkflowRowsOfProject(ctx, projectId as Id<"projects">));
 
 /** Runs the job until it schedules no next page, as the scheduler would: the number of pages. */
 const erase = async (projectId: string): Promise<number> => {
