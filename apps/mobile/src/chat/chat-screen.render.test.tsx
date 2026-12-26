@@ -14,7 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttachmentList } from "@/chat/attachments/attachment-list";
 import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
+import { SESSION_STARTING_WAIT_MS, START_IN_PROGRESS_RETRY_MS } from "@/chat/start-send";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
+import { STOPPED_BEFORE_SENDING_MESSAGE } from "@/chat/unsent-send";
 import { incomingShares } from "@/share-in/share-store";
 
 import ChatScreen from "../../app/chat/[threadId]";
@@ -2070,7 +2072,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
     const mounted: { container?: HTMLElement; root?: Root } = {};
     const session = { _id: "s1", agentKey: "claude", agentLabel: "Claude Code", createdAt: 1, deviceId: "d1", folderId: "f1", folderLabel: "my-app", status: "idle", threadId: "t1" };
     const posted: { body: { text: string }; url: string }[] = [];
-    let answer: () => Response = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+    let answer: () => Promise<Response> | Response = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
 
     /** Plays one answer to every live query of that name. */
     const push = (name: string, value: unknown) => {
@@ -2248,6 +2250,92 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(harness.startedIds).toStrictEqual([]);
     });
 
+    describe("whose agent is opening its session again", () => {
+        const starting = () => Response.json({ error: "session_starting" }, { status: 409 });
+        const pause = async (ms: number) => {
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(ms);
+            });
+        };
+
+        beforeEach(async () => {
+            vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+            answer = starting;
+            await open({ canReopen: true, status: "ended" });
+            type("Fix the build");
+            await press("Send", () => expect(posted).toHaveLength(1));
+        });
+
+        it("keeps the message on screen and sends it by itself, once, when the session is ready", async () => {
+            expect(content()).toContain("Fix the build");
+            expect(content()).not.toContain("Try again");
+            expect(button("Resend")).toBeUndefined();
+
+            answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            await pause(START_IN_PROGRESS_RETRY_MS);
+            await pause(SESSION_STARTING_WAIT_MS);
+
+            expect(posted.map(({ body }) => body)).toStrictEqual([
+                { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
+                { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
+            ]);
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        it("gives the message back with the reason when the session cannot start", async () => {
+            answer = () => Response.json({ error: "offline" }, { status: 409 });
+            await pause(START_IN_PROGRESS_RETRY_MS);
+
+            expect(button("Resend")).toBeDefined();
+            expect(content()).toContain("Your computer is offline.");
+            expect(content()).not.toContain("may have been sent");
+        });
+
+        it("says that it waits, and gives the message back at once when the person cancels", async () => {
+            expect(content()).toContain("Starting the agent. Your message goes out once it is up.");
+
+            await press("Cancel this message", () => expect(button("Resend")).toBeDefined());
+            await pause(SESSION_STARTING_WAIT_MS);
+
+            expect(posted).toHaveLength(1);
+            expect(button("Cancel this message")).toBeUndefined();
+            expect(returnedPrompts.list("t1")).toMatchObject([{ clientMessageId: "client-message-id-1", prompt: "Fix the build", reason: STOPPED_BEFORE_SENDING_MESSAGE }]);
+        });
+
+        it("goes on with a message the server took before the cancel reached it", async () => {
+            let take: (() => void) | undefined;
+
+            answer = async () => {
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node 22.11; the package allows 22.0
+                await new Promise<void>((resolve) => {
+                    take = resolve;
+                });
+
+                return Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            };
+            await pause(START_IN_PROGRESS_RETRY_MS);
+            await press("Cancel this message", () => expect(take).toBeDefined());
+            await act(async () => {
+                take?.();
+            });
+
+            expect(posted).toHaveLength(2);
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+            expect(button("Resend")).toBeUndefined();
+            expect(button("Cancel this message")).toBeUndefined();
+        });
+
+        it("stops waiting when the chat is left, and keeps the message for that chat alone", async () => {
+            act(() => {
+                mounted.root?.unmount();
+            });
+            await pause(SESSION_STARTING_WAIT_MS);
+
+            expect(posted).toHaveLength(1);
+            expect(returnedPrompts.list("t1")).toMatchObject([{ clientMessageId: "client-message-id-1", prompt: "Fix the build", threadId: "t1" }]);
+        });
+    });
+
     it("says why the computer never answered, from the saved failure", async () => {
         harness.newerMessages = [{ _creationTime: 3, error: "The computer did not answer.", id: "a2", parts: [], role: "assistant", status: "failed" }];
         await open();
@@ -2278,6 +2366,9 @@ describe("the chat screen of a chat that runs on a computer", () => {
 
     it("takes a message in a session whose agent never opened: the server opens a new one", async () => {
         await open({ canReopen: true, status: "ended" });
+
+        expect(content()).toContain("Claude Code · my-app · Ready");
+
         type("Fix the build");
         await press("Send", () => expect(posted).toHaveLength(1));
     });
@@ -2289,6 +2380,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
         await open({ canReopen: true, status: "ended", ...over });
 
         expect(content()).toContain(reason);
+        expect(content()).toContain("Claude Code · my-app · Ended");
         type("Fix the build");
         await press("Send", () => expect(posted).toHaveLength(1));
     });
@@ -2298,6 +2390,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
         type("Fix the build");
 
         expect(button("Send")?.disabled).toBe(true);
+        expect(content()).toContain("Claude Code · my-app · Ended");
         expect(content().split("trust the project under Coding agents")).toHaveLength(2);
     });
 

@@ -70,6 +70,12 @@ export const isThreadRefusal = (error: unknown): boolean =>
 /** The send's first try is still being saved: the same send, sent again shortly, gets its ids. */
 export const isStartInProgress = (error: unknown): boolean => error instanceof ChatError && error.code === START_IN_PROGRESS_CODE;
 
+/** The code of a message to a chat whose coding agent is still opening its session (`POST /hosts/send`). */
+const SESSION_STARTING_CODE = "session_starting";
+
+/** The chat's agent is still opening its session, which this very send may have started: nothing was taken, and the same send goes once it is open. */
+export const isSessionStarting = (error: unknown): boolean => error instanceof ChatError && error.code === SESSION_STARTING_CODE;
+
 /** The `clientMessageId` belongs to a different request. */
 export const isClientMessageIdReused = (error: unknown): boolean => error instanceof ChatError && error.code === CLIENT_MESSAGE_ID_REUSED_CODE;
 

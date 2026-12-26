@@ -68,8 +68,8 @@ import { notifyQuietly } from "../notifications/notify";
 import { HOST_PERMISSION_ALERT_GRACE_MS, hostPermissionKey, markHostPermissionAlertsRead } from "./lib/permission-alert";
 import { verifyDeviceRequest } from "./lib/verify-device";
 import { isWorktreeBranch, markWorktreeFailed, WORKTREE_NOT_USED_REASON } from "./lib/worktree";
-import type { vAgentUsage } from "./validators";
-import { vHostEvent } from "./validators";
+import type { StoppedBy, vAgentUsage } from "./validators";
+import { vHostEvent, vStoppedBy } from "./validators";
 
 type Event = Infer<typeof vHostEvent>;
 type Usage = Infer<typeof vAgentUsage>;
@@ -417,7 +417,7 @@ const applyStartFailure = async (
  * lost its host's end (the desktop sends the close only after delivering its turns), so it ends as interrupted.
  * Answers success for a session it does not know or has already ended: the desktop has nothing more to try.
  */
-const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessionId: string, now: number): Promise<ApplyResult> => {
+const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessionId: string, now: number, reason?: StoppedBy): Promise<ApplyResult> => {
     const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
 
     if (!session || session.status === "ended") {
@@ -432,6 +432,12 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
         await ctx.db.patch("acpSessions", session._id, { openFailed: true });
         // A moved session that never opened: the chat did not move (`lib/move-end.ts#settleFailedMove`).
         await settleFailedMove(ctx, session._id);
+    }
+
+    // The app stopped, or the agent did not answer a Stop: the session opened and the person did not end it, so the chat goes on in a new one
+    // (`session-resume.ts`). Only this close of a live session sets it: one already ended (a removed computer, a deleted chat, a person's close) returned above.
+    if (reason !== undefined && session.status !== "starting") {
+        await ctx.db.patch("acpSessions", session._id, { stoppedBy: reason });
     }
 
     // A fork closed before its agent opened never held the source's conversation: the chat is not a branch of it, as a fork that did not fork.
@@ -844,6 +850,8 @@ export const applyHostEvents = internalMutation
         firstSeq: v.optional(v.number()),
         // The post starts a turn the agent began itself (`lib/own-turn.ts`): a post-level field for the same reason as `carriesHandoff`.
         ownTurn: v.optional(v.boolean()),
+        // A `close` only: the app stopped, or the agent did not answer a Stop, so the chat can go on in a new session (`closeSession`).
+        reason: v.optional(vStoppedBy),
         sessionId: v.string().max(MAX_LENGTH.id),
         threadId: v.optional(v.string().max(MAX_LENGTH.id)),
         turnId: v.optional(v.string().max(MAX_LENGTH.id)),
@@ -870,7 +878,7 @@ export const applyHostEvents = internalMutation
         await recordFirstSignedUse(ctx, device, now);
 
         if (args.close === true) {
-            return args.threadId === undefined && args.events.length === 0 ? await closeSession(ctx, device, args.sessionId, now) : REFUSED;
+            return args.threadId === undefined && args.events.length === 0 ? await closeSession(ctx, device, args.sessionId, now, args.reason) : REFUSED;
         }
 
         if (args.check === true) {

@@ -29,6 +29,7 @@ import {
     vHostEvent,
     vLastRestore,
     vMoveReason,
+    vStoppedBy,
     vWorktreeState,
     vPreviewPlace,
 } from "./validators";
@@ -144,7 +145,7 @@ const vExportSession = v.object({
         }),
     ),
     nativeSessionId: v.optional(v.string()),
-    // The session ended before its agent opened (the chat goes on with a new one), and the mark that a reopen runs in the folder, not the worktree.
+    // The session ended before its agent opened (`lib/sessions.ts#isReopenMarked`), and the mark that a reopen runs in the folder, not the worktree.
     openFailed: v.optional(v.boolean()),
     // The last option change the person made on this session, and how it ended (`acp/lib/calls.ts`).
     optionResult: v.optional(vAcpOptionResult),
@@ -153,6 +154,8 @@ const vExportSession = v.object({
     preview: v.optional(v.object({ openedAt: v.number(), places: v.optional(v.array(vPreviewPlace)), port: v.number(), until: v.optional(v.number()) })),
     reopenInFolder: v.optional(v.boolean()),
     status: vAcpSessionStatus,
+    // The app stopped, or the agent did not answer a Stop: the chat goes on in a new session.
+    stoppedBy: v.optional(vStoppedBy),
     threadId: v.string(),
     // The thread's worktree on the computer: its id and branch, where it stands, and the fixed phrase of a failure. No path ever reaches the backend.
     worktreeBranch: v.optional(v.string()),
@@ -318,6 +321,7 @@ export const collectAcpSessionsForExport = internalQuery
                     previewUntil,
                     reopenInFolder,
                     status,
+                    stoppedBy,
                     threadId,
                     worktreeBranch,
                     worktreeId,
@@ -364,6 +368,7 @@ export const collectAcpSessionsForExport = internalQuery
                                 },
                             }),
                         ...(reopenInFolder !== undefined && { reopenInFolder }),
+                        ...(stoppedBy !== undefined && { stoppedBy }),
                         ...(worktreeBranch !== undefined && { worktreeBranch }),
                         ...(worktreeId !== undefined && { worktreeId }),
                         ...(worktreeReason !== undefined && { worktreeReason }),
