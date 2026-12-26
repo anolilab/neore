@@ -9,6 +9,7 @@ import { judgeFacts, ruleOf } from "./access-reader";
 import { domainOfEmail } from "./domain-name";
 import type { OrganizationRules } from "./rules";
 import { INSTALLATION_SSO_METHOD } from "./rules";
+import { isSuspended } from "./suspension";
 
 /** The organization whose directory closed the account (`scim/store.ts`): the same rows, and the same conditions, as the Worker's reader asks. */
 const readClosedBy = async (
@@ -57,9 +58,25 @@ export const isAccountClosed = async (ctx: Pick<QueryCtx, "db" | "now">, userId:
         return false;
     }
 
-    const isSuspended = user.banned === true && (user.banExpires === undefined || user.banExpires >= ctx.now);
+    return isSuspended(user, ctx.now) || (await readClosedBy(ctx, user)) !== undefined;
+};
 
-    return isSuspended || (await readClosedBy(ctx, user)) !== undefined;
+/**
+ * What closed the account, for a claim that can wait: a directory's closure brings a pause that holds the work, a suspension ends it. An account
+ * under both is the directory's. Whoever treats the two alike asks {@link isAccountClosed}.
+ */
+export const accountClosure = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string): Promise<"directory" | "suspension" | undefined> => {
+    const user = await ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", userId) } });
+
+    if (!user) {
+        return undefined;
+    }
+
+    if ((await readClosedBy(ctx, user)) !== undefined) {
+        return "directory";
+    }
+
+    return isSuspended(user, ctx.now) ? "suspension" : undefined;
 };
 
 /** Whether a directory keeps the account closed now, by every condition the access check has. What takes credentials down asks this first. */

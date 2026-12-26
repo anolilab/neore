@@ -51,6 +51,7 @@ import {
     longestContextCharacters,
     mayExtractMemory,
     memoryToCarry,
+    readableRunError,
     readResumeInterruptedRuns,
     readRunPlan,
     readUsageLimitPreferences,
@@ -1440,14 +1441,7 @@ export const runStreamingAgent = internalAction
                 // written for the user; everything else goes through the one mapping the
                 // persisted message uses too. The raw error is in the log line above.
                 const customEndpoint = parseCustomModelId(model) !== null;
-                let safeMessage =
-                    isAgentRunError(error, "account-closed") ||
-                    isAgentRunError(error, "skill") ||
-                    isAgentRunError(error, "local-endpoint") ||
-                    isAgentRunError(error, "organization-policy") ||
-                    isAgentRunError(error, "plan-required")
-                        ? error.message
-                        : toUserFacingError(error, { customEndpoint });
+                let safeMessage = readableRunError(error) ?? toUserFacingError(error, { customEndpoint });
 
                 if (customEndpoint && isAgentRunError(error, "custom-endpoint")) {
                     safeMessage = "The custom endpoint for this model was removed or disabled. Pick another model or re-enable it in Settings → API Keys.";

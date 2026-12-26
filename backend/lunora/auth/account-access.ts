@@ -15,7 +15,7 @@ import { MEMBERSHIP_LIMIT } from "../lib/constants";
 import { enqueueJob } from "../lib/job-queue";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
-import { isClosedByDirectory } from "../organization-security/access-rows";
+import { isAccountClosed, isClosedByDirectory } from "../organization-security/access-rows";
 import { queueNotePrune } from "../project-notes/sweep";
 import { excludedAddressDigest } from "./lib/excluded-address";
 import { isOwnerRole } from "./lib/owner-role";
@@ -119,6 +119,17 @@ export const reopenMembership = async (ctx: MutationCtx, person: Person): Promis
 /** Sessions, or keys, one run ends: a session costs three D1 statements (read, delete, its history row). */
 const CREDENTIAL_PAGE = 10;
 
+/** Ends one page of the person's sessions (web, desktop, phone, extension); how many it ended. */
+const endSessionPage = async (ctx: MutationCtx, userId: string): Promise<number> => {
+    const { page: sessions } = await ctx.db.session.findMany({ consistency: "primary", limit: CREDENTIAL_PAGE, where: { userId } });
+
+    for (const session of sessions) {
+        await ctx.db.delete("session", session._id);
+    }
+
+    return sessions.length;
+};
+
 /**
  * Ends every session (web, desktop, phone, extension) and API key of a closed account, then its paired computers on its own shard. A page a
  * run. Asks each time whether the account is still closed: a late run must not sign out somebody who was let back in.
@@ -131,24 +142,34 @@ export const endCredentials = internalMutation
             return null;
         }
 
-        const { page: sessions } = await ctx.db.session.findMany({ consistency: "primary", limit: CREDENTIAL_PAGE, where: { userId } });
-
-        for (const session of sessions) {
-            await ctx.db.delete("session", session._id);
-        }
+        const endedSessions = await endSessionPage(ctx, userId);
 
         const { page: keys } =
-            sessions.length > 0
-                ? { page: [] }
-                : await ctx.db.apikey.findMany({ consistency: "primary", limit: CREDENTIAL_PAGE, where: { referenceId: userId } });
+            endedSessions > 0 ? { page: [] } : await ctx.db.apikey.findMany({ consistency: "primary", limit: CREDENTIAL_PAGE, where: { referenceId: userId } });
 
         for (const key of keys) {
             await ctx.db.delete("apikey", key._id);
         }
 
-        await (sessions.length + keys.length > 0
+        await (endedSessions + keys.length > 0
             ? enqueueJob(internal.auth.account_access.endCredentials, { userId }, { shardKey: ROOT_SHARD_KEY })
             : enqueueJob(internal.devices.closed_account.removeDevices, { userId }, { shardKey: userId }));
+
+        return null;
+    });
+
+/**
+ * Ends the sign-ins of a suspended account (`auth/admin.ts#banUser`), a page a run until none is left, so one that raced the suspension goes too.
+ * Its keys and computers stay: they are refused while the suspension stands. Asks each time whether the account is still closed, as
+ * {@link endCredentials} does.
+ */
+export const endSignInsOfSuspendedAccount = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { userId }, ctx }) => {
+        if ((await isAccountClosed(ctx, userId)) && (await endSessionPage(ctx, userId)) > 0) {
+            await enqueueJob(internal.auth.account_access.endSignInsOfSuspendedAccount, { userId }, { shardKey: userId });
+        }
 
         return null;
     });

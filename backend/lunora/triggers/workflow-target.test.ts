@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { LunoraError } from "lunorash/server";
 
-import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
+import { ACCOUNT_CLOSED_CODE } from "../tasks/account";
 import { checkedWorkflowTarget, workflowInputs, workflowRefusal } from "./workflow-target";
 
 const PROJECTS: Record<string, { projectType: string; userId: string }> = {
@@ -39,7 +39,11 @@ describe(checkedWorkflowTarget, () => {
 it("blames the trigger for a refusal its owner can fix, not for a full queue, a closed account or a fault", () => {
     expect(workflowRefusal(new LunoraError("BAD_REQUEST", "topic: is required"))).toStrictEqual({ isPassing: false, reason: "topic: is required" });
     expect(workflowRefusal(new LunoraError("TOO_MANY_REQUESTS", "Too many"))).toStrictEqual({ isPassing: true, reason: "Too many" });
-    expect(workflowRefusal(new LunoraError("FORBIDDEN", ACCOUNT_CLOSED_MESSAGE))).toStrictEqual({ isPassing: true, reason: ACCOUNT_CLOSED_MESSAGE });
+    expect(workflowRefusal(new LunoraError("FORBIDDEN", "Closed", { data: { code: ACCOUNT_CLOSED_CODE } }))).toStrictEqual({
+        isPassing: true,
+        reason: "Closed",
+    });
+    expect(workflowRefusal(new LunoraError("FORBIDDEN", "You left"))).toStrictEqual({ isPassing: false, reason: "You left" });
     expect(workflowRefusal(new Error("socket closed"))).toBeUndefined();
 });
 

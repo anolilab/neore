@@ -5,7 +5,7 @@
  */
 import { parseCustomModelId } from "@neore/ai/models";
 
-import { isAgentRunError } from "../chat/lib/agent-run";
+import { isAgentRunError, readableRunError } from "../chat/lib/agent-run";
 import { toUserFacingError } from "../chat/lib/user-facing-error";
 
 /**
@@ -23,21 +23,16 @@ export class TaskRunError extends Error {
 export const stopsRecurrence = (error: unknown): boolean => isAgentRunError(error, "left-organization");
 
 /**
- * What the task shows as its error. Our own {@link TaskRunError} and the run's
- * own refusal for a task whose owner left its organization pass through;
+ * What the task shows as its error. Our own {@link TaskRunError} and the
+ * refusals a run words for the person (`readableRunError`) pass through;
  * anything else — provider, gateway or runtime — goes through the shared mapper,
  * which never echoes raw text (it can carry internal URLs and upstream
  * payloads). The raw error is logged by the caller.
  */
 export const taskErrorMessage = (error: unknown, model: string | undefined): string => {
-    if (
-        error instanceof TaskRunError ||
-        isAgentRunError(error, "account-closed") ||
-        isAgentRunError(error, "left-organization") ||
-        isAgentRunError(error, "organization-policy")
-    ) {
+    if (error instanceof TaskRunError) {
         return error.message;
     }
 
-    return toUserFacingError(error, { customEndpoint: model !== undefined && parseCustomModelId(model) !== null });
+    return readableRunError(error) ?? toUserFacingError(error, { customEndpoint: model !== undefined && parseCustomModelId(model) !== null });
 };

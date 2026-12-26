@@ -35,7 +35,7 @@ import { redactSecrets } from "../lib/secret-redaction";
 import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../lib/stored-url-fields";
 import { MAX_LENGTH } from "../lib/validators";
 import { notifyQuietly } from "../notifications/notify";
-import { isAccountClosed, isClosedByDirectory } from "../organization-security/access-rows";
+import { accountClosure } from "../organization-security/access-rows";
 import { ACCOUNT_CLOSED_MESSAGE, chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds } from "../tasks/account";
 import { accumulateUsage, createBranchRouter, createEmptyUsage, type ExecutionContext, getExecutionOrder, getLastOutput, getSourceNodes } from "./core";
 import {
@@ -660,16 +660,16 @@ export const claimStep = internalMutation
             return null;
         }
 
-        const isClosed = await isAccountClosed(ctx, execution.userId);
+        const closure = await accountClosure(ctx, execution.userId);
 
         // Held, not claimed: the end of the pause sends it again. An account a directory closed is about to be paused.
-        if ((await pauseScopeOf(ctx, { userId: execution.userId })) !== undefined || (isClosed && (await isClosedByDirectory(ctx, execution.userId)))) {
+        if ((await pauseScopeOf(ctx, { userId: execution.userId })) !== undefined || closure === "directory") {
             await ctx.db.patch("nodeExecutions", step._id, { dueAt: ctx.now + PAUSED_RECHECK_MS });
 
             return null;
         }
 
-        if (isClosed) {
+        if (closure === "suspension") {
             await ctx.db.patch("nodeExecutions", step._id, { completedAt: ctx.now, error: ACCOUNT_CLOSED_MESSAGE, status: "failed" });
             await advanceRun(ctx, executionId);
 

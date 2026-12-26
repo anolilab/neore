@@ -975,19 +975,24 @@ export const isInReflectionWindow = (now: number, timeZone: string | null | unde
     return hour >= REFLECTION_WINDOW.startHour && hour < REFLECTION_WINDOW.endHour;
 };
 
-export type ReflectionIneligibility = "already_ran" | "inactive" | "memory_disabled" | "outside_window";
+export type ReflectionIneligibility = "account_closed" | "already_ran" | "inactive" | "memory_disabled" | "outside_window";
 
 /**
  * Whether a run due now should proceed. Memory is OPT-IN — `memoryEnabled`
  * absent is off, and the caller must pass what `isMemoryEnabled` answers.
  */
 export const checkReflectionEligibility = (input: {
+    accountClosed: boolean;
     lastActiveAt: number | undefined;
     lastRunLocalDay: string | undefined;
     memoryEnabled: boolean;
     now: number;
     timeZone: string | null | undefined;
 }): { eligible: true; localDay: string } | { eligible: false; reason: ReflectionIneligibility } => {
+    if (input.accountClosed) {
+        return { eligible: false, reason: "account_closed" };
+    }
+
     if (!input.memoryEnabled) {
         return { eligible: false, reason: "memory_disabled" };
     }

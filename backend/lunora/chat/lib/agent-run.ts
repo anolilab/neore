@@ -121,6 +121,7 @@ export const INTERNAL_PREFIX_RE = /^internal-/;
  * - `organization-policy`: a model of the user's own endpoint (or one that runs in their browser) in an organization whose policy
  *   lists the models it allows. Its message is ours and safe to show.
  * - `account-closed`: a run of a suspended account, or of one an organization's directory closed. It may open again, so nothing is stopped for good.
+ *   Its message is ours and safe to show.
  * - `left-organization`: a headless run (trigger, task, eval, sub-agent) whose owner
  *   is no longer a member of the organization it was created in. It fails the same
  *   way every time, so its trigger or task stops. Its message is ours and safe to show.
@@ -150,25 +151,34 @@ export class AgentRunError extends Error {
 
 export const isAgentRunError = (error: unknown, kind: AgentRunErrorKind): error is AgentRunError => error instanceof AgentRunError && error.kind === kind;
 
+/** The kinds whose message is written for the person: it says what would have to change, which a retry does not. */
+const READABLE_RUN_ERRORS: ReadonlySet<AgentRunErrorKind> = new Set<AgentRunErrorKind>([
+    "account-closed",
+    "left-organization",
+    "local-endpoint",
+    "organization-policy",
+    "plan-required",
+    "skill",
+]);
+
+/** The run's own words for its failure, when they may be shown as they are; `undefined` for an error to map or to word otherwise. */
+export const readableRunError = (error: unknown): string | undefined =>
+    error instanceof AgentRunError && READABLE_RUN_ERRORS.has(error.kind) ? error.message : undefined;
+
 /**
- * What a failed approval continuation tells the person and a waiting parent run. A request no longer pending and an owner who
- * left the run's organization say why, since retrying would fail the same way; anything else is a failure worth retrying.
+ * What a failed approval continuation tells the person and a waiting parent run. A request no longer pending and a refusal
+ * of the run's own say why, since retrying would fail the same way; anything else is a failure worth retrying.
  */
 export const continuationFailureMessage = (error: unknown): string => {
     if (isAgentRunError(error, "stale-approval")) {
         return "This tool request is no longer pending.";
     }
 
-    if (
-        isAgentRunError(error, "account-closed") ||
-        isAgentRunError(error, "left-organization") ||
-        isAgentRunError(error, "organization-policy") ||
-        error instanceof OrganizationModelPolicyError
-    ) {
+    if (error instanceof OrganizationModelPolicyError) {
         return error.message;
     }
 
-    return "An error occurred while continuing the response. Please try again.";
+    return readableRunError(error) ?? "An error occurred while continuing the response. Please try again.";
 };
 
 export interface RunModel {

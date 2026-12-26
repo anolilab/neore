@@ -27,7 +27,6 @@ import { getUserEffectiveSettings } from "../auth/lib/settings-resolver";
 import { DEVICE_SIGNATURE_WINDOW_MS } from "../devices/lib/constants";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { claimOnce } from "../lib/claim-once";
-import { patchRow } from "../lib/patch";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { isAccountClosed } from "../organization-security/access-rows";
@@ -38,10 +37,9 @@ import {
     heldTokensOf,
     holdOf,
     MAX_HELD_TOKENS_PER_USER,
-    noteOwedRevoke,
+    oweGatewayRevoke,
     PENDING_MINT_MS,
     pruneLedger,
-    queueGatewayRevoke,
     redriveOwedRevokes,
     revokeAll,
     revokeTokensOfSession,
@@ -284,11 +282,7 @@ export const confirmHostGatewayMint = internalMutation
 
         if (row?.state !== "pending") {
             if (row) {
-                const now = Date.now();
-
-                await patchRow(ctx.db, "acpGatewayTokens", row, { revokePendingSince: now });
-                await queueGatewayRevoke(row);
-                await noteOwedRevoke(ctx, row.userId, now);
+                await oweGatewayRevoke(ctx, [row], Date.now());
             }
 
             return { outcome: "revoked" as const };
