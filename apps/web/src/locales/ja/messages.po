@@ -22825,9 +22825,14 @@ msgstr "はじめに"
 msgid "Invalid chat ID"
 msgstr "無効なチャット ID です"
 
+#: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email address"
 msgstr "メールアドレスが無効です"
+
+#: src/features/auth/hooks/use-email-schema.ts
+msgid "Invalid email format or aliasing not allowed"
+msgstr "メールアドレスが無効か、エイリアスは使用できません"
 
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email or password"
@@ -47741,6 +47746,7 @@ msgstr "タイトル"
 msgid "Title (optional)"
 msgstr "タイトル（任意）"
 
+#: src/features/projects/components/project-form-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Title is required"

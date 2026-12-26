@@ -14,12 +14,12 @@ import { strictObject, string } from "zod";
 
 import Captcha from "@/features/auth/components/captcha/captcha";
 import useCaptcha from "@/features/auth/hooks/use-captcha";
+import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { withInviteToken } from "@/features/auth/lib/invite-token";
 import { MIN_PASSWORD_LENGTH } from "@/features/auth/lib/password-rules";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
-import emailSchema from "@/features/auth/validators/email-schema";
 import { clearThreadListCache } from "@/features/chat/thread-list/lib/thread-list-cache";
 import { trackEvent } from "@/lib/analytics";
 
@@ -51,6 +51,7 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
     const isHydrated = useIsHydrated();
     const { authClient, toast } = useAuth();
     const { t } = useLingui();
+    const emailSchema = useEmailSchema();
 
     const formSchema = strictObject({
         confirmPassword: string().min(1, {
@@ -135,15 +136,7 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return result.error.flatten().fieldErrors;
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 

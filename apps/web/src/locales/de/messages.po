@@ -22825,9 +22825,14 @@ msgstr "Intro"
 msgid "Invalid chat ID"
 msgstr "Ungültige Chat-ID"
 
+#: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email address"
 msgstr "Ungültige E-Mail-Adresse"
+
+#: src/features/auth/hooks/use-email-schema.ts
+msgid "Invalid email format or aliasing not allowed"
+msgstr "Ungültige E-Mail-Adresse oder nicht erlaubter Alias"
 
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email or password"
@@ -47741,6 +47746,7 @@ msgstr "Titel"
 msgid "Title (optional)"
 msgstr "Titel (optional)"
 
+#: src/features/projects/components/project-form-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Title is required"

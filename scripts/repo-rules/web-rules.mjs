@@ -1,5 +1,5 @@
 /** Rules for the React code of the web app and the packages it renders with. */
-import { calleeName, contains, isCall, isFunction, keyName, memberName, unwrap } from "./ast.mjs";
+import { calleeName, contains, hasSpread, isCall, isFunction, keyName, memberName, property, unwrap } from "./ast.mjs";
 import { walk } from "./engine.mjs";
 import { isSource } from "./general-rules.mjs";
 
@@ -216,7 +216,46 @@ const returnedValues = (fn) => {
     return found;
 };
 
-/** A form takes anything a validator returns, except nothing, as an error: a `{ success }` result blocks it for good. */
+/** The values an expression can end as: both sides of `a ? b : c`, `a && b` and `a ?? b`. */
+const outcomes = (node) => {
+    const value = unwrap(node);
+
+    if (value?.type === "ConditionalExpression") {
+        return [...outcomes(value.consequent), ...outcomes(value.alternate)];
+    }
+
+    return value?.type === "LogicalExpression" ? [...outcomes(value.left), ...outcomes(value.right)] : [value];
+};
+
+/** Zod's own shapes of a failed parse; none of them has `fields`. */
+const ZOD_RESULT = /^(?:flatten|flattenError|format|formatError|prettifyError|safeParse|safeParseAsync|treeifyError)$/u;
+
+/** A returned value that is not `{ fields }`, as far as the expression itself tells. A name is not followed to what it holds. */
+const isNotFieldErrors = (value) => {
+    switch (value?.type) {
+        case "CallExpression": {
+            return ZOD_RESULT.test(calleeName(value) ?? "");
+        }
+        case "Literal": {
+            return typeof value.value === "string";
+        }
+        case "MemberExpression": {
+            return memberName(value) === "message" || memberName(value) === "fieldErrors";
+        }
+        case "ObjectExpression": {
+            return !hasSpread(value) && !property(value, "fields");
+        }
+        case "TaggedTemplateExpression":
+        case "TemplateLiteral": {
+            return true;
+        }
+        default: {
+            return false;
+        }
+    }
+};
+
+/** A form takes anything a validator returns, except nothing, as an error, and shows only what is under `fields`. */
 export const formValidatorReturnsResult = {
     enter: (node, _parents, file) => {
         if (keyName(node) !== "validators" || node.value.type !== "ObjectExpression") {
@@ -226,14 +265,7 @@ export const formValidatorReturnsResult = {
         for (const entry of node.value.properties) {
             const validator = unwrap(entry.value);
 
-            if (
-                isFunction(validator) &&
-                returnedValues(validator).some(
-                    (value) =>
-                        (isCall(value) && /^safeParse(?:Async)?$/u.test(calleeName(value) ?? "")) ||
-                        (value?.type === "ObjectExpression" && value.properties.some((field) => keyName(field) === "success")),
-                )
-            ) {
+            if (isFunction(validator) && returnedValues(validator).some((value) => outcomes(value).some((outcome) => isNotFieldErrors(outcome)))) {
                 file.report(entry);
             }
         }
@@ -241,7 +273,7 @@ export const formValidatorReturnsResult = {
     files: isSource,
     id: "form-validator-returns-result",
     message:
-        "A form reads whatever a validator returns as an error, so a `safeParse` result blocks it even when the input is good. Pass the schema itself (`onChange: formSchema`): it also puts each message at its field.",
+        "A form reads whatever a validator returns as an error and shows only `{ fields: { name: { message } } }`: a string or a parse result blocks it with no reason on the screen, and a `safeParse` result blocks good input too. Pass the schema itself (`onChange: formSchema`), or return `{ fields }`.",
     needs: "validators",
 };
 

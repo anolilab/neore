@@ -13,13 +13,12 @@ type FieldControlProps = Pick<ComponentProps<"button">, "aria-describedby" | "ar
 
 interface PromptModelSelectorProps extends FieldControlProps {
     disabled?: boolean;
-    errorMessage?: string;
     onChange: (modelId: string | undefined) => void;
     showError?: boolean;
     value: string | undefined;
 }
 
-const PromptModelSelector: FC<PromptModelSelectorProps> = ({ disabled, errorMessage, onChange, showError, value, ...fieldControl }) => {
+const PromptModelSelector: FC<PromptModelSelectorProps> = ({ disabled, onChange, showError, value, ...fieldControl }) => {
     const { t } = useLingui();
     const models = useFeatureFlaggedModels();
     const selectedModel = findModelById(models, value);
@@ -48,7 +47,6 @@ const PromptModelSelector: FC<PromptModelSelectorProps> = ({ disabled, errorMess
                 placeholder={t`Select model (optional)`}
                 triggerProps={fieldControl}
             />
-            {showError && errorMessage && <p className="text-destructive text-xs">{errorMessage}</p>}
         </div>
     );
 };

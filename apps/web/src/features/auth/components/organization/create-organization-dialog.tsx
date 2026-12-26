@@ -67,7 +67,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
     });
 
     const formSchema = z.strictObject({
-        logo: z.string().optional(),
+        logo: z.string(),
         name: z.string().min(1, {
             message: t`Organization name is required`,
         }),
@@ -124,15 +124,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return z.treeifyError(result.error);
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 
@@ -290,8 +282,8 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                 <field.FormItem>
                                     <field.FormLabel>{t`Organization Slug`}</field.FormLabel>
 
-                                    <field.FormControl>
-                                        <div className="relative">
+                                    <div className="relative">
+                                        <field.FormControl>
                                             <Input
                                                 onBlur={field.handleBlur}
                                                 onChange={(e) => {
@@ -303,19 +295,17 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                                 placeholder={t`Enter organization slug`}
                                                 value={field.state.value}
                                             />
-                                            {field.state.value && field.state.value.length >= 3 && ORGANIZATION_SLUG_RE.test(field.state.value) && (
-                                                <div className="absolute top-1/2 right-3 -translate-y-1/2">
-                                                    {isCheckingSlug && <Loader2 className="text-muted-foreground size-4 animate-spin" />}
-                                                    {!isCheckingSlug && slugAvailability?.available === true && (
-                                                        <CheckCircle2Icon className="size-4 text-green-500" />
-                                                    )}
-                                                    {!isCheckingSlug && slugAvailability?.available === false && (
-                                                        <XCircleIcon className="size-4 text-red-500" />
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </field.FormControl>
+                                        </field.FormControl>
+                                        {field.state.value && field.state.value.length >= 3 && ORGANIZATION_SLUG_RE.test(field.state.value) && (
+                                            <div className="absolute top-1/2 right-3 -translate-y-1/2">
+                                                {isCheckingSlug && <Loader2 className="text-muted-foreground size-4 animate-spin" />}
+                                                {!isCheckingSlug && slugAvailability?.available === true && (
+                                                    <CheckCircle2Icon className="size-4 text-green-500" />
+                                                )}
+                                                {!isCheckingSlug && slugAvailability?.available === false && <XCircleIcon className="size-4 text-red-500" />}
+                                            </div>
+                                        )}
+                                    </div>
 
                                     {field.state.value && field.state.value.length >= 3 && !isCheckingSlug && slugAvailability?.available === false && (
                                         <p className="text-destructive text-sm">{t`This slug is already taken`}</p>

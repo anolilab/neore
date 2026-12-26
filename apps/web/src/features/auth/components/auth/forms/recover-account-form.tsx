@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { useAppForm } from "@neore/ui/components/form";
-import { InputOTP } from "@neore/ui/components/input-otp";
+import { Input } from "@neore/ui/components/input";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
 import { useStore } from "@tanstack/react-form";
@@ -16,18 +16,16 @@ import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 
 import type { AuthFormClassNames } from "../auth-form";
-import OTPInputGroup from "../otp-input-group";
 
 export interface RecoverAccountFormProperties {
     className?: string;
     classNames?: AuthFormClassNames;
     isSubmitting?: boolean;
-    otpSeparators?: 0 | 1 | 2;
     redirectTo?: string;
     setIsSubmitting?: (value: boolean) => void;
 }
 
-const RecoverAccountForm = ({ className, classNames, isSubmitting, otpSeparators = 0, redirectTo, setIsSubmitting }: RecoverAccountFormProperties) => {
+const RecoverAccountForm = ({ className, classNames, isSubmitting, redirectTo, setIsSubmitting }: RecoverAccountFormProperties) => {
     const { t } = useLingui();
     const isHydrated = useIsHydrated();
 
@@ -55,7 +53,7 @@ const RecoverAccountForm = ({ className, classNames, isSubmitting, otpSeparators
         onSubmit: async ({ value }: { value: { code: string } }) => {
             try {
                 await authClient.twoFactor.verifyBackupCode({
-                    code: value.code,
+                    code: value.code.trim(),
                     fetchOptions: { throw: true },
                 });
 
@@ -70,15 +68,7 @@ const RecoverAccountForm = ({ className, classNames, isSubmitting, otpSeparators
             }
         },
         validators: {
-            onChange: ({ value }: { value: { code: string } }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return result.error.flatten().fieldErrors;
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 
@@ -106,22 +96,20 @@ const RecoverAccountForm = ({ className, classNames, isSubmitting, otpSeparators
                             <field.FormLabel className={classNames?.label}>{t`Backup Code`}</field.FormLabel>
 
                             <field.FormControl>
-                                <InputOTP
-                                    className={classNames?.otpInput}
-                                    containerClassName={classNames?.otpInputContainer}
+                                {/* Not boxes of a fixed length: a code is longer than the authenticator's, with a hyphen and both cases. */}
+                                <Input
+                                    autoCapitalize="none"
+                                    autoComplete="one-time-code"
+                                    autoCorrect="off"
+                                    className={classNames?.input}
                                     disabled={isSubmitting}
-                                    maxLength={6}
-                                    onChange={(value) => {
-                                        field.handleChange(value);
-
-                                        if (value.length === 6) {
-                                            void form.handleSubmit();
-                                        }
+                                    onBlur={field.handleBlur}
+                                    onChange={(e) => {
+                                        field.handleChange(e.target.value);
                                     }}
+                                    spellCheck={false}
                                     value={field.state.value}
-                                >
-                                    <OTPInputGroup otpSeparators={otpSeparators} />
-                                </InputOTP>
+                                />
                             </field.FormControl>
 
                             <field.FormMessage className={classNames?.error} />

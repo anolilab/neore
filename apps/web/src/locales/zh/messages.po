@@ -22825,9 +22825,14 @@ msgstr "简介"
 msgid "Invalid chat ID"
 msgstr "聊天 ID 无效"
 
+#: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email address"
 msgstr "邮箱地址无效"
+
+#: src/features/auth/hooks/use-email-schema.ts
+msgid "Invalid email format or aliasing not allowed"
+msgstr "邮箱地址无效，或不允许使用别名"
 
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email or password"
@@ -47741,6 +47746,7 @@ msgstr "标题"
 msgid "Title (optional)"
 msgstr "标题（可选）"
 
+#: src/features/projects/components/project-form-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Title is required"

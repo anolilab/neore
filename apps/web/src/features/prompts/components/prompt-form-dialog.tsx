@@ -103,31 +103,6 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
     const form = useAppForm({
         defaultValues: getDefaultValues(editingPrompt),
         onSubmit: async ({ value }) => {
-            // Validate before submitting
-            const validationResult = validatePromptSettings(value.model, value.reasoningEffort, value.enabledFeatures, models);
-
-            if (!validationResult.isValid) {
-                // Set errors on form fields
-                const errorMap: Record<string, string> = {};
-
-                if (validationResult.errors.model) {
-                    errorMap.model = validationResult.errors.model;
-                }
-
-                if (validationResult.errors.reasoningEffort) {
-                    errorMap.reasoningEffort = validationResult.errors.reasoningEffort;
-                }
-
-                if (validationResult.errors.enabledFeatures && validationResult.errors.enabledFeatures.length > 0) {
-                    // Set first error for enabledFeatures
-                    errorMap.enabledFeatures = validationResult.errors.enabledFeatures[0] || "";
-                }
-
-                form.setErrorMap(errorMap);
-
-                return;
-            }
-
             const tagsArray = value.tags.flatMap((tag) => tag.text.trim() || []);
 
             // Sync variables with content to ensure we only save variables that are actually used
@@ -151,32 +126,16 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
         },
         validators: {
             onChange: ({ value }) => {
-                const errors: Record<string, string[]> = {};
+                const { errors } = validatePromptSettings(value.model, value.reasoningEffort, value.enabledFeatures, models);
+                // The effort and the features have no message of their own to show; what is wrong with them is that the model cannot take them.
+                const modelError = errors.model ?? errors.reasoningEffort ?? errors.enabledFeatures?.[0];
+                const fields = {
+                    ...(!value.name.trim() && { name: { message: t`Name is required` } }),
+                    ...(!value.content.trim() && { content: { message: t`Content is required` } }),
+                    ...(modelError && { model: { message: modelError } }),
+                };
 
-                if (!value.name.trim()) {
-                    errors.name = [t`Name is required`];
-                }
-
-                if (!value.content.trim()) {
-                    errors.content = [t`Content is required`];
-                }
-
-                // Validate settings
-                const validationResult = validatePromptSettings(value.model, value.reasoningEffort, value.enabledFeatures, models);
-
-                if (validationResult.errors.model) {
-                    errors.model = [validationResult.errors.model];
-                }
-
-                if (validationResult.errors.reasoningEffort) {
-                    errors.reasoningEffort = [validationResult.errors.reasoningEffort];
-                }
-
-                if (validationResult.errors.enabledFeatures) {
-                    errors.enabledFeatures = validationResult.errors.enabledFeatures;
-                }
-
-                return Object.keys(errors).length > 0 ? errors : undefined;
+                return Object.keys(fields).length > 0 ? { fields } : undefined;
             },
         },
     });
@@ -353,9 +312,8 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                                                 <field.FormLabel>{t`Model`}</field.FormLabel>
                                                 <field.FormControl>
                                                     <PromptModelSelector
-                                                        errorMessage={field.state.meta.errors?.[0]}
                                                         onChange={field.handleChange}
-                                                        showError={field.state.meta.errors && field.state.meta.errors.length > 0}
+                                                        showError={field.state.meta.errors.length > 0}
                                                         value={field.state.value}
                                                     />
                                                 </field.FormControl>

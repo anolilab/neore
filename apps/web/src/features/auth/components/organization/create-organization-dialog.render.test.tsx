@@ -111,4 +111,21 @@ describe("CreateOrganizationDialog", () => {
         });
         expect(queryClient.getQueryData(["billing-info"])).toBeUndefined();
     });
+
+    it("says why at the fields when the name is emptied and the slug has a space", async () => {
+        const user = userEvent.setup();
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <CreateOrganizationDialog onOpenChange={vi.fn()} open />
+            </QueryClientProvider>,
+        );
+
+        await user.type(screen.getByRole("textbox", { name: "Organization Name" }), "B{Backspace}");
+        await user.type(screen.getByRole("textbox", { name: "Organization Slug" }), "beta co");
+
+        expect(await screen.findByRole("textbox", { description: "Organization name is required", name: "Organization Name" })).toBeTruthy();
+        expect(await screen.findByRole("textbox", { description: "Organization slug is invalid", name: "Organization Slug" })).toBeTruthy();
+        expect(harness.create).not.toHaveBeenCalled();
+    });
 });
