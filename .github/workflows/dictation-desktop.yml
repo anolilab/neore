@@ -8,7 +8,10 @@
 # (`real-helper.test.ts`). A platform that cannot pass is left out of `SUPPORTED` in `src/dictation/catalog.ts`, which settings
 # shows as unavailable; `catalog.test.ts` asserts that table against the runner (`NEORE_DICTATION_EXPECT`).
 #
-# Runs on a pull request that touches dictation or the desktop shell, or by hand. Nothing else depends on it.
+# Six jobs on four OSes, two of them Windows, so it runs where it pays: on a pull request that touches dictation (its
+# code, helper build, end-to-end suite, or the desktop's dependencies), on a `desktop-v*` tag, every night when the
+# desktop changed on `main` that day, and by hand. A change elsewhere in the desktop shell is caught by the next
+# nightly run. Nothing else depends on it, and it is not a required check.
 
 name: "Dictation (desktop)"
 
@@ -16,7 +19,17 @@ on: # yamllint disable-line rule:truthy
     pull_request:
         paths:
             - ".github/workflows/dictation-desktop.yml"
-            - "apps/desktop/**"
+            - "apps/desktop/src/dictation/**"
+            - "apps/desktop/scripts/build-dictation-helper.mjs"
+            - "apps/desktop/e2e/dictation.spec.ts"
+            - "apps/desktop/e2e/fixtures/**"
+            - "apps/desktop/dictation-licenses/**"
+            - "apps/desktop/package.json"
+    push:
+        tags:
+            - "desktop-v*"
+    schedule:
+        - cron: "30 2 * * *"
     workflow_dispatch:
 
 concurrency:
@@ -31,10 +44,47 @@ env:
     MODEL_REVISION: "5359861c739e955e79d9a303bcbc70fb988958b1"
 
 jobs:
+    # The nightly run only when the desktop changed on `main` in the last day; every other trigger always runs.
+    changed:
+        name: "Desktop changed today"
+        if: "github.event_name == 'schedule'"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 5
+        outputs:
+            desktop: "${{ steps.commits.outputs.desktop }}"
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            - name: "Look for desktop commits"
+              id: "commits"
+              shell: "bash"
+              env:
+                  GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+                  GH_REPO: "${{ github.repository }}"
+              run: |
+                  set -euo pipefail
+                  since="$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+                  count=0
+                  for path in apps/desktop .github/workflows/dictation-desktop.yml; do
+                      found="$(gh api -X GET "repos/${GH_REPO}/commits" -f sha=main -f path="${path}" -f since="${since}" -F per_page=1 --jq 'length')"
+                      count=$((count + found))
+                  done
+                  if [[ "${count}" -gt 0 ]]; then
+                      echo "desktop=true" >> "${GITHUB_OUTPUT}"
+                  else
+                      echo "desktop=false" >> "${GITHUB_OUTPUT}"
+                      echo "No desktop commit on main since ${since}; nothing to test."
+                  fi
+
     # The Linux helper is built where the release builds it (the oldest runner it ships from, capped at that runner's glibc) and the
     # test legs below run that binary on the newer runners, so CI tests what ships. Windows builds in its own leg.
     linux-helper:
         name: "Speech helper (${{ matrix.os }})"
+        needs: "changed"
+        if: "${{ !cancelled() && (github.event_name != 'schedule' || needs.changed.outputs.desktop == 'true') }}"
         runs-on: "${{ matrix.os }}"
         timeout-minutes: 60
         strategy:
@@ -78,9 +128,9 @@ jobs:
 
     dictation:
         name: "Dictation (${{ matrix.os }})"
-        needs: "linux-helper"
+        needs: ["changed", "linux-helper"]
         # A failed Linux build must not skip the Windows legs; it fails the Linux ones by the missing artifact.
-        if: "${{ !cancelled() }}"
+        if: "${{ !cancelled() && (github.event_name != 'schedule' || needs.changed.outputs.desktop == 'true') }}"
         runs-on: "${{ matrix.os }}"
         timeout-minutes: 90
         strategy:
