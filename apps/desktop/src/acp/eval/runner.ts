@@ -175,12 +175,11 @@ export interface EvalConfig {
     /** How long one prompt may take before it is cancelled and the run counts as failed. */
     promptTimeoutMs?: number;
 
-    recoverCost?: (run: { arm: string; from: number; taskId: string; to: number; workdirName: string }) => number | undefined;
-
     /**
      * The cost of a run that timed out and reported none, read from somewhere else (the metering proxy's log): `from` and `to` are the run's start and end in
      * milliseconds since the epoch. Undefined when there is no line for the run: that is a cost gap and stops the eval, as a missing cost does.
      */
+    recoverCost?: (run: { arm: string; from: number; taskId: string; to: number; workdirName: string }) => number | undefined;
     /** How long to wait after a timed-out run's session is closed before reading its cost (`recoverCost`): the proxy counts a request when its answer or its client ends. */
     recoverSettleMs?: number;
     /** How a run's working copy is removed; a test replaces it with one that fails. The default removes it, with a few retries. */
