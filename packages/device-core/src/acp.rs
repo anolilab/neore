@@ -970,6 +970,17 @@ impl DeviceState {
             gateway_url: None,
         };
 
+        // The one place a start of the agent names an arm: the person's switch for steering. A variable of theirs never gets here
+        // (`validate_env_var` refuses every `NEORE_` name), and one left from elsewhere is dropped so only the switch decides.
+        env.remove(crate::agent_policy::ARMS_VARIABLE);
+
+        if settings.agent_steering {
+            env.insert(
+                crate::agent_policy::ARMS_VARIABLE.to_owned(),
+                crate::agent_policy::STEERING_ARM.to_owned(),
+            );
+        }
+
         prepare(saved_args, env, policy, gateway)
     }
 }

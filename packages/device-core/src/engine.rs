@@ -751,6 +751,7 @@ impl DeviceState {
             acp_context: settings.acp_context,
             acp_remote_sign_in: settings.acp_remote_sign_in,
             acp_ssh_agent: settings.acp_ssh_agent,
+            agent_steering: settings.agent_steering,
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
@@ -882,6 +883,7 @@ impl DeviceState {
             let enabling = update.acp_context == Some(true)
                 || update.mcp_import == Some(true)
                 || update.acp_remote_sign_in == Some(true)
+                || update.agent_steering == Some(true)
                 || update.acp_ssh_agent == Some(true)
                 || update.sudo_prompts == Some(true)
                 || update.sudo_touch_id == Some(true)
@@ -905,6 +907,8 @@ impl DeviceState {
                     "importing MCP servers"
                 } else if update.acp_remote_sign_in == Some(true) {
                     "signing in from other devices"
+                } else if update.agent_steering == Some(true) {
+                    "sending a message into a running turn"
                 } else if update.acp_ssh_agent == Some(true) {
                     "the use of your SSH keys"
                 } else if update.sudo_prompts == Some(true) {
@@ -971,6 +975,10 @@ impl DeviceState {
 
             if let Some(allowed) = update.acp_remote_sign_in {
                 settings.acp_remote_sign_in = allowed;
+            }
+
+            if let Some(allowed) = update.agent_steering {
+                settings.agent_steering = allowed;
             }
 
             if let Some(allowed) = update.acp_ssh_agent {
@@ -2210,6 +2218,8 @@ pub struct SettingsView {
     pub acp_remote_sign_in: bool,
     /// Whether this computer's coding agents may use the person's ssh agent.
     pub acp_ssh_agent: bool,
+    /// Whether Neore's own agent on this computer starts with steering (the `s11` arm).
+    pub agent_steering: bool,
     pub allow_rules: Vec<String>,
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
@@ -2296,6 +2306,9 @@ pub struct SettingsUpdate {
     pub acp_remote_sign_in: Option<bool>,
     /// Lets this computer's coding agents use the person's ssh agent. Local window only.
     pub acp_ssh_agent: Option<bool>,
+    /// Lets Neore's own agent on this computer take a message while a turn runs (the `s11` arm). Local window only; turning it on names
+    /// `expect_pairing_epoch`.
+    pub agent_steering: Option<bool>,
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
@@ -2362,6 +2375,7 @@ fn are_places(value: &Value) -> bool {
 fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_context = false;
     settings.acp_remote_sign_in = false;
+    settings.agent_steering = false;
     settings.acp_ssh_agent = false;
     settings.mcp_import = false;
     settings.sudo_prompts = false;
@@ -4346,6 +4360,7 @@ mod tests {
             &Settings {
                 acp_context: true,
                 acp_remote_sign_in: true,
+                agent_steering: true,
                 mcp_import: true,
                 allow_rules: vec!["fs_read".to_owned()],
                 folder_features: [(
@@ -4426,6 +4441,7 @@ mod tests {
         // Prompted and rule-approved calls both stop, and the new pairing starts without rules.
         assert!(!state.settings().acp_context);
         assert!(!state.settings().acp_remote_sign_in);
+        assert!(!state.settings().agent_steering);
         assert!(!state.mcp_import_allowed());
         // The switches of the folders are that account's consent too.
         assert!(state.settings().folder_features.is_empty());
@@ -4563,6 +4579,31 @@ mod tests {
         update(json!({ "acpRemoteSignIn": true, "expectPairingEpoch": epoch })).unwrap();
         update(json!({ "unpair": true })).unwrap();
         assert!(!state.settings().acp_remote_sign_in);
+    }
+
+    #[test]
+    fn steering_is_off_until_switched_on_names_its_pairing_and_ends_with_an_unpair() {
+        let (state, _dir, _) = paired_state_as("steering", "dev-steering");
+        let epoch = state.settings_view().pairing_epoch;
+        let update =
+            |json: serde_json::Value| state.settings_update(serde_json::from_value(json).unwrap());
+
+        assert!(!state.settings_view().agent_steering);
+
+        // A confirmation given under another pairing is refused.
+        assert!(update(json!({ "agentSteering": true, "expectPairingEpoch": epoch + 1 })).is_err());
+        assert!(!state.settings_view().agent_steering);
+
+        update(json!({ "agentSteering": true, "expectPairingEpoch": epoch })).unwrap();
+        assert!(state.settings_view().agent_steering);
+
+        // Switching off is never refused, whatever epoch it names.
+        update(json!({ "agentSteering": false, "expectPairingEpoch": 999 })).unwrap();
+        assert!(!state.settings_view().agent_steering);
+
+        update(json!({ "agentSteering": true, "expectPairingEpoch": epoch })).unwrap();
+        update(json!({ "unpair": true })).unwrap();
+        assert!(!state.settings().agent_steering);
     }
 
     #[test]
