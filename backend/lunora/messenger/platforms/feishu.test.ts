@@ -6,6 +6,7 @@ import { decryptFeishuPayload, feishuApiBase, parseFeishuEnvelope, validateFeish
 const ENCRYPT_KEY = "test key";
 const TOKEN = "verification-token";
 const NOW = 1_800_000_000_000;
+const WRONG_KEY_ERROR = /^(?:OperationError|SyntaxError)$/u;
 
 /** What Feishu does: AES-256-CBC, key = SHA-256(encrypt key), random IV prepended, base64. */
 const encrypt = async (payload: unknown, encryptKey = ENCRYPT_KEY): Promise<string> => {
@@ -57,7 +58,10 @@ describe("decryptFeishuPayload", () => {
     it("fails with the wrong key or a truncated body", async () => {
         const encrypted = await encrypt({ hello: "world" });
 
-        await expect(decryptFeishuPayload(encrypted, "wrong key")).rejects.toMatchObject({ name: "OperationError" });
+        // The padding check refuses a wrong key, except about once in 256 random IVs, when what it decrypts to is no JSON.
+        await expect(decryptFeishuPayload(encrypted, "wrong key")).rejects.toMatchObject({
+            name: expect.stringMatching(WRONG_KEY_ERROR),
+        });
         await expect(decryptFeishuPayload(encrypted.slice(0, 20), ENCRYPT_KEY)).rejects.toThrow("Feishu payload too short");
     });
 });
