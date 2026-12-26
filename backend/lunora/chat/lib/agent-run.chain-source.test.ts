@@ -146,6 +146,52 @@ describe("a resumed sub-agent child's tools", () => {
     });
 });
 
+describe("a resumed sub-agent child of a supervised chat", () => {
+    const resumeUnder = async (leadMode: () => unknown) => {
+        const runQuery = vi.fn(async (reference: unknown, args: Record<string, unknown>) => {
+            if ((reference as { __lunoraRef?: string }).__lunoraRef === "chat_tool_permissions:getThreadPermissionMode") {
+                expect(args).toStrictEqual({ threadId: "thread-1", userId });
+
+                return leadMode();
+            }
+
+            return JSON.stringify(Object.keys(args)) === `["threadId","userId"]` ? null : { toolName: TOOL };
+        });
+
+        await resumeApprovedRun({ runQuery } as never, {
+            approvalId: "approval-1",
+            approved: true,
+            config: { mcpServerNames: [], model: "gpt-4o", searchMode: "chat", stepsLeft: 5, subAgentRunId: "run-1", toolNames: [TOOL] } as never,
+            streamId: "stream-1",
+            threadId: "thread-1",
+            userId,
+        }).catch(() => undefined);
+
+        return vi.mocked(buildAgentTools).mock.lastCall?.[1];
+    };
+
+    it("still asks, also when that chat's mode cannot be read", async () => {
+        expect(
+            await resumeUnder(() => {
+                return { ceiling: null, mode: "supervised" };
+            }),
+        ).toMatchObject({ headless: true, unattendedMode: "supervised" });
+        expect(
+            await resumeUnder(() => {
+                throw new Error("unavailable");
+            }),
+        ).toMatchObject({ unattendedMode: "supervised" });
+    });
+
+    it("keeps its own rules under a chat that is not", async () => {
+        expect(
+            await resumeUnder(() => {
+                return { ceiling: null, mode: "full" };
+            }),
+        ).not.toHaveProperty("unattendedMode");
+    });
+});
+
 describe("a resumed sub-agent child's servers", () => {
     it("are narrowed by its chain's task, as before the pause", async () => {
         await resume("task:t1");

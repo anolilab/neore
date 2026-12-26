@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
-import { app, dialog, ipcMain, session, View, WebContentsView } from "electron";
+import { app, dialog, ipcMain, session, View, webContents as allContents, WebContentsView } from "electron";
 
 import { markAsDownloaded } from "../copy-file.js";
 import { isOwnFrame } from "../trust.js";
@@ -36,7 +36,7 @@ import type { PanelWindow } from "./panel.js";
 import { BrowserPanel } from "./panel.js";
 import { isProfileId } from "./profile.js";
 import type { ProfileView } from "./profiles.js";
-import { clearProfile, listProfiles } from "./profiles.js";
+import { allDone, clearEveryProfile, clearProfiles, listProfiles } from "./profiles.js";
 import { readAnswer } from "./questions.js";
 import { develop } from "./recording/develop.js";
 import { createPlayer } from "./recording/player.js";
@@ -45,6 +45,7 @@ import type { RecordingInfo } from "./recording/store.js";
 import { isRecordingId, RecordingStore } from "./recording/store.js";
 import { profileSession } from "./session.js";
 import { createSettingsStore, MAX_AGENTS } from "./settings.js";
+import { SignOut } from "./sign-out.js";
 import { siteAccess } from "./site-access.js";
 
 const WINDOW_DIR = path.join(__dirname, "browser-window");
@@ -65,16 +66,25 @@ export interface Browser {
     enabled: () => boolean;
 
     /**
-     * Ends what agents did here for an account that no longer has this computer. Their profiles stay, for when it comes back; the recordings of what they did
-     * are deleted, and recording is off again.
+     * The pairing ended or another one is in force: every tab closes, every profile (the person's and each agent's) is signed out and emptied, a login copied
+     * from another browser included, the recordings are deleted, and recording is off again. Throws, in words for the person, when anything of it stays.
      */
-    forgetAgents: () => void;
+    forgetPairing: (pairedAs: string | null) => Promise<void>;
+
     /** Copies the person's login for one site from another browser here, after they confirm; undefined when they do not. */
     importCookies: (request: unknown) => Promise<ImportResult | undefined>;
     /** The browsers a login can be copied from. */
     importSources: () => { id: string; label: string }[];
     /** Opens a web page in a new tab of the person's profile. `false` when the panel is off, so the caller uses the system browser. */
     open: (url: URL) => boolean;
+
+    /**
+     * Written down directly before an unpair, so one the app does not live to finish is made up for at its next start. Answers how to take it back when
+     * the unpair does not happen.
+     */
+    owePairing: () => () => void;
+    /** What this computer is paired as at the app's start. Another than the profiles were used under: the app ended between a pairing and its sign-out. */
+    ownedBy: (pairedAs: string | null) => void;
     profiles: () => ProfileView[];
     /** What agents did in the panel, for the person to look at. On this computer only. */
     recordings: {
@@ -87,7 +97,7 @@ export interface Browser {
         watch: (listener: () => void) => void;
     };
     setEnabled: (enabled: boolean) => void;
-    toggle: () => void;
+    toggle: () => Promise<void>;
 }
 
 export interface BrowserOptions {
@@ -374,7 +384,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
                 return page === undefined ? undefined : agentTab(id, page);
             },
             show: (id, profile) => {
-                const shown = settings.get().enabled && attach() ? panel.agentTab(id, profile) : undefined;
+                const shown = settings.get().enabled && !signOut.isOwed() && attach() ? panel.agentTab(id, profile) : undefined;
 
                 return shown === undefined ? undefined : agentTab(shown.id, shown.page);
             },
@@ -391,6 +401,35 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             recorder,
         },
     );
+
+    const signOut = new SignOut({
+        clear: async (signal) => {
+            // Before the tabs close, which would keep what was being recorded.
+            const recordingsGone = clearRecordings();
+
+            panel.closeAll();
+
+            await allDone([
+                recordingsGone,
+                (async () => {
+                    await importer.abandon();
+                    signal.throwIfAborted();
+                    await clearEveryProfile({
+                        known: Object.keys(settings.get().agents),
+                        pages: () => allContents.getAllWebContents(),
+                        sessionOf: (profile) => profileSession(profile, downloads),
+                        userData: app.getPath("userData"),
+                    });
+                    signal.throwIfAborted();
+                    // Last, and only once they are empty: the agents' names are the last account's, and recording was its choice.
+                    settings.update({ agents: {}, record: false });
+                })(),
+            ]);
+        },
+        isOwed: () => settings.get().signOut,
+        log: options.log,
+        setOwed: (owed) => settings.update({ signOut: owed }),
+    });
 
     const requireEnabled = (): void => {
         if (!settings.get().enabled) {
@@ -450,7 +489,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     };
 
     const ready = (): boolean => {
-        if (!settings.get().enabled) {
+        if (!settings.get().enabled || signOut.isOwed()) {
             return false;
         }
 
@@ -463,6 +502,10 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
             if (!isOwnFrame(event, current?.panel.controls.webContents, pageUrl)) {
                 throw new Error("browser: not the panel's controls");
+            }
+
+            if (channel !== BROWSER_CHANNEL.view && signOut.isOwed()) {
+                throw new Error("browser: the profiles are being signed out");
             }
 
             return handler(...args);
@@ -521,8 +564,54 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         }
     });
 
+    /** Not a window that blocks the app, which has the rest of an unpair or a start to do. */
+    const told = { isOpen: false };
+    const tellFailure = async (error: unknown): Promise<void> => {
+        if (told.isOpen) {
+            return;
+        }
+
+        told.isOpen = true;
+
+        try {
+            await dialog.showMessageBox({ detail: (error as Error).message, message: "The browser panel was not signed out", type: "error" });
+        } finally {
+            told.isOpen = false;
+        }
+    };
+
+    if (signOut.isOwed()) {
+        // eslint-disable-next-line unicorn/prefer-await -- the app's start does not wait for it; the panel does
+        signOut.settle().catch((error: unknown) => tellFailure(error));
+    }
+
+    const forgetPairing = async (pairedAs: string | null): Promise<void> => {
+        agents.reset();
+
+        const signedOut = signOut.run();
+
+        // Only once the sign-out is on disk as owed: until then the old pairing there is what the next start goes by.
+        if (settings.get().signOut) {
+            try {
+                settings.update({ pairedAs });
+            } catch {
+                options.log("[browser] the new pairing could not be written down");
+            }
+        }
+
+        await signedOut;
+    };
+
     return {
         agent: async (question) => {
+            if (question.phase !== "cancel" && settings.get().enabled && signOut.isOwed()) {
+                try {
+                    await signOut.settle();
+                } catch (error) {
+                    return { error: (error as Error).message };
+                }
+            }
+
             if (question.phase !== "cancel" && !settings.get().enabled) {
                 return { error: "The browser panel is switched off on this computer." };
             }
@@ -550,23 +639,17 @@ export const createBrowser = (options: BrowserOptions): Browser => {
                     await clearRecordings(profile);
                 } finally {
                     // Signed out in any case.
-                    await clearProfile(profile, profileSession(profile, downloads));
+                    await clearProfiles([{ profile, ses: profileSession(profile, downloads) }], allContents.getAllWebContents());
                 }
             }
 
             return agreed;
         },
         enabled: () => settings.get().enabled,
-        forgetAgents: () => {
-            agents.reset();
-            settings.update({ record: false });
-            // Before the tabs close, which would keep what was being recorded.
-            // eslint-disable-next-line unicorn/prefer-await -- the pairing does not wait for a disk
-            clearRecordings().catch(() => options.log("[browser] the recordings could not be deleted"));
-            panel.closeAgentTabs();
-        },
+        forgetPairing,
         importCookies: async (request) => {
             requireEnabled();
+            await signOut.settle();
 
             const result = await importer.run(readImportRequest(request));
 
@@ -580,6 +663,21 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         importSources: () => importer.sources(),
         // An address the panel would refuse is the caller's to open elsewhere.
         open: (url) => parsePageUrl(url.href) !== undefined && ready() && panel.newTab(url) !== undefined,
+        owePairing: () => signOut.owe(),
+        ownedBy: (pairedAs) => {
+            const { pairedAs: before } = settings.get();
+
+            if (before === undefined) {
+                try {
+                    settings.update({ pairedAs });
+                } catch {
+                    options.log("[browser] whose the profiles are could not be written down");
+                }
+            } else if (before !== pairedAs) {
+                // eslint-disable-next-line unicorn/prefer-await -- as at the start above
+                forgetPairing(pairedAs).catch((error: unknown) => tellFailure(error));
+            }
+        },
         profiles,
         recordings: {
             enabled: () => settings.get().record,
@@ -620,7 +718,17 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             options.log(`[browser] the panel was switched ${enabled ? "on" : "off"}`);
             options.onEnabledChange();
         },
-        toggle: () => {
+        toggle: async () => {
+            try {
+                if (settings.get().enabled) {
+                    await signOut.settle();
+                }
+            } catch (error) {
+                tellFailure(error);
+
+                return;
+            }
+
             if (ready()) {
                 panel.toggle();
             }

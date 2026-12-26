@@ -128,6 +128,7 @@ describe("the permission requests of a coding agent", () => {
         ["is of a resumed session", request({ options: [], restored: true }), text.restored],
         ["runs a command it does not name", request({ command: undefined }), text.commandMissing],
         ["proposes a plan that was cut", request({ command: undefined, incomplete: true, plan: "1. Read", toolKind: "switch_mode" }), text.incomplete],
+        ["proposes a plan it can only have accepted without its checks", request({ command: undefined, options: [], plan: "1. Read", toolKind: "switch_mode" }), text.bypassOnly],
         ["proposes a plan that did not come with it", request({ command: undefined, toolKind: "switch_mode" }), text.planMissing],
     ])("offers only a decline for a request that %s", (_case, unsafe, note) => {
         render();

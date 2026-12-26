@@ -227,7 +227,7 @@ describe("the pause", () => {
         expect(inputSchema.safeParse(SECRET_INPUT).success).toBe(true);
         expect(inputSchema.safeParse({ label: "Token", use: HEADER_USE }).success).toBe(true);
         expect(inputSchema.safeParse({ label: "Token", use: { kind: "provider_key", provider: "nope" } }).success).toBe(false);
-        // A prefix the trimmed value can never start with, or a header prefix no header value may hold, is refused before the card shows.
+        // A prefix that starts with a space the card would not show, or a header prefix no header value may hold, is refused before the card shows.
         expect(inputSchema.safeParse({ format: { prefix: " sk-" }, label: "Key", use: { kind: "provider_key", provider: "openai" } }).success).toBe(false);
         expect(inputSchema.safeParse({ format: { prefix: "sk-" }, label: "Key", use: { kind: "provider_key", provider: "openai" } }).success).toBe(true);
         expect(inputSchema.safeParse({ format: { prefix: "a\nb" }, label: "Token", use: HEADER_USE }).success).toBe(false);
@@ -326,12 +326,22 @@ describe("claimSecretAnswer", () => {
         expect(await secretRows()).toHaveLength(0);
     });
 
-    it("trims the value", async () => {
-        await save(`  ${SECRET}\n`);
+    it("keeps the value exactly as typed, but for the line break a paste brought", async () => {
+        await save(`  ${SECRET} \t\r\n`);
 
         const [row] = await secretRows();
 
-        expect(await decryptKey(row.encryptedValue, "provider-keys")).toBe(SECRET);
+        expect(await decryptKey(row.encryptedValue, "provider-keys")).toBe(`  ${SECRET} \t`);
+    });
+
+    it("takes a value of spaces alone, and none of line breaks alone", async () => {
+        await expect(save("\n\r\n")).rejects.toThrow("Provide a value");
+
+        await save("  ");
+
+        const [row] = await secretRows();
+
+        expect(await decryptKey(row.encryptedValue, "provider-keys")).toBe("  ");
     });
 
     it("declining denies the call and stores nothing", async () => {
@@ -351,7 +361,7 @@ describe("claimSecretAnswer", () => {
     });
 
     it("refuses an empty value, or one longer than its destination takes, without storing", async () => {
-        await expect(save(" ".repeat(3))).rejects.toThrow(BAD_VALUE);
+        await expect(save("")).rejects.toThrow(BAD_VALUE);
         await expect(save("x".repeat(501))).rejects.toThrow(BAD_VALUE);
         expect(await secretRows()).toHaveLength(0);
     });

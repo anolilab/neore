@@ -208,6 +208,53 @@ describe("copying a login", () => {
         expect(io.session).not.toHaveBeenCalled();
     });
 
+    it("writes nothing once the pairing it was asked under is over", async () => {
+        const { importer, io, set } = createImporter([cookie("sid", ".a.example")]);
+
+        io.confirm.mockImplementationOnce(async () => {
+            await importer.abandon();
+
+            return true;
+        });
+
+        await expect(importer.run({ profile: "person", site: "a.example", sourceId: "Firefox/x" })).rejects.toThrow("pairing changed");
+        expect(set).not.toHaveBeenCalled();
+
+        // One asked for after it goes through.
+        await expect(importer.run({ profile: "person", site: "a.example", sourceId: "Firefox/x" })).resolves.toMatchObject({ imported: 1 });
+    });
+
+    it("is waited for while it writes", async () => {
+        const { importer, set } = createImporter([cookie("sid", ".a.example")]);
+        const gate = { finish: () => {} };
+        const abandoned = vi.fn();
+
+        set.mockImplementationOnce(
+            async () =>
+                await new Promise<void>((resolve) => {
+                    gate.finish = resolve;
+                }),
+        );
+
+        const running = importer.run({ profile: "person", site: "a.example", sourceId: "Firefox/x" });
+
+        await vi.waitFor(() => expect(set).toHaveBeenCalled());
+
+        const waiting = (async () => {
+            await importer.abandon();
+            abandoned();
+        })();
+
+        await Promise.resolve();
+
+        expect(abandoned).not.toHaveBeenCalled();
+
+        gate.finish();
+        await Promise.all([running, waiting]);
+
+        expect(abandoned).toHaveBeenCalled();
+    });
+
     it.each([
         ["mail.example.com", "example.com"],
         ["shop.example.co.uk", "example.co.uk"],
