@@ -36,3 +36,17 @@ export const createSqliteD1 = (ddl: string) => {
 
     return { log, prepare: (sql: string): D1PreparedStatementLike => statement(sql, []), sqlite };
 };
+
+/** The columns the Worker's access reader asks for (`organization-security/access-reader.ts`), with one person, one organization and no rule. */
+export const ACCESS_DDL = `
+CREATE TABLE "user" ("id" TEXT PRIMARY KEY, "email" TEXT, "banned" INTEGER, "banExpires" REAL, "banReason" TEXT, "twoFactorEnabled" INTEGER);
+CREATE TABLE "session" ("id" TEXT PRIMARY KEY, "userId" TEXT, "expiresAt" REAL, "impersonatedBy" TEXT, "signInMethod" TEXT, "secondFactorKind" TEXT, "ssoOrganizationId" TEXT);
+CREATE TABLE "member" ("id" TEXT PRIMARY KEY, "userId" TEXT, "organizationId" TEXT, "role" TEXT);
+CREATE TABLE "organization" ("id" TEXT PRIMARY KEY, "name" TEXT);
+CREATE TABLE "organizationSecurity" ("_id" TEXT PRIMARY KEY, "organizationId" TEXT, "signInRule" TEXT);
+CREATE TABLE "passkey" ("id" TEXT PRIMARY KEY, "userId" TEXT);
+CREATE TABLE "account" ("id" TEXT PRIMARY KEY, "userId" TEXT, "providerId" TEXT);
+CREATE TABLE "ssoProvider" ("id" TEXT PRIMARY KEY, "organizationId" TEXT, "providerId" TEXT, "domain" TEXT, "domainVerified" INTEGER);
+INSERT INTO "user" ("id", "email") VALUES ('u1', 'ada@acme.com'), ('u2', 'eve@acme.com');
+INSERT INTO "organization" VALUES ('org-1', 'Acme');
+`;

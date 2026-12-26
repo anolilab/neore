@@ -5,6 +5,7 @@ import { DAY, STORY_NOW as NOW } from "../clock";
 
 export interface SignInMethodsFixture {
     inviteOnly?: boolean;
+    organizationSso?: boolean;
     passkey?: boolean;
     social?: string[];
 }
@@ -13,8 +14,13 @@ export interface SignInMethodsFixture {
  * What the sign-in pages read: which providers the backend offers and whether registration is open
  * (`GET /api/auth/sign-in-methods`). The default is the public deployment: GitHub, Google and passkeys.
  */
-export const signInMethodsHandlers = ({ inviteOnly = false, passkey = true, social = ["github", "google"] }: SignInMethodsFixture = {}): HttpHandler[] => [
-    http.get("*/api/auth/sign-in-methods", () => HttpResponse.json({ inviteOnly, oidc: null, passkey, social })),
+export const signInMethodsHandlers = ({
+    inviteOnly = false,
+    organizationSso = false,
+    passkey = true,
+    social = ["github", "google"],
+}: SignInMethodsFixture = {}): HttpHandler[] => [
+    http.get("*/api/auth/sign-in-methods", () => HttpResponse.json({ inviteOnly, oidc: null, organizationSso, passkey, social })),
 ];
 
 export const INVITATION_ID = "inv_acme_member";

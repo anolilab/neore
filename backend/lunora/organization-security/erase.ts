@@ -10,19 +10,63 @@ import { internalMutation } from "../_generated/server";
 import { enqueueJob } from "../lib/job-queue";
 import { logger } from "../lib/logger";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
+import { MAX_DOMAINS } from "./domain-store";
 
 const securityLogger = logger.scope("organization-security");
 
 const SWEEP_PAGE = 100;
 
+/** Deleted organizations one sweep call clears: each costs several D1 statements of the call's own budget. */
+const SWEEP_ERASES = 4;
+
+/** Linked sign-ins one call removes. */
+const LINK_PAGE = 20;
+
+/** Tables with rows of an organization that end with it, in the order the sweep reads them. */
+const SWEPT_TABLES = ["organizationSecurity", "organizationDomains", "ssoProvider"] as const;
+
+/** Removes an organization's rules, domains and identity provider, with the sign-ins linked to it. `hasMore`: call again. */
+const eraseOrganization = async (ctx: MutationCtx, organizationId: string): Promise<{ hasMore: boolean }> => {
+    const provider = await ctx.db.ssoProvider.findFirst({ consistency: "primary", where: { organizationId } });
+
+    // The links first: the provider's row is what still names them.
+    if (provider) {
+        const { page: links } = await ctx.db.account.findMany({ consistency: "primary", limit: LINK_PAGE, where: { providerId: provider.providerId } });
+
+        for (const link of links) {
+            await ctx.db.delete("account", link._id);
+        }
+
+        if (links.length === LINK_PAGE) {
+            return { hasMore: true };
+        }
+
+        await ctx.db.delete("ssoProvider", provider._id);
+    }
+
+    const { page: domains } = await ctx.db.organizationDomains.findMany({ consistency: "primary", limit: MAX_DOMAINS, where: { organizationId } });
+
+    for (const domain of domains) {
+        await ctx.db.delete("organizationDomains", domain._id);
+    }
+
+    const row = await ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId } });
+
+    if (row) {
+        await ctx.db.delete("organizationSecurity", row._id);
+    }
+
+    return { hasMore: false };
+};
+
 export const deleteOrganizationSecurity = internalMutation
     .input({ organizationId: v.string() })
     .output(v.null())
     .mutation(async ({ args: { organizationId }, ctx }) => {
-        const row = await ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId } });
+        const { hasMore } = await eraseOrganization(ctx, organizationId);
 
-        if (row) {
-            await ctx.db.delete("organizationSecurity", row._id);
+        if (hasMore) {
+            await ctx.scheduler.runAfter(0, internal.organization_security.erase.deleteOrganizationSecurity, { organizationId });
         }
 
         return null;
@@ -37,32 +81,80 @@ export const queueOrganizationSecurityErase = async (organizationId: string): Pr
     }
 };
 
-/** Gone only when the organization table was read and has no such row; a read that failed keeps the settings. */
-const isOrganizationGone = async (db: MutationCtx["db"], organizationId: string): Promise<boolean> => {
-    try {
-        return (await db.organization.findFirst({ consistency: "primary", where: { _id: db.asId("organization", organizationId) } })) === null;
-    } catch (error) {
-        securityLogger.error("Reading an organization during the security sweep failed; its settings are kept", { error, organizationId });
+/** The organizations of a page that are gone. None when the organization table could not be read: their settings are kept. */
+const goneOrganizations = async (db: MutationCtx["db"], organizationIds: string[]): Promise<string[]> => {
+    if (organizationIds.length === 0) {
+        return [];
+    }
 
-        return false;
+    try {
+        const { page } = await db.organization.findMany({
+            consistency: "primary",
+            limit: SWEEP_PAGE,
+            where: { _id: { in: organizationIds.map((id) => db.asId("organization", id)) } },
+        });
+        const present = new Set(page.map((row) => row._id as string));
+
+        return organizationIds.filter((id) => !present.has(id));
+    } catch (error) {
+        securityLogger.error("Reading the organizations during the security sweep failed; their settings are kept", { error });
+
+        return [];
     }
 };
 
-/** Daily cron job (`crons.ts` PERIODIC_JOBS), a page at a time. */
+const readPage = async (db: MutationCtx["db"], table: (typeof SWEPT_TABLES)[number], cursor: string | undefined) => {
+    const page = { cursor, limit: SWEEP_PAGE };
+
+    if (table === "organizationDomains") {
+        return await db.organizationDomains.findMany(page);
+    }
+
+    return table === "ssoProvider" ? await db.ssoProvider.findMany(page) : await db.organizationSecurity.findMany(page);
+};
+
+/** Daily cron job (`crons.ts` PERIODIC_JOBS), a page of one table at a time. */
 export const sweepOrphanedOrganizationSecurity = internalMutation
-    .input({ cursor: v.optional(v.string()) })
+    .input({
+        cursor: v.optional(v.string()),
+        table: v.optional(v.union(v.literal("organizationSecurity"), v.literal("organizationDomains"), v.literal("ssoProvider"))),
+    })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const page = await ctx.db.organizationSecurity.findMany({ cursor: args.cursor, limit: SWEEP_PAGE });
+        const table = args.table ?? SWEPT_TABLES[0];
+        const page = await readPage(ctx.db, table, args.cursor);
+        const organizationIds = [...new Set(page.page.flatMap((row) => (row.organizationId === undefined ? [] : [row.organizationId])))];
+        const gone = await goneOrganizations(ctx.db, organizationIds);
+        const now = gone.slice(0, SWEEP_ERASES);
+        let hasMore = gone.length > now.length;
 
-        for (const row of page.page) {
-            if (await isOrganizationGone(ctx.db, row.organizationId)) {
-                await ctx.db.delete("organizationSecurity", row._id);
-            }
+        for (const organizationId of now) {
+            const result = await eraseOrganization(ctx, organizationId);
+
+            hasMore ||= result.hasMore;
+        }
+
+        const again = async (next: { cursor?: string; table: (typeof SWEPT_TABLES)[number] }): Promise<void> => {
+            await ctx.scheduler.runAfter(0, internal.organization_security.erase.sweepOrphanedOrganizationSecurity, next);
+        };
+
+        // The same page again until nothing on it is left to clear: what was cleared is no longer on it, so this ends.
+        if (hasMore) {
+            await again({ table, ...(args.cursor !== undefined && { cursor: args.cursor }) });
+
+            return null;
         }
 
         if (!page.isDone && page.continueCursor) {
-            await ctx.scheduler.runAfter(0, internal.organization_security.erase.sweepOrphanedOrganizationSecurity, { cursor: page.continueCursor });
+            await again({ cursor: page.continueCursor, table });
+
+            return null;
+        }
+
+        const nextTable = SWEPT_TABLES[SWEPT_TABLES.indexOf(table) + 1];
+
+        if (nextTable) {
+            await again({ table: nextTable });
         }
 
         return null;

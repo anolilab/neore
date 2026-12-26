@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createSqliteD1 } from "../test/sqlite-d1";
+import { ACCESS_DDL, createSqliteD1 } from "../test/sqlite-d1";
 import server from "./server";
 
 const { apiKeyIdentity, extended, fakeApp, session } = vi.hoisted(() => {
@@ -74,17 +74,8 @@ vi.mock("../lunora/_generated/app.js", () => {
 const worker = server as unknown as { fetch: (request: Request, env: unknown, context: unknown) => Promise<Response> };
 const context = { passThroughOnException: () => {}, waitUntil: () => {} };
 
-const DDL = `
-CREATE TABLE "user" ("id" TEXT PRIMARY KEY, "banned" INTEGER, "banExpires" REAL, "banReason" TEXT, "twoFactorEnabled" INTEGER);
-CREATE TABLE "session" ("id" TEXT PRIMARY KEY, "userId" TEXT, "expiresAt" REAL, "impersonatedBy" TEXT, "signInMethod" TEXT, "secondFactorKind" TEXT);
-CREATE TABLE "member" ("id" TEXT PRIMARY KEY, "userId" TEXT, "organizationId" TEXT);
-CREATE TABLE "organization" ("id" TEXT PRIMARY KEY, "name" TEXT);
-CREATE TABLE "organizationSecurity" ("_id" TEXT PRIMARY KEY, "organizationId" TEXT, "signInRule" TEXT);
-CREATE TABLE "passkey" ("id" TEXT PRIMARY KEY, "userId" TEXT);
-CREATE TABLE "account" ("id" TEXT PRIMARY KEY, "userId" TEXT, "providerId" TEXT);
-INSERT INTO "user" ("id") VALUES ('u1');
+const DDL = `${ACCESS_DDL}
 INSERT INTO "session" ("id", "userId", "expiresAt") VALUES ('s1', 'u1', 9999999999999);
-INSERT INTO "organization" VALUES ('org-1', 'Acme');
 INSERT INTO "organizationSecurity" VALUES ('r1', 'org-1', 'strong');
 `;
 
@@ -111,7 +102,7 @@ describe("the Worker's access check", () => {
     });
 
     const refuse = () => {
-        database.sqlite.exec(`INSERT INTO "member" VALUES ('m1', 'u1', 'org-1')`);
+        database.sqlite.exec(`INSERT INTO "member" VALUES ('m1', 'u1', 'org-1', 'member')`);
     };
 
     it("lets a member of no organization with a rule through", async () => {

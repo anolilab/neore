@@ -19,10 +19,10 @@ import { AUDIT_SUPPORT_ACTOR } from "./audit-kinds";
 import { recordAuditEvent } from "./audit-record";
 import type { SecurityFeature } from "./features";
 import { isSecurityFeatureOn } from "./features";
-import type { AccessRefusal } from "./rules";
+import type { AccessRefusal, SignInRule } from "./rules";
 import { INSTALLATION_SSO_METHOD } from "./rules";
 
-const vSignInRule = v.union(v.literal("strong"), v.null());
+const vSignInRule = v.union(v.literal("strong"), v.literal("sso"), v.null());
 
 /** The claim the Worker adds to a refused caller's identity (`src/server.ts`): only that caller's own refusals. */
 const refusalsOf = (identity: Record<string, unknown> | null): AccessRefusal[] =>
@@ -39,7 +39,13 @@ export const getMySignInStanding = authQuery
             email: v.string(),
             hasPassword: v.boolean(),
             refusals: v.array(
-                v.object({ organizationId: v.string(), organizationName: v.string(), reason: v.union(v.literal("two_factor"), v.literal("two_factor_setup")) }),
+                v.object({
+                    organizationId: v.string(),
+                    organizationName: v.string(),
+                    /** The identity provider to sign in with, for `sso`. */
+                    providerId: v.optional(v.string()),
+                    reason: v.union(v.literal("sso"), v.literal("two_factor"), v.literal("two_factor_setup")),
+                }),
             ),
             twoFactorEnabled: v.boolean(),
         }),
@@ -54,8 +60,8 @@ export const getMySignInStanding = authQuery
         return {
             email: ctx.user.email,
             hasPassword: Boolean(account?.password),
-            refusals: refusalsOf(await ctx.auth.getIdentity()).map(({ organizationId, organizationName, reason }) => {
-                return { organizationId, organizationName, reason };
+            refusals: refusalsOf(await ctx.auth.getIdentity()).map(({ organizationId, organizationName, providerId, reason }) => {
+                return { organizationId, organizationName, reason, ...(providerId !== undefined && { providerId }) };
             }),
             twoFactorEnabled: user?.twoFactorEnabled === true,
         };
@@ -98,18 +104,22 @@ export const getOrganizationSecurity = authQuery
 export const getSecurityFeatures = authAction
     .use(rateLimit("organization/security"))
     .input({})
-    .output(v.object({ auditLog: v.boolean(), signInRule: v.boolean() }))
+    .output(v.object({ auditLog: v.boolean(), signInRule: v.boolean(), sso: v.boolean() }))
     .action(async ({ ctx }) => {
         const organization = ctx.user.activeOrganization;
 
         if (organization?.role !== "owner") {
-            return { auditLog: false, signInRule: false };
+            return { auditLog: false, signInRule: false, sso: false };
         }
 
         const caller = { organizationId: organization.id, userId: ctx.user.userId };
-        const [auditLog, signInRule] = await Promise.all([isSecurityFeatureOn("auditLog", caller), isSecurityFeatureOn("signInRule", caller)]);
+        const [auditLog, signInRule, sso] = await Promise.all([
+            isSecurityFeatureOn("auditLog", caller),
+            isSecurityFeatureOn("signInRule", caller),
+            isSecurityFeatureOn("sso", caller),
+        ]);
 
-        return { auditLog, signInRule };
+        return { auditLog, signInRule, sso };
     });
 
 /** The members who could not pass the sign-in rule today: no authenticator app, passkey or single sign-on on their account. */
@@ -132,11 +142,14 @@ export const listMembersWithoutSecondFactor = authQuery
         }
 
         const db = systemDb(ctx);
+        const provider = await ctx.db.ssoProvider.findFirst({ where: { domainVerified: true, organizationId: organization.id } });
         const [users, passkeys, accounts] = await Promise.all([
             ctx.db.user.findMany({ limit: MEMBERSHIP_LIMIT, where: { _id: { in: userIds.map((id) => ctx.db.asId("user", id)) } } }),
             // Past the policies, which show a person only their own: the role was proved above, and only a yes or no leaves here.
             db.passkey.findMany({ where: { userId: { in: userIds } } }),
-            db.account.findMany({ where: { providerId: INSTALLATION_SSO_METHOD, userId: { in: userIds } } }),
+            db.account.findMany({
+                where: { providerId: { in: [INSTALLATION_SSO_METHOD, ...(provider ? [provider.providerId] : [])] }, userId: { in: userIds } },
+            }),
         ]);
         const ready = new Set([...passkeys.page.map((row) => row.userId), ...accounts.page.map((row) => row.userId)]);
 
@@ -150,9 +163,12 @@ export const listMembersWithoutSecondFactor = authQuery
         };
     });
 
+/** What setting each rule needs. */
+const RULE_FEATURE: Readonly<Record<SignInRule, SecurityFeature>> = { sso: "sso", strong: "signInRule" };
+
 interface RuleChange {
     auditLog?: boolean;
-    signInRule?: "strong" | null;
+    signInRule?: SignInRule | null;
 }
 
 /**
@@ -195,7 +211,7 @@ export const setSignInRule = authAction
     .output(v.object({ revision: v.number() }))
     .action(
         async ({ args, ctx }): Promise<{ revision: number }> =>
-            await saveRuleChange(ctx, args, { signInRule: args.signInRule }, args.signInRule === null ? null : "signInRule"),
+            await saveRuleChange(ctx, args, { signInRule: args.signInRule }, args.signInRule === null ? null : RULE_FEATURE[args.signInRule]),
     );
 
 /** Start or stop keeping the active organization's audit log. Owner only. What was written stays readable until its 12 months are over. */

@@ -33,6 +33,7 @@ import { cliDeviceAuth } from "./auth/cli-device-auth";
 import { guestConversion } from "./auth/guest-conversion";
 import type { AuditSink } from "./auth/organization-audit";
 import { createAuditSink, organizationAudit } from "./auth/organization-audit";
+import { organizationSso } from "./auth/organization-sso";
 import { organizationAccessGuard, rememberPasskeyVerification, SESSION_PROOF_FIELDS } from "./auth/organization-access-guard";
 import type { AccessReader } from "./organization-security/access-reader";
 import { accessReaderFor } from "./organization-security/access-reader";
@@ -50,6 +51,7 @@ import { queueOrganizationProposalsErase } from "./content-proposals/jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
 import { queueOrganizationAuditErase } from "./organization-security/audit-gdpr";
 import { queueOrganizationSecurityErase } from "./organization-security/erase";
+import { isSecurityFeatureOn } from "./organization-security/features";
 import { queueOrganizationRepoErase } from "./projects/gdpr";
 import { organizationOfMemberChange, queueSeatSync } from "./billing/seats";
 import { adminEmails } from "./auth/hooks";
@@ -453,6 +455,15 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
 
                     allowGuestDelete(anonymousUser, newUser);
                 },
+            }),
+            // An organization's own identity provider (`auth/organization-sso.ts`). Before the two gates below: its hook vouches for the
+            // address (the organization proved the domain), and they then ask for the invitation as of anybody.
+            organizationSso({
+                isFeatureOn: async (caller) => await isSecurityFeatureOn("sso", caller),
+                onChanged: async ({ actorId, kind, organizationId, protocol }) => {
+                    await hooks.auditSink?.({ accountId: actorId, actorId, kind, organizationId, ...(protocol && { to: protocol }) });
+                },
+                siteUrl: SITE_URL,
             }),
             // `GET /sign-in-methods`, the verified-email rule for OAuth first
             // sign-in and the guest refusal under the invite gate, and no passkeys for guests.

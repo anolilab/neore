@@ -1,20 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { createSqliteD1 } from "../../test/sqlite-d1";
+import { ACCESS_DDL, createSqliteD1 } from "../../test/sqlite-d1";
 import type { AccessReader } from "./access-reader";
 import { accessReaderFor, AccessUnavailableError, createAccessReader, FACTS_TTL_MS } from "./access-reader";
-
-const DDL = `
-CREATE TABLE "user" ("id" TEXT PRIMARY KEY, "banned" INTEGER, "banExpires" REAL, "banReason" TEXT, "twoFactorEnabled" INTEGER);
-CREATE TABLE "session" ("id" TEXT PRIMARY KEY, "userId" TEXT, "expiresAt" REAL, "impersonatedBy" TEXT, "signInMethod" TEXT, "secondFactorKind" TEXT);
-CREATE TABLE "member" ("id" TEXT PRIMARY KEY, "userId" TEXT, "organizationId" TEXT, "role" TEXT);
-CREATE TABLE "organization" ("id" TEXT PRIMARY KEY, "name" TEXT);
-CREATE TABLE "organizationSecurity" ("_id" TEXT PRIMARY KEY, "organizationId" TEXT, "signInRule" TEXT);
-CREATE TABLE "passkey" ("id" TEXT PRIMARY KEY, "userId" TEXT);
-CREATE TABLE "account" ("id" TEXT PRIMARY KEY, "userId" TEXT, "providerId" TEXT);
-INSERT INTO "user" ("id") VALUES ('u1'), ('u2');
-INSERT INTO "organization" VALUES ('org-1', 'Acme');
-`;
 
 const SESSION = { kind: "session", sessionId: "s1", userId: "u1" } as const;
 const CREDENTIAL = { kind: "credential", userId: "u1" } as const;
@@ -31,7 +19,7 @@ describe("the access reader", () => {
 
     beforeEach(() => {
         now = 1_800_000_000_000;
-        database = createSqliteD1(DDL);
+        database = createSqliteD1(ACCESS_DDL);
         database.sqlite.prepare(`INSERT INTO "session" ("id", "userId", "expiresAt") VALUES ('s1', 'u1', ?)`).run(now + 3_600_000);
         read = createAccessReader(database, () => now);
     });
@@ -122,6 +110,68 @@ describe("the access reader", () => {
         await expect(read(CREDENTIAL)).resolves.toStrictEqual({ status: "ok" });
     });
 
+    describe("with the organization's own single sign-on", () => {
+        const connect = (domains = "acme.com,acme.de") => {
+            database.sqlite.prepare(`INSERT INTO "ssoProvider" VALUES ('p1', 'org-1', 'org-sso-1', ?, 1)`).run(domains);
+        };
+
+        it("asks a member with a covered address for it, and tells which provider", async () => {
+            joinWithRule("sso");
+            connect();
+            database.sqlite.exec(`UPDATE "user" SET "twoFactorEnabled" = 1`);
+            database.sqlite.exec(`UPDATE "session" SET "secondFactorKind" = 'totp'`);
+            await expect(read(SESSION)).resolves.toStrictEqual({
+                refusals: [{ organizationId: "org-1", organizationName: "Acme", providerId: "org-sso-1", reason: "sso" }],
+                status: "refused",
+            });
+
+            database.sqlite.exec(`UPDATE "session" SET "ssoOrganizationId" = 'org-other'`);
+            await expect(read(SESSION)).resolves.toMatchObject({ status: "refused" });
+
+            database.sqlite.exec(`UPDATE "session" SET "ssoOrganizationId" = 'org-1'`);
+            await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
+        });
+
+        it("lets an owner in with a second factor", async () => {
+            joinWithRule("sso");
+            connect();
+            database.sqlite.exec(`UPDATE "member" SET "role" = 'owner'`);
+            await expect(read(SESSION)).resolves.toMatchObject({ refusals: [{ reason: "sso" }] });
+
+            database.sqlite.exec(`UPDATE "session" SET "secondFactorKind" = 'passkey'`);
+            await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
+        });
+
+        it.each([
+            ["its address is outside the domains", () => connect("acme.de")],
+            ["no provider is connected", () => {}],
+            [
+                "the domain is not proved any more",
+                () => {
+                    connect();
+                    database.sqlite.exec(`UPDATE "ssoProvider" SET "domainVerified" = 0`);
+                },
+            ],
+        ])("asks a member for a second factor instead when %s", async (_name, arrange) => {
+            joinWithRule("sso");
+            arrange();
+            await expect(read(SESSION)).resolves.toMatchObject({ refusals: [{ reason: "two_factor_setup" }], status: "refused" });
+
+            database.sqlite.exec(`UPDATE "session" SET "secondFactorKind" = 'passkey'`);
+            await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
+        });
+
+        it("judges a credential by a link to that provider, not to another organization's", async () => {
+            joinWithRule("sso");
+            connect();
+            database.sqlite.exec(`INSERT INTO "account" VALUES ('a1', 'u1', 'org-sso-other'), ('a2', 'u1', 'google')`);
+            await expect(read(CREDENTIAL)).resolves.toMatchObject({ refusals: [{ providerId: "org-sso-1", reason: "sso" }], status: "refused" });
+
+            database.sqlite.exec(`INSERT INTO "account" VALUES ('a3', 'u1', 'org-sso-1')`);
+            await expect(read(CREDENTIAL)).resolves.toStrictEqual({ status: "ok" });
+        });
+    });
+
     it("answers how a sign-in would stand with two-factor off, past what it remembers", async () => {
         joinWithRule();
         database.sqlite.exec(`UPDATE "user" SET "twoFactorEnabled" = 1`);
@@ -139,6 +189,6 @@ describe("the access reader", () => {
 
     it("shares one reader per binding", () => {
         expect(accessReaderFor(database)).toBe(accessReaderFor(database));
-        expect(accessReaderFor(database)).not.toBe(accessReaderFor(createSqliteD1(DDL)));
+        expect(accessReaderFor(database)).not.toBe(accessReaderFor(createSqliteD1(ACCESS_DDL)));
     });
 });

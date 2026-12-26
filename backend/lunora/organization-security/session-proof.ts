@@ -12,6 +12,7 @@ export const getSessionProof = internalQuery
             secondFactorAt: v.optional(v.number()),
             secondFactorKind: v.optional(v.string()),
             signInMethod: v.optional(v.string()),
+            ssoOrganizationId: v.optional(v.string()),
         }),
     )
     .query(async ({ args, ctx }) => {
@@ -27,5 +28,6 @@ export const getSessionProof = internalQuery
             ...(session.secondFactorAt !== undefined && { secondFactorAt: session.secondFactorAt }),
             ...(session.secondFactorKind !== undefined && { secondFactorKind: session.secondFactorKind }),
             ...(session.signInMethod !== undefined && { signInMethod: session.signInMethod }),
+            ...(session.ssoOrganizationId !== undefined && { ssoOrganizationId: session.ssoOrganizationId }),
         };
     });

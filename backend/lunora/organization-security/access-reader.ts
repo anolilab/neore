@@ -8,8 +8,10 @@
  */
 import type { D1DatabaseLike } from "@lunora/d1";
 
+import { domainOfEmail } from "./domain-name";
 import type { AccessRefusal, OrganizationRules, SignIn } from "./rules";
 import { INSTALLATION_SSO_METHOD, judgeSignIn, SIGN_IN_RULES } from "./rules";
+import { SSO_PROVIDER_PREFIX } from "./sso-provider";
 
 type AccessDatabase = Pick<D1DatabaseLike, "prepare">;
 
@@ -47,6 +49,7 @@ interface AccountRow {
     banExpires: number | string | null;
     banned: boolean | number | null;
     banReason: string | null;
+    email: string;
     twoFactorEnabled: boolean | number | null;
 }
 
@@ -55,21 +58,26 @@ interface SessionRow extends AccountRow {
     impersonatedBy: string | null;
     secondFactorKind: string | null;
     signInMethod: string | null;
+    ssoOrganizationId: string | null;
 }
 
 interface CredentialRow extends AccountRow {
     hasInstallationSso: number;
     hasPasskey: number;
+    ssoProviderIds: string | null;
 }
 
 interface RulesRow {
     organizationId: string;
     organizationName: string;
+    role: string;
     signInRule: string | null;
+    ssoDomains: string | null;
+    ssoProviderId: string | null;
 }
 
 export interface Facts {
-    account: { banExpires?: number; banned: boolean; banReason?: string; twoFactorEnabled: boolean };
+    account: { banExpires?: number; banned: boolean; banReason?: string; emailDomain?: string; twoFactorEnabled: boolean };
     /** Unset for a credential, whose own store checked its lifetime. */
     expiresAt?: number;
     rules: OrganizationRules[];
@@ -79,17 +87,18 @@ export interface Facts {
 /** A stored time: epoch milliseconds, or the ISO text older rows still hold (`auth/lib/convert-auth-dates.ts`). */
 const timeOf = (value: number | string): number => (typeof value === "number" ? value : Date.parse(value));
 
-const ACCOUNT_COLUMNS = `u."banned", u."banExpires", u."banReason", u."twoFactorEnabled"`;
+const ACCOUNT_COLUMNS = `u."banned", u."banExpires", u."banReason", u."email", u."twoFactorEnabled"`;
 
-const SESSION_SQL = `SELECT s."expiresAt", s."impersonatedBy", s."signInMethod", s."secondFactorKind", ${ACCOUNT_COLUMNS} FROM "session" s JOIN "user" u ON u."id" = s."userId" WHERE s."id" = ? AND s."userId" = ? LIMIT 1`;
+const SESSION_SQL = `SELECT s."expiresAt", s."impersonatedBy", s."signInMethod", s."secondFactorKind", s."ssoOrganizationId", ${ACCOUNT_COLUMNS} FROM "session" s JOIN "user" u ON u."id" = s."userId" WHERE s."id" = ? AND s."userId" = ? LIMIT 1`;
 
-const CREDENTIAL_SQL = `SELECT ${ACCOUNT_COLUMNS}, EXISTS (SELECT 1 FROM "passkey" p WHERE p."userId" = u."id") AS "hasPasskey", EXISTS (SELECT 1 FROM "account" a WHERE a."userId" = u."id" AND a."providerId" = '${INSTALLATION_SSO_METHOD}') AS "hasInstallationSso" FROM "user" u WHERE u."id" = ? LIMIT 1`;
+const CREDENTIAL_SQL = `SELECT ${ACCOUNT_COLUMNS}, EXISTS (SELECT 1 FROM "passkey" p WHERE p."userId" = u."id") AS "hasPasskey", EXISTS (SELECT 1 FROM "account" a WHERE a."userId" = u."id" AND a."providerId" = '${INSTALLATION_SSO_METHOD}') AS "hasInstallationSso", (SELECT group_concat(a."providerId") FROM "account" a WHERE a."userId" = u."id" AND a."providerId" LIKE '${SSO_PROVIDER_PREFIX}%') AS "ssoProviderIds" FROM "user" u WHERE u."id" = ? LIMIT 1`;
 
-const RULES_SQL = `SELECT r."organizationId", r."signInRule", o."name" AS "organizationName" FROM "member" m JOIN "organizationSecurity" r ON r."organizationId" = m."organizationId" JOIN "organization" o ON o."id" = m."organizationId" WHERE m."userId" = ?`;
+const RULES_SQL = `SELECT r."organizationId", r."signInRule", o."name" AS "organizationName", m."role", p."providerId" AS "ssoProviderId", p."domain" AS "ssoDomains" FROM "member" m JOIN "organizationSecurity" r ON r."organizationId" = m."organizationId" JOIN "organization" o ON o."id" = m."organizationId" LEFT JOIN "ssoProvider" p ON p."organizationId" = m."organizationId" AND p."domainVerified" = 1 WHERE m."userId" = ?`;
 
 const accountOf = (row: AccountRow): Facts["account"] => {
     return {
         banned: Boolean(row.banned),
+        emailDomain: domainOfEmail(row.email),
         twoFactorEnabled: Boolean(row.twoFactorEnabled),
         ...(row.banExpires !== null && { banExpires: timeOf(row.banExpires) }),
         ...(row.banReason !== null && { banReason: row.banReason }),
@@ -122,6 +131,7 @@ const readFacts = async (database: AccessDatabase, subject: AccessSubject): Prom
                       kind: "session",
                       ...((row.secondFactorKind === "passkey" || row.secondFactorKind === "totp") && { secondFactorKind: row.secondFactorKind }),
                       ...(row.signInMethod !== null && { signInMethod: row.signInMethod }),
+                      ...(row.ssoOrganizationId !== null && { ssoOrganizationId: row.ssoOrganizationId }),
                   },
               };
     }
@@ -133,14 +143,25 @@ const readFacts = async (database: AccessDatabase, subject: AccessSubject): Prom
         : {
               account: accountOf(row),
               rules: ruleRows.results.map((ruleRow) => rulesOf(ruleRow)),
-              signIn: { hasInstallationSso: Boolean(row.hasInstallationSso), hasPasskey: Boolean(row.hasPasskey), kind: "credential" },
+              signIn: {
+                  hasInstallationSso: Boolean(row.hasInstallationSso),
+                  hasPasskey: Boolean(row.hasPasskey),
+                  kind: "credential",
+                  ssoProviderIds: row.ssoProviderIds?.split(",") ?? [],
+              },
           };
 };
 
 const rulesOf = (row: RulesRow): OrganizationRules => {
     const signInRule = ruleOf(row.signInRule);
 
-    return { organizationId: row.organizationId, organizationName: row.organizationName, ...(signInRule !== undefined && { signInRule }) };
+    return {
+        isOwner: row.role === "owner",
+        organizationId: row.organizationId,
+        organizationName: row.organizationName,
+        ...(signInRule !== undefined && { signInRule }),
+        ...(row.ssoProviderId !== null && row.ssoDomains !== null && { sso: { domains: row.ssoDomains.split(","), providerId: row.ssoProviderId } }),
+    };
 };
 
 /** A credential has no end here. An end that could not be read is over. */

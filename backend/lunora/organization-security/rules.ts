@@ -6,16 +6,20 @@
  * organization live among their other chats, so a sign-in that may read the account may read them.
  */
 
-/** `strong`: a second factor, or single sign-on. */
-export const SIGN_IN_RULES = ["strong"] as const;
+/** `strong`: a second factor, or single sign-on. `sso`: the organization's own single sign-on, for the addresses it covers. */
+export const SIGN_IN_RULES = ["strong", "sso"] as const;
 
 export type SignInRule = (typeof SIGN_IN_RULES)[number];
 
 /** The rules of one organization the person belongs to. */
 export interface OrganizationRules {
+    /** The person owns the organization: what lets them in with a second factor when its identity provider is out of order. */
+    isOwner?: boolean;
     organizationId: string;
     organizationName: string;
     signInRule?: SignInRule;
+    /** The organization's working identity provider, and the domains it signs in. Unset: it has none, and `sso` asks for `strong` instead. */
+    sso?: { domains: ReadonlyArray<string>; providerId: string };
 }
 
 /** What proved the second factor: a code from the authenticator app (or a backup code), or a passkey that checked the person. */
@@ -30,6 +34,8 @@ export interface SessionSignIn {
     kind: "session";
     secondFactorKind?: SecondFactorKind;
     signInMethod?: string;
+    /** The organization whose own identity provider made it. */
+    ssoOrganizationId?: string;
 }
 
 /**
@@ -42,16 +48,20 @@ export interface CredentialSignIn {
     /** The account holds a passkey. */
     hasPasskey: boolean;
     kind: "credential";
+    /** The organizations' identity providers the account is linked to. */
+    ssoProviderIds?: ReadonlyArray<string>;
 }
 
 export type SignIn = CredentialSignIn | SessionSignIn;
 
-/** `two_factor`: enter a code. `two_factor_setup`: no second factor is set up yet. */
-export type AccessRefusalReason = "two_factor" | "two_factor_setup";
+/** `sso`: sign in through the organization's identity provider. `two_factor`: enter a code. `two_factor_setup`: no second factor is set up yet. */
+export type AccessRefusalReason = "sso" | "two_factor" | "two_factor_setup";
 
 export interface AccessRefusal {
     organizationId: string;
     organizationName: string;
+    /** The identity provider to sign in with, for `sso`. */
+    providerId?: string;
     reason: AccessRefusalReason;
 }
 
@@ -59,39 +69,65 @@ export interface AccessRefusal {
 export const ORGANIZATION_ACCESS_REFUSED = "ORGANIZATION_ACCESS_REFUSED";
 
 const REFUSAL_MESSAGES: Record<AccessRefusalReason, (organization: string) => string> = {
+    sso: (organization) => `${organization} requires its own single sign-on. Sign in with it to continue.`,
     two_factor: (organization) => `${organization} requires two-factor sign-in. Confirm it with a code to continue.`,
     two_factor_setup: (organization) => `${organization} requires two-factor sign-in. Set it up on your account to continue.`,
 };
 
 export const accessRefusalMessage = (refusal: AccessRefusal): string => REFUSAL_MESSAGES[refusal.reason](refusal.organizationName);
 
-const isStrong = (signIn: SignIn, twoFactorEnabled: boolean): boolean => {
-    if (signIn.kind === "credential") {
-        return twoFactorEnabled || signIn.hasPasskey || signIn.hasInstallationSso;
-    }
+export interface JudgedAccount {
+    /** The domain of the person's address, in canonical form. */
+    emailDomain?: string;
+    twoFactorEnabled: boolean;
+}
 
-    if (signIn.signInMethod === INSTALLATION_SSO_METHOD || signIn.secondFactorKind === "passkey") {
-        return true;
+const hasSecondFactor = (signIn: SignIn, account: JudgedAccount): boolean => {
+    if (signIn.kind === "credential") {
+        return account.twoFactorEnabled || signIn.hasPasskey;
     }
 
     // A code confirmed before the person turned two-factor off proves nothing any more.
-    return signIn.secondFactorKind === "totp" && twoFactorEnabled;
+    return signIn.secondFactorKind === "passkey" || (signIn.secondFactorKind === "totp" && account.twoFactorEnabled);
+};
+
+/** Made by, or for a credential linked to, this organization's own identity provider. Another organization's says nothing here. */
+const isThroughSsoOf = (signIn: SignIn, { organizationId, sso }: OrganizationRules): boolean =>
+    signIn.kind === "session" ? signIn.ssoOrganizationId === organizationId : sso !== undefined && (signIn.ssoProviderIds ?? []).includes(sso.providerId);
+
+const isInstallationSso = (signIn: SignIn): boolean =>
+    signIn.kind === "session" ? signIn.signInMethod === INSTALLATION_SSO_METHOD : signIn.hasInstallationSso;
+
+/** What one organization's rule still asks of the sign-in, or `null`. */
+const judgeRule = (rules: OrganizationRules, signIn: SignIn, account: JudgedAccount): Pick<AccessRefusal, "providerId" | "reason"> | null => {
+    const { signInRule, sso } = rules;
+
+    if (signInRule === undefined || isThroughSsoOf(signIn, rules)) {
+        return null;
+    }
+
+    // A member with an address the provider does not cover (a contractor) could never pass it: they are held to a second factor.
+    if (signInRule === "sso" && sso !== undefined && account.emailDomain !== undefined && sso.domains.includes(account.emailDomain)) {
+        return rules.isOwner === true && hasSecondFactor(signIn, account) ? null : { providerId: sso.providerId, reason: "sso" };
+    }
+
+    if (hasSecondFactor(signIn, account) || isInstallationSso(signIn)) {
+        return null;
+    }
+
+    return { reason: account.twoFactorEnabled ? "two_factor" : "two_factor_setup" };
 };
 
 /** Why this sign-in may not use the account, one entry per organization that refuses it; empty when none does. */
-export const judgeSignIn = (rules: ReadonlyArray<OrganizationRules>, signIn: SignIn, account: { twoFactorEnabled: boolean }): AccessRefusal[] => {
+export const judgeSignIn = (rules: ReadonlyArray<OrganizationRules>, signIn: SignIn, account: JudgedAccount): AccessRefusal[] => {
     // An administrator of the installation acting as the person: their own access, not a sign-in of the member's.
     if (signIn.kind === "session" && signIn.impersonated) {
         return [];
     }
 
-    const refusals: AccessRefusal[] = [];
+    return rules.flatMap((organization) => {
+        const refusal = judgeRule(organization, signIn, account);
 
-    for (const { organizationId, organizationName, signInRule } of rules) {
-        if (signInRule !== undefined && !isStrong(signIn, account.twoFactorEnabled)) {
-            refusals.push({ organizationId, organizationName, reason: account.twoFactorEnabled ? "two_factor" : "two_factor_setup" });
-        }
-    }
-
-    return refusals;
+        return refusal === null ? [] : [{ organizationId: organization.organizationId, organizationName: organization.organizationName, ...refusal }];
+    });
 };

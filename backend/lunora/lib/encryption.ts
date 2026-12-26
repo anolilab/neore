@@ -64,6 +64,7 @@ export type KeyPurpose =
     | "device-secrets"
     | "mcp-headers"
     | "messenger-keys"
+    | "organization-sso"
     | "provider-keys"
     | "sensitive-terms"
     | "sent-secrets"

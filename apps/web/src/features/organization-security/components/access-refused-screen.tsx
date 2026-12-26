@@ -3,11 +3,14 @@ import { Alert, AlertDescription } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { useQuery } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
 import DefaultLoading from "@/components/default-loading";
 import { PlainMessage, PlainPage } from "@/components/plain-page";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { outboundDestination } from "@/features/auth/lib/sign-in-redirect";
+import { ssoRefusal, startSso } from "@/features/auth/lib/sso-sign-in";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -17,6 +20,42 @@ import SecondFactorSetup from "./second-factor-setup";
 /** The whole app was refused, not one part of it: start it again rather than guess what has to be read anew. */
 const startAgain = () => {
     globalThis.location.reload();
+};
+
+/** Goes to the organization's identity provider and comes back to the page that was refused. */
+const ContinueWithSso = ({ providerId }: { providerId: string }) => {
+    const { authClient } = useAuth();
+    const { i18n, t } = useLingui();
+    const [isPending, setIsPending] = useState(false);
+    const [refusal, setRefusal] = useState<string>();
+
+    const start = async () => {
+        setIsPending(true);
+        setRefusal(undefined);
+
+        try {
+            await startSso(authClient, { providerId }, outboundDestination(globalThis.location.pathname));
+        } catch (error) {
+            const code = (error as { error?: { code?: unknown } } | null)?.error?.code;
+
+            setRefusal(typeof code === "string" ? code : "");
+            setIsPending(false);
+        }
+    };
+
+    return (
+        <div className="flex flex-col items-start gap-3">
+            {refusal !== undefined && (
+                <Alert variant="destructive">
+                    <AlertDescription>{i18n._(ssoRefusal(refusal))}</AlertDescription>
+                </Alert>
+            )}
+            <Button disabled={isPending} onClick={start}>
+                {isPending && <Loader2 className="animate-spin" />}
+                {t`Continue to sign-in`}
+            </Button>
+        </div>
+    );
 };
 
 /** What a member sees when their organization refuses this sign-in: how to make it good, how to leave, how to sign out. */
@@ -71,7 +110,7 @@ const AccessRefusedScreen = () => {
         );
     }
 
-    const { organizationId, organizationName, reason } = refusal;
+    const { organizationId, organizationName, providerId, reason } = refusal;
 
     const leave = async () => {
         setError(undefined);
@@ -86,17 +125,21 @@ const AccessRefusedScreen = () => {
 
     return (
         <PlainPage action={<Button onClick={signOut} variant="ghost">{t`Sign out`}</Button>}>
-            <PlainMessage title={reason === "two_factor" ? t`Confirm it's you` : t`Set up two-factor sign-in`}>
-                {reason === "two_factor"
-                    ? t`${organizationName} requires two-factor sign-in. Enter a code to continue as ${data.email}.`
-                    : t`${organizationName} requires two-factor sign-in of every member. Add an authenticator app to ${data.email} to continue.`}
-            </PlainMessage>
+            {reason === "sso" && providerId !== undefined ? (
+                <PlainMessage title={t`Sign in with ${organizationName}`}>
+                    {t`${organizationName} requires its own single sign-on. Sign in with it to continue as ${data.email}.`}
+                </PlainMessage>
+            ) : (
+                <PlainMessage title={reason === "two_factor" ? t`Confirm it's you` : t`Set up two-factor sign-in`}>
+                    {reason === "two_factor"
+                        ? t`${organizationName} requires two-factor sign-in. Enter a code to continue as ${data.email}.`
+                        : t`${organizationName} requires two-factor sign-in of every member. Add an authenticator app to ${data.email} to continue.`}
+                </PlainMessage>
+            )}
             <div className="mt-8 flex flex-col gap-10">
-                {reason === "two_factor" ? (
-                    <SecondFactorCodeForm onConfirmed={startAgain} />
-                ) : (
-                    <SecondFactorSetup hasPassword={data.hasPassword} onDone={startAgain} />
-                )}
+                {reason === "sso" && providerId !== undefined && <ContinueWithSso providerId={providerId} />}
+                {reason === "two_factor" && <SecondFactorCodeForm onConfirmed={startAgain} />}
+                {reason === "two_factor_setup" && <SecondFactorSetup hasPassword={data.hasPassword} onDone={startAgain} />}
                 <div className="flex flex-col items-start gap-3">
                     <p className="text-muted-foreground max-w-[52ch] text-sm">
                         {t`You do not want this? Leave ${organizationName} and keep using Neore on your own.`}

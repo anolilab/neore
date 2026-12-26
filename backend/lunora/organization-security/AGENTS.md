@@ -32,11 +32,24 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
 - A remembered device is not a second factor. A code counts only while the account still has two-factor on.
 - An administrator of the installation acting as a person is exempt: the access is theirs, and recorded as such.
 
+## SINGLE SIGN-ON AND DOMAINS
+
+- The provider is `@better-auth/sso` behind `auth/organization-sso.ts`. **Never serve the plugin's own management routes** (any admin, any domain); ours need an
+  owner, their own session, the flag and a proved domain. One provider per organization, `org-sso-<organizationId>`; its row's secrets are encrypted at rest.
+- A provider may sign in only an address of a domain the organization PROVED, and only a member or an invited person: judged in the `user`, `account` and `session`
+  create hooks, so on every sign-in. It vouches for the address, not for the invitation: invite-only holds.
+- `domain-store.ts` writes domains; `verifiedDomain` is unique (one organization per domain) and `syncProviderDomains` keeps the provider's list to the proved ones.
+  Domains match exactly, never by suffix. `domainOfEmail` is the one reading of an address.
+- Rule `sso`: a covered member needs this organization's provider; an owner may use a second factor (its provider can be down); anybody it cannot sign in is held to `strong`,
+  as is everybody while there is no working provider. Another organization's single sign-on never counts.
+- SAML answers are bound to the browser that asked by our own `sso_request` cookie: the plugin skips that check.
+- `xml-crypto` must stay on `@xmldom/xmldom` 0.8 (`pnpm-workspace.yaml`): with 0.9 every SAML signature check throws.
+
 ## AUDIT LOG
 
 - Written only while `organizationSecurity.auditLogSince` is set: an organization that never turned it on keeps nothing. Every kind is in `audit-kinds.ts`, and
   the web app must have words for it (`describe-audit.ts`, held by its type and test).
-- **Ids and fixed words only.** `from` and `to` pass `isFixedWord`; a setting's change names the field, never the value. No name, address, title, key or IP. Names, and an
+- **Ids and fixed words only.** `from` and `to` pass `isFixedWord`; a setting's change names the field, never the value. No name, address, title, key or IP (a company domain is allowed). Names, and an
   invitation's address, are looked up when an owner reads.
 - From a mutation: `recordAuditEvent` (one organization) or `recordAccountAuditEvent` (every organization of a person), after the effect; neither throws.
   better-auth's routes: `auth/organization-audit.ts` (`ROUTES`), which reads what the route answered; a new route that changes a member, a team or a credential goes there.

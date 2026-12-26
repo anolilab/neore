@@ -1,0 +1,30 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+
+import type { useAuth } from "./auth-ui-provider";
+import { SSO_PATH } from "./auth-view-paths";
+
+type AuthClient = ReturnType<typeof useAuth>["authClient"];
+
+/**
+ * Starts an organization's single sign-on: by a work address, or by the provider the backend named to a refused member. The answer carries
+ * the provider's page, and better-auth's client goes there.
+ */
+export const startSso = async (authClient: AuthClient, by: { email: string } | { providerId: string }, callbackURL: string): Promise<void> => {
+    await authClient.$fetch("/sign-in/sso", { body: { ...by, callbackURL, errorCallbackURL: SSO_PATH }, method: "POST", throw: true });
+};
+
+const REASONS: Record<string, MessageDescriptor> = {
+    access_denied: msg`Your identity provider did not let you in. Ask your administrator for access to Neore.`,
+    "account not linked": msg`Your identity provider sent an address outside your organization's domains.`,
+    BANNED_USER: msg`This account is suspended.`,
+    SIGN_UP_INVITE_REQUIRED: msg`You have no Neore account yet, and creating one needs an invitation. Ask one of your organization's owners.`,
+    SSO_EMAIL_OUTSIDE_DOMAIN: msg`Your identity provider sent an address outside your organization's domains.`,
+    SSO_NOT_A_MEMBER: msg`You are not in this organization. Ask one of its owners to invite you.`,
+    SSO_NOT_AVAILABLE: msg`There is no single sign-on for this address.`,
+    SSO_OTHER_BROWSER: msg`This sign-in was started in another browser, or too long ago. Start it again here.`,
+};
+
+/** Why a sign-in through an organization's provider failed, from the code in the address. The provider's own text is never shown: anybody can write it into a link. */
+export const ssoRefusal = (code: string): MessageDescriptor =>
+    Object.hasOwn(REASONS, code) ? REASONS[code]! : msg`Signing in did not work. Try again, or ask your administrator to check the connection.`;

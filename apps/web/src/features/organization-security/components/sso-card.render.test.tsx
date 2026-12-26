@@ -1,0 +1,236 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import DomainsCard from "./domains-card";
+import SsoCard from "./sso-card";
+
+const state = vi.hoisted(() => {
+    return {
+        actions: { addDomain: vi.fn(), checkDomain: vi.fn(), removeDomain: vi.fn(), setSignInRule: vi.fn() } as Record<string, ReturnType<typeof vi.fn>>,
+        connection: { current: null as null | object },
+        domains: { current: [] as object[] },
+        features: { current: { sso: true } as object | undefined },
+        fetch: vi.fn(),
+        rule: { current: null as null | string },
+        showError: vi.fn(),
+    };
+});
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+vi.mock("@/lib/toast", () => {
+    return { showError: state.showError };
+});
+vi.mock("@/components/settings/settings-link", () => {
+    return { useOpenSettings: () => vi.fn() };
+});
+vi.mock("@/features/auth/lib/auth-ui-provider", () => {
+    return {
+        useAuth: () => {
+            return { authClient: { $fetch: state.fetch } };
+        },
+    };
+});
+vi.mock("@neore/backend/api", () => {
+    const names = (module: string) => new Proxy({}, { get: (_target, name) => `${module}.${String(name)}` });
+
+    return { api: { organization_security: { domains: names("domains"), functions: names("functions") } } };
+});
+vi.mock("../hooks/use-organization-security", () => {
+    return {
+        useOwnedOrganizationSecurity: () => {
+            return {
+                features: state.features.current,
+                organizationId: "org-1",
+                refresh: vi.fn(),
+                rules: { revision: 3, signInRule: state.rule.current },
+            };
+        },
+    };
+});
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useAction: (name: string) => state.actions[name.split(".", 2)[1]!],
+        useCRPC: () => {
+            return {
+                organization_security: {
+                    domains: {
+                        listDomains: {
+                            queryOptions: () => {
+                                return { queryFn: async () => state.domains.current, queryKey: ["domains"] };
+                            },
+                        },
+                    },
+                    functions: {},
+                },
+            };
+        },
+    };
+});
+
+const SETUP = { assertionUrl: "https://app.test/acs", entityId: "https://app.test/metadata", redirectUrl: "https://app.test/callback" };
+const OIDC = { clientId: "client", domains: ["acme.com"], emailField: null, issuer: "https://idp.test", protocol: "oidc" };
+
+const REQUIRE_IT = /^Require it/u;
+const REMOVE = /^Remove/u;
+
+const renderCards = () => {
+    render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <DomainsCard />
+            <SsoCard />
+        </QueryClientProvider>,
+    );
+};
+
+describe("company domains and single sign-on", () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        state.features.current = { sso: true };
+        state.rule.current = null;
+        state.connection.current = null;
+        state.domains.current = [];
+        state.fetch.mockImplementation(async (path: string) => (path.endsWith("/get") ? { connection: state.connection.current, setup: SETUP } : {}));
+    });
+
+    it("shows the DNS record of a domain that is not proved, and says when it is not there yet", async () => {
+        const user = userEvent.setup();
+
+        state.domains.current = [
+            { createdAt: 1, domain: "acme.com", id: "d1", isVerified: false, recordName: "_neore-verify.acme.com", recordValue: "neore-verify=x" },
+        ];
+        state.actions.checkDomain!.mockResolvedValue({ result: "missing" });
+        renderCards();
+
+        await screen.findByText("_neore-verify.acme.com");
+        expect(screen.getByText("neore-verify=x")).toBeDefined();
+        await user.click(screen.getByRole("button", { name: "Check now" }));
+        await screen.findByText("The record is not there yet. DNS changes can take a while: try again later.");
+        expect(state.actions.checkDomain).toHaveBeenCalledWith({ domainId: "d1", organizationId: "org-1" });
+    });
+
+    it("adds a domain, and removes one after asking", async () => {
+        const user = userEvent.setup();
+
+        state.domains.current = [{ createdAt: 1, domain: "acme.com", id: "d1", isVerified: true, recordName: "n", recordValue: "v" }];
+        renderCards();
+
+        await user.type(await screen.findByLabelText("Add a domain"), " acme.de ");
+        await user.click(screen.getByRole("button", { name: "Add" }));
+        await waitFor(() => expect(state.actions.addDomain).toHaveBeenCalledWith({ domain: "acme.de", organizationId: "org-1" }));
+
+        await user.click(screen.getByRole("button", { name: "Remove acme.com" }));
+        expect(state.actions.removeDomain).not.toHaveBeenCalled();
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: REMOVE }));
+        await waitFor(() => expect(state.actions.removeDomain).toHaveBeenCalledWith({ domainId: "d1", organizationId: "org-1" }));
+    });
+
+    it("connects an OpenID Connect provider, showing the address it needs first", async () => {
+        const user = userEvent.setup();
+
+        renderCards();
+        await user.click(await screen.findByRole("button", { name: "Set up" }));
+        expect(screen.getByText(SETUP.redirectUrl)).toBeDefined();
+        await user.type(screen.getByLabelText("Issuer address"), "https://idp.test");
+        await user.type(screen.getByLabelText("Client ID"), "client");
+        await user.type(screen.getByLabelText("Client secret"), "s3cret");
+        await user.click(screen.getByRole("button", { name: "Connect" }));
+
+        await waitFor(() =>
+            expect(state.fetch).toHaveBeenCalledWith("/organization-sso/connect", {
+                body: { oidc: { clientId: "client", clientSecret: "s3cret", issuer: "https://idp.test" }, organizationId: "org-1" },
+                method: "POST",
+                throw: true,
+            }),
+        );
+    });
+
+    it("connects a SAML provider from its metadata, and says why a document is refused", async () => {
+        const user = userEvent.setup();
+
+        renderCards();
+        await user.click(await screen.findByRole("button", { name: "Set up" }));
+        await user.click(screen.getByRole("radio", { name: "SAML" }));
+        expect(screen.getByText(SETUP.assertionUrl)).toBeDefined();
+        expect(screen.getByText(SETUP.entityId)).toBeDefined();
+        await user.click(screen.getByLabelText("Metadata document (XML)"));
+        await user.paste("<x/>");
+        state.fetch.mockRejectedValueOnce({ error: { code: "SSO_METADATA_INVALID" } });
+        await user.click(screen.getByRole("button", { name: "Connect" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("Neore cannot use this metadata document.");
+        expect(screen.getByLabelText<HTMLTextAreaElement>("Metadata document (XML)").value).toBe("<x/>");
+    });
+
+    it("keeps the stored secret when a change leaves it empty", async () => {
+        const user = userEvent.setup();
+
+        state.connection.current = OIDC;
+        renderCards();
+        await user.click(await screen.findByRole("button", { name: "Change" }));
+        await user.clear(screen.getByLabelText("Client ID"));
+        await user.type(screen.getByLabelText("Client ID"), "other");
+        await user.click(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() =>
+            expect(state.fetch).toHaveBeenCalledWith("/organization-sso/update", {
+                body: { oidc: { clientId: "other" }, organizationId: "org-1" },
+                method: "POST",
+                throw: true,
+            }),
+        );
+    });
+
+    it("requires it after asking, and only with a verified domain", async () => {
+        const user = userEvent.setup();
+
+        state.connection.current = OIDC;
+        renderCards();
+        await user.click(await screen.findByRole("switch", { name: "Require single sign-on" }));
+        expect(state.actions.setSignInRule).not.toHaveBeenCalled();
+        await user.click(await screen.findByRole("button", { name: REQUIRE_IT }));
+        await waitFor(() => expect(state.actions.setSignInRule).toHaveBeenCalledWith({ expectedRevision: 3, organizationId: "org-1", signInRule: "sso" }));
+    });
+
+    it("cannot require a provider that signs nobody in", async () => {
+        state.connection.current = { ...OIDC, domains: [] };
+        renderCards();
+
+        await screen.findByText("Off: none of your domains is verified.");
+        expect(screen.getByRole("switch").getAttribute("aria-disabled") ?? String(screen.getByRole<HTMLButtonElement>("switch").disabled)).toBe("true");
+    });
+
+    it("shows nothing without the feature, but keeps what is there in reach", async () => {
+        state.features.current = { sso: false };
+        renderCards();
+        await waitFor(() => expect(state.fetch).toHaveBeenCalled());
+        await waitFor(() => expect(screen.queryByText("Single sign-on")).toBeNull());
+        expect(screen.queryByText("Company domains")).toBeNull();
+    });
+
+    it("lets an owner end a rule and a connection after the feature is taken away", async () => {
+        const user = userEvent.setup();
+
+        state.features.current = { sso: false };
+        state.rule.current = "sso";
+        state.connection.current = OIDC;
+        renderCards();
+        await user.click(await screen.findByRole("switch", { name: "Require single sign-on" }));
+        await waitFor(() => expect(state.actions.setSignInRule).toHaveBeenCalledWith({ expectedRevision: 3, organizationId: "org-1", signInRule: null }));
+
+        await user.click(screen.getByRole("button", { name: "Remove" }));
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: REMOVE }));
+        await waitFor(() =>
+            expect(state.fetch).toHaveBeenCalledWith("/organization-sso/remove", { body: { organizationId: "org-1" }, method: "POST", throw: true }),
+        );
+    });
+});

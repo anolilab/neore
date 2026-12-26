@@ -146,6 +146,7 @@
         "@better-auth/api-key": "catalog:auth",
         "@better-auth/core": "catalog:auth",
         "@better-auth/passkey": "catalog:auth",
+        "@better-auth/sso": "catalog:auth",
         "@e2b/code-interpreter": "catalog:ai",
         "@lunora/auth": "catalog:lunora",
         "@lunora/bindings": "catalog:lunora",
@@ -176,6 +177,7 @@
         "lunorash": "catalog:lunora",
         "react": "catalog:react",
         "react-dom": "catalog:react",
+        "samlify": "catalog:auth",
         "tldts": "catalog:security",
         "zod": "catalog:utils"
     },

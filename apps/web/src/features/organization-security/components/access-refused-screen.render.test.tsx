@@ -9,6 +9,7 @@ import AccessRefusedScreen from "./access-refused-screen";
 const state = vi.hoisted(() => {
     return {
         enable: vi.fn(),
+        fetch: vi.fn(),
         leave: vi.fn(),
         navigate: vi.fn(),
         standing: { current: undefined as unknown },
@@ -17,11 +18,14 @@ const state = vi.hoisted(() => {
     };
 });
 
+vi.mock("@lingui/core/macro", () => {
+    return { msg: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+});
 vi.mock("@lingui/react/macro", () => {
     return {
         Trans: ({ children }: { children: ReactNode }) => children,
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return { i18n: { _: (text: string) => text }, t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
         },
     };
 });
@@ -47,6 +51,7 @@ vi.mock("@/features/auth/lib/auth-ui-provider", () => {
         useAuth: () => {
             return {
                 authClient: {
+                    $fetch: state.fetch,
                     organization: { leave: state.leave },
                     twoFactor: { enable: state.enable, verifyBackupCode: state.verifyBackupCode, verifyTotp: state.verifyTotp },
                 },
@@ -165,6 +170,31 @@ describe("the screen of a refused sign-in", () => {
         await user.type(screen.getByLabelText("Code from your authenticator app"), "123456");
         await user.click(screen.getByRole("button", { name: "Confirm code" }));
         await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    });
+
+    it("sends a person to the organization's own provider, and says why it could not", async () => {
+        const user = userEvent.setup();
+
+        state.standing.current = {
+            ...refused("sso"),
+            refusals: [{ organizationId: "org-1", organizationName: "Acme", providerId: "org-sso-org-1", reason: "sso" }],
+        };
+        state.fetch.mockRejectedValueOnce({ error: { code: "SSO_NOT_AVAILABLE" } }).mockResolvedValueOnce({});
+        renderScreen();
+
+        await user.click(await screen.findByRole("button", { name: "Continue to sign-in" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toBe("There is no single sign-on for this address.");
+        await user.click(screen.getByRole("button", { name: "Continue to sign-in" }));
+        await waitFor(() => expect(state.fetch).toHaveBeenCalledTimes(2));
+        expect(state.fetch).toHaveBeenLastCalledWith("/sign-in/sso", {
+            body: { callbackURL: "/", errorCallbackURL: "/auth/sso", providerId: "org-sso-org-1" },
+            method: "POST",
+            throw: true,
+        });
+        expect(screen.queryByLabelText("Code from your authenticator app")).toBeNull();
     });
 
     it("lets the person leave the organization, after asking, or sign out", async () => {
