@@ -176,7 +176,22 @@ describe("the sign-in rule card", () => {
 
         await waitFor(() => expect(state.securityReads).toHaveBeenCalled());
         // The answer is in once its query says so; what it draws is drawn by then.
-        await waitFor(() => expect(client.getQueryState(["security"])?.status).toBe("success"));
+        await waitFor(() => expect(client.getQueryState(["security", "org-1"])?.status).toBe("success"));
         expect(screen.queryByText("Sign-in security")).toBeNull();
+    });
+
+    it("asks before it turns the rule off without Team, because it cannot be turned on again", async () => {
+        const user = userEvent.setup();
+
+        state.security.current = { canEdit: true, isTeamPlan: false, organizationId: "org-1", revision: 4, signInRule: "strong" };
+        state.setRule.mockResolvedValue({ revision: 5 });
+        renderCard();
+        await user.click(await screen.findByRole("switch"));
+
+        expect(state.setRule).not.toHaveBeenCalled();
+
+        await user.click(await screen.findByRole("button", { name: "Turn off" }));
+
+        expect(state.setRule).toHaveBeenCalledExactlyOnceWith({ expectedRevision: 4, organizationId: "org-1", signInRule: null });
     });
 });

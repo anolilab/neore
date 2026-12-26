@@ -4070,6 +4070,10 @@ msgstr "Dodaj klienta OAuth dla {serverName}"
 msgid "Add an SSH server"
 msgstr "Dodaj serwer SSH"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Add and remove people from your directory (SCIM)"
+msgstr "Dodawaj i usuwaj osoby z katalogu (SCIM)"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Add another backup model"
 msgstr "Dodaj kolejny model zapasowy"
@@ -5116,6 +5120,10 @@ msgstr "Wszystkie moje obrazy"
 #: src/features/workflow/components/canvas/connection-drop-menu.tsx
 msgid "All nodes"
 msgstr "Wszystkie węzły"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "All of this comes with Team"
+msgstr "Wszystko to wchodzi w skład Team"
 
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "All Organization"
@@ -6496,6 +6504,10 @@ msgstr "Zadaj pytanie poboczne"
 msgid "Ask all models anything..."
 msgstr "Zapytaj wszystkie modele o cokolwiek..."
 
+#: src/features/team-plan/components/team-line.tsx
+msgid "Ask an owner of the organization to get Team."
+msgstr "Poproś właściciela organizacji o wykupienie Team."
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask any text model you can use in the app, start a chat or carry one on, stream the reply, and stop it."
 msgstr "Pytaj dowolny model tekstowy dostępny w aplikacji, zacznij czat lub kontynuuj istniejący, odbieraj odpowiedź strumieniowo i zatrzymuj ją."
@@ -6515,6 +6527,10 @@ msgstr "Poproś ChatGPT o eksport"
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Ask Claude one day and Gemini the next, in the same list of chats."
 msgstr "Jednego dnia zapytaj Claude, drugiego Gemini, na tej samej liście czatów."
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "Ask everyone for a second factor"
+msgstr "Wymagaj od wszystkich drugiego składnika"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "ask first"
@@ -6780,6 +6796,7 @@ msgid "audio-video"
 msgstr "audio-wideo"
 
 #: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/security-card.tsx
 msgid "Audit log"
 msgstr "Dziennik audytu"
 
@@ -7112,6 +7129,10 @@ msgstr "Wróć do galerii"
 #: src/components/settings/settings-modal.tsx
 msgid "Back to settings sections"
 msgstr "Wróć do sekcji ustawień"
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Back to sign-in"
+msgstr "Wróć do logowania"
 
 #: src/features/develop/components/issues-page.tsx
 msgid "Back to the list"
@@ -8139,7 +8160,7 @@ msgstr "Może komentować"
 msgid "Can edit"
 msgstr "Może edytować"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Can I go on with one of them?"
 msgstr "Czy mogę kontynuować z jedną z nich?"
 
@@ -8147,11 +8168,11 @@ msgstr "Czy mogę kontynuować z jedną z nich?"
 msgid "Can I safely repeat a request?"
 msgstr "Czy mogę bezpiecznie powtórzyć żądanie?"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Can I still use ChatGPT’s models?"
 msgstr "Czy nadal mogę używać modeli ChatGPT?"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Can I use my own API key?"
 msgstr "Czy mogę użyć własnego klucza API?"
 
@@ -8159,7 +8180,7 @@ msgstr "Czy mogę użyć własnego klucza API?"
 msgid "Can I use my own API keys?"
 msgstr "Czy mogę używać własnych kluczy API?"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Can it know what ChatGPT knows about me?"
 msgstr "Czy może wiedzieć to, co wie o mnie ChatGPT?"
 
@@ -8194,7 +8215,6 @@ msgstr "Może wyświetlać"
 msgid "Canada"
 msgstr "Kanada"
 
-#: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #: ../../packages/ui/src/components/confirm-dialog.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 #: ../../packages/ui/src/components/inline-edit.tsx
@@ -8322,8 +8342,8 @@ msgid "Cancel and remove what was heard"
 msgstr "Anuluj i usuń to, co usłyszano"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Cancel deep work"
-msgstr "Anuluj głęboką pracę"
+#~ msgid "Cancel deep work"
+#~ msgstr "Anuluj głęboką pracę"
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Cancel Export"
@@ -10514,6 +10534,7 @@ msgid "Company directory disconnected"
 msgstr "Rozłączono katalog firmowy"
 
 #: src/features/organization-security/components/domains-card.tsx
+#: src/features/organization-security/components/security-card.tsx
 msgid "Company domains"
 msgstr "Domeny firmowe"
 
@@ -10731,8 +10752,8 @@ msgid "Compressed perspective"
 msgstr "Skompresowana perspektywa"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Compressing context..."
-msgstr "Kompresowanie kontekstu..."
+#~ msgid "Compressing context..."
+#~ msgstr "Kompresowanie kontekstu..."
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "computer"
@@ -13704,16 +13725,16 @@ msgid "Deep visual reasoning with chain-of-thought"
 msgstr "Głębokie wnioskowanie wizualne z łańcuchem myśli"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Deep Work"
-msgstr "Głęboka praca"
+#~ msgid "Deep Work"
+#~ msgstr "Głęboka praca"
 
 #: src/features/marketing/data/tutorials.ts
 #~ msgid "Deep Work mode"
 #~ msgstr "Tryb głębokiej pracy"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Deep work progress"
-msgstr "Postęp głębokiej pracy"
+#~ msgid "Deep work progress"
+#~ msgstr "Postęp głębokiej pracy"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Deep, documentary clarity"
@@ -14789,8 +14810,8 @@ msgid "Disable All"
 msgstr "Wyłącz wszystkie"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Disable deep work mode"
-msgstr "Wyłącz tryb głębokiej pracy"
+#~ msgid "Disable deep work mode"
+#~ msgstr "Wyłącz tryb głębokiej pracy"
 
 #. placeholder {0}: tool.name
 #: src/features/skills/components/skill-builder-review.tsx
@@ -15001,7 +15022,7 @@ msgstr "Dithering"
 msgid "Diverted"
 msgstr "Przekierowany"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Do I have to close my old account first?"
 msgstr "Czy muszę najpierw zamknąć stare konto?"
 
@@ -15012,7 +15033,7 @@ msgstr "Czy muszę najpierw zamknąć stare konto?"
 msgid "Do I need a separate {0} account to use {1}?"
 msgstr "Czy potrzebuję osobnego konta {0}, aby korzystać z {1}?"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Do I need an account with every model maker?"
 msgstr "Czy potrzebuję konta u każdego twórcy modeli?"
 
@@ -15053,7 +15074,7 @@ msgstr "Dokumentacja"
 msgid "documents"
 msgstr "dokumenty"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Does every answer count?"
 msgstr "Czy każda odpowiedź się liczy?"
 
@@ -15167,6 +15188,7 @@ msgstr "pobierz"
 #: ../../packages/ui/src/components/save-file-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/thread/sandbox-files.tsx
 #: src/features/download/components/download-page.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
@@ -15197,10 +15219,6 @@ msgstr "Pobierz {filename}"
 #: src/features/vault/components/item-actions.tsx
 msgid "Download {fileName}"
 msgstr "Pobierz {fileName}"
-
-#: src/features/chat/thread/sandbox-files.tsx
-msgid "Download {name} ({size})"
-msgstr "Pobierz {name} ({size})"
 
 #: ../../packages/ui/src/components/image-gallery.tsx
 msgid "Download {tileName} ({position})"
@@ -16215,8 +16233,8 @@ msgid "Enable auto-delete for this conversation."
 msgstr "Włącz automatyczne usuwanie dla tej rozmowy."
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Enable deep work mode"
-msgstr "Włącz tryb głębokiej pracy"
+#~ msgid "Enable deep work mode"
+#~ msgstr "Włącz tryb głębokiej pracy"
 
 #: src/features/marketing/data/tutorials.ts
 #~ msgid "Enable Deep Work mode for complex multi-step tasks. The AI will iterate up to 25 times to complete your request."
@@ -17040,12 +17058,17 @@ msgid "Every member has a second factor."
 msgstr "Każdy członek ma drugi składnik."
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/organization-security/components/sso-card.tsx
 msgid "Every member now needs two-factor sign-in"
 msgstr "Każdy członek musi teraz używać logowania dwuskładnikowego"
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Every member of an organization"
 msgstr "Każdy członek organizacji"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Every member then needs two-factor sign-in. You cannot require single sign-on again without Team."
+msgstr "Każdy członek będzie wtedy potrzebować logowania dwuskładnikowego. Bez Team nie będzie można ponownie wymagać logowania jednokrotnego."
 
 #: src/features/marketing/components/models-page.tsx
 msgid "Every model"
@@ -17135,6 +17158,10 @@ msgstr "Wszystkie dostają te same słowa i te same pliki. Nie każdy model potr
 #: src/features/shared-items/lib/shared-item.ts
 msgid "Everyone in an organization"
 msgstr "Wszyscy w organizacji"
+
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Everyone keeps access and your security rules keep working. You can repair, loosen or remove what is set up. You cannot invite people, add or tighten rules or see the analytics until you have Team again."
+msgstr "Wszyscy zachowują dostęp, a Twoje zasady bezpieczeństwa nadal działają. To, co jest skonfigurowane, możesz naprawić, złagodzić lub usunąć. Dopóki nie masz znowu Team, nie możesz zapraszać osób, dodawać ani zaostrzać zasad ani przeglądać analityki."
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Everyone who can read the repository can read the branch. It stays until you delete it."
@@ -17257,8 +17284,8 @@ msgid "Execute workflow"
 msgstr "Wykonaj przepływ pracy"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Executing tools..."
-msgstr "Wykonywanie narzędzi..."
+#~ msgid "Executing tools..."
+#~ msgstr "Wykonywanie narzędzi..."
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Execution"
@@ -18730,7 +18757,7 @@ msgstr "Szybkie, tanie modele"
 msgid "Fast, low-cost ones"
 msgstr "Szybkie i tanie"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Fast, low-cost ones, among them small models from OpenAI and Google. Several image models and a few for video are free too."
 msgstr "Szybkie i tanie, w tym małe modele OpenAI i Google. Darmowych jest też kilka modeli obrazu i parę modeli wideo."
 
@@ -19029,7 +19056,7 @@ msgstr "Nazwa pliku nie może być pusta"
 msgid "Files"
 msgstr "Pliki"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Files and pictures from the old chats, earlier versions of answers you edited or asked for again, shared links, and which model wrote an answer. Keep your export if you need them."
 msgstr "Pliki i obrazy ze starych czatów, wcześniejsze wersje odpowiedzi, które edytowano lub wygenerowano ponownie, udostępnione linki oraz to, który model napisał odpowiedź. Zachowaj eksport, jeśli ich potrzebujesz."
 
@@ -19236,8 +19263,8 @@ msgid "Filters, {narrowing, plural, one {# active} other {# active}}"
 msgstr "Filtry, {narrowing, plural, one {# aktywny} few {# aktywne} many {# aktywnych} other {# aktywnego}}"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Finalizing..."
-msgstr "Finalizowanie..."
+#~ msgid "Finalizing..."
+#~ msgstr "Finalizowanie..."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Financial data and bank connection APIs"
@@ -19474,12 +19501,12 @@ msgid "Focus chat: {title}"
 msgstr "Przejdź do czatu: {title}"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun}, or in an agent's diff in your own chats, not in a field"
-msgstr "Fokus jest w plikach ({requestNoun}) lub w różnicach agenta w Twoich własnych czatach, a nie w polu"
-
-#: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
 msgstr "Fokus jest w plikach ({requestNoun}), a nie w polu, i pliki można oznaczać jako obejrzane"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun}, or in an agent's diff in your own chats, not in a field"
+msgstr "Fokus jest w plikach ({requestNoun}) lub w różnicach agenta w Twoich własnych czatach, a nie w polu"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -19604,6 +19631,10 @@ msgstr "Na przykład: przyjrzyj się uważnie obsłudze błędów, pomiń wygene
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "For mail, both are at most {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, so no message ages out of the two days that are searched before it is seen."
 msgstr "W przypadku poczty oba wynoszą najwyżej {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minut, aby żadna wiadomość nie wypadła z przeszukiwanych dwóch dni, zanim zostanie zauważona."
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "For organizations that have to control who gets in"
+msgstr "Dla organizacji, które muszą kontrolować, kto wchodzi"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "For production applications."
@@ -20231,8 +20262,8 @@ msgid "Generating presentation..."
 msgstr "Generowanie prezentacji..."
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Generating response"
-msgstr "Generowanie odpowiedzi"
+#~ msgid "Generating response"
+#~ msgstr "Generowanie odpowiedzi"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/thread/media-gallery-view.tsx
@@ -20327,6 +20358,18 @@ msgstr "Otrzymuj powiadomienia lub blokuj żądania po osiągnięciu progów uż
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Get started"
 msgstr "Zacznij"
+
+#: src/features/auth/components/organization/organization-members-card.tsx
+#: src/features/auth/components/team/teams-card.tsx
+#: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/security-card.tsx
+#: src/features/settings/components/chat/usage-project-breakdown.tsx
+msgid "Get Team"
+msgstr "Wykup Team"
+
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Get Team again"
+msgstr "Wykup Team ponownie"
 
 #: src/features/marketing/data/tutorials.ts
 msgid "Getting started"
@@ -21581,7 +21624,7 @@ msgstr "Najedź na dzień lub ustaw fokus na wykresie i użyj strzałek."
 #~ msgid "How can I help you today?"
 #~ msgstr "Jak mogę ci dziś pomóc?"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "How do I cancel?"
 msgstr "Jak zrezygnować?"
 
@@ -21610,6 +21653,10 @@ msgstr "Jak {0} wypada na tle innych modeli ({1})?"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "How it works"
 msgstr "Jak to działa"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "How long a sign-in lasts, and from where"
+msgstr "Jak długo trwa logowanie i skąd można się logować"
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "How long after signing in a member has to sign in again, on every device and app. API keys and paired computers go on."
@@ -21773,7 +21820,6 @@ msgstr "Pomysły na podstawie Twoich ostatnich wiadomości. Nic nie powstaje, do
 msgid "Identity"
 msgstr "Tożsamość"
 
-#: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Idle"
@@ -22450,7 +22496,7 @@ msgstr "Rano"
 msgid "In the server settings, turn on \"Enable CORS\"."
 msgstr "W ustawieniach serwera włącz „Enable CORS”."
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "In the settings, under Billing, “Manage subscription” opens the page where you change or end it. For Team, the owner who subscribed does this."
 msgstr "W ustawieniach, w sekcji Rozliczenia, „Zarządzaj subskrypcją” otwiera stronę, na której ją zmienisz lub zakończysz. W planie Team robi to właściciel, który ją wykupił."
 
@@ -22997,6 +23043,11 @@ msgstr "Zapraszaj nowych członków i zmieniaj role obecnych"
 msgid "Invite new members. They join once they accept the invitation."
 msgstr "Zaproś nowych członków. Dołączą po zaakceptowaniu zaproszenia."
 
+#: src/features/auth/components/organization/organization-members-card.tsx
+#: src/features/auth/components/team/teams-card.tsx
+msgid "Invite people, share chats and projects, and make teams."
+msgstr "Zapraszaj osoby, udostępniaj czaty i projekty oraz twórz zespoły."
+
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Invite revoked"
@@ -23324,8 +23375,8 @@ msgid "iteration"
 msgstr "iteracja"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Iteration"
-msgstr "Iteracja"
+#~ msgid "Iteration"
+#~ msgstr "Iteracja"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
@@ -23900,6 +23951,7 @@ msgstr "Ostatnie 24 h"
 msgid "Last 30 days"
 msgstr "Ostatnie 30 dni"
 
+#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/routes/admin/gateway/index.tsx
@@ -28221,6 +28273,9 @@ msgstr "Nowy alert budżetowy"
 msgid "New case"
 msgstr "Nowy przypadek"
 
+#: ../../packages/chat-ui/src/chat/chat-view.tsx
+#: ../../packages/chat-ui/src/threads/thread-item.tsx
+#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/components/command-palette.tsx
 #: src/components/not-found.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
@@ -28229,9 +28284,6 @@ msgstr "Nowy przypadek"
 msgid "New chat"
 msgstr "Nowy czat"
 
-#: ../../packages/chat-ui/src/chat/chat-view.tsx
-#: ../../packages/chat-ui/src/threads/thread-item.tsx
-#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/header/chat-header.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
@@ -29598,11 +29650,11 @@ msgstr "Nie. Ma własne punkty końcowe, bo robi więcej niż odpowiadanie na pr
 msgid "No. Neore provides direct API access to {0} and every other model through a single account. One login, one subscription — no need to manage accounts with {1} or any other provider separately."
 msgstr "Nie. Neore zapewnia bezpośredni dostęp API do {0} i każdego innego modelu przez jedno konto. Jedno logowanie, jedna subskrypcja — nie musisz osobno zarządzać kontami u {1} ani u żadnego innego dostawcy."
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "No. One Neore account is enough for all of them. You can add your own API keys if you have some."
 msgstr "Nie. Jedno konto Neore wystarczy do wszystkich. Możesz dodać własne klucze API, jeśli je masz."
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "No. The import changes nothing at ChatGPT, so you can use both for as long as you like."
 msgstr "Nie. Import niczego nie zmienia w ChatGPT, więc możesz używać obu tak długo, jak chcesz."
 
@@ -30085,7 +30137,7 @@ msgstr "Nic nie zostało zarchiwizowane. Spróbuj ponownie."
 msgid "Nothing was posted. Try again in a moment."
 msgstr "Nic nie zostało opublikowane. Spróbuj ponownie za chwilę."
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
 msgstr "Nic. Import jest w darmowym planie, który ma 20 wiadomości dziennie. Pro ma ich 1000 i wszystkie modele za 20 $ miesięcznie."
 
@@ -32953,6 +33005,7 @@ msgstr "Różowy"
 msgid "pinned"
 msgstr "przypięte"
 
+#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "Pinned"
 msgstr "Przypięte"
@@ -33457,8 +33510,8 @@ msgid "Press Enter to send"
 msgstr "Naciśnij Enter, aby wysłać"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Press Enter to send, Shift+Enter for new line"
-msgstr "Naciśnij Enter, aby wysłać, Shift+Enter, aby dodać nowy wiersz"
+#~ msgid "Press Enter to send, Shift+Enter for new line"
+#~ msgstr "Naciśnij Enter, aby wysłać, Shift+Enter, aby dodać nowy wiersz"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Press Escape to leave typing mode, then edit with h j k l, w b, 0 $, i a I A, o O, x, dd, D and u. Enter still sends. Off by default."
@@ -34182,6 +34235,10 @@ msgstr "Protokół"
 msgid "prototyping"
 msgstr "prototypowanie"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Prove a domain and let colleagues join"
+msgstr "Potwierdź domenę i pozwól współpracownikom dołączać"
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Prove that a domain is your organization's. Only people with an address of a verified domain can use single sign-on, or join without an invitation."
 msgstr "Udowodnij, że domena należy do Twojej organizacji. Tylko osoby z adresem w zweryfikowanej domenie mogą używać logowania jednokrotnego lub dołączać bez zaproszenia."
@@ -34881,6 +34938,10 @@ msgstr "Odczytywanie „{attachmentName}”…"
 #: src/features/develop/components/guide-view.tsx
 msgid "Reading order"
 msgstr "Kolejność czytania"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Reading the audit log comes with Team"
+msgstr "Czytanie dziennika audytu wchodzi w skład Team"
 
 #: src/features/develop/components/readiness-card.tsx
 msgid "Reading the checks…"
@@ -36082,6 +36143,7 @@ msgstr "Treść odpowiedzi"
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "Narzędzia odpowiedzi są domyślnie wyłączone. Włączasz je dla każdego połączenia i wybierasz, z jakich grup mogą korzystać."
 
+#: ../../packages/chat-ui/src/chat/composer.tsx
 #: src/features/chat/thread/composer-tray.tsx
 msgid "Replying"
 msgstr "Odpowiada"
@@ -36171,6 +36233,10 @@ msgstr "Wymagaj logowania jednokrotnego"
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Require single sign-on?"
 msgstr "Wymagać logowania jednokrotnego?"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require two-factor instead"
+msgstr "Zamiast tego wymagaj dwóch składników"
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Require two-factor sign-in"
@@ -38240,6 +38306,7 @@ msgid "Sections"
 msgstr "Sekcje"
 
 #: src/features/layout/lib/dashboard-page-names.ts
+#: src/features/organization-security/components/security-card.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Security"
@@ -38941,6 +39008,10 @@ msgstr "Serwery przez SSH"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Service"
 msgstr "Usługa"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "Session and address limits"
+msgstr "Limity sesji i adresów"
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "Session length and network"
@@ -39741,6 +39812,10 @@ msgstr "Zalogować się na innej stronie?"
 msgid "Sign in the command line?"
 msgstr "Zalogować wiersz poleceń?"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Sign in through your company"
+msgstr "Logowanie przez Twoją firmę"
+
 #: src/features/develop/components/failure-notice.tsx
 msgid "Sign in to {label} again"
 msgstr "Zaloguj się ponownie do {label}"
@@ -39905,6 +39980,10 @@ msgstr "Kontrole postępu logowania: {count}"
 msgid "Sign-in request"
 msgstr "Żądanie logowania"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Sign-in rule"
+msgstr "Reguła logowania"
+
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "Sign-in rule changed"
 msgstr "Zmieniono regułę logowania"
@@ -40037,6 +40116,7 @@ msgid "single sign-on"
 msgstr "logowanie jednokrotne"
 
 #: src/features/auth/components/auth/sso-sign-in.tsx
+#: src/features/organization-security/components/security-card.tsx
 #: src/features/organization-security/components/sso-card.tsx
 #: src/routes/auth/sso.tsx
 msgid "Single sign-on"
@@ -40406,7 +40486,7 @@ msgstr "Slug nie pasuje"
 msgid "Small"
 msgstr "Mały"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Small models from OpenAI and Google, and open ones such as DeepSeek, Qwen and Llama, are in the free plan. Claude, Grok and the strongest models from OpenAI and Google need Pro, which is $20 a month."
 msgstr "Małe modele OpenAI i Google oraz otwarte, takie jak DeepSeek, Qwen i Llama, są w darmowym planie. Claude, Grok i najmocniejsze modele OpenAI i Google wymagają planu Pro za 20 $ miesięcznie."
 
@@ -41551,6 +41631,7 @@ msgid "Stocks"
 msgstr "Akcje giełdowe"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
+#: ../../packages/chat-ui/src/chat/composer.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
@@ -41615,6 +41696,10 @@ msgstr "Zatrzymaj podgląd"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "Zatrzymaj czytanie"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Stop requiring single sign-on?"
+msgstr "Przestać wymagać logowania jednokrotnego?"
 
 #: src/features/chat/host/host-preview.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -42907,6 +42992,14 @@ msgstr "Usunięto zespół"
 msgid "Team deleted successfully"
 msgstr "Usunięto zespół"
 
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Team ended on {date}"
+msgstr "Team zakończył się {date}"
+
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Team has ended"
+msgstr "Team się zakończył"
+
 #: src/features/auth/components/team/team-members-dialog.tsx
 msgid "Team Members"
 msgstr "Członkowie zespołu"
@@ -44092,7 +44185,7 @@ msgstr "Lista czatów jest w trybie zaznaczania, gdy nie piszesz w polu"
 msgid "The chat list is on the page, not typing in a field"
 msgstr "Lista czatów jest na stronie, gdy nie piszesz w polu"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "The chat says so. The count starts again at midnight UTC, or you can upgrade."
 msgstr "Czat o tym powie. Licznik zaczyna od nowa o północy UTC albo możesz przejść na wyższy plan."
 
@@ -44910,6 +45003,10 @@ msgstr "Serwer lokalny nie ma tego modelu. Najpierw go pobierz (Ollama: ollama p
 msgid "The local server refused part of the request. Update the server, then try again."
 msgstr "Serwer lokalny odrzucił część żądania. Zaktualizuj serwer i spróbuj ponownie."
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "The log keeps recording. You can read and export it when you have Team again."
+msgstr "Dziennik nadal zapisuje zdarzenia. Odczytasz go i wyeksportujesz, gdy znowu będziesz mieć Team."
+
 #: src/features/auth/components/device-approval.tsx
 msgid "The machine below will become a device of {email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page."
 msgstr "Poniższa maszyna stanie się urządzeniem konta {email}. Dopóki go nie unieważnisz w Ustawieniach, asystent może uruchamiać na nim narzędzia w czatach projektów, które dla niego wybierzesz, a Ty sam możesz uruchamiać na nim agentów kodowania. Asystent nie użyje go w żadnym czacie, dopóki nie wybierzesz projektów. Jego sekret urządzenia trafia tylko na tę maszynę, nigdy na tę stronę."
@@ -45116,6 +45213,10 @@ msgstr "logowanie jednokrotne organizacji"
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
 msgstr "Nie można odczytać zapisanych zasad organizacji, więc żaden czat nie jest usuwany. Najpierw zastąp je na karcie „Zasady organizacji”."
+
+#: src/features/settings/components/chat/usage-project-breakdown.tsx
+msgid "The organization's usage comes with Team"
+msgstr "Użycie organizacji wchodzi w skład Team"
 
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "The other computer is offline. Open Neore on it and try again."
@@ -45693,7 +45794,7 @@ msgstr "Nie udało się zapisać tytułu. Spróbuj ponownie."
 msgid "The title is too long. The limit is {titleLimit} bytes."
 msgstr "Tytuł jest za długi. Limit to {titleLimit} bajtów."
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "The title of every chat, and its messages in order, as you last saw them, with their dates where the export has them."
 msgstr "Tytuł każdego czatu i jego wiadomości po kolei, tak jak były widoczne ostatnio, z datami, jeśli eksport je zawiera."
 
@@ -46076,7 +46177,6 @@ msgstr "Wersja Kimi K2.5 z myśleniem"
 msgid "Thinking-enabled vision-language model"
 msgstr "Model wizyjno-językowy z myśleniem"
 
-#: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: src/features/chat/thread/streaming-placeholder.tsx
@@ -46973,6 +47073,10 @@ msgstr "To strona twojego projektu, a nie Neore. Wczytuje się tylko z twojego k
 msgid "This is already in the chat."
 msgstr "To już jest w czacie."
 
+#: src/features/team-plan/components/team-line.tsx
+msgid "This is for {organizationName}."
+msgstr "Dotyczy organizacji {organizationName}."
+
 #: src/features/auth/components/organization/organization-name-card.tsx
 msgid "This is how your organization appears to members"
 msgstr "Tak twoja organizacja jest widoczna dla członków"
@@ -47178,6 +47282,11 @@ msgstr "Ten model nie ma wysiłku rozumowania"
 msgid "This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats."
 msgstr "Z tym serwerem modeli łączysz się przez aplikację Neore na swoim komputerze. Otwórz tam czat i sprawdź w jej oknie, czy serwery są udostępnione Twoim czatom."
 
+#: src/features/auth/lib/error-messages.ts
+#: src/lib/errors/index.ts
+msgid "This needs an organization on the Team plan."
+msgstr "Potrzebna jest organizacja z planem Team."
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "This needs memory, which is off."
 msgstr "Wymaga to pamięci, która jest wyłączona."
@@ -47185,6 +47294,15 @@ msgstr "Wymaga to pamięci, która jest wyłączona."
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "This note waits in its own chat. Open that chat to send it."
 msgstr "Ta wiadomość czeka w swoim czacie. Otwórz ten czat, aby ją wysłać."
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "This organization cannot add people at the moment. Try again later, or ask an owner of it."
+msgstr "Ta organizacja nie może teraz dodawać osób. Spróbuj później lub zapytaj właściciela."
+
+#: src/features/auth/components/organization/accept-invitation-card.tsx
+#: src/features/auth/components/organization/user-invitations-card.tsx
+msgid "This organization cannot add people at the moment. Your invitation stays valid: try again later, or ask an owner of the organization."
+msgstr "Ta organizacja nie może teraz dodawać osób. Twoje zaproszenie nadal obowiązuje: spróbuj później lub zapytaj właściciela organizacji."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "This organization has set no policy: members may use any model, provider and setting."
@@ -47603,8 +47721,8 @@ msgid "This was no longer shared."
 msgstr "To nie było już udostępnione."
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
-msgid "This Week"
-msgstr "Ten tydzień"
+#~ msgid "This Week"
+#~ msgstr "Ten tydzień"
 
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "This will create a new version with this content"
@@ -48661,6 +48779,7 @@ msgid "Turn it on"
 msgstr "Włącz"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "Wyłącz"
 
@@ -48716,6 +48835,10 @@ msgstr "Włącz worktree dla tego folderu w „Funkcjach folderu” w aplikacji 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Turn telemetry off for members"
 msgstr "Wyłącz telemetrię dla członków"
+
+#: src/features/organization-security/components/turn-off-for-good-dialog.tsx
+msgid "Turn this off?"
+msgstr "Wyłączyć?"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Turned off for this chat"
@@ -49368,8 +49491,8 @@ msgid "Up to 12-second video duration support"
 msgstr "Obsługa wideo o długości do 12 sekund"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Up to 25 iterations"
-msgstr "Do 25 iteracji"
+#~ msgid "Up to 25 iterations"
+#~ msgstr "Do 25 iteracji"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Up-to-date docs for any library or framework"
@@ -49977,6 +50100,10 @@ msgstr "Usunięto dostęp użytkownika"
 #: src/features/admin/components/audit-log-card.tsx
 msgid "User Banned"
 msgstr "Użytkownik zablokowany"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "User directory"
+msgstr "Katalog użytkowników"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "User Growth (Last 7 Days)"
@@ -51288,12 +51415,12 @@ msgstr "To, co się zmieniło, trafia do uruchomienia jako dane, przed jego wej�
 msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
 msgstr "To, co się zmieniło, uruchomienie dostaje jako dane przed zadaniem. Samodzielne uruchomienie zadania lub odesłanie wyniku nigdy nie wywołuje sprawdzenia."
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"
 msgstr "Co przechodzi ze mną?"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "What does it cost?"
 msgstr "Ile to kosztuje?"
 
@@ -51309,7 +51436,7 @@ msgstr "Co mieści się w jednym dniu"
 msgid "What happened?"
 msgstr "Co się stało?"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "What happens when a day is used up?"
 msgstr "Co się dzieje, gdy dzienny limit się skończy?"
 
@@ -51410,7 +51537,7 @@ msgstr "Jak AI ma się do ciebie zwracać?"
 msgid "What should the guide pay attention to?"
 msgstr "Na co przewodnik powinien zwrócić uwagę?"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "What stays behind?"
 msgstr "Co zostaje?"
 
@@ -51714,11 +51841,11 @@ msgstr "Który plik?"
 msgid "Which model for what"
 msgstr "Jaki model do czego"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Which models are in the free plan?"
 msgstr "Które modele są w darmowym planie?"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Which models can I compare for free?"
 msgstr "Które modele mogę porównać za darmo?"
 
@@ -51754,6 +51881,10 @@ msgstr "Kto może ją otworzyć"
 #: src/features/sharing-history/components/thread-history-dialog.tsx
 msgid "Who changed access to this chat."
 msgstr "Kto zmieniał dostęp do tego czatu."
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "Who changed what in the organization"
+msgstr "Kto co zmienił w organizacji"
 
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Who makes Neore?"
@@ -51940,6 +52071,11 @@ msgstr "Pracuj nad tym zgłoszeniem"
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Work while you sleep"
 msgstr "Praca, gdy śpisz"
+
+#: src/features/auth/components/organization/organization-members-card.tsx
+#: src/features/auth/components/team/teams-card.tsx
+msgid "Work with others"
+msgstr "Pracuj z innymi"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Workers"
@@ -52291,7 +52427,7 @@ msgstr "Tak, i mówi gdzie"
 msgid "Yes. A chat started from a script is in your list like any other, and you can go on with it there."
 msgstr "Tak. Czat rozpoczęty ze skryptu jest na twojej liście jak każdy inny i możesz tam kontynuować."
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Yes. Add a key for OpenRouter, Google, Groq or xAI in the settings, and you pay that company for the models it runs. Each message still counts toward your day."
 msgstr "Tak. Dodaj w ustawieniach klucz OpenRouter, Google, Groq lub xAI, a tej firmie zapłacisz za modele, które na nim działają. Każda wiadomość nadal liczy się do dziennego limitu."
 
@@ -52299,19 +52435,19 @@ msgstr "Tak. Dodaj w ustawieniach klucz OpenRouter, Google, Groq lub xAI, a tej 
 msgid "Yes. Add keys for AI providers, search tools and messenger bots in the settings."
 msgstr "Tak. Dodaj w ustawieniach klucze do dostawców AI, narzędzi wyszukiwania i botów w komunikatorach."
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Yes. Ask your old assistant what it remembers, paste its answer, and choose the facts to keep. Memory is off until you turn it on."
 msgstr "Tak. Zapytaj dotychczasowego asystenta, co pamięta, wklej odpowiedź i wybierz, co zachować. Pamięć jest wyłączona, dopóki jej nie włączysz."
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Yes. ChatGPT’s own models are here too, beside Claude, Gemini and many more. You pick one for each chat."
 msgstr "Tak. Modele ChatGPT też tu są, obok Claude, Gemini i wielu innych. Do każdego czatu wybierasz jeden."
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Yes. Each answer counts as one message, so a question to three models uses three of the day’s messages."
 msgstr "Tak. Każda odpowiedź liczy się jako jedna wiadomość, więc pytanie do trzech modeli zużywa trzy wiadomości z dziennego limitu."
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Yes. Every answer is a chat of its own. Open the one you like in full and go on from there."
 msgstr "Tak. Każda odpowiedź to osobny czat. Otwórz tę, która Ci odpowiada, i kontynuuj."
 
@@ -52520,6 +52656,10 @@ msgstr "Nie możesz zadać pytania pobocznego w tym czacie."
 msgid "You cannot end this one from here. It is still shared."
 msgstr "Nie możesz tego zakończyć w tym miejscu. Nadal jest udostępnione."
 
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "You cannot join this organization right now"
+msgstr "Nie możesz teraz dołączyć do tej organizacji"
+
 #: src/features/auth/lib/error-messages.ts
 msgid "You cannot remove your only way to sign in."
 msgstr "Nie możesz usunąć jedynego sposobu logowania."
@@ -52704,6 +52844,10 @@ msgstr "Widzisz, ile czatów znaleziono, i dziesięć pierwszych. Podczas import
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "You see how many chats would be deleted, never whose they are or what they are called."
 msgstr "Widzisz, ile czatów zostałoby usuniętych, nigdy czyje są ani jak się nazywają."
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "You set up each part when you need it."
+msgstr "Każdą część skonfigurujesz, gdy będzie Ci potrzebna."
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "You signed in longer ago than that, so your own sign-in would end now. Sign out, sign in again and set it then."
@@ -52966,6 +53110,10 @@ msgstr "Katalog firmowy, taki jak Okta lub Microsoft Entra, informuje Neore, kto
 #: src/features/organization-security/components/join-offer-card.tsx
 msgid "Your company is on Neore"
 msgstr "Twoja firma korzysta z Neore"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your company sign-in worked, but this organization cannot add new people at the moment. Ask an owner of the organization."
+msgstr "Logowanie przez firmę się udało, ale ta organizacja nie może teraz dodawać nowych osób. Zapytaj właściciela organizacji."
 
 #: src/features/devices/components/device-tool-call.tsx
 msgid "your computer"
@@ -53287,6 +53435,10 @@ msgstr "Twoja organizacja nie zezwala na przeniesienie tego czatu."
 msgid "Your organization has reached its limit for this."
 msgstr "Twoja organizacja osiągnęła swój limit."
 
+#: src/features/organization-security/components/turn-off-for-good-dialog.tsx
+msgid "Your organization is not on the Team plan, so you cannot turn it on again until it has Team."
+msgstr "Twoja organizacja nie ma planu Team, więc nie włączysz tego ponownie, dopóki go nie będzie mieć."
+
 #: src/features/auth/lib/error-messages.ts
 msgid "Your organization requires two-factor sign-in, so it cannot be turned off."
 msgstr "Twoja organizacja wymaga logowania dwuskładnikowego, więc nie można go wyłączyć."
@@ -53338,6 +53490,10 @@ msgstr "Tylko twoje własne czaty"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own OpenAI key — used for OpenAI models and required to delegate work to Codex."
 msgstr "Twój własny klucz OpenAI — używany dla modeli OpenAI i wymagany do delegowania pracy do Codex."
+
+#: src/features/settings/components/chat/usage-project-breakdown.tsx
+msgid "Your own usage stays free, under Mine."
+msgstr "Twoje własne użycie pozostaje bezpłatne, w sekcji „Moje”."
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"

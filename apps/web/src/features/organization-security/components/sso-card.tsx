@@ -39,13 +39,17 @@ const OwnedSsoCard = ({
     const fresh = useFreshSignIn();
     const [isEditing, setIsEditing] = useState(false);
     const [isRemoving, setIsRemoving] = useState(false);
+    const [isLoosening, setIsLoosening] = useState(false);
 
     if (isError && !sso) {
         return <CardReadError className={className} classNames={classNames} onRetry={async () => await refetch()} title={t`Single sign-on`} />;
     }
 
     // A connection that is there stays in reach when the feature is taken away, so the owner can end it.
-    if (!sso || (sso.connection === null && security.features?.sso !== true)) {
+    // Without Team a connection that is not there is offered in the Security card instead (`security-card.tsx`).
+    const isTeamPlan = security.rules.isTeamPlan !== false;
+
+    if (!sso || (sso.connection === null && (security.features?.sso !== true || !isTeamPlan))) {
         return null;
     }
 
@@ -119,13 +123,15 @@ const OwnedSsoCard = ({
                         control={
                             <Switch
                                 checked={isRequired}
-                                disabled={rule.isSaving || (!isRequired && domains === "")}
+                                disabled={rule.isSaving || (!isRequired && (domains === "" || !isTeamPlan))}
                                 id={switchId}
                                 onCheckedChange={(checked) => {
                                     if (checked) {
                                         rule.setAsks("confirm");
-                                    } else {
+                                    } else if (isTeamPlan) {
                                         void rule.save(null, t`Single sign-on is no longer required`);
+                                    } else {
+                                        setIsLoosening(true);
                                     }
                                 }}
                             />
@@ -146,6 +152,19 @@ const OwnedSsoCard = ({
                 onOpenChange={(open) => rule.setAsks(open ? "confirm" : undefined)}
                 open={rule.asks === "confirm"}
                 title={t`Require single sign-on?`}
+            />
+            {/* Without Team it cannot be required again, so it steps down to two-factor sign-in instead of to no rule at all; that one can be taken back on its own. */}
+            <ConfirmDialog
+                confirmLabel={t`Require two-factor instead`}
+                description={t`Every member then needs two-factor sign-in. You cannot require single sign-on again without Team.`}
+                loading={rule.isSaving}
+                onConfirm={async () => {
+                    await rule.save("strong", t`Every member now needs two-factor sign-in`);
+                    setIsLoosening(false);
+                }}
+                onOpenChange={setIsLoosening}
+                open={isLoosening}
+                title={t`Stop requiring single sign-on?`}
             />
             <ConfirmDialog
                 confirmLabel={t`Remove`}

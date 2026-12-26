@@ -116,3 +116,21 @@ Where the plan is asked once and where twice: a rule, a domain listing, the firs
 sign-on (before discovery, and again before the provider is stored), because an outbound call sits between the two. The usage view asks in every batch of a walk. `saveRules` asks the plan before it
 checks that a provider is connected, so an organization that cannot connect one is not told to.
 Screens read `isTeamPlan` on `getOrganizationSecurity`, `getScim` and `/organization-sso/get`, and the code `TEAM_PLAN_REQUIRED` from the usage view and the audit log.
+
+## What the screens do without Team
+
+`apps/web/src/features/team-plan` reads the plan from `getOrganizationSecurity` (`useTeamPlan`): only an explicit `isTeamPlan: false` counts as without Team, so an unknown
+answer, a failed read, an answer for another organization or one from before the field all look like Team, and nothing is hidden on a guess. One grey line (`TeamLine`) is the notice
+everywhere: it has the one **Get Team** button (`startCheckout("team")`, which buys for the active organization) for an owner, and "Ask an owner" for an admin who may invite. The ended notice (`TeamEndedNotice`) is for owners only and needs `hadTeam`, which the
+read says for an owner of an organization without Team (`organization.teamEndedAt`, written with the tier by `billing/team-ended.ts#teamEndingPatch`; an ending from before that column has only its subscription id, and the notice then has no date).
+The read is stale at once and has the organization in its key (`useOrganizationSecurityQuery`): nothing pushes a change of plan, so a return from the checkout or a switch reads it again. The line names the organization it buys for.
+Turning a rule off without Team asks first (`TurnOffForGoodDialog`), and "Require single sign-on" steps down to two-factor sign-in: neither can be switched on again before Team is back.
+`getOrganizationSecurity` adds those two fields only in that case, so with Team, with the switch off, or where Team is not for sale the answer is the one it always was.
+
+Security cards: `SecurityCard` (one card, one line each, one button) lists the features that are open (`getSecurityFeatures`) and not set up, from `useUnsetFeatures`; each feature's own card hides itself
+in exactly that case, so a feature is shown once. A feature that is set up keeps its card and only what needs Team is closed (the switch that would tighten, a new domain or directory, reading and exporting the audit log). Mixed
+controls (a session length, an address list) stay open and the server refuses what tightens, with `TEAM_PLAN_REQUIRED` in `getLocalizedError` and `ErrorUtilities`.
+The organization's usage and the audit log's reads answer the same code, and the usage card shows the line instead of an error.
+
+The mail when Team ends (`billing/team-ended.ts`) is queued after commit from the two writers of an organization's tier (`applyCreemSubscription`, `setOrganizationBillingTier`), only on a change from Team to free
+while the limit is in force, claimed once per ending; the job reads the owners and the member count when it runs and sends nothing if Team is back.

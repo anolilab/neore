@@ -107,6 +107,7 @@ const MESSAGES: Partial<Record<string, MessageDescriptor>> = {
     SSO_NOT_AVAILABLE: msg`There is no single sign-on here.`,
     TEAM_MEMBER_LIMIT_REACHED: LIMIT_REACHED,
     TEAM_NOT_FOUND: NOT_THERE,
+    TEAM_PLAN_REQUIRED: msg`This needs an organization on the Team plan.`,
     TOKEN_EXPIRED: LINK_ENDED,
     TOO_MANY_ATTEMPTS,
     TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: TOO_MANY_ATTEMPTS,

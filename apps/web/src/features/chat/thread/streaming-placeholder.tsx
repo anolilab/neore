@@ -752,8 +752,12 @@ export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(
                             <MessageContent isStreaming={isStreaming} message={streamingMessage} pinImages={false} />
                         </ImageOpenContext>
                     </div>
-                    {isStreaming && <ToolProgressRows state={toolProgress} />}
-                    {isStreaming && <HostActivity activity={hostActivity} key={streamId} />}
+                    {isStreaming && (
+                        <div className="not-prose contents">
+                            <ToolProgressRows state={toolProgress} />
+                            <HostActivity activity={hostActivity} key={streamId} />
+                        </div>
+                    )}
                     {metricsBar}
                 </div>
             );
@@ -780,8 +784,12 @@ export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(
                                 <MessageContent isStreaming={isStreaming} message={streamingMessage} pinImages={false} />
                             </ImageOpenContext>
                         </div>
-                        {isStreaming && <ToolProgressRows state={toolProgress} />}
-                        {isStreaming && <HostActivity activity={hostActivity} key={streamId} />}
+                        {isStreaming && (
+                            <div className="not-prose contents">
+                                <ToolProgressRows state={toolProgress} />
+                                <HostActivity activity={hostActivity} key={streamId} />
+                            </div>
+                        )}
                         {isStreaming && <HostStateLine state={hostState} />}
                         {metricsBar}
                     </MessageContentWrapper>

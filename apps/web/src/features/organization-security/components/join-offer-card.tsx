@@ -11,6 +11,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useActiveOrganization, useListOrganizations } from "@/features/auth/hooks/organization-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { isTeamPlanRequired } from "@/features/team-plan/lib/team-plan-error";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -40,7 +41,12 @@ const JoinOfferCard = ({ className, classNames }: SettingsCardProperties) => {
             toast.success(t`You are a member of ${name} now`);
             await Promise.all([refetchActiveOrganization?.(), refetchOrganizations?.()]);
         } catch (error) {
-            showError(error as Error);
+            // Why it cannot take people is the organization's business, not a stranger's.
+            if (isTeamPlanRequired(error)) {
+                toast.error(t`This organization cannot add people at the moment. Try again later, or ask an owner of it.`);
+            } else {
+                showError(error as Error);
+            }
         } finally {
             setIsAsking(false);
             void queryClient.invalidateQueries({ queryKey: options.queryKey });

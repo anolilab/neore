@@ -262,7 +262,8 @@ const AccessLimitsCard = ({ className, classNames }: SettingsCardProperties) => 
     const isSet = security !== undefined && (security.rules.sessionMaxHours !== null || security.rules.isAddressLimited);
 
     // A limit that is set stays in reach when the feature is taken away, so the owner can end it.
-    if (!security || !(isSet || security.features?.accessLimits === true)) {
+    // Without Team a limit that is not set is offered in the Security card instead (`security-card.tsx`).
+    if (!security || !(isSet || (security.features?.accessLimits === true && security.rules.isTeamPlan !== false))) {
         return null;
     }
 

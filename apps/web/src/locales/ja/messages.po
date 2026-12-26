@@ -4070,6 +4070,10 @@ msgstr "{serverName} の OAuth クライアントを追加"
 msgid "Add an SSH server"
 msgstr "SSH サーバーを追加"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Add and remove people from your directory (SCIM)"
+msgstr "ディレクトリから人を追加・削除します (SCIM)"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Add another backup model"
 msgstr "別のバックアップモデルを追加"
@@ -5116,6 +5120,10 @@ msgstr "自分の画像すべて"
 #: src/features/workflow/components/canvas/connection-drop-menu.tsx
 msgid "All nodes"
 msgstr "すべてのノード"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "All of this comes with Team"
+msgstr "これらはすべて Team に含まれます"
 
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "All Organization"
@@ -6496,6 +6504,10 @@ msgstr "サイドクエスチョンをする"
 msgid "Ask all models anything..."
 msgstr "すべてのモデルに何でも質問..."
 
+#: src/features/team-plan/components/team-line.tsx
+msgid "Ask an owner of the organization to get Team."
+msgstr "組織のオーナーに Team の利用を依頼してください。"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask any text model you can use in the app, start a chat or carry one on, stream the reply, and stop it."
 msgstr "アプリで使えるどのテキストモデルにも質問でき、チャットの開始や続行、回答のストリーミング、停止ができます。"
@@ -6515,6 +6527,10 @@ msgstr "ChatGPT にエクスポートを依頼する"
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Ask Claude one day and Gemini the next, in the same list of chats."
 msgstr "今日は Claude、明日は Gemini に。同じチャット一覧で使えます。"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "Ask everyone for a second factor"
+msgstr "全員に第二要素を求めます"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "ask first"
@@ -6780,6 +6796,7 @@ msgid "audio-video"
 msgstr "音声・動画"
 
 #: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/security-card.tsx
 msgid "Audit log"
 msgstr "監査ログ"
 
@@ -7112,6 +7129,10 @@ msgstr "ギャラリーに戻る"
 #: src/components/settings/settings-modal.tsx
 msgid "Back to settings sections"
 msgstr "設定セクションに戻る"
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Back to sign-in"
+msgstr "サインインに戻る"
 
 #: src/features/develop/components/issues-page.tsx
 msgid "Back to the list"
@@ -8139,7 +8160,7 @@ msgstr "コメント可"
 msgid "Can edit"
 msgstr "編集可"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Can I go on with one of them?"
 msgstr "そのうちの 1 つで続けられますか？"
 
@@ -8147,11 +8168,11 @@ msgstr "そのうちの 1 つで続けられますか？"
 msgid "Can I safely repeat a request?"
 msgstr "リクエストを安全に再送できますか？"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Can I still use ChatGPT’s models?"
 msgstr "ChatGPT のモデルも使えますか？"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Can I use my own API key?"
 msgstr "自分の API キーを使えますか？"
 
@@ -8159,7 +8180,7 @@ msgstr "自分の API キーを使えますか？"
 msgid "Can I use my own API keys?"
 msgstr "自分の API キーを使えますか？"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Can it know what ChatGPT knows about me?"
 msgstr "ChatGPT が知っている自分のことも引き継げますか？"
 
@@ -8194,7 +8215,6 @@ msgstr "閲覧可"
 msgid "Canada"
 msgstr "カナダ"
 
-#: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #: ../../packages/ui/src/components/confirm-dialog.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 #: ../../packages/ui/src/components/inline-edit.tsx
@@ -8322,8 +8342,8 @@ msgid "Cancel and remove what was heard"
 msgstr "キャンセルして聞き取った内容を削除"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Cancel deep work"
-msgstr "ディープワークをキャンセル"
+#~ msgid "Cancel deep work"
+#~ msgstr "ディープワークをキャンセル"
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Cancel Export"
@@ -10514,6 +10534,7 @@ msgid "Company directory disconnected"
 msgstr "会社ディレクトリを切断"
 
 #: src/features/organization-security/components/domains-card.tsx
+#: src/features/organization-security/components/security-card.tsx
 msgid "Company domains"
 msgstr "会社のドメイン"
 
@@ -10731,8 +10752,8 @@ msgid "Compressed perspective"
 msgstr "圧縮された遠近感"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Compressing context..."
-msgstr "コンテキストを圧縮しています..."
+#~ msgid "Compressing context..."
+#~ msgstr "コンテキストを圧縮しています..."
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "computer"
@@ -13704,16 +13725,16 @@ msgid "Deep visual reasoning with chain-of-thought"
 msgstr "思考の連鎖による深い視覚推論"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Deep Work"
-msgstr "ディープワーク"
+#~ msgid "Deep Work"
+#~ msgstr "ディープワーク"
 
 #: src/features/marketing/data/tutorials.ts
 #~ msgid "Deep Work mode"
 #~ msgstr "ディープワークモード"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Deep work progress"
-msgstr "ディープワークの進捗"
+#~ msgid "Deep work progress"
+#~ msgstr "ディープワークの進捗"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Deep, documentary clarity"
@@ -14789,8 +14810,8 @@ msgid "Disable All"
 msgstr "すべて無効化"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Disable deep work mode"
-msgstr "ディープワークモードを無効にする"
+#~ msgid "Disable deep work mode"
+#~ msgstr "ディープワークモードを無効にする"
 
 #. placeholder {0}: tool.name
 #: src/features/skills/components/skill-builder-review.tsx
@@ -15001,7 +15022,7 @@ msgstr "ディザ"
 msgid "Diverted"
 msgstr "目的地変更"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Do I have to close my old account first?"
 msgstr "先に以前のアカウントを閉じる必要がありますか？"
 
@@ -15012,7 +15033,7 @@ msgstr "先に以前のアカウントを閉じる必要がありますか？"
 msgid "Do I need a separate {0} account to use {1}?"
 msgstr "{1} を使うのに {0} のアカウントは別途必要ですか？"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Do I need an account with every model maker?"
 msgstr "モデルの提供元ごとにアカウントが必要ですか？"
 
@@ -15053,7 +15074,7 @@ msgstr "ドキュメント"
 msgid "documents"
 msgstr "ドキュメント"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Does every answer count?"
 msgstr "回答はそれぞれ数えられますか？"
 
@@ -15167,6 +15188,7 @@ msgstr "ダウンロード"
 #: ../../packages/ui/src/components/save-file-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/thread/sandbox-files.tsx
 #: src/features/download/components/download-page.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
@@ -15197,10 +15219,6 @@ msgstr "{filename} をダウンロード"
 #: src/features/vault/components/item-actions.tsx
 msgid "Download {fileName}"
 msgstr "{fileName} をダウンロード"
-
-#: src/features/chat/thread/sandbox-files.tsx
-msgid "Download {name} ({size})"
-msgstr "{name} をダウンロード（{size}）"
 
 #: ../../packages/ui/src/components/image-gallery.tsx
 msgid "Download {tileName} ({position})"
@@ -16215,8 +16233,8 @@ msgid "Enable auto-delete for this conversation."
 msgstr "この会話の自動削除を有効にします。"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Enable deep work mode"
-msgstr "ディープワークモードを有効にする"
+#~ msgid "Enable deep work mode"
+#~ msgstr "ディープワークモードを有効にする"
 
 #: src/features/marketing/data/tutorials.ts
 #~ msgid "Enable Deep Work mode for complex multi-step tasks. The AI will iterate up to 25 times to complete your request."
@@ -17040,12 +17058,17 @@ msgid "Every member has a second factor."
 msgstr "すべてのメンバーに第二の認証要素があります。"
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/organization-security/components/sso-card.tsx
 msgid "Every member now needs two-factor sign-in"
 msgstr "すべてのメンバーに二要素サインインが必須になりました"
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Every member of an organization"
 msgstr "組織のメンバー全員"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Every member then needs two-factor sign-in. You cannot require single sign-on again without Team."
+msgstr "その場合、すべてのメンバーに二要素認証が必要になります。Team がないと、シングルサインオンを再び必須にすることはできません。"
 
 #: src/features/marketing/components/models-page.tsx
 msgid "Every model"
@@ -17135,6 +17158,10 @@ msgstr "すべてのモデルに同じ文章と同じファイルが届きます
 #: src/features/shared-items/lib/shared-item.ts
 msgid "Everyone in an organization"
 msgstr "組織の全員"
+
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Everyone keeps access and your security rules keep working. You can repair, loosen or remove what is set up. You cannot invite people, add or tighten rules or see the analytics until you have Team again."
+msgstr "全員のアクセスはそのままで、セキュリティルールも引き続き有効です。設定済みのものは、修復、緩和、削除ができます。再び Team にするまで、メンバーの招待、ルールの追加や強化、分析の表示はできません。"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Everyone who can read the repository can read the branch. It stays until you delete it."
@@ -17257,8 +17284,8 @@ msgid "Execute workflow"
 msgstr "ワークフローを実行"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Executing tools..."
-msgstr "ツールを実行しています..."
+#~ msgid "Executing tools..."
+#~ msgstr "ツールを実行しています..."
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Execution"
@@ -18730,7 +18757,7 @@ msgstr "高速で低コストなモデル"
 msgid "Fast, low-cost ones"
 msgstr "速くて低コストのモデル"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Fast, low-cost ones, among them small models from OpenAI and Google. Several image models and a few for video are free too."
 msgstr "速くて低コストのモデルです。OpenAI と Google の小型モデルも含まれます。いくつかの画像モデルと一部の動画モデルも無料です。"
 
@@ -19029,7 +19056,7 @@ msgstr "ファイル名を空にすることはできません"
 msgid "Files"
 msgstr "ファイル"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Files and pictures from the old chats, earlier versions of answers you edited or asked for again, shared links, and which model wrote an answer. Keep your export if you need them."
 msgstr "以前のチャットのファイルと画像、編集または再生成した回答の前の版、共有リンク、どのモデルが答えたかの情報です。必要ならエクスポートを保管してください。"
 
@@ -19236,8 +19263,8 @@ msgid "Filters, {narrowing, plural, one {# active} other {# active}}"
 msgstr "フィルター、{narrowing, plural, other {# 件が有効}}"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Finalizing..."
-msgstr "仕上げています..."
+#~ msgid "Finalizing..."
+#~ msgstr "仕上げています..."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Financial data and bank connection APIs"
@@ -19474,12 +19501,12 @@ msgid "Focus chat: {title}"
 msgstr "チャットにフォーカス: {title}"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun}, or in an agent's diff in your own chats, not in a field"
-msgstr "{requestNoun}のファイルまたは自分のチャットにあるエージェントの差分にフォーカスがあり、入力欄にはないとき"
-
-#: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
 msgstr "{requestNoun}のファイルにフォーカスがあり、入力欄にはなく、表示済みの印を使えるとき"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun}, or in an agent's diff in your own chats, not in a field"
+msgstr "{requestNoun}のファイルまたは自分のチャットにあるエージェントの差分にフォーカスがあり、入力欄にはないとき"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -19604,6 +19631,10 @@ msgstr "例：エラー処理を重点的に確認し、生成されたファイ
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "For mail, both are at most {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, so no message ages out of the two days that are searched before it is seen."
 msgstr "メールの場合、どちらも最大 {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} 分です。これにより、検索対象の 2 日間から外れる前にすべてのメッセージが確認されます。"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "For organizations that have to control who gets in"
+msgstr "誰が入れるかを管理する必要がある組織向け"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "For production applications."
@@ -20231,8 +20262,8 @@ msgid "Generating presentation..."
 msgstr "プレゼンテーションを生成しています..."
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Generating response"
-msgstr "応答を生成中"
+#~ msgid "Generating response"
+#~ msgstr "応答を生成中"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/thread/media-gallery-view.tsx
@@ -20327,6 +20358,18 @@ msgstr "使用量がしきい値に達したときに通知を受け取るか、
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Get started"
 msgstr "はじめる"
+
+#: src/features/auth/components/organization/organization-members-card.tsx
+#: src/features/auth/components/team/teams-card.tsx
+#: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/security-card.tsx
+#: src/features/settings/components/chat/usage-project-breakdown.tsx
+msgid "Get Team"
+msgstr "Team を始める"
+
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Get Team again"
+msgstr "Team をもう一度始める"
 
 #: src/features/marketing/data/tutorials.ts
 msgid "Getting started"
@@ -21581,7 +21624,7 @@ msgstr "日にカーソルを合わせるか、グラフにフォーカスして
 #~ msgid "How can I help you today?"
 #~ msgstr "今日はどのようなご用件ですか？"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "How do I cancel?"
 msgstr "解約するには？"
 
@@ -21610,6 +21653,10 @@ msgstr "{0} は他の{1}モデルと比べてどうですか？"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "How it works"
 msgstr "仕組み"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "How long a sign-in lasts, and from where"
+msgstr "サインインの有効期間と、どこからサインインできるか"
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "How long after signing in a member has to sign in again, on every device and app. API keys and paired computers go on."
@@ -21773,7 +21820,6 @@ msgstr "あなた自身の最近のメッセージから得たアイデアです
 msgid "Identity"
 msgstr "アイデンティティ"
 
-#: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Idle"
@@ -22450,7 +22496,7 @@ msgstr "朝には"
 msgid "In the server settings, turn on \"Enable CORS\"."
 msgstr "サーバー設定で「Enable CORS」をオンにしてください。"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "In the settings, under Billing, “Manage subscription” opens the page where you change or end it. For Team, the owner who subscribed does this."
 msgstr "設定の「請求」で「サブスクリプションを管理」を押すと、変更や解約のページが開きます。Team では、契約した所有者が行います。"
 
@@ -22997,6 +23043,11 @@ msgstr "新しいメンバーを招待し、既存メンバーのロールを更
 msgid "Invite new members. They join once they accept the invitation."
 msgstr "新しいメンバーを招待します。招待を承諾すると参加します。"
 
+#: src/features/auth/components/organization/organization-members-card.tsx
+#: src/features/auth/components/team/teams-card.tsx
+msgid "Invite people, share chats and projects, and make teams."
+msgstr "人を招待し、チャットやプロジェクトを共有し、チームを作れます。"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Invite revoked"
@@ -23324,8 +23375,8 @@ msgid "iteration"
 msgstr "反復"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Iteration"
-msgstr "反復"
+#~ msgid "Iteration"
+#~ msgstr "反復"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
@@ -23900,6 +23951,7 @@ msgstr "過去 24 時間"
 msgid "Last 30 days"
 msgstr "過去 30 日間"
 
+#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/routes/admin/gateway/index.tsx
@@ -28221,6 +28273,9 @@ msgstr "新しい予算アラート"
 msgid "New case"
 msgstr "新しいケース"
 
+#: ../../packages/chat-ui/src/chat/chat-view.tsx
+#: ../../packages/chat-ui/src/threads/thread-item.tsx
+#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/components/command-palette.tsx
 #: src/components/not-found.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
@@ -28229,9 +28284,6 @@ msgstr "新しいケース"
 msgid "New chat"
 msgstr "新しいチャット"
 
-#: ../../packages/chat-ui/src/chat/chat-view.tsx
-#: ../../packages/chat-ui/src/threads/thread-item.tsx
-#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/header/chat-header.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
@@ -29598,11 +29650,11 @@ msgstr "いいえ。独自のエンドポイントがあります。プロンプ
 msgid "No. Neore provides direct API access to {0} and every other model through a single account. One login, one subscription — no need to manage accounts with {1} or any other provider separately."
 msgstr "いいえ。Neore なら、1 つのアカウントで {0} を含むすべてのモデルに直接 API アクセスできます。サインインもサブスクリプションも 1 つだけ。{1} や他のプロバイダーのアカウントを個別に管理する必要はありません。"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "No. One Neore account is enough for all of them. You can add your own API keys if you have some."
 msgstr "いいえ。Neore のアカウント 1 つですべて使えます。お持ちなら自分の API キーも追加できます。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "No. The import changes nothing at ChatGPT, so you can use both for as long as you like."
 msgstr "いいえ。取り込んでも ChatGPT 側は何も変わらないので、好きなだけ両方を使えます。"
 
@@ -30085,7 +30137,7 @@ msgstr "何もアーカイブされませんでした。もう一度お試しく
 msgid "Nothing was posted. Try again in a moment."
 msgstr "何も投稿されていません。しばらくしてからもう一度お試しください。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
 msgstr "かかりません。取り込みは無料プランに含まれ、1 日 20 件のメッセージを使えます。Pro は月 $20 で 1,000 件とすべてのモデルです。"
 
@@ -32953,6 +33005,7 @@ msgstr "ピンク"
 msgid "pinned"
 msgstr "固定"
 
+#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "Pinned"
 msgstr "ピン留め済み"
@@ -33457,8 +33510,8 @@ msgid "Press Enter to send"
 msgstr "Enter キーで送信"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Press Enter to send, Shift+Enter for new line"
-msgstr "Enter で送信、Shift+Enter で改行"
+#~ msgid "Press Enter to send, Shift+Enter for new line"
+#~ msgstr "Enter で送信、Shift+Enter で改行"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Press Escape to leave typing mode, then edit with h j k l, w b, 0 $, i a I A, o O, x, dd, D and u. Enter still sends. Off by default."
@@ -34182,6 +34235,10 @@ msgstr "プロトコル"
 msgid "prototyping"
 msgstr "プロトタイピング"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Prove a domain and let colleagues join"
+msgstr "ドメインを証明し、同僚が参加できるようにします"
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Prove that a domain is your organization's. Only people with an address of a verified domain can use single sign-on, or join without an invitation."
 msgstr "ドメインが組織のものであることを証明してください。シングルサインオンや招待なしの参加ができるのは、確認済みドメインのアドレスを持つ人のみです。"
@@ -34881,6 +34938,10 @@ msgstr "「{attachmentName}」を読み込んでいます…"
 #: src/features/develop/components/guide-view.tsx
 msgid "Reading order"
 msgstr "読む順序"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Reading the audit log comes with Team"
+msgstr "監査ログの閲覧は Team に含まれます"
 
 #: src/features/develop/components/readiness-card.tsx
 msgid "Reading the checks…"
@@ -36082,6 +36143,7 @@ msgstr "返信の本文"
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "返信ツールは既定でオフです。接続ごとにオンにし、使用してよいグループを選択します。"
 
+#: ../../packages/chat-ui/src/chat/composer.tsx
 #: src/features/chat/thread/composer-tray.tsx
 msgid "Replying"
 msgstr "返信中"
@@ -36171,6 +36233,10 @@ msgstr "シングルサインオンを必須にする"
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Require single sign-on?"
 msgstr "シングルサインオンを必須にしますか？"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require two-factor instead"
+msgstr "代わりに二要素認証を必須にする"
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Require two-factor sign-in"
@@ -38240,6 +38306,7 @@ msgid "Sections"
 msgstr "セクション"
 
 #: src/features/layout/lib/dashboard-page-names.ts
+#: src/features/organization-security/components/security-card.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Security"
@@ -38941,6 +39008,10 @@ msgstr "SSH 経由のサーバー"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Service"
 msgstr "サービス"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "Session and address limits"
+msgstr "セッションとアドレスの制限"
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "Session length and network"
@@ -39741,6 +39812,10 @@ msgstr "別のサイトでサインインしますか？"
 msgid "Sign in the command line?"
 msgstr "コマンドラインにサインインしますか？"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Sign in through your company"
+msgstr "会社のアカウントでサインイン"
+
 #: src/features/develop/components/failure-notice.tsx
 msgid "Sign in to {label} again"
 msgstr "{label} に再度サインイン"
@@ -39905,6 +39980,10 @@ msgstr "サインインの進行チェック: {count}"
 msgid "Sign-in request"
 msgstr "サインインのリクエスト"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Sign-in rule"
+msgstr "サインインのルール"
+
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "Sign-in rule changed"
 msgstr "サインインのルールを変更"
@@ -40037,6 +40116,7 @@ msgid "single sign-on"
 msgstr "シングルサインオン"
 
 #: src/features/auth/components/auth/sso-sign-in.tsx
+#: src/features/organization-security/components/security-card.tsx
 #: src/features/organization-security/components/sso-card.tsx
 #: src/routes/auth/sso.tsx
 msgid "Single sign-on"
@@ -40406,7 +40486,7 @@ msgstr "スラッグが一致しません"
 msgid "Small"
 msgstr "小"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Small models from OpenAI and Google, and open ones such as DeepSeek, Qwen and Llama, are in the free plan. Claude, Grok and the strongest models from OpenAI and Google need Pro, which is $20 a month."
 msgstr "OpenAI と Google の小型モデル、DeepSeek、Qwen、Llama などのオープンモデルは無料プランで使えます。Claude、Grok、OpenAI と Google の最上位モデルには、月 $20 の Pro が必要です。"
 
@@ -41551,6 +41631,7 @@ msgid "Stocks"
 msgstr "株式"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
+#: ../../packages/chat-ui/src/chat/composer.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
@@ -41615,6 +41696,10 @@ msgstr "プレビューを停止"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "読み上げを停止"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Stop requiring single sign-on?"
+msgstr "シングルサインオンの必須をやめますか？"
 
 #: src/features/chat/host/host-preview.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -42907,6 +42992,14 @@ msgstr "チームを削除"
 msgid "Team deleted successfully"
 msgstr "チームを削除しました"
 
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Team ended on {date}"
+msgstr "Team は {date} に終了しました"
+
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Team has ended"
+msgstr "Team は終了しました"
+
 #: src/features/auth/components/team/team-members-dialog.tsx
 msgid "Team Members"
 msgstr "チームメンバー"
@@ -44092,7 +44185,7 @@ msgstr "チャット一覧が選択モードで、入力欄に入力していな
 msgid "The chat list is on the page, not typing in a field"
 msgstr "チャット一覧が表示され、入力欄に入力していないとき"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "The chat says so. The count starts again at midnight UTC, or you can upgrade."
 msgstr "チャットに表示されます。カウントは UTC の午前 0 時に戻ります。プランを上げることもできます。"
 
@@ -44910,6 +45003,10 @@ msgstr "ローカルサーバーにこのモデルがありません。先に取
 msgid "The local server refused part of the request. Update the server, then try again."
 msgstr "ローカルサーバーがリクエストの一部を拒否しました。サーバーを更新してからもう一度お試しください。"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "The log keeps recording. You can read and export it when you have Team again."
+msgstr "ログの記録は続いています。Team に戻れば、読み取りとエクスポートができます。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "The machine below will become a device of {email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page."
 msgstr "以下のコンピューターは {email} のデバイスになります。設定で取り消すまで、選択したプロジェクトのチャットでアシスタントがこのコンピューター上でツールを実行でき、ご自身でコーディングエージェントを起動することもできます。プロジェクトを選択するまで、アシスタントはどのチャットでもこのコンピューターを使用しません。デバイスのシークレットはそのコンピューターにのみ送られ、このページには送られません。"
@@ -45116,6 +45213,10 @@ msgstr "組織のシングルサインオン"
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
 msgstr "保存された組織のポリシーを読み取れないため、チャットは削除されません。先に「組織のポリシー」カードで置き換えてください。"
+
+#: src/features/settings/components/chat/usage-project-breakdown.tsx
+msgid "The organization's usage comes with Team"
+msgstr "組織の利用状況は Team に含まれます"
 
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "The other computer is offline. Open Neore on it and try again."
@@ -45693,7 +45794,7 @@ msgstr "タイトルを保存できませんでした。もう一度お試しく
 msgid "The title is too long. The limit is {titleLimit} bytes."
 msgstr "タイトルが長すぎます。上限は {titleLimit} バイトです。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "The title of every chat, and its messages in order, as you last saw them, with their dates where the export has them."
 msgstr "すべてのチャットのタイトルと、最後に見たとおりの順番のメッセージです。エクスポートに日付があれば、日付も残ります。"
 
@@ -46076,7 +46177,6 @@ msgstr "Kimi K2.5 の思考対応版"
 msgid "Thinking-enabled vision-language model"
 msgstr "思考機能を備えた視覚言語モデル"
 
-#: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: src/features/chat/thread/streaming-placeholder.tsx
@@ -46973,6 +47073,10 @@ msgstr "これは Neore ではなく、あなたのプロジェクトのペー�
 msgid "This is already in the chat."
 msgstr "これはすでにチャットにあります。"
 
+#: src/features/team-plan/components/team-line.tsx
+msgid "This is for {organizationName}."
+msgstr "対象の組織：{organizationName}"
+
 #: src/features/auth/components/organization/organization-name-card.tsx
 msgid "This is how your organization appears to members"
 msgstr "メンバーに表示される組織の名前です"
@@ -47178,6 +47282,11 @@ msgstr "このモデルには推論の強度がありません"
 msgid "This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats."
 msgstr "このモデルサーバーには、コンピューター上の Neore アプリを通じて接続します。アプリでチャットを開き、ウィンドウでサーバーがチャットに提供されていることを確認してください。"
 
+#: src/features/auth/lib/error-messages.ts
+#: src/lib/errors/index.ts
+msgid "This needs an organization on the Team plan."
+msgstr "Team プランの組織が必要です。"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "This needs memory, which is off."
 msgstr "メモリが必要ですが、現在オフです。"
@@ -47185,6 +47294,15 @@ msgstr "メモリが必要ですが、現在オフです。"
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "This note waits in its own chat. Open that chat to send it."
 msgstr "このメッセージは元のチャットで待機しています。送信するにはそのチャットを開いてください。"
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "This organization cannot add people at the moment. Try again later, or ask an owner of it."
+msgstr "この組織は現在メンバーを追加できません。後でもう一度試すか、オーナーに確認してください。"
+
+#: src/features/auth/components/organization/accept-invitation-card.tsx
+#: src/features/auth/components/organization/user-invitations-card.tsx
+msgid "This organization cannot add people at the moment. Your invitation stays valid: try again later, or ask an owner of the organization."
+msgstr "この組織は今、人を追加できません。招待は有効なままです。しばらくしてからもう一度お試しいただくか、組織のオーナーに問い合わせてください。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "This organization has set no policy: members may use any model, provider and setting."
@@ -47603,8 +47721,8 @@ msgid "This was no longer shared."
 msgstr "これはすでに共有されていませんでした。"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
-msgid "This Week"
-msgstr "今週"
+#~ msgid "This Week"
+#~ msgstr "今週"
 
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "This will create a new version with this content"
@@ -48661,6 +48779,7 @@ msgid "Turn it on"
 msgstr "オンにする"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "オフにする"
 
@@ -48716,6 +48835,10 @@ msgstr "そのコンピューターの Neore デスクトップアプリの「�
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Turn telemetry off for members"
 msgstr "メンバーのテレメトリをオフにする"
+
+#: src/features/organization-security/components/turn-off-for-good-dialog.tsx
+msgid "Turn this off?"
+msgstr "オフにしますか？"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Turned off for this chat"
@@ -49368,8 +49491,8 @@ msgid "Up to 12-second video duration support"
 msgstr "最大 12 秒の動画に対応"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Up to 25 iterations"
-msgstr "最大 25 回の反復"
+#~ msgid "Up to 25 iterations"
+#~ msgstr "最大 25 回の反復"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Up-to-date docs for any library or framework"
@@ -49977,6 +50100,10 @@ msgstr "ユーザーのアクセスを削除しました"
 #: src/features/admin/components/audit-log-card.tsx
 msgid "User Banned"
 msgstr "ユーザーを禁止しました"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "User directory"
+msgstr "ユーザーディレクトリ"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "User Growth (Last 7 Days)"
@@ -51288,12 +51415,12 @@ msgstr "変更された内容は、入力の前にデータとして実行に渡
 msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
 msgstr "変更点はデータとして、タスクの前に実行へ渡されます。自分でタスクを開始したときや結果を差し戻したときは確認しません。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"
 msgstr "何を持ってこられますか？"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "What does it cost?"
 msgstr "料金はいくらですか？"
 
@@ -51309,7 +51436,7 @@ msgstr "1 日にできること"
 msgid "What happened?"
 msgstr "何が起きましたか？"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "What happens when a day is used up?"
 msgstr "1 日分を使い切るとどうなりますか？"
 
@@ -51410,7 +51537,7 @@ msgstr "AI にどう呼んでほしいですか？"
 msgid "What should the guide pay attention to?"
 msgstr "ガイドで何に注目すべきですか？"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "What stays behind?"
 msgstr "持ってこられないものは？"
 
@@ -51714,11 +51841,11 @@ msgstr "どのファイルですか?"
 msgid "Which model for what"
 msgstr "用途ごとのモデル"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Which models are in the free plan?"
 msgstr "無料プランで使えるモデルは？"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Which models can I compare for free?"
 msgstr "無料で比較できるモデルは？"
 
@@ -51754,6 +51881,10 @@ msgstr "開ける人"
 #: src/features/sharing-history/components/thread-history-dialog.tsx
 msgid "Who changed access to this chat."
 msgstr "このチャットのアクセス権を変更した人。"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "Who changed what in the organization"
+msgstr "組織で誰が何を変更したか"
 
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Who makes Neore?"
@@ -51940,6 +52071,11 @@ msgstr "この Issue に取り組む"
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Work while you sleep"
 msgstr "眠っている間の仕事"
+
+#: src/features/auth/components/organization/organization-members-card.tsx
+#: src/features/auth/components/team/teams-card.tsx
+msgid "Work with others"
+msgstr "他の人と一緒に使う"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Workers"
@@ -52291,7 +52427,7 @@ msgstr "はい。場所も示しています"
 msgid "Yes. A chat started from a script is in your list like any other, and you can go on with it there."
 msgstr "はい。スクリプトから始めたチャットも、ほかのチャットと同じように一覧に表示され、そこから続けられます。"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Yes. Add a key for OpenRouter, Google, Groq or xAI in the settings, and you pay that company for the models it runs. Each message still counts toward your day."
 msgstr "はい。設定で OpenRouter、Google、Groq、xAI のキーを追加すると、そのキーで動くモデルの料金はその会社に支払います。メッセージは 1 日の件数に数えられます。"
 
@@ -52299,19 +52435,19 @@ msgstr "はい。設定で OpenRouter、Google、Groq、xAI のキーを追加�
 msgid "Yes. Add keys for AI providers, search tools and messenger bots in the settings."
 msgstr "はい。AI プロバイダー、検索ツール、メッセンジャーボットのキーを設定で追加できます。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Yes. Ask your old assistant what it remembers, paste its answer, and choose the facts to keep. Memory is off until you turn it on."
 msgstr "はい。以前のアシスタントに覚えていることを尋ね、その答えを貼り付けて、残す内容を選びます。メモリは、オンにするまでオフのままです。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Yes. ChatGPT’s own models are here too, beside Claude, Gemini and many more. You pick one for each chat."
 msgstr "はい。ChatGPT のモデルも、Claude や Gemini などと並んでここにあります。チャットごとに 1 つ選べます。"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Yes. Each answer counts as one message, so a question to three models uses three of the day’s messages."
 msgstr "はい。回答 1 つがメッセージ 1 件です。3 つのモデルに質問すると、その日の 3 件を使います。"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Yes. Every answer is a chat of its own. Open the one you like in full and go on from there."
 msgstr "はい。回答はそれぞれ独立したチャットです。気に入ったものを開いて、そこから続けられます。"
 
@@ -52520,6 +52656,10 @@ msgstr "このチャットではサイドクエスチョンはできません。
 msgid "You cannot end this one from here. It is still shared."
 msgstr "ここからは停止できません。まだ共有されています。"
 
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "You cannot join this organization right now"
+msgstr "今はこの組織に参加できません"
+
 #: src/features/auth/lib/error-messages.ts
 msgid "You cannot remove your only way to sign in."
 msgstr "唯一のサインイン方法は削除できません。"
@@ -52704,6 +52844,10 @@ msgstr "見つかったチャットの件数と、最初の 10 件が表示さ�
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "You see how many chats would be deleted, never whose they are or what they are called."
 msgstr "削除されるチャットの件数だけが表示され、誰のものかや名前は表示されません。"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "You set up each part when you need it."
+msgstr "必要になったときに、一つずつ設定できます。"
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "You signed in longer ago than that, so your own sign-in would end now. Sign out, sign in again and set it then."
@@ -52966,6 +53110,10 @@ msgstr "Okta や Microsoft Entra などの会社ディレクトリが、誰が�
 #: src/features/organization-security/components/join-offer-card.tsx
 msgid "Your company is on Neore"
 msgstr "あなたの会社は Neore を利用しています"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your company sign-in worked, but this organization cannot add new people at the moment. Ask an owner of the organization."
+msgstr "会社のサインインはできましたが、この組織は今、新しい人を追加できません。組織のオーナーに問い合わせてください。"
 
 #: src/features/devices/components/device-tool-call.tsx
 msgid "your computer"
@@ -53287,6 +53435,10 @@ msgstr "お使いの組織では、このチャットの移動は許可されて
 msgid "Your organization has reached its limit for this."
 msgstr "組織の上限に達しました。"
 
+#: src/features/organization-security/components/turn-off-for-good-dialog.tsx
+msgid "Your organization is not on the Team plan, so you cannot turn it on again until it has Team."
+msgstr "組織が Team プランではないため、Team にするまで再びオンにすることはできません。"
+
 #: src/features/auth/lib/error-messages.ts
 msgid "Your organization requires two-factor sign-in, so it cannot be turned off."
 msgstr "組織が二要素認証でのサインインを必須にしているため、無効にできません。"
@@ -53338,6 +53490,10 @@ msgstr "自分のチャットのみ"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own OpenAI key — used for OpenAI models and required to delegate work to Codex."
 msgstr "ご自身の OpenAI キー。OpenAI のモデルに使用され、Codex に作業を任せるために必要です。"
+
+#: src/features/settings/components/chat/usage-project-breakdown.tsx
+msgid "Your own usage stays free, under Mine."
+msgstr "ご自身の利用状況は無料のままで、「自分」で見られます。"
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"

@@ -246,7 +246,6 @@ const SandboxFileChip: FC<{ file: SandboxOutputFile }> = ({ file }) => {
         <li className={isPreviewing ? "w-full" : "max-w-full"}>
             <div className="flex max-w-full items-center gap-1">
                 <a
-                    aria-label={t`Download ${name} (${size})`}
                     className="border-border hover:bg-muted flex max-w-full items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors"
                     download={file.name}
                     href={file.url}
@@ -256,6 +255,7 @@ const SandboxFileChip: FC<{ file: SandboxOutputFile }> = ({ file }) => {
                 >
                     {body}
                     <DownloadIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+                    <span className="sr-only">{t`Download`}</span>
                 </a>
                 {renderFileAction?.({ filename: file.name, url: file.url })}
                 {kind && (
@@ -308,7 +308,7 @@ const SandboxFiles: FC<SandboxOutputs> = ({ files, skippedFiles }) => {
     };
 
     return (
-        <div className="mb-4 space-y-2">
+        <div className="not-prose mb-4 space-y-2">
             {images.map((file) => (
                 <img alt={file.name} className="border-border max-h-96 max-w-full rounded-lg border" key={file.url} loading="lazy" src={file.url} />
             ))}

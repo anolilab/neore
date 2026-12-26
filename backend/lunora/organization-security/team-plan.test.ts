@@ -473,6 +473,53 @@ describe("security features and analytics on the Team plan", () => {
         });
     });
 
+    describe("telling an owner that Team has ended", () => {
+        const securityOf = async (userId: string) => await as(userId).query(getOrganizationSecurity as never, {} as never);
+        /** What the two writers of a tier leave behind when Team ends (`billing/team-ended.ts#teamEndingPatch`). */
+        const endTeam = async (teamEndedAt: number) => await run(async (ctx) => await ctx.db.patch("organization", ORG, { baseTier: "free", teamEndedAt }));
+
+        it("says that Team ended, and when, to the owner, whoever ended it", async () => {
+            await endTeam(1_000_000);
+
+            await expect(securityOf(OWNER)).resolves.toMatchObject({ hadTeam: true, isTeamPlan: false, teamEndedAt: 1_000_000 });
+        });
+
+        it("says that it ended, without a date, when that was before the date was stored", async () => {
+            await run(async (ctx) => await ctx.db.patch("organization", ORG, { baseTier: "free", creemSubscriptionId: "sub_1" }));
+
+            await expect(securityOf(OWNER)).resolves.toMatchObject({ hadTeam: true, teamEndedAt: null });
+        });
+
+        it("says nothing of it to an organization that never had Team, or to a member or an admin", async () => {
+            await expect(securityOf(OWNER)).resolves.toMatchObject({ hadTeam: false, isTeamPlan: false, teamEndedAt: null });
+
+            await endTeam(1_000_000);
+
+            for (const userId of [ADMIN, MEMBER]) {
+                const answer = await securityOf(userId);
+
+                expect(answer).toMatchObject({ isTeamPlan: false });
+                expect(answer).not.toHaveProperty("hadTeam");
+                expect(answer).not.toHaveProperty("teamEndedAt");
+            }
+        });
+
+        it("adds nothing to the answer on Team, or with the switch off or Team not for sale", async () => {
+            await endTeam(1_000_000);
+            await tier("pro");
+            await expect(securityOf(OWNER)).resolves.not.toHaveProperty("hadTeam");
+
+            await tier("free");
+            env.TEAM_PLAN_LIMITS = false;
+            await expect(securityOf(OWNER)).resolves.not.toHaveProperty("hadTeam");
+
+            env.TEAM_PLAN_LIMITS = true;
+            env.CREEM_PRODUCT_TEAM = "";
+            await expect(securityOf(OWNER)).resolves.not.toHaveProperty("teamEndedAt");
+            env.CREEM_PRODUCT_TEAM = "prod_team";
+        });
+    });
+
     describe("a plan that ended between the start and the write", () => {
         beforeEach(async () => await tier("free"));
 

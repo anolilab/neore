@@ -11,6 +11,7 @@ import { ago, HOUR } from "@/storybook/clock";
 import {
     ADDS_TESTS,
     HANDLES_REFUNDS,
+    LARGE_CHANGE,
     LONG_LINES,
     LONG_REVIEW,
     NO_DIFF_KEPT,
@@ -235,6 +236,31 @@ export const DialogLongLinesAndMissingDiff: Story = {
         await expect(popup.scrollWidth).toBeLessThanOrEqual(popup.clientWidth);
         await expect(dialog.queryByRole("button", { name: reply(2) })).not.toBeInTheDocument();
         await expect(dialog.getByText("The diff of this reply is not available. Its files and their line counts are shown.")).toBeInTheDocument();
+    },
+};
+
+/** A large diff draws only the lines near the view, is as wide as its longest line from the start, and the keys reach the rest. */
+export const DialogLargeDiff: Story = {
+    parameters: { chat: { replies: [LARGE_CHANGE] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+        const lines = dialog.getByRole("listbox", { name: "Lines of src/billing/rates.ts" });
+        const options = [...lines.querySelectorAll<HTMLElement>("[role=option]")];
+        const [first] = options;
+        const last = options.at(-1);
+        const width = lines.scrollWidth;
+
+        await expect(options).toHaveLength(600);
+        await expect(width).toBeGreaterThan(lines.clientWidth);
+        await expect(last?.checkVisibility({ contentVisibilityAuto: true })).toBe(false);
+
+        first?.focus();
+        await userEvent.keyboard("{End}");
+        await expect(last).toHaveFocus();
+        await waitFor(async () => {
+            await expect(last?.checkVisibility({ contentVisibilityAuto: true })).toBe(true);
+        });
+        await expect(lines.scrollWidth).toBe(width);
     },
 };
 

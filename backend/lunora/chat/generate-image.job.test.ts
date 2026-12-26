@@ -624,7 +624,7 @@ describe("the job-time recheck of a reference", () => {
             heldWhenTheReadFailed = await heldChats();
         };
 
-        await expect(generate(withReference())).rejects.toThrow();
+        await expect(generate(withReference())).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("Stored object not found") });
 
         expect(heldWhenTheReadFailed).toBe(1);
         expect(state.calls).toHaveLength(0);
@@ -928,7 +928,10 @@ describe("the allowance of a run that ends before the provider is called", () =>
     it("is given back once when a setup step before the reply row exists throws", async () => {
         const receipt = await charge(IMAGE_LIMIT, 2);
 
-        await expect(generate({ charge: receipt, model: "no-such/image-model", requestedAt: REQUESTED_AT })).rejects.toThrow();
+        await expect(generate({ charge: receipt, model: "no-such/image-model", requestedAt: REQUESTED_AT })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "Model no-such/image-model is not an enabled image generation model",
+        });
 
         expect(state.refunds).toBe(1);
         expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
@@ -1115,7 +1118,10 @@ describe("the charge of a run that never reached the provider", () => {
         state.provider = async () => {
             throw new Error("the isolate was evicted");
         };
-        await expect(generate({ charge: second, jobId: "job-2", requestedAt: REQUESTED_AT })).rejects.toThrow();
+        await expect(generate({ charge: second, jobId: "job-2", requestedAt: REQUESTED_AT })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "Failed to generate image: the isolate was evicted",
+        });
         await runAction(refundLapsedMediaRun, { charge: second, jobId: "job-2", userId: OWNER });
 
         expect(state.refunds).toBe(0);
