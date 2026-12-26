@@ -147,9 +147,11 @@ export const SecurityGuest: Story = {
     play: async () => {
         const dialog = await settingsDialog();
 
-        // The tab itself, not the gate that would stand in its place: its password fields show once the accounts have loaded.
-        await waitFor(() => expect(dialog.querySelector('input[type="password"]')).not.toBeNull(), PAGE_WAIT);
+        // The tab itself, not the gate that would stand in its place.
+        await expect(await within(dialog).findByRole("heading", { name: "Sessions" }, PAGE_WAIT)).toBeVisible();
         await expect(within(dialog).queryByText(/requires an account/u)).toBeNull();
+        // A guest's address is made up, so no password is offered.
+        await expect(within(dialog).queryByRole("heading", { name: "Change Password" })).toBeNull();
     },
 };
 
