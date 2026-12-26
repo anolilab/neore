@@ -797,7 +797,7 @@ describe("createSideChat", () => {
                         targetThreadId: targetId,
                     }),
             ),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
         expect(await messageCount(targetId)).toBe(0);
         expect(await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).toStrictEqual({ reason: "not_found", status: "refused" });
         expect(await sideRelations()).toHaveLength(0);
@@ -1186,7 +1186,7 @@ describe("createSideChat", () => {
                         targetThreadId: targetId,
                     }),
             ),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
         expect(await messageCount(targetId)).toBe(0);
 
         // Without the option the copy is unchanged for every other caller.

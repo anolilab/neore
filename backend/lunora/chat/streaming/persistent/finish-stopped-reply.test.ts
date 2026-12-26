@@ -246,7 +246,10 @@ describe("finishStoppedReply", () => {
     it("refuses an owed text larger than a stored document", async () => {
         const { promptId, streamId } = await seed("done", { pendingRow: true });
 
-        await expect(stop(streamId, { pendingText: "x".repeat(2_000_001), promptMessageId: promptId })).rejects.toThrow();
+        await expect(stop(streamId, { pendingText: "x".repeat(2_000_001), promptMessageId: promptId })).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.pendingText"),
+        });
     });
 });
 

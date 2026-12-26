@@ -226,7 +226,7 @@ describe("image pins", () => {
         for (const imageIndex of [-1, 1.5]) {
             await expect(
                 as(OWNER).mutation(createPin as never, { imageIndex, kind: "image", messageId: "m-1", messageRole: "assistant", threadId } as never),
-            ).rejects.toThrow();
+            ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.imageIndex") });
         }
 
         expect(await pinsOf()).toHaveLength(0);
