@@ -236,6 +236,9 @@ const SharedItemsSettings: FC = () => {
             <CardContent className="space-y-6">
                 <p aria-live="polite" className="text-muted-foreground text-sm" ref={statusRef} role="status" tabIndex={-1}>
                     {data === undefined ? "" : total}
+                    {data?.isIncomplete && (
+                        <span className="text-foreground block">{t`There is more than this list can show. End some of these to see the rest.`}</span>
+                    )}
                 </p>
 
                 {isError && (
@@ -290,8 +293,6 @@ const SharedItemsSettings: FC = () => {
                         </ul>
                     </section>
                 ))}
-
-                {data?.isIncomplete && <p className="text-sm" role="status">{t`There is more than this list can show. End some of these to see the rest.`}</p>}
             </CardContent>
             <ConfirmDialog
                 confirmLabel={t`Stop sharing`}
