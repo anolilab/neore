@@ -196,7 +196,9 @@ pub fn run() -> ExitCode {
         return ExitCode::from(2);
     };
 
-    // Before the runtime and its threads exist: every byte they map counts.
+    // Before the runtime and its threads exist: every byte they map counts. Arenas first, so the
+    // threads that come later share two instead of reserving one each.
+    super::cpus::cap_malloc_arenas();
     apply_rlimits(args.memory_limit, args.cpu_limit_secs, 0);
 
     roxmltree::use_process_wide_namespace_budget();

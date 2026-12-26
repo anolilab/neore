@@ -185,6 +185,16 @@ fn config_with(
         });
     }
 
+    // Rayon, the shared tokio runtime and ONNX would each size a pool by the host's cores; every
+    // thread reserves address space, and the native child runs under `RLIMIT_AS`.
+    #[cfg(feature = "native")]
+    {
+        config.concurrency = Some(xberg::ConcurrencyConfig {
+            max_threads: Some(native::cpu_budget()),
+            ..xberg::ConcurrencyConfig::default()
+        });
+    }
+
     if let Some(seconds) = options.timeout_secs {
         config.extraction_timeout_secs = Some(seconds);
     }

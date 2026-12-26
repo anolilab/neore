@@ -14,6 +14,7 @@
 //! The README's "Native server" section is the reference for the API and the limits.
 
 mod child;
+mod cpus;
 pub(crate) mod email;
 #[cfg(test)]
 mod formats_tests;
@@ -59,6 +60,7 @@ use super::{
 };
 
 pub use child::run as run_extract_slice;
+pub use cpus::budget as cpu_budget;
 
 /// A body refused before xberg read it (`inputs::check`).
 #[derive(Debug)]

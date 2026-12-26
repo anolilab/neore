@@ -404,6 +404,14 @@ fn clean_env(command: &mut tokio::process::Command) {
             command.env(key, value);
         }
     }
+
+    // Tesseract's OpenMP threads and the allocator arenas of qpdf and the child count against
+    // `RLIMIT_AS` too, so neither follows the host's core count (`cpus.rs`).
+    if std::env::var_os("OMP_THREAD_LIMIT").is_none() {
+        command.env("OMP_THREAD_LIMIT", super::cpus::budget().to_string());
+    }
+
+    command.env("MALLOC_ARENA_MAX", super::cpus::MALLOC_ARENAS);
 }
 
 struct QpdfRun {
