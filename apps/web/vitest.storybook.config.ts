@@ -4,6 +4,7 @@ import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, mergeConfig } from "vitest/config";
 
+import { localLimits } from "../../scripts/vitest/local-limits";
 import storybookViteConfig from "./.storybook/vite.config.ts";
 
 /**
@@ -37,6 +38,7 @@ export default mergeConfig(
     storybookViteConfig,
     defineConfig({
         test: {
+            ...localLimits(),
             projects: MODES.map((project) => {
                 const { mode, name, reducedMotion, viewport } = project;
                 const tags = "tags" in project ? { include: [...project.tags] } : undefined;

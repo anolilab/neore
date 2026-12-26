@@ -53,6 +53,8 @@
         "!/scripts/profile-worker-startup.ts",
         "!/scripts/vitest/",
         "/scripts/vitest/*",
+        "!/scripts/vitest/local-limits.test.ts",
+        "!/scripts/vitest/local-limits.ts",
         "!/scripts/vitest/time-sharding.test.ts",
         "!/scripts/vitest/time-sharding.ts",
         "!/scripts/worker-bundle.ts",
