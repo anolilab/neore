@@ -15,6 +15,7 @@ import { MAX_VIEWERS } from "@neore/preview-wire/limits";
 import { isPrivateAddress } from "../../../inference/address";
 import type { Link } from "../link";
 import { acceptDirect } from "./secure-link";
+import { guarded } from "../../../guarded";
 
 export interface Place {
     address: string;
@@ -124,7 +125,9 @@ export const listenDirect = (options: ListenerOptions): DirectListener => {
     };
 
     const listen = async (address: string): Promise<void> => {
-        const server = net.createServer({ pauseOnConnect: true }, (socket) => welcome(socket));
+        const server = net.createServer({ pauseOnConnect: true }, guarded(welcome, (_error, socket) => {
+                socket.destroy();
+            }));
 
         servers.set(address, server);
         server.on("error", () => {

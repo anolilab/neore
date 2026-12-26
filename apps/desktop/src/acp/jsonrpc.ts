@@ -171,7 +171,7 @@ export class JsonRpcConnection {
         if (typeof method !== "string") {
             this.onResponse(id, message);
         } else if (typeof id === "number" || typeof id === "string") {
-            this.answer(id, method, message.params);
+            void this.answer(id, method, message.params);
         } else {
             this.handlers.notification(method, message.params);
         }

@@ -26,6 +26,7 @@ import { NoServerError, QueueFullError, WaitExpiredError } from "./refusals";
 import type { Dispatched, Router, Wait } from "./router";
 import type { UsageReader } from "./usage";
 import { createUsageReader } from "./usage";
+import { guarded } from "../guarded";
 
 /** A chat with several photos stays far below this. */
 const MAX_BODY_BYTES = 64 * 1024 * 1024;
@@ -248,9 +249,16 @@ export class Door {
 
     /** Opens on `port`, or on a free one when that is taken or none is named. */
     public async open(port = 0): Promise<number> {
-        const server = createServer(async (request, response) => {
-            await this.#serve(request, response);
-        });
+        const server = createServer(
+            guarded(
+                async (request: IncomingMessage, response: ServerResponse) => {
+                    await this.#serve(request, response);
+                },
+                (_error, _request, response) => {
+                    response.destroy();
+                },
+            ),
+        );
         const listen = async (wanted: number): Promise<void> => {
             await new Promise<void>((resolve, reject) => {
                 server.once("error", reject);

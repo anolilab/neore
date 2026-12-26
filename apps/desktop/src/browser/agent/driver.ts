@@ -573,7 +573,7 @@ export class PageDriver {
                 case "Target.attachedToTarget": {
                     if (sessionId !== undefined && targetInfo?.type === "iframe") {
                         this.sessions.set(targetInfo.targetId, sessionId);
-                        this.prepareFrame(sessionId);
+                        void this.prepareFrame(sessionId);
                     }
 
                     break;

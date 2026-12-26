@@ -43,6 +43,7 @@ import { MAX_TOOL_OUTPUT_CHARS } from "./tool-output";
 import type { ChannelHost } from "./turn-channel";
 import { TurnChannel } from "./turn-channel";
 import type { StopReason } from "./types";
+import { guarded } from "../guarded";
 
 export type { HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, SessionObserver } from "./host-events";
 export { KEEPALIVE_MS, POST_INTERVAL_MS } from "./turn-channel";
@@ -446,7 +447,7 @@ export class HostPoster implements SessionObserver {
 
         // A session the backend started already has its thread; the open still goes out, to turn it from starting to idle.
         link.threadId = threadId;
-        link.open();
+        void link.open();
     }
 
     /**
@@ -961,7 +962,7 @@ export class HostPoster implements SessionObserver {
             this.endedSessions.delete(sessionId);
         }
 
-        this.sessions.get(sessionId)?.announceClose();
+        void this.sessions.get(sessionId)?.announceClose();
         this.forgetStateOf(sessionId);
     }
 
@@ -1060,9 +1061,12 @@ export class HostPoster implements SessionObserver {
             return;
         }
 
-        this.checkTimer = setInterval(async () => {
-            await this.checkSessions();
-        }, SESSION_CHECK_MS);
+        this.checkTimer = setInterval(
+            guarded(async () => {
+                await this.checkSessions();
+            }),
+            SESSION_CHECK_MS,
+        );
         this.checkTimer.unref();
     }
 
@@ -1110,11 +1114,14 @@ export class HostPoster implements SessionObserver {
 
         clearTimeout(this.stateTimer);
         this.stateDueAt = dueAt;
-        this.stateTimer = setTimeout(async () => {
-            this.stateTimer = undefined;
-            this.stateDueAt = undefined;
-            await this.runStateFlush();
-        }, ms);
+        this.stateTimer = setTimeout(
+            guarded(async () => {
+                this.stateTimer = undefined;
+                this.stateDueAt = undefined;
+                await this.runStateFlush();
+            }),
+            ms,
+        );
     }
 
     /**

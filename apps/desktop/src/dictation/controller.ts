@@ -5,6 +5,7 @@ import type { ModelStore } from "./model-store.js";
 import { ModelError } from "./model-store.js";
 import type { Recognizer } from "./recognizer.js";
 import { RecognizerError } from "./recognizer.js";
+import { guarded } from "../guarded.js";
 
 /** Holding longer than this ends the dictation as if the key had been released. */
 export const MAX_RECORDING_MS = 60_000;
@@ -132,7 +133,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
         recognizer = undefined;
 
         if (pending !== undefined) {
-            killWhenStarted(pending);
+            void killWhenStarted(pending);
         }
     };
 
@@ -198,7 +199,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
         }
 
         settle("download-started");
-        download(model);
+        void download(model);
     };
 
     /** Whether a window should open now. Every step that waits checks that this dictation is still the current one. */
@@ -303,11 +304,11 @@ export const createDictationController = (dependencies: ControllerDependencies):
 
         window = dependencies.openWindow();
         state = "recording";
-        timer = setTimeout(finish, MAX_RECORDING_MS);
+        timer = setTimeout(guarded(finish), MAX_RECORDING_MS);
 
         // The model is checked while the user speaks; the helper starts as soon as it passes, so it is loading by the time the key is up.
         recognizer = startHelper(mine, model);
-        watchStart(recognizer, mine);
+        void watchStart(recognizer, mine);
     };
 
     const finish = async (): Promise<void> => {
@@ -410,13 +411,13 @@ export const createDictationController = (dependencies: ControllerDependencies):
             lastPress = now;
 
             if (state === "idle") {
-                begin();
+                void begin();
             } else if (state === "recording" && sincePrevious > REPEAT_GUARD_MS) {
-                finish();
+                void finish();
             }
         },
         release: () => {
-            finish();
+            void finish();
         },
         state: () => state,
         windowClosed: () => {

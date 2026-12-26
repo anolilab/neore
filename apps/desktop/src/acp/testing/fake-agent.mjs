@@ -243,13 +243,13 @@ const behaviours = {
     },
     // Asks a question, and ends the turn at once without waiting for it.
     async questionleave(id, sessionId) {
-        ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create");
+        void ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create");
         await sleep(50);
         reply(id, "end_turn");
     },
     // A question the agent never gets an answer to: it exits while the question is waiting.
     async questiondie(id, sessionId) {
-        ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create");
+        void ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create");
         await sleep(100);
         process.exit(3);
     },

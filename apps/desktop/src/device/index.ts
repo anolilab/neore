@@ -144,6 +144,7 @@ import {
     readTouchIdAnswer,
     readWorktreeId,
 } from "./validate";
+import { reportLoadFailure } from "../load-failure";
 
 /** A file name for the archive of a server folder: the folder's own name, without anything a file name may not hold. */
 const archiveName = (serverPath: string): string => {
@@ -364,7 +365,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             mcpImports.windowClosed();
             mcpCommands.windowClosed();
         });
-        win.loadFile(LOCAL_PAGE);
+        reportLoadFailure(win.loadFile(LOCAL_PAGE), "the device window");
         state.local = win;
     };
 
@@ -447,9 +448,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** What a panel that failed answers the core: the call ends now, instead of when the core gives up waiting. */
+    const panelFailure = (error: unknown): { error: string } => {
+        console.error(`[device] a panel could not answer the core: ${(error as Error).message}`);
+
+        return { error: "The panel could not answer." };
+    };
+
     /** What the core asks the browser panel about an agent's call. A core that gets no answer refuses the call by itself. */
     const answerBrowser = async (request: BrowserQuestion): Promise<void> => {
-        const answer = options.browser === undefined ? { error: "This computer has no browser panel." } : await options.browser.agent(request);
+        const answer = options.browser === undefined ? { error: "This computer has no browser panel." } : await options.browser.agent(request).catch(panelFailure);
 
         if (answer !== undefined) {
             state.core?.panelAnswer(request.id, JSON.stringify(answer));
@@ -458,7 +466,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** The same for the simulators of this computer. */
     const answerSimulator = async (request: SimulatorQuestion): Promise<void> => {
-        const answer = options.simulators === undefined ? { error: "This computer has no simulator window." } : await options.simulators.agent(request);
+        const answer = options.simulators === undefined ? { error: "This computer has no simulator window." } : await options.simulators.agent(request).catch(panelFailure);
 
         if (answer !== undefined) {
             state.core?.panelAnswer(request.id, JSON.stringify(answer));
@@ -515,7 +523,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 break;
             }
             case "browser": {
-                answerBrowser(event.request);
+                void answerBrowser(event.request);
                 break;
             }
             case "changed": {
@@ -550,7 +558,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 break;
             }
             case "simulator": {
-                answerSimulator(event.request);
+                void answerSimulator(event.request);
                 break;
             }
             default: {
@@ -925,7 +933,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // A server's own start is not reported this way (its session row is the server's); the chat there keeps the agent's words.
                 if (server === undefined) {
                     // Never throws, and nothing waits for it.
-                    requireHost(requireCore()).agentSignedOut(sessionId);
+                    void requireHost(requireCore()).agentSignedOut(sessionId);
                 }
             },
             early: () => server?.early ?? requireEarly(),
@@ -951,13 +959,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // As for a signed-out agent: a server's chat keeps the words its held messages fail with.
                 if (server === undefined) {
                     // Never throws, and nothing waits for it.
-                    requireHost(requireCore()).projectUntrusted(sessionId);
+                    void requireHost(requireCore()).projectUntrusted(sessionId);
                 }
             },
             worktreeFailed: (sessionId, phrase) => {
                 if (server === undefined) {
                     // Never throws, and nothing waits for it: the held messages fail now, and the backend ends the start by itself without the phrase.
-                    requireHost(requireCore()).worktreeFailed(sessionId, phrase);
+                    void requireHost(requireCore()).worktreeFailed(sessionId, phrase);
                 }
             },
             worktreeLock: async (key, work) => await worktreeLocks.run(key, work),
@@ -1450,7 +1458,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             case "start": {
                 // The agent takes a while to start. The command is accepted now and stays in the receipt log until the
                 // agent has opened (or failed to); the backend learns the session is open from its own `session_open`.
-                startRequestedSession(command, call, server);
+                void startRequestedSession(command, call, server);
 
                 return HELD;
             }
@@ -1546,7 +1554,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     }
 
     const reap = setInterval(() => {
-        state.transport?.reapIdleServers();
+        state.transport?.reapIdleServers().catch((error: unknown) => {
+            console.error(`[device] reaping idle servers failed: ${(error as Error).message}`);
+        });
     }, REAP_INTERVAL_MS);
 
     reap.unref();
@@ -2680,7 +2690,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     // The text goes to the clipboard only from this window, built from an allow-list (see diagnostics.ts).
-    local(LOCAL_CHANNEL.copyDiagnostics, (deviceId) => {
+    local(LOCAL_CHANNEL.copyDiagnostics, async (deviceId) => {
         const view = requireTransport().settingsGet();
         const context = {
             appVersion: app.getVersion(),
@@ -2697,7 +2707,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             throw new Error("That server is not on this computer.");
         }
 
-        clipboard.writeText(text);
+        // Awaited: a copy that failed must reach the window that asked, not be reported as done.
+        await clipboard.writeText(text);
     });
 
     // A shell on a paired server: connecting it first is what asks to trust its key, so a server that is not trusted

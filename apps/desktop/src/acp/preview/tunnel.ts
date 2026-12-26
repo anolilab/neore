@@ -291,7 +291,7 @@ export const openTunnel = (relay: Link, options: TunnelOptions): Tunnel => {
             }
         };
 
-        call.on("response", async (answer) => {
+        call.on("response", (answer) => {
             const head = answerHead(answer, target);
 
             // An answer may take as long as it likes once it has begun: a page of events never ends.
@@ -305,11 +305,9 @@ export const openTunnel = (relay: Link, options: TunnelOptions): Tunnel => {
 
             send("head", id, head);
 
-            try {
-                await sendAnswer(answer);
-            } catch {
+            sendAnswer(answer).catch(() => {
                 fail(RESET.failed);
-            }
+            });
         });
         call.on("timeout", () => fail(RESET.failed));
         // The server is not there, or hung up. Its own words stay here.
@@ -482,15 +480,20 @@ export const openTunnel = (relay: Link, options: TunnelOptions): Tunnel => {
             progress.waiting += 1;
             local.pause();
             // eslint-disable-next-line unicorn/prefer-await -- a queue: each message goes after the one before
-            progress.sending = progress.sending.then(async () => await sendMessage(message, isBinary));
+            progress.sending = progress.sending
+                .then(async () => await sendMessage(message, isBinary))
+                // A message that could not be sent ends the stream; the queue goes on, so the close below still runs.
+                .catch(() => {
+                    fail(RESET.failed);
+                });
         });
-        local.on("close", async (code, reason) => {
+        local.on("close", (code, reason) => {
             // What the server said last goes first.
-            await progress.sending;
-
-            if (finish()) {
-                send("close", id, closePayload(code, reason.toString()));
-            }
+            void progress.sending.then(() => {
+                if (finish()) {
+                    send("close", id, closePayload(code, reason.toString()));
+                }
+            });
         });
         local.on("error", () => fail(RESET.failed));
 

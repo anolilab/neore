@@ -18,10 +18,21 @@
     "options": {
         "typeAware": true
     },
-    "ignorePatterns": ["**/_generated/**", "**/dist/**", "**/node_modules/**", "**/*.test.{ts,tsx}", "**/*.stories.tsx", "**/__tests__/**"],
+    // The desktop windows' own scripts (`**/window/**`, `settings-window/`) run in a page, where a rejection ends in that page's console and
+    // the person's click does nothing: a follow-up brings them in. Take these two lines out then.
+    "ignorePatterns": [
+        "**/_generated/**",
+        "**/dist/**",
+        "**/node_modules/**",
+        "**/*.test.{ts,tsx}",
+        "**/*.stories.tsx",
+        "**/__tests__/**",
+        "apps/desktop/src/**/window/**",
+        "apps/desktop/src/dictation/settings-window/**"
+    ],
     "overrides": [
         {
-            "files": ["backend/**/*.{ts,tsx}", "services/llm-gateway/**/*.{ts,tsx}"],
+            "files": ["backend/**/*.{ts,tsx}", "services/llm-gateway/**/*.{ts,tsx}", "apps/desktop/**/*.{ts,tsx,js,mjs}"],
             "rules": {
                 "typescript/no-floating-promises": "error",
                 "typescript/no-misused-promises": "error"

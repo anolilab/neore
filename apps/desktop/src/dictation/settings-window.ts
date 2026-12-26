@@ -13,6 +13,7 @@ import { isOwnFrame } from "../trust.js";
 import { isDictationAsset } from "./permissions.js";
 import type { SettingsApi } from "./settings-api.js";
 import { SETTINGS_CHANNEL, SETTINGS_EVENT } from "./settings-channels.js";
+import { reportLoadFailure } from "../load-failure.js";
 
 const WINDOW_DIR = path.join(__dirname, "dictation-settings-window");
 const PAGE = path.join(WINDOW_DIR, "settings.html");
@@ -105,7 +106,7 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
                 win = undefined;
             }
         });
-        created.loadFile(PAGE);
+        reportLoadFailure(created.loadFile(PAGE), "the dictation settings");
         win = created;
     };
 
