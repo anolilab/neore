@@ -32,6 +32,12 @@
   `acp_cancel` with `keepQueue` (signed; the core copies it into the command) so the worker's other queued messages
   survive; every other Stop leaves it out and the desktop drops what it queued.
   `functions.ts` and `acp/lib/finish.ts` load each other lazily, never statically.
+- **A child asks at least as much as the chat that started it** (`chat/tool-permissions.ts#modeOfThread`, `chat/lib/lead-mode.ts`): its thread is
+  `supervised` while its lead, or one above it, is, read live over the `subagent` links and never copied. That one read covers a run
+  (`leadThreadId`), a resume, the owner typing in the child's chat, an MCP app there, and the setter, which refuses a wider mode
+  (`SUPERVISED_BY_LEAD`). A one-shot child then pauses on each tool; a worker or an eval's child loses those tools and is told so. The consent for
+  the first delegation does not carry down (`headlessApproved`): nesting asks again. `auto` and `full` never reach a child. A worker on a
+  computer keeps the computer's own approvals, and the servers its agent calls through the backend ask (`threadModeForApp`). A new way to start a child passes `leadThreadId`.
 - **The lead may wait** (`chat/tools/wait-for-sub-agents.ts`, `waits.ts`): added beside the delegate tools of a
   non-headless run with a thread; bounded per call and per run and by `wait-slots.ts` (root-shard claims: one
   waiting reply per user, 5 overall), ended early by a Stop or a run waiting on a person (`needs_answer` for a child's question, `needs_approval` otherwise). A saved wait answer records

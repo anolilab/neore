@@ -307,6 +307,28 @@ describe("what a call may do", () => {
         expect(provider.calls).toEqual([{ arguments: { title: "x" }, name: "create_ticket" }]);
     });
 
+    it("asks for a worker of a supervised chat before a tool that only says it reads", async () => {
+        const { device, threadId } = await ready();
+        const leadId = await run(
+            async (ctx) => await ctx.db.insert("threads", { permissionMode: "supervised", status: "active", title: "Lead", userId: state.owner }),
+        );
+
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadRelationships", {
+                    branchPoint: 0,
+                    branchType: "subagent",
+                    createdAt: 1,
+                    parentThreadId: leadId,
+                    threadId,
+                    userId: state.owner,
+                }),
+        );
+
+        await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { outcome: "ask" } });
+        expect(provider.calls).toEqual([]);
+    });
+
     it("never runs a tool the person switched off, approved or not", async () => {
         const { device, preferences } = await ready();
         const asked = await call(device, "create_ticket");

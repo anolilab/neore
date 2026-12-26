@@ -159,6 +159,8 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
             ...(claim.chainSource !== undefined && { chainSource: claim.chainSource }),
             ...(claim.chainTaskRunId !== undefined && { chainTaskRunId: claim.chainTaskRunId }),
             keepThreadStatus: worker !== undefined,
+            // Supervised while the chat that started it is; a worker's own thread can be set stricter and leads to that chat.
+            leadThreadId: worker ?? claim.parentThreadId,
             memory: false,
             model,
             // A bot's chain runs under the bot's mode where it asks more; a worker reads it through its own thread.
