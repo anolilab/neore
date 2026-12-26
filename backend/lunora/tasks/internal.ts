@@ -40,6 +40,7 @@ import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-read";
 import { canReadSkill } from "../skills/access";
 import { MAX_LENGTH } from "../lib/validators";
+import { isClosedByDirectory } from "../organization-security/access-rows";
 import { vSkillConfig } from "../skills/validators";
 import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
 import { committedCheck, isLookUnderWay, queueTaskLook, quotingThread, RELEASED_CHECK, skipPatch } from "./check-state";
@@ -526,6 +527,11 @@ export const claimRound = internalMutation
 
         const account = await loadTaskAccount(ctx, task.userId);
         const problem = taskAccessProblem(account);
+
+        // Closed by an organization's directory: the pause of everything is on its way (`chat/pause-scope.ts`), and holds this round like the others.
+        if (account?.isClosed && (await isClosedByDirectory(ctx, task.userId))) {
+            return null;
+        }
 
         if (problem || !account) {
             await refuseRound(ctx, task, problem ?? "Your account no longer exists.");

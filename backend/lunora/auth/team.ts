@@ -1,13 +1,13 @@
 import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
-import type { MutationCtx } from "../_generated/server";
 import { DEFAULT_LIST_LIMIT } from "../lib/constants";
 import { toEpochMs } from "../lib/epoch-ms";
 import { asyncMap } from "../lib/collections";
 import type { AuthMutationCtx } from "../lib/crpc";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { getUser } from "./lib/better-auth-queries";
+import { syncTeamMemberCount } from "./lib/team-count";
 import { canEditTeamSettings, canManageTeamMembers } from "./lib/team-helpers";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -41,21 +41,6 @@ const requireTeamMemberManager = async (
     if (!(await canManageTeamMembers(context, teamId, context.user.userId, context.user.activeOrganization?.role))) {
         throw new LunoraError("FORBIDDEN", "You do not have permission to manage team members");
     }
-};
-
-/**
- * Re-derive `team.memberCount` from the rows.
- *
- * better-auth 1.7.3 reserves team seats against that counter, and these
- * mutations write `teamMember` directly rather than through its adapter, so they
- * must keep it true. Recounting rather than incrementing keeps a lost race from
- * compounding. better-auth's own sync only ever RAISES the counter, so a removal
- * here that left it high would never be corrected.
- */
-const syncTeamMemberCount = async (context: MutationCtx, teamId: string): Promise<void> => {
-    const { page: members } = await context.db.teamMember.findMany({ where: { teamId } });
-
-    await context.db.patch("team", context.db.asId("team", teamId), { memberCount: members.length });
 };
 
 /** Writes a team change into the active organization's audit log. The team was checked to be one of it. */

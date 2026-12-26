@@ -8,6 +8,7 @@
  */
 import type { D1DatabaseLike } from "@lunora/d1";
 
+import { isOwnerRole } from "../auth/lib/owner-role";
 import { domainOfEmail } from "./domain-name";
 import type { AccessRefusal, OrganizationRules, SignIn } from "./rules";
 import { INSTALLATION_SSO_METHOD, judgeSignIn, SIGN_IN_RULES } from "./rules";
@@ -181,7 +182,7 @@ const rulesOf = (row: RulesRow): OrganizationRules => {
     const signInRule = ruleOf(row.signInRule);
 
     return {
-        isOwner: row.role === "owner",
+        isOwner: isOwnerRole(row.role),
         organizationId: row.organizationId,
         organizationName: row.organizationName,
         ...(signInRule !== undefined && { signInRule }),

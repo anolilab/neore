@@ -3,6 +3,7 @@
  * (a paired computer's gateway token, a scheduled run). The rows differ from `access-reader.ts`, the judge does not.
  */
 import type { QueryCtx } from "../_generated/server";
+import { isOwnerRole } from "../auth/lib/owner-role";
 import type { AccessVerdict } from "./access-reader";
 import { judgeFacts, ruleOf } from "./access-reader";
 import { domainOfEmail } from "./domain-name";
@@ -17,20 +18,31 @@ const readClosedBy = async (
     const { page: closed } =
         user.role === "admin"
             ? { page: [] }
-            : await ctx.db.scimUsers.findMany({ consistency: "primary", limit: 5, where: { active: false, userId: user._id as string } });
+            : await ctx.db.scimUsers.findMany({ consistency: "primary", where: { active: false, userId: user._id as string } });
 
-    for (const { domain, organizationId } of closed) {
-        const [proved, organization] = await Promise.all([
-            ctx.db.organizationDomains.findFirst({ consistency: "primary", where: { organizationId, verifiedDomain: domain } }),
-            ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", organizationId) } }),
-        ]);
-
-        if (proved && organization) {
-            return { organizationId, organizationName: organization.name };
-        }
+    if (closed.length === 0) {
+        return undefined;
     }
 
-    return undefined;
+    // Every row, in one read: those of organizations that lost the domain since say nothing, and must not hide one that counts.
+    const { page: proved } = await ctx.db.organizationDomains.findMany({
+        consistency: "primary",
+        where: { verifiedDomain: { in: [...new Set(closed.map((row) => row.domain))] } },
+    });
+    const holders = proved
+        .filter(({ organizationId, verifiedDomain }) => closed.some((row) => row.organizationId === organizationId && row.domain === verifiedDomain))
+        .map((domain) => domain.organizationId);
+
+    if (holders.length === 0) {
+        return undefined;
+    }
+
+    const organization = await ctx.db.organization.findFirst({
+        consistency: "primary",
+        where: { _id: { in: holders.map((id) => ctx.db.asId("organization", id)) } },
+    });
+
+    return organization ? { organizationId: organization._id as string, organizationName: organization.name } : undefined;
 };
 
 /**
@@ -82,7 +94,7 @@ export const judgeAccount = async (ctx: Pick<QueryCtx, "db" | "now">, userId: st
 
             // The name is only for a message to a person, and nobody reads one here.
             rules.push({
-                isOwner: memberships.some((membership) => membership.organizationId === row.organizationId && membership.role === "owner"),
+                isOwner: memberships.some((membership) => membership.organizationId === row.organizationId && isOwnerRole(membership.role)),
                 organizationId: row.organizationId,
                 organizationName: "",
                 ...(signInRule && { signInRule }),

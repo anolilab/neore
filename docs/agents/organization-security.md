@@ -62,4 +62,4 @@ account was a member, which its holder decided.
 ## Why a closed account is refused by a row
 
 Sessions, keys and computers live in three places (D1, and the person's own shard), and ending them takes several jobs. The access check reads the directory's row on every request, so
-the account is refused from the moment the row is written, whatever the jobs have done by then, and a sign-in made afterwards is refused as well.
+the account is refused within the reader's memory (10 seconds) of the row being written, whatever the jobs have done by then, and a sign-in made afterwards is refused as well.

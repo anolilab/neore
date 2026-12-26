@@ -27,7 +27,7 @@ const handlersFor = (connection: Connection | null) => {
                         signInRule: null,
                     }),
                     lunora(functions.getSecurityFeatures, { auditLog: false, domainJoin: false, scim: true, signInRule: false, sso: false }),
-                    lunora(api.scim.functions.getScim, { baseUrl: "https://api.example.com/scim/v2", connection }),
+                    lunora(api.scim.functions.getScim, { baseUrl: "https://api.example.com/scim/v2", connection, isEnding: false }),
                 ),
             },
         },
