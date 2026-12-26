@@ -288,6 +288,22 @@ describe("words added to the turn that runs", () => {
         expect(((await sentCalls())[1] as Row).status).toBe("expired");
     });
 
+    it("is not delivered after a Stop that found no turn to stop, because the turn ended first", async () => {
+        const { threadId } = await runningTurn();
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+
+        const running = await run(async (ctx) => await liveHostStream(ctx, threadId as never));
+
+        await run(async (ctx) => await finishHostTurn(ctx, running as never, { reason: "finished" }, Date.now()));
+        expect(((await sentCalls())[1] as Row).status).toBe("pending");
+
+        const answer = await as(ownerId).mutation(remote.cancelHostTurn as never, { threadId } as never);
+
+        expect(answer).toMatchObject({ cancelled: false, reason: "no_turn" });
+        expect(((await sentCalls())[1] as Row).status).toBe("expired");
+    });
+
     it("still withdraws a prompt the computer has not acknowledged when the chat is deleted or Stop is pressed", async () => {
         const promptSent = async () => {
             const threadId = await hostThread(await pairedDevice(ownerId, 15));
@@ -331,6 +347,13 @@ describe("words added to the turn that runs", () => {
 
         // One the computer took and then lost may have been applied there: it is not reported as failed.
         await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { claimedAt: Date.now(), status: "expired" } as never));
+        expect(await ask(ownerId)).toBe("unknown");
+        // The computer's own signed answer that it did not take the words: given back. One that says a restart cut it short: the agent may have them.
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { error: "refused: not allowed", status: "failed" } as never));
+        expect(await ask(ownerId)).toBe("failed");
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { error: "refused: no", status: "denied" } as never));
+        expect(await ask(ownerId)).toBe("failed");
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { error: "interrupted: the app restarted", status: "failed" } as never));
         expect(await ask(ownerId)).toBe("unknown");
         // A call of another person's reads as failed: nothing of it is told.
         expect(await ask(await insertUser())).toBe("failed");
