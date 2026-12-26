@@ -978,7 +978,7 @@ describe("a newer chain, a concurrent re-run and a stopped attempt", () => {
         });
 
         try {
-            await expect(attempt(1)).rejects.toThrow();
+            await expect(attempt(1)).rejects.toThrow("read failed");
         } finally {
             registry.set(getterKey, original);
         }
@@ -1115,7 +1115,7 @@ describe("a newer chain, a concurrent re-run and a stopped attempt", () => {
         });
 
         try {
-            await expect(attempt(1)).rejects.toThrow();
+            await expect(attempt(1)).rejects.toThrow("write failed");
         } finally {
             registry.set(failKey, original);
         }

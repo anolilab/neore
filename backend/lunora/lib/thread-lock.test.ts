@@ -89,8 +89,8 @@ describe("unlock proofs", () => {
     });
 
     it("refuses to mint without a secret or with a ':' in an id", async () => {
-        await expect(mintUnlockProof(scope, "", NOW)).rejects.toThrow();
-        await expect(mintUnlockProof({ ...scope, threadId: "a:b" }, SECRET, NOW)).rejects.toThrow();
+        await expect(mintUnlockProof(scope, "", NOW)).rejects.toThrow("Unlock proofs need a signing secret");
+        await expect(mintUnlockProof({ ...scope, threadId: "a:b" }, SECRET, NOW)).rejects.toThrow("Unlock proof fields must not contain ':'");
     });
 });
 

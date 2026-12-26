@@ -65,7 +65,7 @@ describe("inviteOnly + anonymous", () => {
     });
 
     it("still rejects a normal sign-up with no invitation", async () => {
-        await expect(userCreateHooks(initContext(null)).before!({ email: "someone@example.com" })).rejects.toThrow();
+        await expect(userCreateHooks(initContext(null)).before!({ email: "someone@example.com" })).rejects.toThrow("Sign-up is invite-only");
     });
 
     it("admits a normal sign-up holding an unspent, unexpired invitation", async () => {

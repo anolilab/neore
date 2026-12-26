@@ -372,7 +372,10 @@ describe("the checkpoint event", () => {
     it("refuses an id that is not a checkpoint id, so a path or a tree id cannot ride in it", async () => {
         const { device, threadId } = await readySession();
 
-        await expect(post(device, threadId, "turn-1", 0, [{ kind: "turn_start", text: "p" }, before(1, { id: "src/secret.ts" })])).rejects.toThrow();
+        await expect(post(device, threadId, "turn-1", 0, [{ kind: "turn_start", text: "p" }, before(1, { id: "src/secret.ts" })])).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.events"),
+        });
         expect(await rows("acpCheckpoints")).toHaveLength(0);
     });
 });

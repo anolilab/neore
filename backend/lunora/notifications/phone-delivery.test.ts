@@ -593,7 +593,9 @@ describe("checkPushReceipts", () => {
         vi.mocked(getExpoReceipts).mockResolvedValueOnce({ r1: { error: "DeviceNotRegistered", message: "gone", status: "error" } });
         ctx.scheduler.runAfter.mockRejectedValueOnce(new Error("scheduler unavailable") as never);
 
-        await expect((checkPushReceipts as unknown as Handler<null>).handler(ctx, { attempt: 0, entries: [entry(1), entry(2)] })).rejects.toThrow();
+        await expect((checkPushReceipts as unknown as Handler<null>).handler(ctx, { attempt: 0, entries: [entry(1), entry(2)] })).rejects.toThrow(
+            "scheduler unavailable",
+        );
         expect(ctx.runMutation).toHaveBeenCalledWith(internal.notifications.phone_delivery.recordPushDeliveries, {
             gone: [{ id: "d1", sentAt: 5, sessionId: "s1", userId: USER }],
         });

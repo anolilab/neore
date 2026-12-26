@@ -509,7 +509,10 @@ describe("shared access still works", () => {
         const tree = (await as(GRANTEE).query(procedureAt("pages_functions", "listPageTree"), {} as never)) as { shared: { _id: string }[] };
 
         expect(tree.shared.map((page) => page._id)).toEqual([pageId]);
-        await expect(as(STRANGER).query(procedureAt("pages_functions", "getPage"), { pageId } as never)).rejects.toThrow();
+        await expect(as(STRANGER).query(procedureAt("pages_functions", "getPage"), { pageId } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Page not found",
+        });
         expect(await as(STRANGER).query(leakyGet as never, { id: pageId, table: "pages" } as never)).toBeNull();
     });
 

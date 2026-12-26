@@ -108,7 +108,7 @@ describe("saved keyboard shortcuts", () => {
     it("refuse a malformed effort binding and keep what was saved", async () => {
         await save({ increaseEffort: "alt+arrowup" });
 
-        await expect(save({ increaseEffort: "ctrl+<script>" })).rejects.toThrow();
+        await expect(save({ increaseEffort: "ctrl+<script>" })).rejects.toThrow("Invalid keyboard shortcut");
 
         expect(await reload()).toMatchObject({ increaseEffort: "alt+arrowup" });
     });

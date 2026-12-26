@@ -114,7 +114,10 @@ describe("startComputerSkillsCall", () => {
             [pick("a"), pick("a")],
             Array.from({ length: 11 }, (_, index) => pick(`s${String(index)}`)),
         ]) {
-            await expect(start({ deviceId, skills }), JSON.stringify(skills)).rejects.toThrow();
+            await expect(start({ deviceId, skills }), JSON.stringify(skills)).rejects.toMatchObject({
+                code: "VALIDATION_ERROR",
+                message: expect.stringContaining("args.skills"),
+            });
         }
 
         await expect(pending(deviceId)).resolves.toEqual([]);

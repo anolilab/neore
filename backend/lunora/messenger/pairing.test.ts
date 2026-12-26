@@ -164,7 +164,7 @@ describe("regeneratePairingCode", () => {
 
         await expect(
             harness.withIdentity({ userId: "stranger" } as never).mutation(regeneratePairingCode as never, { connectionId: id } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Connection not found" });
 
         const result = (await harness.withIdentity({ userId: OWNER } as never).mutation(regeneratePairingCode as never, { connectionId: id } as never)) as {
             pairingCode: string;

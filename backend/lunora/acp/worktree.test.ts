@@ -217,7 +217,10 @@ describe("a start that asks for a worktree", () => {
     it("is never started without the key: no way through the refusal leaves a start in the shared folder", async () => {
         const device = await pairedDevice(MIN_WORKTREE_PROTOCOL - 1);
 
-        await expect(startFor(device)).rejects.toThrow();
+        await expect(startFor(device)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can.",
+        });
 
         // The same start with no worktree asked for goes out unchanged, with no key and no field on the row.
         const plain = (await startFor(device, { clientId: "tap-2", worktree: false })) as { threadId: string };
@@ -414,7 +417,9 @@ describe("what the computer reports when the session opens", () => {
             // The validator caps the length, so a long one is refused whole; a shorter bad one reaches the row check.
             const post = open(device, session?.hostSessionId as string, { worktree: { branch } });
 
-            await (branch.length > 100 ? expect(post).rejects.toThrow() : post);
+            await (branch.length > 100
+                ? expect(post).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.events") })
+                : post);
 
             const [after] = await sessionsOf(started.threadId);
 
