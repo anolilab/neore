@@ -8,8 +8,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { AcpView, AcpWorktree } from "./types";
 import type { Inspection, RemoveResult } from "./worktree";
-import { createWorktree } from "./worktree";
+import { createWorktree, WorktreeRefused } from "./worktree";
 import { worktreeKey, WorktreeLocks } from "./worktree-locks";
+import type { Removal } from "./worktree-registry";
 import { SAVE_PHRASES, WorktreeSaveRefused } from "./worktree-save";
 import type { Answer } from "./worktree-sweep";
 import { decide, WorktreeSweep } from "./worktree-sweep";
@@ -66,6 +67,15 @@ const makeCore = (worktrees: AcpWorktree[]) => {
 
     return {
         acpView: () => JSON.stringify(view()),
+        acpWorktreeRemoving: vi.fn((folderId: string, id: string, isRemoving: boolean) => {
+            const known = registry.find((worktree) => worktree.folderId === folderId && worktree.id === id);
+
+            if (known !== undefined) {
+                known.removing = isRemoving;
+            }
+
+            return known !== undefined;
+        }),
         acpWorktreeUnregister: vi.fn((folderId: string, id: string) => {
             const at = registry.findIndex((candidate) => candidate.folderId === folderId && candidate.id === id);
 
@@ -129,7 +139,7 @@ const makeBackend = (states: Record<string, Answer | "omit">) => {
 };
 
 const unsaved = (overrides: Partial<Extract<Inspection, { status: "unsaved" }>> = {}): Inspection => {
-    return { hidden: 0, ignoredBytes: 0, ignoredFiles: 0, inProgress: false, status: "unsaved", tracked: 0, unreachable: false, untracked: 0, ...overrides };
+    return { hidden: 0, ignoredBytes: 0, ignoredFiles: 0, inProgress: false, repositories: 0, status: "unsaved", tracked: 0, unreachable: false, untracked: 0, ...overrides };
 };
 
 interface Rig {
@@ -229,7 +239,7 @@ describe("the cleanup of worktrees whose chat is gone", () => {
         await sweep.run();
 
         expect(remove).toHaveBeenCalledOnce();
-        expect(remove).toHaveBeenCalledWith({ container: { dev: "1", ino: "2" }, folderPath: "/code/repo", id: "0a1b2c3d" });
+        expect(remove).toHaveBeenCalledWith({ container: { dev: "1", ino: "2" }, folderPath: "/code/repo", id: "0a1b2c3d", onBegin: expect.any(Function) });
         expect(core.acpWorktreeUnregister).toHaveBeenCalledWith("f1", "0a1b2c3d");
         expect(core.registry.map((candidate) => candidate.id)).toEqual(["ffeeddcc"]);
         expect(backend.reports().map((call) => call.body.outcomes)).toEqual([[{ id: "0a1b2c3d", state: "removed" }]]);
@@ -546,6 +556,48 @@ describe("the cleanup of worktrees whose chat is gone", () => {
             expect(remove).toHaveBeenCalledOnce();
             expect(sweep.view().kept).toEqual([]);
         });
+    });
+
+    it("shows what a removal that stopped halfway left, whatever its chat does, commits nothing of it, and forgets it once the folder is gone", async () => {
+        const remove = vi
+            .fn<Removal>()
+            .mockImplementationOnce(async ({ onBegin }) => {
+                onBegin?.();
+
+                return { status: "stopped" };
+            })
+            .mockResolvedValue({ inspection: { reason: "not_a_worktree", status: "unreadable" }, status: "kept" });
+        const save = vi.fn();
+        const states: Record<string, Answer> = { "0a1b2c3d": { since: 0, state: "deleted" } };
+        const { core, sweep } = rig([entry("0a1b2c3d")], states, { inspect: async () => unsaved({ tracked: 900 }), remove, save });
+        const row = expect.objectContaining({ id: "0a1b2c3d", isHalfRemoved: true, message: expect.stringContaining("stopped halfway") });
+
+        await sweep.run();
+        expect(sweep.view().kept).toEqual([row]);
+        expect(core.registry[0]?.removing).toBe(true);
+
+        states["0a1b2c3d"] = { state: "active" };
+        await sweep.run();
+        expect(sweep.view().kept).toEqual([row]);
+
+        expect(await sweep.commitAndRemove("f1", "0a1b2c3d")).toMatchObject({ status: "refused" });
+        expect(save).not.toHaveBeenCalled();
+
+        remove.mockResolvedValue({ status: "missing" });
+        await sweep.run();
+        expect(sweep.view().kept).toEqual([]);
+        expect(core.registry).toEqual([]);
+    });
+
+    it("shows on its row why the person's own Remove did not remove it", async () => {
+        const remove = vi.fn<Removal>().mockResolvedValueOnce({ status: "in_use" }).mockRejectedValueOnce(new WorktreeRefused("remove_failed"));
+        const { sweep } = rig([entry("0a1b2c3d")], {}, { remove });
+
+        await sweep.removeNow("f1", "0a1b2c3d");
+        expect(sweep.view().kept).toEqual([expect.objectContaining({ message: expect.stringContaining("A program is running") })]);
+
+        await sweep.removeNow("f1", "0a1b2c3d");
+        expect(sweep.view().kept).toEqual([expect.objectContaining({ message: expect.stringContaining("Git refused") })]);
     });
 
     it("tells the window when a pass changed what it lists, and not when it did not", async () => {

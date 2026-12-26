@@ -90,6 +90,7 @@ const fakeCore = (folderPath: string, entries: AcpWorktree[] = [], failRegister?
 
             return request;
         }),
+        acpWorktreeRemoving: vi.fn((_folder: string, _id: string, _isRemoving: boolean) => true),
         acpWorktreeUnregister: vi.fn((_folder: string, id: string) => {
             core.unregistered.push(id);
 
@@ -121,6 +122,45 @@ const entry = (folderPath: string, overrides: Partial<AcpWorktree> = {}): AcpWor
         ...overrides,
     };
 };
+
+describe("a start in a worktree whose removal was begun", () => {
+    const begun = async () => {
+        const folder = await makeRepo();
+        const made = await withRoom({ folderPath: folder, id: ID, live: 0 });
+
+        if (made.status !== "created") {
+            throw new Error("not created");
+        }
+
+        const known = entry(folder, { containerDev: made.container.dev, containerIno: made.container.ino, removing: true });
+
+        return { core: fakeCore(folder, [known]), folder, root: made.path };
+    };
+
+    it("takes a whole one back, and starts nothing in what a stopped removal left", async () => {
+        const { core, folder, root } = await begun();
+
+        await expect(resolveStartFolder(requestOf(folder), core)).resolves.toMatchObject({ folder: root, kind: "worktree" });
+        expect(core.acpWorktreeRemoving).toHaveBeenCalledWith("f1", ID, false);
+
+        await rm(path.join(root, "a.txt"));
+        await expect(resolveStartFolder(requestOf(folder), core)).rejects.toMatchObject({ phrase: WORKTREE_PHRASES.not_a_worktree });
+        await rm(path.join(root, ".git"));
+        await expect(resolveStartFolder(requestOf(folder), core)).rejects.toMatchObject({ phrase: WORKTREE_PHRASES.not_a_worktree });
+        expect(core.acpWorktreeRemoving).toHaveBeenCalledOnce();
+    });
+
+    it("makes one that is gone again, and does not count the others among the folder's ten", async () => {
+        const { core, folder, root } = await begun();
+        const others = Array.from({ length: 10 }, (_unused, index) => entry(folder, { id: `0000000${index}`, removing: true }));
+        const view = JSON.parse(core.acpView()) as AcpView;
+
+        git(folder, "worktree", "remove", root);
+        core.acpView = () => JSON.stringify({ ...view, worktrees: [...(view.worktrees ?? []), ...others] });
+
+        await expect(resolveStartFolder(requestOf(folder), core, { create: withRoom })).resolves.toMatchObject({ folder: root, kind: "worktree" });
+    });
+});
 
 describe("a start that asks for a worktree", () => {
     it("makes it, registers it by ids alone, and runs the agent in the folder the core names for it", async () => {

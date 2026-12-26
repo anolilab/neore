@@ -260,6 +260,45 @@ starts Claude, Codex and the other agents there only after you say yes.
 - Start a chat from your phone or the web, and the question waits on the computer:
   the chat says so, and your next message starts the agent once you have answered.
 
+### Give each chat its own copy of the repository
+
+With **Worktrees** on for a folder, each chat works in a git worktree: its own
+copy of the repository, on its own branch, in a folder beside yours that ends in
+`.neore-worktrees`. A folder can have ten of them. Seven days after you archive
+or delete a chat, the desktop app removes its worktree. You can also press
+**Remove** beside it at any time. The branch and its commits stay.
+
+A worktree is removed only when nothing in it would be lost. What does not count,
+and is deleted with it, as long as git ignores the whole folder:
+
+- a folder named `node_modules`
+- a folder that a tool marked as a cache with a valid `CACHEDIR.TAG` file, such as
+  Cargo's `target`
+
+Everything inside these folders goes too, a `.env` file included. What their links
+point to stays, such as a shared package store.
+
+A worktree is kept while it holds any of these:
+
+- a changed or new file that is not committed
+- any other ignored file that is not empty: a `.env`, a local database, or a `dist`
+  or `build` folder without that mark
+- a git repository of its own, also one inside `node_modules`
+- a disk or a folder that is mounted in it
+- a folder that your account cannot open or change
+- a merge or rebase that is not finished, or a commit that no branch holds
+
+It also stays while an agent, a terminal or a development server works in it, and
+when it is locked in git. On Windows, a worktree whose `node_modules` holds links,
+as pnpm makes them, stays too. The desktop app's device window lists the worktrees
+that were due to go and stayed, and says why.
+
+Do not save files in a worktree while it is being removed: they go with it. If the
+computer goes off meanwhile, or git cannot delete a file, the next cleanup finishes
+the job where it safely can. Otherwise the window says that the removal stopped
+halfway. Everything you committed is still on the branch; open the folder, take out
+what you need and delete it yourself. It does not count as one of the ten.
+
 ### Let an agent use your SSH keys
 
 A coding agent on your computer does not reach your SSH agent, so `git push` over SSH

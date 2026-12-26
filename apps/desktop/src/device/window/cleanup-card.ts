@@ -19,16 +19,18 @@ interface CardRow {
 export const CLEANUP_EMPTY = "Nothing is being held back.";
 
 const keptRow = (item: CleanupItem): CardRow => {
+    const actions: CardRow["actions"] = [
+        { action: "open", ariaLabel: `Show the worktree on ${item.branch} in the file manager`, text: "Open folder" },
+        { action: "keep", ariaLabel: `Keep the worktree on ${item.branch} and never ask again`, text: "Keep" },
+        {
+            action: "commit",
+            ariaLabel: `Commit the work in the worktree on ${item.branch} to that branch and remove it`,
+            text: "Commit to the branch and remove",
+        },
+    ];
+
     return {
-        actions: [
-            { action: "open", ariaLabel: `Show the worktree on ${item.branch} in the file manager`, text: "Open folder" },
-            { action: "keep", ariaLabel: `Keep the worktree on ${item.branch} and never ask again`, text: "Keep" },
-            {
-                action: "commit",
-                ariaLabel: `Commit the work in the worktree on ${item.branch} to that branch and remove it`,
-                text: "Commit to the branch and remove",
-            },
-        ],
+        actions: item.isHalfRemoved === true ? actions.slice(0, 1) : actions,
         branch: item.branch,
         folderId: item.folderId,
         id: item.id,

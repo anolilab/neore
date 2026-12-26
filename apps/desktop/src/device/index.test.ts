@@ -314,6 +314,7 @@ const makeCore = () => {
             JSON.stringify({ agents: [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }], consents: [], envNames: [] }),
         ),
         acpWorktreeRegister: vi.fn((_request: string) => "{}"),
+        acpWorktreeRemoving: vi.fn((_folderId: string, _id: string, _isRemoving: boolean) => true),
         acpWorktreeUnregister: vi.fn((_folderId: string, _id: string) => true),
         agentSessionsForget: vi.fn(async (_ids: string[]) => 0),
         agentSessionsForgetAll: vi.fn(async () => 0),

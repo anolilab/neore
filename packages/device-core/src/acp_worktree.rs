@@ -75,6 +75,9 @@ pub struct AcpWorktree {
     pub id: String,
     /// Canonical, made here from the approved folder and the id.
     pub path: String,
+    /// Git is deleting the folder, or stopped halfway: no session runs there, and it takes none of the folder's places.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removing: bool,
     pub thread_id: String,
 }
 
@@ -251,7 +254,7 @@ fn covered(
     agent_key: Option<&str>,
     worktree: &AcpWorktree,
 ) -> Option<SessionRoot> {
-    if !worktrees_on(settings, &worktree.folder_id) {
+    if worktree.removing || !worktrees_on(settings, &worktree.folder_id) {
         return None;
     }
 
@@ -401,7 +404,7 @@ fn admission(
             let in_folder = settings
                 .acp_worktrees
                 .iter()
-                .filter(|known| known.folder_id == folder_id)
+                .filter(|known| known.folder_id == folder_id && !known.removing)
                 .count();
 
             if in_folder >= MAX_PER_FOLDER || settings.acp_worktrees.len() >= MAX_WORKTREES {
@@ -890,6 +893,7 @@ impl DeviceState {
             folder_id: request.folder_id,
             id: request.id,
             path: path.to_string_lossy().into_owned(),
+            removing: false,
             thread_id: request.thread_id,
         };
 
@@ -919,6 +923,24 @@ impl DeviceState {
         })?;
 
         Ok(entry)
+    }
+
+    /// Marks a worktree whose folder the desktop is about to have git delete, or takes the mark back. It is on disk before
+    /// this returns, so a computer that goes off meanwhile still knows. `false` when there is no such entry.
+    pub fn acp_worktree_removing(
+        &self,
+        folder_id: &str,
+        id: &str,
+        removing: bool,
+    ) -> Result<bool, String> {
+        self.change_settings(|settings| {
+            let known = settings
+                .acp_worktrees
+                .iter_mut()
+                .find(|known| known.folder_id == folder_id && known.id == id);
+
+            Ok(known.map(|known| known.removing = removing).is_some())
+        })
     }
 
     /// Forgets a worktree, after the desktop removed its folder (or found it gone), and with a folder's last one what an

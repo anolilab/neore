@@ -100,6 +100,8 @@ export interface AcpWorktree {
     /** Eight lower-case hex digits; also the folder's name. */
     id: string;
     path: string;
+    /** Set while git deletes the folder, and after a removal that stopped halfway. */
+    removing?: boolean;
     threadId: string;
 }
 

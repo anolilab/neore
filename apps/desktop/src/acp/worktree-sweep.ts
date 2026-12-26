@@ -1,10 +1,10 @@
 import type { AcpView, AcpWorktree } from "./types";
-import { bringBack, inspectWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import { bringBack, inspectWorktree, isHalfRemoved, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
 import { worktreeKey } from "./worktree-locks";
 import type { RegistryCore, Removal, RemovalOutcome } from "./worktree-registry";
-import { approvalOf, keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
+import { approvalOf, HALF_REMOVED, keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
 import type { SaveRequest } from "./worktree-save";
 import { saveWork, WorktreeSaveRefused } from "./worktree-save";
 
@@ -79,12 +79,14 @@ export interface CleanupItem {
     branch: string;
     folderId: string;
     id: string;
-    /** For a kept one: what it holds, in the fixed words of `keptMessage`. */
+    /** What a removal that stopped halfway left: there is nothing to keep or to commit. */
+    isHalfRemoved?: true;
+    /** For a kept one: what it holds or what stands in the way, in the fixed words of `worktree-registry.ts`. */
     message?: string;
 }
 
 export interface CleanupView {
-    /** Held back for unsaved work. */
+    /** Held back for unsaved work or by something else in the way, and what a removal that stopped halfway left. */
     kept: CleanupItem[];
     /** The backend knows no single chat for them: nothing is removed for them unless the person says so. */
     unlinked: CleanupItem[];
@@ -304,6 +306,11 @@ export class WorktreeSweep {
 
         const inspection = await (this.options.inspect ?? inspectWorktree)(request);
 
+        // A commit of it would take the files that git deleted off the branch.
+        if (worktree.removing === true && isHalfRemoved(inspection)) {
+            return HALF_REMOVED;
+        }
+
         if (inspection.status === "unreadable") {
             return keptMessage(inspection);
         }
@@ -338,13 +345,22 @@ export class WorktreeSweep {
         await this.options.keeps.prune(registered);
         this.forgetGone(registered);
 
-        const answers = await this.ask([...new Set(approved.map((worktree) => worktree.id))]);
+        // A removal that was begun is ended, whatever became of the chat meanwhile, or shown for what it left.
+        const begun = approved.filter(({ removing }) => removing === true);
+
+        for (const worktree of begun) {
+            // eslint-disable-next-line no-await-in-loop -- one worktree at a time, as below
+            await this.remove(worktree.folderId, worktree.id);
+        }
+
+        const waiting = approved.filter(({ removing }) => removing !== true);
+        const answers = await this.ask([...new Set(waiting.map((worktree) => worktree.id))]);
 
         if (answers === undefined) {
             return;
         }
 
-        for (const worktree of approved) {
+        for (const worktree of waiting) {
             // eslint-disable-next-line no-await-in-loop -- one worktree at a time: each removal is a git run in a folder of the person's
             await this.consider(worktree, answers.get(worktree.id), now);
         }
@@ -424,8 +440,13 @@ export class WorktreeSweep {
     }
 
     private record(key: string, worktree: AcpWorktree, outcome: RemovalOutcome): void {
-        if (outcome.status === "kept") {
-            this.keptNow.set(key, { branch: worktree.branch, folderId: worktree.folderId, id: worktree.id, message: outcome.message });
+        const item = { branch: worktree.branch, folderId: worktree.folderId, id: worktree.id };
+
+        if (outcome.status === "stopped") {
+            this.unlinkedNow.delete(key);
+            this.keptNow.set(key, { ...item, isHalfRemoved: true, message: outcome.message });
+        } else if (outcome.status === "blocked" || outcome.status === "kept") {
+            this.keptNow.set(key, { ...item, message: outcome.message });
         } else if (outcome.status !== "refused") {
             this.keptNow.delete(key);
             this.unlinkedNow.delete(key);
