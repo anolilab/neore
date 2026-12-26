@@ -441,7 +441,8 @@ export const isSafeUrl = (url: string): boolean => {
 
     const stripped = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
 
-    if (BLOCKED_HOSTNAMES.has(stripped)) return false;
+    // Every name under `localhost` is this machine too.
+    if (BLOCKED_HOSTNAMES.has(stripped) || stripped.endsWith(".localhost")) return false;
 
     // IPv4 literal — block private/reserved ranges. Accepts the inet_aton
     // shorthand forms (dotless-decimal, octal, hex) so loopback bypasses
@@ -533,6 +534,14 @@ const domainMatches = (hostname: string, pattern: string): boolean => {
 
 /** URL schemes that are allowed for navigation */
 const ALLOWED_SCHEMES = new Set(["http:", "https:"]);
+
+/** The lists of {@link validateDomain} for the browser renderer, which holds what the browser opens by itself to them; absent when there are none. */
+export const siteRulesOf = (settings?: { domainAllowlist?: string[]; domainBlocklist?: string[] }): { allow: string[]; block: string[] } | undefined => {
+    const allow = (settings?.domainAllowlist ?? []).map((pattern) => hostSpelling(pattern));
+    const block = (settings?.domainBlocklist ?? []).map((pattern) => hostSpelling(pattern));
+
+    return allow.length > 0 || block.length > 0 ? { allow, block } : undefined;
+};
 
 /**
  * Validate a URL against domain allowlist/blocklist settings.

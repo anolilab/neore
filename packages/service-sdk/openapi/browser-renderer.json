@@ -49,6 +49,14 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "The page the browser is on may not be opened, or the browser could not be held to the allowed and blocked sites; nothing was run (`x-browser-action: not-run`)",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+                            }
+                        }
+                    },
                     "409": {
                         "description": "The browser session is signing in with a saved login; nothing was run, and the action can be tried again once that is done",
                         "content": {
@@ -195,6 +203,9 @@
                         "maximum": 120000,
                         "description": "The time the caller gives the whole call, browser setup included; nothing is typed once too little of it is left"
                     },
+                    "sites": {
+                        "$ref": "#/components/schemas/BrowserSites"
+                    },
                     "url": { "type": "string", "maxLength": 8192, "description": "The login page; its origin must be exactly `origin`" },
                     "origin": {
                         "type": "string",
@@ -257,6 +268,22 @@
                     }
                 }
             },
+            "BrowserSites": {
+                "type": "object",
+                "description": "The sites the person allows and blocks, lower case: every page, redirect, popup and frame is held to them. \"*.example.com\" is the site and its subdomains",
+                "properties": {
+                    "allow": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "When not empty, only these are opened"
+                    },
+                    "block": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "These are never opened"
+                    }
+                }
+            },
             "BrowserActionRequest": {
                 "type": "object",
                 "required": ["action"],
@@ -295,6 +322,9 @@
                         "type": "string",
                         "enum": ["page", "pointer", "all"],
                         "description": "Click, with expectTarget: \"page\" checks and clicks in the page; \"all\" checks, then makes a real click"
+                    },
+                    "sites": {
+                        "$ref": "#/components/schemas/BrowserSites"
                     },
                     "strictVisibility": {
                         "type": "boolean",

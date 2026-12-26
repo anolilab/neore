@@ -12,13 +12,15 @@
  * route), so the backend's service binding (`SERVICE_BROWSER_RENDERER`) is the
  * only way in.
  */
-import type { BrowserWorker } from "@cloudflare/playwright";
+import type { Browser, BrowserWorker, Page } from "@cloudflare/playwright";
 import { connect, launch, sessions } from "@cloudflare/playwright";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import type { SecretScan } from "./login";
 import { originOf, ownMessage, secretScan, signIn, TYPE_RESERVE_MS } from "./login";
+import type { Judge, RequestGuard, SiteRules } from "./request-guard";
+import { guardRequests, siteRefusal, UnheldError } from "./request-guard";
 import type { HoldKind, SessionHold } from "./session-lock";
 import { holdSession, LEASE_MS } from "./session-lock";
 import { readTarget, TARGET_READ_OPTIONS } from "./target-read";
@@ -41,6 +43,9 @@ const app = new Hono<{ Bindings: Env }>();
 /** Browser keep-alive duration (ms). Sessions idle longer than this are reclaimed. */
 const KEEP_ALIVE_MS = 60_000;
 
+/** The sites the person allows and blocks (`src/request-guard.ts`), for every page and frame the call opens. */
+const sitesSchema = z.object({ allow: z.array(z.string()).optional(), block: z.array(z.string()).optional() });
+
 const actionSchema = z.object({
     action: z.enum(["navigate", "screenshot", "click", "type", "extract", "scroll"]),
     clickMode: z.enum(["page", "pointer", "all"]).optional(), // click, with `expectTarget`: "page" checks and clicks in the page; "all" checks, then a real click
@@ -53,6 +58,7 @@ const actionSchema = z.object({
     reconnectOnly: z.boolean().optional(),
     selector: z.string().optional(),
     sessionId: z.string().optional(), // Reconnect to an existing browser session
+    sites: sitesSchema.optional(),
     strictVisibility: z.boolean().optional(), // click: refuse an element opacity hides too (an approved click); an ordinary click ignores opacity
     text: z.string().optional(),
     url: z.string().optional(),
@@ -80,6 +86,13 @@ const DESTINATION_MOVED =
 
 /** The click found another element, or this one with other text: the person's yes was for what they were shown. */
 const TARGET_CHANGED = "The target changed since it was checked, so nothing was clicked. Look at the page again before you click.";
+
+const WEB_PAGE_RE = /^https?:/iu;
+
+/** What a navigation the guard refused fails with, and the address of the page Chromium shows for it. */
+const BLOCKED_ERROR = "ERR_BLOCKED_BY_CLIENT";
+const ERROR_PAGE = "chrome-error:";
+const ERROR_PAGE_WAIT_MS = 2000;
 
 const HEX_GROUP_RE = /^[0-9a-f]{1,4}$/i;
 
@@ -226,13 +239,14 @@ const validateUrl = (url: string): string | null => {
 
         let hostname = parsed.hostname.toLowerCase();
 
-        // Strip a trailing dot (FQDN form) and bracket notation for IPv6
-        if (hostname.endsWith(".")) hostname = hostname.slice(0, -1);
+        // Strip the trailing dots (FQDN form; the URL parser keeps each) and bracket notation for IPv6
+        while (hostname.endsWith(".")) hostname = hostname.slice(0, -1);
 
         const isBracketed = hostname.startsWith("[") && hostname.endsWith("]");
         const stripped = isBracketed ? hostname.slice(1, -1) : hostname;
 
-        if (BLOCKED_HOSTNAMES.has(stripped)) {
+        // Every name under `localhost` is this machine too.
+        if (BLOCKED_HOSTNAMES.has(stripped) || stripped.endsWith(".localhost")) {
             return `Access to ${stripped} is blocked for security reasons`;
         }
 
@@ -301,33 +315,60 @@ const PAGE_TIMEOUT = 30_000;
 /** Max time to wait for navigation (ms) */
 const NAV_TIMEOUT = 60_000;
 
-// `context.route()` resolves to a Disposable since @cloudflare/playwright 1.4; it is only awaited here.
-const routedContexts = new WeakMap<WeakKey, Promise<unknown>>();
+/** The rule for one call: no private or reserved address for any request, and the person's lists for every page and frame. */
+const judgeWith =
+    (sites: SiteRules | undefined): Judge =>
+    (url, isDocument) =>
+        validateUrl(url) ?? (isDocument && sites !== undefined ? siteRefusal(url, sites) : null);
 
-/** Every request any page in the context makes (clicks, redirects, subresources, popups) passes the same SSRF check. */
-const guardPage = async (page: import("@cloudflare/playwright").Page) => {
-    const context = page.context();
-    let installed = routedContexts.get(context);
+/** Tells the backend, which reports it, that a browser took no interception, so its redirects are not judged (`src/request-guard.ts`). */
+const UNGUARDED_HEADER = "x-browser-unguarded";
+const MAX_REASON_CHARS = 300;
 
-    if (!installed) {
-        installed = context
-            .route("**/*", async (route) => {
-                if (validateUrl(route.request().url()) === null) {
-                    await route.continue();
-                } else {
-                    await route.abort("blockedbyclient");
-                }
-            })
-            .catch((error: unknown) => {
-                routedContexts.delete(context);
+/** The browsers {@link UNGUARDED_HEADER} went out for: once each, as far as this isolate knows. */
+const toldUnguarded = new Set<string>();
+const MAX_TOLD = 1000;
 
-                throw error;
-            });
-        routedContexts.set(context, installed);
+/** What {@link UNGUARDED_HEADER} says of a browser, the first time only. */
+const unguardedReason = (sessionId: string, error: unknown): string | undefined => {
+    if (toldUnguarded.has(sessionId)) {
+        return undefined;
     }
 
-    await installed;
+    if (toldUnguarded.size >= MAX_TOLD) {
+        toldUnguarded.clear();
+    }
+
+    toldUnguarded.add(sessionId);
+    console.error("[browser-renderer] The browser takes no request interception; redirects are not checked", error);
+
+    return encodeURIComponent(String(error).slice(0, MAX_REASON_CHARS));
 };
+
+/**
+ * Holds every request of the page's browser to `judge`. A browser that takes no interception of its own is good enough to go on with for
+ * the private addresses alone, by `route()`, which misses redirects; never for the person's own lists.
+ */
+const guardPage = async (page: Page, browser: Browser, sites: SiteRules | undefined, onUnguarded: OnUnguarded): Promise<RequestGuard> => {
+    const guard = await guardRequests(browser, page, judgeWith(sites));
+
+    if (guard.unguarded !== undefined) {
+        const reason = unguardedReason(browser.sessionId(), guard.unguarded);
+
+        if (reason !== undefined) {
+            onUnguarded(reason);
+        }
+
+        if (sites !== undefined) {
+            throw new UnheldError("This browser could not be held to your allowed and blocked sites, so nothing was run", { cause: guard.unguarded });
+        }
+    }
+
+    return guard;
+};
+
+/** Hears {@link unguardedReason} for the answer's {@link UNGUARDED_HEADER}. */
+type OnUnguarded = (reason: string) => void;
 
 /**
  * Connect to an existing session or launch a new browser. keepAlive keeps the browser alive between requests so
@@ -388,21 +429,25 @@ const viewportOf = (size: { height: unknown; width: unknown } | null): { height:
     return size !== null && isSide(size.height) && isSide(size.width) ? { height: size.height, width: size.width } : null;
 };
 
+interface GuardedPage {
+    guard: RequestGuard;
+    page: Page;
+}
+
 /** The session's page as {@link pageOf} sets it up, or `undefined` when it has none: none is opened. */
-const existingPageOf = async (browser: import("@cloudflare/playwright").Browser): Promise<import("@cloudflare/playwright").Page | undefined> => {
+const existingPageOf = async (browser: Browser, sites: SiteRules | undefined, onUnguarded: OnUnguarded): Promise<GuardedPage | undefined> => {
     const page = browser.contexts()[0]?.pages()[0];
 
-    return page === undefined ? undefined : await pageOf(browser);
+    return page === undefined ? undefined : await pageOf(browser, sites, onUnguarded);
 };
 
 /** The session's page (a reconnected session keeps its page), guarded and with the default timeout. */
-const pageOf = async (browser: import("@cloudflare/playwright").Browser): Promise<import("@cloudflare/playwright").Page> => {
+const pageOf = async (browser: Browser, sites: SiteRules | undefined, onUnguarded: OnUnguarded): Promise<GuardedPage> => {
     const page = browser.contexts()[0]?.pages()[0] ?? (await browser.newPage());
 
     page.setDefaultTimeout(PAGE_TIMEOUT);
-    await guardPage(page);
 
-    return page;
+    return { guard: await guardPage(page, browser, sites, onUnguarded), page };
 };
 
 const BUSY_SIGNING_IN = "The browser session is signing in with a saved login; try again once that is done";
@@ -505,9 +550,12 @@ const act = async (env: Env, body: z.infer<typeof actionSchema>, keep?: (work: P
     }
 
     let response: Response | undefined;
+    let unguarded: string | undefined;
 
     try {
-        response = await actHeld(env, body, holds);
+        response = await actHeld(env, body, holds, (reason) => {
+            unguarded = reason;
+        });
     } finally {
         const isHeld = await holds.release();
 
@@ -533,6 +581,10 @@ const act = async (env: Env, body: z.infer<typeof actionSchema>, keep?: (work: P
         }
     }
 
+    if (unguarded !== undefined) {
+        response.headers.set(UNGUARDED_HEADER, unguarded);
+    }
+
     return response;
 };
 
@@ -548,20 +600,24 @@ const actHeld = async (
         reconnectOnly,
         selector,
         sessionId,
+        sites,
         strictVisibility,
         text,
         url,
         visibleOnly,
     }: z.infer<typeof actionSchema>,
     holds: ReturnType<typeof holdsOf>,
+    onUnguarded: OnUnguarded,
 ): Promise<Response> => {
     if (reconnectOnly === true && !sessionId) {
         return Response.json({ error: "A reconnect-only action needs the session it reconnects to", success: false }, { headers: NOT_RUN, status: 400 });
     }
 
+    const judge = judgeWith(sites);
+
     // Validate URL for navigate action (SSRF protection)
     if (action === "navigate" && url) {
-        const urlError = validateUrl(url);
+        const urlError = judge(url, true);
 
         if (urlError) {
             return Response.json({ error: urlError, success: false }, { status: 400 });
@@ -632,10 +688,24 @@ const actHeld = async (
         }
 
         // A person's view of the page never opens one: a browser with no page has nothing to show.
-        const page = reconnectOnly === true ? await existingPageOf(browser) : await pageOf(browser);
+        const guarded = reconnectOnly === true ? await existingPageOf(browser, sites, onUnguarded) : await pageOf(browser, sites, onUnguarded);
 
-        if (page === undefined) {
+        if (guarded === undefined) {
             return Response.json({ error: "The browser has no page open; nothing was run", success: false }, { headers: NOT_RUN, status: 422 });
+        }
+
+        const { guard, page } = guarded;
+
+        // The page can have moved on since the last call, which guarded it only while it ran, or a person can have driven it there.
+        if (reconnectOnly !== true && action !== "navigate" && WEB_PAGE_RE.test(page.url())) {
+            const pageError = judge(page.url(), true);
+
+            if (pageError !== null) {
+                return Response.json(
+                    { error: `The browser is on a page that may not be opened, so nothing was run: ${pageError}`, sessionId: activeSessionId, success: false },
+                    { headers: NOT_RUN, status: 403 },
+                );
+            }
         }
 
         let result: ActionResult;
@@ -805,13 +875,29 @@ const actHeld = async (
                     break;
                 }
 
-                await page.goto(url, { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });
+                try {
+                    await page.goto(url, { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });
+                } catch (error) {
+                    const refusal = String(error).includes(BLOCKED_ERROR) ? guard.refusal() : undefined;
+
+                    if (refusal === undefined) {
+                        throw error;
+                    }
+
+                    // The browser's own error page is still on its way, and would cut the next navigation short.
+                    await page
+                        .waitForURL((next) => next.href.startsWith(ERROR_PAGE), { timeout: ERROR_PAGE_WAIT_MS, waitUntil: "commit" })
+                        .catch(() => undefined);
+                    result = { error: `Redirected to blocked URL: ${refusal}`, success: false };
+                    break;
+                }
+
                 const title = await page.title();
                 const currentUrl = page.url();
 
                 // Validate post-redirect URL
                 if (currentUrl !== url) {
-                    const redirectError = validateUrl(currentUrl);
+                    const redirectError = judge(currentUrl, true);
 
                     if (redirectError) {
                         // Scrub the page so the loaded internal content is not
@@ -920,6 +1006,20 @@ const actHeld = async (
             }
         }
 
+        // A click (or a script it ran) led the page somewhere it may not go: it shows the browser's own error page now.
+        if (result.success && page.url().startsWith(ERROR_PAGE)) {
+            const refusal = guard.refusal();
+
+            result = refusal === undefined ? result : { error: `The action ran, and led to a page that was not opened: ${refusal}`, success: false };
+        }
+
+        // Or in a window of its own, which the page behind it shows nothing of.
+        if (action === "click" && result.success) {
+            const refusal = await guard.refusedWindow();
+
+            result = refusal === undefined ? result : { error: `The click ran, and the window it opened was not loaded: ${refusal}`, success: false };
+        }
+
         // Include sessionId so the caller can reconnect for follow-up actions
         return Response.json({ ...result, sessionId: activeSessionId });
     } catch (error) {
@@ -928,7 +1028,7 @@ const actHeld = async (
                 error: error instanceof Error ? error.message : String(error),
                 success: false,
             },
-            { status: 500 },
+            error instanceof UnheldError ? { headers: NOT_RUN, status: 403 } : { status: 500 },
         );
     } finally {
         // Don't close the browser — keepAlive will handle cleanup after idle timeout.
@@ -991,11 +1091,10 @@ const loginSchema = z.object({
     origin: z.string().max(2048),
     password: z.string().min(MIN_LOGIN_PASSWORD_LENGTH).max(1024),
     sessionId: z.string().optional(),
+    sites: sitesSchema.optional(),
     url: z.string().max(8192),
     username: z.string().min(1).max(320),
 });
-
-type Browser = import("@cloudflare/playwright").Browser;
 
 /**
  * Ends the browser session itself: whether it confirmably did. `close()` ends a browser this call launched, but only
@@ -1055,7 +1154,7 @@ const settledWithin = async <T>(promise: Promise<T>, ms: number): Promise<T | nu
  * `sessionClosed`, also on the error it throws: the session the caller named is gone (its reconnect failed and a new
  * browser was launched instead).
  */
-const setUpWithin = async (env: Env, sessionId: string | undefined, deadline: number) => {
+const setUpWithin = async (env: Env, sessionId: string | undefined, sites: SiteRules | undefined, deadline: number, onUnguarded: OnUnguarded) => {
     let isLate = false;
     let opened: { browser: Browser; isLaunched: boolean; sessionId: string } | undefined;
     // The caller's session could not be reconnected: it is gone, whether or not a new browser opens in time.
@@ -1079,7 +1178,9 @@ const setUpWithin = async (env: Env, sessionId: string | undefined, deadline: nu
     const isSessionClosed = (): boolean => Boolean(sessionId && (isSessionGone || opened?.isLaunched));
     const setting = opening.then(async (result) => {
         try {
-            return { ...result, page: await pageOf(result.browser) };
+            const { page } = await pageOf(result.browser, sites, onUnguarded);
+
+            return { ...result, page };
         } catch (error) {
             // A late one was closed as it opened.
             if (!isLate) {
@@ -1151,9 +1252,9 @@ app.post("/login", async (c) => {
         );
     }
 
-    const { budgetMs, origin, password, sessionId, url, username } = parsed.data;
+    const { budgetMs, origin, password, sessionId, sites, url, username } = parsed.data;
 
-    if (!origin.startsWith("https://") || originOf(url) !== origin || validateUrl(url) !== null) {
+    if (!origin.startsWith("https://") || originOf(url) !== origin || judgeWith(sites)(url, true) !== null) {
         return c.json({ error: "The login page is not on the site the login was saved for", success: false }, 400);
     }
 
@@ -1209,9 +1310,13 @@ app.post("/login", async (c) => {
                 closing = before ? Promise.all([before, pending]).then((closed) => closed.some(Boolean)) : pending;
             },
             holds,
+            onUnguarded: (reason) => {
+                c.header(UNGUARDED_HEADER, reason);
+            },
             origin,
             password,
             sessionId,
+            sites,
             url,
             username,
         });
@@ -1249,18 +1354,22 @@ const logIn = async (
         deadline,
         hold,
         holds,
+        onUnguarded,
         origin,
         password,
         sessionId,
+        sites,
         url,
         username,
     }: {
         deadline: number;
         hold: (closing: Promise<boolean>) => void;
         holds: ReturnType<typeof holdsOf>;
+        onUnguarded: OnUnguarded;
         origin: string;
         password: string;
         sessionId: string | undefined;
+        sites: SiteRules | undefined;
         url: string;
         username: string;
     },
@@ -1271,7 +1380,7 @@ const logIn = async (
     let setup: Awaited<ReturnType<typeof setUpWithin>>;
 
     try {
-        setup = await setUpWithin(env, sessionId, deadline);
+        setup = await setUpWithin(env, sessionId, sites, deadline, onUnguarded);
     } catch (error) {
         const isSessionClosed = (error as { sessionClosed?: boolean }).sessionClosed === true;
 

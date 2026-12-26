@@ -145,8 +145,17 @@ later action has already opened a new browser.
 Every URL the browser is asked to open is validated before the request leaves
 the backend. Requests to private, loopback, link-local, CGNAT and other reserved
 address ranges are rejected, including obfuscated forms such as decimal-encoded
-IPv4 literals. Administrators can additionally configure a domain allowlist or
-blocklist.
+IPv4 literals. While the AI runs a browser action, the same check holds for what the
+page asks for after that: each redirect, link, frame, popup and picture.
+
+What the check does not cover:
+
+- WebSocket connections a page opens.
+- What a page loads by itself between two actions, while no action runs. An action on a
+  page that ended up on such an address is not run.
+- A public name that points to a private address: the name is checked, not where it leads.
+
+There is no setting yet to limit the browser to certain sites, or to keep it off some.
 
 ## Common Use Cases
 

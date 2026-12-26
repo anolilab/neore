@@ -104,6 +104,8 @@ describe("SSRF: validateDomain", () => {
 
     it("blocks a loopback or metadata host spelled with trailing dots", () => {
         expect(isSafeUrl("http://localhost../")).toBe(false);
+        // Every name under it is this machine too.
+        expect(isSafeUrl("http://app.localhost/")).toBe(false);
         expect(isSafeUrl("http://metadata.google.internal../")).toBe(false);
         expect(isSafeUrl("http://127.0.0.1../")).toBe(false);
         expect(validateDomain("https://./")).toBe("Invalid URL");

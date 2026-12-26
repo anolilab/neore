@@ -28,10 +28,11 @@ import {
     browserReplacedResult,
     handedBackResult,
     PERSON_HAS_CONTROL,
+    reportUnguardedBrowser,
     sanitizeBrowserError,
 } from "./browser-node";
 import { toolLimitKey } from "./tool-limits";
-import { validateDomain } from "./utilities";
+import { siteRulesOf, validateDomain } from "./utilities";
 
 /** What the model hears back. Never the username or the password. */
 export interface SiteLoginFillResult {
@@ -252,7 +253,8 @@ export const fillSavedLogin = internalAction
         const page = login.signInUrl ?? `${login.site}/`;
 
         // The owner's allowed and blocked domains, as for any page the agent opens.
-        const blocked = validateDomain(page, await ctx.runQuery(internal.browser.functions.getBrowserDomainSettings, { userId }));
+        const settings = await ctx.runQuery(internal.browser.functions.getBrowserDomainSettings, { userId });
+        const blocked = validateDomain(page, settings);
 
         if (blocked) {
             return refused(blocked, login.site);
@@ -362,7 +364,15 @@ export const fillSavedLogin = internalAction
                 // The page opens and is typed into in this one call: nothing it shows can reach the model in between.
                 return await browserLogin({
                     // The renderer fits every step into the budget, so it types nothing after the hold could have ended.
-                    body: { budgetMs: budget, origin: login.site, password: password ?? "", sessionId, url: page, username: login.username },
+                    body: {
+                        budgetMs: budget,
+                        origin: login.site,
+                        password: password ?? "",
+                        sessionId,
+                        sites: siteRulesOf(settings),
+                        url: page,
+                        username: login.username,
+                    },
                     client,
                     signal: callSignal,
                 });
@@ -402,6 +412,9 @@ export const fillSavedLogin = internalAction
             }
 
             const { data: answered, error: failure, response } = call;
+
+            reportUnguardedBrowser(ctx, response);
+
             // A refusal comes back with the same shape as an answer; its words are read like one.
             const data = (answered ?? failure) as (BrowserLoginResponse & { code?: string }) | undefined;
 
