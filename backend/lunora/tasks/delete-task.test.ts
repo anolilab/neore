@@ -109,11 +109,13 @@ const seedTask = async (userId: string, name: string, { codingRuns = [], taskRun
 const counts = async (): Promise<{ codingRuns: string[]; taskRuns: number; tasks: string[] }> =>
     await harness.run(async (ctx: any) => {
         const tasks = await ctx.db.query("tasks").collect();
+        const codingRuns = await ctx.db.query("codingAgentRuns").collect();
+        const taskRuns = await ctx.db.query("taskRuns").collect();
 
         return {
-            codingRuns: (await ctx.db.query("codingAgentRuns").collect()).map((row: { prompt: string }) => row.prompt).toSorted(),
-            taskRuns: (await ctx.db.query("taskRuns").collect()).length,
-            tasks: tasks.map((row: { title: string }) => row.title).toSorted(),
+            codingRuns: codingRuns.map((row: { prompt: string }) => row.prompt).toSorted((a: string, b: string) => a.localeCompare(b)),
+            taskRuns: taskRuns.length,
+            tasks: tasks.map((row: { title: string }) => row.title).toSorted((a: string, b: string) => a.localeCompare(b)),
         };
     });
 
@@ -169,7 +171,12 @@ describe("deleting a task", () => {
     });
 
     it("takes more rows than one page holds, the task at once and the rest by a job that schedules itself", async () => {
-        const { taskId } = await seedTask("owner", "doomed", { codingRuns: Array.from({ length: 45 }, () => ({})), taskRuns: 230 });
+        const { taskId } = await seedTask("owner", "doomed", {
+            codingRuns: Array.from({ length: 45 }, () => {
+                return {};
+            }),
+            taskRuns: 230,
+        });
 
         await seedTask("owner", "kept", { codingRuns: [{}], taskRuns: 3 });
         await as("owner").mutation(deleteTask as never, { taskId } as never);
@@ -186,10 +193,12 @@ describe("deleting a task", () => {
         ).toStrictEqual([taskId]);
 
         let pages = 0;
+        let left = await counts();
 
-        while ((await counts()).taskRuns > 3 || (await counts()).codingRuns.length > 1) {
+        while (left.taskRuns > 3 || left.codingRuns.length > 1) {
             pages += 1;
             await harness.run(async (ctx: any) => await ctx.runMutation(eraseDeletedTaskRows, { taskId }));
+            left = await counts();
 
             expect(pages).toBeLessThan(20);
         }
