@@ -211,8 +211,10 @@ scripts/profile-worker-startup.ts <dir> <main>`. Local profiles swing ~100 ms (m
   deploy builds `services/document-parser/Dockerfile.ocr` (Rust and Tesseract from source) with the runner's Docker and pushes it to
   Cloudflare's registry (the build hash honours `.dockerignore`; Alchemy passes no build arguments for a Dockerfile it builds, so the OCR
   default lives in that file and a test keeps it equal to `Dockerfile`). A cold build is the slowest step of the job, and a failed build
-  or push fails the deploy. It also needs the CI secret `DOCUMENT_JOBS_SECRET` (unset, the Worker refuses every call) and a Cloudflare API
-  token with Containers access. The container is pinned to the EU in `alchemy.run.ts`; do not turn it on for production before the staging check passes (the service README, "Location"). `DOCUMENT_JOBS_PROBE=true` (with the switch above) gives the Worker a workers.dev URL for that check: set it on staging only, and unset it afterwards.
+  or push fails the deploy. It also needs the CI secret `DOCUMENT_JOBS_SECRET` (unset with the switch on, `alchemy.run.ts` refuses to deploy; the backend sends it as
+  `x-internal-secret`) and a Cloudflare API token with Containers access. On, the backend gets the `SERVICE_DOCUMENT_JOBS` and
+  `QUEUE_DOCUMENT_EXTRACTIONS` bindings and the `document-extractions` consumer; off, it has neither and reads every document with the Worker parser. Even
+  then a document goes to the jobs only for a person with the PostHog flag `documentParserJobs`. The container is pinned to the EU in `alchemy.run.ts`; do not turn it on for production before the staging check passes (the service README, "Location"). `DOCUMENT_JOBS_PROBE=true` (with the switch above) gives the Worker a workers.dev URL for that check: set it on staging only, and unset it afterwards.
 - **Known gap: the three dead-letter queues' 14-day retention is not set.** `Queues.Queue`
   takes only a name, so they keep Cloudflare's default (4 days). Raise it with the Cloudflare
   API/CLI until Alchemy exposes it (alchemy-run/alchemy#2226).

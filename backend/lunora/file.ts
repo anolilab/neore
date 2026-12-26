@@ -30,10 +30,12 @@ import { fileGatedByLockedChat } from "./agent/files";
 import { finalizeStagedUpload, purgeStagedUploads } from "./lib/chat-upload";
 import { finalizeStagedReferenceMedia } from "./lib/reference-media-upload";
 import { authAction, authMutation, authQuery, rateLimit } from "./lib/crpc";
-import { RETRYABLE_EXTRACTION_REASONS, extractionReasonOf, isStalePending } from "./lib/extraction-reason";
+import { hasLiveDocumentJob } from "./lib/document-jobs-client";
+import { EXTRACTION_MESSAGES, RETRYABLE_EXTRACTION_REASONS, extractionReasonOf, isStalePending } from "./lib/extraction-reason";
 import { vExtractionReason } from "./lib/extraction-reason-validator";
 import { displayUrlExpiresInSeconds } from "./lib/storage-ref";
-import { currentUserShard } from "./lib/shard-context";
+import { currentUserShard, ROOT_SHARD_KEY } from "./lib/shard-context";
+import { runAfterOnShard } from "./lib/shard-scheduler";
 import { MAX_LENGTH } from "./lib/validators";
 
 /**
@@ -98,6 +100,10 @@ export const getChatFileExtraction = authQuery
             v.null(),
             v.object({
                 /** Why a `failed` extraction failed (a row from before reasons existed reads `failed`). */
+                /** Set while a document job reads the file, so the chip can offer "Stop" (`cancelChatFileExtraction`). */
+                cancellable: v.optional(v.boolean()),
+                /** The pages a document job has read so far; `pagesTotal` is 0 until the job knows the document's length. */
+                progress: v.optional(v.object({ pagesDone: v.number(), pagesTotal: v.number() })),
                 reason: v.optional(vExtractionReason),
                 status: v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
             }),
@@ -122,9 +128,20 @@ export const getChatFileExtraction = authQuery
             return { reason: "unavailable" as const, status: "failed" as const };
         }
 
-        return file.extractionStatus === "failed"
-            ? { reason: extractionReasonOf(file.extractionReason), status: "failed" as const }
-            : { status: file.extractionStatus ?? ("pending" as const) };
+        if (file.extractionStatus === "failed") {
+            return { reason: extractionReasonOf(file.extractionReason), status: "failed" as const };
+        }
+
+        // A document job in progress: how far it is, and that it can be stopped. Nothing of the job's id or timing leaves the row.
+        if (file.extractionStatus === "processing" && hasLiveDocumentJob(file)) {
+            return {
+                cancellable: true,
+                ...(file.extractionProgress && { progress: { pagesDone: file.extractionProgress.pagesDone, pagesTotal: file.extractionProgress.pagesTotal } }),
+                status: "processing" as const,
+            };
+        }
+
+        return { status: file.extractionStatus ?? ("pending" as const) };
     });
 
 /**
@@ -134,18 +151,22 @@ export const getChatFileExtraction = authQuery
  */
 export const startReadingAgain = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
-    file: { _id: string; extractionPendingAt?: number; extractionStatus?: string; mediaType: string; storageId: string },
+    file: { _id: string; extractionJobId?: string; extractionPendingAt?: number; extractionStatus?: string; mediaType: string; storageId: string },
     now: number,
+    /** The person asking: the flag for a document job is read for them (`agent/extraction-jobs.ts`). */
+    userId?: string,
 ): Promise<boolean> => {
-    // From `failed`, or from a `pending` that has gone stale (it is shown as failed): the write names the state it read.
+    // From `failed`, from a `pending` that has gone stale (it is shown as failed), or from a job that went quiet: the write names the state it read.
     const patch = { extractionPendingAt: now, extractionStatus: "pending" as const };
-    const { applied } =
-        file.extractionStatus === "pending" && file.extractionPendingAt !== undefined
-            ? await ctx.db.patchIf("chatFiles", file._id as Id<"chatFiles">, {
-                  patch,
-                  where: { discardingAt: null, extractionPendingAt: file.extractionPendingAt, extractionStatus: "pending" },
-              })
-            : await ctx.db.patchIf("chatFiles", file._id as Id<"chatFiles">, { patch, where: { discardingAt: null, extractionStatus: "failed" } });
+    let where: Record<string, unknown> = { discardingAt: null, extractionStatus: "failed" };
+
+    if (file.extractionStatus === "processing" && file.extractionJobId !== undefined) {
+        where = { discardingAt: null, extractionJobId: file.extractionJobId, extractionStatus: "processing" };
+    } else if (file.extractionStatus === "pending" && file.extractionPendingAt !== undefined) {
+        where = { discardingAt: null, extractionPendingAt: file.extractionPendingAt, extractionStatus: "pending" };
+    }
+
+    const { applied } = await ctx.db.patchIf("chatFiles", file._id as Id<"chatFiles">, { patch, where });
 
     if (!applied) {
         return false;
@@ -156,6 +177,7 @@ export const startReadingAgain = async (
             fileId: file._id as Id<"chatFiles">,
             mediaType: file.mediaType,
             storageId: file.storageId,
+            ...(userId !== undefined && { userId }),
         });
     } catch (error) {
         await ctx.db.patch("chatFiles", file._id as Id<"chatFiles">, { extractionReason: "unavailable", extractionStatus: "failed" });
@@ -199,7 +221,50 @@ export const retryChatFileExtraction = authMutation
             return false;
         }
 
-        return await startReadingAgain(ctx, file, ctx.now);
+        return await startReadingAgain(ctx, file, ctx.now, ctx.user.userId);
+    });
+
+/**
+ * Stop reading a document the jobs Worker has: the row fails as `cancelled` (the chip words it and offers "Try again") and the Worker is told to
+ * drop the job and what it wrote. Only the holder of a `chatFileAccess` grant may, and only while a job is running. The file row is shared by
+ * everyone who uploaded the same bytes (`chatFiles` is deduplicated by hash), so this stops the read for each of them, as a retry restarts it for each.
+ * Answers whether a job was stopped; messages of the stopped job are dropped (`agent/extraction-jobs.ts#applyExtractionMessage`).
+ */
+export const cancelChatFileExtraction = authMutation
+    .use(rateLimit("chat/attachmentUpload"))
+    .input({
+        fileId: v.id("chatFiles"),
+        threadId: v.optional(v.id("threads")),
+        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
+    })
+    .output(v.boolean())
+    .mutation(async ({ args, ctx }) => {
+        const grant = await ctx.db.chatFileAccess.findFirst({ where: { fileId: args.fileId, userId: ctx.user.userId } });
+
+        if (!grant || (await fileGatedByLockedChat(ctx, { ...args, unlockProof: args.unlockProof, userId: ctx.user.userId }))) {
+            return false;
+        }
+
+        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
+
+        const jobId = file?.extractionJobId;
+
+        if (!file || file.extractionStatus !== "processing" || jobId === undefined || !hasLiveDocumentJob(file)) {
+            return false;
+        }
+
+        const { applied } = await ctx.db.patchIf("chatFiles", file._id, {
+            patch: { extractionError: EXTRACTION_MESSAGES.cancelled, extractionReason: "cancelled", extractionStatus: "failed" } as never,
+            where: { discardingAt: null, extractionJobId: jobId, extractionStatus: "processing" },
+        });
+
+        if (!applied) {
+            return false;
+        }
+
+        await runAfterOnShard(ctx.scheduler, 0, internal.agent.extraction_jobs.cancelDocumentJob, { fileId: file._id, jobId, purge: "job" }, ROOT_SHARD_KEY);
+
+        return true;
     });
 
 /**

@@ -8,6 +8,9 @@
  *   3. This action fetches file bytes, sends them to the parser Worker
  *   4. Extracted text is saved back to the `chatFiles` table
  *   5. Chat HTTP action checks `extractedText` when building AI context
+ *
+ * Behind the PostHog flag `documentParserJobs` (and only where the `documentJobs` binding and its secret are set), step 3 is instead a
+ * job on the container-backed Worker, which settles the row later through the `document-extractions` queue (`agent/extraction-jobs.ts`).
  */
 import { createDocumentParserClient, extractDocument, type ExtractResponse } from "@neore/service-sdk/document-parser";
 import { LunoraError, v } from "lunorash/server";
@@ -21,6 +24,7 @@ import { EXTRACTION_MESSAGES, classifyParserAnswer, type ExtractionReason } from
 import { FETCH_TIMEOUT_LONG_MS } from "../lib/fetch-timeout";
 import { isServiceBound, serviceFetch } from "../lib/services";
 import { readStoredObject } from "../lib/storage-read";
+import { submitDocumentJob } from "./extraction-jobs";
 
 /**
  * MIME types that are worth extracting text from. A list of its own, not `UPLOAD_ALLOWED_MIME`: it says what the parser reads, which
@@ -132,6 +136,8 @@ export const extractDocumentText = internalAction
         fileId: v.id("chatFiles"),
         mediaType: v.string(),
         storageId: v.string(),
+        /** The person the flag is read for. Absent: the holder of the file's grant (`getExtractionUser`). */
+        userId: v.optional(v.string()),
     })
     .action(async ({ args, ctx }) => {
         if (!isServiceBound(ctx, "documentParser")) {
@@ -146,6 +152,18 @@ export const extractDocumentText = internalAction
                 fileId: args.fileId,
             });
 
+            return;
+        }
+
+        // A job on the container-backed Worker, when the gate passes; it settles the row itself, later. Otherwise this action reads the file as always.
+        // A failure of the gate or the submit never costs the file its reading: it is logged and the parser reads it.
+        const submitted = await submitDocumentJob(ctx, { fileId: args.fileId, userId: args.userId }).catch((error: unknown) => {
+            console.error(`Submitting file ${args.fileId} to the document jobs failed; reading it with the parser:`, error);
+
+            return false;
+        });
+
+        if (submitted) {
             return;
         }
 

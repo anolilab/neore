@@ -10,7 +10,7 @@ import backendBindings from "./backend/lunora-bindings.json" with { type: "json"
 import { resolveDataJurisdiction } from "./backend/lunora/lib/data-jurisdiction";
 import { encryptionKeyProblem, OPTIONAL_ENV_KEYS, REQUIRED_ENV_KEYS } from "./backend/lunora/lib/env-validation";
 import { JOBS_QUEUE_CONSUMER, SUB_AGENTS_QUEUE_CONSUMER } from "./backend/lunora/lib/job-queue-config";
-import { jobs, jobsDeadLetters, subAgents } from "./backend/lunora/queues";
+import { documentExtractions, jobs, jobsDeadLetters, subAgents } from "./backend/lunora/queues";
 import { clientAddressKey } from "./packages/client-address/src/index";
 import { GATEWAY_CRONS } from "./services/llm-gateway/src/crons";
 import { previewDeploy } from "./scripts/preview-domain";
@@ -136,8 +136,9 @@ if (studioAssetsProblem !== undefined) {
 
 const requireEnv = (name: (typeof REQUIRED_DEPLOY_ENV)[number]): string => process.env[name]?.trim() ?? "";
 
-// The shared secret every call to the document-jobs Worker must carry (`x-internal-secret`). Optional on purpose: nothing calls
-// that Worker yet, and unset it refuses every call. The step that binds it to the backend must make it required.
+// The shared secret every call to the document-jobs Worker must carry (`x-internal-secret`). The Worker refuses every call without it, and the
+// backend sends it from `DOCUMENT_JOBS_SECRET` (an optional key, bound where set: `optionalEnvPassthrough`); a stage that deploys the Worker must
+// therefore have it (see the guard below).
 const documentJobsSecret = process.env.DOCUMENT_JOBS_SECRET?.trim() ?? "";
 
 // OFF by default. Declaring document-jobs makes every deploy build `Dockerfile.ocr` (a Rust release build, plus Tesseract from Debian packages) and create a
@@ -146,6 +147,14 @@ const documentJobsSecret = process.env.DOCUMENT_JOBS_SECRET?.trim() ?? "";
 // `services/document-jobs/README.md`, "Location"). A stage deployed with it off has none of these resources: turning it off again
 // removes them.
 const documentJobsEnabled = process.env.DOCUMENT_JOBS_ENABLED === "true";
+
+// With the Worker deployed and bound to the backend, an empty secret would make every call to it a 401 and the backend send an empty header; refuse
+// to deploy that, as the other guards do. A stage without the Worker needs none.
+if (documentJobsEnabled && documentJobsSecret === "" && !destroying) {
+    throw new Error(
+        "Cannot deploy: DOCUMENT_JOBS_ENABLED is true but the DOCUMENT_JOBS_SECRET secret is empty, so the backend could not call the document-jobs Worker.",
+    );
+}
 
 // OFF by default, only with `DOCUMENT_JOBS_ENABLED`, and never on production (a repository-level variable cannot expose it): the document-jobs Worker gets a workers.dev URL, so the owner can call its
 // `GET /placement` (with the secret) and read where the container runs. For a staging check only; unset it and redeploy to remove the URL.
@@ -570,9 +579,10 @@ const BackendSubAgents = Cloudflare.Queues.Queue("neore-backend-sub-agents", { n
 
 /**
  * Progress, done and failed messages of the document-jobs Worker (`services/document-jobs/src/messages.ts`). `named`, not
- * `staged`: the backend consumes it (a later step), and its `queue()` strips the stage suffix to route a message, as it does for
- * the jobs queues above. There is no consumer yet, so nothing reads it. Like the other DLQs it keeps Cloudflare's default
- * retention (see "Known gap" in docs/agents/build-and-deploy.md).
+ * `staged`: the backend consumes it (`documentExtractions` in `lunora/queues.ts`, attached below only where the Worker is deployed), and its
+ * `queue()` strips the stage suffix to route a message, as it does for the jobs queues above. Like the other DLQs its dead-letter queue keeps
+ * Cloudflare's default retention (see "Known gap" in docs/agents/build-and-deploy.md) and has no consumer: a message that gives up is
+ * covered by the job's own check (`agent/extraction-jobs.ts#reconcileDocumentJob`).
  */
 const DocumentExtractionsDlq = Cloudflare.Queues.Queue("document-extractions-dlq", { name: named("document-extractions-dlq") });
 const DocumentExtractions = Cloudflare.Queues.Queue("document-extractions", { name: named("document-extractions") });
@@ -677,8 +687,8 @@ const DOCUMENT_JOBS_CONSTRAINTS: { jurisdiction: "eu"; tier?: number } = { juris
 // One `ExtractionJob` Durable Object per job, each with its own container instance (`standard-1`: ½ vCPU, 4 GiB, 8 GB disk),
 // running the native server of `services/document-parser`. PRIVATE: no workers.dev URL and no route, and every call must carry
 // `DOCUMENT_JOBS_SECRET`. It reads documents from the backend's bucket, writes `extracted/<fileId>/` back, and reports to the
-// `document-extractions` queue. NOT bound to the backend yet: nothing calls it, and the wasm `DocumentParser` above stays the
-// parser the backend uses.
+// `document-extractions` queue. Bound to the backend (`SERVICE_DOCUMENT_JOBS`) only where `DOCUMENT_JOBS_ENABLED` is set, and called only for the
+// files of people with the PostHog flag `documentParserJobs`: the wasm `DocumentParser` above stays the parser for every other file.
 //
 // The image is built by Docker during the deploy, from `Dockerfile.ocr` (Tesseract in): Alchemy passes no build arguments for a
 // Dockerfile it builds, so the OCR default lives in its own file (`services/document-jobs/src/dockerfile.test.ts` keeps it
@@ -1150,6 +1160,15 @@ export default Alchemy.Stack(
                 // features (text extraction, NSFW check, browser tool) skip themselves.
                 SERVICE_BROWSER_RENDERER: BrowserRenderer,
                 SERVICE_DOCUMENT_PARSER: DocumentParser,
+                // The container-backed document reader and its queue, only where the Worker is deployed (`DOCUMENT_JOBS_ENABLED`; staging first, because
+                // its container must be proven to run in the EU before production gets it: `services/document-jobs/README.md`, "Location"). Unbound, the
+                // backend reads every document with `SERVICE_DOCUMENT_PARSER`, and `DOCUMENT_JOBS_SECRET` (bound where set) is not used.
+                ...(documentJobsEnabled
+                    ? {
+                          QUEUE_DOCUMENT_EXTRACTIONS: DocumentExtractions,
+                          SERVICE_DOCUMENT_JOBS: DocumentJobs,
+                      }
+                    : {}),
                 SERVICE_LLM_GATEWAY: Cloudflare.WorkerEntrypoint(gateway, "InternalApi"),
                 SERVICE_NSFW_CHECKER: NsfwChecker,
                 // Shared port previews, where they are set up: without the relay's domain and key the backend answers as if there were none.
@@ -1223,12 +1242,25 @@ export default Alchemy.Stack(
             settings: { batchSize: 10, maxConcurrency: 1, maxRetries: jobsDeadLetters.maxRetries, maxWaitTimeMs: 30_000 },
         });
 
-        // documentJobs: private, not bound to the backend yet, and off unless `DOCUMENT_JOBS_ENABLED` is "true": nothing else would
-        // create it (it is not part of any other Worker's env), so declaring it above creates nothing by itself. Its dead-letter
-        // queue has no consumer to name it until the backend reads the queue.
+        // documentJobs: private, bound to the backend as `SERVICE_DOCUMENT_JOBS`, and off unless `DOCUMENT_JOBS_ENABLED` is "true": nothing else
+        // would create it where the backend does not bind it, so declaring it above creates nothing by itself. The backend consumes its queue
+        // (`documentExtractions`); the dead-letter queue has no consumer.
         if (documentJobsEnabled) {
             yield* DocumentJobs;
             yield* DocumentExtractionsDlq;
+            yield* Cloudflare.Queues.Consumer("document-extractions-consumer", {
+                deadLetterQueue: (yield* DocumentExtractionsDlq).queueName,
+                queueId: (yield* DocumentExtractions).queueId,
+                scriptName: backend.workerName,
+                // Progress arrives every few seconds per job; a batch of ten, applied concurrently, keeps up with the ten jobs that may run.
+                settings: {
+                    batchSize: 10,
+                    maxConcurrency: 5,
+                    maxRetries: documentExtractions.maxRetries,
+                    maxWaitTimeMs: 1000,
+                    retryDelay: documentExtractions.retryDelay,
+                },
+            });
         }
 
         // documentParser / nsfwChecker / browserRenderer: private (`workersDev: false`) —

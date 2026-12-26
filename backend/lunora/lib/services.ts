@@ -34,6 +34,7 @@ export interface ServicesContext {
  */
 export const SERVICE_ORIGIN: Readonly<Record<ServiceKey, string>> = {
     browserRenderer: "https://browser-renderer.internal",
+    documentJobs: "https://document-jobs.internal",
     documentParser: "https://document-parser.internal",
     llmGateway: "https://llm-gateway.internal",
     nsfwChecker: "https://nsfw-checker.internal",

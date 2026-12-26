@@ -216,6 +216,7 @@
             "services": [
                 "ADVISOR_COMPANION",
                 "SERVICE_BROWSER_RENDERER",
+                "SERVICE_DOCUMENT_JOBS",
                 "SERVICE_DOCUMENT_PARSER",
                 "SERVICE_LLM_GATEWAY",
                 "SERVICE_NSFW_CHECKER",
@@ -224,6 +225,7 @@
             "env.preview.services": [
                 "ADVISOR_COMPANION",
                 "SERVICE_BROWSER_RENDERER",
+                "SERVICE_DOCUMENT_JOBS",
                 "SERVICE_DOCUMENT_PARSER",
                 "SERVICE_LLM_GATEWAY",
                 "SERVICE_NSFW_CHECKER"
@@ -244,6 +246,10 @@
                     "max_retries": 2,
                     "dead_letter_queue": "neore-backend-jobs-dlq",
                     "retry_delay": 5
+                },
+                "document-extractions": {
+                    "max_retries": 3,
+                    "retry_delay": 10
                 }
             }
         }

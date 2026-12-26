@@ -17,15 +17,17 @@ export const EXTRACTION_REASONS = [
     "timeout",
     "unavailable",
     "failed",
+    "cancelled",
 ] as const;
 
 export type ExtractionReason = (typeof EXTRACTION_REASONS)[number];
 
-/** Reasons a second attempt can fix: the parser was slow or away, the file is fine. */
-export const RETRYABLE_EXTRACTION_REASONS: ReadonlySet<ExtractionReason> = new Set<ExtractionReason>(["timeout", "unavailable"]);
+/** Reasons a second attempt can fix: the parser was slow or away, the file is fine, or the person stopped the read. */
+export const RETRYABLE_EXTRACTION_REASONS: ReadonlySet<ExtractionReason> = new Set<ExtractionReason>(["cancelled", "timeout", "unavailable"]);
 
 /** One sentence for the attachment chip, for a person. */
 export const EXTRACTION_MESSAGES: Record<ExtractionReason, string> = {
+    cancelled: "Reading this document was stopped.",
     failed: "This document could not be read.",
     no_text: "No text was found in this document.",
     scanned: "This looks like a scan without a text layer, so it could not be read.",
@@ -39,6 +41,7 @@ export const EXTRACTION_MESSAGES: Record<ExtractionReason, string> = {
 
 /** The reason in a clause that follows "<file> could not be read:", for the note a message carries to the model. */
 const EXTRACTION_CLAUSES: Record<ExtractionReason, string> = {
+    cancelled: "reading it was stopped",
     failed: "reading it failed",
     no_text: "it contains no text",
     scanned: "it is a scan without a text layer",
@@ -106,5 +109,57 @@ export const classifyParserAnswer = (status: number, body: unknown): ExtractionR
 /** A `pending` row this old has lost its job (a commit that failed after the global write): the chip says so and offers "Try again". */
 export const STALE_PENDING_MS = 5 * 60 * 1000;
 
-export const isStalePending = (file: { extractionPendingAt?: number; extractionStatus?: string }, now: number): boolean =>
-    file.extractionStatus === "pending" && file.extractionPendingAt !== undefined && now - file.extractionPendingAt > STALE_PENDING_MS;
+/**
+ * A job row (`extractionJobId` set) that has had no sign of life this long reads as failed. Generous on purpose: a document that is not a PDF is
+ * one slice, a slice may take 120 s with nothing sent, and the reconcile (`agent/extraction-jobs.ts`) asks the job itself and refreshes the
+ * row while it still runs.
+ */
+export const STALE_JOB_MS = 20 * 60 * 1000;
+
+interface StaleCandidate {
+    extractionJobId?: string;
+    extractionPendingAt?: number;
+    extractionProgress?: { updatedAt: number };
+    extractionStatus?: string;
+}
+
+/** The last sign of life of a job row: its latest progress, else the time it was started. */
+export const jobLastSeenAt = (file: StaleCandidate): number | undefined => file.extractionProgress?.updatedAt ?? file.extractionPendingAt;
+
+/**
+ * A row whose run is lost: a `pending` one past {@link STALE_PENDING_MS}, or a `processing` job past {@link STALE_JOB_MS} with no progress. A
+ * job is judged by its progress, never by how long it has run, so a long document that keeps reporting is never shown as failed.
+ */
+export const isStalePending = (file: StaleCandidate, now: number): boolean => {
+    if (file.extractionStatus === "processing" && file.extractionJobId !== undefined) {
+        const seen = jobLastSeenAt(file);
+
+        return seen !== undefined && now - seen > STALE_JOB_MS;
+    }
+
+    return file.extractionStatus === "pending" && file.extractionPendingAt !== undefined && now - file.extractionPendingAt > STALE_PENDING_MS;
+};
+
+/**
+ * What the document-jobs Worker's `reason` becomes for a row (`services/document-jobs/README.md`, "API"). Its wording never reaches a row or a
+ * screen, and a code this does not know reads as a plain `failed`. The reasons a second try can fix map to `unavailable` or `timeout`, so the
+ * chip offers it.
+ */
+const JOB_REASONS: Readonly<Record<string, ExtractionReason>> = {
+    cancelled: "cancelled",
+    container_failed: "unavailable",
+    cpu_limit: "failed",
+    empty: "no_text",
+    job_timeout: "timeout",
+    memory_limit: "failed",
+    no_text: "no_text",
+    timeout: "timeout",
+    too_large: "too_large",
+    too_many_ocr_pages: "too_many_pages",
+    too_many_pages: "too_many_pages",
+    unreadable: "unreadable",
+    unsupported_format: "unsupported",
+};
+
+export const jobReasonOf = (reason: unknown): ExtractionReason =>
+    typeof reason === "string" && Object.hasOwn(JOB_REASONS, reason) ? JOB_REASONS[reason]! : "failed";

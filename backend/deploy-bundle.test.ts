@@ -37,7 +37,7 @@ const ENGLISH_REGISTERED_DIRECTLY = /import en from "\.\.\/locales\/en\.js";[\s\
 // The line of the parser's `.dockerignore` that keeps Rust build output out of the image, and a backend binding of document-jobs (there is none yet).
 const DOCKERIGNORE_TARGET = /^\*\*\/target$/mu;
 const DOCUMENT_JOBS_GUARD = /if \(documentJobsEnabled\) \{([^}]*)\}/u;
-const DOCUMENT_JOBS_BINDING = /SERVICE_DOCUMENT_JOBS/u;
+const DOCUMENT_JOBS_BINDING = /SERVICE_DOCUMENT_JOBS: DocumentJobs,/gu;
 const DOCUMENT_JOBS_PROBE = /const documentJobsProbe = (.+);/u;
 
 const WORKER_CALL_START = /Cloudflare\.Worker\("([^"]+)",\s*\{/u;
@@ -130,9 +130,13 @@ describe("deployed Worker bundles", () => {
         // The secret is bound from the environment, never written in the script, and `target/` stays out of the build context.
         expect(jobs?.options).toContain("INTERNAL_SECRET: secret(documentJobsSecret)");
         expect(dockerignore).toMatch(DOCKERIGNORE_TARGET);
-        // Not bound to anything else yet: the backend still calls the wasm parser.
+        // The backend keeps the wasm parser binding, and gets this one only inside the switch that deploys the Worker.
         expect(alchemyScript).toContain("SERVICE_DOCUMENT_PARSER: DocumentParser,");
-        expect(alchemyScript).not.toMatch(DOCUMENT_JOBS_BINDING);
+        expect(alchemyScript.match(DOCUMENT_JOBS_BINDING)).toHaveLength(1);
+
+        const bound = alchemyScript.indexOf("SERVICE_DOCUMENT_JOBS: DocumentJobs,");
+
+        expect(alchemyScript.slice(Math.max(0, bound - 200), bound)).toContain("...(documentJobsEnabled");
     });
 
     it('creates nothing of document-jobs unless DOCUMENT_JOBS_ENABLED is "true", and passes the switch to deploy and drift', () => {
@@ -145,9 +149,12 @@ describe("deployed Worker bundles", () => {
         expect(guarded).toContain("yield* DocumentJobs;");
         expect(guarded).toContain("yield* DocumentExtractionsDlq;");
         expect(alchemyScript.match(/yield\* DocumentJobs\b/gu)).toHaveLength(1);
-        expect(alchemyScript.match(/yield\* DocumentExtractionsDlq\b/gu)).toHaveLength(1);
-        // Bound as another Worker's env, `DocumentExtractions` would be created with that Worker: only DocumentJobs binds it.
-        expect(alchemyScript.match(/DOCUMENT_EXTRACTIONS: DocumentExtractions,/gu)).toHaveLength(1);
+        // Twice: the queue is created, and the consumer names it as its dead-letter queue, inside the same guard.
+        expect(alchemyScript.match(/yield\* DocumentExtractionsDlq\b/gu)).toHaveLength(2);
+        expect(guarded).toContain("yield* Cloudflare.Queues.Consumer(");
+        // Bound as another Worker's env, `DocumentExtractions` would be created with that Worker: only DocumentJobs and, behind the same switch, the backend bind it.
+        expect(alchemyScript.match(/(?<!QUEUE_)DOCUMENT_EXTRACTIONS: DocumentExtractions,/gu)).toHaveLength(1);
+        expect(alchemyScript.match(/QUEUE_DOCUMENT_EXTRACTIONS: DocumentExtractions,/gu)).toHaveLength(1);
 
         for (const workflow of ["deploy.yml", "drift.yml"]) {
             const text = readFileSync(join(REPO_ROOT, ".github/workflows", workflow), "utf8");

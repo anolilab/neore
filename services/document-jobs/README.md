@@ -5,8 +5,7 @@ document from the backend's R2 bucket, send it to a container running the native
 [`services/document-parser`](../document-parser/README.md) ("Native server"), and store what comes back: one JSON file per
 slice of pages, a manifest, and progress messages on a queue.
 
-**Off by default, and not live.** The deploy declares none of it unless the repository variable `DOCUMENT_JOBS_ENABLED` is `true` (see "Deploy" and "Location"). Nothing calls this Worker yet. The backend still reaches the wasm `document-parser` Worker over
-`SERVICE_DOCUMENT_PARSER`, with its 25 MB and 600-page limits; the step that binds this one comes after.
+**Off by default, and dark where it is deployed.** The deploy declares none of it unless the repository variable `DOCUMENT_JOBS_ENABLED` is `true` (see "Deploy" and "Location"). Where it is, the backend binds it as `SERVICE_DOCUMENT_JOBS` (`lunora.config.ts`) and consumes its queue, but sends it a document only for a person with the PostHog flag `documentParserJobs`, and only with `DOCUMENT_JOBS_SECRET` set ("The backend" below). Every other document is still read by the wasm `document-parser` Worker over `SERVICE_DOCUMENT_PARSER`, with its 25 MB and 600-page limits. The web progress chip and cancel button are a later step.
 
 Why a service of its own and not a folder of `services/document-parser`: that package is a Rust crate whose tests need the
 Rust toolchain and a built wasm module. This one is TypeScript on Workers, with its own dependencies (`@cloudflare/containers`),
@@ -81,6 +80,17 @@ Reasons: the native server's (`too_many_pages`, `too_many_ocr_pages`, `no_text`,
 object is over 2 GiB, or a part was refused with 413), `not_found`, `empty`, `cancelled`, `job_timeout` (past two hours),
 `container_failed`, `bad_request`, `bad_event`, `slice_too_large` (one event line is over 8 MiB).
 
+## The backend
+
+`backend/lunora/agent/extraction-jobs.ts` is the only caller (`lib/document-jobs-client.ts` is the client).
+
+- **The gate.** `extractDocumentText` submits a file here when the flag `documentParserJobs` is on for the file's user (read through `lib/feature-flag.ts`: off on any failure), the `documentJobs` binding is present and `DOCUMENT_JOBS_SECRET` is not empty. Otherwise, and when submitting fails for any reason, the file is read with `/extract` as before. The flag decides only whether a job is submitted: the queue consumer applies every message, so a job in flight still lands after the flag is turned off. Knowledge and the messenger are not moved yet.
+- **A job starts in the row.** A mutation writes a fresh `chatFiles.extractionJobId` (random), `processing` and the start time first; only then is `POST /jobs` called, from the row's own `storageId` and media type, `format: "plain"` (what `/extract` returns without a format) and `ocr: false`. The progress (`extractionProgress`) is on the row and in `getChatFileExtraction` (`progress`, `cancellable`); `cancelChatFileExtraction` fails the row as `cancelled` and has `DELETE /jobs/:id` called.
+- **The queue.** `documentExtractions` (`backend/lunora/queues.ts`) validates a message's shape (a malformed one is logged and acked) and hands it to `consumeExtractionMessage`, which applies it in one mutation: a message for another job id, one after the row ended, and a `progress` that does not go forward are dropped. `done` takes a lease there; the text is then read from the manifest and slices in R2, in page order, one slice at a time, and written to `extracted/<fileId>/<jobId>/text.txt` with an 8 MiB multipart upload, in the shape the other readers expect (the first 256 KB in the row, the object named by `extractedTextKey`). The slices and manifest are deleted once the row holds the text.
+- **A lost message.** A check is scheduled with each job: after 5 minutes without a message it asks `GET /jobs/:id` and settles the row (a lost `done` or `failed`, a job the Worker does not know), and refreshes the row's sign of life while the job runs. A row with a job and no sign of life for 20 minutes reads as failed (`unavailable`) and offers "Try again", which starts a new job and cancels the old one.
+- **Erasure.** Deleting a chat file empties `extracted/<fileId>/` and, if a job runs, cancels it first.
+- **Up to 10 at a time.** The container has `maxInstances: 10`; the backend does not limit the jobs it submits, so more than ten at once would fail with `container_failed` after about a minute and be shown as "The document reader is not available" (retryable). The flag's rollout is what keeps this low for now.
+
 ## Queue: `document-extractions`
 
 One message per progress step (at most every 3 seconds) and one for the end of the job. The shape, `ExtractionMessage` in
@@ -98,8 +108,7 @@ interface ExtractionMessage {
 ```
 
 A cancelled job ends with `failed` and `reason: "cancelled"`. The final message is sent again by the watchdog until the queue takes
-it, so a consumer must treat a message as at-least-once: apply `done` or `failed` once per `jobId`, and ignore a `progress` message that arrives after it (progress is not ordered with the end, and a redelivery can come late). There is a dead-letter queue (`document-extractions-dlq`) and no consumer
-yet.
+it, so a consumer must treat a message as at-least-once: apply `done` or `failed` once per `jobId`, and ignore a `progress` message that arrives after it (progress is not ordered with the end, and a redelivery can come late). There is a dead-letter queue (`document-extractions-dlq`) and no consumer: the backend's check on each job covers a message that gives up.
 
 ## R2 layout
 
@@ -109,14 +118,15 @@ file never overwrite each other:
 ```text
 extracted/<fileId>/<jobId>/slices/<from>-<to>.json   one native-server `slice` event, as sent (pages, content, tables, warnings, metadata)
 extracted/<fileId>/<jobId>/manifest.json             on done only
+extracted/<fileId>/<jobId>/text.txt                  the assembled text, written by the backend (not by this Worker) when a job is done and long
 ```
 
 The manifest: `{ fileId, jobId, mime, format, ocr, pagesDone, pagesTotal, totalChars, slices: [{ from, to, key, chars }] (in page order),
 warnings: [{ source, message }] (distinct; at most 20 kept per slice and 100 per job), completedAt,
 pageOutcomes?: { succeeded, empty, degraded, failed } (the slices' counts of a PDF or an image, added up), problemPages?: [{ page, outcome: "degraded" | "failed", reason }]
-(in page order, at most 500; the counts are complete, the list is not) }`. `pageOutcomes` and `problemPages` are absent when the native server sent none. A failed or cancelled job leaves its slices and
-no manifest. A job whose slices all hold no text (a scan, also one read in several runs) ends `failed` with `no_text`. Erasing a file must erase
-`extracted/<fileId>/` too.
+(in page order, at most 500; the counts are complete, the list is not) }`. `pageOutcomes` and `problemPages` are absent when the native server sent none. The backend deletes the slices and the manifest once its row holds the text. A failed or cancelled job leaves its slices and
+no manifest. A job whose slices all hold no text (a scan, also one read in several runs) ends `failed` with `no_text`. Erasing a file erases
+`extracted/<fileId>/` too (the backend does).
 
 ## Limits
 
@@ -132,7 +142,7 @@ no manifest. A job whose slices all hold no text (a scan, also one read in sever
 
 ## Local development
 
-`lunora dev` has no container support for services, so this Worker is not part of the dev stack. Run it alone, against a native server
+The Worker is listed in `backend/lunora.config.ts` (`documentJobs`), so the backend has the `SERVICE_DOCUMENT_JOBS` binding in `backend/wrangler.jsonc`; but `lunora dev` has no container support for services, so the real class does not run there, and a dev backend has no `DOCUMENT_JOBS_SECRET` and sends nothing. (`lunora dev` has not been run with it listed.) Run the Worker alone, against a native server
 you start yourself. No Docker is needed for this Worker:
 
 ```bash

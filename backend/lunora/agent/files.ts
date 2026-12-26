@@ -16,7 +16,10 @@ import { FILE_ATTACH_SCOPE, FILE_ATTACH_TTL_MS } from "./file-attach-claim";
 import { checkThreadAccessBatchHandler } from "./threads";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { paginatedDocsOf } from "../lib/output-validators";
-import { extractedTextKeyFor, extractedTextOwner } from "../lib/extracted-text";
+import { hasLiveDocumentJob } from "../lib/document-jobs-client";
+import { ROOT_SHARD_KEY } from "../lib/shard-context";
+import { runAfterOnShard } from "../lib/shard-scheduler";
+import { extractedPrefixFor, extractedTextKeyFor, extractedTextOwner } from "../lib/extracted-text";
 import { isDocumentMimeType } from "../lib/document-limits";
 import { vExtractionReason } from "../lib/extraction-reason-validator";
 import { MAX_LENGTH, paginationOptionsValidator } from "../lib/validators";
@@ -940,7 +943,15 @@ const deleteFileRowWithMetadata = async (context: MutationContext, fileId: Id<"c
  */
 const discardFileRow = async (
     context: MutationContext,
-    file: { _id: Id<"chatFiles">; discardingAt?: number; hash: string; mediaType: string; storageId: string },
+    file: {
+        _id: Id<"chatFiles">;
+        discardingAt?: number;
+        extractionJobId?: string;
+        extractionStatus?: string;
+        hash: string;
+        mediaType: string;
+        storageId: string;
+    },
     where: Record<string, unknown>,
 ): Promise<{ deleteIds: Id<"chatFileObjectDeletes">[] } | null> => {
     const { now } = context;
@@ -973,6 +984,22 @@ const discardFileRow = async (
     // object that was never written is a no-op. The save refuses a row the mark above has taken and deletes what it wrote.
     if (isDocumentMimeType(file.mediaType)) {
         await record(extractedTextKeyFor(file._id));
+    }
+
+    // A document job (`agent/extraction-jobs.ts`) wrote under `extracted/<fileId>/`, and may still be writing: it is told to stop and the prefix is emptied
+    // after it answered. The prefix is recorded as well, so the sweep empties it if that action dies. Only a file that ever had a job has either.
+    if (file.extractionJobId !== undefined) {
+        await record(extractedPrefixFor(file._id));
+
+        if (file.extractionStatus === "processing" && hasLiveDocumentJob(file)) {
+            await runAfterOnShard(
+                context.scheduler,
+                0,
+                internal.agent.extraction_jobs.cancelDocumentJob,
+                { fileId: file._id, jobId: file.extractionJobId, purge: "file" },
+                ROOT_SHARD_KEY,
+            );
+        }
     }
 
     const { page: grants } = await context.db.chatFileAccess.findMany({ where: { fileId: file._id } });

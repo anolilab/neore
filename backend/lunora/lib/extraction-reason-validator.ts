@@ -14,4 +14,5 @@ export const vExtractionReason = v.union(
     v.literal("timeout"),
     v.literal("unavailable"),
     v.literal("failed"),
+    v.literal("cancelled"),
 );

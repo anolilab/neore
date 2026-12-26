@@ -137,6 +137,8 @@ const optionalEnvSchema = z.object({
     CREEM_TEST_MODE: z.string().trim().optional(),
     CREEM_WEBHOOK_SECRET: z.string().trim().optional(),
     CREEM_YEARLY_CHECKOUT: z.string().trim().optional(),
+    // The shared secret of the document-jobs Worker (`env.ts`); bound only where that Worker is deployed. Unset, documents use the Worker parser.
+    DOCUMENT_JOBS_SECRET: z.string().trim().optional(),
     DPO_EMAIL: z.string().trim().optional(),
     // Phone push through Expo's push service (`notifications/native-push-config.ts`), with
     // its access-token security on. Optional: unset, phones get no push.
