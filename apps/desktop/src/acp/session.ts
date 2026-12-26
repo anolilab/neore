@@ -163,6 +163,9 @@ const STARTUP_FAILED = "the agent could not start the session";
 
 /** What a prompt fails with once its session has been given account guidance, whatever the agent's own error said. */
 const GUIDED_PROMPT_FAILED = "the agent did not take the prompt";
+/** What a failed message into a running turn says where the agent holds guidance: the agent's own words could quote it. */
+const STEER_FAILED = "the agent did not take the message";
+const FOLDER_BEING_MOVED = "this thread is being moved, so the message was not sent";
 
 export type SendResult = { position: number; status: "queued" } | { status: "started" };
 
@@ -1113,10 +1116,8 @@ export class AgentSession {
         words: string,
         fallback: { beforeRun?: () => Promise<void>; onDropped?: () => void; onTurn?: (turnId: string | undefined) => void; turnId?: string } = {},
     ): Promise<SteerResult> {
-        const asPrompt = (): SendResult => this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
-
         if (!this.steerControl) {
-            return asPrompt();
+            return this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
         }
 
         if (words.trim() === "" || words.length > MAX_PROMPT_LENGTH) {
@@ -1135,7 +1136,7 @@ export class AgentSession {
             if (error instanceof RpcError && error.code === METHOD_NOT_FOUND) {
                 this.steerRefused = true;
 
-                return asPrompt();
+                return await this.steerFallback(words, fallback, dropsBefore);
             }
 
             // The pipe closed or the agent ended: nothing says the words were taken, and nothing will answer.
@@ -1143,7 +1144,8 @@ export class AgentSession {
                 return { status: "lost" };
             }
 
-            throw new Error(this.options.process.scrub(error.message).slice(0, MAX_PROCESS_ERROR_CHARS), { cause: error });
+            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote guidance it holds
+            throw new Error(this.guidanceSent ? STEER_FAILED : this.options.process.scrub(error.message).slice(0, MAX_PROCESS_ERROR_CHARS));
         }
 
         const verdict = isRecord(answer) && answer.steerId === steerId ? answer : undefined;
@@ -1156,13 +1158,7 @@ export class AgentSession {
             return { status: "lost" };
         }
 
-        // A Stop (or a failed turn) drops what waits behind the turn, and the words with it: also when the agent had already ended the turn and says
-        // only that it ran none, since the person pressed Stop after sending them.
-        if (verdict.reason === "cancelled" || this.queueDrops !== dropsBefore) {
-            return { status: "dropped" };
-        }
-
-        return asPrompt();
+        return await this.steerFallback(words, fallback, dropsBefore);
     }
 
     /** The session's background processes, as the agent lists them now. */
@@ -1211,6 +1207,36 @@ export class AgentSession {
     /** Read through a method, because the status can change across an `await` where the compiler still takes it for what it was. */
     private hasEnded(): boolean {
         return this.status === "ended";
+    }
+
+    /**
+     * The words the agent did not take, or could not be asked, become an ordinary prompt: queued behind the turn, or started now. Judged after the wait:
+     * a Stop (or a failed turn) that dropped the queue meanwhile drops the words with it, whatever the agent said, and with `keepQueue` (the queue is kept) so
+     * are they; a move that took the folder meanwhile refuses them (they are given back to the caller); and a prompt that starts at once is first
+     * judged by the caller's `beforeRun` as one that waits would be.
+     */
+    private async steerFallback(words: string, fallback: { beforeRun?: () => Promise<void>; onDropped?: () => void; onTurn?: (turnId: string | undefined) => void; turnId?: string }, dropsBefore: number): Promise<SteerResult> {
+        if (this.queueDrops !== dropsBefore) {
+            return { status: "dropped" };
+        }
+
+        if (this.options.heldForMove?.() === true) {
+            throw new Error(FOLDER_BEING_MOVED);
+        }
+
+        const startsNow = this.status !== "busy" && Date.now() >= this.settleUntil;
+
+        if (startsNow && fallback.beforeRun !== undefined) {
+            await fallback.beforeRun();
+
+            if (this.queueDrops !== dropsBefore) {
+                return { status: "dropped" };
+            }
+
+            return this.send(words, fallback.turnId, fallback.onTurn, undefined, fallback.onDropped);
+        }
+
+        return this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
     }
 
     private requireProcessControl(): void {

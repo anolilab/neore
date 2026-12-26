@@ -29,6 +29,7 @@ const frameFor = async (agent: MemoryAgent, method: string, nth = 1): Promise<Re
 interface Opening {
     firstParty?: boolean;
     folderIsRemote?: boolean;
+    heldForMove?: () => boolean;
     meta?: Record<string, unknown>;
 }
 
@@ -63,6 +64,7 @@ const open = async (opening: Opening = OFFERING) => {
         process: agent.process,
         ...opening.firstParty === true && { firstParty: true },
         ...opening.folderIsRemote === true && { folderIsRemote: true },
+        ...opening.heldForMove !== undefined && { heldForMove: opening.heldForMove },
     });
     const started = session.start();
     const initialize = await frameFor(agent, "initialize");
@@ -216,6 +218,64 @@ describe("what the agent answers", () => {
         expect(agent.written.filter((frame) => frame.method === "session/prompt")).toHaveLength(1);
     });
 
+    it("keeps the words with a queue that a stop keeps, and drops them with one it drops", async () => {
+        const { agent, session } = await open();
+
+        session.send("go right", "turn-1");
+        await frameFor(agent, "session/prompt");
+
+        const steering = session.steer("go left");
+        const request = await frameFor(agent, "neore/steer");
+
+        // A worker's stop: what waits behind the turn is other runs' messages, and stays.
+        session.cancelTurn("turn-1", { keepQueue: true });
+        agent.say({ id: request.id, result: { applied: false, reason: "cancelled", steerId: "steer-1" } });
+
+        await expect(steering).resolves.toEqual({ position: 1, status: "queued" });
+    });
+
+    it("drops the words when a Stop came before the agent said it has no such method", async () => {
+        const { agent, session } = await running();
+        const steering = session.steer("go left");
+        const request = await frameFor(agent, "neore/steer");
+
+        session.cancel();
+        agent.say({ error: { code: -32_601, message: "method not found" }, id: request.id });
+
+        await expect(steering).resolves.toEqual({ status: "dropped" });
+        expect(session.snapshot().queued).toEqual([]);
+    });
+
+    it("judges words that start a turn at once as a prompt that waits is judged, and gives them back when a move holds the thread", async () => {
+        const judged: string[] = [];
+        const ended = await running();
+        const steering = ended.session.steer("go left", {
+            beforeRun: async () => {
+                judged.push("judged");
+            },
+        });
+        const request = await frameFor(ended.agent, "neore/steer");
+
+        // The turn ended first; the words then start a turn of their own, after the caller's judgement.
+        ended.agent.say({ id: ended.prompt.id, result: { stopReason: "end_turn" } });
+        await expect.poll(() => ended.session.snapshot().status).toBe("idle");
+        ended.agent.say({ id: request.id, result: { applied: false, reason: "turn_ended", steerId: "steer-1" } });
+
+        await expect(steering).resolves.toEqual({ status: "started" });
+        expect(judged).toEqual(["judged"]);
+
+        const held = await running({ firstParty: true, heldForMove: () => true, meta: { "neore/steer": true } });
+        const heldSteer = held.session.steer("go left");
+        const heldRequest = await frameFor(held.agent, "neore/steer");
+
+        held.agent.say({ id: held.prompt.id, result: { stopReason: "end_turn" } });
+        await expect.poll(() => held.session.snapshot().status).toBe("idle");
+        held.agent.say({ id: heldRequest.id, result: { applied: false, reason: "turn_ended", steerId: "steer-1" } });
+
+        await expect(heldSteer).rejects.toThrow("being moved");
+        expect(held.agent.written.filter((frame) => frame.method === "session/prompt")).toHaveLength(1);
+    });
+
     it("has no time limit: a tool can run for minutes before the agent decides", async () => {
         const { agent, session } = await running();
         const steering = session.steer("go left");
@@ -270,6 +330,7 @@ describe("what the agent answers", () => {
 
         agent.say({ error: { code: -32_602, message: "steerId is wrong" }, id: request.id });
         await expect(steering).rejects.toThrow("steerId is wrong");
+        await expect(steering).rejects.not.toHaveProperty("cause");
         expect(session.snapshot().queued).toEqual([]);
     });
 });
