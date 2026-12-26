@@ -288,3 +288,7 @@ scripts/profile-worker-startup.ts <dir> <main>`. Local profiles swing ~100 ms (m
   head branch, started before the close, then force-cancels what is still going two minutes later. It leaves the
   runs the close starts (Preview's teardown) and every `deploy*`, `preview*` and `release*` run alone, and does
   nothing for a fork's pull request (its token is read-only).
+- **Path-filtered workflows are never required checks.** Zizmor runs on `.github/**`, dependency review on manifests,
+  lockfiles and workflows, the bundle budget on what can reach the web client (and not in the merge queue), CodeQL on
+  anything but docs, translations and images, plus nightly. A workflow-level `paths:` on a required check would leave
+  the pull request waiting; filter inside the workflow with a job that always reports instead.
