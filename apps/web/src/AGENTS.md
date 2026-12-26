@@ -17,7 +17,6 @@ The rules for working in `apps/web/src`. The detail, reasoning and code examples
 
 - Entry: `router.tsx`, `start.ts`. Auth: `features/auth/`. Chat UI: `features/chat/`. cRPC: `lib/lunora/`,
   `packages/client-runtime/src/`. Trigger settings: `features/settings/components/chat/trigger-settings.tsx`.
-  Auto-continue UI: `packages/chat-ui/src/chat/`.
 
 ## cRPC INTEGRATION (a shim over `@lunora/react`)
 

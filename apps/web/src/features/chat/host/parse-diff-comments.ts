@@ -8,7 +8,7 @@
 import type { DiffComment, DiffFile, DiffLineRange, DiffSide } from "./diff-comments";
 import { composeDiffComments, parsePatchFiles, rangeOf, TRUNCATION_NOTE } from "./diff-comments";
 
-type SentComment = Omit<DiffComment, "id" | "messageId">;
+export type SentComment = Omit<DiffComment, "id" | "messageId">;
 
 const INTRO = /^I reviewed the changes you made and have (\d+) comments? on the diff\. Please address (?:it|each one)\.$/u;
 const HEADING = /^Comment (\d+) on (.+):$/u;

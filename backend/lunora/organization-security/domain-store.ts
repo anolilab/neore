@@ -5,6 +5,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { requireTeamPlan } from "../billing/team-plan";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { MAX_LENGTH } from "../lib/validators";
 import { recordAuditEvent } from "./audit-record";
@@ -60,6 +61,9 @@ export const addDomainRow = internalMutation
         const { domain, organizationId, token, userId } = args;
 
         await requireOwner(ctx, args);
+        // After the role, and after the flag the action asked. Listing a domain is new and needs Team, a domain that lapsed included: removing it and
+        // adding it again is a new listing. Proving a listed domain, re-checking it and removing it ask elsewhere or never (below).
+        await requireTeamPlan(ctx, organizationId);
 
         const { page } = await ctx.db.organizationDomains.findMany({ consistency: "primary", limit: MAX_DOMAINS, where: { organizationId } });
 
@@ -104,6 +108,14 @@ export const readDomainForCheck = internalMutation
 
         const row = await findRow(ctx, args.organizationId, args.domainId);
 
+        // A proved domain is asked again for free: that is a read, and the daily re-check goes on whatever the plan. A domain that was proved once and
+        // lapsed (its record went missing) keeps `verifiedAt` (`domain-recheck.ts`), so proving it again is a repair and needs no Team, though it is
+        // unproved everywhere it counts (`verifiedDomain` is what sign-in and joining read). Only a domain never proved opens new addresses to the
+        // organization, which is new. If another organization proved the domain meanwhile, the unique column refuses, as it always did.
+        if (row.verifiedAt === undefined) {
+            await requireTeamPlan(ctx, args.organizationId);
+        }
+
         return { domain: row.domain, isVerified: row.verifiedDomain !== undefined, token: row.token };
     });
 
@@ -125,6 +137,11 @@ export const markDomainVerified = internalMutation
 
         if (row.verifiedDomain !== undefined) {
             return null;
+        }
+
+        // Again, where the write is: DNS was asked in between, and Team may have ended while it answered. Not for a domain proved once before.
+        if (row.verifiedAt === undefined) {
+            await requireTeamPlan(ctx, organizationId);
         }
 
         try {

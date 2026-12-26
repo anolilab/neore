@@ -48,30 +48,30 @@ const PageContextChip = ({ className, info, text }: PageContextChipProps) => {
     const excerpt = isOpen ? getPageContextExcerpt(info, text) : "";
 
     return (
-        <div className={cn("w-full max-w-sm rounded-lg border border-gray-200 bg-white text-left text-xs dark:border-gray-700 dark:bg-gray-900", className)}>
+        <div className={cn("w-full max-w-sm surface-flat rounded-xl text-left text-xs", className)}>
             <div className="flex items-center gap-2 px-2.5 py-2">
-                <Globe aria-hidden="true" className="size-4 shrink-0 text-gray-600 dark:text-gray-400" />
+                <Globe aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1 text-[10px] font-medium tracking-wide text-gray-600 uppercase dark:text-gray-400">
+                    <p className="text-muted-foreground flex items-center gap-1 text-[11px] font-medium">
                         {info.kind === "selection" && <TextQuote aria-hidden="true" className="size-3" />}
                         {label}
                     </p>
-                    <p className="truncate font-medium text-gray-800 dark:text-gray-100" title={info.title}>
+                    <p className="text-foreground truncate font-medium" title={info.title}>
                         {info.title}
                     </p>
                     {href ? (
-                        <a className="block truncate text-gray-600 hover:underline dark:text-gray-400" href={href} rel="noopener noreferrer" target="_blank">
+                        <a className="text-muted-foreground block truncate hover:underline" href={href} rel="noopener noreferrer" target="_blank">
                             {hostOf(info.url)}
                         </a>
                     ) : (
-                        <p className="truncate text-gray-600 dark:text-gray-400">{info.url}</p>
+                        <p className="text-muted-foreground truncate">{info.url}</p>
                     )}
                 </div>
                 <button
                     aria-controls={panelId}
                     aria-expanded={isOpen}
                     aria-label={isOpen ? t`Hide attached content` : t`Show attached content`}
-                    className="flex size-6 shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none dark:text-gray-400 dark:hover:bg-gray-800"
+                    className="text-muted-foreground hover:bg-accent focus-visible:ring-ring flex size-6 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
                     onClick={() => setIsOpen((open) => !open)}
                     type="button"
                 >
@@ -80,7 +80,7 @@ const PageContextChip = ({ className, info, text }: PageContextChipProps) => {
             </div>
             <div aria-hidden={!isOpen} className={isOpen ? "block" : "hidden"} id={panelId}>
                 {isOpen && (
-                    <p className="max-h-60 overflow-y-auto border-t border-gray-200 px-2.5 py-2 whitespace-pre-wrap text-gray-700 dark:border-gray-700 dark:text-gray-300">
+                    <p className="border-border text-foreground max-h-60 overflow-y-auto border-t px-2.5 py-2 whitespace-pre-wrap">
                         {excerpt || t`No text to show.`}
                     </p>
                 )}

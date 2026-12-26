@@ -25,7 +25,11 @@ const harness = vi.hoisted(() => {
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return {
+                // Zod's own English for a bad address is the same sentence, so the translated one is marked.
+                t: (strings: TemplateStringsArray, ...values: unknown[]) =>
+                    String.raw({ raw: strings }, ...values).replace("Invalid email address", "Ungültige E-Mail-Adresse"),
+            };
         },
     };
 });
@@ -224,6 +228,23 @@ describe("BillingSettingsCard", () => {
         });
         expect(harness.updateBillingSettings.mock.calls[0]?.[0]).toMatchObject({ billingEmail: "billing@acme.test" });
         expect(harness.toast).toHaveBeenCalledWith({ message: "Billing settings updated successfully", variant: "success" });
+    });
+
+    it("says why at the field when the billing email is not an address, and saves nothing", async () => {
+        const user = userEvent.setup();
+
+        harness.isOwner = true;
+        harness.billingInfo = { baseTier: "free" };
+        mount();
+
+        const field = await screen.findByRole("textbox", { name: "Billing Email" });
+
+        await user.type(field, "billing");
+
+        expect(await screen.findByRole("textbox", { description: "Ungültige E-Mail-Adresse", name: "Billing Email" })).toBe(field);
+
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        expect(harness.updateBillingSettings).not.toHaveBeenCalled();
     });
 
     it("shows a member that the organization's billing could not be read, not the Free plan", async () => {

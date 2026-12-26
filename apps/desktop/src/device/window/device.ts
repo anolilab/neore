@@ -584,7 +584,8 @@ const stopCountdown = (): void => {
     countdowns.clear();
 };
 
-const whereOf = (host: HostView): string => `${host.user}@${host.address}:${String(host.port)} — ${describeLink(host, Date.now())}`;
+const whereOf = (host: HostView): string =>
+    `${host.user}@${host.address}:${String(host.port)} — ${describeLink(host, Date.now())}${host.isRemoved === true ? ". Removed from your account on the web: its coding agents were stopped" : ""}`;
 
 const watchCountdown = (where: HTMLElement, host: HostView): void => {
     countdowns.set(where, host);
@@ -1054,6 +1055,18 @@ const renderAgentSwitches = (view: SettingsView): void => {
     }
 };
 
+const pairingText = (view: SettingsView): string => {
+    if (!view.paired) {
+        return "Not paired. Pair from Settings → Devices in the Neore app.";
+    }
+
+    const account = view.accountLabel ?? "your account";
+
+    return view.isRemoved === true
+        ? `This computer was removed from ${account} on the web. Its coding agents were stopped, and none starts here until you unpair it or pair it again.`
+        : `Paired with ${account}.`;
+};
+
 const renderSettings = (): void => {
     if (state.settings === null) {
         return;
@@ -1063,7 +1076,7 @@ const renderSettings = (): void => {
     // The cards are drawn again on every change: a keyboard user who saved a switch must land on its replacement.
     const focused = document.activeElement?.id;
 
-    setText("pairing", view.paired ? `Paired with ${view.accountLabel ?? "your account"}.` : "Not paired. Pair from Settings → Devices in the Neore app.");
+    setText("pairing", pairingText(view));
     setHidden("unpair", !view.paired);
 
     ($("require-sandbox") as HTMLInputElement).checked = view.requireShellSandbox;

@@ -6,10 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { clearAccessToken, getAccessToken } from "@/lib/access-token";
 import { LLM_GATEWAY_URL } from "@/lib/env";
+import { lunora } from "@/lib/lunora-client";
 import type { PageContext } from "@/page-context/build";
 
 import type { LiveReply } from "./messages";
-import { isReplyPersisted, toChatMessages, withLiveReply } from "./messages";
+import { isReplyPersisted, toChatMessages, withLiveReply, withoutEmptyLive } from "./messages";
+import type { StopController } from "./stop-reply";
+import { createStopController } from "./stop-reply";
 import type { StreamDelta } from "./stream";
 import { streamReply } from "./stream";
 
@@ -72,6 +75,7 @@ export function useChat(threadId: string | null, onThreadCreated: (threadId: str
     const [isSending, setIsSending] = useState(false);
     const [isStreaming, setIsStreaming] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [isStopping, setIsStopping] = useState(false);
     const abortRef = useRef<AbortController | null>(null);
 
     const { loadMore, results, status } = usePaginatedQuery(
@@ -137,6 +141,28 @@ export function useChat(threadId: string | null, onThreadCreated: (threadId: str
         return (await response.json()) as StartResponse;
     }, []);
 
+    // Stop goes out as the web app's does, naming the run by the ids `/v1/chat` answered with (the `threadId` prop is null in a new chat).
+    const stopRef = useRef<StopController>(undefined);
+
+    stopRef.current ??= createStopController({
+        client: lunora,
+        onFailed: (message) => {
+            // A failed stop says so; the reply keeps running.
+            if (mountedRef.current) {
+                setError(message);
+            }
+        },
+        onStopping: (stopping) => {
+            if (mountedRef.current) {
+                setIsStopping(stopping);
+            }
+        },
+    });
+
+    const stop = useCallback(async () => {
+        await stopRef.current?.press();
+    }, []);
+
     const send = useCallback(
         async ({ modelId, pageContext, text }: SendOptions): Promise<boolean> => {
             if (!LLM_GATEWAY_URL) {
@@ -147,6 +173,7 @@ export function useChat(threadId: string | null, onThreadCreated: (threadId: str
 
             setError(null);
             setIsSending(true);
+            stopRef.current?.beginSend();
             abortRef.current?.abort();
 
             let started: StartResponse;
@@ -161,9 +188,14 @@ export function useChat(threadId: string | null, onThreadCreated: (threadId: str
             } catch (startError) {
                 setError(startError instanceof Error ? startError.message : "Failed to send the message.");
                 setIsSending(false);
+                stopRef.current?.failSend();
 
                 return false;
             }
+
+            const runThread = started.threadId ?? threadId;
+
+            void stopRef.current?.setRun(runThread && started.messageId ? { messageId: started.messageId, threadId: runThread } : null);
 
             if (!mountedRef.current) {
                 return true;
@@ -225,6 +257,9 @@ export function useChat(threadId: string | null, onThreadCreated: (threadId: str
                 } finally {
                     if (abortRef.current === controller) {
                         setIsStreaming(false);
+                        stopRef.current?.endRun();
+                        // A stop before the first token: the backend deletes the empty pending row, so nothing saved ever replaces this.
+                        setLive(withoutEmptyLive);
                     }
                 }
             };
@@ -241,9 +276,11 @@ export function useChat(threadId: string | null, onThreadCreated: (threadId: str
         hasMore: status === "CanLoadMore",
         isLoading: threadId !== null && status === "LoadingFirstPage",
         isSending,
+        isStopping,
         isStreaming,
         loadMore: () => loadMore(20),
         messages,
         send,
+        stop,
     };
 }

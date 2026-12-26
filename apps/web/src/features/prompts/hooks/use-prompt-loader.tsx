@@ -13,6 +13,7 @@ import { markComposerDraft, noteSavedPrompt } from "@/features/chat/core/utils/d
 import useFeatureFlaggedModels, { useFeatureFlaggedModelsSettled } from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import promptSettingsMessage from "../lib/prompt-settings-message";
 import validatePromptSettings, { mergePromptSettings, promptFeaturesToApply } from "../lib/prompt-validation";
 import { fillsAnyOf, getAutoPopulatedVariables, organizationValueNames, replaceVariables } from "../lib/prompt-variables";
 
@@ -21,7 +22,7 @@ import { fillsAnyOf, getAutoPopulatedVariables, organizationValueNames, replaceV
  * This is used when navigating to /chat?promptId=xxx.
  */
 const usePromptLoader = (promptId: string | undefined) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const models = useFeatureFlaggedModels();
     // The prompt's model is checked against that list, so the check waits for it: an empty list still loading would refuse it.
@@ -57,10 +58,10 @@ const usePromptLoader = (promptId: string | undefined) => {
         }
 
         // Validate prompt settings
-        const validationResult = validatePromptSettings(prompt.model, prompt.reasoningEffort, prompt.enabledFeatures, models);
+        const problems = validatePromptSettings(prompt.model, prompt.reasoningEffort, prompt.enabledFeatures, models);
 
-        if (!validationResult.isValid) {
-            const errorMessages = Object.values(validationResult.errors).filter(Boolean).flat().join(", ");
+        if (problems.length > 0) {
+            const errorMessages = problems.map((problem) => promptSettingsMessage(problem, i18n)).join(" ");
 
             toast.error(t`Cannot use prompt: ${errorMessages}`);
             handledPromptId.current = promptId;
@@ -112,7 +113,20 @@ const usePromptLoader = (promptId: string | undefined) => {
 
         toast.success(t`Prompt loaded`);
         handledPromptId.current = promptId;
-    }, [promptId, prompt, models, modelsSettled, isSessionPending, setComposerText, setSelectedModel, setPendingSettings, sessionData, activeOrganization, t]);
+    }, [
+        promptId,
+        prompt,
+        models,
+        modelsSettled,
+        isSessionPending,
+        setComposerText,
+        setSelectedModel,
+        setPendingSettings,
+        sessionData,
+        activeOrganization,
+        i18n,
+        t,
+    ]);
 };
 
 export default usePromptLoader;

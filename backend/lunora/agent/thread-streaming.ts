@@ -59,7 +59,7 @@ export const hasStreamFor = async (ctx: Pick<QueryCtx, "db">, threadId: string, 
  * next chunk write or its stop poll (`STOP_POLL_MS`, 2 s), then saves in one mutation; a tool that ignores the abort
  * signal can hold it longer. Past this a run that died is not waited for, whatever its stream's `expiresAt` says.
  */
-const STOPPED_RUN_SETTLE_MS = 2 * 60 * 1000;
+export const STOPPED_RUN_SETTLE_MS = 2 * 60 * 1000;
 
 /**
  * Whether a sidebar stop has ended a run whose owed text is not saved yet: the stream is `done` (`stopActiveForThread`)

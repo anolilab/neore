@@ -68,11 +68,13 @@ export const recordRecheck = internalMutation
             return null;
         }
 
-        // `null` removes a column: a domain taken back is listed as before it was proved, with the same record to prove it again.
+        // `null` removes a column: a domain taken back is listed as unproved, with the same record to prove it again. `verifiedAt` stays: it is read by
+        // nothing that decides who signs in or joins (that is `verifiedDomain`), and it tells `domain-store.ts` that this organization proved the domain
+        // once, so proving it again is a repair and needs no Team.
         await ctx.db.patch(
             "organizationDomains",
             row._id,
-            isLapsed ? { proofMissingSince: null as never, verifiedAt: null as never, verifiedDomain: null as never } : { proofMissingSince: ctx.now },
+            isLapsed ? { proofMissingSince: null as never, verifiedDomain: null as never } : { proofMissingSince: ctx.now },
         );
 
         if (isLapsed) {

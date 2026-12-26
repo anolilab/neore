@@ -92,7 +92,7 @@ const SnapshotReview = ({
                 <ol aria-labelledby={previewId} className="bg-muted/40 flex max-h-80 flex-col gap-2 overflow-y-auto rounded-md border p-2 text-xs">
                     {draft.messages.map((message, index) => (
                         <li className="flex flex-col gap-0.5" key={`${message.role}-${String(index)}`}>
-                            <span className="font-medium">{message.speakerName ?? (message.role === "user" ? t`You` : t`Assistant`)}</span>
+                            <span className="font-medium">{message.speakerName ?? (message.role === "user" ? t`User` : t`Assistant`)}</span>
                             {message.parts.map((part, partIndex) => {
                                 switch (part.type) {
                                     case "attachment": {

@@ -421,7 +421,16 @@ export const DeviceRow: FC<{
             <DeviceScope deviceId={device._id} projectIds={device.projectIds} />
             <ConfirmDialog
                 confirmLabel={t`Remove`}
-                description={t`The agent can no longer ask this device for anything. Its activity log stays until it expires.`}
+                description={[
+                    t`The agent can no longer ask this device for anything. Its activity log stays until it expires.`,
+                    // No transport: a computer with the desktop app, which is told and stops them. It does so for its servers too; nothing else runs any.
+                    device.transport === undefined &&
+                        t`Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again.`,
+                    device.transport === "ssh" &&
+                        t`Coding agents running on it stop within about a minute if the desktop app that connects to it is up to date. If that computer is offline, they go on until it connects again.`,
+                ]
+                    .filter(Boolean)
+                    .join(" ")}
                 destructive
                 loading={revoke.isPending}
                 onConfirm={() => {

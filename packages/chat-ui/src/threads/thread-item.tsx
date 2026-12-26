@@ -1,10 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
-import formatTimeAgo from "@neore/ui/utils/relative-time";
 import { Hash, Pin, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import type { Thread } from "../types/thread";
 import cn from "../utils/cn";
+import { formatCompactAge } from "../utils/compact-age";
 
 interface ThreadItemProps {
     isSelected?: boolean;
@@ -21,18 +21,11 @@ const SOURCE_LABELS: Record<string, string> = {
     telegram: "Telegram",
 };
 
-const SOURCE_COLORS: Record<string, string> = {
-    discord: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300",
-    slack: "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300",
-    telegram: "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300",
-};
-
 const SourceBadge = ({ source }: { source: string }) => {
     const label = SOURCE_LABELS[source] ?? source;
-    const colorClass = SOURCE_COLORS[source] ?? "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400";
 
     return (
-        <span className={cn("inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] leading-none font-medium", colorClass)}>
+        <span className="bg-muted text-muted-foreground inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] leading-none font-medium">
             <Hash aria-hidden="true" className="size-2.5" />
             {label}
         </span>
@@ -43,8 +36,8 @@ const ThreadItem = ({ isSelected = false, onArchive, onDelete, onPin, onSelect, 
     const { i18n, t } = useLingui();
     const [isHovered, setIsHovered] = useState(false);
 
-    const title = thread.title || t`New Chat`;
-    const relativeTime = formatTimeAgo(thread.createdAt ?? thread._creationTime, i18n.locale);
+    const title = thread.title || t`New chat`;
+    const age = formatCompactAge(thread.createdAt ?? thread._creationTime, i18n.locale);
     const isPinned = thread.pinnedAt !== undefined;
     const source = thread.source && thread.source !== null ? thread.source : undefined;
 
@@ -53,36 +46,33 @@ const ThreadItem = ({ isSelected = false, onArchive, onDelete, onPin, onSelect, 
     return (
         <div
             className={cn(
-                "group relative flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left transition-colors",
-                isSelected
-                    ? "bg-blue-50 text-blue-900 dark:bg-blue-950/40 dark:text-blue-100"
-                    : "text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800/60",
+                "group relative flex w-full items-center gap-2 rounded-xl px-2 text-left transition-colors",
+                isSelected ? "surface-flat text-foreground" : "text-foreground hover:bg-muted",
             )}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
         >
             {/* Clickable main area */}
-            <button aria-current={isSelected ? "page" : undefined} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left" onClick={onSelect} type="button">
-                <div className="flex min-w-0 items-center gap-1.5">
-                    {isPinned && <Pin aria-hidden="true" className="size-3 shrink-0 text-amber-500 dark:text-amber-400" />}
-                    <span className="truncate text-sm leading-snug font-medium">{title}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-gray-600 dark:text-gray-400">{relativeTime}</span>
-                    {source && <SourceBadge source={source} />}
-                </div>
+            <button
+                aria-current={isSelected ? "page" : undefined}
+                className="focus-visible:ring-ring flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-xl px-1 py-2 text-left focus-visible:ring-2 focus-visible:outline-none"
+                onClick={onSelect}
+                type="button"
+            >
+                <span className="min-w-0 flex-1 truncate text-sm leading-snug">{title}</span>
+                {source && <SourceBadge source={source} />}
+                <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{age}</span>
             </button>
 
-            {/* Action buttons — visible on hover when not selected or always when selected+hovered */}
+            {/* Action buttons: shown on hover. */}
             {hasActions && isHovered && (
                 <div className="flex shrink-0 items-center gap-0.5">
                     {onPin && (
                         <button
                             aria-label={isPinned ? t`Unpin thread` : t`Pin thread`}
                             className={cn(
-                                "flex size-6 items-center justify-center rounded text-gray-600 transition-colors dark:text-gray-400",
-                                "hover:bg-gray-200 dark:hover:bg-gray-700 dark:hover:text-gray-200",
-                                isPinned && "text-amber-500 dark:text-amber-400",
+                                "text-muted-foreground hover:bg-accent hover:text-foreground flex size-8 items-center justify-center rounded-full transition-colors",
+                                isPinned && "text-foreground",
                             )}
                             onClick={(event) => {
                                 event.stopPropagation();
@@ -96,7 +86,7 @@ const ThreadItem = ({ isSelected = false, onArchive, onDelete, onPin, onSelect, 
                     {onArchive && (
                         <button
                             aria-label={t`Archive thread`}
-                            className="flex size-6 items-center justify-center rounded text-gray-600 transition-colors hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                            className="text-muted-foreground hover:bg-accent hover:text-foreground flex size-8 items-center justify-center rounded-full transition-colors"
                             onClick={(event) => {
                                 event.stopPropagation();
                                 onArchive();
@@ -116,7 +106,7 @@ const ThreadItem = ({ isSelected = false, onArchive, onDelete, onPin, onSelect, 
                     {onDelete && (
                         <button
                             aria-label={t`Delete thread`}
-                            className="flex size-6 items-center justify-center rounded text-gray-600 transition-colors hover:bg-red-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-red-900/40 dark:hover:text-red-400"
+                            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive flex size-8 items-center justify-center rounded-full transition-colors"
                             onClick={(event) => {
                                 event.stopPropagation();
                                 onDelete();

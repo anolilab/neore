@@ -123,11 +123,15 @@ export const FilesViewedKeptInNeore: Story = {
     },
 };
 
+/** The line's own element, which starts with its sign: its code is split into coloured pieces, and its row has the same text. */
+const isAddedLine = (_text: string, element: Element | null): boolean =>
+    element?.textContent === "+    const hit = cache.get(key);" && element.firstChild?.nodeType === Node.TEXT_NODE;
+
 export const FilesDiffOpen: Story = {
     args: { levels: LEVELS, url: at("files") },
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
-        await expect(await canvas.findByText("const hit = cache.get(key);", { exact: false }, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByText(isAddedLine, undefined, PAGE_WAIT)).toBeVisible();
         await showTabs(canvas);
     },
 };
@@ -161,7 +165,7 @@ export const FilesDiffWrapped: Story = {
         await userEvent.click(wrap);
         await expect(wrap).toHaveAttribute("aria-pressed", "true");
 
-        const line = await canvas.findByText("const hit = cache.get(key);", { exact: false }, PAGE_WAIT);
+        const line = await canvas.findByText(isAddedLine, undefined, PAGE_WAIT);
 
         await expect(getComputedStyle(line).whiteSpace).toBe("pre-wrap");
         await showTabs(canvas);
@@ -426,6 +430,7 @@ export const LabelsAndReviewers: Story = {
 
         await expect(save).toHaveAttribute("aria-disabled", "true");
         await userEvent.type(dialog.getByRole("combobox", { name: "Labels" }), "bug");
+        await expect(await screen.findByRole("listbox", { name: "Labels" }, PAGE_WAIT)).toBeInTheDocument();
         await userEvent.click(await screen.findByRole("option", { name: "bug" }, PAGE_WAIT));
         await waitFor(() => expect(save).not.toHaveAttribute("aria-disabled", "true"));
     },

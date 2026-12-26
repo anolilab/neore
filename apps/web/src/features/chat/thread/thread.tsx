@@ -91,7 +91,11 @@ interface ThreadProps {
     splitPane?: boolean;
 }
 
-const FLOATING_BUTTON_CLASS = cn("surface-flat rounded-full", "hover:bg-surface-row-hover", "transition-colors duration-200");
+const FLOATING_BUTTON_CLASS = cn(
+    "surface-flat rounded-full dark:bg-(--surface-flat)",
+    "hover:bg-surface-row-hover dark:hover:bg-surface-row-hover",
+    "transition-colors duration-200",
+);
 
 /**
  * Scroll buttons - appear when user scrolls up
@@ -375,7 +379,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
             {/* Mounted in an unfocused pane too, so a reading goes on when another pane takes the composer. */}
             <ReadAloudShortcutListener active={composerActive} />
             <div
-                className={cn("relative h-[calc(100%-40px)]", className)}
+                className={cn("@container relative h-[calc(100%-40px)]", className)}
                 // Only the focused pane hosts find: the find lookup takes the first host in the page, and the find bar is in this pane too.
                 data-find-in-thread-host={composerActive && composerMode === "text" && !isNewThread ? "" : undefined}
                 style={{ "--thread-max-width": maxWidth } as React.CSSProperties}
@@ -389,7 +393,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                     {!isNewThread && <ParentChatBreadcrumb className="w-full max-w-(--thread-max-width)" threadId={threadId} />}
                     <div
                         className={clsx("assistant-message flex min-h-full w-full flex-col", {
-                            "prose prose-slate dark:prose-invert max-w-(--thread-max-width)": composerMode === "text" || isBlank,
+                            "prose dark:prose-invert max-w-(--thread-max-width)": composerMode === "text" || isBlank,
                             // The greeting and the composer sit together in the vertical centre (no phone, no touch screen: see `use-centred-composer.ts`).
                             "md:pointer-fine:justify-center": centredLayout,
                         })}
@@ -409,8 +413,12 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                     {hasSubAgents && <SubAgentsPanel className="mb-2 w-full" key={threadId} threadId={threadId} />}
                                     {hasSubAgents && <WorkerList className="mb-4 w-full" threadId={threadId} />}
                                 </div>
-                                {/* Sticky within the scroll viewport, so it stays in view while the thread scrolls. */}
-                                <ThreadMinimap className="sticky top-4 hidden self-start md:flex" turnKeys={composerActive} />
+                                {/* Sticky within the scroll viewport, so it stays in view while the thread scrolls. It stands in the margin beside the column as
+                                    far as there is one, so the text ends where the message box does. */}
+                                <ThreadMinimap
+                                    className="sticky top-4 -me-[clamp(0px,calc((100cqw-var(--thread-max-width))/2-0.5rem),3.125rem)] hidden self-start md:flex"
+                                    turnKeys={composerActive}
+                                />
                             </div>
                         )}
                         {!showMessageList && (composerMode === "text" || isBlank) && (

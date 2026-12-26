@@ -214,6 +214,9 @@ export interface ManagerOptions {
     /** The label of the folder the user approved for this agent (never its path), for the backend's thread. Undefined: keep the session on this computer. */
     hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel" | "worktreeBranch" | "worktreeId"> | undefined;
 
+    /** Whether the account removed the computer or the server this manager runs agents for (`RemovedDevices`): none starts there then. */
+    isRemoved?: () => boolean;
+
     /**
      * The agents linked to a model server of the person's own (`inference/links.ts`). A start of one gets what it is handed here or does not happen:
      * without it the agent would use its own account. Absent (a server's manager): no agent is linked.
@@ -1063,6 +1066,11 @@ export class AcpManager {
         await Promise.all(closing);
     }
 
+    /** Ends every session, whatever is approved: the server is being removed here, or the account removed this computer or server. */
+    public async closeAll(): Promise<void> {
+        await this.closeUnapproved({ agents: [], consents: [] });
+    }
+
     /** The ports the session's agent processes listen on (`ports/ports.ts`), each marked when a preview is open for it. Empty for a session with no local process. */
     public async ports(sessionId: string): Promise<PortRow[]> {
         const session = this.require(sessionId);
@@ -1397,6 +1405,10 @@ export class AcpManager {
     private refuseRetired(): void {
         if (this.retired) {
             throw new Error("that server is being removed");
+        }
+
+        if (this.options.isRemoved?.() === true) {
+            throw new Error("it was removed from your account, so no agent starts there: unpair it in this window, or pair it again");
         }
     }
 

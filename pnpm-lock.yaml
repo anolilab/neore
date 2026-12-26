@@ -1589,6 +1589,12 @@ importers:
 
   apps/browser-extension:
     dependencies:
+      '@fontsource-variable/geist':
+        specifier: catalog:style
+        version: 5.3.1
+      '@fontsource-variable/geist-mono':
+        specifier: catalog:style
+        version: 5.3.1
       '@lingui/core':
         specifier: catalog:i18n
         version: 6.13.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)

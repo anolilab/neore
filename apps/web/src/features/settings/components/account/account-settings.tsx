@@ -63,7 +63,7 @@ const AccountSettings: FC = () => {
     const { isAnonymous } = useIsAnonymous();
 
     // Language options
-    const languages = useMemo(() => createLanguageList(i18n, t), [i18n, t]);
+    const languages = useMemo(() => createLanguageList(i18n), [i18n]);
     // O(1) label lookup used by the SelectValue render functions below
     const languageMap = useMemo(() => new Map(languages.map((l) => [l.value, l.label])), [languages]);
 

@@ -1,5 +1,18 @@
 import { afterEach, beforeEach, vi } from "vitest";
 
+// Nothing lowers the Lingui macros here, and the real module throws when a component's import reaches it. A test that looks at
+// a message replaces this with its own.
+// eslint-disable-next-line no-restricted-syntax -- a build step stands behind this module; there is nothing to inject
+vi.mock("@lingui/core/macro", () => {
+    return {
+        msg: (strings: TemplateStringsArray, ...values: unknown[]) => {
+            const message = String.raw({ raw: strings }, ...values);
+
+            return { id: message, message };
+        },
+    };
+});
+
 // Conditionally import browser cleanup only in browser mode
 // Unit tests run in node/jsdom mode and don't need browser cleanup
 const isBrowserMode = globalThis.window !== undefined && process.env.VITEST_BROWSER === "true";

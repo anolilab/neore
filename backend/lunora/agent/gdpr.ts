@@ -22,7 +22,10 @@ import { MAX_LENGTH } from "../lib/validators";
 import { GRANT_PAGE_STATEMENTS, WRITE_STATEMENTS } from "./grant-revision";
 import { eraseProjectRuleFilesForUser, eraseProjectsRuleFiles, markProjectsRuleFilesErasing, RULE_FILE_ROWS_PER_PAGE } from "../projects/gdpr";
 import { erasePinsNamingDocuments } from "../chat/gdpr";
+import { deleteDecksOfThread } from "../chat/slides/thread-decks";
+import { deleteVariablesOfThread } from "../prompts/thread-variables";
 import { deletePageForStreamId } from "./streams";
+import { deleteDocumentsOfThread } from "./thread-documents";
 import { deleteVectorRow } from "./table-writes";
 import type { VectorTableName } from "./vector/tables";
 
@@ -633,7 +636,8 @@ export const storeGrantRevisionsExportPage = internalAction
     });
 
 /**
- * One thread's follow-up suggestions, context summaries and invites, one batch each. `true` when any batch came back
+ * One thread's follow-up suggestions, context summaries and invites, and the documents, decks and variable values made in it, whoever made
+ * them (a collaborator's carry another id than the user's), one batch each. `true` when any batch came back
  * full. Not its grant revisions: the thread's delete purges them (`revokeThreadGrantsJob`), and
  * {@link eraseGrantRevisionsForUser} those of the user's chats, each within an invocation's D1 queries.
  */
@@ -656,7 +660,9 @@ export const eraseThreadSuggestionsAndInvites = async (ctx: MutationCtx, threadI
         ...invites.map(async (row) => await ctx.db.delete("threadInvites", row._id)),
     ]);
 
-    return full(suggestions) || full(summaries) || full(invites);
+    const made = [await deleteDocumentsOfThread(ctx, threadId), await deleteDecksOfThread(ctx, threadId), await deleteVariablesOfThread(ctx, threadId)];
+
+    return full(suggestions) || full(summaries) || full(invites) || made.includes(false);
 };
 
 /** Invites one {@link eraseThreadInvitesForUser} batch takes, within the invocation's D1 statements: one read, then a write each. */
