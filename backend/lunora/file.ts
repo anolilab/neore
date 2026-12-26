@@ -99,11 +99,11 @@ export const getChatFileExtraction = authQuery
         v.union(
             v.null(),
             v.object({
-                /** Why a `failed` extraction failed (a row from before reasons existed reads `failed`). */
                 /** Set while a document job reads the file, so the chip can offer "Stop" (`cancelChatFileExtraction`). */
                 cancellable: v.optional(v.boolean()),
                 /** The pages a document job has read so far; `pagesTotal` is 0 until the job knows the document's length. */
                 progress: v.optional(v.object({ pagesDone: v.number(), pagesTotal: v.number() })),
+                /** Why a `failed` extraction failed (a row from before reasons existed reads `failed`). */
                 reason: v.optional(vExtractionReason),
                 status: v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
             }),

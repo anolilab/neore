@@ -130,8 +130,8 @@ const tablesOf = (slice: Record<string, unknown>): (string | undefined)[] =>
 
 /**
  * Reads the job's manifest and slices and writes the text. `done` means the manifest is there; a manifest that is missing or not the job's is a
- * {@link JobOutputError}, an empty result a {@link NoJobTextError}, a text past the object cap an `ExtractedTextTooLargeError`. Anything else
- * (a storage error) is thrown as it is, and the caller tries again.
+ * {@link DocumentJobError} `failed` (so is a manifest of more than {@link MAX_SLICES}), an empty result is `no_text`, a text past the object cap
+ * `too_large`. Anything else (a storage error) is thrown as it is, and the caller tries again.
  */
 export const assembleJobText = async (storage: AssembleStorage, fileId: string, jobId: string): Promise<WrittenText> => {
     const manifest = await readJson(storage, jobManifestKey(fileId, jobId), MAX_MANIFEST_BYTES);

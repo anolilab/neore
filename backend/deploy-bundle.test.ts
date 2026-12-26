@@ -34,7 +34,7 @@ const alchemyScript = readFileSync(join(REPO_ROOT, "alchemy.run.ts"), "utf8");
 
 const ENGLISH_REGISTERED_DIRECTLY = /import en from "\.\.\/locales\/en\.js";[\s\S]*config\(en\(\)\)/u;
 
-// The line of the parser's `.dockerignore` that keeps Rust build output out of the image, and a backend binding of document-jobs (there is none yet).
+// The line of the parser's `.dockerignore` that keeps Rust build output out of the image, and the backend's binding of document-jobs (only inside the switch).
 const DOCKERIGNORE_TARGET = /^\*\*\/target$/mu;
 const DOCUMENT_JOBS_GUARD = /if \(documentJobsEnabled\) \{([^}]*)\}/u;
 const DOCUMENT_JOBS_BINDING = /SERVICE_DOCUMENT_JOBS: DocumentJobs,/gu;

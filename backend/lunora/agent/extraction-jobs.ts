@@ -55,6 +55,7 @@ export const JOB_MAX_AGE_MS = 2 * 60 * 60 * 1000 + 30 * 60 * 1000;
  * and the next check (`reconcileDocumentJob`) asks the Worker again and takes it, so no lapse handler is needed.
  */
 const DONE_SCOPE = "document-extraction-done";
+
 export const DONE_LEASE_MS = 10 * 60 * 1000;
 
 /** A message for an orphan job tells the Worker to stop it at most this often per job (the Worker's `failed: cancelled` then empties its output). */
@@ -62,7 +63,7 @@ const ORPHAN_SCOPE = "document-job-orphan";
 const ORPHAN_CANCEL_TTL_MS = 10 * 60 * 1000;
 
 const vMessage = {
-    fileId: v.string(),
+    fileId: v.id("chatFiles"),
     jobId: v.string(),
     pagesDone: v.number(),
     pagesTotal: v.number(),
@@ -93,22 +94,34 @@ const claimKeyOf = (fileId: string, jobId: string): string => `${fileId}:${jobId
 
 const canCallWorker = (ctx: ActionContext): boolean => DOCUMENT_JOBS_SECRET !== "" && isServiceBound(ctx, "documentJobs");
 
-/** Whether the row is being read by a job right now. */
-export const documentJobRunning = internalQuery
+/**
+ * Whether a document job has the row: `done` once a job read it (the row is `completed` and still names the job), `running` while one reads it,
+ * `none` for anything else, a row the Worker parser read included. The caller asks this before the flag, the binding and the secret, so none
+ * of them being off (a rollback) lets the parser read a file again that a job read.
+ */
+export const documentJobState = internalQuery
     .input({ fileId: v.id("chatFiles") })
-    .output(v.boolean())
+    .output(v.union(v.literal("done"), v.literal("none"), v.literal("running")))
     .query(async ({ args, ctx }) => {
         const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
 
-        return file !== null && file.discardingAt === undefined && file.extractionStatus === "processing" && hasLiveDocumentJob(file);
+        if (file === null || file.discardingAt !== undefined || !hasLiveDocumentJob(file)) {
+            return "none";
+        }
+
+        if (file.extractionStatus === "completed") {
+            return "done";
+        }
+
+        return file.extractionStatus === "processing" ? "running" : "none";
     });
 
 /** The text object the row names (a purge spares it), or `null` for a row that is gone or being deleted: then nothing is spared. */
 export const namedTextKey = internalQuery
-    .input({ fileId: v.string() })
+    .input({ fileId: v.id("chatFiles") })
     .output(v.union(v.null(), v.string()))
     .query(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId as Id<"chatFiles"> } });
+        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
 
         return file !== null && file.discardingAt === undefined ? (file.extractedTextKey ?? null) : null;
     });
@@ -147,7 +160,14 @@ export const startDocumentJob = internalMutation
         });
 
         if (!applied) {
-            return { started: false };
+            // Lost to another write: when that was a job (or a read that finished), the row is handled, and the parser must not read beside it.
+            const now = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
+            const handled =
+                now !== null &&
+                now.discardingAt === undefined &&
+                (now.extractionStatus === "completed" || (now.extractionStatus === "processing" && hasLiveDocumentJob(now)));
+
+            return handled ? { skip: true, started: false } : { started: false };
         }
 
         await runAfterOnShard(
@@ -195,7 +215,7 @@ export const abandonDocumentJob = internalMutation
  * A mutation, so a caller in an action gets the retry and a caller in a mutation (the file's erasure) the commit.
  */
 export const requestDocumentJobCancel = internalMutation
-    .input({ fileId: v.string(), jobId: v.string(), purge: v.union(v.literal("file"), v.literal("job")) })
+    .input({ fileId: v.id("chatFiles"), jobId: v.string(), purge: v.union(v.literal("file"), v.literal("job")) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         await runAfterOnShard(ctx.scheduler, 0, internal.agent.extraction_jobs.cancelDocumentJob, args, ROOT_SHARD_KEY);
@@ -220,7 +240,7 @@ export const applyExtractionMessage = internalMutation
         let file;
 
         try {
-            file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId as Id<"chatFiles"> } });
+            file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
         } catch {
             return DROPPED;
         }
@@ -236,7 +256,9 @@ export const applyExtractionMessage = internalMutation
             return await orphan();
         }
 
-        if (file.extractionStatus === "failed") {
+        // Failed (this job, a stop), or completed by something else (the Worker parser read it, or a job of another upload): the job is nobody's,
+        // and what it writes goes. A job's own `done` cannot be here twice: the row it completed has had its slices and manifest recorded for deletion.
+        if (file.extractionStatus === "failed" || file.extractionStatus === "completed") {
             return await orphan();
         }
 
@@ -342,10 +364,10 @@ export const finishDocumentJob = internalMutation
 
 /** The job the row waits for and when it was last heard of, or `null` when the row no longer waits for it. */
 export const documentJobLiveness = internalQuery
-    .input({ fileId: v.string(), jobId: v.string() })
+    .input({ fileId: v.id("chatFiles"), jobId: v.string() })
     .output(v.union(v.null(), v.object({ lastSeenAt: v.number(), startedAt: v.number() })))
     .query(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId as Id<"chatFiles"> } });
+        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
 
         if (!file || file.discardingAt !== undefined || file.extractionJobId !== args.jobId || file.extractionStatus !== "processing") {
             return null;
@@ -357,7 +379,7 @@ export const documentJobLiveness = internalQuery
     });
 
 export const scheduleDocumentJobCheck = internalMutation
-    .input({ delayMs: v.number(), fileId: v.string(), jobId: v.string() })
+    .input({ delayMs: v.number(), fileId: v.id("chatFiles"), jobId: v.string() })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         await runAfterOnShard(
@@ -370,6 +392,25 @@ export const scheduleDocumentJobCheck = internalMutation
 
         return null;
     });
+
+/** Empties what a job wrote under `prefix`, except the text object the row names (its text may be one of the files under the prefix of an older job). */
+const purgeJobOutput = async (ctx: ActionContext, fileId: Id<"chatFiles">, prefix: string): Promise<void> => {
+    const keep = await ctx.runQuery(internal.agent.extraction_jobs.namedTextKey, { fileId });
+
+    await deleteObjectsExcept(ctx.storage, prefix, keep);
+};
+
+/**
+ * Fails the row for a job that ended in a failure, and, when that was applied, empties what the job wrote: a failed job has no manifest to read, and
+ * its slices are the largest thing it left. A message the row did not take (another job's, a late one) is the consumer's orphan case, not this.
+ */
+const failJob = async (ctx: ActionContext, message: { fileId: Id<"chatFiles">; jobId: string; reason: string }): Promise<void> => {
+    const result = await ctx.runMutation(internal.agent.extraction_jobs.applyExtractionMessage, { ...message, pagesDone: 0, pagesTotal: 0, type: "failed" });
+
+    if (result.outcome === "applied" && isSafeJobPath(message.fileId, message.jobId)) {
+        await purgeJobOutput(ctx, message.fileId, jobOutputPrefix(message.fileId, message.jobId));
+    }
+};
 
 /** Reads `done`'s output from R2 and settles the row. The lease is taken by {@link applyExtractionMessage}; it is given back if this throws, so a retry takes it. */
 const assembleAndFinish = async (ctx: ActionContext, args: { claimedAt: number; fileId: Id<"chatFiles">; jobId: string }): Promise<void> => {
@@ -386,14 +427,8 @@ const assembleAndFinish = async (ctx: ActionContext, args: { claimedAt: number; 
             }
 
             console.error(`Document job ${args.jobId} of file ${args.fileId} has no usable output (${reason}):`, error);
-            await ctx.runMutation(internal.agent.extraction_jobs.applyExtractionMessage, {
-                fileId: args.fileId,
-                jobId: args.jobId,
-                pagesDone: 0,
-                pagesTotal: 0,
-                reason,
-                type: "failed",
-            });
+            // Its output is what failed to assemble (more than the most slices, say): nothing will read it, so it goes with the failure.
+            await failJob(ctx, { fileId: args.fileId, jobId: args.jobId, reason });
 
             return;
         }
@@ -423,13 +458,6 @@ const assembleAndFinish = async (ctx: ActionContext, args: { claimedAt: number; 
     }
 };
 
-/** Empties what a job wrote under `prefix`, except the text object the row names (its text may be one of the files under the prefix of an older job). */
-const purgeJobOutput = async (ctx: ActionContext, fileId: string, prefix: string): Promise<void> => {
-    const keep = await ctx.runQuery(internal.agent.extraction_jobs.namedTextKey, { fileId });
-
-    await deleteObjectsExcept(ctx.storage, prefix, keep);
-};
-
 /** One queue message of the Worker (`queues.ts` validates its shape and hands it here). A throw makes the queue deliver it again. */
 export const consumeExtractionMessage = internalAction
     .input(vMessage)
@@ -438,7 +466,12 @@ export const consumeExtractionMessage = internalAction
         const result = await ctx.runMutation(internal.agent.extraction_jobs.applyExtractionMessage, args);
 
         if (result.outcome === "assemble" && result.claimedAt !== undefined) {
-            await assembleAndFinish(ctx, { claimedAt: result.claimedAt, fileId: args.fileId as Id<"chatFiles">, jobId: args.jobId });
+            await assembleAndFinish(ctx, { claimedAt: result.claimedAt, fileId: args.fileId, jobId: args.jobId });
+        }
+
+        // The job failed and the row took it: what it wrote before failing goes now (its last word, so nothing is still writing).
+        if (result.outcome === "applied" && args.type === "failed" && isSafeJobPath(args.fileId, args.jobId)) {
+            await purgeJobOutput(ctx, args.fileId, jobOutputPrefix(args.fileId, args.jobId));
         }
 
         if (result.outcome === "orphan" && isSafeJobPath(args.fileId, args.jobId)) {
@@ -458,7 +491,7 @@ export const consumeExtractionMessage = internalAction
 /** Applies where the Worker says a job stands (`GET /jobs/:id`) as the message the queue would have carried, a `done` through the queue's own consumer. */
 const settleFromStatus = async (
     ctx: ActionContext,
-    message: { fileId: string; jobId: string; pagesDone: number; pagesTotal: number },
+    message: { fileId: Id<"chatFiles">; jobId: string; pagesDone: number; pagesTotal: number },
     status: DocumentJobStatus,
 ): Promise<void> => {
     const { pagesDone, pagesTotal, reason, state } = status;
@@ -475,7 +508,7 @@ const settleFromStatus = async (
     }
 
     if (state === "failed" || state === "cancelled") {
-        await ctx.runMutation(internal.agent.extraction_jobs.applyExtractionMessage, { ...message, reason: reason ?? state, type: "failed" });
+        await failJob(ctx, { fileId: message.fileId, jobId: message.jobId, reason: reason ?? state });
 
         return;
     }
@@ -493,7 +526,7 @@ const settleFromStatus = async (
  * one scheduled here.
  */
 export const reconcileDocumentJob = internalAction
-    .input({ fileId: v.string(), jobId: v.string() })
+    .input({ fileId: v.id("chatFiles"), jobId: v.string() })
     .output(v.null())
     .action(async ({ args, ctx }) => {
         const live = await ctx.runQuery(internal.agent.extraction_jobs.documentJobLiveness, { fileId: args.fileId, jobId: args.jobId });
@@ -503,13 +536,14 @@ export const reconcileDocumentJob = internalAction
         }
 
         const now = Date.now();
-        const message = { fileId: args.fileId, jobId: args.jobId, pagesDone: 0, pagesTotal: 0 };
 
         if (now - live.startedAt > JOB_MAX_AGE_MS) {
-            await ctx.runMutation(internal.agent.extraction_jobs.applyExtractionMessage, { ...message, reason: "job_timeout", type: "failed" });
+            await failJob(ctx, { fileId: args.fileId, jobId: args.jobId, reason: "job_timeout" });
 
             return null;
         }
+
+        const message = { fileId: args.fileId, jobId: args.jobId, pagesDone: 0, pagesTotal: 0 };
 
         try {
             if (now - live.lastSeenAt >= RECONCILE_QUIET_MS && canCallWorker(ctx)) {
@@ -518,7 +552,7 @@ export const reconcileDocumentJob = internalAction
                 if (answer.ok) {
                     await settleFromStatus(ctx, message, answer.status);
                 } else if (answer.kind === "not_found") {
-                    await ctx.runMutation(internal.agent.extraction_jobs.applyExtractionMessage, { ...message, reason: "container_failed", type: "failed" });
+                    await failJob(ctx, { fileId: args.fileId, jobId: args.jobId, reason: "container_failed" });
                 }
             }
         } catch (error) {
@@ -541,7 +575,7 @@ export const reconcileDocumentJob = internalAction
  * gives up after its own retry budget; a job ends by itself within two hours, and a later message of it empties its output as an orphan).
  */
 export const cancelDocumentJob = internalAction
-    .input({ fileId: v.string(), jobId: v.string(), purge: v.union(v.literal("file"), v.literal("job")) })
+    .input({ fileId: v.id("chatFiles"), jobId: v.string(), purge: v.union(v.literal("file"), v.literal("job")) })
     .output(v.null())
     .action(async ({ args, ctx }) => {
         if (!isSafeJobPath(args.fileId, args.jobId)) {
@@ -572,12 +606,20 @@ interface SubmitArgs {
  * back once rather than failing the file: the flag is a rollout, and a document the parser reads today must stay readable.
  */
 export const submitDocumentJob = async (ctx: ActionContext, args: SubmitArgs): Promise<boolean> => {
+    // Before the binding, the secret and the flag: with any of them off (a rollback, an uploader without the flag), the parser must not read again
+    // a file a job read, which would replace its text and could fail it for a limit the parser has and the job does not.
+    const state = await ctx.runQuery(internal.agent.extraction_jobs.documentJobState, { fileId: args.fileId });
+
+    if (state === "done") {
+        return true;
+    }
+
     if (!canCallWorker(ctx)) {
         return false;
     }
 
-    // Before the flag: a flag turned off, or an uploader without it, must not abandon a job that is running.
-    if (await ctx.runQuery(internal.agent.extraction_jobs.documentJobRunning, { fileId: args.fileId })) {
+    // Before the flag as well: a flag turned off, or an uploader without it, must not abandon a job that is running.
+    if (state === "running") {
         return true;
     }
 

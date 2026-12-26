@@ -4,7 +4,7 @@
  */
 import type { Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
-import { deleteObjectsUnder } from "../../browser/gdpr";
+import { deleteObjectsExcept } from "../../lib/delete-objects-except";
 import type { ActionCtx as ActionContext } from "./types";
 
 /**
@@ -35,7 +35,7 @@ export const deleteStoredObjects = async (
             // A key a live row names again (a re-extraction wrote it) is not deleted; the record just ends.
             if (!named) {
                 // A key ending in `/` is a prefix: everything a document job wrote for the file (`lib/extracted-text.ts#extractedPrefixFor`).
-                await (storageId.endsWith("/") ? deleteObjectsUnder(ctx.storage, storageId) : ctx.storage.delete(storageId));
+                await (storageId.endsWith("/") ? deleteObjectsExcept(ctx.storage, storageId, null) : ctx.storage.delete(storageId));
             }
 
             await ctx.runMutation(internal.agent.files.endObjectDelete, { deleteId });

@@ -167,10 +167,11 @@ export const extractDocumentText = internalAction
             return;
         }
 
-        // Mark as processing
-        await ctx.runMutation(internal.agent.files.markExtractionProcessing, {
-            fileId: args.fileId,
-        });
+        // Mark as processing. Refused when a document job started for the row since the gate looked, or the row is going: the parser must not read beside
+        // a job, nor abandon it.
+        if (!(await ctx.runMutation(internal.agent.files.markExtractionProcessing, { fileId: args.fileId }))) {
+            return;
+        }
 
         const fail = async (reason: ExtractionReason) => {
             console.error(`Text extraction failed for file ${args.fileId}: ${reason}`);

@@ -1035,7 +1035,7 @@ export const schema = defineSchema({
         /**
          * Set while a document-jobs run (`services/document-jobs`) reads the file: the id the backend gave it (`^[\w-]{1,64}$`), written by the
          * mutation that starts the job, before the Worker is called. A queue message or a status answer for any other id is dropped, so a
-         * retry, a cancel or an old job cannot touch the row. Kept after the run ends; a new run replaces it, a fall back to the Worker parser clears it.
+         * retry, a cancel or an old job cannot touch the row. Kept after the run ends; a new run replaces it, a fall back to the Worker parser turns it into `abandoned:<id>` (`lib/document-job-id.ts`).
          */
         extractionJobId: v.optional(v.string()),
         /** Set when the row goes to `pending`; a `pending` row older than `STALE_PENDING_MS` is shown as failed (`lib/extraction-reason.ts`). */

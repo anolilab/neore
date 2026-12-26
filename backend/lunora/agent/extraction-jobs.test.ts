@@ -14,7 +14,7 @@ import { parseDocumentExtractionMessage } from "../queues";
 import schema from "../schema";
 import { deleteStoredObjects } from "./client/object-deletes";
 import { extractDocumentText } from "./extraction";
-import { jobManifestKey, jobTextKey } from "./extraction-assemble";
+import { jobManifestKey, jobTextKey, MAX_SLICES } from "./extraction-assemble";
 import {
     DOCUMENT_JOBS_FLAG,
     DONE_LEASE_MS,
@@ -29,7 +29,7 @@ import {
     reconcileDocumentJob,
     startDocumentJob,
 } from "./extraction-jobs";
-import { addFile, deleteFiles } from "./files";
+import { addFile, deleteFiles, markExtractionProcessing } from "./files";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 const mocks = vi.hoisted(() => {
@@ -91,7 +91,6 @@ const SOURCE_KEY = `agent-files/${HASH}`;
 const OTHER_KEY = `agent-files/${"b".repeat(64)}`;
 const PDF = "application/pdf";
 const JOB_ID = /^[\w-]{1,64}$/u;
-const DROPPED_OR_ORPHAN = /^(dropped|orphan)$/u;
 const byName = (a: string, b: string): number => a.localeCompare(b);
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -297,6 +296,36 @@ describe("the gate", () => {
         expect(mocks.extractDocument).toHaveBeenCalledOnce();
     });
 
+    it("leaves a file a job read alone when the flag, the binding or the secret is off: a rollback, or an uploader without the flag, never has the parser read it again", async () => {
+        const key = jobTextKey(fileId, "job0");
+
+        objects.set(key, encoder.encode("the text of a 2,000-page document"));
+        await patchRow({ extractedChars: 33, extractedText: "the text", extractedTextKey: key, extractionJobId: "job0", extractionStatus: "completed" });
+        mocks.extractDocument.mockResolvedValue({ data: undefined, error: { reason: "too_many_pages" }, response: { ok: false, status: 422 } });
+
+        for (const off of [
+            () => mocks.flag.mockResolvedValue(false),
+            () => {
+                mocks.bound.jobs = false;
+            },
+            () => {
+                mocks.secret.value = "";
+            },
+        ]) {
+            mocks.bound.jobs = true;
+            mocks.secret.value = "s3cret";
+            mocks.flag.mockResolvedValue(true);
+            off();
+
+            await extract();
+        }
+
+        expect(mocks.extractDocument).not.toHaveBeenCalled();
+        expect(mocks.worker).not.toHaveBeenCalled();
+        expect(await row()).toMatchObject({ extractedTextKey: key, extractionJobId: "job0", extractionStatus: "completed" });
+        expect(objects.has(key)).toBe(true);
+    });
+
     it("reads the file with the parser when no uploader is named: the flag is never asked for someone else", async () => {
         await (extractDocumentText as any).handler(actionContext(), { fileId, mediaType: PDF, storageId: SOURCE_KEY });
 
@@ -499,10 +528,7 @@ describe("applying a message", () => {
         expect((await row())!.extractionProgress).toBeUndefined();
     });
 
-    it("drops a message that names no row at all, and answers one for a file that is gone as an orphan's", async () => {
-        await expect(call(applyExtractionMessage, { fileId: "not-an-id", jobId: "job1", pagesDone: 0, pagesTotal: 0, type: "failed" })).resolves.toMatchObject({
-            outcome: expect.stringMatching(DROPPED_OR_ORPHAN),
-        });
+    it("answers a message for a file that is gone as an orphan's", async () => {
         await harness.run(async (ctx: any) => await ctx.db.delete("chatFiles", fileId));
         await expect(apply({ jobId: "job1", type: "failed" })).resolves.toMatchObject({ outcome: "orphan" });
     });
@@ -539,14 +565,14 @@ describe("applying a message", () => {
         expect(await row()).toMatchObject({ extractionReason: reason, extractionStatus: "failed" });
     });
 
-    it("drops progress that arrives after a done, and a done after the end", async () => {
+    it("applies nothing that arrives after a done: the row stays completed, and the job's messages are an orphan's", async () => {
         leaveOutput("job1", [{ content: "hello" }]);
         await consume({ jobId: "job1", pagesDone: 10, pagesTotal: 10, type: "done" });
 
         expect(await row()).toMatchObject({ extractedText: "hello", extractionStatus: "completed" });
-        await expect(apply({ jobId: "job1", pagesDone: 11, pagesTotal: 12, type: "progress" })).resolves.toMatchObject({ outcome: "dropped" });
-        await expect(apply({ jobId: "job1", pagesDone: 10, pagesTotal: 10, type: "done" })).resolves.toMatchObject({ outcome: "dropped" });
-        await expect(apply({ jobId: "job1", reason: "unreadable", type: "failed" })).resolves.toMatchObject({ outcome: "dropped" });
+        await expect(apply({ jobId: "job1", pagesDone: 11, pagesTotal: 12, type: "progress" })).resolves.toMatchObject({ outcome: "orphan" });
+        await expect(apply({ jobId: "job1", pagesDone: 10, pagesTotal: 10, type: "done" })).resolves.toMatchObject({ outcome: "orphan" });
+        await expect(apply({ jobId: "job1", reason: "unreadable", type: "failed" })).resolves.toMatchObject({ outcome: "orphan" });
         expect(await row()).toMatchObject({ extractionStatus: "completed" });
     });
 
@@ -556,6 +582,121 @@ describe("applying a message", () => {
             outcome: "assemble",
         });
         await expect(apply({ jobId: "job1", pagesDone: 4, pagesTotal: 4, type: "done" })).resolves.toEqual({ outcome: "held" });
+    });
+});
+
+describe("what is left behind", () => {
+    const outputOf = (jobId: string) => [...objects.keys()].filter((key) => key.startsWith(`extracted/${fileId}/${jobId}/`));
+
+    it("is emptied, with the Worker told to stop, when the parser completed the row beside a job that kept running", async () => {
+        await startJob("job1");
+        // The parser read the file meanwhile and saved its text; the row still names the job.
+        await patchRow({ extractedChars: 6, extractedText: "parser", extractionStatus: "completed" });
+        leaveOutput("job1", [{ content: "slice" }]);
+
+        await consume({ jobId: "job1", pagesDone: 3, pagesTotal: 9, type: "progress" });
+        expect(cancels()).toEqual([{ fileId, jobId: "job1", purge: "job" }]);
+
+        await consume({ jobId: "job1", pagesDone: 9, pagesTotal: 9, type: "done" });
+        expect(outputOf("job1")).toEqual([]);
+        expect(await row()).toMatchObject({ extractedText: "parser", extractionStatus: "completed" });
+    });
+
+    it("is emptied when the job fails and the row takes it", async () => {
+        await startJob("job1");
+        leaveOutput("job1", [{ content: "a" }, { content: "b" }]);
+        // A failed job has no manifest.
+        objects.delete(jobManifestKey(fileId, "job1"));
+
+        await consume({ jobId: "job1", reason: "unreadable", type: "failed" });
+
+        expect(await row()).toMatchObject({ extractionReason: "unreadable", extractionStatus: "failed" });
+        expect(outputOf("job1")).toEqual([]);
+    });
+
+    it("is emptied when the output cannot be assembled for good (a manifest of more slices than one assembly reads)", async () => {
+        await startJob("job1");
+        leaveOutput(
+            "job1",
+            Array.from({ length: MAX_SLICES + 1 }, () => {
+                return { content: "x" };
+            }),
+        );
+
+        await consume({ jobId: "job1", pagesDone: 10, pagesTotal: 10, type: "done" });
+
+        expect(await row()).toMatchObject({ extractionReason: "failed", extractionStatus: "failed" });
+        expect(outputOf("job1")).toEqual([]);
+    });
+
+    it("is emptied when a check finds the job failed, and when it ran past the limit", async () => {
+        await startJob("job1");
+        leaveOutput("job1", [{ content: "a" }]);
+        workerAnswer = () => Response.json(status("job1", { reason: "unreadable", state: "failed" }), { status: 200 });
+        vi.setSystemTime(Date.now() + RECONCILE_QUIET_MS + 1);
+
+        await (reconcileDocumentJob as any).handler(actionContext(), { fileId, jobId: "job1" });
+
+        expect(await row()).toMatchObject({ extractionReason: "unreadable", extractionStatus: "failed" });
+        expect(outputOf("job1")).toEqual([]);
+
+        await startJob("job2");
+        leaveOutput("job2", [{ content: "a" }]);
+        vi.setSystemTime(Date.now() + JOB_MAX_AGE_MS + 1);
+
+        await (reconcileDocumentJob as any).handler(actionContext(), { fileId, jobId: "job2" });
+
+        expect(await row()).toMatchObject({ extractionReason: "timeout", extractionStatus: "failed" });
+        expect(outputOf("job2")).toEqual([]);
+    });
+});
+
+describe("a job that starts while another write is going", () => {
+    const rowOf = (patch: Record<string, unknown>) => {
+        return { _id: "file1", discardingAt: undefined, extractionStatus: "pending", mediaType: PDF, storageId: SOURCE_KEY, ...patch };
+    };
+
+    /** A mutation context over one row that is read twice (before and after the write that lost) and whose conditional write does not apply. */
+    const losing = (reads: Record<string, unknown>[]) => {
+        const scheduled: unknown[] = [];
+
+        return {
+            ctx: {
+                db: {
+                    chatFiles: { findFirst: async () => reads.shift() ?? null },
+                    patchIf: async () => {
+                        return { applied: false };
+                    },
+                },
+                now: Date.now(),
+                scheduler: {
+                    runAfter: async (...scheduledCall: unknown[]) => {
+                        scheduled.push(scheduledCall);
+                    },
+                },
+            },
+            scheduled,
+        };
+    };
+
+    it("skips, rather than lets the parser read beside the winner, when the job lost to another job", async () => {
+        const { ctx, scheduled } = losing([rowOf({}), rowOf({ extractionJobId: "winner", extractionStatus: "processing" })]);
+
+        await expect((startDocumentJob as any).handler(ctx, { fileId: "file1", jobId: "mine" })).resolves.toEqual({ skip: true, started: false });
+        expect(scheduled).toEqual([]);
+    });
+
+    it("starts nothing, and does not skip, when it lost to a delete", async () => {
+        const { ctx } = losing([rowOf({}), rowOf({ discardingAt: 1 })]);
+
+        await expect((startDocumentJob as any).handler(ctx, { fileId: "file1", jobId: "mine" })).resolves.toEqual({ started: false });
+    });
+
+    it("never abandons the job that started since the parser looked: it answers no, and the parser reads nothing", async () => {
+        const { ctx, scheduled } = losing([rowOf({ extractionJobId: "old", extractionStatus: "failed" })]);
+
+        await expect((markExtractionProcessing as any).handler(ctx, { fileId: "file1" })).resolves.toBe(false);
+        expect(scheduled).toEqual([]);
     });
 });
 
@@ -583,12 +724,10 @@ describe("assembling a finished job", () => {
         expect(slices.every((key) => !objects.has(key))).toBe(true);
         expect(objects.has(jobManifestKey(fileId, "job1"))).toBe(false);
 
-        // A redelivery changes nothing, and reads nothing.
+        // A redelivery changes nothing, and assembles nothing.
         bucket.download.mockClear();
-        bucket.list.mockClear();
         await consume({ jobId: "job1", pagesDone: 20, pagesTotal: 20, type: "done" });
         expect(bucket.download).not.toHaveBeenCalled();
-        expect(bucket.list).not.toHaveBeenCalled();
         expect(await row()).toEqual(saved);
     });
 
@@ -761,8 +900,9 @@ describe("the output of a job nobody waits for", () => {
         await harness.run(async (ctx: any) => await ctx.db.delete("chatFiles", fileId));
         bucket.list.mockClear();
 
+        // Dispatch refuses a file id that is not one (the argument is `v.id`); the consumer would build no prefix from it either way.
         await consume({ jobId: "job/../1", type: "failed" });
-        await consume({ fileId: "a/../b", jobId: "job1", type: "failed" });
+        await consume({ fileId: "a/../b", jobId: "job1", type: "failed" }).catch(() => undefined);
 
         expect(bucket.list).not.toHaveBeenCalled();
         expect(cancels()).toEqual([]);

@@ -1203,27 +1203,31 @@ export const markExtractionProcessing = internalMutation
     .input({
         fileId: v.id("chatFiles"),
     })
-    .output(v.null())
+    .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
+        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
 
         if (!file) {
-            return null;
+            return true;
         }
 
         // A retry starts from a clean row: the last failure's wording goes while it reads again. The Worker parser is reading it now, so a job the row
         // still names (it failed or was stopped, and this is the retry on the other path) is given up: the row stops naming it, its progress goes, and
         // a run that may still be going is told to stop. Left as it was, the chip would offer to stop a read that is no job's, and read as stalled.
+        // Conditional on the job it read: a job that started since (another upload, with the flag on) is not abandoned, and `false` tells the caller
+        // to read nothing.
         const job = hasLiveDocumentJob(file) ? file.extractionJobId : undefined;
-
-        await patchRow(ctx.db, "chatFiles", file, {
-            extractionError: undefined,
-            extractionReason: undefined,
-            extractionStatus: "processing",
-            ...(job !== undefined && { extractionJobId: abandonedMarkerOf(job), extractionProgress: undefined }),
+        const { applied } = await ctx.db.patchIf("chatFiles", file._id, {
+            patch: {
+                extractionError: null,
+                extractionReason: null,
+                extractionStatus: "processing",
+                ...(job !== undefined && { extractionJobId: abandonedMarkerOf(job), extractionProgress: null }),
+            } as never,
+            where: { discardingAt: null, extractionJobId: file.extractionJobId ?? null },
         });
 
-        if (job !== undefined) {
+        if (applied && job !== undefined) {
             await runAfterOnShard(
                 ctx.scheduler,
                 0,
@@ -1233,7 +1237,7 @@ export const markExtractionProcessing = internalMutation
             );
         }
 
-        return null;
+        return applied;
     });
 
 /**
