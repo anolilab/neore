@@ -18223,6 +18223,10 @@ msgstr "No se pudo detener la suplantación"
 msgid "Failed to submit the review"
 msgstr "No se pudo enviar la revisión"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Failed to turn the schedule back on"
+msgstr "No se pudo volver a activar la programación"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unarchive chat"
 msgstr "No se pudo desarchivar el chat"
@@ -37454,6 +37458,14 @@ msgstr "Ideas de tareas programadas activadas"
 msgid "Schedule or webhook"
 msgstr "Programación o webhook"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule paused: its runs could not start"
+msgstr "Programación en pausa: sus ejecuciones no pudieron iniciarse"
+
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule turned back on"
+msgstr "Programación activada de nuevo"
+
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Scheduled"
 msgstr "Programado"
@@ -39987,6 +39999,10 @@ msgstr "omitida: espera tu revisión"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "omitida: espera a sus dependencias"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: your account was suspended"
+msgstr "omitida: tu cuenta estaba suspendida"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification."
@@ -48202,6 +48218,7 @@ msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "Convierte cualquier repositorio de GitHub en un endpoint MCP remoto"
 
 #: src/features/chat/thread/connector-state-card.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Turn back on"
 msgstr "Volver a activar"
 

@@ -68,6 +68,10 @@ A task that repeats can check first in the same way, with the same sources, the 
 - When a page or chat cannot be read three times in a row, you get one notice, and the task shows it until it reads again.
 - The assistant cannot turn the check on when it sets up a repeating task for you from a chat. Add it yourself in the task's form.
 
+A task that repeats is paused when its runs cannot start three times in a row, for example because its model is no longer offered. You get a notice, the
+task shows the reason, and **Turn back on** on the task, or saving it again, starts the schedule. Reaching your daily limit does not pause it: it goes on once
+the limit resets.
+
 ##### Tasks that wait after each run
 
 A task can repeat without a clock. Under **Repeat**, choose **A set time after the last run ends** and set the wait, from 15 minutes to 365 days. The first run starts after one wait, or when you press **Run**.
