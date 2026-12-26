@@ -466,7 +466,7 @@ const MCPSettings: FC = () => {
 
     const handleTestExistingServer = useCallback(
         (server: MCPServerConfig) => {
-            handleTestConnection({
+            void handleTestConnection({
                 headers: server.headers,
                 name: server.name,
                 protocol: server.protocol,

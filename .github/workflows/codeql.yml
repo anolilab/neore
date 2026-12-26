@@ -1,11 +1,39 @@
 name: "CodeQL"
+# Runs on changes to code, and every night on `main` so the baseline the pull requests are
+# compared against stays fresh. A change to docs, translations or images alone starts nothing.
+# It is not a required check: a workflow-level `paths-ignore:` filter cannot leave a pull
+# request waiting.
 on:
     push:
         branches: ["main"]
+        paths-ignore:
+            - "**/*.md"
+            - "**/*.mdx"
+            - "**/*.po"
+            - "**/*.png"
+            - "**/*.jpg"
+            - "**/*.jpeg"
+            - "**/*.gif"
+            - "**/*.webp"
+            - "**/*.svg"
+            - "docs/**"
+            - ".github/VOUCHED.td"
     pull_request:
         branches: ["main"]
+        paths-ignore:
+            - "**/*.md"
+            - "**/*.mdx"
+            - "**/*.po"
+            - "**/*.png"
+            - "**/*.jpg"
+            - "**/*.jpeg"
+            - "**/*.gif"
+            - "**/*.webp"
+            - "**/*.svg"
+            - "docs/**"
+            - ".github/VOUCHED.td"
     schedule:
-        - cron: "0 0 * * 1"
+        - cron: "0 1 * * *"
 permissions: {}
 
 concurrency:
@@ -14,7 +42,7 @@ concurrency:
 
 jobs:
     # A pull request runs the Rust analysis only when it changes Rust; push to main and the
-    # weekly run always do.
+    # nightly run always do.
     changes:
         name: "Rust changed"
         runs-on: "ubuntu-24.04"

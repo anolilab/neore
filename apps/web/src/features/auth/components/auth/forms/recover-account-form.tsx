@@ -96,7 +96,7 @@ const RecoverAccountForm = ({ className, classNames, isSubmitting, otpSeparators
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
                 suppressHydrationWarning
             >
@@ -115,7 +115,7 @@ const RecoverAccountForm = ({ className, classNames, isSubmitting, otpSeparators
                                         field.handleChange(value);
 
                                         if (value.length === 6) {
-                                            form.handleSubmit();
+                                            void form.handleSubmit();
                                         }
                                     }}
                                     value={field.state.value}

@@ -15,14 +15,15 @@ import { projectToolFilter } from "./project-tool-choice";
 import { threadOffFilter } from "./thread-server-off";
 import { checkRateLimit } from "../../lib/rate-limiter";
 import { threadShardFor } from "../../lib/thread-shard";
-import type { SDKClient } from "./mcp-client";
-import { OPERATION_TIMEOUT_MS, readToolAnnotations, withOperationTimeout, withServerClient } from "./mcp-client";
+import { OPERATION_TIMEOUT_MS, readListedTool, withOperationTimeout, withServerClient } from "./mcp-client";
+import { storedToolMode } from "./mcp-tool-key";
+import { isMcpToolVisibleTo } from "./mcp-tool-visibility";
 import type { MCPServerConfig } from "./mcp-tools";
 import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
-import type { ToolDescriptor, ToolPermissionMode, ToolPermissionOverrides } from "./tool-permissions";
+import type { ToolAnnotationHints, ToolDescriptor, ToolPermissionMode, ToolPermissionOverrides } from "./tool-permissions";
 import { isSendOrPayKey } from "./send-pay-tools";
-import { clampToolPermission, isToolPermissionMode, resolveToolPermission, toolPermissionKey } from "./tool-permissions";
+import { clampToolPermission, isToolPermissionMode, resolveToolPermission, serverToolDescriptors, toolPermissionKey } from "./tool-permissions";
 import type { RequestPermissionCap } from "./run-permission-cap";
 import { readPermissionCap, readRequestPermissionCap, readRunCeiling } from "./run-permission-cap";
 
@@ -38,18 +39,6 @@ import { readPermissionCap, readRequestPermissionCap, readRunCeiling } from "./r
  */
 const findServerConfig = async (context: HttpActionCtx, userId: string, serverName: string, keep?: ServerKeep): Promise<MCPServerConfig | null> =>
     await findUserMcpServer(context, userId, serverName, keep);
-
-/**
- * An MCP App iframe's call runs under the same mode the model would get
- * (`resolveToolPermission`), so the proxy is no way around it. The user's
- * override decides when there is one — before anything connects. Otherwise the
- * server's annotations do, which needs a `tools/list` on the call's own
- * connection; a tool the server does not list resolves as unannotated, `ask`.
- */
-export const descriptorFor = (config: Pick<MCPServerConfig, "connectorSlug" | "name">, toolName: string): ToolDescriptor =>
-    config.connectorSlug
-        ? { key: toolPermissionKey("connector", toolName, config.connectorSlug), source: "connector" }
-        : { key: toolPermissionKey("mcp", toolName, config.name), source: "mcp" };
 
 /**
  * The mode of the thread an app is shown in, read for the caller. `denied` when the caller cannot reach that thread. A read that
@@ -291,14 +280,12 @@ const connectorLevelFor = async (
     }
 };
 
-const annotatedToolMode = async (
-    client: SDKClient,
+const annotatedToolMode = (
+    annotations: ToolAnnotationHints | undefined,
     descriptor: ToolDescriptor,
-    toolName: string,
     permissionCap: ToolPermissionMode,
     threadMode: ThreadPermissionMode | undefined,
-): Promise<{ member: ToolPermissionMode; mode: ToolPermissionMode }> => {
-    const annotations = await readToolAnnotations(client, toolName);
+): { member: ToolPermissionMode; mode: ToolPermissionMode } => {
     const described = { ...descriptor, ...(annotations && { annotations }) };
 
     // The member's own choice (their tool permissions under the thread's mode), and the mode the organization's cap leaves of it.
@@ -499,8 +486,10 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
         }
 
         const capOverrides = (await context.runQuery(internal.chat.tool_permissions.getToolPermissionsQuery, { userId: user._id })) as ToolPermissionOverrides;
+        // Off is kept under the server's name, so the address is not needed here.
+        const key = toolPermissionKey(identity.connectorSlug ? "connector" : "mcp", toolName, identity.connectorSlug || identity.name);
         // Only a tool the member switched off is refused for their own setting; any other mode is held below `auto` by the cap.
-        const member = capOverrides[descriptorFor(identity, toolName).key] === "off" ? "off" : permissionCap;
+        const member = storedToolMode(capOverrides, key) === "off" ? "off" : permissionCap;
 
         return Response.json({ error: refusalFor(clampToolPermission(member, permissionCap), toolName, { member, permissionCap }) }, { status: 403 });
     }
@@ -575,8 +564,13 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
     }
 
     const overrides = (await context.runQuery(internal.chat.tool_permissions.getToolPermissionsQuery, { userId: user._id })) as ToolPermissionOverrides;
-    const descriptor = descriptorFor(serverConfig, toolName);
-    const chosen = isToolPermissionMode(overrides[descriptor.key]) ? resolveToolPermission(descriptor, overrides, { permissionCap, threadMode }) : undefined;
+    // An app's call runs under the mode the model would get, so the proxy is no way around it. The person's own choice decides before
+    // anything connects; without one the server's annotations do, and a tool the server does not list resolves as unannotated, `ask`.
+    const descriptorOf = await serverToolDescriptors(serverConfig);
+    const descriptor = descriptorOf(toolName);
+    const chosen = isToolPermissionMode(storedToolMode(overrides, descriptor.key))
+        ? resolveToolPermission(descriptor, overrides, { permissionCap, threadMode })
+        : undefined;
     const memberChosen = chosen === undefined ? undefined : resolveToolPermission(descriptor, overrides, { threadMode });
     const sendsOrPays = isSendOrPayKey(descriptor.key);
     const refusedUpFront = chosen && memberChosen && refusalFor(chosen, toolName, { member: memberChosen, permissionCap, sendsOrPays });
@@ -587,11 +581,19 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
 
     try {
         const outcome = await withServerClient(serverConfig, async (client) => {
-            if (access === "read_only" && !toolOfferedAt(access, await readToolAnnotations(client, toolName))) {
+            const listed = await readListedTool(client, toolName);
+
+            if (listed && !isMcpToolVisibleTo("app", listed)) {
+                return { refused: `${serverConfig.name} does not offer tool "${toolName}" to its app` };
+            }
+
+            const annotations = listed && (listed.annotations ?? {});
+
+            if (access === "read_only" && !toolOfferedAt(access, annotations)) {
                 return { refused: `Tool "${toolName}" can change data, and your teammate's access to ${serverConfig.name} is read only` };
             }
 
-            const annotated = chosen ? undefined : await annotatedToolMode(client, descriptor, toolName, permissionCap, threadMode);
+            const annotated = chosen ? undefined : annotatedToolMode(annotations, descriptor, permissionCap, threadMode);
             const refused = annotated ? refusalFor(annotated.mode, toolName, { member: annotated.member, permissionCap, sendsOrPays }) : null;
 
             if (refused) {

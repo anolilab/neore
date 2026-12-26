@@ -31,6 +31,7 @@ import {
     revokeExtensionSession,
 } from "./extension-grant";
 import { auditAccountEvent, sessionAccess } from "../organization-security/access-worker";
+import { addressOfRequest } from "../organization-security/request-address";
 import type { SessionProof } from "./organization-access-guard";
 import { sessionWords } from "./organization-audit";
 
@@ -84,6 +85,7 @@ export const authorizeExtensionHttpAction = async (context: HttpActionCtx, reque
             placed && userId && typeof sessionId === "string"
                 ? {
                       ...placed,
+                      id: sessionId,
                       proof: (await context.runQuery(internal.organization_security.session_proof.getSessionProof, { sessionId, userId })) as SessionProof,
                   }
                 : null;
@@ -123,7 +125,11 @@ export const extensionAccessTokenHttpAction = async (_context: HttpActionCtx, re
         const { token } = await readBody(request, (value) => tokenBody.parse(value));
         // The same origin `server.ts` pins `iss`/`aud` to when verifying.
         const origin = PUBLIC_ORIGIN || new URL(request.url).origin;
-        const result = await mintExtensionAccessToken(createExtensionGrantStore(getAuth()), { access: sessionAccess, origin, token });
+        const result = await mintExtensionAccessToken(createExtensionGrantStore(getAuth()), {
+            access: async (sessionId, userId) => await sessionAccess(sessionId, userId, await addressOfRequest(request)),
+            origin,
+            token,
+        });
 
         return Response.json(result, { headers: NO_STORE });
     } catch (error) {

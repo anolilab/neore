@@ -145,20 +145,25 @@ export const clearPlansOfDevice = async (ctx: Pick<MutationCtx, "db">, deviceId:
     } while (cursor !== undefined);
 };
 
+/** One batch of a gone thread's checkpoint rows, and any unread list of paths with them. `true` when none are left. */
+export const eraseCheckpointsOfThreadBatch = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<boolean> => {
+    const { page } = await ctx.db.acpCheckpoints.findMany({ limit: BATCH, where: { threadId } });
+
+    await clearPlansOf(ctx, page);
+
+    for (const row of page) {
+        await ctx.db.delete("acpCheckpoints", row._id);
+    }
+
+    return page.length < BATCH;
+};
+
 /** A thread is gone for good: its checkpoint rows are deleted, and any unread list of paths with them. */
 export const eraseCheckpointsOfThread = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<void> => {
-    for (;;) {
-        const { page } = await ctx.db.acpCheckpoints.findMany({ limit: BATCH, where: { threadId } });
+    let done = false;
 
-        await clearPlansOf(ctx, page);
-
-        for (const row of page) {
-            await ctx.db.delete("acpCheckpoints", row._id);
-        }
-
-        if (page.length < BATCH) {
-            return;
-        }
+    while (!done) {
+        done = await eraseCheckpointsOfThreadBatch(ctx, threadId);
     }
 };
 

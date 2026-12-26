@@ -41,6 +41,7 @@ import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { gatewayFetch } from "../lib/services";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { getUtilityModel } from "../lib/utility-model";
+import { isAccountClosed } from "../organization-security/access-rows";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { runBeliefRevision } from "./extract";
 import { reembedRewordedMemory, supersedeMemory } from "./functions";
@@ -194,13 +195,15 @@ export const claimReflectionRun = internalMutation
         const [settings, state] = await Promise.all([loadUserSettings(ctx, userId), loadState(ctx, userId)]);
         const { now } = ctx;
         const timeZone = settings?.timezone ?? undefined;
-        const eligibility = checkReflectionEligibility({
-            lastActiveAt: state?.lastActiveAt,
-            lastRunLocalDay: state?.lastRunLocalDay ?? undefined,
-            memoryEnabled: settings?.memoryEnabled ?? false,
-            now,
-            timeZone,
-        });
+        const eligibility = (await isAccountClosed(ctx, userId))
+            ? { eligible: false as const, reason: "account_closed" as const }
+            : checkReflectionEligibility({
+                  lastActiveAt: state?.lastActiveAt,
+                  lastRunLocalDay: state?.lastRunLocalDay ?? undefined,
+                  memoryEnabled: settings?.memoryEnabled ?? false,
+                  now,
+                  timeZone,
+              });
 
         if (!state) {
             return { claimed: false as const, reason: eligibility.eligible ? "no_state" : eligibility.reason };

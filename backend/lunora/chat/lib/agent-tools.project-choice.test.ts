@@ -52,10 +52,26 @@ vi.mock("./mcp-tools", () => {
         getMCPTools: async (servers: { name: string; url: string }[]) => {
             connected.push(servers.map((server) => server.name));
 
-            const all: [string, { endpoint: string; protocol: string; serverName: string; toolName: string; url: string }][] = [
-                ["mcp_docs__read", { endpoint: DOCS_URL, protocol: "http", serverName: "Docs (renamed)", toolName: "read", url: DOCS_URL }],
-                ["mcp_mail__send", { endpoint: MAIL_URL, protocol: "http", serverName: "mail", toolName: "send", url: MAIL_URL }],
-                ["mcp_new__ping", { endpoint: NEW_URL, protocol: "http", serverName: "new", toolName: "ping", url: NEW_URL }],
+            const all: [string, { endpoint: string; permissionOwner: string; protocol: string; serverName: string; toolName: string; url: string }][] = [
+                [
+                    "mcp_docs__read",
+                    {
+                        endpoint: DOCS_URL,
+                        permissionOwner: `Docs (renamed)@${"0".repeat(32)}`,
+                        protocol: "http",
+                        serverName: "Docs (renamed)",
+                        toolName: "read",
+                        url: DOCS_URL,
+                    },
+                ],
+                [
+                    "mcp_mail__send",
+                    { endpoint: MAIL_URL, permissionOwner: `mail@${"0".repeat(32)}`, protocol: "http", serverName: "mail", toolName: "send", url: MAIL_URL },
+                ],
+                [
+                    "mcp_new__ping",
+                    { endpoint: NEW_URL, permissionOwner: `new@${"0".repeat(32)}`, protocol: "http", serverName: "new", toolName: "ping", url: NEW_URL },
+                ],
             ];
             const small = all.filter(([, source]) => servers.some((server) => server.url === source.url));
             // Ten tools a server, each with a long description: together over what a request carries up front.
@@ -162,7 +178,12 @@ const ctx = () =>
                     return null;
                 }
                 case "chat_tool_permissions:getToolPermissionsQuery": {
-                    return { "mcp:Docs (renamed):read": "auto", "mcp:mail:send": "auto", "mcp:new:ping": "auto" };
+                    return Object.fromEntries(
+                        [`mcp:Docs (renamed)@${"0".repeat(32)}:read`, `mcp:mail@${"0".repeat(32)}:send`, `mcp:new@${"0".repeat(32)}:ping`].map((key) => [
+                            key,
+                            "auto",
+                        ]),
+                    );
                 }
                 case "projects_tool_choice:getProjectToolKeys": {
                     settingsReads.push(args);

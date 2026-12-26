@@ -132,7 +132,7 @@ const useKeyboardShortcutHandler = (): ((action: keyof KeyboardShortcuts, event:
                     break;
                 }
                 case "newChat": {
-                    navigate({ from: "/chat/$threadId" as "/chat/$threadId" | "/dashboard", search: {}, to: "/chat" });
+                    void navigate({ from: "/chat/$threadId" as "/chat/$threadId" | "/dashboard", search: {}, to: "/chat" });
                     break;
                 }
                 case "newTemporaryChat": {

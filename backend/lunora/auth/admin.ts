@@ -8,7 +8,6 @@ import type { Infer } from "lunorash/server";
  *
  * These functions complement Better Auth's admin client plugin.
  * Use Better Auth client API for standard operations like:
- * - authClient.admin.banUser / unbanUser
  * - authClient.admin.impersonateUser / stopImpersonating
  * - authClient.admin.revokeUserSession / revokeUserSessions
  *
@@ -27,6 +26,9 @@ import type { Where } from "lunorash/server/data-model";
 
 import type { Doc } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
+import { enqueueJob } from "../lib/job-queue";
+import { noteShardDueOrRetry } from "../lib/shard-housekeeping";
+import { internal } from "../_generated/internal";
 
 /**
  * Ceiling for the admin user-search scan. Admin-only, and the search is a
@@ -580,7 +582,6 @@ export const revokeAllUserSessions = adminMutation
         // the cap and under-report `sessionCount` in the audit entry below.
         const { page: sessions } = await ctx.db.session.findMany({ where: { userId: input.userId } });
 
-        // Delete all sessions
         for (const session of sessions) {
             await ctx.db.delete("session", session._id);
         }
@@ -630,9 +631,8 @@ export const getUserBanStatus = adminQuery
     });
 
 /**
- * Ban a user (server-side helper).
- * Note: Prefer using authClient.admin.banUser for standard banning.
- * This function is for custom ban logic or batch operations.
+ * Ban a user: the one way to suspend an account (better-auth's own `/admin/ban-user` is disabled in `auth.ts`), since it also ends what the
+ * account still has running.
  */
 export const banUser = adminMutation
     .use(rateLimit("admin/write"))
@@ -682,14 +682,28 @@ export const banUser = adminMutation
             targetUserId: input.userId,
         });
 
+        // The ban above already refuses the account everywhere. What it still holds ends in jobs of their own: the gateway tokens first, and with
+        // the shard's tick armed, which revokes them should that job be lost; then the replies and the sign-ins.
+        await noteShardDueOrRetry(ctx, ctx.now, input.userId);
+
+        // Each is sent whatever happens to the other; one that was not is told, so that the administrator can try again.
+        const sends = await Promise.allSettled([
+            enqueueJob(internal.acp.gateway_token_eligibility.revokeTokensOfClosedAccount, {}, { shardKey: input.userId }),
+            enqueueJob(internal.chat.pause_scope.stopSuspendedAccount, { userId: input.userId }, { shardKey: input.userId }),
+        ]);
+        const refused = sends.find((send) => send.status === "rejected");
+
+        if (refused) {
+            throw refused.reason;
+        }
+
         ctx.log.event("admin.ban_user", { hasExpiry: banExpires !== null, targetUserId: input.userId });
 
         return true;
     });
 
 /**
- * Unban a user (server-side helper).
- * Note: Prefer using authClient.admin.unbanUser for standard unbanning.
+ * Unban a user, with an audit entry, which better-auth's own route does not write.
  */
 export const unbanUser = adminMutation
     .use(rateLimit("admin/write"))

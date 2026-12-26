@@ -47,7 +47,7 @@ const TeamMembersDialog = ({ className: _className, classNames, onOpenChange, re
     const [isAddMemberDialogOpen, setIsAddMemberDialogOpen] = useState(false);
 
     const handleRefetch = () => {
-        refetchMembers();
+        void refetchMembers();
         refetchTeams?.();
     };
 

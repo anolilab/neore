@@ -4,8 +4,20 @@ name: "CLA"
 
 # The license (FSL-1.1-ALv2) needs every contribution to come with the right to
 # use it under that license, so a pull request must carry the confirmation line
-# from `.github/PULL_REQUEST_TEMPLATE.md` in its description. The check itself
-# is the shared `cla` workflow: it reads the event payload and checks nothing out.
+# from `.github/PULL_REQUEST_TEMPLATE.md` in its description.
+#
+# Organization members (the agents open their pull requests from the owner's
+# account) and bots are exempt, and their pull requests take no runner: the job is
+# skipped before one is asked for. Outside collaborators with write access are
+# exempted inside the job, which needs an API call.
+#
+# The job is the shared `cla` workflow (anolilab/workflows, v26.1.1) written out
+# here, because a skipped caller of a reusable workflow reports under the caller's
+# name only. The `main` ruleset requires the check `cla / CLA`, so the job keeps that
+# exact name; a skipped required check counts as passed.
+#
+# SECURITY: `pull_request_target` runs with the base repository's token. The job
+# never checks out or runs the pull request's code; it reads the event payload.
 on: # yamllint disable-line rule:truthy
     pull_request_target:
         types:
@@ -13,7 +25,7 @@ on: # yamllint disable-line rule:truthy
             - "reopened"
             - "synchronize"
             - "edited"
-    # So the check can be required in the merge queue; the workflow skips it there.
+    # So the check reports in the merge queue; the job is skipped there.
     merge_group: # yamllint disable-line rule:empty-values
 
 concurrency:
@@ -24,9 +36,64 @@ permissions: {}
 
 jobs:
     cla:
+        name: "cla / CLA"
+        if: "github.repository == 'anolilab/neore' && github.event_name == 'pull_request_target' && github.event.pull_request.user.type != 'Bot' && github.event.pull_request.author_association != 'OWNER' && github.event.pull_request.author_association != 'MEMBER'"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 5
         permissions:
             contents: "read"
             pull-requests: "write" # to post the sticky comment with instructions
-        uses: "anolilab/workflows/.github/workflows/cla.yml@253eede9bf0602a89f9ad137fcaacf24c3853419" # v26.1.1
-        with:
-            target-repo: "anolilab/neore"
+        env:
+            CLA_TEXT: "By submitting this pull request, I confirm that my contribution is made under the terms of the project's license and that you can use, modify, copy, and redistribute this contribution under those terms."
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            - name: "Validate the PR description"
+              id: "check_cla"
+              uses: "actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3" # v9.0.0
+              with:
+                  script: |
+                      const pullRequest = context.payload.pull_request;
+                      const author = pullRequest.user.login;
+
+                      // Maintainers contribute under their own agreement with the project.
+                      const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
+                          owner: context.repo.owner,
+                          repo: context.repo.repo,
+                          username: author,
+                      });
+
+                      if (["admin", "maintain", "write"].includes(data.permission)) {
+                          core.info(`Skipping: ${author} has ${data.permission} access.`);
+                          return;
+                      }
+
+                      if (!(pullRequest.body ?? "").includes(process.env.CLA_TEXT)) {
+                          core.setFailed("The pull request description does not include the CLA confirmation.");
+                      }
+
+            - name: "Comment with CLA instructions"
+              if: "failure() && steps.check_cla.outcome == 'failure'"
+              uses: "marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe" # v4.0.2
+              with:
+                  header: "cla-check"
+                  message: |
+                      Hey there and thank you for your contribution! 👋🏼
+
+                      Before we can merge this pull request, we need you to confirm the
+                      Contributor License Agreement (CLA). Please add the following line
+                      to your **pull request description** and the check re-runs automatically:
+
+                      > ${{ env.CLA_TEXT }}
+
+            - name: "Clear the CLA comment"
+              if: "success()"
+              uses: "marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe" # v4.0.2
+              # Clearing a stale comment must never turn a passing check red.
+              continue-on-error: true
+              with:
+                  header: "cla-check"
+                  delete: true

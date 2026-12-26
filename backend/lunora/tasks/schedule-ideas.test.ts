@@ -581,6 +581,21 @@ describe("the day", () => {
         expect(enqueued).toHaveLength(1);
     });
 
+    it("is not queued for a suspended account", async () => {
+        await settings();
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert(
+                    "user",
+                    { _id: USER, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                    { allowExplicitId: true },
+                ),
+        );
+        await runInShard(USER, async () => await harness.run(async (ctx: any) => await ctx.runMutation(dispatchScheduleIdeas, {})));
+
+        expect(enqueued).toHaveLength(0);
+    });
+
     it("is queued again after a skipped delivery once the switch is back on, and after a refused send", async () => {
         const sweep = async () => await runInShard(USER, async () => await harness.run(async (ctx: any) => await ctx.runMutation(dispatchScheduleIdeas, {})));
 

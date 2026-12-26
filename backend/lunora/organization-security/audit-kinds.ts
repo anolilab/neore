@@ -37,6 +37,8 @@ export const AUDIT_KINDS = {
         "scim.token_renewed",
         "security.domain_join_off",
         "security.domain_join_on",
+        "security.ip_ranges_changed",
+        "security.session_length_changed",
         "security.sign_in_rule_changed",
         "sso.added",
         "sso.changed",

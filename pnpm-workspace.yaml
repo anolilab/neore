@@ -78,6 +78,8 @@ catalogs:
     "@better-auth/passkey": 1.7.31
     "@better-auth/sso": 1.7.31
     better-auth: 1.7.31
+    # The address ranges an organization lets its members in from (`backend/lunora/organization-security/ip-ranges.ts`).
+    ipaddr.js: 2.5.0
     jose: 6.3.1
     # User provisioning (`backend/lunora/scim`): PATCH of a SCIM resource and the filter language. `@better-auth/scim` needs a database with
     # transactions, which D1 has not.

@@ -42,6 +42,19 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     };
 });
 const registry = vi.hoisted(() => new Map<string, unknown>());
+const env = vi.hoisted(() => {
+    return { CREEM_API_KEY: "creem_key", CREEM_PRODUCT_TEAM: "prod_team", CREEM_PRODUCT_TEAM_YEARLY: "", CREEM_YEARLY_CHECKOUT: "", TEAM_PLAN_LIMITS: false };
+});
+
+// Getters, so a test can flip a setting after the module has imported it.
+vi.mock("../env", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../env")>();
+
+    return Object.defineProperties(
+        { ...original },
+        Object.fromEntries(Object.keys(env).map((key) => [key, { enumerable: true, get: () => env[key as keyof typeof env] }])),
+    );
+});
 
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../lib/feature-flag", () => {
@@ -146,6 +159,7 @@ describe("user provisioning", () => {
     };
 
     beforeEach(async () => {
+        env.TEAM_PLAN_LIMITS = false;
         flag.on = true;
         jobs.length = 0;
         sessions.clear();
@@ -277,6 +291,78 @@ describe("user provisioning", () => {
             }
 
             await expect(call("GET", "/Users", undefined, rival.token)).resolves.toMatchObject({ body: { totalResults: 0 } });
+        });
+    });
+
+    describe("while joining needs the Team plan", () => {
+        const tier = async (baseTier?: string) => await run(async (ctx) => await ctx.db.patch("organization", ORG, { baseTier: baseTier ?? (null as never) }));
+        const verdict = async () => await run(async (ctx) => await judgeAccount(ctx, ADA));
+        const closeAda = async (): Promise<string> => {
+            const id = await provision("ada@acme.com");
+
+            await expect(call("PATCH", `/Users/${id}`, DEACTIVATE)).resolves.toMatchObject({ status: 200 });
+            await expect(verdict()).resolves.toMatchObject({ status: "refused" });
+
+            return id;
+        };
+
+        beforeEach(() => {
+            env.TEAM_PLAN_LIMITS = true;
+        });
+
+        it.each([undefined, "free"])(
+            "lets a directory create, deactivate and reactivate on tier %s: the account opens, the membership does not",
+            async (baseTier) => {
+                await tier(baseTier);
+
+                const id = await closeAda();
+
+                await expect(rows("member")).resolves.toMatchObject([{ userId: OWNER }]);
+                await expect(call("PATCH", `/Users/${id}`, ACTIVATE)).resolves.toMatchObject({ body: { active: true }, status: 200 });
+                await expect(verdict()).resolves.toStrictEqual({ status: "ok" });
+                await expect(run(async (ctx) => await isAccountClosed(ctx, ADA))).resolves.toBe(false);
+                await expect(rows("member")).resolves.toMatchObject([{ userId: OWNER }]);
+                await expect(rows("scimUsers")).resolves.toMatchObject([{ active: true }]);
+            },
+        );
+
+        it.each(["pro", "enterprise"])("brings the membership back as well on %s", async (baseTier) => {
+            await tier(baseTier);
+
+            const id = await closeAda();
+
+            await expect(call("PATCH", `/Users/${id}`, ACTIVATE)).resolves.toMatchObject({ status: 200 });
+            await expect(verdict()).resolves.toStrictEqual({ status: "ok" });
+            await expect(rows("member")).resolves.toHaveLength(2);
+        });
+
+        it("opens the account of a deleted person the directory sends again, without the membership", async () => {
+            await tier("free");
+
+            const id = await closeAda();
+
+            await expect(call("DELETE", `/Users/${id}`)).resolves.toMatchObject({ status: expect.toBeOneOf([200, 204]) });
+            await expect(call("POST", "/Users", { active: true, userName: "ada@acme.com" })).resolves.toMatchObject({ status: 201 });
+            await expect(verdict()).resolves.toStrictEqual({ status: "ok" });
+            await expect(rows("member")).resolves.toMatchObject([{ userId: OWNER }]);
+        });
+
+        it("takes a new person at any time, and a deactivation, a deletion or a change of a name on free", async () => {
+            await tier("pro");
+
+            const ada = await provision("ada@acme.com");
+            const other = await provision("other@acme.com");
+
+            await tier("free");
+            await expect(call("POST", "/Users", { active: true, userName: "new@acme.com" })).resolves.toMatchObject({ status: 201 });
+            await expect(call("POST", "/Users", { active: false, userName: "gone@acme.com" })).resolves.toMatchObject({ status: 201 });
+            await expect(call("PUT", `/Users/${other}`, { active: true, displayName: "Other", userName: "other@acme.com" })).resolves.toMatchObject({
+                status: 200,
+            });
+            await expect(call("PATCH", `/Users/${ada}`, DEACTIVATE)).resolves.toMatchObject({ status: 200 });
+            await expect(rows("member")).resolves.toMatchObject([{ userId: OWNER }]);
+            await expect(run(async (ctx) => await isAccountClosed(ctx, ADA))).resolves.toBe(true);
+            await expect(call("DELETE", `/Users/${other}`)).resolves.toMatchObject({ status: expect.toBeOneOf([200, 204]) });
         });
     });
 

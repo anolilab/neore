@@ -29,6 +29,7 @@ import {
     vMoveMarker,
     vPreviewShare,
     vStartFailure,
+    vStoppedBy,
     vWorktreeState,
 } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
@@ -111,6 +112,7 @@ import {
     vTaskGiven,
     vTaskLook,
     vTaskSkipReason,
+    vTaskStartRefusal,
     vTaskSuggestionStatus,
     vTaskStatus,
     vUnavailableTools,
@@ -301,7 +303,7 @@ export const schema = defineSchema({
         // settled spend is already in the member's `usedCredits`. Unset until its first report.
         reportedCredits: v.optional(v.number()),
         revokedAt: v.optional(v.number()),
-        // Set while the gateway still owes a revoke: when the row was revoked. The queued job clears it; the shard sweep queues the job again for a
+        // Set while the gateway still owes a revoke: when that was queued last. The queued job clears it; the shard sweep queues the job again for a
         // row that still has it (the queue gives up after three deliveries), and the budget stays held until the gateway has been told.
         revokePendingSince: v.optional(v.number()),
         // `pending` until the gateway has stored the token.
@@ -428,7 +430,7 @@ export const schema = defineSchema({
         nativeSessionId: v.optional(v.string()),
         // The session ended while it was still `starting`: its start was refused, failed or lapsed, or the computer closed it, before its agent ever opened
         // (`acp/lib/calls.ts#endStartingSession`). The chat can go on: the next message opens a fresh session for the same agent, computer and folder
-        // (`acp/lib/session-reopen.ts`). Unset on a session that opened, so one that ended later stays ended.
+        // (`acp/lib/session-reopen.ts`). Unset on a session that opened: `stoppedBy` alone lets one of those go on.
         openFailed: v.optional(v.boolean()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
@@ -450,6 +452,10 @@ export const schema = defineSchema({
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
         startFailure: v.optional(vStartFailure),
         status: vAcpSessionStatus,
+        // A session that had opened and ended for want of the app, not by a person's wish: the app on the computer stopped, or the agent did not answer a
+        // Stop (`acp/ingest.ts#closeSession`, the reason the computer's close names). The chat goes on: the next message opens a new session for the same
+        // agent, computer, folder and worktree (`acp/lib/session-resume.ts`). Unset on every other ending, which stays ended.
+        stoppedBy: v.optional(vStoppedBy),
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.
         taintedBy: v.optional(v.array(vDeviceTaintSource)),
@@ -619,8 +625,8 @@ export const schema = defineSchema({
         // Mask the person's sensitive terms in image and video prompts too (`chat/sensitive-terms-store.ts`). Absent = off.
         sensitiveTermsInMedia: v.optional(v.boolean()),
         showTimestamps: v.optional(v.boolean()),
-        // Per-tool permission overrides, keyed `builtin:<tool>` / `mcp:<server>:<tool>`
-        // (see chat/lib/tool-permissions.ts). Absent key = the tool's default mode.
+        // Per-tool permission overrides, keyed as chat/lib/tool-permissions.ts says; a tool of an added server also by its
+        // address for an allow (chat/lib/mcp-tool-key.ts). Absent key = the tool's default mode.
         // Time-boxed allows: permission key -> the epoch ms it lapses (chat/lib/tool-permission-grants.ts).
         // Server-written only; `auth/fields.ts` deliberately omits it, so no client input can set one.
         toolPermissionGrants: v.optional(v.record(v.string(), v.number())),
@@ -995,7 +1001,7 @@ export const schema = defineSchema({
      * (`agent/files.ts#discardFileRow`), and before a store uploads to its own new key (`useExistingFile`'s `uploadKey`), which
      * the row that store writes takes back (`addFile`). It goes once the object delete returned (`deleteStoredObjects`); the sweep
      * deletes again every record past `deleteAfter` (`retryObjectDeletes`), so a failed delete or a store that died never leaves
-     * bytes behind.
+     * bytes behind. Any other object whose delete failed is recorded here too (`lib/storage-cleanup.ts#deleteObjects`).
      */
     chatFileObjectDeletes: defineTable({
         /** The sweep takes the record up after this; a store's claim sets it beyond any sweep. */
@@ -3026,9 +3032,13 @@ export const schema = defineSchema({
         auditLogSince: v.optional(v.number()),
         /** People with an address of a proved domain may join by themselves (`auth/domain-join.ts`). */
         domainJoin: v.optional(v.boolean()),
+        /** The address ranges members may work from, as `organization-security/ip-ranges.ts#canonicalRange` writes them. */
+        ipRanges: v.optional(v.array(v.string())),
         organizationId: v.string(),
         // Moves on every write, so a screen never overwrites a change it did not see.
         revision: v.number(),
+        /** How many hours a sign-in is good for. */
+        sessionMaxHours: v.optional(v.number()),
         /** `strong`: a second factor or single sign-on. `sso`: the organization's own identity provider. */
         signInRule: v.optional(v.union(v.literal("strong"), v.literal("sso"))),
         updatedAt: v.number(),
@@ -3111,6 +3121,12 @@ export const schema = defineSchema({
         .index("by_page", ["pageId"]),
 
     pageInvites: defineTable({
+        /**
+         * The id the person accepted under, which what they write on the page carries: a guest's merge re-points `acceptedBy` and not those
+         * rows. A spent invite is the lasting record of who may have written on whose shard, also once the grant is gone: the account
+         * erasure finds those shards by it (`pages/gdpr.ts`).
+         */
+        acceptedAs: v.optional(v.string()),
         acceptedAt: v.optional(v.number()),
         acceptedBy: v.optional(v.string()),
         createdAt: v.number(),
@@ -3128,7 +3144,9 @@ export const schema = defineSchema({
         .index("by_tokenHash", ["tokenHash"])
         .index("by_page", ["pageId"])
         // The open invites to a person's pages (`shared-items/sources.ts`).
-        .index("by_owner", ["ownerId"]),
+        .index("by_owner", ["ownerId"])
+        // The pages of others a person joined (`pages/gdpr.ts`).
+        .index("by_accepted_by", ["acceptedBy"]),
 
     pagePresence: defineTable({
         isEditing: v.boolean(),
@@ -3481,8 +3499,8 @@ export const schema = defineSchema({
 
     // One row per admitted pin write: the time that write may still be in flight. A move waits for the latest of them to pass before it
     // sweeps the account's pins, and a refused write's route cleanup waits for the others (`lib/account-moves.ts`).
-    // Upgrade: none by hand. The global-table provisioner adds `writerId` to a store's existing table after its sweep (`COLUMNS_ADDED_SINCE`
-    // in `auth/lib/ensure-global-tables.ts`), so a store from an earlier build needs nothing and is never reset for it.
+    // Upgrade: none by hand. The global-table provisioner adds `writerId` to a store's existing table
+    // (`auth/lib/ensure-global-tables.ts`), so a store from an earlier build needs nothing and is never reset for it.
     pinWriteLeases: defineTable({
         expiresAt: v.number(),
         userId: v.string(),
@@ -5044,6 +5062,8 @@ export const schema = defineSchema({
         reviewNote: v.optional(v.string()),
         // Where a recurring run goes; unset is a new thread each run.
         runDestination: v.optional(vTaskRunDestination),
+        // Set while the schedule is off because its runs could not start (`nextRunAt` is unset with it), until the owner turns it back on.
+        schedulePaused: v.optional(v.object({ at: v.number(), reason: v.string() })),
         // What the task's runs may use, as limits on what they would get anyway (`tasks/scope.ts`). Unset limits nothing.
         scope: v.optional(vTaskScope),
         skillId: v.optional(v.id("skills")),
@@ -5052,6 +5072,8 @@ export const schema = defineSchema({
         // The tool call that created an agent-created task (`createdBy: "agent"`): the durable record that the call was handled,
         // which outlives the once-only claim (`chat/follow-ups.ts`).
         sourceToolCallId: v.optional(v.string()),
+        // The rounds refused in a row since one last started: how many only the owner can cure, and the cause they were last told of.
+        startRefusals: v.optional(v.object({ count: v.number(), told: vTaskStartRefusal })),
         status: vTaskStatus,
         // When the stuck sweep next looks at this task; unset once its episode has no notice left (`tasks/AGENTS.md`).
         stuckCheckAt: v.optional(v.number()),
@@ -5423,6 +5445,10 @@ export const schema = defineSchema({
         .index("by_invite_token", ["inviteToken"])
         // An owner's pending invites, for the share card pass that finds a chat whose card never got its gate (`agent/share-card-jobs.ts#discoverShareCards`).
         .index("by_owner", ["ownerId"])
+        // Every other way an invite names a person, for the account erasure (`agent/gdpr.ts#eraseThreadInvitesForUser`).
+        .index("by_accepted_by", ["acceptedBy"])
+        .index("by_invited_by", ["invitedBy"])
+        .index("by_invited_email", ["invitedEmail"])
         .relations((r) => {
             return {
                 thread: r.one("threads", { field: "threadId" }),

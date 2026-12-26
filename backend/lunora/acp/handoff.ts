@@ -39,7 +39,7 @@ import { isHandoffOn } from "./lib/handoff-flag";
 import type { HandoffReason } from "./lib/handoff-result";
 import { parseHandoffOutput } from "./lib/handoff-result";
 import type { HandoffWork } from "./lib/handoff-work";
-import { failHandoff, handoffsOfThread, switchClickOf } from "./lib/handoff-work";
+import { failHandoff, handoffsOfThread } from "./lib/handoff-work";
 import { ownHostThread } from "./lib/host-thread";
 import { dropMovePlan } from "./lib/move-end";
 import type { MoveReason } from "./lib/move-marker";
@@ -48,7 +48,7 @@ import { clearMovePlanOutput } from "./lib/move-plan";
 import { isPlanToken } from "./lib/move-result";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { sessionOfThread } from "./lib/sessions";
-import { offerOf, webSessionId } from "./lib/start";
+import { offerOf } from "./lib/start";
 import { liveHostStream } from "./lib/waiting-requests";
 import { HostStartRefused, switchForHandoff } from "./switch";
 import { vHandoffReason, vHandoffState } from "./validators";
@@ -641,14 +641,7 @@ export const switchHandoff = internalMutation
                 throw error;
             }
 
-            // A refused start throws after its session row was written: the row goes, and the chat is as it was.
-            const hostSessionId = await webSessionId(row.userId, switchClickOf(row), { kind: "switch", threadId: thread._id });
-            const orphan = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
-
-            if (orphan) {
-                await ctx.db.delete("acpSessions", orphan._id);
-            }
-
+            // A refused start took its own row back (`startOn`): the chat is as it was, but for the marker.
             const fresh = await ctx.db.get("acpSessions", session._id);
 
             if (fresh && marker) {

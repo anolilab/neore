@@ -5372,6 +5372,28 @@
             }
           ]
         },
+        "stoppedBy": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"app_stopped\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"stop_unanswered\""
+            }
+          ]
+        },
         "taintVersion": {
           "kind": "number",
           "nullable": false,
@@ -19019,6 +19041,18 @@
           "optional": true,
           "unique": false
         },
+        "ipRanges": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
         "organizationId": {
           "kind": "string",
           "nullable": false,
@@ -19029,6 +19063,12 @@
           "kind": "number",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "sessionMaxHours": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "signInRule": {
@@ -19465,6 +19505,12 @@
     "pageInvites": {
       "commitOrdered": false,
       "fields": {
+        "acceptedAs": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "acceptedAt": {
           "kind": "number",
           "nullable": false,
@@ -19581,6 +19627,12 @@
         }
       },
       "indexes": {
+        "by_accepted_by": {
+          "fields": [
+            "acceptedBy"
+          ],
+          "unique": false
+        },
         "by_owner": {
           "fields": [
             "ownerId"
@@ -37720,6 +37772,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"account_closed\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"awaiting_review\""
             },
             {
@@ -38222,6 +38281,26 @@
             }
           ]
         },
+        "schedulePaused": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "at": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "reason": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "scope": {
           "kind": "object",
           "nullable": false,
@@ -38319,6 +38398,63 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "startRefusals": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "count": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "told": {
+              "kind": "union",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "members": [
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"account\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"coding_agent_cap\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"daily_limit\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"left_organization\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"model\""
+                }
+              ]
+            }
+          }
         },
         "status": {
           "kind": "union",
@@ -40109,9 +40245,27 @@
         }
       },
       "indexes": {
+        "by_accepted_by": {
+          "fields": [
+            "acceptedBy"
+          ],
+          "unique": false
+        },
         "by_invite_token": {
           "fields": [
             "inviteToken"
+          ],
+          "unique": false
+        },
+        "by_invited_by": {
+          "fields": [
+            "invitedBy"
+          ],
+          "unique": false
+        },
+        "by_invited_email": {
+          "fields": [
+            "invitedEmail"
           ],
           "unique": false
         },

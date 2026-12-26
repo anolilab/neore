@@ -13,6 +13,7 @@ import GlobalErrorBoundaryProvider from "@/components/error-boundaries/global-er
 import ErrorComponent from "@/components/error-component";
 import NotFound from "@/components/not-found";
 import { withAccessRefusedMark } from "@/features/organization-security/lib/access-refused";
+import { getBackendFetch } from "@/lib/auth/backend-fetch";
 import { createIdentityProbeFetch } from "@/lib/auth/shared-session";
 import env from "@/lib/env";
 import { deLocalizeUrl, localizeUrl } from "@/lib/intl/client";
@@ -61,7 +62,7 @@ export const getRouter = (): ReturnType<typeof createTanstackRouter> => {
     // (`lib/auth/shared-session.ts`), so a page load reads the session once,
     // not three times. `undefined` on the server, where nothing may be shared.
     // Both ways to the backend tell when an organization refuses the sign-in (`access-refused.ts`).
-    const backendFetch = withAccessRefusedMark(fetch.bind(globalThis));
+    const backendFetch = withAccessRefusedMark(getBackendFetch());
     const lunora = new LunoraClient({
         fetch: createIdentityProbeFetch(backendFetch),
         url: env.VITE_LUNORA_URL,

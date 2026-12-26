@@ -80,6 +80,9 @@ vi.mock("../lib/job-queue", () => {
         enqueueJob: vi.fn(async (_ref: unknown, args: Record<string, unknown>, options: { delayMs?: number } = {}) => {
             enqueued.push({ args, delayMs: options.delayMs });
         }),
+        enqueueJobAfterCommit: vi.fn(async (_ctx: unknown, _ref: unknown, args: Record<string, unknown>) => {
+            enqueued.push({ args, delayMs: 0 });
+        }),
     };
 });
 
@@ -232,6 +235,7 @@ beforeAll(async () => {
     registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
     registerModule(registry, "chat_streaming_persistent_interrupted", await import("./streaming/persistent/interrupted"));
     registerModule(registry, "chat_streaming_persistent_interrupted_watch", await import("./streaming/persistent/interrupted-watch"));
+    registerModule(registry, "organization_security_session_proof", await import("../organization-security/session-proof"));
     registerModule(registry, "chat_mcp_tool_labels", await import("./mcp-tool-labels"));
     // The person's sensitive terms are encrypted, and these tests save none: a run gets no mask.
     registry.set(

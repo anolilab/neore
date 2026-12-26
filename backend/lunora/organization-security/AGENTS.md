@@ -16,6 +16,17 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
 - **The rules hold for the whole account**, not only in the organization's space: a member's own chats of the organization sit among the others.
 - An unreadable table answers 503 (`AccessUnavailableError`), never a pass and never a refusal. A stored rule this build does not know is judged as `strong`.
 
+## WHERE FROM, AND HOW LONG
+
+- `ipRanges` and `sessionMaxHours` are judged before the sign-in rule, in `rules.ts`. The facts are remembered, the address is not: every `AccessSubject` names the one of
+  its request. `null` (unknown) passes no list; `undefined` only where there is no request of the person's (messenger, `judgeAccount`).
+- **The address comes from `request-address.ts` alone**, never from `cf-connecting-ip` or a forwarded header read elsewhere. A Worker of ours that calls the backend for a
+  person (the web Worker, the gateway) sends it signed (`packages/client-address`); one that forgets makes its callers unknown, so refused.
+- Length counts from `authenticatedAt`: use, a second factor or a replaced session never extends it, and an app's grant has the time of the sign-in that approved it.
+- Way back in for a wrong list: an owner with a second factor of the last hour, from anywhere, in a session only. So a session refused for its address or age may not
+  set two-factor up, and leaves the organization only with a second factor proved now (`WAYS_AROUND` in the guard): both would undo the rule for a stolen sign-in.
+- A list is saved only from an address in it, by an owner with a second factor, and the guard lets no owner of a listed organization remove their last one (`OWNER_NEEDS_SECOND_FACTOR`). The owner sees their own (`clientAddress`, a claim the Worker adds to a web sign-in's identity). Nothing stores or logs it.
+
 ## ANSWERS
 
 - A refusal is a 403 `ORGANIZATION_ACCESS_REFUSED`, never `UNAUTHORIZED` (clients read that as signed out). The public API answers its own `forbidden`; a paired
@@ -56,7 +67,11 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
   stays, with `deletedAt`. Never an installation administrator's account.
 - Closing takes hold of a member of now, never an installation administrator. The jobs that end credentials, and the pause of everything (`chat/pause-scope.ts#pauseClosedAccount`), ask
   `access-rows.ts#isClosedByDirectory` first, with every condition of the reader. Nothing of the person's work is deleted: a mistake in the directory has to be undoable.
-- Work that runs without the person asks `access-rows.ts#isAccountClosed` (suspended or closed): `runHeadlessAgent` and `tasks/account.ts` do. A new kind of background run asks it too.
+- Work that runs without the person asks `access-rows.ts#isAccountClosed` (suspended or closed) at the door that starts it: `runHeadlessAgent`, `tasks/account.ts`, a queued or resumed chat run
+  (`chat/execute.ts`), the claims of workflow steps, eval cases and sub-agent runs, and the sweeps of routines and watchers. A new kind of background run asks it too.
+- A suspension sets no pause: a slot is skipped and the row stays on, a queued run ends with the reason, and nothing is kept to run when it ends. `banUser` queues
+  two jobs, so that neither rolls the other back: `acp/gateway-token-eligibility.ts#revokeTokensOfClosedAccount` (the shard's tick runs it too) and `chat/pause-scope.ts#stopSuspendedAccount` (replies, and sign-ins a page a run). A claim never waits for a pause that is not there yet, unless a
+  sweep looks at it again (a workflow step, a task's round): the directory may open the account before the pause is set.
 
 ## AUDIT LOG
 

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -103,5 +103,16 @@ describe("KeyboardShortcutsSheet composer send rows", () => {
         expect(screen.getByText("Send message")).toBeTruthy();
         // A bare Enter would send as it is typed: the command stays unbound and has no row.
         expect(screen.queryByText("Send and open next chat")).toBeNull();
+    });
+});
+
+describe("KeyboardShortcutsSheet diff review keys", () => {
+    it("lists them in a group whose name says where they work", () => {
+        renderSheet("enter", "");
+
+        const group = screen.getByRole("region", { name: "Diff review (focus in the files)" });
+
+        expect(within(group).getByText("Next change")).toBeTruthy();
+        expect(within(group).getByText("J")).toBeTruthy();
     });
 });

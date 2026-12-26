@@ -105,7 +105,7 @@ const DeleteOrganizationDialog = ({ classNames, onOpenChange, ...properties }: D
                         onSubmit={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            form.handleSubmit();
+                            void form.handleSubmit();
                         }}
                     >
                         <form.AppField name="slug">

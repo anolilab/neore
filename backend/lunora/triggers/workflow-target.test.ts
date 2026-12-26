@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { LunoraError } from "lunorash/server";
 
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import { checkedWorkflowTarget, workflowInputs, workflowRefusal } from "./workflow-target";
 
 const PROJECTS: Record<string, { projectType: string; userId: string }> = {
@@ -23,21 +24,22 @@ describe(checkedWorkflowTarget, () => {
     });
 
     it.each([
-        ["another person's workflow", "theirs", {}],
-        ["a chat project", "chat", {}],
-        ["a missing one", "gone", {}],
-        ["a bot's routine", "mine", { botId: "bot" }],
-        ["a routine that checks first", "mine", { precheck: true }],
-        ["a quiet routine", "mine", { quietWhenEmpty: true }],
-        ["a watcher of the person's mail", "mine", { readsMail: true }],
-    ])("refuses %s", async (_case, projectId, routine) => {
-        await expect(checkedWorkflowTarget(ctx as never, { projectId }, { ...plain, ...routine })).rejects.toThrow();
+        ["another person's workflow", "theirs", {}, "Workflow not found"],
+        ["a chat project", "chat", {}, "Workflow not found"],
+        ["a missing one", "gone", {}, "Workflow not found"],
+        ["a bot's routine", "mine", { botId: "bot" }, "cannot have a bot"],
+        ["a routine that checks first", "mine", { precheck: true }, "cannot have a bot"],
+        ["a quiet routine", "mine", { quietWhenEmpty: true }, "cannot have a bot"],
+        ["a watcher of the person's mail", "mine", { readsMail: true }, "A mail trigger cannot start a workflow"],
+    ])("refuses %s", async (_case, projectId, routine, reason) => {
+        await expect(checkedWorkflowTarget(ctx as never, { projectId }, { ...plain, ...routine })).rejects.toThrow(reason);
     });
 });
 
-it("blames the trigger for a refusal its owner can fix, not for a full queue or a fault", () => {
+it("blames the trigger for a refusal its owner can fix, not for a full queue, a closed account or a fault", () => {
     expect(workflowRefusal(new LunoraError("BAD_REQUEST", "topic: is required"))).toStrictEqual({ isPassing: false, reason: "topic: is required" });
     expect(workflowRefusal(new LunoraError("TOO_MANY_REQUESTS", "Too many"))).toStrictEqual({ isPassing: true, reason: "Too many" });
+    expect(workflowRefusal(new LunoraError("FORBIDDEN", ACCOUNT_CLOSED_MESSAGE))).toStrictEqual({ isPassing: true, reason: ACCOUNT_CLOSED_MESSAGE });
     expect(workflowRefusal(new Error("socket closed"))).toBeUndefined();
 });
 

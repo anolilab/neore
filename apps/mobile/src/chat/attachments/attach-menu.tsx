@@ -27,7 +27,7 @@ export const AttachButton = ({ hint, isDisabled, isOpen, onPress, text }: { hint
         onPress={onPress}
         style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, opacity: isDisabled ? 0.5 : 1 }}
     >
-        <Text style={{ fontSize: 24 }}>{isOpen ? "×" : "+"}</Text>
+        <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 24 }}>{isOpen ? "×" : "+"}</Text>
     </Pressable>
 );
 

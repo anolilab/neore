@@ -277,7 +277,7 @@ vi.mock("electron", () => {
         },
         BrowserWindow: FakeBrowserWindow,
         clipboard: {
-            writeText: (text: string) => {
+            writeText: async (text: string) => {
                 fakeElectron.copied.push(text);
             },
         },

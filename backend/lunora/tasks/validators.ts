@@ -58,7 +58,19 @@ export const vTaskSkipReason = v.union(
     v.literal("nothing_to_do"),
     v.literal("check_failed"),
     v.literal("check_edited"),
+    v.literal("account_closed"),
 );
+
+/** Why a round was refused before it ran (`claimRound`). */
+export const vTaskStartRefusal = v.union(
+    v.literal("account"),
+    v.literal("coding_agent_cap"),
+    v.literal("daily_limit"),
+    v.literal("left_organization"),
+    v.literal("model"),
+);
+
+export type TaskStartRefusal = Infer<typeof vTaskStartRefusal>;
 
 /** The look a due slot is waiting for (`tasks/precheck.ts`): `token` names it, `slotAt` is the slot a skip records (absent when the schedule has no real one). */
 export const vTaskLook = v.object({ slotAt: v.optional(v.number()), startedAt: v.number(), token: v.string() });

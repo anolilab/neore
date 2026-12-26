@@ -47,12 +47,42 @@ vi.mock("./mcp-tools", () => {
             // The docs server is listed under the name the user renamed it to: its selectors still match it by address.
             const descriptors = new Map(
                 [
-                    ["mcp_docs__read", { endpoint: DOCS_URL, protocol: "http", serverName: "Docs (renamed)", toolName: "read", url: DOCS_URL }],
-                    ["mcp_docs__search", { endpoint: DOCS_URL, protocol: "http", serverName: "Docs (renamed)", toolName: "search", url: DOCS_URL }],
-                    ["mcp_mail__send", { endpoint: MAIL_URL, protocol: "http", serverName: "mail", toolName: "send", url: MAIL_URL }],
+                    [
+                        "mcp_docs__read",
+                        {
+                            endpoint: DOCS_URL,
+                            permissionOwner: `Docs (renamed)@${"0".repeat(32)}`,
+                            protocol: "http",
+                            serverName: "Docs (renamed)",
+                            toolName: "read",
+                            url: DOCS_URL,
+                        },
+                    ],
+                    [
+                        "mcp_docs__search",
+                        {
+                            endpoint: DOCS_URL,
+                            permissionOwner: `Docs (renamed)@${"0".repeat(32)}`,
+                            protocol: "http",
+                            serverName: "Docs (renamed)",
+                            toolName: "search",
+                            url: DOCS_URL,
+                        },
+                    ],
+                    [
+                        "mcp_mail__send",
+                        {
+                            endpoint: MAIL_URL,
+                            permissionOwner: `mail@${"0".repeat(32)}`,
+                            protocol: "http",
+                            serverName: "mail",
+                            toolName: "send",
+                            url: MAIL_URL,
+                        },
+                    ],
                 ].filter(([, source]) => servers.some((server) => server.url === (source as { url: string }).url)) as [
                     string,
-                    { endpoint: string; protocol: string; serverName: string; toolName: string; url: string },
+                    { endpoint: string; permissionOwner: string; protocol: string; serverName: string; toolName: string; url: string },
                 ][],
             );
 
@@ -137,7 +167,12 @@ const ctx = () =>
                 }
                 // Every server tool runs unasked, so a headless run keeps it too.
                 case "chat_tool_permissions:getToolPermissionsQuery": {
-                    return { "mcp:Docs (renamed):read": "auto", "mcp:Docs (renamed):search": "auto", "mcp:mail:send": "auto", ...overrides };
+                    return {
+                        [`mcp:Docs (renamed)@${"0".repeat(32)}:read`]: "auto",
+                        [`mcp:Docs (renamed)@${"0".repeat(32)}:search`]: "auto",
+                        [`mcp:mail@${"0".repeat(32)}:send`]: "auto",
+                        ...overrides,
+                    };
                 }
                 // The chat is in no project: no choice narrows these runs.
                 case "projects_tool_choice:getRunProjectId": {

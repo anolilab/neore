@@ -31,6 +31,8 @@ describe("the chat screen's send", () => {
     });
 
     it("cuts its retry delay short when the send is stopped", () => {
-        expect(screen).toContain("await abortableSleep(ms, controller.signal);");
+        // The tries have a signal of their own, which the end of the send always sets: a held message's Cancel ends them alone.
+        expect(screen).toContain("await abortableSleep(ms, tries.signal);");
+        expect(screen).toContain('controller.signal.addEventListener("abort", endTries, { once: true });');
     });
 });

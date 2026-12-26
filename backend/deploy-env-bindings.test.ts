@@ -111,6 +111,11 @@ describe("deploy env bindings", () => {
         expect(alchemyScript).toContain("REQUIRED_ENV_KEYS.map");
     });
 
+    // Without it the backend cannot tell where the people behind the web Worker are, and an organization's address rule refuses them all.
+    it("gives the web Worker the key it signs visitors' addresses with, never the secret it comes from", () => {
+        expect(bindingLines).toContain('CLIENT_ADDRESS_KEY: secret(await clientAddressKey(requireEnv("LLM_GATEWAY_SIGNING_SECRET"))),');
+    });
+
     it.each(REQUIRED_ENV_KEYS)("passes %s to the deploy step", (key) => {
         if (key in DERIVED_OR_ALIASED) {
             return;
@@ -209,11 +214,8 @@ describe("deploy env bindings", () => {
 
     it.each(SERVICES)("binds $key as a service binding on both the dev and the deploy side", ({ key, worker }) => {
         const binding = bindingName(key);
-        const declared = lunoraConfig.services[key] as { dir: string; entrypoint?: string };
+        const { entrypoint } = lunoraConfig.services[key] as { dir: string; entrypoint?: string };
         const wranglerEntry = backendWrangler.services?.find((entry) => entry.binding === binding);
-
-        // The entrypoints of the two public ones live only in their hand-written wrangler entries (see lunora.config.ts).
-        const entrypoint = { llmGateway: "InternalApi", previewRelay: "RelayControl" }[key as string] ?? declared.entrypoint;
 
         // Dev: Lunora's reconcile wrote it (run `lunora dev` / `pnpm run prepare:deploy` after editing lunora.config.ts).
         expect(wranglerEntry, `backend/wrangler.jsonc has no services[] entry for ${binding}`).toBeDefined();
@@ -248,13 +250,12 @@ describe("deploy env bindings", () => {
     it("binds the gateway's InternalApi entrypoint, never its public fetch handler", () => {
         // The gateway is public (the browser posts to `/v1/*`); its `/internal/*`
         // routes answer only the `InternalApi` entrypoint, which no route serves.
-        // The entrypoint is set in a HAND-WRITTEN wrangler entry Lunora does not
-        // own — declaring it in lunora.config.ts would type the binding from the
-        // gateway's sources and drag them into every consumer's tsc.
-        expect(lunoraConfig.services.llmGateway).toEqual({ dir: "../services/llm-gateway" });
+        // `rpc: false` keeps the binding a plain `fetch`: typed as an RPC service
+        // it would drag the gateway's sources into every consumer's tsc.
+        expect(lunoraConfig.services.llmGateway).toEqual({ dir: "../services/llm-gateway", entrypoint: "InternalApi", rpc: false });
         expect(backendWrangler.services?.find((entry) => entry.binding === "SERVICE_LLM_GATEWAY")?.entrypoint).toBe("InternalApi");
-        expect(lunoraOwnedServices).not.toContain("SERVICE_LLM_GATEWAY");
-        expect(lunoraOwnedServices).not.toContain("SERVICE_PREVIEW_RELAY");
+        expect(lunoraOwnedServices).toContain("SERVICE_LLM_GATEWAY");
+        expect(lunoraOwnedServices).toContain("SERVICE_PREVIEW_RELAY");
         expect(bindingLines).not.toContain("SERVICE_LLM_GATEWAY: gateway,");
     });
 

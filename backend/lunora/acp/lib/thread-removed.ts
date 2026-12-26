@@ -18,8 +18,9 @@ import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend, withd
  * The turn ends without a reply (the thread is going away, and `saveHostReply` would only add a row for the delete
  * to catch), its host is asked to cancel while the session still counts as live (a cancel is refused for an ended
  * one), and then the session is ended. The row stays as the tombstone `session_open` reads to tell the desktop the
- * session is over: with it gone, a redelivered open would make a new thread. Idempotent, so every delete path and a
- * paged hard delete may call it again.
+ * session is over: with it gone, a redelivered open would make a new thread. A hard delete takes the row at its end and
+ * leaves a record of the session in its place (`session-over.ts#recordSessionGone`), which `session_open` reads the
+ * same way. Idempotent, so every delete path and a paged hard delete may call it again.
  *
  * The agent's process is not ended from here: its computer asks, and is told a moment later (`session-over.ts`), so an Undo finds it running.
  * A soft delete can be undone (`restoreHostThread`); a hard delete cannot.
@@ -99,6 +100,11 @@ export const restoreHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"thre
     // A session whose start failed (`openFailed`) was ended by that failure, not by the delete: it stays ended and marked, so the restored chat
     // goes on with the next send (`canReopenSession`). Brought back `offline` it would wait for an agent that never opened, and every send would fail.
     if (session?.openFailed === true) {
+        return;
+    }
+
+    // A session the app's stop ended (`stoppedBy`) stays ended too: nothing is there to take a turn, and the restored chat goes on with the next send in a new one.
+    if (session?.stoppedBy !== undefined) {
         return;
     }
 

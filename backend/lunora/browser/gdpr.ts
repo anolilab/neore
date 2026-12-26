@@ -11,7 +11,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import { internalAction, internalQuery } from "../_generated/server";
-import { BATCH, type BatchResult, full } from "../gdpr/batch";
+import { BATCH, type BatchResult, deleteParentsWithinBudget, full } from "../gdpr/batch";
 import { withDependency } from "../lib/dependency";
 import { gdprLogger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
@@ -31,6 +31,33 @@ export const deleteHumanChecksOfThread = async (ctx: Pick<MutationCtx, "db">, th
     await Promise.all(batch.map((row) => ctx.db.delete("browserHumanChecks", row._id)));
 
     return rows.length <= BATCH;
+};
+
+/**
+ * Deletes one batch of a deleted thread's browser sessions with their actions: the address each page was on and what the agent did there. `true` when
+ * none are left; `false` means the page runs again. The cloud browser itself closes on the renderer's idle reap, which no row here holds.
+ */
+export const deleteBrowserSessionsOfThread = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<boolean> => {
+    const sessions = await ctx.db
+        .query("browserSessions")
+        .withIndex("by_threadId_status", (q) => q.eq("threadId", threadId))
+        .take(BATCH);
+
+    const more = await deleteParentsWithinBudget(
+        sessions,
+        async (session, limit) =>
+            await ctx.db
+                .query("browserActions")
+                .withIndex("by_sessionId_timestamp", (q) => q.eq("sessionId", session._id))
+                .take(limit),
+        {
+            child: (action) => ctx.db.delete("browserActions", action._id),
+            parent: (session) => ctx.db.delete("browserSessions", session._id),
+        },
+        BATCH,
+    );
+
+    return !more;
 };
 
 /**

@@ -11,6 +11,8 @@ import type { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { harnessWithSqlite, storeDatesAsText } from "../../test/better-auth-dates";
+import { env, jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
+import { isAccountClosed, judgeAccount } from "../organization-security/access-rows";
 import schema from "../schema";
 
 const { admins, sessionFrom } = vi.hoisted(() => {
@@ -236,6 +238,17 @@ describe("bans and sessions", () => {
         expect(await auditActions()).toEqual(["user.ban", "user.unban"]);
     });
 
+    it.each([
+        ["without an end", {}, true],
+        ["until a time to come", { banExpiresIn: 60 }, true],
+        ["whose end has passed", { banExpiresIn: -60 }, false],
+    ])("closes the account to work of its own on a ban %s", async (_name, end, closed) => {
+        await as(adminId).mutation(banUser as never, { ...end, userId: memberId } as never);
+
+        await expect(harness.run(async (ctx: any) => await isAccountClosed(ctx, memberId))).resolves.toBe(closed);
+        await expect(harness.run(async (ctx: any) => await judgeAccount(ctx, memberId))).resolves.toMatchObject({ status: closed ? "banned" : "ok" });
+    });
+
     it("refuses to ban oneself or another admin", async () => {
         await expect(as(adminId).mutation(banUser as never, { userId: adminId } as never)).rejects.toMatchObject(forbidden);
         await expect(as(adminId).mutation(banUser as never, { userId: otherAdminId } as never)).rejects.toMatchObject(forbidden);
@@ -243,6 +256,33 @@ describe("bans and sessions", () => {
         const row = await readUser(otherAdminId);
 
         expect(row.banned).toBeUndefined();
+    });
+
+    it("writes the ban and its audit entry, and leaves the rest to two jobs on the banned user's shard, the tokens first", async () => {
+        jobsQueueMessages.length = 0;
+
+        await as(adminId).mutation(banUser as never, { userId: memberId } as never);
+
+        expect(await readUser(memberId)).toMatchObject({ banned: true });
+        expect(await auditActions()).toEqual(["user.ban"]);
+        // Its tick is due at once, which revokes what a lost job left.
+        await expect(seed(async (db) => await db.shardActivity.findFirst({ where: { shardKey: memberId } }))).resolves.toMatchObject({
+            nextDueAt: expect.any(Number),
+        });
+        expect(jobsQueueMessages.map((message) => message.body)).toEqual([
+            expect.objectContaining({ functionPath: expect.stringContaining("revokeTokensOfClosedAccount"), shardKey: memberId }),
+            expect.objectContaining({ args: { userId: memberId }, functionPath: expect.stringContaining("stopSuspendedAccount"), shardKey: memberId }),
+        ]);
+    });
+
+    it("sends the second job when the queue refuses the first, and says that it failed", async () => {
+        jobsQueueMessages.length = 0;
+        vi.spyOn(env.QUEUE_JOBS as { send: () => Promise<void> }, "send").mockRejectedValueOnce(new Error("the queue is down"));
+
+        await expect(as(adminId).mutation(banUser as never, { userId: memberId } as never)).rejects.toThrow("the queue is down");
+
+        expect(await readUser(memberId)).toMatchObject({ banned: true });
+        expect(jobsQueueMessages.map((message) => message.body.functionPath)).toEqual([expect.stringContaining("stopSuspendedAccount")]);
     });
 
     it("revokes every session of another user, never the caller's own", async () => {

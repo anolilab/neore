@@ -159,7 +159,12 @@ export const continuationFailureMessage = (error: unknown): string => {
         return "This tool request is no longer pending.";
     }
 
-    if (isAgentRunError(error, "left-organization") || isAgentRunError(error, "organization-policy") || error instanceof OrganizationModelPolicyError) {
+    if (
+        isAgentRunError(error, "account-closed") ||
+        isAgentRunError(error, "left-organization") ||
+        isAgentRunError(error, "organization-policy") ||
+        error instanceof OrganizationModelPolicyError
+    ) {
         return error.message;
     }
 

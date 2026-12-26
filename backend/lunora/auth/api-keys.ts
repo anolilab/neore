@@ -18,6 +18,8 @@ import { readApiKeyIdentity } from "../public-api/identity";
 import { API_RESOURCES, scopesFromStrings, scopesToStrings } from "../public-api/scopes";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_API_KEYS_PER_USER } from "./api-key-limits";
+import { refuseEndedSignIn, standingOfSignIn } from "./lib/caller-session";
+import { requestSignIn, requestSignInIsGrant } from "./lib/request-sign-in";
 
 export { MAX_API_KEYS_PER_USER } from "./api-key-limits";
 
@@ -28,17 +30,24 @@ const DAY_SECONDS = 24 * 60 * 60;
 /** The expiries the settings dialog offers; anything else is refused. `null` = never. */
 export const ALLOWED_EXPIRY_DAYS: ReadonlyArray<number> = [7, 30, 90, 180, 365];
 
-/** What key creation needs to know about the caller, in one read. */
+/** What key creation needs to know about the caller, in one read: `signIn` is the one the request names (`lib/request-sign-in.ts`). */
 export const getApiKeyCreationState = internalQuery
-    .input({ userId: v.string() })
-    .output(v.object({ existingKeys: v.number(), isAnonymous: v.boolean() }))
-    .query(async ({ args, ctx }) => {
-        const [{ page }, user] = await Promise.all([
-            ctx.db.apikey.findMany({ limit: MAX_API_KEYS_PER_USER + 1, where: { referenceId: args.userId } }),
-            ctx.db.user.findFirst({ where: { _id: ctx.db.asId("user", args.userId) } }),
+    .input({ signIn: v.optional(v.string().max(MAX_LENGTH.id)), userId: v.string(), viaGrant: v.boolean() })
+    .output(
+        v.object({
+            existingKeys: v.number(),
+            isAnonymous: v.boolean(),
+            standing: v.union(v.literal("own"), v.literal("extension"), v.literal("impersonated"), v.null()),
+        }),
+    )
+    .query(async ({ args: { signIn, userId, viaGrant }, ctx }) => {
+        const [standing, { page }, user] = await Promise.all([
+            signIn === undefined ? null : standingOfSignIn(ctx, { signIn, userId, viaGrant }),
+            ctx.db.apikey.findMany({ limit: MAX_API_KEYS_PER_USER + 1, where: { referenceId: userId } }),
+            ctx.db.user.findFirst({ where: { _id: ctx.db.asId("user", userId) } }),
         ]);
 
-        return { existingKeys: page.length, isAnonymous: user?.isAnonymous === true };
+        return { existingKeys: page.length, isAnonymous: user?.isAnonymous === true, standing };
     });
 
 export const createScopedApiKey = authAction
@@ -61,7 +70,9 @@ export const createScopedApiKey = authAction
     .action(async ({ args, ctx }) => {
         // A key must never mint a key. The RPC surface does not accept API keys
         // today (`public-api/identity.ts`); this holds if that ever changes.
-        if (readApiKeyIdentity(await ctx.auth.getIdentity(), ctx.auth.userId)) {
+        const identity = await ctx.auth.getIdentity();
+
+        if (readApiKeyIdentity(identity, ctx.auth.userId)) {
             throw new LunoraError("FORBIDDEN", "API keys cannot create API keys");
         }
 
@@ -89,7 +100,13 @@ export const createScopedApiKey = authAction
             throw new LunoraError("BAD_REQUEST", `Expiry must be one of ${ALLOWED_EXPIRY_DAYS.join(", ")} days, or none`);
         }
 
-        const state = await ctx.runQuery(internal.auth.api_keys.getApiKeyCreationState, { userId: ctx.user.userId });
+        const state = await ctx.runQuery(internal.auth.api_keys.getApiKeyCreationState, {
+            signIn: requestSignIn(identity),
+            userId: ctx.user.userId,
+            viaGrant: requestSignInIsGrant(identity),
+        });
+
+        refuseEndedSignIn(state.standing);
 
         // A guest session is disposable and uninvited (see "INVITE-ONLY
         // REGISTRATION" in `auth/AGENTS.md`); a long-lived credential for it would

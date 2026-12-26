@@ -1,5 +1,5 @@
 import type { MessageDescriptor } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
+import { msg, plural } from "@lingui/core/macro";
 import type { ReturnOf } from "@lunora/react";
 import type { api } from "@neore/backend/api";
 import type { AuditGroup, AuditKind } from "@neore/backend/organization-security/audit-kinds";
@@ -46,8 +46,10 @@ const KIND_LABELS: Record<AuditKind, MessageDescriptor> = {
     "scim.token_renewed": msg`Token of the company directory renewed`,
     "security.domain_join_off": msg`Joining by company address turned off`,
     "security.domain_join_on": msg`Joining by company address turned on`,
+    "security.ip_ranges_changed": msg`Allowed IP addresses changed`,
     "security.reset_by_support": msg`Security rules reset by support`,
     "security.sign_in_rule_changed": msg`Sign-in rule changed`,
+    "security.session_length_changed": msg`Length of sign-ins changed`,
     "session.started": msg`Signed in`,
     "sso.added": msg`Single sign-on connected`,
     "sso.changed": msg`Single sign-on changed`,
@@ -85,6 +87,7 @@ const WORDS: Record<string, MessageDescriptor> = {
     email_otp: msg`email code`,
     enterprise: msg`Enterprise`,
     free: msg`Free`,
+    listed: msg`only listed addresses`,
     magic_link: msg`email link`,
     member: msg`member`,
     none: msg`not set`,
@@ -111,10 +114,19 @@ const words = (value: string, translate: Translate): string =>
         .map((part) => (Object.hasOwn(WORDS, part) ? translate(WORDS[part]!) : part))
         .join(", ");
 
+// eslint-disable-next-line no-restricted-syntax -- a message with a plural in it, no conversion to a string
+const hoursMessage = (count: number): MessageDescriptor => msg`${plural(count, { one: "# hour", other: "# hours" })}`;
+
+const hours = (value: string, translate: Translate): string => (value === "none" ? words(value, translate) : translate(hoursMessage(Number(value))));
+
 /** What changed, as in "member → admin" or "password, second factor"; `undefined` when the event says no more than its kind. */
-export const auditDetail = ({ from, to }: Pick<AuditEntry, "from" | "to">, translate: Translate): string | undefined => {
+export const auditDetail = ({ from, kind, to }: Pick<AuditEntry, "from" | "kind" | "to">, translate: Translate): string | undefined => {
     if (to === undefined) {
         return undefined;
+    }
+
+    if (kind === "security.session_length_changed") {
+        return `${hours(from ?? "none", translate)} → ${hours(to, translate)}`;
     }
 
     return from === undefined ? words(to, translate) : `${words(from, translate)} → ${words(to, translate)}`;

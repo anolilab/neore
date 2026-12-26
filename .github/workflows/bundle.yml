@@ -6,7 +6,30 @@ on: # yamllint disable-line rule:truthy
     # eslint-disable-next-line yml/no-empty-mapping-value
     pull_request: # yamllint disable-line rule:empty-values
         types: ["opened", "synchronize", "reopened"]
-    merge_group: # yamllint disable-line rule:empty-values
+        # Only what can reach the web client's bundle: the app, the workspace packages it
+        # imports (the Rust device core is not one), the backend modules it imports
+        # (`@neore/backend/*`), the dependency set and the budget itself. Tests, stories and
+        # docs never ship. It is not a required check: a workflow-level `paths:` filter cannot
+        # leave a pull request waiting, and the merge queue does not run it (it would ignore
+        # `paths:` and build the web app for a check nothing waits on).
+        paths:
+            - "apps/web/**"
+            - "packages/**"
+            - "backend/**"
+            - "package.json"
+            - "pnpm-lock.yaml"
+            - "pnpm-workspace.yaml"
+            - "tsconfig.base.json"
+            - "vis.config.ts"
+            - ".nvmrc"
+            - "scripts/check-web-bundle.ts"
+            - ".github/workflows/bundle.yml"
+            - "!packages/device-core/**"
+            - "!packages/device-core-node/**"
+            - "!**/*.test.ts"
+            - "!**/*.test.tsx"
+            - "!**/*.stories.tsx"
+            - "!**/*.md"
 
 concurrency:
     group: "${{ github.workflow }}-${{ github.ref }}"
@@ -54,7 +77,8 @@ jobs:
             - name: "Build the web client"
               shell: "bash"
               env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
+                  # Vite runs out of memory at 4096, see the same build in deploy.yml.
+                  NODE_OPTIONS: "--max-old-space-size=8192"
                   VITE_LUNORA_URL: "http://localhost:8788"
                   VITE_SITE_URL: "http://localhost:5173"
                   VITE_LLM_GATEWAY_URL: "http://localhost:5173/llm-gateway"

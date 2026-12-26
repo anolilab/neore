@@ -71,6 +71,7 @@ beforeAll(async () => {
     registerModule(registry, "chat_functions", await import("./functions"));
     registerModule(registry, "chat_goals_internal", await import("./goals/internal"));
     registerModule(registry, "chat_memory_chat", await import("./memory-chat"));
+    registerModule(registry, "organization_security_session_proof", await import("../organization-security/session-proof"));
     registerModule(registry, "projects_functions", await import("../projects/functions"));
     registerModule(registry, "skills_learned_run", await import("../skills/learned-run"));
     registerModule(registry, "chat_streaming", await import("./streaming"));

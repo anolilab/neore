@@ -50,10 +50,14 @@ const entry = (id: string, overrides: Partial<AcpWorktree> = {}): AcpWorktree =>
 /** A registry held in memory, as the core keeps it, with the view it answers. */
 const makeCore = (worktrees: AcpWorktree[]) => {
     const registry = [...worktrees];
+    const consents: AcpView["consents"] = [
+        { agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: "/code/repo" },
+        { agentKey: "claude", folderId: "f2", folderLabel: "other", folderPath: "/code/other" },
+    ];
     const view = (): AcpView => {
         return {
             agents: [],
-            consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: "/code/repo" }],
+            consents: [...consents],
             envNames: [],
             folderFeatures: { f1: { worktrees: true } },
             worktrees: [...registry],
@@ -71,6 +75,7 @@ const makeCore = (worktrees: AcpWorktree[]) => {
 
             return at !== -1;
         }),
+        consents,
         registry,
         signWorktreeState: vi.fn((payload: string) => `signed:${payload.length}`),
     };
@@ -323,6 +328,42 @@ describe("the cleanup of worktrees whose chat is gone", () => {
 
         expect(remove).not.toHaveBeenCalled();
         expect(sweep.view().kept).toEqual([]);
+    });
+
+    it("leaves the worktrees of a folder alone while no agent is approved for it, and keeps the person's keep", async () => {
+        const { backend, keeps, remove, sweep } = rig(
+            [entry("0a1b2c3d", { folderId: "f3" }), entry("ffeeddcc", { folderId: "f3" })],
+            { "0a1b2c3d": { since: 0, state: "deleted" } },
+            { keeps: [worktreeKey("f3", "ffeeddcc")] },
+        );
+
+        await sweep.run();
+
+        expect(backend.sent).toHaveLength(0);
+        expect(remove).not.toHaveBeenCalled();
+        expect(sweep.view()).toEqual({ kept: [], unlinked: [] });
+        expect(keeps.kept).toEqual(new Set([worktreeKey("f3", "ffeeddcc")]));
+    });
+
+    it("lists only worktrees of approved folders, also after a pass that began before the approval went, and lists them again once it is back", async () => {
+        const { backend, core, sweep } = rig([entry("0a1b2c3d")], { "0a1b2c3d": { state: "unknown" } });
+        const pass = sweep.run();
+        const withdrawn = [...core.consents];
+
+        core.consents.length = 0;
+
+        await pass;
+
+        // The pass asked and has its answer: it still worked with the approvals it had read.
+        expect(backend.asked()).toHaveLength(1);
+        expect(sweep.view()).toEqual({ kept: [], unlinked: [] });
+
+        // A pass meanwhile does not lose the row.
+        await sweep.run();
+        core.consents.push(...withdrawn);
+
+        expect(sweep.view().unlinked).toEqual([{ branch: "neore/0a1b2c3d", folderId: "f1", id: "0a1b2c3d" }]);
+        expect(backend.asked()).toHaveLength(1);
     });
 
     it("forgets a keep once the worktree is no longer registered", async () => {

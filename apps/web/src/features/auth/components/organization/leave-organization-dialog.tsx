@@ -50,7 +50,7 @@ const LeaveOrganizationDialog = ({ className, classNames, onOpenChange, organiza
             });
 
             if (activeOrganization?.id === organization.id) {
-                refetchActiveOrganization?.();
+                void refetchActiveOrganization?.();
             }
 
             await refetchOrganizations?.();

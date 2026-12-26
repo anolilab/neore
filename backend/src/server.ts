@@ -14,11 +14,9 @@ import { identityFromBearerClaims } from "./bearer-identity";
 import { withoutExtensionCookie } from "./extension-cookie.js";
 import { createJwksCache, type JwksCache, JwksUnavailableError } from "./jwks-cache.js";
 import { inTimingFrame, installFetchTiming, isTimingEnabled, logTiming, timedD1 } from "./development-timing.js";
-import { env as workerEnv } from "cloudflare:workers";
 
 import { authorizeBilling } from "../lunora/billing/authorize.js";
 import { buildCreemAdapter } from "../lunora/billing/creem-adapter.js";
-import { allowLocalJurisdiction } from "../lunora/lib/local-jurisdiction.js";
 import { routedShardNamespace } from "../lunora/lib/shard-namespace.js";
 import { posthogErrorSink } from "./posthog-sink.js";
 import { defineApp } from "../lunora/_generated/app.js";
@@ -30,6 +28,7 @@ import { isPublicApiPath, resolveApiKeyIdentity } from "../lunora/public-api/ide
 import { errorResponse as publicApiErrorResponse, PublicApiError } from "../lunora/public-api/errors.js";
 import type { AccessSubject } from "../lunora/organization-security/access-reader.js";
 import { accessReaderFor, AccessUnavailableError } from "../lunora/organization-security/access-reader.js";
+import { addressOfRequest } from "../lunora/organization-security/request-address.js";
 import type { CallerRefusal } from "../lunora/organization-security/refused-caller.js";
 import { mayRefusedCallerRun, refusalOf } from "../lunora/organization-security/refused-caller.js";
 import { LunoraError } from "lunorash/server";
@@ -215,14 +214,14 @@ const NOBODY: Caller = { identity: null, refusal: null };
  * The access question for an identity: an API key by the account behind it, anything else by the exact session it names. An
  * identity that names neither has no session to find, so it is nobody.
  */
-const subjectOf = (identity: { [claim: string]: unknown; userId: string }): AccessSubject => {
+const subjectOf = (identity: { [claim: string]: unknown; userId: string }, address: string | null): AccessSubject => {
     if (identity.authMethod === "api_key") {
-        return { kind: "credential", userId: identity.userId };
+        return { address, kind: "credential", userId: identity.userId };
     }
 
     const sessionId = identity.sessionId ?? identity.grantSessionId;
 
-    return { kind: "session", sessionId: typeof sessionId === "string" ? sessionId : "", userId: identity.userId };
+    return { address, kind: "session", sessionId: typeof sessionId === "string" ? sessionId : "", userId: identity.userId };
 };
 
 /**
@@ -230,20 +229,27 @@ const subjectOf = (identity: { [claim: string]: unknown; userId: string }): Acce
  * organizations (`lunora/organization-security/`). The ONE place every RPC, HTTP route, live-query socket, ticket and API key
  * passes. A refused caller keeps its identity, with the refusals as a claim, for the procedures that explain them; everything
  * else answers `refusal`. Throws `AccessUnavailableError` when the rows cannot be read.
+ *
+ * `clientAddress` goes with a person's own sign-in, for the screen where an owner sets the address rule: it must let them in too.
  */
-const judged = async (env: Env, identity: { [claim: string]: unknown; userId: string } | null): Promise<Caller> => {
+const judged = async (env: Env, request: Request, identity: { [claim: string]: unknown; userId: string } | null): Promise<Caller> => {
     if (identity === null) {
         return NOBODY;
     }
 
-    const verdict = await accessReaderFor(env.DB)(subjectOf(identity));
+    const address = await addressOfRequest(request);
+    const verdict = await accessReaderFor(env.DB)(subjectOf(identity, address));
 
     if (verdict.status === "gone") {
         return NOBODY;
     }
 
     return {
-        identity: verdict.status === "refused" ? { ...identity, accessRefusals: verdict.refusals } : { ...identity },
+        identity: {
+            ...identity,
+            ...(identity.sessionId !== undefined && address !== null && { clientAddress: address }),
+            ...(verdict.status === "refused" && { accessRefusals: verdict.refusals }),
+        },
         refusal: refusalOf(verdict),
     };
 };
@@ -365,6 +371,7 @@ const resolveCaller = async (env: Env, request: Request): Promise<Caller> => {
     if (isPublicApiPath(new URL(request.url).pathname)) {
         return await judged(
             env,
+            request,
             await resolveApiKeyIdentity(request, async (key) => {
                 const auth = await authFor(env);
 
@@ -381,14 +388,8 @@ const resolveCaller = async (env: Env, request: Request): Promise<Caller> => {
     // anonymous upgrade or a signed-out re-authentication.
     const identity = await resolveWsTicketIdentity(request, env.DB, async (sessionRequest) => await resolveSessionIdentity(env, sessionRequest));
 
-    return await judged(env, identity ? { ...identity } : null);
+    return await judged(env, request, identity ? { ...identity } : null);
 };
-
-// workerd (`lunora dev`) does not implement Durable Object jurisdictions, and the schema pins the
-// EU; codegen reads that as a literal, so nothing can be left out of the generated code. Module
-// scope, so every entry point of the isolate is covered. Development only.
-// eslint-disable-next-line unicorn/no-top-level-side-effects -- must run before any entry point of the isolate
-allowLocalJurisdiction(workerEnv as Parameters<typeof allowLocalJurisdiction>[0]);
 
 const app = defineApp<Env>()
     .shard((env) => routedShardNamespace(env.SHARD, env))
@@ -755,7 +756,7 @@ const withCors = (response: Response, request: Request): Response => {
     // NOT open a subscription, and fell back to polling — a single authenticated
     // first paint issued 96 RPCs. Nothing is lost by skipping: browsers do not
     // apply CORS to the WebSocket handshake, which has its own origin model, and
-    // the upgrade is gated by `LUNORA_ALLOWED_ORIGINS` plus the RPC auth checks.
+    // Lunora itself refuses a cross-origin upgrade that carries a cookie. One without a cookie proves who it is with a ticket.
     if (response.status === 101 || (response as { webSocket?: unknown }).webSocket) {
         return response;
     }
@@ -858,7 +859,7 @@ export default {
 
         try {
             ticketResponse = await handleWsTicketRequest(request, env.DB, async (ticketRequest) => {
-                const { identity, refusal } = await judged(env, await resolveSessionIdentity(env, ticketRequest));
+                const { identity, refusal } = await judged(env, ticketRequest, await resolveSessionIdentity(env, ticketRequest));
 
                 if (refusal) {
                     throw new LunoraError(refusal.code, refusal.message, { status: 403 });

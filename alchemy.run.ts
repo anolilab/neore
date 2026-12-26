@@ -11,6 +11,7 @@ import { resolveDataJurisdiction } from "./backend/lunora/lib/data-jurisdiction"
 import { encryptionKeyProblem, OPTIONAL_ENV_KEYS, REQUIRED_ENV_KEYS } from "./backend/lunora/lib/env-validation";
 import { JOBS_QUEUE_CONSUMER, SUB_AGENTS_QUEUE_CONSUMER } from "./backend/lunora/lib/job-queue-config";
 import { jobs, jobsDeadLetters, subAgents } from "./backend/lunora/queues";
+import { clientAddressKey } from "./packages/client-address/src/index";
 import { GATEWAY_CRONS } from "./services/llm-gateway/src/crons";
 import { previewDeploy } from "./scripts/preview-domain";
 import {
@@ -241,6 +242,7 @@ const PLAIN_ENV_KEYS = new Set([
     "SIGNUP_INVITE_ONLY",
     "SLACK_CONNECTOR_CLIENT_ID",
     "SPOTIFY_CLIENT_ID",
+    "TEAM_PLAN_LIMITS",
     "TEAMMATE_STEERING",
     "TURNSTILE_SITE_KEY",
     // Web Push: the public half is handed to every browser anyway.
@@ -831,7 +833,11 @@ export const Website = Cloudflare.Worker("website", {
         flags: ["nodejs_compat_v2", "global_fetch_strictly_public"],
     },
     domain: customDomain(requireEnv("SITE_URL"), "SITE_URL"),
-    env: boundWhereSet(["ELEVENLABS_API_KEY", "POSTHOG_PERSONAL_API_KEY"]),
+    env: {
+        ...boundWhereSet(["ELEVENLABS_API_KEY", "POSTHOG_PERSONAL_API_KEY"]),
+        // Signs the visitor's address on the calls this Worker makes for them (`packages/client-address`). The backend derives the same key.
+        CLIENT_ADDRESS_KEY: secret(await clientAddressKey(requireEnv("LLM_GATEWAY_SIGNING_SECRET"))),
+    },
     // Only the web Worker, and only where ACCESS_ENABLED asks for it (see above).
     ...(accessEnabled ? { access: { policies: [{ decision: "allow" as const, include: accessEmails.map((email) => ({ email })) }], previews: false } } : {}),
     main: "./apps/web/dist/server/index.js",

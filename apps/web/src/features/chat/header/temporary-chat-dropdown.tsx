@@ -15,6 +15,7 @@ import { toast } from "sonner";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { guarded } from "@/lib/guarded";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 // Preset retention values in hours
@@ -181,10 +182,12 @@ const TemporaryChatDropdown: FC<TemporaryChatDropdownProps> = ({ className, thre
             }
         };
 
-        globalThis.addEventListener("newTemporaryChat", handleKeyboardShortcut);
+        const onShortcut = guarded(handleKeyboardShortcut);
+
+        globalThis.addEventListener("newTemporaryChat", onShortcut);
 
         return () => {
-            globalThis.removeEventListener("newTemporaryChat", handleKeyboardShortcut);
+            globalThis.removeEventListener("newTemporaryChat", onShortcut);
         };
     }, [defaultRetentionHours, isExistingThread, isTemporary, threadId, makeThreadTemporary, convertToPermanent, setPendingSettings, t, formatHours]);
 

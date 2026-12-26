@@ -48,6 +48,7 @@ const USER = "user-1";
 interface State {
     existingKeys: number;
     isAnonymous: boolean;
+    standing: "extension" | "impersonated" | "own" | null;
 }
 
 describe("createScopedApiKey", () => {
@@ -70,8 +71,8 @@ describe("createScopedApiKey", () => {
         await (createScopedApiKey as unknown as { handler: (ctx: object, args: object) => Promise<unknown> }).handler(context(), args);
 
     beforeEach(() => {
-        state = { existingKeys: 0, isAnonymous: false };
-        identity = null;
+        state = { existingKeys: 0, isAnonymous: false, standing: "own" };
+        identity = { sessionId: "session-1", userId: USER };
         runQuery.mockClear();
         session.current = { activeOrganization: null, email: "u@example.com", id: USER, isAdmin: false, name: "U", userId: USER };
         createApiKey.mockReset();
@@ -152,7 +153,7 @@ describe("createScopedApiKey", () => {
     });
 
     it("refuses a guest account", async () => {
-        state = { existingKeys: 0, isAnonymous: true };
+        state = { existingKeys: 0, isAnonymous: true, standing: "own" };
 
         await expect(create({ name: "CI", scopes: ["threads:read"] })).rejects.toMatchObject({ code: "FORBIDDEN" });
 
@@ -162,7 +163,7 @@ describe("createScopedApiKey", () => {
     it("reads the creation state of the authenticated user, not of anyone else", async () => {
         await create({ name: "CI", scopes: ["threads:read"] });
 
-        expect(runQuery).toHaveBeenCalledExactlyOnceWith(expect.anything(), { userId: USER });
+        expect(runQuery).toHaveBeenCalledExactlyOnceWith(expect.anything(), { signIn: "session-1", userId: USER, viaGrant: false });
     });
 
     it("refuses a key minted by an API key", async () => {
@@ -181,12 +182,23 @@ describe("createScopedApiKey", () => {
         expect(createApiKey).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ["has ended", null, "UNAUTHORIZED"],
+        ["was an admin's", "impersonated", "FORBIDDEN"],
+    ] as const)("refuses a key from a sign-in that %s, though the request still passed the door", async (_case, standing, code) => {
+        state = { existingKeys: 0, isAnonymous: false, standing };
+
+        await expect(create({ name: "CI", scopes: ["threads:read"] })).rejects.toMatchObject({ code });
+
+        expect(createApiKey).not.toHaveBeenCalled();
+    });
+
     it("allows the last free slot and refuses the one after", async () => {
-        state = { existingKeys: MAX_API_KEYS_PER_USER - 1, isAnonymous: false };
+        state = { existingKeys: MAX_API_KEYS_PER_USER - 1, isAnonymous: false, standing: "own" };
 
         await expect(create({ name: "CI", scopes: ["threads:read"] })).resolves.toBeDefined();
 
-        state = { existingKeys: MAX_API_KEYS_PER_USER, isAnonymous: false };
+        state = { existingKeys: MAX_API_KEYS_PER_USER, isAnonymous: false, standing: "own" };
 
         await expect(create({ name: "CI", scopes: ["threads:read"] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
         expect(createApiKey).toHaveBeenCalledOnce();
@@ -208,7 +220,7 @@ describe("getApiKeyCreationState", () => {
         (await harness.run(async (ctx: any) => {
             const userId = await seed(ctx);
 
-            return await ctx.runQuery(getApiKeyCreationState, { userId });
+            return await ctx.runQuery(getApiKeyCreationState, { userId, viaGrant: false });
         })) as State;
 
     const insertUser = async (ctx: any, overrides: object = {}): Promise<string> =>
@@ -231,13 +243,29 @@ describe("getApiKeyCreationState", () => {
             return me;
         });
 
-        expect(result).toStrictEqual({ existingKeys: 2, isAnonymous: false });
+        expect(result).toStrictEqual({ existingKeys: 2, isAnonymous: false, standing: null });
     });
 
     it("reports a guest account", async () => {
         const result = await stateOf(async (ctx) => await insertUser(ctx, { isAnonymous: true }));
 
-        expect(result).toStrictEqual({ existingKeys: 0, isAnonymous: true });
+        expect(result).toStrictEqual({ existingKeys: 0, isAnonymous: true, standing: null });
+    });
+
+    it("tells a live sign-in of the caller from one that is gone", async () => {
+        const standings = await harness.run(async (ctx: any) => {
+            const userId = await insertUser(ctx);
+            const signIn = await ctx.db.insert("session", { createdAt: 1, expiresAt: Date.now() + 60_000, token: "t", updatedAt: 1, userId });
+            const live = await ctx.runQuery(getApiKeyCreationState, { signIn, userId, viaGrant: false });
+
+            await ctx.db.delete("session", signIn);
+
+            const gone = await ctx.runQuery(getApiKeyCreationState, { signIn, userId, viaGrant: false });
+
+            return [live.standing, gone.standing];
+        });
+
+        expect(standings).toStrictEqual(["own", null]);
     });
 
     it("stops counting one past the limit, which is all the limit check needs", async () => {

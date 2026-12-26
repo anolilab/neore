@@ -7,13 +7,14 @@ import { memo, useMemo } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
 import { useDiffViewStore } from "../lib/diff-view-store";
+import { useHunkRow } from "../lib/use-hunk-row";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
     context: "",
-    hunk: "bg-muted text-muted-foreground",
+    hunk: "bg-muted text-muted-foreground focus-visible:ring-ring scroll-mt-4 outline-none focus-visible:ring-2 focus-visible:ring-inset",
     meta: "text-muted-foreground italic",
     remove: "bg-red-500/10 text-red-700 dark:text-red-300",
 };
@@ -56,6 +57,7 @@ const DiffRow = memo(
     }) => {
         const { target } = row;
         const copyLabel = useLineCopyLabel(target);
+        const hunkRow = useHunkRow(row);
         // The row is a button named for what it does and the line it holds (a button's content is not read apart from its name).
         const { handlers, revealed } = useRowReveal(
             alwaysRevealed || copiedUrl !== undefined,
@@ -68,10 +70,11 @@ const DiffRow = memo(
                       tabStop,
                   }
                 : undefined,
+            hunkRow && onFocusLost,
         );
 
         return (
-            <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} {...handlers}>
+            <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} {...handlers} {...hunkRow}>
                 <DiffLineLink
                     copiedUrl={copiedUrl}
                     fileLink={fileLink}

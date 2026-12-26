@@ -321,6 +321,9 @@ catalogs:
     better-auth:
       specifier: 1.7.31
       version: 1.7.31
+    ipaddr.js:
+      specifier: 2.5.0
+      version: 2.5.0
     jose:
       specifier: 6.3.1
       version: 6.3.1
@@ -2099,6 +2102,9 @@ importers:
       '@neore/chat-ui':
         specifier: workspace:*
         version: link:../../packages/chat-ui
+      '@neore/client-address':
+        specifier: workspace:*
+        version: link:../../packages/client-address
       '@neore/client-runtime':
         specifier: workspace:*
         version: link:../../packages/client-runtime
@@ -2676,6 +2682,9 @@ importers:
       '@neore/ai':
         specifier: workspace:*
         version: link:../packages/ai
+      '@neore/client-address':
+        specifier: workspace:*
+        version: link:../packages/client-address
       '@neore/preview-wire':
         specifier: workspace:*
         version: link:../packages/preview-wire
@@ -2706,6 +2715,9 @@ importers:
       hono:
         specifier: 5.0.5
         version: 5.0.5
+      ipaddr.js:
+        specifier: catalog:auth
+        version: 2.5.0
       jose:
         specifier: catalog:auth
         version: 6.3.1
@@ -2952,6 +2964,18 @@ importers:
       storybook:
         specifier: catalog:storybook
         version: 11.0.7(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1)
+      typescript:
+        specifier: catalog:tsc
+        version: 6.0.3
+      vitest:
+        specifier: catalog:test
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.1.0(@napi-rs/canvas@1.2.1)(@noble/hashes@2.5.1))(msw@3.0.13(@types/node@26.6.12)(graphql@16.11.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/client-address:
+    devDependencies:
+      '@types/node':
+        specifier: catalog:types
+        version: 26.6.12
       typescript:
         specifier: catalog:tsc
         version: 6.0.3
@@ -3656,6 +3680,9 @@ importers:
       '@neore/ai':
         specifier: workspace:*
         version: link:../../packages/ai
+      '@neore/client-address':
+        specifier: workspace:*
+        version: link:../../packages/client-address
       '@openrouter/ai-sdk-provider':
         specifier: catalog:ai
         version: 3.1.0(ai@7.0.139(zod@4.6.7))(zod@4.6.7)
@@ -20039,6 +20066,10 @@ packages:
   ipaddr.js@1.9.1:
     resolution: {integrity: sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g==}
     engines: {node: '>= 0.10'}
+
+  ipaddr.js@2.5.0:
+    resolution: {integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==}
+    engines: {node: '>= 10'}
 
   is-absolute@1.0.0:
     resolution: {integrity: sha512-dOWoqflvcydARa360Gvv18DZ/gRuHKi2NU/wU5X1ZFzdYfH29nkiNZsF3mp4OJ3H4yo9Mx8A/uAGNzpzPN3yBA==}
@@ -43300,6 +43331,8 @@ snapshots:
   ip-address@10.7.7: {}
 
   ipaddr.js@1.9.1: {}
+
+  ipaddr.js@2.5.0: {}
 
   is-absolute@1.0.0:
     dependencies:

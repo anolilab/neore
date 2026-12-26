@@ -14,9 +14,9 @@ import { browserExportUserPrefix } from "../browser/export-pages";
 import { withDependency } from "../lib/dependency";
 import { gdprLogger } from "../lib/logger";
 import { patchRow } from "../lib/patch";
-import { storedRow, storedRows } from "../lib/stored-row";
 import { countedWorkflowFileIds } from "../workflow/images";
 import { changeRefcount, ensureChatFileMetadata } from "./files";
+import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { ORG_SHARES_READ_BYTES } from "../gdpr/read-budget";
 import { MAX_LENGTH } from "../lib/validators";
 import { GRANT_PAGE_STATEMENTS, WRITE_STATEMENTS } from "./grant-revision";
@@ -246,7 +246,7 @@ export const chatFileMetadataForExport = internalQuery
 
         // Primary, as the grants are: a file uploaded moments before the export must be in it.
         const { page } = await ctx.db.chatFileMetadata.findMany({ consistency: "primary", where: { fileId: { in: fileIds } } });
-        const readRows = storedRows(page);
+        const readRows = page;
         const readBytes = readRows.reduce((total, row) => total + rowBytes(row), 0);
         // Two stores of the same bytes at once can each write a metadata row, so a file may have two: the export lists it once.
         const seen = new Set<string>();
@@ -307,7 +307,7 @@ export const repairChatFileMetadataForExport = internalMutation
 
         for (const fileId of fileIds) {
             // Primary: a lagging replica can still return a file the reaper has just deleted, and the repair would write its metadata.
-            const file = storedRow(await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: fileId } }));
+            const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: fileId } });
 
             if (!file) {
                 continue;
@@ -319,7 +319,7 @@ export const repairChatFileMetadataForExport = internalMutation
 
             // A reaper that deleted the file between the read and the write leaves the metadata just written orphaned: check the file
             // row again, at primary, and take the metadata back if it is gone. (The reaper also clears its file's metadata after the row.)
-            const stillThere = storedRow(await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: fileId } }));
+            const stillThere = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: fileId } });
 
             // This read is a whole row too, and the same mutation: its bytes count against the export's budget like the first.
             readBytes += stillThere ? rowBytes(stillThere) : 0;
@@ -572,7 +572,7 @@ export const collectGrantRevisionsForExport = internalQuery
         return {
             cursor: result.isDone ? null : result.continueCursor,
             // A count a merge is folding holds its tombstone (negated): the revision it stands for.
-            revisions: storedRows(result.page).map((row) => {
+            revisions: result.page.map((row) => {
                 return { revision: Math.abs(row.revision), threadId: row.threadId };
             }),
         };
@@ -657,6 +657,40 @@ export const eraseThreadSuggestionsAndInvites = async (ctx: MutationCtx, threadI
     ]);
 
     return full(suggestions) || full(summaries) || full(invites);
+};
+
+/** Invites one {@link eraseThreadInvitesForUser} batch takes, within the invocation's D1 statements: one read, then a write each. */
+const INVITES_ERASED = Math.floor((GRANT_PAGE_STATEMENTS - 1) / WRITE_STATEMENTS);
+
+/**
+ * One batch of the chat invites that name the user in any way: to their own chats, made by them on another's, accepted by them, or sent to
+ * their address. An invite outlives its use and its chat's grants, so the walk over the user's chats does not reach them all. One that
+ * somebody else accepted on another's chat stays, without the user: a lock of that chat finds its former readers by it
+ * (`notifications/locked-redact.ts`). From the primary, as {@link eraseGrantRevisionsForUser}.
+ */
+export const eraseThreadInvitesForUser = async (
+    ctx: Pick<MutationCtx, "db">,
+    { userEmail, userId }: { userEmail: string; userId: string },
+): Promise<BatchResult> => {
+    const invitedEmail = userEmail.trim().toLowerCase();
+    const { page } = await ctx.db.threadInvites.findMany({
+        consistency: "primary",
+        limit: INVITES_ERASED,
+        where: { OR: [{ ownerId: userId }, { invitedBy: userId }, { acceptedBy: userId }, ...(invitedEmail === "" ? [] : [{ invitedEmail }])] },
+    });
+
+    for (const invite of page) {
+        const isAnothers = invite.acceptedBy !== undefined && invite.acceptedBy !== userId && invite.ownerId !== userId;
+
+        await (isAnothers
+            ? ctx.db.patch("threadInvites", invite._id, {
+                  ...(invite.invitedBy === userId && { invitedBy: DELETED_USER_MARKER }),
+                  ...(invite.invitedEmail === invitedEmail && { invitedEmail: "" }),
+              })
+            : ctx.db.delete("threadInvites", invite._id));
+    }
+
+    return { hasMore: page.length >= INVITES_ERASED };
 };
 
 /**

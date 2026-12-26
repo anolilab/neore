@@ -1,3 +1,4 @@
+/* eslint-disable sonarjs/no-hardcoded-ip -- public addresses are what is judged here, and the ranges kept for examples are refused */
 /** Who may set an organization's sign-in rule, from which sign-in, and that an owner cannot shut themselves out. */
 import { lunoraTest } from "@lunora/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +11,10 @@ import {
     getSecurityFeatures,
     listMembersWithoutSecondFactor,
     resetOrganizationSecurity,
+    setAuditLog,
     setDomainJoin,
+    setIpRanges,
+    setSessionLength,
     setSignInRule,
 } from "./functions";
 import { deleteOrganizationSecurity, sweepOrphanedOrganizationSecurity } from "./erase";
@@ -122,8 +126,11 @@ describe("organization security settings", () => {
             auditLogSince: null,
             canEdit: false,
             domainJoin: false,
+            ipRanges: [],
+            isAddressLimited: false,
             organizationId: ORG,
             revision: 1,
+            sessionMaxHours: null,
             signInRule: "strong",
         });
 
@@ -169,6 +176,7 @@ describe("organization security settings", () => {
 
         await expect(save(OWNER, { expectedRevision: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
         await expect(as(OWNER).action(getSecurityFeatures as never, {} as never)).resolves.toStrictEqual({
+            accessLimits: false,
             auditLog: false,
             domainJoin: false,
             scim: false,
@@ -209,6 +217,105 @@ describe("organization security settings", () => {
 
             expect(row).toMatchObject({ signInRule: "strong" });
             expect(row).not.toHaveProperty("domainJoin");
+        });
+    });
+
+    describe("the limits on where and how long", () => {
+        const at = (clientAddress: string | undefined, sessionId = `s-${OWNER}`) => as(OWNER, { sessionId, ...(clientAddress && { clientAddress }) });
+        const setRanges = async (caller: ReturnType<typeof as>, ipRanges: string[], expectedRevision = 0) =>
+            await caller.action(setIpRanges as never, { expectedRevision, ipRanges, organizationId: ORG } as never);
+        const setHours = async (caller: ReturnType<typeof as>, sessionMaxHours: number | null, expectedRevision = 0) =>
+            await caller.action(setSessionLength as never, { expectedRevision, organizationId: ORG, sessionMaxHours } as never);
+
+        beforeEach(async () => {
+            await t.run(async (ctx: any) => {
+                await ctx.db.patch("session", `s-${OWNER}`, { authenticatedAt: Date.now() - 60_000, secondFactorAt: Date.now() });
+            });
+        });
+
+        it("keeps a list as it is compared, shows it to the owner alone, and takes it back", async () => {
+            await expect(setRanges(at("8.8.8.8"), ["8.8.8.8/24", " 2001:4860::1/32 ", "8.8.8.0/24"])).resolves.toStrictEqual({ revision: 1 });
+            await expect(at("8.8.8.8").query(getOrganizationSecurity as never, {} as never)).resolves.toMatchObject({
+                ipRanges: ["2001:4860::/32", "8.8.8.0/24"],
+                isAddressLimited: true,
+            });
+            await expect(as(MEMBER).query(getOrganizationSecurity as never, {} as never)).resolves.toMatchObject({ ipRanges: [], isAddressLimited: true });
+
+            flag.on = false;
+            await expect(setRanges(at("8.8.8.8"), [], 1)).resolves.toStrictEqual({ revision: 2 });
+
+            const [row] = await rowsOf("organizationSecurity");
+
+            expect(row).not.toHaveProperty("ipRanges");
+        });
+
+        it.each(["9.9.9.9", undefined])("refuses a list the owner is not in themselves (at %s), a second factor or not", async (address) => {
+            await expect(setRanges(at(address), ["8.8.8.0/24"])).rejects.toMatchObject({ data: { code: "WOULD_LOCK_OUT", reason: "ip_address" } });
+        });
+
+        it("needs the owner to have a way back in: two-factor, or a passkey that checked them", async () => {
+            await t.run(async (ctx: any) => {
+                await ctx.db.patch("user", OWNER, { twoFactorEnabled: false });
+            });
+            await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24"])).rejects.toMatchObject({ data: { code: "SECOND_FACTOR_NEEDED" } });
+
+            await t.run(async (ctx: any) => {
+                await ctx.db.patch("session", `s-${OWNER}`, { secondFactorKind: "passkey" });
+            });
+            // The sign-in was made with one that is gone.
+            await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24"])).rejects.toMatchObject({ data: { code: "SECOND_FACTOR_NEEDED" } });
+
+            await t.run(async (ctx: any) => {
+                await ctx.db.insert("passkey", {
+                    backedUp: false,
+                    counter: 0,
+                    credentialID: "c",
+                    deviceType: "singleDevice",
+                    publicKey: "k",
+                    userId: OWNER,
+                });
+            });
+            await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24"])).resolves.toStrictEqual({ revision: 1 });
+        });
+
+        it("names the entry that is no public range", async () => {
+            await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24", "10.0.0.0/8"])).rejects.toMatchObject({
+                data: { code: "IP_RANGE_INVALID", entry: "10.0.0.0/8" },
+            });
+        });
+
+        it("lets an owner who came in from outside with a code correct the list", async () => {
+            await setRanges(at("8.8.8.8"), ["8.8.8.0/24"]);
+            await expect(setRanges(at("9.9.9.9"), ["9.9.9.0/24"], 1)).resolves.toStrictEqual({ revision: 2 });
+        });
+
+        it("takes a length it offers, from a sign-in that is younger, and takes it back", async () => {
+            await expect(setHours(at("8.8.8.8"), 9)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+            await expect(setHours(at("8.8.8.8"), 8)).resolves.toStrictEqual({ revision: 1 });
+            await expect(as(MEMBER).query(getOrganizationSecurity as never, {} as never)).resolves.toMatchObject({ sessionMaxHours: 8 });
+            await expect(setHours(at("8.8.8.8"), null, 1)).resolves.toStrictEqual({ revision: 2 });
+
+            await seedSession(t, "old", OWNER, { authenticatedAt: Date.now() - 9 * 3_600_000, secondFactorKind: "totp" });
+            await expect(setHours(at("8.8.8.8", "old"), 8, 2)).rejects.toMatchObject({ data: { code: "WOULD_LOCK_OUT", reason: "session_expired" } });
+        });
+
+        it("needs an owner and the feature, and writes down that it changed, never the addresses", async () => {
+            await expect(setHours(as(MEMBER), 8)).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+            flag.on = false;
+            await expect(setHours(at("8.8.8.8"), 8)).rejects.toMatchObject({ code: "FORBIDDEN" });
+            await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24"])).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+            flag.on = true;
+            await at("8.8.8.8").action(setAuditLog as never, { expectedRevision: 0, isOn: true, organizationId: ORG } as never);
+            await setRanges(at("8.8.8.8"), ["8.8.8.0/24"], 1);
+            await setHours(at("8.8.8.8"), 24, 2);
+
+            const events = await rowsOf("organizationAuditEvents");
+
+            expect(events).toContainEqual(expect.objectContaining({ from: "none", kind: "security.ip_ranges_changed", to: "listed" }));
+            expect(events).toContainEqual(expect.objectContaining({ from: "none", kind: "security.session_length_changed", to: "24" }));
+            expect(JSON.stringify(events)).not.toContain("8.8.8");
         });
     });
 
@@ -263,17 +370,29 @@ describe("organization security settings", () => {
     it("tells a refused caller why, from what the Worker found, and an accepted one nothing", async () => {
         const accessRefusals = [{ organizationId: ORG, organizationName: "Acme", reason: "two_factor_setup" }];
 
-        await expect(as(MEMBER, { accessRefusals, sessionId: "s" }).query(getMySignInStanding as never, {} as never)).resolves.toStrictEqual({
+        await expect(
+            as(MEMBER, { accessRefusals, clientAddress: "8.8.8.8", sessionId: "s" }).query(getMySignInStanding as never, {} as never),
+        ).resolves.toStrictEqual({
+            address: "8.8.8.8",
             email: `${MEMBER}@example.com`,
             hasPassword: false,
             refusals: accessRefusals,
             twoFactorEnabled: false,
         });
-        await expect(as(OWNER).query(getMySignInStanding as never, {} as never)).resolves.toMatchObject({ refusals: [], twoFactorEnabled: true });
+        await expect(as(OWNER).query(getMySignInStanding as never, {} as never)).resolves.toMatchObject({
+            address: null,
+            refusals: [],
+            twoFactorEnabled: true,
+        });
     });
 
     it("lets only an administrator of the installation reset the rules, and writes it down", async () => {
         await save(OWNER);
+        await t.run(async (ctx: any) => {
+            const row = await ctx.db.organizationSecurity.findFirst({ where: { organizationId: ORG } });
+
+            await ctx.db.patch("organizationSecurity", row._id, { ipRanges: ["8.8.8.0/24"], sessionMaxHours: 8 });
+        });
         await expect(as(OWNER).mutation(resetOrganizationSecurity as never, { organizationId: ORG } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
 
         await seedUser(t, "user-admin", { role: "admin" });
@@ -283,7 +402,12 @@ describe("organization security settings", () => {
 
         expect(log).toHaveLength(1);
         expect(log[0]).toMatchObject({ action: "organization.update", adminId: "user-admin" });
-        await expect(as(OWNER).query(getOrganizationSecurity as never, {} as never)).resolves.toMatchObject({ revision: 2, signInRule: null });
+        await expect(as(OWNER).query(getOrganizationSecurity as never, {} as never)).resolves.toMatchObject({
+            isAddressLimited: false,
+            revision: 2,
+            sessionMaxHours: null,
+            signInRule: null,
+        });
     });
 
     it("goes with its organization: by the queued erase, or by the daily sweep, which keeps a living one's", async () => {

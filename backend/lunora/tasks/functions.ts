@@ -157,6 +157,8 @@ const vTaskBoard = v.object({
             resultSummary: v.union(v.string(), v.null()),
             reviewNote: v.union(v.string(), v.null()),
             runDestination: v.union(vTaskRunDestination, v.null()),
+            // Why the schedule is off until the person turns it back on (`resumeTaskSchedule`).
+            schedulePausedReason: v.union(v.string(), v.null()),
             scope: v.union(vTaskScope, v.null()),
             skillId: v.union(v.id("skills"), v.null()),
             sourceThreadId: v.union(v.string(), v.null()),
@@ -707,6 +709,7 @@ export const getTaskBoard = authQuery
                     resultSummary: task.resultSummary ?? null,
                     reviewNote: task.reviewNote ?? null,
                     runDestination: task.runDestination ?? null,
+                    schedulePausedReason: task.schedulePaused?.reason ?? null,
                     scope: task.scope ?? null,
                     skillId: task.skillId ?? null,
                     sourceThreadId: task.sourceThreadId ?? null,
@@ -990,8 +993,11 @@ export const updateTask = authMutation
             reasoningEffort: definition.reasoningEffort,
             recurring: definition.recurring,
             runDestination: definition.runDestination,
+            // Saving starts a paused schedule again (`nextRunAt` above), so what kept it from starting is counted and told afresh.
+            schedulePaused: undefined,
             scope: definition.scope,
             skillId: definition.skillId,
+            startRefusals: undefined,
             stuckCheckAt: firstStuckCheckAt(now),
             successCriteria: definition.successCriteria,
             timezone: definition.timezone,
@@ -1107,6 +1113,33 @@ export const runTask = authMutation
         ctx.log.event("tasks.run_task", { status: landed, taskId: task._id });
 
         return { status: landed };
+    });
+
+/** Turns a paused schedule back on: the person says that what kept its runs from starting is dealt with. Repeating it changes nothing. */
+export const resumeTaskSchedule = authMutation
+    .use(rateLimit("tasks/update"))
+    .input({ taskId: v.id("tasks") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = ctx.user;
+        const task = await requireOwnedTask(ctx, args.taskId, userId);
+
+        if (!task.schedulePaused) {
+            return null;
+        }
+
+        const nextRunAt = firstStart(task, ctx.now);
+
+        if (nextRunAt === undefined) {
+            throw new LunoraError("BAD_REQUEST", "This schedule has no next run. Edit the task and choose another one.");
+        }
+
+        await patchById(ctx.db, "tasks", task._id, { nextRunAt, schedulePaused: undefined, startRefusals: undefined });
+        await noteShardDue(ctx, nextRunAt, userId);
+
+        ctx.log.event("tasks.resume_task_schedule", { taskId: task._id });
+
+        return null;
     });
 
 /** Stops a queued, blocked or running task. A round already in flight finishes in the background and is recorded as cancelled. */

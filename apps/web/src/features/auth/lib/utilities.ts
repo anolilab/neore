@@ -9,6 +9,7 @@ type TranslateFunction = ReturnType<typeof useLingui>["t"];
  * in name only, and every arm is the same shape.
  */
 const ERROR_TRANSLATIONS: Record<string, (t: TranslateFunction) => string> = {
+    ACCOUNT_BEING_DELETED: (t) => t`This account is being deleted.`,
     ACCOUNT_LOCKED: (t) => t`Account locked`,
     ACCOUNT_NOT_FOUND: (t) => t`Account not found`,
     ALREADY_SUBSCRIBED_PLAN: (t) => t`You're already subscribed to this plan`,
@@ -128,6 +129,8 @@ const ERROR_TRANSLATIONS: Record<string, (t: TranslateFunction) => string> = {
     TOTP_NOT_ENABLED: (t) => t`TOTP not enabled`,
     TWO_FACTOR_CODE_EXPIRED: (t) => t`Two-factor code expired`,
     ORGANIZATION_ACCESS_REFUSED: (t) => t`Your organization asks for more before you can continue. Reload the page to see what.`,
+    OWNER_NEEDS_SECOND_FACTOR: (t) =>
+        t`Your organization allows access only from its own addresses. As its owner you need two-factor or a passkey to get in from elsewhere. Add another one first.`,
     RECENT_SIGN_IN_REQUIRED: (t) => t`Sign out and in again first, then set up two-factor right away.`,
     SECOND_FACTOR_REQUIRED: (t) => t`Confirm a two-factor code first.`,
     TWO_FACTOR_NOT_ENABLED: (t) => t`Two factor authentication is not enabled`,

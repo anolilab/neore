@@ -8,6 +8,8 @@
  * Pure over {@link TreeDependencies}, so the rules are tested where the system's watch is not the one that matters.
  */
 
+import { guarded } from "../../guarded";
+
 export interface TreeDependencies {
     /** At most this many directories are watched at once; the rest of a very large tree is simply not covered. */
     limit: number;
@@ -121,7 +123,7 @@ export const watchTree = (
         }
 
         rechecking.add(directory);
-        setTimeout(async () => {
+        setTimeout(guarded(async () => {
             rechecking.delete(directory);
 
             if (closed) {
@@ -155,10 +157,12 @@ export const watchTree = (
                 // eslint-disable-next-line no-await-in-loop -- see above
                 await add(child, announce);
             }
-        }, 0);
+        }, (error) => {
+            onError(error as Error);
+        }), 0);
     };
 
-    (async () => {
+    void (async () => {
         try {
             await add("");
         } catch (error) {

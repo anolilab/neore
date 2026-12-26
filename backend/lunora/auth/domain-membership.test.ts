@@ -10,8 +10,22 @@ const ORG = "org-1";
 const ADA = "ada";
 const SESSION = "s-1";
 
-const { impersonated, seats } = vi.hoisted(() => {
-    return { impersonated: { by: null as null | string }, seats: [] as string[] };
+const { env, impersonated, seats } = vi.hoisted(() => {
+    return {
+        env: { CREEM_API_KEY: "creem_key", CREEM_PRODUCT_TEAM: "prod_team", CREEM_PRODUCT_TEAM_YEARLY: "", CREEM_YEARLY_CHECKOUT: "", TEAM_PLAN_LIMITS: false },
+        impersonated: { by: null as null | string },
+        seats: [] as string[],
+    };
+});
+
+// Getters, so a test can flip a setting after the module has imported it.
+vi.mock("../env", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../env")>();
+
+    return Object.defineProperties(
+        { ...original },
+        Object.fromEntries(Object.keys(env).map((key) => [key, { enumerable: true, get: () => env[key as keyof typeof env] }])),
+    );
 });
 
 const sessionFrom = vi.hoisted(() => async (context: { auth: { userId?: string | null } }) => {
@@ -60,6 +74,7 @@ describe("joining an organization by a company address", () => {
         });
 
     beforeEach(async () => {
+        env.TEAM_PLAN_LIMITS = false;
         impersonated.by = null;
         seats.length = 0;
         t = lunoraTest(schema);
@@ -124,6 +139,42 @@ describe("joining an organization by a company address", () => {
 
         impersonated.by = "support";
         await expect(join()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
+    describe("while joining needs the Team plan", () => {
+        const tier = async (baseTier: string) => await run(async (ctx) => await ctx.db.patch("organization", ORG, { baseTier }));
+        const members = async () => await run(async (ctx) => await ctx.db.member.findMany({ where: {} }));
+
+        beforeEach(() => {
+            env.TEAM_PLAN_LIMITS = true;
+        });
+
+        it("refuses a free organization with the code, writing nothing, and lets the person take it once it is on Team", async () => {
+            await expect(join()).rejects.toMatchObject({ code: "FORBIDDEN", data: { code: "TEAM_PLAN_REQUIRED", organizationId: ORG } });
+            await tier("free");
+            await expect(join()).rejects.toMatchObject({ data: { code: "TEAM_PLAN_REQUIRED" } });
+            await expect(members()).resolves.toMatchObject({ page: [] });
+            expect(seats).toStrictEqual([]);
+
+            await tier("pro");
+            await expect(join()).resolves.toBeNull();
+            await expect(members()).resolves.toMatchObject({ page: [{ userId: ADA }] });
+        });
+
+        it("takes an enterprise organization", async () => {
+            await tier("enterprise");
+            await expect(join()).resolves.toBeNull();
+        });
+
+        it("takes a free organization while the limit is off", async () => {
+            env.TEAM_PLAN_LIMITS = false;
+            await expect(join()).resolves.toBeNull();
+        });
+
+        it("is not helped by the person's own Pro", async () => {
+            await run(async (ctx) => await ctx.db.patch("user", ADA, { baseTier: "pro" }));
+            await expect(join()).rejects.toMatchObject({ data: { code: "TEAM_PLAN_REQUIRED" } });
+        });
     });
 
     it("uses up the invitations of the address", async () => {

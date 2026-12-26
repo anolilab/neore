@@ -18,6 +18,7 @@ Neore Chat v2 — AI chat app: React + TypeScript frontend, a **Lunora** backend
 ├── packages/
 │   ├── ai/                 # MODEL_REGISTRY, prompts, design presets, tool defs
 │   ├── chat-ui/            # Chat primitives (composer, thread) — no backend/auth/router imports
+│   ├── client-address/     # The caller's IP address, signed, from the Workers that stand before the backend
 │   ├── client-runtime/     # Framework-free client runtime shared by web and mobile
 │   ├── device-core/        # Rust core of device execution, `neore-host`
 │   ├── device-core-node/   # N-API addon around device-core for the Electron shell

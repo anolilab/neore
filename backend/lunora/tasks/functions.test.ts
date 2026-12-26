@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { selectableTextModels } from "../skills/builder-logic";
 import { ANONYMOUS_TASKS_MESSAGE } from "./account";
-import { cancelTask, createTask, getTaskBoard, reviewTask, runTask, TASK_SPACE_UNKNOWN_MESSAGE, updateTask } from "./functions";
+import { cancelTask, createTask, getTaskBoard, resumeTaskSchedule, reviewTask, runTask, TASK_SPACE_UNKNOWN_MESSAGE, updateTask } from "./functions";
 import { checkDueTasks } from "./internal";
 import { MAX_RECURRING_TASKS_PER_USER } from "./logic";
 
@@ -592,5 +592,53 @@ describe("cancelling a failed task", () => {
         });
 
         expect(notices).toStrictEqual([]);
+    });
+});
+
+describe("a schedule that was paused because its runs could not start", () => {
+    const pausedTask = async (): Promise<string> =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("tasks", {
+                    ...definition(),
+                    attemptCount: 0,
+                    createdAt: 1,
+                    cronExpression: "0 9 * * *",
+                    maxRepairRounds: 2,
+                    recurring: true,
+                    schedulePaused: { at: 1, reason: "The model is gone." },
+                    startRefusals: { count: 3, told: "model" },
+                    status: "failed",
+                    updatedAt: 1,
+                    userId: USER,
+                }),
+        );
+    const read = async (taskId: string): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId as never));
+
+    it("is shown with its reason and starts again when its owner turns it back on, not anyone else", async () => {
+        const taskId = await pausedTask();
+        const board: any = await as(USER).query(getTaskBoard as never, {} as never);
+
+        expect(board.tasks[0]).toMatchObject({ nextRunAt: null, schedulePausedReason: "The model is gone." });
+        await expect(as("user-b").mutation(resumeTaskSchedule as never, { taskId } as never)).rejects.toThrow("Task not found");
+
+        await as(USER).mutation(resumeTaskSchedule as never, { taskId } as never);
+
+        const task = await read(taskId);
+
+        expect(task.nextRunAt).toBeGreaterThan(Date.now());
+        expect(task).not.toHaveProperty("schedulePaused");
+        expect(task).not.toHaveProperty("startRefusals");
+    });
+
+    it("starts again with an edit", async () => {
+        const taskId = await pausedTask();
+
+        await as(USER).mutation(updateTask as never, definition({ cronExpression: "0 9 * * *", taskId, title: "Fixed" }) as never);
+
+        const task = await read(taskId);
+
+        expect(task.nextRunAt).toBeGreaterThan(Date.now());
+        expect(task).not.toHaveProperty("schedulePaused");
     });
 });

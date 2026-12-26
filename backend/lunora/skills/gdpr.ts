@@ -10,9 +10,9 @@ import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalQuery } from "../_generated/server";
 import { browserExportUserPrefix } from "../browser/export-pages";
+import { BATCH, deleteOneByOne, full } from "../gdpr/batch";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
-import { gdprLogger } from "../lib/logger";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { deleteSkillRatings } from "./rating-cascade";
 
@@ -33,6 +33,18 @@ export const deleteUserHistoryPage = async (ctx: Pick<MutationCtx, "db">, userId
     await Promise.all(page.slice(0, USER_HISTORY_PAGE).map((row) => ctx.db.delete("skillHistory", row._id)));
 
     return page.length > USER_HISTORY_PAGE;
+};
+
+/** Deletes one batch of the log of skills run in a deleted thread. `true` when none are left; `false` means the page runs again. */
+export const deleteSkillInvocationsOfThread = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<boolean> => {
+    const rows = await ctx.db
+        .query("skillInvocations")
+        .withIndex("by_thread", (q) => q.eq("threadId", threadId))
+        .take(BATCH);
+
+    await deleteOneByOne(rows, (row) => ctx.db.delete("skillInvocations", row._id));
+
+    return !full(rows);
 };
 
 /**
@@ -79,13 +91,9 @@ export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Prom
 
     const flatFiles = allFiles.flat();
 
-    // Delete stored blobs for skill files
-    await Promise.all(
-        flatFiles.map((f) =>
-            scheduleObjectDeletion(ctx, [f.storageId as string]).catch((error: unknown) => {
-                gdprLogger.error(`Failed to delete skill file blob ${f.storageId}:`, error);
-            }),
-        ),
+    await scheduleObjectDeletion(
+        ctx,
+        flatFiles.map((file) => file.storageId),
     );
 
     // Children FIRST, parents only once every child delete has landed.

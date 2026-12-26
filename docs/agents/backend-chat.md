@@ -48,10 +48,10 @@ The rules are summarized in `backend/lunora/chat/AGENTS.md`, which agents load a
   fingerprints AND permission keys of the tools it offered. After a 401 the OAuth retry runs a relisted tool only if it
   hashes the same as the first listing (`createAuthRetrySession`'s `sameTool`); a failed check refuses. A schema that
   does not resolve within `FINGERPRINT_DEADLINE_MS` leaves the tool unpinned, and an OAuth retry on it is refused. The
-  pin covers the ONE approved call: an "Always allow" or timed grant is keyed by tool (`mcp:<server>:<tool>`, or
-  `connector:<slug>:<tool>`), like `auto`, so it covers a new call to the changed tool. The pin tells servers apart by
-  name (or connector slug) + url + protocol; low-risk trust and OAuth sign-ins use name + url, and permission keys the
-  name alone, so credentials never distinguish two saved entries. Interrupted and rate-limit resumes re-list the tools and replay no saved call; a repeatable tool that was
+  pin covers the ONE approved call: an "Always allow" or timed grant is keyed by tool and server
+  (`mcp:<name>@<address hash>:<tool>`, or `connector:<slug>:<tool>`), like `auto`, so it covers a new call to the changed tool.
+  The pin tells servers apart by name (or connector slug) + url + protocol; low-risk trust, OAuth sign-ins and allows use
+  name + url, so credentials never distinguish two saved entries. Interrupted and rate-limit resumes re-list the tools and replay no saved call; a repeatable tool that was
   in flight is called afresh against the current list.
 
 - **Rate-limit pause** (`backend/lunora/chat/lib/rate-limit-pause.ts`, `chat/lib/pause-run.ts`, `persistent/library.ts#pauseRunForRateLimit`) —
@@ -176,6 +176,15 @@ The rules are summarized in `backend/lunora/chat/AGENTS.md`, which agents load a
   - A row the summaries setting asked for carries `bySetting`: it is read only while the setting holds and erased with the
     idle summaries (`isStanding`, `eraseUserThreadSummaries`). A compaction that extends one inherits it, and one the owner
     asked for is kept beside the row that extends it.
+- **What a stored choice for an added server's tool is kept under** (`lib/mcp-tool-key.ts`) — an allow under the server's name and a
+  hash of its address, Ask and Off under the name alone (`mcp:<name>:<tool>`), so a changed address ends an allow and never a
+  restriction. `storedToolMode` reads both, on the server and on the settings page: an `auto` under the name alone does not count.
+  The settings save (`auth/functions.ts`) drops the allows of a server the saved list no longer holds, so the same name and address added again
+  asks, and an allow is stored only for a server that is still saved (`canKeepAllow`), whatever the paused call recorded.
+  Connectors keep their slug. Picking Ask, Off or the default ends the tool's time-boxed allows under every address of that name (`writeToolGrant`).
+- **Who a server offers a tool to** (`lib/mcp-tool-visibility.ts`) — `_meta.ui.visibility` holds in both directions: a tool for the app
+  only is never offered to a model (a chat's run, a coding agent on a computer), and an app's call of a tool for the model only is
+  refused, also when the person always allows it. A tool that declares none is for both.
 - **Time-boxed tool allows** ("Allow for 1 hour" / "for today" on the approval card) — a key -> expiry record in
   `aiUserPreferences.toolPermissionGrants`, NOT an `auto` override, and deliberately absent from `auth/fields.ts` so no
   client input can set one. `resolveToolPermission` lifts only an `ask` to `auto`, before the API-key clamp; `off` wins,

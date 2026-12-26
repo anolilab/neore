@@ -16,11 +16,14 @@ const fixturesFor = ({ members = [], signInRule = null }: { members?: string[]; 
         auditLogSince: null,
         canEdit: true,
         domainJoin: false,
+        ipRanges: [],
+        isAddressLimited: false,
         organizationId: ORGANIZATION.id,
         revision: 1,
+        sessionMaxHours: null,
         signInRule,
     }),
-    lunora(functions.getSecurityFeatures, { auditLog: false, domainJoin: false, scim: false, signInRule: true, sso: false }),
+    lunora(functions.getSecurityFeatures, { accessLimits: false, auditLog: false, domainJoin: false, scim: false, signInRule: true, sso: false }),
     lunora(functions.listMembersWithoutSecondFactor, {
         members: members.map((name) => {
             return { email: `${name.toLowerCase()}@example.com`, name, userId: name };

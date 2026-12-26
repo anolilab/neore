@@ -33,10 +33,12 @@ import { MAX_LENGTH } from "../lib/validators";
 import type { AccessVerdict } from "../organization-security/access-reader";
 import { AccessUnavailableError } from "../organization-security/access-reader";
 import { credentialAccess } from "../organization-security/access-worker";
+import { addressOfRequest } from "../organization-security/request-address";
 import { refusalOf } from "../organization-security/refused-caller";
 import { readHandoffFlag } from "./lib/handoff-flag";
 import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
-import { vHostEvent } from "./validators";
+import type { StoppedBy } from "./validators";
+import { readStoppedBy, vHostEvent } from "./validators";
 
 export const json = (body: unknown, status: number): Response => Response.json(body, { status });
 
@@ -218,6 +220,8 @@ interface Post {
     firstSeq: number | undefined;
     /** The post starts a turn the agent began itself, between two prompts. */
     ownTurn: boolean;
+    /** Why a session that opened was closed without a person's wish (a `close` post only); absent for any word not on the list. */
+    reason: StoppedBy | undefined;
     sessionId: string;
     threadId: string | undefined;
     turnId: string | undefined;
@@ -279,6 +283,8 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         events,
         firstSeq,
         ownTurn: payload.ownTurn === true,
+        // An unknown word, or one of another type, is no reason: a desktop newer than this backend is closed as a plain close, never refused.
+        reason: readStoppedBy(payload.reason),
         sessionId: payload.sessionId,
         threadId,
         turnId,
@@ -366,6 +372,7 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
         ...(hasUploads && { budgetSpent: true }),
         ...(post.carriesHandoff && { carriesHandoff: true }),
         ...(post.ownTurn && { ownTurn: true }),
+        ...(post.reason !== undefined && { reason: post.reason }),
         deviceId,
         events: await resolveMedia(context, ownerId, post),
         sessionId: post.sessionId,
@@ -470,11 +477,11 @@ export const readDevicePost = async (context: HttpActionCtx, request: Request, m
  * The 403 for a computer whose owner may not use the account now (an organization's rule, a suspension), asked once the signature is known
  * good. A 403, never the 401 above: the computer reads that one as "unpaired" and forgets its secret, and this may be over in a minute.
  */
-export const deviceAccessRefusal = async (ownerId: string): Promise<Response | null> => {
+export const deviceAccessRefusal = async (ownerId: string, request: Request): Promise<Response | null> => {
     let verdict: AccessVerdict;
 
     try {
-        verdict = await credentialAccess(ownerId);
+        verdict = await credentialAccess(ownerId, await addressOfRequest(request));
     } catch (error) {
         if (error instanceof AccessUnavailableError) {
             return json({ error: "unavailable" }, error.status);
@@ -517,7 +524,7 @@ export const verifyDevicePost = async (
         return unauthorized();
     }
 
-    return (await deviceAccessRefusal(ownerId)) ?? { claimed, deviceId, ownerId, payload };
+    return (await deviceAccessRefusal(ownerId, request)) ?? { claimed, deviceId, ownerId, payload };
 };
 
 export const hostIngestHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
@@ -728,7 +735,7 @@ export const hostWorktreeStateHttpAction = async (context: HttpActionCtx, reques
         return unauthorized();
     }
 
-    const refused = await deviceAccessRefusal(ownerId);
+    const refused = await deviceAccessRefusal(ownerId, request);
 
     if (refused) {
         return refused;
