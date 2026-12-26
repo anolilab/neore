@@ -606,9 +606,18 @@ describe("setup approval", () => {
         expect(await view(USER)).toMatchObject({ setupApprovalNeeded: { repoUrl: "https://github.com/Acme/App", setupSha: sha } });
 
         // Another commit, another repository or another user is refused, and leaves the prompt as it was.
-        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: "f".repeat(40) } as never)).rejects.toThrow();
-        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/Other", runId, setupSha: sha } as never)).rejects.toThrow();
-        await expect(as("user-b").mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never)).rejects.toThrow();
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: "f".repeat(40) } as never)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "This run did not ask for that approval",
+        });
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/Other", runId, setupSha: sha } as never)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "This run did not ask for that approval",
+        });
+        await expect(as("user-b").mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Run not found",
+        });
         expect(await approvals(USER, "https://github.com/Acme/Other")).toEqual([]);
 
         expect(await view(USER)).toMatchObject({ setupApprovalNeeded: { setupSha: sha } });
@@ -882,8 +891,17 @@ describe("setup approval", () => {
     it("refuses a malformed commit id on revocation instead of answering as if it had revoked something", async () => {
         await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
 
-        for (const bad of ["HEAD", "A".repeat(40), `${sha}0`, "x".repeat(100), ""]) {
-            await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: bad } as never)).rejects.toThrow();
+        const notHex = { code: "BAD_REQUEST", message: "The commit id must be 40 hexadecimal characters" };
+        const tooLong = { code: "VALIDATION_ERROR", message: expect.stringContaining("args.setupSha") };
+
+        for (const [bad, refusal] of [
+            ["HEAD", notHex],
+            ["A".repeat(40), notHex],
+            [`${sha}0`, tooLong],
+            ["x".repeat(100), tooLong],
+            ["", notHex],
+        ] as const) {
+            await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: bad } as never)).rejects.toMatchObject(refusal);
         }
 
         // Untouched, and a well-formed id with no matching grant is still an idempotent no-op.
@@ -893,22 +911,34 @@ describe("setup approval", () => {
 
     it("bounds a commit id to 40 characters at the schema, for approving and revoking, before anything reads the account", async () => {
         for (const long of ["a".repeat(41), "a".repeat(500)]) {
-            await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: long } as never)).rejects.toThrow();
-            await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: long } as never)).rejects.toThrow();
+            await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: long } as never)).rejects.toMatchObject({
+                code: "VALIDATION_ERROR",
+                message: expect.stringContaining("args.setupSha"),
+            });
+            await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: long } as never)).rejects.toMatchObject({
+                code: "VALIDATION_ERROR",
+                message: expect.stringContaining("args.setupSha"),
+            });
         }
 
         // And the startup lookup takes only a canonical-size repository and an id-size user.
         await expect(
             harness.run(async (ctx: any) => await ctx.runQuery(getSetupApprovals, { repoUrl: `https://git.example.com/${"a".repeat(2100)}`, userId: USER })),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.repoUrl") });
         await expect(
             harness.run(async (ctx: any) => await ctx.runQuery(getSetupApprovals, { repoUrl: "Acme/App", userId: "u".repeat(200) })),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.userId") });
     });
 
     it("refuses what is not a git object id or a repository", async () => {
-        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "HEAD" } as never)).rejects.toThrow();
-        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "not a repo", setupSha: sha } as never)).rejects.toThrow();
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "HEAD" } as never)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "The commit id must be 40 hexadecimal characters",
+        });
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "not a repo", setupSha: sha } as never)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "Repository must be an https:// URL or GitHub owner/repo",
+        });
         expect(await approvals(USER, "https://github.com/Acme/App")).toEqual([]);
     });
 
@@ -941,11 +971,11 @@ describe("setup approval", () => {
         await as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"a".repeat(400)}`, setupSha: sha } as never);
         await expect(
             as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"a".repeat(2100)}`, setupSha: sha } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.repoUrl") });
         // Short as typed, long once percent-encoded characters are expanded.
         await expect(
             as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"é".repeat(1100)}`, setupSha: sha } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "The repository URL is too long" });
     });
 
     it("changes approvals only from the caller's own sign-in: an admin acting as them, an extension or token, or no live session is refused", async () => {

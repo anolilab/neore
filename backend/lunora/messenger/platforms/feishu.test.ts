@@ -57,8 +57,8 @@ describe("decryptFeishuPayload", () => {
     it("fails with the wrong key or a truncated body", async () => {
         const encrypted = await encrypt({ hello: "world" });
 
-        await expect(decryptFeishuPayload(encrypted, "wrong key")).rejects.toThrow();
-        await expect(decryptFeishuPayload(encrypted.slice(0, 20), ENCRYPT_KEY)).rejects.toThrow();
+        await expect(decryptFeishuPayload(encrypted, "wrong key")).rejects.toMatchObject({ name: "OperationError" });
+        await expect(decryptFeishuPayload(encrypted.slice(0, 20), ENCRYPT_KEY)).rejects.toThrow("Feishu payload too short");
     });
 });
 

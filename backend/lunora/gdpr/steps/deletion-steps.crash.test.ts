@@ -144,6 +144,7 @@ const skillFixture = () => {
     return tables;
 };
 
+const NETWORK_LOST = /Network connection lost/u;
 const SKILL_TABLES = ["skills", "skillStats", "skillFiles", "skillHistory", "userSkills", "skillInvocations", "skillRatings"];
 
 /** B's two skills and every per-skill child survive. */
@@ -178,7 +179,7 @@ describe("deleteUserSkills under a crash storm", () => {
 
             // The isolate dies at delete `crashAt`: that call and everything after it fails.
             fake.failing((call) => call >= crashAt);
-            await expect(run(deleteUserSkills, fake.context, { userId: A })).rejects.toThrow();
+            await expect(run(deleteUserSkills, fake.context, { userId: A })).rejects.toThrow(NETWORK_LOST);
 
             fake.failing(() => false);
             await run(deleteUserSkills, fake.context, { userId: A });

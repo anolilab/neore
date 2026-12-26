@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { configDefaults, defineConfig } from "vitest/config";
 
+import { localLimits } from "../scripts/vitest/local-limits";
 import { timeSharding } from "../scripts/vitest/time-sharding";
 
 /**
@@ -35,6 +36,7 @@ export default defineConfig({
     },
     test: {
         ...timeSharding(import.meta.url),
+        ...localLimits(),
         projects: [
             {
                 extends: true,
@@ -64,5 +66,7 @@ export default defineConfig({
             },
         ],
         setupFiles: ["test/setup-harness.ts"],
+        // CI keeps Vitest's 5 seconds. A developer's computer runs several suites at once, and a test cut off there cost a rerun.
+        testTimeout: process.env.CI ? 5000 : 20_000,
     },
 });

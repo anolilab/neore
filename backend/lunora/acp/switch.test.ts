@@ -1356,7 +1356,10 @@ describe("what a switch may target", () => {
         const source = await cloudThread();
         const stranger = await insertUser();
 
-        await expect(switchTo(source, hostTarget(device, CLAUDE), stranger)).rejects.toThrow();
+        await expect(switchTo(source, hostTarget(device, CLAUDE), stranger)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Thread not found or you do not have access to it.",
+        });
 
         // A collaborator with a write grant may pick a cloud model, not start something on the owner's computer.
         await run(
@@ -1700,7 +1703,11 @@ describe("native reattach (S4)", () => {
         });
 
         // Another agent would be handed the conversation, and the newest turn does not fit beside a prompt.
-        await expect(switchTo(threadId, hostTarget(device, CODEX))).rejects.toThrow();
+        await expect(switchTo(threadId, hostTarget(device, CODEX))).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message:
+                "The latest message in this conversation is too long to hand over to another model. Shorten or split it, or switch to a model with a larger context window.",
+        });
 
         // The agent's own session needs none of it.
         await switchTo(threadId, hostTarget(device, CLAUDE));
