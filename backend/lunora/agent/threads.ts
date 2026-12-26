@@ -7,6 +7,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx as Mu
 import { query } from "../lib/crpc";
 import { claimThreadPurge, markThreadPurged, releaseThreadPurgeClaim } from "./grant-revision";
 import { getAuthUserIdentity } from "../auth";
+import { deleteAcpRowsOfThread } from "../acp/lib/thread-rows";
 import { deleteHumanChecksOfThread } from "../browser/gdpr";
 import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
@@ -917,6 +918,8 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             await deleteDocumentsOfThread(context, args.threadId),
             await deleteDecksOfThread(context, args.threadId),
             await deleteVariablesOfThread(context, args.threadId),
+            // A coding agent's sessions, checkpoints and hand-off state; the first page recorded the sessions as gone, so a late open makes no chat.
+            await deleteAcpRowsOfThread(context, args.threadId),
         ];
 
         if (work.includes(false)) {

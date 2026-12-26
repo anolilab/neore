@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { BATCH } from "../../gdpr/batch";
 import { patchRow } from "../../lib/patch";
 import type { HandoffReason } from "./handoff-result";
 
@@ -134,10 +135,21 @@ export const worktreeBeforeHandoff = async (
     return { worktreeId: before?.reopenInFolder === true ? undefined : before?.worktreeId };
 };
 
-export const eraseHandoffsOfThread = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<void> => {
-    const { page } = await ctx.db.acpHandoffWork.findMany({ where: { threadId } });
+/** One batch of a gone thread's hand-off rows. `true` when none are left. */
+export const eraseHandoffsOfThreadBatch = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<boolean> => {
+    const { page } = await ctx.db.acpHandoffWork.findMany({ limit: BATCH, where: { threadId } });
 
     for (const row of page) {
         await ctx.db.delete("acpHandoffWork", row._id);
+    }
+
+    return page.length < BATCH;
+};
+
+export const eraseHandoffsOfThread = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<void> => {
+    let done = false;
+
+    while (!done) {
+        done = await eraseHandoffsOfThreadBatch(ctx, threadId);
     }
 };
