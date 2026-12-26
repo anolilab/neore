@@ -403,7 +403,8 @@ describe("an organization's single sign-on", { timeout: 30_000 }, () => {
         it.each([
             ["a private address", { token_endpoint: "https://10.0.0.8/token" }, "SSO_ISSUER_UNUSABLE"],
             ["the cloud's metadata address", { jwks_uri: "https://169.254.169.254/latest" }, "SSO_ISSUER_UNUSABLE"],
-            ["plain http", { token_endpoint: "https://idp.acme.test/token" }, "SSO_ISSUER_UNUSABLE"],
+            // Built, not written: the linter turns a plain address into https.
+            ["plain http", { token_endpoint: `${ISSUER.replace("https:", "http:")}/token` }, "SSO_ISSUER_UNUSABLE"],
             ["another issuer", { issuer: "https://other.test" }, "SSO_ISSUER_MISMATCH"],
         ])("refuses a provider that names %s", async (_name, discovery, code) => {
             await stubProvider({ email: "ada@acme.com", sub: "ada" }, discovery);
