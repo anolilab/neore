@@ -48,6 +48,25 @@ export const deleteSandboxSessionsOfThread = async (ctx: MutationCtx, threadId: 
     return !more;
 };
 
+/**
+ * A deleted person's computers in somebody else's chats, on that owner's shard (`agent/deleted-authors.ts`): one that may still run is the
+ * chat's, so it becomes the owner's; an ended one goes with its log.
+ */
+export const handOverSandboxSessions = async (ctx: MutationCtx, userId: string, ownerId: string): Promise<BatchResult> => {
+    const sessions = await ctx.db
+        .query("sandboxSessions")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .collect();
+
+    for (const session of sessions) {
+        if (LIVE_STATUSES.has(session.status)) {
+            await ctx.db.patch("sandboxSessions", session._id, { userId: ownerId });
+        }
+    }
+
+    return await eraseSandboxSessionsForUser(ctx, userId);
+};
+
 /** Sandbox sessions with their command log. A session whose log is longer than one batch stays for the next round. */
 export const eraseSandboxSessionsForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
     const sessions = await ctx.db
