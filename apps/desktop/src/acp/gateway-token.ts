@@ -13,10 +13,11 @@
  * The token is returned to the caller once. It is never stored, logged, shown or put in an environment here: the only text logged is a fixed reason word.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import { writeFileAtomic } from "../atomic-file";
+import { readState } from "../state-file";
 import type { SignedPostOptions } from "./signed-post";
 import { isRecord, postSigned } from "./signed-post";
 import type { SpawnPlan } from "./types";
@@ -228,6 +229,9 @@ const defaultSchedule = (run: () => void, ms: number): (() => void) => {
 export class GatewayTokens {
     /** Sessions a token was asked for and whose revoke the backend has not answered, with when it was asked. */
     private readonly owed = new Map<string, number>();
+
+    /** The file of the run before is there and could not be read: what it owes is still in it, so it is not written over. */
+    private isUnreadable = false;
 
     /** Those of them whose session has ended (or never came back after a restart): the revoke is being sent, and sent again until answered. */
     private readonly ended = new Set<string>();
@@ -481,8 +485,17 @@ export class GatewayTokens {
             return;
         }
 
+        let text: string | undefined;
+
         try {
-            const parsed: unknown = JSON.parse(await readFile(stateFile, "utf8"));
+            text = await readState(stateFile);
+        } catch {
+            this.isUnreadable = true;
+            this.options.log?.("[neore-desktop] the revokes owed for gateway tokens could not be read; nothing is saved over them in this run");
+        }
+
+        try {
+            const parsed: unknown = JSON.parse(text ?? "{}");
             const sessions = isRecord(parsed) && isRecord(parsed.sessions) ? parsed.sessions : {};
             const now = (this.options.now ?? Date.now)();
 
@@ -495,7 +508,7 @@ export class GatewayTokens {
                 this.ended.add(sessionId);
             }
         } catch {
-            // No file, or one that is not ours: nothing is owed.
+            // Not ours: nothing is owed.
         }
 
         for (const sessionId of this.ended) {
@@ -507,7 +520,7 @@ export class GatewayTokens {
     private async persist(): Promise<void> {
         const { stateFile } = this.options;
 
-        if (stateFile === undefined) {
+        if (stateFile === undefined || this.isUnreadable) {
             return;
         }
 

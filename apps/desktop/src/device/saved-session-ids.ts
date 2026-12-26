@@ -13,10 +13,7 @@
  * `pending` holds the ids of this computer that an unpair has taken out of the list and not yet deleted: written BEFORE the
  * unpair, deleted after it and removed once they are gone, so an app that quits in between deletes them at its next start.
  */
-import { mkdirSync, readFileSync } from "node:fs";
-import path from "node:path";
-
-import { writeFileAtomicSync } from "../atomic-file";
+import { StateFile } from "../state-file";
 
 /** The most ids kept for one place: the newest. Older ones are past the 30 days the agent keeps a record anyway. */
 const MAX_PER_PLACE = 2000;
@@ -41,11 +38,15 @@ const lists = (value: unknown): Record<string, string[]> => {
 };
 
 export class SavedSessionIds {
+    private readonly file: StateFile;
+
     private stored: Stored = { ids: {}, pending: {}, version: 1 };
 
-    public constructor(private readonly file: string) {
+    public constructor(file: string) {
+        this.file = new StateFile(file);
+
         try {
-            const read = JSON.parse(readFileSync(file, "utf8")) as Partial<Stored>;
+            const read = JSON.parse(this.file.text ?? "") as Partial<Stored>;
 
             this.stored = { ids: lists(read.ids), pending: lists(read.pending), version: 1 };
         } catch {
@@ -60,7 +61,7 @@ export class SavedSessionIds {
 
     /** Whether the place has a list: this app has been recording its sessions, so an empty list means none are left. */
     public listed(place: string): boolean {
-        return this.stored.ids[place] !== undefined;
+        return !this.file.isUnreadable && this.stored.ids[place] !== undefined;
     }
 
     public record(place: string, id: string): void {
@@ -149,7 +150,10 @@ export class SavedSessionIds {
         };
 
         this.stored = stored;
-        mkdirSync(path.dirname(this.file), { recursive: true });
-        writeFileAtomicSync(this.file, JSON.stringify(stored), { mode: 0o600 });
+
+        // The ids it holds are not known here: written over, they would be lost, and their records never deleted.
+        if (!this.file.isUnreadable) {
+            this.file.write(JSON.stringify(stored));
+        }
     }
 }

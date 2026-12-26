@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AtomicFs, AtomicSyncFs } from "./atomic-file";
 import { ReplacedNotSyncedError, writeFileAtomic, writeFileAtomicSync } from "./atomic-file";
@@ -110,5 +110,127 @@ describe("replacing a state file", () => {
         writeFileAtomicSync(path.join(folder, "state.json"), "{}", { platform: "darwin" }, fs);
 
         expect(calls).toEqual(["open tmp", "write", "fsync", "close", "rename", "open dir", "fsync", "close"]);
+    });
+});
+
+describe("a file that another program holds, on Windows", () => {
+    const heldBy = (code: string): Error => Object.assign(new Error(code), { code, syscall: "rename" });
+
+    /** A disk with one file, whose rename throws each of `failures` in turn. */
+    const heldDisk = (failures: (Error | undefined)[]) => {
+        const disk = { file: "old", renames: 0, temporary: new Map<string, string>() };
+        const rename = (from: string): void => {
+            disk.renames += 1;
+
+            const failure = failures.shift();
+
+            if (failure !== undefined) {
+                throw failure;
+            }
+
+            disk.file = disk.temporary.get(from) ?? "";
+            disk.temporary.delete(from);
+        };
+        let last = "";
+        const open = (file: string): void => {
+            last = file;
+        };
+        const sync: AtomicSyncFs = {
+            closeSync: () => {},
+            fsyncSync: () => {},
+            openSync: (file) => {
+                open(file);
+
+                return 7;
+            },
+            renameSync: rename,
+            rmSync: (file) => {
+                disk.temporary.delete(file);
+            },
+            writeFileSync: (_fd, content) => {
+                disk.temporary.set(last, String(content));
+            },
+        };
+        const async: AtomicFs = {
+            open: async (file) => {
+                open(file);
+
+                return { close: async () => {}, sync: async () => {}, writeFile: async (content) => {
+                    disk.temporary.set(file, String(content));
+                } };
+            },
+            rename: async (from) => {
+                rename(from);
+            },
+            rm: async (file) => {
+                disk.temporary.delete(file);
+            },
+        };
+
+        return { async, disk, sync };
+    };
+    const target = "C:/data/state.json";
+    const windows = { platform: "win32" } as const;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it.each(["EPERM", "EACCES", "EBUSY"])("is replaced once it is let go (%s)", async (code) => {
+        const { async, disk } = heldDisk([heldBy(code), heldBy(code)]);
+        const written = writeFileAtomic(target, "new", windows, async);
+
+        await vi.advanceTimersByTimeAsync(100);
+        await written;
+
+        expect(disk).toMatchObject({ file: "new", renames: 3 });
+    });
+
+    it("is given up after about two seconds, at once for another reason, and at once elsewhere", async () => {
+        const held = heldDisk(Array.from({ length: 100 }, () => heldBy("EBUSY")));
+        const refused = expect(writeFileAtomic(target, "new", windows, held.async)).rejects.toThrow("EBUSY");
+
+        await vi.advanceTimersByTimeAsync(2000);
+        await refused;
+        expect(held.disk).toMatchObject({ file: "old", renames: 41, temporary: new Map() });
+
+        const full = heldDisk([heldBy("ENOSPC")]);
+
+        await expect(writeFileAtomic(target, "new", windows, full.async)).rejects.toThrow("ENOSPC");
+
+        const elsewhere = heldDisk([heldBy("EPERM")]);
+
+        await expect(writeFileAtomic(target, "new", { platform: "linux" }, elsewhere.async)).rejects.toThrow("EPERM");
+        expect([full.disk.renames, elsewhere.disk.renames]).toEqual([1, 1]);
+    });
+
+    it("does not hold a synchronous write up, and only its newest content lands", async () => {
+        const { disk, sync } = heldDisk([heldBy("EBUSY"), heldBy("EBUSY"), heldBy("EBUSY")]);
+
+        writeFileAtomicSync(target, "first", windows, sync);
+        writeFileAtomicSync(target, "second", windows, sync);
+        expect(disk.file).toBe("old");
+        expect(disk.temporary.size).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(100);
+        expect(disk).toMatchObject({ file: "second", temporary: new Map() });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(disk.renames).toBe(4);
+    });
+
+    it("says so when a synchronous write never landed, and leaves no temporary file", async () => {
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const { disk, sync } = heldDisk(Array.from({ length: 100 }, () => heldBy("EACCES")));
+
+        writeFileAtomicSync(target, "new", windows, sync);
+        await vi.advanceTimersByTimeAsync(3000);
+
+        expect(disk).toMatchObject({ file: "old", temporary: new Map() });
+        expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("state.json was not saved"));
     });
 });

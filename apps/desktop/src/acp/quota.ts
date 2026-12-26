@@ -9,8 +9,9 @@
  * The method is unstable in ACP (`@agentclientprotocol/sdk` 2.15.0, `QuotaStatusUpdateNotification`). `claude-agent-acp`
  * 0.119.2 and `codex-acp` 2.17.0 push the whole snapshot whenever it changes, through any open session.
  */
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
+import { writeFileAtomicSync } from "../atomic-file";
 import { isRecord } from "./child-updates";
 
 export interface QuotaMeter {
@@ -193,11 +194,8 @@ export class AgentQuotas {
     }
 
     private write(): void {
-        const temporary = `${this.options.file}.${String(process.pid)}.tmp`;
-
         try {
-            writeFileSync(temporary, JSON.stringify([...this.byAgent]), { mode: 0o600 });
-            renameSync(temporary, this.options.file);
+            writeFileAtomicSync(this.options.file, JSON.stringify([...this.byAgent]), { mode: 0o600 });
         } catch (error) {
             // Kept in memory: only a restart loses it.
             this.options.log(`agent quotas: not saved (${error instanceof Error ? error.name : "unknown"})`);

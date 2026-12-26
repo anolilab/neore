@@ -7,13 +7,11 @@
  * for before that.
  */
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
 import type { NetworkInterfaceInfo } from "node:os";
-import path from "node:path";
 
 import { servesModel } from "@neore/ai/models";
 
-import { writeFileAtomicSync } from "../atomic-file";
+import { StateFile } from "../state-file";
 import { parseServerAddress } from "./address";
 import type { ServerEndpoint } from "./client";
 import type { FoundServer, Network } from "./find";
@@ -137,9 +135,9 @@ const isStoredServer = (value: unknown): value is StoredServer => {
 };
 
 /** A file that is missing or damaged reads as the feature being off, never as an error at start. */
-const readRegistry = (file: string): StoredRegistry => {
+const parseRegistry = (text = ""): StoredRegistry => {
     try {
-        const stored = JSON.parse(readFileSync(file, "utf8")) as { chatPort?: unknown; chats?: unknown; enabled?: unknown; servers?: unknown };
+        const stored = JSON.parse(text) as { chatPort?: unknown; chats?: unknown; enabled?: unknown; servers?: unknown };
 
         return {
             ...(typeof stored.chatPort === "number" && { chatPort: stored.chatPort }),
@@ -150,12 +148,6 @@ const readRegistry = (file: string): StoredRegistry => {
     } catch {
         return { chats: false, enabled: false, servers: [] };
     }
-};
-
-/** Written beside the file and moved over it, so a crash leaves the old one whole. Readable by this account only. */
-const writeRegistry = (file: string, registry: StoredRegistry): void => {
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileAtomicSync(file, JSON.stringify(registry, undefined, 2), { mode: 0o600 });
 };
 
 /** A name for a server the person gave none. Never its address: the site learns the name, and saves it in the account. */
@@ -194,9 +186,12 @@ export class InferenceServers {
 
     #search: AbortController | undefined;
 
+    readonly #stored: StateFile;
+
     public constructor(options: InferenceServersOptions) {
         this.#options = options;
-        this.#registry = readRegistry(options.file);
+        this.#stored = new StateFile(options.file);
+        this.#registry = parseRegistry(this.#stored.text);
     }
 
     public get isEnabled(): boolean {
@@ -562,7 +557,7 @@ export class InferenceServers {
     }
 
     #save(registry: StoredRegistry): void {
-        writeRegistry(this.#options.file, registry);
+        this.#stored.write(JSON.stringify(registry, undefined, 2));
         this.#registry = registry;
         this.#options.onChange();
     }

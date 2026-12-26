@@ -2522,6 +2522,14 @@ describe("coding agents on a server", () => {
             expect(browser.ownedBy).toHaveBeenCalledExactlyOnceWith("desk-2");
         });
 
+        it("stay when the settings could not be read, which say nothing of the pairing", () => {
+            core.settingsGet.mockReturnValueOnce(JSON.stringify({ hosts: [], paired: false, roots: [], settingsUnread: true }));
+
+            const { browser } = openWithPanel();
+
+            expect(browser.ownedBy).not.toHaveBeenCalled();
+        });
+
         it("that stay are said on an unpair, also when something else failed after it", async () => {
             const { browser, unpaired } = openWithPanel();
 
@@ -3355,6 +3363,38 @@ describe("a start after the account removed this computer while it was off", () 
 });
 
 describe("a restart that finds a running turn and a held message", () => {
+    it("leaves them, and what was kept for the pairing, for a start that can read the settings", async () => {
+        const files = {
+            "acp-host-receipts.json": JSON.stringify({ receipts: [["c2", Date.now() + 60_000, null, JSON.stringify({ callId: "c2", tool: "acp_send" }), "sig"]] }),
+            "acp-host-turns.json": JSON.stringify({ turns: [{ sessionId: "s1", threadId: "thread-1", turnId: "t1" }] }),
+            "acp-removed-devices.json": JSON.stringify({ removed: ["dev1"] }),
+        };
+        const firstFolder = fake.userData;
+        const onStartCleanup = vi.fn();
+
+        fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+        rmSync(firstFolder, { force: true, recursive: true });
+
+        for (const [name, text] of Object.entries(files)) {
+            writeFileSync(path.join(fake.userData, name), text);
+        }
+
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" }));
+        core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: false, roots: [], settingsUnread: true }));
+        fake.handlers.clear();
+        fake.windows.length = 0;
+        registerDeviceIpc({ ...options, onStartCleanup });
+        fake.coreEmit?.(JSON.stringify({ type: "changed" }));
+
+        // Neither the held message nor the cleanup is begun, so nothing is under way that could still change a file.
+        expect(onStartCleanup).not.toHaveBeenCalled();
+        expect(core.acpPrepare).not.toHaveBeenCalled();
+
+        for (const [name, text] of Object.entries(files)) {
+            expect(readFileSync(path.join(fake.userData, name), "utf8"), name).toBe(text);
+        }
+    });
+
     it("ends the running turn and the held message as interrupted, and runs neither", async () => {
         const posts: { events: { kind: string; reason?: string }[]; threadId?: string; turnId?: string }[] = [];
 

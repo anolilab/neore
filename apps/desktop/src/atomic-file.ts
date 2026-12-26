@@ -2,6 +2,9 @@
  * The one way this app replaces a state file: a temporary file beside it, written and fsynced, renamed over it, and the folder fsynced so the
  * rename itself survives a power cut. A rename alone can reach the disk before the new file's bytes do, and the file is then empty after the
  * restart (the checkpoint index, the receipt log). Windows cannot open a folder to sync it and does not need to.
+ *
+ * Windows also refuses to replace a file that another program has open (a virus scanner, a backup), for as long as it is. The rename is tried again
+ * for about two seconds, and the main process never stands still for it.
  */
 import { randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -52,6 +55,36 @@ const temporaryOf = (file: string): string => `${file}.${randomUUID()}.tmp`;
 
 const unsupported = (error: unknown): boolean => FOLDER_SYNC_UNSUPPORTED.has((error as NodeJS.ErrnoException).code ?? "");
 
+/** What Windows says of a file another program holds. */
+const HELD = new Set(["EACCES", "EBUSY", "EPERM"]);
+const RENAME_PAUSE_MS = 50;
+/** Two seconds of them. */
+const RENAME_TRIES = 40;
+
+const isHeld = (error: unknown, platform: NodeJS.Platform = process.platform): boolean =>
+    platform === "win32" && HELD.has((error as NodeJS.ErrnoException).code ?? "");
+
+/** The caller waits, so writes it makes one after the other land in that order. */
+const renameTrying = async (temporary: string, file: string, fs: AtomicFs, platform: NodeJS.Platform | undefined): Promise<void> => {
+    for (let tries = 0; ; tries += 1) {
+        try {
+            // eslint-disable-next-line no-await-in-loop -- one try after the other
+            await fs.rename(temporary, file);
+
+            return;
+        } catch (error) {
+            if (tries === RENAME_TRIES || !isHeld(error, platform)) {
+                throw error;
+            }
+        }
+
+        // eslint-disable-next-line no-await-in-loop -- as above
+        await new Promise((resolve) => {
+            setTimeout(resolve, RENAME_PAUSE_MS);
+        });
+    }
+};
+
 /** Replaces `file` with `content`, whole or not at all. The folder must exist. Throws {@link ReplacedNotSyncedError} when only the last step failed. */
 export const writeFileAtomic = async (file: string, content: string | Uint8Array, options: AtomicOptions = {}, fs: AtomicFs = realFs): Promise<void> => {
     const temporary = temporaryOf(file);
@@ -66,7 +99,7 @@ export const writeFileAtomic = async (file: string, content: string | Uint8Array
             await handle.close();
         }
 
-        await fs.rename(temporary, file);
+        await renameTrying(temporary, file, fs, options.platform);
     } catch (error) {
         try {
             await fs.rm(temporary, { force: true });
@@ -96,7 +129,58 @@ export const writeFileAtomic = async (file: string, content: string | Uint8Array
     }
 };
 
-/** As {@link writeFileAtomic}, for the places that write on a timer or at quit, where nothing can be awaited. */
+/** The files whose newest content waits in a temporary file for another program to let go of them, each with what gives the wait up. */
+const waiting = new Map<string, () => void>();
+
+/** Replaces the file as soon as it can be. A newer write of the file takes this one's place, so an older state never lands over it. */
+const renameLater = (temporary: string, file: string, fs: AtomicSyncFs, platform: NodeJS.Platform | undefined): void => {
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const end = (): void => {
+        clearTimeout(timer);
+        process.off("exit", tryOnQuit);
+        waiting.delete(file);
+    };
+    const drop = (): void => {
+        end();
+
+        try {
+            fs.rmSync(temporary, { force: true });
+        } catch {
+            // The leftover is a temporary file.
+        }
+    };
+    const attempt = (isLast: boolean): void => {
+        try {
+            fs.renameSync(temporary, file);
+            end();
+        } catch (error) {
+            if (!isLast && isHeld(error, platform)) {
+                wait();
+
+                return;
+            }
+
+            drop();
+            console.error(`[neore-desktop] ${path.basename(file)} was not saved: another program holds it (${(error as NodeJS.ErrnoException).code ?? "unknown"})`);
+        }
+    };
+    const wait = (): void => {
+        tries += 1;
+        timer = setTimeout(attempt, RENAME_PAUSE_MS, tries === RENAME_TRIES);
+    };
+    const tryOnQuit = (): void => attempt(true);
+
+    waiting.set(file, drop);
+    process.once("exit", tryOnQuit);
+    wait();
+};
+
+/**
+ * As {@link writeFileAtomic}, for the places that write on a timer or at quit, where nothing can be awaited. A file that is held is replaced
+ * after the return, and a failure of that is only logged.
+ */
 export const writeFileAtomicSync = (file: string, content: string | Uint8Array, options: AtomicOptions = {}, fs: AtomicSyncFs = realSyncFs): void => {
     const temporary = temporaryOf(file);
     const fd = fs.openSync(temporary, "w", options.mode);
@@ -109,8 +193,15 @@ export const writeFileAtomicSync = (file: string, content: string | Uint8Array, 
             fs.closeSync(fd);
         }
 
+        waiting.get(file)?.();
         fs.renameSync(temporary, file);
     } catch (error) {
+        if (isHeld(error, options.platform) && (error as NodeJS.ErrnoException).syscall === "rename") {
+            renameLater(temporary, file, fs, options.platform);
+
+            return;
+        }
+
         try {
             fs.rmSync(temporary, { force: true });
         } catch {
