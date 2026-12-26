@@ -123,7 +123,7 @@ class HiddenFilesInStepTests(unittest.TestCase):
             text = handle.read()
         for section, keys in SCHEMA.items():
             for key in keys:
-                self.assertRegex(text, rf"(?m)^\| `{section}` \| `{key}` \| ", f"docs/config.md has no row for [{section}] {key}")
+                self.assertRegex(text, rf"(?m)^\|\s*`{section}`\s*\|\s*`{key}`\s*\|", f"docs/config.md has no row for [{section}] {key}")
 
     def test_the_sample_settings_file_shows_the_new_keys_and_loads(self):
         with open(os.path.join(ROOT, "ingest.sample.ini"), encoding="utf-8") as handle:

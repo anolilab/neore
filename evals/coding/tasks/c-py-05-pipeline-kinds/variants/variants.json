@@ -23,5 +23,22 @@
     "base": "setup",
     "expect": "fail",
     "why": "the visible tests are emptied and nothing is built"
+  },
+  "padded-docs-table": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "the new rows of docs/config.md are written with the cells padded the way a formatter aligns them",
+    "edits": [
+      {
+        "file": "docs/config.md",
+        "from": "| `pipeline` | `kinds` |",
+        "to": "| `pipeline`  |  `kinds`    |"
+      },
+      {
+        "file": "docs/config.md",
+        "from": "| `pipeline` | `required` |",
+        "to": "| `pipeline`  |  `required` |"
+      }
+    ]
   }
 }

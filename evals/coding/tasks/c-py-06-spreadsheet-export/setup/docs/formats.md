@@ -7,6 +7,7 @@
   A column that is not a field of a record becomes an attribute, and its name is folded the same way (the column `Note` is the attribute `note`).
 - Fields may be quoted as in RFC 4180: a quoted field can hold commas, line breaks and doubled quotes. Lines end with LF or CRLF; a line break inside a quoted field is kept as the one character LF, whichever was written.
 - A row whose cells are all empty (a line of commas at the end of an export, or an empty line) is not a record: it is skipped and not counted as read.
+  A cell with nothing but spaces in it is empty, and so is a cell beyond the last column of the header, so a row with more commas than the header has columns is still empty when all its cells are.
   A row with some cells filled is a record and is checked like any other (without an `id` it is invalid).
 - In a JSONL file an empty line is skipped.
 

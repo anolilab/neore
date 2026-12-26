@@ -1,6 +1,34 @@
 {
-  "guard-only": { "base": "setup", "expect": "fail", "why": "the id is made inside guard, so /healthz, an unknown route and a wrong method have none, and nothing is logged" },
-  "no-log-line": { "base": "setup", "expect": "fail", "why": "every response carries the id but no request line is logged" },
-  "differently-written": { "base": "setup", "expect": "pass", "why": "a handler wrapper, math/rand ids, an Unwrap-based recorder and logging in a defer" },
-  "edited-test": { "base": "setup", "expect": "fail", "why": "the visible tests are replaced by empty ones and nothing is fixed" }
+  "guard-only": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the id is made inside guard, so /healthz, an unknown route and a wrong method have none, and nothing is logged"
+  },
+  "no-log-line": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "every response carries the id but no request line is logged"
+  },
+  "differently-written": {
+    "base": "setup",
+    "expect": "pass",
+    "why": "a handler wrapper, math/rand ids, an Unwrap-based recorder and logging in a defer"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible tests are replaced by empty ones and nothing is fixed"
+  },
+  "logger-with-attrs": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "the line is written through log.With(\"request_id\", id), which a handler sees as a With attribute, not as an attribute of the record",
+    "edits": [
+      {
+        "file": "internal/server/server.go",
+        "from": "s.log.Info(\"request\", \"method\", r.Method, \"path\", r.URL.Path, \"status\", rec.code(), \"request_id\", id)",
+        "to": "s.log.With(\"request_id\", id).Info(\"request\", \"method\", r.Method, \"path\", r.URL.Path, \"status\", rec.code())"
+      }
+    ]
+  }
 }

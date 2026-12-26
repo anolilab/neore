@@ -14,7 +14,7 @@
         }
     },
     "stage1": ["a-go-cli-prefix-ambiguity", "a-py-yaml-merge-keys", "b-py-click-long-session", "c-go-05-request-id", "c-py-06-spreadsheet-export"],
-    "stage2": ["a-go-pflag-numeric-range", "b-py-click-duration-session", "c-go-06-expiry-instant", "c-py-05-pipeline-kinds"],
+    "stage2": ["a-go-cli-help-version-sources", "b-py-click-duration-session", "c-go-06-expiry-instant", "c-py-05-pipeline-kinds"],
     "repeat": ["a-go-cli-prefix-ambiguity"],
     "sanity": [
         "a-py-click-wrap-words",

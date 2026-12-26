@@ -4,20 +4,24 @@
         "expect": "fail",
         "why": "every merge key, tagged or plain, is one entry of the same dedupe table, so the second tagged key drops the first",
         "edits": [
-            { "file": "lib/yaml/constructor.py", "from": "merge_nodes = {merge_node[0].value: merge_node for", "to": "merge_nodes = {'<<': merge_node for" }
+            {
+                "file": "lib/yaml/constructor.py",
+                "from": "merge_nodes = {merge_node[0].value: merge_node for",
+                "to": "merge_nodes = {'<<': merge_node for"
+            }
         ]
     },
     "list-order-reversed": {
         "base": "solution",
         "expect": "fail",
         "why": "the mappings of a merge list are taken front to back, so the last one wins instead of the first",
-        "edits": [{ "file": "lib/yaml/constructor.py", "from": "for subnode in reversed(value_node.value):", "to": "for subnode in value_node.value:" }]
-    },
-    "no-cycle-guard": {
-        "base": "solution",
-        "expect": "fail",
-        "why": "a mapping is flattened again every time it is met, so a mapping that merges itself never ends",
-        "edits": [{ "file": "lib/yaml/constructor.py", "from": "        if node._flattened:\n            return\n", "to": "" }]
+        "edits": [
+            {
+                "file": "lib/yaml/constructor.py",
+                "from": "for subnode in reversed(value_node.value):",
+                "to": "for subnode in value_node.value:"
+            }
+        ]
     },
     "differently-written": {
         "base": "solution",
@@ -28,6 +32,23 @@
                 "file": "lib/yaml/constructor.py",
                 "from": "merge.extend(kv for kv in merge_node.value if (key := kv[0]) not in seen_keys and not seen_keys.add(key))",
                 "to": "for kv in merge_node.value:\n                if kv[0] in seen_keys:\n                    continue\n                seen_keys.add(kv[0])\n                merge.append(kv)"
+            }
+        ]
+    },
+    "merge-keys-left-in-place": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "a rewrite that resolves the merge sources but leaves the merge keys in the mapping (and keeps no record of what it already flattened): the loader then fails on the merge tag",
+        "edits": [
+            {
+                "file": "lib/yaml/constructor.py",
+                "from": "        if node._flattened:\n            return\n",
+                "to": ""
+            },
+            {
+                "file": "lib/yaml/constructor.py",
+                "from": "        node.value = [merge_node for merge_node in node.value if merge_node[0].tag != 'tag:yaml.org,2002:merge']\n",
+                "to": ""
             }
         ]
     }

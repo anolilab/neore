@@ -16,17 +16,25 @@ import (
 	"kvd.example/kvd/internal/store"
 )
 
-type capture struct{ records *[]slog.Record }
+// hiddenCapture keeps every record with the attributes of the logger's With calls, so that a line written through `log.With(...)` counts as much as one written with all its attributes at once.
+type hiddenCapture struct {
+	records *[]slog.Record
+	attrs   []slog.Attr
+}
 
-func (c capture) Enabled(context.Context, slog.Level) bool { return true }
-func (c capture) Handle(_ context.Context, r slog.Record) error {
+func (c hiddenCapture) Enabled(context.Context, slog.Level) bool { return true }
+func (c hiddenCapture) Handle(_ context.Context, r slog.Record) error {
+	r = r.Clone()
+	r.AddAttrs(c.attrs...)
 	*c.records = append(*c.records, r)
 	return nil
 }
-func (c capture) WithAttrs([]slog.Attr) slog.Handler { return c }
-func (c capture) WithGroup(string) slog.Handler      { return c }
+func (c hiddenCapture) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return hiddenCapture{records: c.records, attrs: append(append([]slog.Attr(nil), c.attrs...), attrs...)}
+}
+func (c hiddenCapture) WithGroup(string) slog.Handler { return c }
 
-func attrsOf(r slog.Record) map[string]any {
+func hiddenAttrs(r slog.Record) map[string]any {
 	out := map[string]any{}
 	r.Attrs(func(a slog.Attr) bool {
 		out[a.Key] = a.Value.Any()
@@ -35,7 +43,7 @@ func attrsOf(r slog.Record) map[string]any {
 	return out
 }
 
-func idOf(t *testing.T, w *httptest.ResponseRecorder) string {
+func hiddenIDOf(t *testing.T, w *httptest.ResponseRecorder) string {
 	t.Helper()
 	id := w.Header().Get("X-Request-Id")
 	if !generatedID.MatchString(id) {
@@ -93,7 +101,7 @@ func TestHiddenRefusedRequestsCarryTheID(t *testing.T) {
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d", w.Code)
 	}
-	id := idOf(t, w)
+	id := hiddenIDOf(t, w)
 	if !strings.Contains(w.Body.String(), `"request_id":"`+id+`"`) {
 		t.Fatalf("the 401 body %q does not carry %s", w.Body.String(), id)
 	}
@@ -102,7 +110,7 @@ func TestHiddenRefusedRequestsCarryTheID(t *testing.T) {
 	if w.Code != http.StatusTooManyRequests {
 		t.Fatalf("second request in the same instant = %d, want 429", w.Code)
 	}
-	id = idOf(t, w)
+	id = hiddenIDOf(t, w)
 	if !strings.Contains(w.Body.String(), `"request_id":"`+id+`"`) || w.Header().Get("Retry-After") != "1" {
 		t.Fatalf("the 429 answer: %q, Retry-After %q", w.Body.String(), w.Header().Get("Retry-After"))
 	}
@@ -140,7 +148,7 @@ func TestHiddenIDsAreDifferentForEveryRequest(t *testing.T) {
 	srv, _ := newServer(t, nil)
 	seen := map[string]bool{}
 	for i := 0; i < 300; i++ {
-		id := idOf(t, do(srv, "GET", "/healthz", ""))
+		id := hiddenIDOf(t, do(srv, "GET", "/healthz", ""))
 		if seen[id] {
 			t.Fatalf("the id %s was handed out twice", id)
 		}
@@ -169,7 +177,7 @@ func TestHiddenErrorBodiesCarryTheIDAndNothingElseChanges(t *testing.T) {
 			t.Errorf("%s %s = %d, want %d", c.method, c.target, w.Code, c.status)
 			continue
 		}
-		id := idOf(t, w)
+		id := hiddenIDOf(t, w)
 		var body map[string]any
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 			t.Errorf("%s %s: body %q is not JSON", c.method, c.target, w.Body.String())
@@ -205,7 +213,7 @@ func TestHiddenErrorBodiesCarryTheIDAndNothingElseChanges(t *testing.T) {
 
 func TestHiddenOneLogLineForEveryRequest(t *testing.T) {
 	var records []slog.Record
-	srv, _ := newServer(t, func(d *Deps) { d.Logger = slog.New(capture{&records}) })
+	srv, _ := newServer(t, func(d *Deps) { d.Logger = slog.New(hiddenCapture{records: &records}) })
 	type want struct {
 		method, target, body string
 		status               int
@@ -226,7 +234,7 @@ func TestHiddenOneLogLineForEveryRequest(t *testing.T) {
 		if w.Code != c.status {
 			t.Fatalf("%s %s = %d, want %d", c.method, c.target, w.Code, c.status)
 		}
-		ids = append(ids, idOf(t, w))
+		ids = append(ids, hiddenIDOf(t, w))
 	}
 	var lines []slog.Record
 	for _, r := range records {
@@ -239,7 +247,7 @@ func TestHiddenOneLogLineForEveryRequest(t *testing.T) {
 	}
 	for i, c := range cases {
 		line := lines[i]
-		attrs := attrsOf(line)
+		attrs := hiddenAttrs(line)
 		path, _, _ := strings.Cut(c.target, "?")
 		if line.Level != slog.LevelInfo || attrs["method"] != c.method || attrs["path"] != path || attrs["request_id"] != ids[i] {
 			t.Errorf("log line %d is %v %v, want %s %s %s", i, line.Level, attrs, c.method, path, ids[i])
