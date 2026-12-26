@@ -12,13 +12,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from "@neore/ui/components/textarea";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { findModelById } from "@/components/model-picker/utilities";
 import { EFFORT_LABEL_MESSAGES, ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
-import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
+import useFeatureFlaggedModels, { useFeatureFlaggedModelsSettled } from "@/hooks/use-feature-flagged-models";
+import { useGatewayModelsLoaded } from "@/hooks/use-gateway-models";
 import { useAction } from "@/lib/lunora/crpc";
 
+import promptSettingsMessage from "../lib/prompt-settings-message";
 import validatePromptSettings, { promptEffortApplies, promptFeaturesToApply } from "../lib/prompt-validation";
 import type { PromptVariable } from "../lib/prompt-variables";
 import { syncVariablesWithContent } from "../lib/prompt-variables";
@@ -89,6 +91,9 @@ type PromptFormDialogBodyProps = Omit<PromptFormDialogProps, "open">;
 const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDialogBodyProps) => {
     const { i18n, t } = useLingui();
     const models = useFeatureFlaggedModels();
+    // Until the list is complete, a model it leaves out may still be one the person has.
+    const modelsSettled = useFeatureFlaggedModelsSettled();
+    const modelsLoaded = useGatewayModelsLoaded();
     const [variablesOpen, setVariablesOpen] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -100,41 +105,31 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
         queryKey: ["prompts", "getPromptTags"],
     });
 
+    /** Why the prompt cannot be saved with its model, its effort and its features, which have no message of their own. */
+    const describeModelProblem = ({ enabledFeatures, model, reasoningEffort }: FormValues): string | undefined => {
+        if (!model || !modelsSettled) {
+            return undefined;
+        }
+
+        if (!modelsLoaded) {
+            return t`Couldn't load the model list.`;
+        }
+
+        const [problem] = validatePromptSettings(model, reasoningEffort, enabledFeatures, models);
+
+        return problem && promptSettingsMessage(problem, i18n);
+    };
+
     const form = useAppForm({
         defaultValues: getDefaultValues(editingPrompt),
         onSubmit: async ({ value }) => {
-            // Validate before submitting
-            const validationResult = validatePromptSettings(value.model, value.reasoningEffort, value.enabledFeatures, models);
-
-            if (!validationResult.isValid) {
-                // Set errors on form fields
-                const errorMap: Record<string, string> = {};
-
-                if (validationResult.errors.model) {
-                    errorMap.model = validationResult.errors.model;
-                }
-
-                if (validationResult.errors.reasoningEffort) {
-                    errorMap.reasoningEffort = validationResult.errors.reasoningEffort;
-                }
-
-                if (validationResult.errors.enabledFeatures && validationResult.errors.enabledFeatures.length > 0) {
-                    // Set first error for enabledFeatures
-                    errorMap.enabledFeatures = validationResult.errors.enabledFeatures[0] || "";
-                }
-
-                form.setErrorMap(errorMap);
-
-                return;
-            }
-
             const tagsArray = value.tags.flatMap((tag) => tag.text.trim() || []);
 
             // Sync variables with content to ensure we only save variables that are actually used
             const syncedVariables = syncVariablesWithContent(value.content, value.variables);
             const finalVariables = syncedVariables.length > 0 ? syncedVariables : undefined;
 
-            await onSubmit({
+            const data = {
                 content: value.content.trim(),
                 description: value.description.trim() || undefined,
                 enabledFeatures: value.enabledFeatures.length > 0 ? value.enabledFeatures : undefined,
@@ -145,41 +140,38 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                 reasoningEffort: value.reasoningEffort,
                 tags: tagsArray.length > 0 ? tagsArray : undefined,
                 variables: finalVariables,
-            });
+            };
+
+            try {
+                await onSubmit(data);
+            } catch {
+                // `onSubmit` has said what went wrong; the dialog stays open with what was typed.
+                return;
+            }
 
             onClose();
         },
         validators: {
             onChange: ({ value }) => {
-                const errors: Record<string, string[]> = {};
+                const modelError = describeModelProblem(value);
+                const fields = {
+                    ...(!value.name.trim() && { name: { message: t`Name is required` } }),
+                    ...(!value.content.trim() && { content: { message: t`Content is required` } }),
+                    ...(modelError && { model: { message: modelError } }),
+                };
 
-                if (!value.name.trim()) {
-                    errors.name = [t`Name is required`];
-                }
-
-                if (!value.content.trim()) {
-                    errors.content = [t`Content is required`];
-                }
-
-                // Validate settings
-                const validationResult = validatePromptSettings(value.model, value.reasoningEffort, value.enabledFeatures, models);
-
-                if (validationResult.errors.model) {
-                    errors.model = [validationResult.errors.model];
-                }
-
-                if (validationResult.errors.reasoningEffort) {
-                    errors.reasoningEffort = [validationResult.errors.reasoningEffort];
-                }
-
-                if (validationResult.errors.enabledFeatures) {
-                    errors.enabledFeatures = validationResult.errors.enabledFeatures;
-                }
-
-                return Object.keys(errors).length > 0 ? errors : undefined;
+                return Object.keys(fields).length > 0 ? { fields } : undefined;
             },
         },
     });
+
+    // The model list can arrive after the dialog opened, and a saved prompt can hold what its model no longer takes: say so
+    // without waiting for an edit.
+    useEffect(() => {
+        if (form.getFieldValue("model")) {
+            void form.validate("change");
+        }
+    }, [form, models, modelsLoaded, modelsSettled]);
 
     const handleInsertVariable = useCallback(
         (variable: string) => {
@@ -209,23 +201,24 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
 
     return (
         <form.AppForm>
-            <form
-                autoComplete="off"
-                className="space-y-4"
-                id="prompt-form"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    form.handleSubmit();
-                }}
-            >
-                <DialogContent className="max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle>{editingPrompt ? t`Edit Prompt` : t`Create Prompt`}</DialogTitle>
-                        <DialogDescription>
-                            {editingPrompt ? t`Update your prompt details below.` : t`Create a new prompt to use as a system prompt.`}
-                        </DialogDescription>
-                    </DialogHeader>
+            <DialogContent className="max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>{editingPrompt ? t`Edit Prompt` : t`Create Prompt`}</DialogTitle>
+                    <DialogDescription>
+                        {editingPrompt ? t`Update your prompt details below.` : t`Create a new prompt to use as a system prompt.`}
+                    </DialogDescription>
+                </DialogHeader>
+                {/* Inside the popup, which is portalled: around it, the form would not hold the submit button in the DOM. */}
+                <form
+                    autoComplete="off"
+                    className="contents"
+                    noValidate
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        void form.handleSubmit();
+                    }}
+                >
                     <DialogPanel className="divide-border/50 max-h-[60vh] min-h-0 flex-1 divide-y overflow-y-scroll *:py-3 *:first:pt-0 *:last:pb-0">
                         <div className="divide-border/50 divide-y *:py-3 *:first:pt-0 *:last:pb-0">
                             <form.AppField name="name">
@@ -352,12 +345,7 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                                             <field.FormItem>
                                                 <field.FormLabel>{t`Model`}</field.FormLabel>
                                                 <field.FormControl>
-                                                    <PromptModelSelector
-                                                        errorMessage={field.state.meta.errors?.[0]}
-                                                        onChange={field.handleChange}
-                                                        showError={field.state.meta.errors && field.state.meta.errors.length > 0}
-                                                        value={field.state.value}
-                                                    />
+                                                    <PromptModelSelector onChange={field.handleChange} value={field.state.value} />
                                                 </field.FormControl>
                                                 <field.FormMessage />
                                             </field.FormItem>
@@ -473,34 +461,23 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                         </Button>
                         <form.Subscribe
                             selector={(state) => {
-                                return {
-                                    content: state.values.content,
-                                    enabledFeatures: state.values.enabledFeatures,
-                                    isSubmitting: state.isSubmitting,
-                                    model: state.values.model,
-                                    name: state.values.name,
-                                    reasoningEffort: state.values.reasoningEffort,
-                                };
+                                return { canSubmit: state.canSubmit, isSubmitting: state.isSubmitting, model: state.values.model };
                             }}
                         >
-                            {({ content, enabledFeatures, isSubmitting, model, name, reasoningEffort }) => {
-                                const validationResult = validatePromptSettings(model, reasoningEffort, enabledFeatures, models);
+                            {({ canSubmit, isSubmitting, model }) => {
                                 const submitLabel = editingPrompt ? t`Update Prompt` : t`Create Prompt`;
 
                                 return (
-                                    <DialogAction
-                                        disabled={isSubmitting || !name.trim() || !content.trim() || !validationResult.isValid}
-                                        shortcut="mod-enter"
-                                        type="submit"
-                                    >
+                                    // A chosen model is not saved before it can be checked against the list.
+                                    <DialogAction disabled={isSubmitting || !canSubmit || (!!model && !modelsSettled)} shortcut="mod-enter" type="submit">
                                         {isSubmitting ? t`Saving...` : submitLabel}
                                     </DialogAction>
                                 );
                             }}
                         </form.Subscribe>
                     </DialogFooter>
-                </DialogContent>
-            </form>
+                </form>
+            </DialogContent>
         </form.AppForm>
     );
 };

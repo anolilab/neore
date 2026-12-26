@@ -90,5 +90,6 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
   session on the primary, refuses a rule that session would not pass (`WOULD_LOCK_OUT`), and any revision but the one the screen saw.
 - **A flag (`features.ts`) decides who may set a rule, never whether a set rule holds**, and clearing one never needs it. Off by default; an operator opens
   features for a whole installation with `ORGANIZATION_SECURITY_FEATURES`.
+- **The plan is a second condition, asked after the flag, never by enforcement.** With `TEAM_PLAN_LIMITS` on, setting up or tightening a feature, and reading the usage view or the audit log, call `requireTeamPlan` in the write or read after the owner proof; taking back, loosening, removing, repairing and recording never do (`tightensRules` in `settings.ts`; reasoning and the table in `docs/agents/organization-security.md`). A new setter or reader of an organization's security state asks it; `rules.ts`, `access-*.ts` and `audit-record.ts` must not.
 - Way back in for a sole owner without a second factor: `resetOrganizationSecurity` (platform admin, audited).
 - A new table here: `erase.ts` (queued erase and daily sweep), `lib/rls/policies.ts`, `docs/security/authz-matrix.md`, and the GDPR export and erasure if it names a person.

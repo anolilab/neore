@@ -118,6 +118,7 @@ registerModule(registry, "acp_ingest", await import("./ingest"));
 registerModule(registry, "acp_fork_hold", await import("./fork-hold"));
 registerModule(registry, "acp_handoff", await import("./handoff"));
 registerModule(registry, "acp_upload", await import("./upload"));
+registerModule(registry, "devices_internal", { removalNoticeOf: deviceInternals.removalNoticeOf });
 registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
 registerModule(registry, "agent_streams", await import("../agent/streams"));
@@ -2300,6 +2301,105 @@ describe("stopping and revoking", () => {
         expect(await row(threadId)).toMatchObject({ status: "active" });
     });
 
+    describe("what a removed computer is told", () => {
+        const expectNoticeHolds = async (device: Paired, { payload, signature }: Record<string, any>) => {
+            expect(JSON.parse(payload)).toMatchObject({ deviceId: device.deviceId, kind: "removed", v: 1 });
+
+            await expect(signDevicePayload(device.secret, "removed", payload)).resolves.toBe(signature);
+        };
+
+        it.each([
+            ["at once, while its route is still remembered", false],
+            ["at its next contact, however late", true],
+        ])("is a notice signed with its own secret, %s, and its servers get theirs", async (_case, isRouteForgotten) => {
+            const desktop = await pair(ownerId);
+            const server = (await as(ownerId).mutation(
+                devices.registerDevice as never,
+                { name: "build-box", platform: "linux", viaDeviceId: desktop.deviceId } as never,
+            )) as { deviceId: string; secret: string };
+            const threadId = await openSession(desktop);
+
+            await openSession({ ...server, userId: ownerId });
+            await as(ownerId).mutation(devices.revokeDevice as never, { deviceId: desktop.deviceId } as never);
+
+            if (isRouteForgotten) {
+                resetOwnerCache();
+            }
+
+            for (const device of [desktop, { ...server, userId: ownerId }]) {
+                const answer = await turn(device, threadId, "t1", 0, [START()]);
+
+                expect(answer).toMatchObject({ json: { error: "device_removed" }, status: 401 });
+                await expectNoticeHolds(device, answer.json);
+            }
+        });
+
+        it("is never said for a bad signature, a wrong clock or a computer nobody knows", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+            const post = { events: [START()], firstSeq: 0, threadId, turnId: "t1" };
+            const answers = [
+                await ingest(device, post, { secret: "f".repeat(64) }),
+                await ingest(device, { ...post, issuedAt: Date.now() - 60 * 60_000 }),
+                await ingest({ ...device, deviceId: "no-such-device" }, post),
+            ];
+
+            expect(answers.map(({ json, status }) => [status, Object.keys(json), json.error])).toEqual(answers.map(() => [401, ["error"], "unauthorized"]));
+        });
+
+        it("is kept for what runs coding agents, and a removal drops the routes to the owner's lapsed ones and no others", async () => {
+            const devicesOfKinds = { browser: await pair(ownerId), desktop: await pair(ownerId), machine: await pair(ownerId) };
+            const routes = async (): Promise<string[]> =>
+                await harness.run(async (ctx: any) => {
+                    const { page } = await ctx.db.shardRoutes.findMany({ where: { ownerId } });
+
+                    return page.map(({ key }: { key: string }) => key).filter((key: string) => key.startsWith("device-removed") || key.endsWith("-old"));
+                });
+
+            await harness.run(async (ctx: any) => {
+                await ctx.db.patch("devices", devicesOfKinds.browser.deviceId, { transport: "extension" });
+                await ctx.db.patch("devices", devicesOfKinds.machine.deviceId, { transport: "headless" });
+
+                for (const [key, createdAt] of [
+                    ["device-removed:lapsed", 1],
+                    ["device-removed:kept", Date.now()],
+                    ["device:paired-old", 1],
+                    ["messenger:connection-old", 1],
+                ] as const) {
+                    await ctx.db.insert("shardRoutes", { createdAt, key, ownerId });
+                }
+            });
+
+            for (const { deviceId } of Object.values(devicesOfKinds)) {
+                await as(ownerId).mutation(devices.revokeDevice as never, { deviceId } as never);
+            }
+
+            await expect(routes()).resolves.toEqual(
+                expect.arrayContaining([
+                    "device-removed:kept",
+                    `device-removed:${devicesOfKinds.desktop.deviceId}`,
+                    "device:paired-old",
+                    "messenger:connection-old",
+                ]),
+            );
+            await expect(routes()).resolves.toHaveLength(4);
+        });
+
+        it("is not given out while the computer is still paired, as after a removal that did not happen", async () => {
+            const device = await pair(ownerId);
+            const { recordRemovalNotice } = await import("../devices/lib/removal-notice");
+
+            await harness.run(async (ctx: any) => {
+                await recordRemovalNotice({ db: ctx.db, now: Date.now() }, await ctx.db.devices.findFirst({ where: { _id: device.deviceId } }));
+            });
+
+            const stale = await ingest(device, { events: [SESSION_OPEN], issuedAt: Date.now() - 60 * 60_000 });
+
+            expect(stale).toMatchObject({ json: { error: "unauthorized" }, status: 401 });
+            expect(stale.json).not.toHaveProperty("signature");
+        });
+    });
+
     it("a coding agent's turn takes no steer", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
@@ -2669,6 +2769,28 @@ describe("a session the desktop closed", () => {
         // The thread and its saved reply are untouched.
         expect(await row(threadId)).toMatchObject({ runner: "host", status: "active" });
         expect(await assistantRepliesOf(threadId)).toHaveLength(1);
+    });
+
+    it.each([
+        ["app_stopped", "app_stopped"],
+        ["stop_unanswered", "stop_unanswered"],
+        // A word of a newer desktop, or one of another type, is a plain close: never a refusal.
+        ["the_future", undefined],
+        [7, undefined],
+        [undefined, undefined],
+    ])("keeps the reason a signed close names (%s) only when it is one of the two", async (reason, stoppedBy) => {
+        const device = await pair(ownerId);
+
+        await openSession(device);
+
+        const closed = await ingest(device, { close: true, events: [], ...(reason !== undefined && { reason }) });
+
+        expect(closed).toMatchObject({ json: { ended: true }, status: 200 });
+
+        const [session] = await sessionRows();
+
+        expect(session?.status).toBe("ended");
+        expect(session?.stoppedBy).toBe(stoppedBy);
     });
 
     it("is idempotent, and a session it does not know is not an error", async () => {

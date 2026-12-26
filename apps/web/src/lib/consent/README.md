@@ -4,7 +4,8 @@ Cookie and analytics consent for the web app, on c15t 3.
 
 ## Live setup
 
-- `src/routes/__root.tsx` mounts c15t's `ConsentProvider`, `ConsentBanner` and `ConsentDialog`.
+- `src/routes/__root.tsx` mounts c15t's `ConsentProvider` and `ConsentBanner`, and our `consent-dialog.tsx`, which loads c15t's
+  dialog after the page and keeps the banner on screen while the dialog cannot be shown.
 - Mode:
     - `local()` (the default): the policy is resolved in the browser, with no geolocation, so every visitor counts as
       an unknown location and is asked to opt in.

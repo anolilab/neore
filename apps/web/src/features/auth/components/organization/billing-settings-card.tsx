@@ -65,7 +65,7 @@ const BillingSettingsEditor = ({ billingInfo, className, classNames, ...properti
     // The tier follows the Creem subscription (or a platform admin), so the owner
     // form only edits contact e-mail and models.
     const formSchema = z.object({
-        billingEmail: z.email().optional().or(z.literal("")),
+        billingEmail: z.union([z.email({ error: t`Invalid email address` }), z.literal("")]),
     });
 
     const form = useAppForm({
@@ -93,15 +93,7 @@ const BillingSettingsEditor = ({ billingInfo, className, classNames, ...properti
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return result.error.issues[0]?.message;
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 
@@ -127,7 +119,7 @@ const BillingSettingsEditor = ({ billingInfo, className, classNames, ...properti
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
             >
                 <SettingsCard

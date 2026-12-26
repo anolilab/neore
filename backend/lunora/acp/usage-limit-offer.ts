@@ -6,6 +6,8 @@
  * - `rerun`: the user switched away from such a stop and has sent nothing since. The stopped turn's prompt, from its stored row,
  *   may be run again on the new agent. A switch across the runner made a new thread, whose source is its `continuation` parent.
  *
+ * A divider from an agent to itself (a chat that went on after its app stopped, a move into a worktree) is looked through: nobody switched away.
+ *
  * Owner only, as the switch itself is (`acp/switch.ts`), and nothing for a worker's chat, which refuses one.
  */
 import { v } from "lunorash/server";
@@ -13,6 +15,7 @@ import { v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { leafRowOf } from "../agent/agent-switch";
+import { sameAgent } from "../agent/agent-switch-logic";
 import { readAgentSwitch } from "../agent/agent-switch-shape";
 import { extractText } from "../agent/shared";
 import { requireThreadPermission, resolveThreadReadAccess } from "../agent/thread-read-access";
@@ -39,6 +42,28 @@ const ownThread = async (ctx: QueryCtx, threadId: Id<"threads">, userId: string)
     const thread = await ctx.db.threads.findFirst({ where: { _id: threadId, userId } });
 
     return thread && thread.deleted !== true ? thread : null;
+};
+
+/** Dividers from an agent to itself looked through: a chat whose app stopped again before a message arrived has one for each time. */
+const MAX_SELF_SWITCHES = 10;
+
+/** `leaf`, or the row before the dividers from an agent to itself that end the path; null when none is found. */
+const beforeSelfSwitches = async (ctx: QueryCtx, leaf: Row): Promise<Row | null> => {
+    let row: Row | null = leaf;
+
+    for (let looked = 0; row && looked < MAX_SELF_SWITCHES; looked += 1) {
+        const divider = readAgentSwitch(row);
+
+        if (!divider || !sameAgent(divider.from, divider.to)) {
+            return row;
+        }
+
+        const before: Id<"messages"> | null = ctx.db.normalizeId("messages", divider.startMessageId);
+
+        row = before && before !== row._id ? await ctx.db.messages.findFirst({ where: { _id: before, threadId: row.threadId } }) : null;
+    }
+
+    return null;
 };
 
 /** The stopped reply a divider switched away from: the row before it, or, for a new thread's first row, its source chat's newest. */
@@ -84,7 +109,8 @@ export const usageLimitOfferHandler = async (
     // Holds a locked chat to its unlock proof before any of its text is read.
     await requireThreadPermission(ctx, thread._id, args.userId, "write", args.unlockProof);
 
-    const leaf = await leafRowOf(ctx, thread);
+    const newest = await leafRowOf(ctx, thread);
+    const leaf = newest && (await beforeSelfSwitches(ctx, newest));
 
     if (!leaf) {
         return null;

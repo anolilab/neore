@@ -1,0 +1,60 @@
+{
+    "schema": 1,
+    "track": "a",
+    "modelCutoff": "2026-10-31",
+    "canary": "NEORE-EVAL-CANARY-6fb02519-21c5-40b2-af29-59548eeff50d",
+    "contentHash": "a832378f69b9c6795f4489b92f8ec75debc615e611aead5497d600d9116a1308",
+    "mergeFilesSha256": "10d38e481ce3eded288b5331e67c296440050a7e21eb2c3202af20e06e2a048a",
+    "failing": [
+        "tests/test_merge.py::test_duplicate_merge_keys",
+        "tests/test_merge.py::test_merge_key_passthru",
+        "tests/test_merge.py::test_merge_key_spec_order",
+        "tests/test_merge.py::test_tagged_merge_keys"
+    ],
+    "passingSample": [
+        "tests/test_merge.py::test_cyclic_merge[&a {<<: {y: 9, x: 9, <<: [*a]}, x: 1}-expected2]",
+        "tests/test_merge.py::test_cyclic_merge[&a {x: 1, <<: &b {y: 2, <<: *a}}-expected1]",
+        "tests/test_merge.py::test_cyclic_merge[&a {x: 1, <<: *a}-expected0]",
+        "tests/test_merge.py::test_duplicate_keys_in_merge_nodes",
+        "tests/test_merge.py::test_flatten_mapping_deduplicates_fanout_merge_keys[SafeLoader]",
+        "tests/test_merge.py::test_flatten_mapping_skips_duplicate_direct_merge_nodes[SafeLoader]",
+        "tests/test_merge.py::test_flatten_mapping_skips_duplicate_sequence_merge_nodes[SafeLoader]",
+        "tests/test_merge.py::test_flatten_mapping_skips_nested_duplicate_merge_nodes[SafeLoader]",
+        "tests/test_merge.py::test_flatten_subclass_override[t: {<<: [[1, 2]]}-ConstructorError]",
+        "tests/test_merge.py::test_flatten_subclass_override[t: {<<: [{a: 1}, 5]}-ConstructorError]",
+        "tests/test_merge.py::test_merge_nonscalar_keys",
+        "tests/test_merge.py::test_merged_insertion_order_preserved[t: {<<: {1: a}, true: b}-expected1]",
+        "tests/test_merge.py::test_merged_insertion_order_preserved[{b: &b {x: 1, y: 2}, t: {<<: *b, z: 3} }-expected0]",
+        "tests/test_merge.py::test_merged_insertion_order_preserved[{s: &s {1: a, true: b}, t: {<<: *s}}-expected2]",
+        "tests/test_merge.py::test_node_hash_eq[MappingNode]",
+        "tests/test_merge.py::test_node_hash_eq[ScalarNode]",
+        "tests/test_merge.py::test_node_hash_eq[SequenceNode]",
+        "tests/test_merge.py::test_nonhashable_key_merge",
+        "tests/test_merge.py::test_value_tag_conversion"
+    ],
+    "reviewedAgainstPrompt": true,
+    "id": "a-py-yaml-merge-keys",
+    "repository": "yaml/pyyaml",
+    "pullRequest": 1018,
+    "mergedAt": "2026-12-14",
+    "mergeCommit": "d0794251dd15ae87c71b90daef8bb19ad9ec0ea7",
+    "parent": "29d7735966c3dbb9043bb3975a372d12f3e2fe75",
+    "language": "python",
+    "kind": "multi-file",
+    "licence": {
+        "spdx": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2017-2021 Ingy d\u00f6t Net"
+    },
+    "files": {
+        "source": ["lib/yaml/constructor.py", "lib/yaml/nodes.py"],
+        "other": []
+    },
+    "changedSourceLines": 84,
+    "hidden": ["tests/test_merge.py", "tests/legacy_tests/data/duplicate-merge-key.former-loader-error.code"],
+    "test": {
+        "command": ["python3", "-m", "pytest", "-p", "no:cacheprovider", "-rA", "-q", "--tb=line", "--no-header", "tests/test_merge.py"]
+    },
+    "prompt": "PyYAML's `SafeLoader` resolves merge keys (`<<`) when it builds a mapping, and four cases come out wrong. Fix the loader so that:\n1. A merge key with a list of mappings follows the YAML merge-key specification: when the mappings of the list have the same key, the one that comes first wins. `yaml.safe_load(\"m: {<<: [{sk: 1}, {sk: 2}]}\")` is `{'m': {'sk': 1}}`.\n2. Stacked merges resolve: a mapping can merge a second mapping that itself got keys by a merge, and a third mapping can merge that one. `yaml.safe_load(\"{t: &t {x: 0}, a: {b: &s {<<: *t, x: 1}}, c: {<<: *s}}\")['c']` is `{'x': 1}`.\n3. When one mapping has several plain `<<` keys, the last one wins and the earlier ones add nothing, as in PyYAML 6.0.3: `yaml.safe_load(\"{<<: {a: nope}, <<: {b: yep} }\")` is `{'b': 'yep'}`.\n4. A key that is explicitly tagged `!!merge` merges like `<<` does, whatever its text, and each of them counts: they do not replace each other and they do not replace a plain `<<`. After this document the mapping `merged` has exactly the keys `local`, `from_taggedmerge`, `alsofrom<<` and `from_alias` (the first plain `<<` was replaced by the second one, the two tagged ones both merged):\n```\nref_this: &refthis {from_alias: ok}\nmerged:\n  local: abc\n  <<: { from<<: ok }\n  !!merge taggedmerge: { from_taggedmerge: ok }\n  <<: { alsofrom<<: ok }\n  !!merge taggedrefmerge: *refthis\n```\nEverything else about merging must stay as it is: the merged keys come first and the local values of the mapping after them (a local value overwrites a merged one and keeps the key's place), a mapping that merges itself or one of its own ancestors (`&a {x: 1, <<: *a}`) still loads, merge sources and keys that are not hashable still work, `flatten_mapping` of a subclass is still the one that gets called and only for mappings, and a merge source that is neither a mapping nor a list of mappings is still a `ConstructorError`.",
+    "pythonPaths": ["lib"]
+}

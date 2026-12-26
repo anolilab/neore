@@ -1,5 +1,5 @@
 /** Rules for the React code of the web app and the packages it renders with. */
-import { contains, isCall, isFunction, memberName, unwrap } from "./ast.mjs";
+import { calleeName, contains, hasSpread, isCall, isFunction, keyName, memberName, property, unwrap } from "./ast.mjs";
 import { walk } from "./engine.mjs";
 import { isSource } from "./general-rules.mjs";
 
@@ -197,4 +197,134 @@ export const liveRegionMountedWithItsMessage = {
     id: "live-region-mounted-with-its-message",
     message:
         'A live region that appears together with its first message is not announced. Keep it mounted and put the message inside it: <p role="status">{message}</p>.',
+};
+
+/** What a function returns: the body of `() => value`, or the values of its own `return` statements. */
+const returnedValues = (fn) => {
+    if (fn.body.type !== "BlockStatement") {
+        return [unwrap(fn.body)];
+    }
+
+    const found = [];
+
+    walk(fn.body, (node, parents) => {
+        if (node.type === "ReturnStatement" && !parents.some((entry) => isFunction(entry))) {
+            found.push(unwrap(node.argument));
+        }
+    });
+
+    return found;
+};
+
+/** The values an expression can end as, but not the left side of `a && b`: it is returned only when falsy, which a form reads as no error. */
+const outcomes = (node) => {
+    const value = unwrap(node);
+
+    if (value?.type === "ConditionalExpression") {
+        return [...outcomes(value.consequent), ...outcomes(value.alternate)];
+    }
+
+    if (value?.type === "LogicalExpression") {
+        return value.operator === "&&" ? outcomes(value.right) : [...outcomes(value.left), ...outcomes(value.right)];
+    }
+
+    return [value];
+};
+
+/** Zod's own shapes of a failed parse; none of them has `fields`. */
+const ZOD_RESULT = /^(?:flatten|flattenError|format|formatError|prettifyError|safeParse|safeParseAsync|treeifyError)$/u;
+
+/** A returned value that is not `{ fields }`, as far as the expression itself tells. A name is not followed to what it holds. */
+const isNotFieldErrors = (value) => {
+    switch (value?.type) {
+        case "CallExpression": {
+            return ZOD_RESULT.test(calleeName(value) ?? "");
+        }
+        case "Literal": {
+            return typeof value.value === "string";
+        }
+        case "MemberExpression": {
+            return memberName(value) === "message" || memberName(value) === "fieldErrors";
+        }
+        case "ObjectExpression": {
+            return Boolean(property(value, "success")) || (!hasSpread(value) && !property(value, "fields"));
+        }
+        case "TaggedTemplateExpression":
+        case "TemplateLiteral": {
+            return true;
+        }
+        default: {
+            return false;
+        }
+    }
+};
+
+/** A form takes anything a validator returns, except nothing, as an error, and shows only what is under `fields`. */
+export const formValidatorReturnsResult = {
+    enter: (node, _parents, file) => {
+        if (keyName(node) !== "validators" || node.value.type !== "ObjectExpression") {
+            return;
+        }
+
+        for (const entry of node.value.properties) {
+            const validator = unwrap(entry.value);
+
+            if (isFunction(validator) && returnedValues(validator).some((value) => outcomes(value).some((outcome) => isNotFieldErrors(outcome)))) {
+                file.report(entry);
+            }
+        }
+    },
+    files: isSource,
+    id: "form-validator-returns-result",
+    message:
+        "A form reads whatever a validator returns as an error and shows only `{ fields: { name: { message } } }`: a string or a parse result blocks it with no reason on the screen, and a `safeParse` result blocks good input too. Pass the schema itself (`onChange: formSchema`), or return `{ fields }`.",
+    needs: "validators",
+};
+
+/** The names a parameter declares: `t`, `{ t }`, `t = fallback`. */
+const declaredNames = (pattern) => {
+    switch (pattern?.type) {
+        case "AssignmentPattern": {
+            return declaredNames(pattern.left);
+        }
+        case "Identifier": {
+            return [pattern.name];
+        }
+        case "ObjectPattern": {
+            return pattern.properties.flatMap((entry) => declaredNames(entry.value ?? entry.argument));
+        }
+        default: {
+            return [];
+        }
+    }
+};
+
+/** Lingui lowers t`…` only where it sees where `t` comes from: `useLingui()` or an import. */
+export const translateTemplateFromArgument = {
+    enter: (node, parents, file) => {
+        if (node.type !== "TaggedTemplateExpression" || node.tag.name !== "t") {
+            return;
+        }
+
+        const owner = parents.findLast(
+            (entry) =>
+                isFunction(entry) &&
+                (entry.params.some((parameter) => declaredNames(parameter).includes("t")) ||
+                    (entry.body.type === "BlockStatement" &&
+                        entry.body.body.some(
+                            (statement) =>
+                                statement.type === "VariableDeclaration" &&
+                                statement.declarations.some((declaration) => declaredNames(declaration.id).includes("t")),
+                        ))),
+        );
+
+        if (owner?.params.some((parameter) => declaredNames(parameter).includes("t"))) {
+            file.report(node);
+        }
+    },
+    files: isSource,
+    id: "translate-template-from-argument",
+    message:
+        "A template given to a `t` that came as an argument is not extracted and is an empty string once compiled. Keep the message as `msg`…`` (`@lingui/core/macro`) and pass it: `t(descriptor)` or `i18n._(descriptor)`.",
+    needs: "t`",
 };

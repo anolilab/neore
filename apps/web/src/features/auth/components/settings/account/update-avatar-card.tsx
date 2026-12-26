@@ -102,7 +102,7 @@ const UpdateAvatarCard = ({ className, classNames, ...properties }: UpdateAvatar
                                 const file = e.target.files?.item(0);
 
                                 if (file) {
-                                    handleAvatarChange(file);
+                                    void handleAvatarChange(file);
                                 }
 
                                 e.target.value = "";

@@ -271,3 +271,31 @@ scripts/profile-worker-startup.ts <dir> <main>`. Local profiles swing ~100 ms (m
   `embeddings` has no caller: private and unbound, and deployed with no
   `SIGNING_SECRET`, so its HMAC check fails closed. See
   "SERVICE BINDINGS" in `backend/AGENTS.md`; `deploy-env-bindings.test.ts` pins it.
+
+## CI runners
+
+- **The `main` ruleset requires four checks by name:** `Check Test Run`, `Check Lint`, `Semantic Pull Request` and `cla / CLA`.
+  Renaming the job behind one, or giving its workflow a `paths:` filter, leaves the check missing and the pull request
+  waiting forever; change the ruleset with it. Each of the four also runs on `merge_group`, or the merge queue waits for it.
+- **A skipped job counts as passed, but a skipped caller of a reusable workflow reports under the caller's name only**
+  (`cla`, not `cla / CLA`). That is why `cla.yml` writes the shared CLA job out, named `cla / CLA`, instead of calling it
+  with an `if:` that skips members.
+- **Pull request bots share one runner.** `pr-triage.yml` is the title check, the size and path labels and the AlloAllo
+  welcome, in one job named `Semantic Pull Request`; only the title check fails it (the other steps may fail alone and time out after 2 minutes). CLA and Vouch skip organization
+  members (the agents' pull requests come from the owner's account) and bots before a runner is asked for, using the
+  event's `author_association`; so does the AlloAllo merge thanks.
+- **Closing or merging a pull request cancels its runs** (`cache-clear.yml`): the queued and running ones of its
+  head branch, started before the close, then force-cancels what is still going two minutes later. It leaves the
+  runs the close starts (Preview's teardown) and every `deploy*`, `preview*` and `release*` run alone, and does
+  nothing for a fork's pull request (its token is read-only). That job waits in the same queue as the runs it
+  cancels, so when runners are scarce it comes hours late: **after `gh pr merge --admin`, run
+  `.github/scripts/cancel-pr-runs.sh <number>`** (no runner needed; `--recent 20` sweeps the last closed ones,
+  `DRY_RUN=1` only lists).
+- **Path-filtered workflows are never required checks.** Zizmor runs on `.github/**`, dependency review on manifests,
+  lockfiles and workflows, the bundle budget on what can reach the web client (and not in the merge queue), CodeQL on
+  anything but docs, translations and images, plus nightly. A workflow-level `paths:` on a required check would leave
+  the pull request waiting; filter inside the workflow with a job that always reports instead.
+- **The desktop dictation matrix** (`dictation-desktop.yml`, six jobs, two on Windows) runs on pull requests that touch
+  dictation or what it imports, on `desktop-v*` tags, by hand, and nightly when something the desktop uses changed since
+  the last successful nightly run. A shell change elsewhere is caught by that nightly run. `desktop.yml` (packaging,
+  signing) is unchanged and runs only on `desktop-v*` tags.

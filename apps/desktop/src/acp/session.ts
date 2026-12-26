@@ -614,7 +614,7 @@ export class AgentSession {
             notification: (method, params) => this.onNotification(method, params),
             request: (method, params, requestId) => this.onRequest(method, params, requestId),
         });
-        this.watchExit();
+        void this.watchExit();
     }
 
     public get id(): string {
@@ -862,7 +862,7 @@ export class AgentSession {
             // Busy is set before the window is told, so a sleep lock that reads the status sees the queued turn at once.
             if (this.status !== "busy") {
                 this.status = "busy";
-                this.startNextAfter(sleep(this.settleUntil - Date.now()));
+                void this.startNextAfter(sleep(this.settleUntil - Date.now()));
             }
 
             this.options.onChange();
@@ -964,7 +964,7 @@ export class AgentSession {
 
         if (this.current.own) {
             // No prompt is open, so no answer will tell that the agent stopped: the turn ends here, and the session goes on.
-            this.stopOwnTurn(this.current);
+            void this.stopOwnTurn(this.current);
         } else if (!unsent) {
             this.cancelTimer ??= setTimeout(() => {
                 if (this.status !== "busy") {
@@ -1467,7 +1467,7 @@ export class AgentSession {
         this.resumeHeld();
         this.options.onChange();
         this.guidanceSent ||= context !== undefined;
-        this.prompt(turn, context);
+        void this.prompt(turn, context);
     }
 
     /** What every turn begins with, whoever began it. The caller tells the observer. */
@@ -1753,7 +1753,7 @@ export class AgentSession {
             // An agent may echo part of what it was sent in its error, and the guidance is not the person's to have saved or shown.
             const failure = this.guidanceSent ? GUIDED_PROMPT_FAILED : (error as Error).message;
 
-            this.observeEnd(turn, this.options.process.scrub(failure));
+            void this.observeEnd(turn, this.options.process.scrub(failure));
             await this.exitStatus();
             this.end(failure);
         }
@@ -2010,7 +2010,7 @@ export class AgentSession {
         if (delivered === undefined && settled === undefined) {
             this.startNext();
         } else {
-            this.startNextAfter(delivered, settled);
+            void this.startNextAfter(delivered, settled);
         }
     }
 
@@ -2025,7 +2025,7 @@ export class AgentSession {
         if (next?.beforeRun !== undefined) {
             // Judged again first (a fork-hold answer that came while the turn ran may have lapsed): still busy until it is.
             this.options.onChange();
-            this.runChecked({ ...next, beforeRun: next.beforeRun });
+            void this.runChecked({ ...next, beforeRun: next.beforeRun });
 
             return;
         }
@@ -2107,7 +2107,7 @@ export class AgentSession {
 
         if (wasRunning !== undefined) {
             this.observeUnanswered(wasRunning);
-            this.observeEnd(wasRunning, said);
+            void this.observeEnd(wasRunning, said);
         }
 
         // Prompts the backend queued behind it will never run.

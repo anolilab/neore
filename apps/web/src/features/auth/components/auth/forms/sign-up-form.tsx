@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as z from "zod";
 
 import useCaptcha from "@/features/auth/hooks/use-captcha";
+import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import useOnSuccessTransition from "@/features/auth/hooks/use-success-transition";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { fileToBase64, resizeAndCropImage } from "@/features/auth/lib/image-utilities";
@@ -25,7 +26,6 @@ import { MIN_PASSWORD_LENGTH } from "@/features/auth/lib/password-rules";
 import { authCallbackURL, resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
-import emailSchema from "@/features/auth/validators/email-schema";
 import { trackEvent } from "@/lib/analytics";
 
 import Captcha from "../../captcha/captcha";
@@ -54,6 +54,7 @@ const SignUpForm = ({
     setIsSubmitting,
 }: SignUpFormProperties) => {
     const { t } = useLingui();
+    const emailSchema = useEmailSchema();
     const isHydrated = useIsHydrated();
     const { captchaRef, getCaptchaHeaders, resetCaptcha } = useCaptcha();
 
@@ -395,7 +396,7 @@ const SignUpForm = ({
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
                 suppressHydrationWarning
             >
@@ -409,7 +410,7 @@ const SignUpForm = ({
                                 const file = e.target.files?.item(0);
 
                                 if (file) {
-                                    handleAvatarChange(file);
+                                    void handleAvatarChange(file);
                                 }
 
                                 e.target.value = "";

@@ -723,7 +723,10 @@ const writeToolPermission = async (ctx: PreferenceCtx, key: string, mode: ToolPe
 
     const nameKey = mcpNameKey(key);
     const next: Record<string, ToolPermissionMode> = Object.fromEntries(
-        Object.entries(prefs?.toolPermissions ?? {}).filter(([stored]) => (mode === "auto" ? stored : mcpNameKey(stored)) !== nameKey),
+        // Only an allow is stored with an address, so only its key is read without one.
+        Object.entries(prefs?.toolPermissions ?? {}).filter(
+            ([stored, storedMode]) => (mode !== "auto" && storedMode === "auto" ? mcpNameKey(stored) : stored) !== nameKey,
+        ),
     );
 
     if (mode !== null) {
@@ -823,7 +826,10 @@ export const setLowRiskTrustedServer = authMutation
         return null;
     });
 
-/** Records (or, with `expiresAt: null`, drops) ONE time-boxed allow, pruning lapsed ones in the same write. */
+/**
+ * Records a time-boxed allow, or with `expiresAt: null` ends the tool's, whatever address or same-named server each was given under: "Ask"
+ * holds for the name (`mcp-tool-key.ts`). Prunes lapsed ones in the same write.
+ */
 const writeToolGrant = async (ctx: PreferenceCtx, key: string, expiresAt: number | null): Promise<void> => {
     const { userId } = ctx.user;
     const prefs = await ctx.db
@@ -834,7 +840,11 @@ const writeToolGrant = async (ctx: PreferenceCtx, key: string, expiresAt: number
     const next: ToolPermissionGrants = activeGrants(prefs?.toolPermissionGrants, ctx.now);
 
     if (expiresAt === null) {
-        delete next[key];
+        for (const grantKey of Object.keys(next)) {
+            if (mcpNameKey(grantKey) === mcpNameKey(key)) {
+                delete next[grantKey];
+            }
+        }
     } else {
         next[key] = expiresAt;
     }
@@ -994,6 +1004,7 @@ export const recordPendingToolApprovals = internalMutation
                     ...(config.replyKey !== undefined && { replyKey: config.replyKey }),
                     secretRequest: secretIds.has(approvalId),
                     ...(signInServer !== undefined && { serverSignIn: { name: signInServer } }),
+                    ...(config.startedBy !== undefined && config.startedBy !== ownerId && { startedBy: config.startedBy }),
                     status: "pending",
                     threadId,
                     userId: ownerId,
@@ -1114,7 +1125,7 @@ export const recordPendingToolApprovals = internalMutation
  * What an answer leaves behind for next time: `always` stores `auto` for the tool (refused for the tools
  * `isAlwaysAllowRefused` names), `hour` / `today` a time-boxed allow. `key` is the permission key recorded when the tool was built; a snapshot without one approves a plain or
  * "always" answer once and stores nothing rather than guessing, and refuses `hour` / `today`, which it could not keep. So does the key of an added
- * server that was renamed, moved or removed while the call waited.
+ * server that was renamed, moved or removed while the call waited; the call itself is then refused when the run goes on (`mcp-tool-fingerprint.ts`).
  */
 export const recordApprovalPreference = async (ctx: PreferenceCtx, decision: ToolApprovalDecision, key: string | undefined): Promise<void> => {
     if (decision === "approve" || decision === "deny") {

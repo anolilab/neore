@@ -55,6 +55,7 @@ import { queueOrganizationSharingEventsErase } from "./sharing-history/gdpr";
 import { queueNotePrune } from "./project-notes/sweep";
 import { queueOrganizationProposalsErase } from "./content-proposals/jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
+import { queueOrganizationTeamsErase } from "./auth/organization-teams-erase";
 import { queueOrganizationAuditErase } from "./organization-security/audit-gdpr";
 import { queueOrganizationSecurityErase } from "./organization-security/erase";
 import { isSecurityFeatureOn } from "./organization-security/features";
@@ -901,6 +902,7 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                 if (deletedOrganizationId) {
                     await queueOrganizationBillingCancel(deletedOrganizationId, true);
                     await queueOrganizationPolicyErase(deletedOrganizationId);
+                    await queueOrganizationTeamsErase(deletedOrganizationId);
                     await queueOrganizationSecurityErase(deletedOrganizationId);
                     await queueOrganizationAuditErase(deletedOrganizationId);
                     await queueOrganizationRepoErase(deletedOrganizationId);

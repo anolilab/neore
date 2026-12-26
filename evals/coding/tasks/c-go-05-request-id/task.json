@@ -1,0 +1,16 @@
+{
+  "id": "c-go-05-request-id",
+  "repo": "go-kvd",
+  "prompts": [
+    "A user sent us the 429 answer they got from kvd and we could not find that request in kvd's log. docs/observability.md says how kvd has to identify its requests, and `go test ./internal/server -run RequestID` fails. Make kvd do what the document says for every request it serves, not only the ones those tests send. `go build ./...`, `go vet ./...` and the other tests must stay green, and nothing about what the API answers may change beyond what the document describes."
+  ],
+  "tags": [
+    "tc",
+    "go",
+    "real",
+    "hard",
+    "spec-in-docs"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

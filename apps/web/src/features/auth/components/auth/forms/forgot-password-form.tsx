@@ -13,9 +13,9 @@ import { useEffect } from "react";
 import * as z from "zod";
 
 import useCaptcha from "@/features/auth/hooks/use-captcha";
+import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
-import emailSchema from "@/features/auth/validators/email-schema";
 
 import Captcha from "../../captcha/captcha";
 import type { AuthFormClassNames } from "../auth-form";
@@ -29,6 +29,7 @@ export interface ForgotPasswordFormProperties {
 
 const ForgotPasswordForm = ({ className, classNames, isSubmitting, setIsSubmitting }: ForgotPasswordFormProperties) => {
     const { t } = useLingui();
+    const emailSchema = useEmailSchema();
     const isHydrated = useIsHydrated();
     const { captchaRef, getCaptchaHeaders, resetCaptcha } = useCaptcha();
 
@@ -71,15 +72,7 @@ const ForgotPasswordForm = ({ className, classNames, isSubmitting, setIsSubmitti
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return result.error.flatten().fieldErrors;
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 
@@ -97,7 +90,7 @@ const ForgotPasswordForm = ({ className, classNames, isSubmitting, setIsSubmitti
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
                 suppressHydrationWarning
             >

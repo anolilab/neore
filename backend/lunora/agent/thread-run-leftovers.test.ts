@@ -81,7 +81,9 @@ const counts = async (): Promise<Record<string, number>> =>
         const result: Record<string, number> = {};
 
         for (const table of TABLES) {
-            result[table] = (await ctx.db.query(table).collect()).length;
+            const rows = await ctx.db.query(table).collect();
+
+            result[table] = rows.length;
         }
 
         return result;
@@ -142,10 +144,10 @@ describe("deleting a chat that ran a browser, a sandbox, skills and knowledge", 
         await deleteThread(doomed);
 
         const left = await harness.run(async (ctx: any) => {
-            return {
-                collections: (await ctx.db.knowledgeCollections.findMany({})).page.length,
-                skills: (await ctx.db.skills.findMany({})).page.length,
-            };
+            const collections = await ctx.db.knowledgeCollections.findMany({});
+            const skills = await ctx.db.skills.findMany({});
+
+            return { collections: collections.page.length, skills: skills.page.length };
         });
 
         expect(left).toStrictEqual({ collections: 1, skills: 1 });
@@ -213,10 +215,10 @@ describe("a run that outlives its chat's deletion", () => {
     it("writes no log row for a session the delete took", async () => {
         const doomed = await seed("owner", "doomed");
         const sessions = await harness.run(async (ctx: any) => {
-            return {
-                browser: (await ctx.db.query("browserSessions").first())._id as string,
-                sandbox: (await ctx.db.query("sandboxSessions").first())._id as string,
-            };
+            const browser = await ctx.db.query("browserSessions").first();
+            const sandbox = await ctx.db.query("sandboxSessions").first();
+
+            return { browser: browser._id as string, sandbox: sandbox._id as string };
         });
 
         await deleteThread(doomed);
@@ -264,12 +266,10 @@ describe("a run that outlives its chat's deletion", () => {
     it("starts a session in a live chat", async () => {
         const live = await seed("owner", "live");
 
-        const created = await harness.run(async (ctx: any) => {
-            return [
-                await ctx.runMutation(createBrowserSession, { threadId: live, userId: "owner" }),
-                await ctx.runMutation(createSandboxSession, { threadId: live, userId: "owner" }),
-            ];
-        });
+        const created = await harness.run(async (ctx: any) => [
+            await ctx.runMutation(createBrowserSession, { threadId: live, userId: "owner" }),
+            await ctx.runMutation(createSandboxSession, { threadId: live, userId: "owner" }),
+        ]);
 
         expect(created).toHaveLength(2);
     });

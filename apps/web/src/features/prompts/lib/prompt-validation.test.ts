@@ -22,117 +22,45 @@ const mockModels: GatewayModel[] = [
 ];
 
 describe("validatePromptSettings", () => {
-    describe("no model specified", () => {
-        it("should return valid when modelId is undefined", () => {
-            const result = validatePromptSettings(undefined, undefined, undefined, mockModels);
+    const kinds = (...settings: Parameters<typeof validatePromptSettings>) => validatePromptSettings(...settings).map((problem) => problem.kind);
 
-            expect(result.isValid).toBe(true);
-            expect(result.errors).toEqual({});
-        });
+    it("accepts a saved retired id when the model that now runs it is available, whatever settings were saved with it", () => {
+        // The replacement advertises vision only: the effort and feature saved with the old model are not checked against it.
+        const models = [{ filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel];
+
+        expect(kinds("cf-kimi-k2.5", undefined, undefined, models)).toEqual([]);
+        expect(kinds("cf-kimi-k2.5", 2, ["code"], models)).toEqual([]);
+        // A retired id whose replacement is not offered is still reported unavailable.
+        expect(kinds("cf-kimi-k2.5", undefined, undefined, mockModels)).toEqual(["modelUnavailable"]);
+        // A current model is still checked strictly.
+        expect(kinds("cf-qwen3.8-27b", 2, undefined, models)).toEqual(["effortUnsupported"]);
     });
 
-    describe("model validation", () => {
-        it("should return valid for existing model with no extra settings", () => {
-            const result = validatePromptSettings("gpt-4", undefined, undefined, mockModels);
-
-            expect(result.isValid).toBe(true);
-        });
-
-        it("accepts a saved retired id when the model that now runs it is available, whatever settings were saved with it", () => {
-            // The replacement advertises vision only: the effort and feature saved with the old model are not checked against it.
-            const models = [{ filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel];
-
-            expect(validatePromptSettings("cf-kimi-k2.5", undefined, undefined, models).isValid).toBe(true);
-            expect(validatePromptSettings("cf-kimi-k2.5", 2, ["code"], models).isValid).toBe(true);
-            // A retired id whose replacement is not offered is still reported unavailable.
-            expect(validatePromptSettings("cf-kimi-k2.5", undefined, undefined, mockModels).errors.model).toContain("no longer available");
-            // A current model is still checked strictly.
-            expect(validatePromptSettings("cf-qwen3.8-27b", 2, undefined, models).errors.reasoningEffort).toContain("does not support reasoning effort");
-        });
-
-        it("should return error for non-existent model", () => {
-            const result = validatePromptSettings("non-existent", undefined, undefined, mockModels);
-
-            expect(result.isValid).toBe(false);
-            expect(result.errors.model).toContain("no longer available");
-        });
+    it("has nothing to check without a model, and names one that is not offered", () => {
+        expect(kinds(undefined, undefined, undefined, mockModels)).toEqual([]);
+        expect(kinds("gpt-4", undefined, [], mockModels)).toEqual([]);
+        expect(validatePromptSettings("non-existent", undefined, undefined, mockModels)).toEqual([{ kind: "modelUnavailable", model: "non-existent" }]);
     });
 
-    describe("reasoning effort validation", () => {
-        it("should accept valid reasoning effort for supporting model", () => {
-            const result = validatePromptSettings("gpt-4", 2, undefined, mockModels);
-
-            expect(result.isValid).toBe(true);
-        });
-
-        it("should reject reasoning effort for non-supporting model", () => {
-            const result = validatePromptSettings("gpt-3.5", 2, undefined, mockModels);
-
-            expect(result.isValid).toBe(false);
-            expect(result.errors.reasoningEffort).toContain("does not support reasoning effort");
-        });
-
-        it("should accept reasoning effort at maximum for supporting model", () => {
-            const result = validatePromptSettings("gpt-4", 4, undefined, mockModels);
-
-            expect(result.isValid).toBe(true);
-        });
-
-        it("should accept max reasoning effort for Claude", () => {
-            const result = validatePromptSettings("claude-3", 4, undefined, mockModels);
-
-            expect(result.isValid).toBe(true);
-        });
-
-        it("should reject negative reasoning effort", () => {
-            const result = validatePromptSettings("gpt-4", -1, undefined, mockModels);
-
-            expect(result.isValid).toBe(false);
-            expect(result.errors.reasoningEffort).toContain("between 0 and 4");
-        });
-
-        it("should reject reasoning effort above 4", () => {
-            const result = validatePromptSettings("claude-3", 5, undefined, mockModels);
-
-            expect(result.isValid).toBe(false);
-        });
+    it.each([0, 2, 4, 25, 50, 75, 100])("accepts effort %i, a stop of the slider or one saved on the old scale", (effort) => {
+        expect(kinds("gpt-4", effort, undefined, mockModels)).toEqual([]);
     });
 
-    describe("feature validation", () => {
-        it("should accept supported features", () => {
-            const result = validatePromptSettings("gpt-4", undefined, ["vision"], mockModels);
-
-            expect(result.isValid).toBe(true);
-        });
-
-        it("should reject unsupported features", () => {
-            const result = validatePromptSettings("gpt-3.5", undefined, ["vision", "code"], mockModels);
-
-            expect(result.isValid).toBe(false);
-            expect(result.errors.enabledFeatures).toHaveLength(2);
-        });
-
-        it("should skip reserved features (fast, effort_control, reasoning)", () => {
-            const result = validatePromptSettings("gpt-3.5", undefined, ["fast", "effort_control", "reasoning"], mockModels);
-
-            expect(result.isValid).toBe(true);
-        });
-
-        it("should accept empty features array", () => {
-            const result = validatePromptSettings("gpt-4", undefined, [], mockModels);
-
-            expect(result.isValid).toBe(true);
-        });
+    it.each([-1, 101])("refuses effort %i", (effort) => {
+        expect(kinds("gpt-4", effort, undefined, mockModels)).toEqual(["effortOutOfRange"]);
     });
 
-    describe("combined validation", () => {
-        it("should report multiple errors", () => {
-            const result = validatePromptSettings("gpt-3.5", 2, ["vision"], mockModels);
+    it("names the effort and each feature the model does not have, the effort first", () => {
+        expect(validatePromptSettings("gpt-3.5", 2, ["vision", "code"], mockModels)).toEqual([
+            { kind: "effortUnsupported", model: "GPT-3.5" },
+            { feature: "vision", kind: "featureUnsupported", model: "GPT-3.5" },
+            { feature: "code", kind: "featureUnsupported", model: "GPT-3.5" },
+        ]);
+    });
 
-            expect(result.isValid).toBe(false);
-            expect(result.errors.reasoningEffort).toBeDefined();
-            expect(result.errors.enabledFeatures).toBeDefined();
-        });
+    it("accepts the features a model has, and the markers nobody picks", () => {
+        expect(kinds("gpt-4", undefined, ["vision"], mockModels)).toEqual([]);
+        expect(kinds("gpt-3.5", undefined, ["fast", "effort_control", "reasoning"], mockModels)).toEqual([]);
     });
 });
 

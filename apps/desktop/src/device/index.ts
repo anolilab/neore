@@ -47,6 +47,7 @@ import type { AgentQuotas } from "../acp/quota";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
+import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
@@ -74,6 +75,7 @@ import { RequestLog } from "../inference/log";
 import { InferenceServers } from "../inference/registry";
 import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
+import { reportLoadFailure } from "../load-failure";
 import type { LocalFolders } from "../open-folder";
 import type { SimulatorPanel } from "../simulator";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
@@ -198,6 +200,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         sweep?: WorktreeSweep;
         transport?: HostTransport;
     } = {};
+    /** The pairing and the servers the account removed on the web (`endRemovedPairing`, `ServerAgents`): no agent starts there while they stand here. */
+    const removed = new RemovedDevices(path.join(app.getPath("userData"), "acp-removed-devices.json"), (message) => console.error(message));
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
     const gatewayUrl = gatewayOrigin();
 
@@ -364,7 +368,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             mcpImports.windowClosed();
             mcpCommands.windowClosed();
         });
-        win.loadFile(LOCAL_PAGE);
+        reportLoadFailure(win.loadFile(LOCAL_PAGE), "the device window");
         state.local = win;
     };
 
@@ -447,9 +451,20 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** A panel's answer. One that failed answers too: the call ends now, instead of when the core gives up waiting. */
+    const answerOf = async <T>(answer: Promise<T>): Promise<T | { error: string }> => {
+        try {
+            return await answer;
+        } catch (error) {
+            console.error(`[device] a panel could not answer the core: ${(error as Error).message}`);
+
+            return { error: "The panel could not answer." };
+        }
+    };
+
     /** What the core asks the browser panel about an agent's call. A core that gets no answer refuses the call by itself. */
     const answerBrowser = async (request: BrowserQuestion): Promise<void> => {
-        const answer = options.browser === undefined ? { error: "This computer has no browser panel." } : await options.browser.agent(request);
+        const answer = options.browser === undefined ? { error: "This computer has no browser panel." } : await answerOf(options.browser.agent(request));
 
         if (answer !== undefined) {
             state.core?.panelAnswer(request.id, JSON.stringify(answer));
@@ -458,7 +473,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** The same for the simulators of this computer. */
     const answerSimulator = async (request: SimulatorQuestion): Promise<void> => {
-        const answer = options.simulators === undefined ? { error: "This computer has no simulator window." } : await options.simulators.agent(request);
+        const answer = options.simulators === undefined ? { error: "This computer has no simulator window." } : await answerOf(options.simulators.agent(request));
 
         if (answer !== undefined) {
             state.core?.panelAnswer(request.id, JSON.stringify(answer));
@@ -494,6 +509,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return true;
     };
 
+    /** Whether the account removed the pairing that stands now. */
+    const isPairingRemoved = (): boolean => removed.has(requireTransport().status().deviceId ?? "");
+
+    /** An unpair or another pairing is the person's own answer to a removal, and so is a server they removed here. */
+    const forgetUnpairedRemovals = (): void => {
+        const { deviceId } = requireTransport().status();
+
+        removed.retain([...deviceId ? [deviceId] : [], ...requireTransport().settingsGet().hosts.map((host) => host.deviceId)]);
+    };
+
     const onEvent = (event: CoreEvent): void => {
         switch (event.type) {
             case "acpPermission": {
@@ -515,13 +540,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 break;
             }
             case "browser": {
-                answerBrowser(event.request);
+                void answerBrowser(event.request);
                 break;
             }
             case "changed": {
                 // A review waiting for ticks ends with the switch or the pairing it was opened under.
                 mcpImports.settingsChanged();
                 endAgentsOfOldPairing();
+                forgetUnpairedRemovals();
 
                 for (const site of sites) {
                     send(site, DEVICE_CHANNEL.changed);
@@ -550,13 +576,45 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 break;
             }
             case "simulator": {
-                answerSimulator(event.request);
+                void answerSimulator(event.request);
                 break;
             }
             default: {
                 break;
             }
         }
+    };
+
+    /**
+     * The account removed this computer, which the backend proved (`HostPoster`): every coding agent of the pairing ends, with what it runs, and so do the
+     * clones, the commits, the shell jobs and a sign-in another device started. Nothing of the person's is deleted and the pairing stays until they unpair
+     * here: a removal from afar must not clear this computer. Servers are removed with it on the web: none starts an agent from now on, and the poster of one
+     * that runs some learns it by itself.
+     */
+    const endRemovedPairing = async (): Promise<void> => {
+        cloneRuns.abortAll();
+        state.signIn?.cancelRemote();
+        send(state.local?.webContents, LOCAL_EVENT.changed);
+
+        const ended = await Promise.allSettled([state.acp?.closeAll(), requireCore().stopShellJobs()]);
+
+        for (const result of ended) {
+            if (result.status === "rejected") {
+                console.error(`[acp-host] not everything of a removed pairing could be stopped: ${(result.reason as Error).message}`);
+            }
+        }
+    };
+
+    /** The settings as the window shows them, with what only this process knows: which pairings the account has removed. */
+    const settingsView = (): SettingsView => {
+        const view = requireTransport().settingsGet();
+        const isRemoved = isPairingRemoved();
+
+        return {
+            ...view,
+            hosts: view.hosts.map((host) => isRemoved || removed.has(host.deviceId) ? { ...host, isRemoved: true } : host),
+            ...isRemoved && { isRemoved: true },
+        };
     };
 
     /** Saves what the agents do on the backend, from here and not from the page. Without a pairing it posts nothing. */
@@ -583,6 +641,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     }
                 },
                 sign: (payload) => core.signUpload(payload),
+            },
+            removal: {
+                holds: (deviceId, payload, signature) => core.removalNoticeHolds(deviceId, payload, signature),
+                onRemoved: () => {
+                    void endRemovedPairing();
+                },
+                removed,
             },
             sessionOver: async (sessionId) => await state.acp?.closeIdle(sessionId),
             sign: (payload) => core.signTurn(payload),
@@ -792,6 +857,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
+            isRemoved: isPairingRemoved,
             links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
@@ -867,12 +933,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             gate: coreGate(core),
             ...gatewayUrl !== undefined && { gatewayUrl },
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
+            isComputerRemoved: isPairingRemoved,
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
             onQuota: (source, pools) => options.quotas?.note(source, pools),
+            onRemoved: () => send(state.local?.webContents, LOCAL_EVENT.changed),
             onSavedSession: (deviceId, nativeSessionId) => requireSavedSessions().record(deviceId, nativeSessionId),
             questions: coreQuestionGate(core),
             remote: state.remote,
+            removed,
             servers: () =>
                 (JSON.parse(core.settingsGet()) as SettingsView).hosts.map((host) => {
                     return { acpAgents: host.acpAgents, acpConsents: host.acpConsents, deviceId: host.deviceId, name: host.name };
@@ -925,7 +994,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // A server's own start is not reported this way (its session row is the server's); the chat there keeps the agent's words.
                 if (server === undefined) {
                     // Never throws, and nothing waits for it.
-                    requireHost(requireCore()).agentSignedOut(sessionId);
+                    void requireHost(requireCore()).agentSignedOut(sessionId);
                 }
             },
             early: () => server?.early ?? requireEarly(),
@@ -951,13 +1020,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // As for a signed-out agent: a server's chat keeps the words its held messages fail with.
                 if (server === undefined) {
                     // Never throws, and nothing waits for it.
-                    requireHost(requireCore()).projectUntrusted(sessionId);
+                    void requireHost(requireCore()).projectUntrusted(sessionId);
                 }
             },
             worktreeFailed: (sessionId, phrase) => {
                 if (server === undefined) {
                     // Never throws, and nothing waits for it: the held messages fail now, and the backend ends the start by itself without the phrase.
-                    requireHost(requireCore()).worktreeFailed(sessionId, phrase);
+                    void requireHost(requireCore()).worktreeFailed(sessionId, phrase);
                 }
             },
             worktreeLock: async (key, work) => await worktreeLocks.run(key, work),
@@ -1014,11 +1083,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         sweep.runQuietly().catch(() => {});
     };
 
-    // A clone or a commit that reaches here while an unpair is under way began after its sweep of the running ones: it is stopped at once.
+    // A clone, a commit, a move or a handoff that reaches here while an unpair is under way, or once the account removed this computer, began after the sweep
+    // of the running ones (it may have waited for its folder's lock): it is stopped at once.
     const beginRun = (callId: string, folderPath?: string): AbortSignal => {
         const signal = cloneRuns.begin(callId, folderPath);
 
-        if (unpairing) {
+        if (unpairing || isPairingRemoved()) {
             cloneRuns.cancel(callId);
         }
 
@@ -1450,7 +1520,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             case "start": {
                 // The agent takes a while to start. The command is accepted now and stays in the receipt log until the
                 // agent has opened (or failed to); the backend learns the session is open from its own `session_open`.
-                startRequestedSession(command, call, server);
+                void startRequestedSession(command, call, server);
 
                 return HELD;
             }
@@ -1546,7 +1616,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     }
 
     const reap = setInterval(() => {
-        state.transport?.reapIdleServers();
+        // eslint-disable-next-line unicorn/prefer-await -- a timer is not waited for
+        state.transport?.reapIdleServers().catch((error: unknown) => {
+            console.error(`[device] reaping idle servers failed: ${(error as Error).message}`);
+        });
     }, REAP_INTERVAL_MS);
 
     reap.unref();
@@ -2016,7 +2089,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.loadWarnings, () => load.current());
 
-    local(LOCAL_CHANNEL.settingsGet, () => requireTransport().settingsGet());
+    local(LOCAL_CHANNEL.settingsGet, () => settingsView());
 
     /**
      * Ends the sessions of Neore's own agent whose launch policy moved with a settings update (`shellPolicyChange`): a running one keeps the policy it
@@ -2180,7 +2253,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // The answer is read again: the one the update returned is from before the cleanup above, which can have taken long
                 // enough for a pairing or another update to change a switch, and the window draws what this says.
-                current = requireTransport().settingsGet();
+                current = settingsView();
 
                 // What the unpair could not clean up: the checkpoint copies, and the saved agent sessions (`finishSavedUnpair`).
                 notes = [takeCheckpointNote(), ...unpair === true ? [await state.panelCleared, ...await finishSavedUnpair(keptOnServers)] : []].filter((note) => note !== undefined);
@@ -2371,6 +2444,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // A running agent was started under an approval this update may have taken away.
         await state.acp?.closeUnapproved(view);
+        // The cleanup card lists only worktrees of approved folders: the window reads it again.
+        send(state.local?.webContents, LOCAL_EVENT.acp);
         await dropCheckpointStores(new Set(view.consents.map((consent) => consent.folderId)));
         // The variables for every agent reach a server's agents as well, and the core drops their approvals the same way.
         await state.servers?.reviewApprovals();
@@ -2509,6 +2584,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             await state.acp?.closeUnapproved(view);
             // Only now, with nothing running from it, does the old version's folder go.
             requireCore().acpInstallPrune(key);
+            // The cleanup card lists only worktrees of approved folders: the window reads it again.
+            send(state.local?.webContents, LOCAL_EVENT.acp);
         }
 
         return view;
@@ -2680,7 +2757,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     // The text goes to the clipboard only from this window, built from an allow-list (see diagnostics.ts).
-    local(LOCAL_CHANNEL.copyDiagnostics, (deviceId) => {
+    local(LOCAL_CHANNEL.copyDiagnostics, async (deviceId) => {
         const view = requireTransport().settingsGet();
         const context = {
             appVersion: app.getVersion(),
@@ -2697,7 +2774,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             throw new Error("That server is not on this computer.");
         }
 
-        clipboard.writeText(text);
+        // Awaited: a copy that failed must reach the window that asked, not be reported as done.
+        await clipboard.writeText(text);
     });
 
     // A shell on a paired server: connecting it first is what asks to trust its key, so a server that is not trusted

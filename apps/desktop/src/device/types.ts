@@ -146,6 +146,8 @@ export interface HostView {
     /** Moves when this server's guidance switch changes or the server is paired again: what a confirmation for it is given under. */
     guidanceEpoch: number;
     identityFile: string | null;
+    /** It was removed from the account on the web, and its agents were stopped (`RemovedDevices`): added by the main process. */
+    isRemoved?: boolean;
     /** False where Neore does not share one connection between sessions (Windows): the server has an ssh process of its own. */
     multiplexed: boolean;
     name: string;
@@ -237,6 +239,8 @@ export interface SettingsView {
     /** Why "Common dependencies only" cannot be enforced on this computer; `null` when it can. */
     dependenciesUnavailable: string | null;
     hosts: HostView[];
+    /** This computer was removed from the account on the web, and its agents were stopped: added by the main process while that pairing stands. */
+    isRemoved?: boolean;
     /** Whether the Neore app may ask this computer to read the MCP servers other coding agents keep in their config files, for a review in this window. Off until the person turns it on here. */
     mcpImport: boolean;
     mcpServers: McpServer[];
@@ -445,6 +449,8 @@ export interface DeviceCore {
     /** Resolves a `TouchIdAnswer` (JSON). */
     promptTouchId: (id: number, keep?: boolean) => Promise<string>;
     reapIdleServers: () => Promise<boolean>;
+    /** Whether this is the backend's notice, signed with that device's own secret, that this computer or one of its servers was removed. */
+    removalNoticeHolds: (deviceId: string, payload: string, signature: string) => boolean;
     /** Shell commands left running in the background. */
     runningShellJobs: () => number;
     settingsGet: () => string;

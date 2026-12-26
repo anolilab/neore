@@ -5,8 +5,9 @@
  * and must never count here, so nothing in this file reads `resolveUserPlan` or the caller's plan.
  *
  * Nothing is limited unless `TEAM_PLAN_LIMITS` is on AND this installation can sell Team (a Creem key and a Team product, {@link isTeamLimitInForce}): a self-hosted or test
- * installation has nothing to buy. Everything that adds a person or a team asks {@link isTeamPlan}, {@link requireTeamPlan} or, in a better-auth hook
- * with no `ctx.db`, the {@link TeamPlanReader}. Removing, leaving and taking a rule back never ask.
+ * installation has nothing to buy. Everything that adds a person or a team, sets up or tightens a security feature, or reads the organization's usage
+ * analytics or audit log asks {@link isTeamPlan}, {@link requireTeamPlan} or, in a better-auth hook with no `ctx.db`, the {@link TeamPlanReader}.
+ * Removing, leaving, taking a rule back or loosening it, repairing, and enforcing a rule that is set never ask.
  */
 import type { D1DatabaseLike } from "@lunora/d1";
 import { LunoraError } from "lunorash/server";

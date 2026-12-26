@@ -29,6 +29,7 @@ import {
     vMoveMarker,
     vPreviewShare,
     vStartFailure,
+    vStoppedBy,
     vWorktreeState,
 } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
@@ -429,7 +430,7 @@ export const schema = defineSchema({
         nativeSessionId: v.optional(v.string()),
         // The session ended while it was still `starting`: its start was refused, failed or lapsed, or the computer closed it, before its agent ever opened
         // (`acp/lib/calls.ts#endStartingSession`). The chat can go on: the next message opens a fresh session for the same agent, computer and folder
-        // (`acp/lib/session-reopen.ts`). Unset on a session that opened, so one that ended later stays ended.
+        // (`acp/lib/session-reopen.ts`). Unset on a session that opened: `stoppedBy` alone lets one of those go on.
         openFailed: v.optional(v.boolean()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
@@ -451,6 +452,10 @@ export const schema = defineSchema({
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
         startFailure: v.optional(vStartFailure),
         status: vAcpSessionStatus,
+        // A session that had opened and ended for want of the app, not by a person's wish: the app on the computer stopped, or the agent did not answer a
+        // Stop (`acp/ingest.ts#closeSession`, the reason the computer's close names). The chat goes on: the next message opens a new session for the same
+        // agent, computer, folder and worktree (`acp/lib/session-resume.ts`). Unset on every other ending, which stays ended.
+        stoppedBy: v.optional(vStoppedBy),
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.
         taintedBy: v.optional(v.array(vDeviceTaintSource)),
@@ -1598,6 +1603,8 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_documentId_version", ["documentId", "version"])
+        // The versions a person wrote in somebody else's chat (`agent/deleted-authors.ts`).
+        .index("by_userId", ["userId"])
         .relations((r) => {
             return {
                 document: r.one("documents", { field: "documentId" }),
@@ -2751,6 +2758,10 @@ export const schema = defineSchema({
         // thread's path and siblings resolve without loading the whole thread.
         .index("by_threadId_parentMessageId", ["threadId", "parentMessageId"])
         .index("embeddingId_threadId", ["embeddingId", "threadId"])
+        // Every author on this shard, and all that one of them wrote, in the chats and in the copies made of them (`agent/deleted-authors.ts`).
+        .index("by_userId", ["userId"])
+        // Whose sensitive terms masked which rows: an edit by somebody else keeps the mask (`branches.ts#saveEditedSibling`).
+        .index("by_maskOwner", ["maskOwner"])
         .searchIndex("text_search", { field: "text", filterFields: ["userId", "threadId"] })
         .searchIndex("typed_text_search", { field: "typedText", filterFields: ["userId"] })
         // A deleted user turn can drop its thread below the palette search's turn gate (`agent/thread-search-triggers.ts`).
@@ -5422,6 +5433,8 @@ export const schema = defineSchema({
         .index("by_userId", ["userId"]),
 
     threadInvites: defineTable({
+        /** The id the person accepted under, which their messages in the chat carry: a guest's merge re-points `acceptedBy` and not those. */
+        acceptedAs: v.optional(v.string()),
         acceptedAt: v.optional(v.number()),
         acceptedBy: v.optional(v.string()),
         expiresAt: v.number(),
@@ -5440,6 +5453,8 @@ export const schema = defineSchema({
         .index("by_invite_token", ["inviteToken"])
         // An owner's pending invites, for the share card pass that finds a chat whose card never got its gate (`agent/share-card-jobs.ts#discoverShareCards`).
         .index("by_owner", ["ownerId"])
+        // Who a guest that wrote in a chat became (`agent/deleted-authors.ts`).
+        .index("by_accepted_as", ["acceptedAs"])
         // Every other way an invite names a person, for the account erasure (`agent/gdpr.ts#eraseThreadInvitesForUser`).
         .index("by_accepted_by", ["acceptedBy"])
         .index("by_invited_by", ["invitedBy"])
@@ -5938,6 +5953,8 @@ export const schema = defineSchema({
         secretRequest: v.optional(v.boolean()),
         // The same for an MCP server the person added themselves: the name it is saved under, nothing else.
         serverSignIn: v.optional(v.object({ name: v.string() })),
+        /** Who started the paused run, when that is not the chat's owner (`config.startedBy`, which no index reaches): their erasure finds it by this. */
+        startedBy: v.optional(v.string()),
         status: v.union(v.literal("pending"), v.literal("approved"), v.literal("denied")),
         streamId: v.optional(v.string()),
         threadId: v.string(),
@@ -5954,6 +5971,8 @@ export const schema = defineSchema({
         .index("by_threadId_status_createdAt", ["threadId", "status", "createdAt"])
         .index("by_status_createdAt", ["status", "createdAt"])
         .index("by_status_resolvedAt", ["status", "resolvedAt"])
+        // Only the requests a collaborator's run is waiting on (`chat/gdpr.ts#eraseRequestsStartedBy`).
+        .index("by_startedBy", ["startedBy"])
         // The home dashboard's "needs you" (`home/overview.ts`).
         .index("by_userId_status_createdAt", ["userId", "status", "createdAt"]),
 

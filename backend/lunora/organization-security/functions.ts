@@ -9,6 +9,7 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
+import { hasTeamPlan } from "../billing/team-plan";
 import { createAuditLogEntry } from "../admin/audit-log";
 import type { AuthActionCtx } from "../lib/crpc";
 import { adminMutation, authAction, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
@@ -105,6 +106,11 @@ export const getOrganizationSecurity = authQuery
             ipRanges: v.array(v.string()),
             /** Whether members may work from certain addresses only. */
             isAddressLimited: v.boolean(),
+            /**
+             * Whether the organization may set up or tighten these rules (`billing/team-plan.ts`): `true` while Team is not asked for here. Without it a rule that is set
+             * goes on holding, and an owner may take it back or loosen it. Every member reads it, as they read the rules; a refusal tells a member nothing of it.
+             */
+            isTeamPlan: v.boolean(),
             organizationId: v.union(v.string(), v.null()),
             revision: v.number(),
             sessionMaxHours: v.union(v.number(), v.null()),
@@ -121,6 +127,7 @@ export const getOrganizationSecurity = authQuery
                 domainJoin: false,
                 ipRanges: [],
                 isAddressLimited: false,
+                isTeamPlan: true,
                 organizationId: null,
                 revision: 0,
                 sessionMaxHours: null,
@@ -128,7 +135,10 @@ export const getOrganizationSecurity = authQuery
             };
         }
 
-        const row = await ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId: organization.id } });
+        const [row, isTeamPlan] = await Promise.all([
+            ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId: organization.id } }),
+            hasTeamPlan(ctx, organization.id),
+        ]);
 
         const canEdit = organization.role === "owner";
 
@@ -138,6 +148,7 @@ export const getOrganizationSecurity = authQuery
             domainJoin: canEdit && row?.domainJoin === true,
             ipRanges: canEdit ? (row?.ipRanges ?? []) : [],
             isAddressLimited: row?.ipRanges !== undefined,
+            isTeamPlan,
             organizationId: organization.id,
             revision: row?.revision ?? 0,
             sessionMaxHours: row?.sessionMaxHours ?? null,

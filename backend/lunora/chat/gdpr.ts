@@ -6,6 +6,8 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { clearAwaitingInput } from "../agent/table-writes";
+import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { dropGuestLinkRoutes } from "./lib/guest-link-store";
 import { deleteSnapshotRows, SNAPSHOT_REMOVAL_BATCH, SNAPSHOT_REMOVAL_DELETES } from "./lib/snapshot-store";
 import { BATCH, type BatchResult, deleteParentsWithChildren } from "../gdpr/batch";
@@ -297,6 +299,53 @@ export const erasePersistentStreamsForUser = async (ctx: MutationCtx, userId: st
             indexState.length >= BATCH ||
             (messagesDrained && guestLinks.length >= BATCH),
     };
+};
+
+/** The decks a deleted person's replies made in somebody else's chat: they stay, without them (`agent/deleted-authors.ts`). */
+export const pseudonymisePresentationsOf = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
+    const presentations = await ctx.db
+        .query("presentations")
+        .withIndex("by_user_and_thread", (q) => q.eq("userId", userId))
+        .take(BATCH);
+
+    for (const row of presentations) {
+        await ctx.db.patch("presentations", row._id, { userId: DELETED_USER_MARKER });
+    }
+
+    return { hasMore: presentations.length >= BATCH };
+};
+
+/** Requests one {@link eraseRequestsStartedBy} batch deletes: each holds the whole prompt its run was given. */
+const REQUESTS_ERASED = 10;
+
+/**
+ * One batch of the requests that wait in somebody else's chat for a run the person started. Its continuation would run on their account, so
+ * nothing can answer it once that is gone.
+ */
+export const eraseRequestsStartedBy = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
+    const requests = await ctx.db
+        .query("toolApprovalRuns")
+        .withIndex("by_startedBy", (q) => q.eq("startedBy", userId))
+        .take(REQUESTS_ERASED);
+
+    for (const request of requests) {
+        await ctx.db.delete("toolApprovalRuns", request._id);
+
+        if (request.status !== "pending") {
+            continue;
+        }
+
+        const stillWaiting = await ctx.db
+            .query("toolApprovalRuns")
+            .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", request.threadId).eq("status", "pending"))
+            .first();
+
+        if (stillWaiting === null) {
+            await clearAwaitingInput(ctx.db, request.threadId as Id<"threads">);
+        }
+    }
+
+    return { hasMore: requests.length === REQUESTS_ERASED };
 };
 
 /** The user's presentations, each after its slides. */

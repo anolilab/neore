@@ -2,26 +2,31 @@
 
 import type { DiffLineKind } from "@neore/client-runtime";
 import { diffLineTarget, numberDiffLines } from "@neore/client-runtime";
+import DiffLineContent from "@neore/ui/components/diff-line-content";
+import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
+import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
 import { memo, useMemo } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
 import { useDiffViewStore } from "../lib/diff-view-store";
+import { useHunkRow } from "../lib/use-hunk-row";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
-    add: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    add: "bg-emerald-500/10",
     context: "",
-    hunk: "bg-muted text-muted-foreground",
+    hunk: "bg-muted text-muted-foreground focus-visible:ring-ring scroll-mt-4 outline-none focus-visible:ring-2 focus-visible:ring-inset",
     meta: "text-muted-foreground italic",
-    remove: "bg-red-500/10 text-red-700 dark:text-red-300",
+    remove: "bg-red-500/10",
 };
 
 interface Row {
     kind: DiffLineKind;
     target: ReturnType<typeof diffLineTarget>;
     text: string;
+    tokens: DiffLineTokens;
 }
 
 /**
@@ -56,6 +61,7 @@ const DiffRow = memo(
     }) => {
         const { target } = row;
         const copyLabel = useLineCopyLabel(target);
+        const hunkRow = useHunkRow(row);
         // The row is a button named for what it does and the line it holds (a button's content is not read apart from its name).
         const { handlers, revealed } = useRowReveal(
             alwaysRevealed || copiedUrl !== undefined,
@@ -68,10 +74,11 @@ const DiffRow = memo(
                       tabStop,
                   }
                 : undefined,
+            hunkRow && onFocusLost,
         );
 
         return (
-            <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} {...handlers}>
+            <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} {...handlers} {...hunkRow}>
                 <DiffLineLink
                     copiedUrl={copiedUrl}
                     fileLink={fileLink}
@@ -82,7 +89,7 @@ const DiffRow = memo(
                     target={row.target}
                 />
                 <span className="min-w-0 flex-1 pl-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
-                    {row.text === "" ? " " : row.text}
+                    {row.text === "" ? " " : <DiffLineContent text={row.text} tokens={row.tokens} />}
                 </span>
             </span>
         );
@@ -139,19 +146,21 @@ const DiffView = ({
     const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
     const coarse = useCoarsePointer();
     const wrapLines = useDiffViewStore((state) => state.wrapLines);
+    const tokens = useDiffHighlight(patch, path);
     const rows = useMemo(
         () =>
-            numberDiffLines(patch).map((line) => {
-                return { kind: line.kind, target: diffLineTarget(line), text: line.text };
+            numberDiffLines(patch).map((line, index) => {
+                return { kind: line.kind, target: diffLineTarget(line), text: line.text, tokens: tokens[index] };
             }),
-        [patch],
+        [patch, tokens],
     );
     const { setStop, stop } = useRowStop(rows.length, (index) => fileLink !== undefined && (rows[index]?.target ?? null) !== null);
 
     return (
         <>
             <pre className="group/diff overflow-x-auto font-mono text-xs leading-5" data-wrap={wrapLines ? "" : undefined}>
-                <code>
+                {/* As wide as the longest line, so a tint does not end where the panel does. */}
+                <code className="block w-max min-w-full group-data-wrap/diff:w-auto">
                     {rows.map((row, index) => {
                         const own = copiedUrl !== undefined && fileLink !== undefined && row.target !== null && diffLineUrl(fileLink, row.target) === copiedUrl;
 

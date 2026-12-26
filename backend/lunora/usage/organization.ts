@@ -23,6 +23,7 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery, type QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { requireTeamPlan } from "../billing/team-plan";
 import { callOnShard } from "../lib/cross-shard";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { authAction, rateLimit } from "../lib/crpc";
@@ -243,6 +244,10 @@ export const organizationUsageScope = internalQuery
         if (!member || !isOrganizationAdminRole(member.role)) {
             return null;
         }
+
+        // After the role: a plain member gets the ordinary refusal and learns nothing of the plan. Asked in every batch of a walk, so a plan that
+        // ends midway stops it. Only the organization's view needs Team; everything about a person's own usage stays free.
+        await requireTeamPlan(ctx, organizationId);
 
         // Everyone with rows under the organization, current members and those who left, a batch at a time by user id: a key no change moves,
         // so someone added mid-way is not counted twice.

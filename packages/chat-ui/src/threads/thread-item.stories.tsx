@@ -47,7 +47,7 @@ export const Pinned: Story = { args: { thread: { ...THREAD, pinnedAt: NOW - HOUR
 export const Untitled: Story = {
     args: { thread: { ...THREAD, title: undefined } },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("New Chat")).toBeVisible();
+        await expect(canvas.getByText("New chat")).toBeVisible();
     },
 };
 

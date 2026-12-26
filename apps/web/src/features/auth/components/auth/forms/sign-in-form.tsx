@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import * as z from "zod";
 
 import useCaptcha from "@/features/auth/hooks/use-captcha";
+import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import useLastSignInMethod from "@/features/auth/hooks/use-last-signin-method";
 import useOnSuccessTransition from "@/features/auth/hooks/use-success-transition";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
@@ -24,7 +25,6 @@ import { returnToHeader } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError, isValidEmail } from "@/features/auth/lib/utilities";
 import type { AuthClientWithUsernamePlugin } from "@/features/auth/types/auth-core-types";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
-import emailSchema from "@/features/auth/validators/email-schema";
 import { trackEvent } from "@/lib/analytics";
 
 import Captcha from "../../captcha/captcha";
@@ -46,6 +46,7 @@ export interface SignInFormProperties {
 
 const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, redirectTo, setIsSubmitting }: SignInFormProperties): React.JSX.Element => {
     const { t } = useLingui();
+    const emailSchema = useEmailSchema();
     const isHydrated = useIsHydrated();
     const { captchaRef, getCaptchaHeaders, resetCaptcha } = useCaptcha();
     const { lastSignIn, saveLastSignIn } = useLastSignInMethod();
@@ -120,12 +121,9 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
         }
 
         if (usernameEnabled) {
-            return z.union([
-                emailSchema,
-                z.string().min(1, {
-                    message: t`Username or email is required`,
-                }),
-            ]);
+            return z.string().min(1, {
+                message: t`Username or email is required`,
+            });
         }
 
         return emailSchema;

@@ -1,9 +1,10 @@
-import { LogInIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { LLM_GATEWAY_URL, LUNORA_URL } from "@/lib/env";
 import { readSignInRefusal, signInWithWebAuthFlow, watchReconnectNeeded } from "@/lib/extension-grant";
 import { useSignOutUnfinished } from "@/lib/session";
+
+import { BrandMark } from "../BrandMark";
 
 /** The backend and gateway host patterns, as `manifest.config.ts` declares them. */
 const hostOrigins = (): string[] =>
@@ -74,38 +75,36 @@ export function AuthPage() {
     const idleLabel = reconnect ? "Connect" : "Sign in";
 
     return (
-        <main className="flex min-h-screen items-center justify-center p-4">
-            <div className="flex w-full max-w-sm flex-col gap-4">
-                <p className="text-center text-sm font-semibold text-gray-800 dark:text-gray-100">Neore</p>
+        <main className="bg-surface-main text-foreground flex min-h-screen flex-col gap-4 p-6">
+            <BrandMark className="h-[18px] w-[30px]" />
+            <div className="flex flex-1 flex-col justify-end gap-4">
+                <h1 className="text-3xl leading-tight font-medium tracking-tight text-balance">Ask about the page you are on.</h1>
                 {reconnect && (
-                    <p className="rounded-md bg-gray-100 p-2 text-center text-sm text-gray-800 dark:bg-gray-800 dark:text-gray-100" role="status">
+                    <p className="bg-muted rounded-xl p-3 text-sm" role="status">
                         Neore has a new way to sign in. Connect your account once to keep chatting.
                     </p>
                 )}
                 {refusal && (
-                    <p className="rounded-md bg-gray-100 p-2 text-center text-sm text-gray-800 dark:bg-gray-800 dark:text-gray-100" role="status">
+                    <p className="bg-muted rounded-xl p-3 text-sm" role="status">
                         {refusal}
                     </p>
                 )}
-                <p className="text-center text-sm text-gray-600 dark:text-gray-400">
-                    Sign in with your Neore account. A window opens where you sign in and approve this extension.
-                </p>
+                <p className="text-muted-foreground text-sm">Sign in with your Neore account. A window opens where you sign in and approve this extension.</p>
                 <button
-                    className="flex items-center justify-center gap-1.5 rounded-md bg-gray-900 px-3 py-2 text-sm text-white hover:bg-gray-800 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none disabled:opacity-50 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
+                    className="bg-primary text-primary-label hover:bg-primary-hover focus-visible:outline-ring flex h-11 items-center justify-center rounded-xl text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid disabled:opacity-50"
                     disabled={isSigningIn}
                     onClick={signIn}
                     type="button"
                 >
-                    <LogInIcon aria-hidden="true" className="size-4" />
                     {isSigningIn ? "Waiting for sign-in…" : idleLabel}
                 </button>
                 {signOutUnfinished && (
-                    <p className="text-center text-sm text-red-600 dark:text-red-400" role="alert">
+                    <p className="text-destructive text-sm" role="alert">
                         Sign-out did not finish: this browser could not forget the account. It stays signed out, and is removed the next time the panel opens.
                     </p>
                 )}
                 {error && (
-                    <p className="text-center text-sm text-red-600 dark:text-red-400" role="alert">
+                    <p className="text-destructive text-sm" role="alert">
                         {error}
                     </p>
                 )}

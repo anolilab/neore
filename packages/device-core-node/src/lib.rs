@@ -444,6 +444,19 @@ impl DeviceCore {
         self.state.sign_turn(&payload).map_err(Error::from_reason)
     }
 
+    /// Whether this is the backend's signed notice that the device (this computer, or one of its servers) was removed from the account.
+    /// False for every doubt: only a notice signed with that device's own secret holds.
+    #[napi]
+    pub fn removal_notice_holds(
+        &self,
+        device_id: String,
+        payload: String,
+        signature: String,
+    ) -> bool {
+        self.state
+            .removal_notice_holds(&device_id, &payload, &signature)
+    }
+
     /// Signs one request to the backend's device upload route (hex HMAC under the `upload` domain). Refuses a
     /// payload that is not an upload request for this paired computer.
     #[napi]

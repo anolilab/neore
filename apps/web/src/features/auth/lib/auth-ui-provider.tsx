@@ -296,11 +296,11 @@ const OrganizationRefetcher = () => {
     const { data: organizations, refetch: refetchListOrganizations } = hooks.useListOrganizations();
 
     const onRefetchActiveOrganization = useEffectEvent(() => {
-        refetchActiveOrganization?.();
+        void refetchActiveOrganization?.();
     });
 
     const onRefetchListOrganizations = useEffectEvent(() => {
-        refetchListOrganizations?.();
+        void refetchListOrganizations?.();
     });
 
     useEffect(() => {

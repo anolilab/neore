@@ -84,6 +84,9 @@ const PIN_WRITE_WAIT_ROUNDS = 10;
 /** Minute-long waits for a snapshot create that began before the marker (the create lease and its margin are two minutes in all). */
 const SNAPSHOT_CREATE_WAIT_ROUNDS = 4;
 
+/** Minute-long waits for a reply that was stopped in somebody else's chat to save its last words (it has two minutes for that). */
+const STOPPED_REPLY_WAIT_ROUNDS = 5;
+
 /** Scheduling the analytics retry is the only thing that finishes a failed erasure, so it gets a longer budget than a default step (30 s doubling, about an hour in total). */
 const SCHEDULE_RETRY_STEP_CONFIG = { retries: { backoff: "exponential", delay: "30 seconds", limit: 7 } } as const;
 
@@ -429,6 +432,35 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
                 { dedupId: stepDedupId(scope, "delete-user-thread-metadata") },
             ),
     );
+
+    // What they wrote in other people's chats stays there, without them (`agent/deleted-authors.ts`). Their access is gone, so nothing new is
+    // written; a reply that still runs there is stopped, and what it settles is taken by the last pass.
+    // Answers whether a shard was left for later, because a reply that was just stopped there still saves its last words.
+    const pseudonymiseAuthor = async (name: string): Promise<boolean> =>
+        (await context.step.do(name, async () => {
+            let cursor: string | null = null;
+            let isAnySettling = false;
+
+            for (let round = 0; round < MAX_DRAIN_ROUNDS; round += 1) {
+                const result = (await context.run(
+                    internal.agent.deleted_authors.pseudonymiseAuthorOnOwnerShards,
+                    { cursor, userId: args.userId },
+                    { dedupId: stepDedupId(scope, name, round) },
+                )) as { cursor: string | null; hasMore: boolean; isSettling: boolean };
+
+                isAnySettling ||= result.isSettling;
+
+                if (!result.hasMore) {
+                    return isAnySettling;
+                }
+
+                ({ cursor } = result);
+            }
+
+            throw new Error(`${name}: still had chats after ${String(MAX_DRAIN_ROUNDS)} batches`);
+        })) === true;
+
+    await pseudonymiseAuthor("pseudonymise-chat-author");
     // The user's pins and tags, one batch per round, before the threads they sit on go.
     await drain(
         "delete-user-pins-and-tags",
@@ -1189,6 +1221,15 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
     await eraseThreads("delete-user-threads-final", MAX_FINAL_THREAD_WALK_STEPS);
     await drainEach(afterThreads);
 
+    // Before the invites, which lead there.
+    for (let round = 0; await pseudonymiseAuthor(`pseudonymise-chat-author-final-${String(round)}`); round += 1) {
+        if (round >= STOPPED_REPLY_WAIT_ROUNDS) {
+            throw new Error("pseudonymise-chat-author-final: a stopped reply was still settling after the wait");
+        }
+
+        await context.step.sleep(`stopped-replies-wait-${String(round)}`, "1 minute");
+    }
+
     // Every chat invite that names them, on anyone's chat: an invite outlives its use, and the chat it was for.
     await drain(
         "delete-user-thread-invites",
@@ -1350,6 +1391,14 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
                 { userId: args.userId },
                 { dedupId: stepDedupId(scope, "anonymise-audit-events", round) },
             ),
+    );
+
+    // The admin audit log keeps its entries and loses who they name (`admin/gdpr.ts`). After the user row is gone: an administrator's action on
+    // the person, or the person's own as an administrator, can no longer write their address behind this step.
+    await drain(
+        "anonymise-admin-audit-log",
+        async (round) =>
+            await context.run(steps.anonymiseAdminAuditLog, { userId: args.userId }, { dedupId: stepDedupId(scope, "anonymise-admin-audit-log", round) }),
     );
 
     // Last data step: every audited delete above wrote a `documentHistory` snapshot.

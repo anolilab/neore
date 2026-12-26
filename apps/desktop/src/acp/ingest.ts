@@ -29,6 +29,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { writeFileAtomic } from "../atomic-file";
+import { guarded } from "../guarded";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
@@ -37,8 +38,9 @@ import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
 import { collectMedia, imageReferences } from "./media";
 import type { PlanEntry } from "./plan";
+import type { RemovedDevices } from "./removed-devices";
 import { SessionLink } from "./session-link";
-import { isRecord, postSigned } from "./signed-post";
+import { answerFields, isRecord, postSigned } from "./signed-post";
 import { MAX_TOOL_OUTPUT_CHARS } from "./tool-output";
 import type { ChannelHost } from "./turn-channel";
 import { TurnChannel } from "./turn-channel";
@@ -135,6 +137,17 @@ export interface PosterOptions {
     media?: Omit<MediaOptions, "deviceId" | "fetch" | "log" | "now">;
     now?: () => number;
     random?: () => number;
+
+    /**
+     * What a removal of this computer from the account does. `holds` checks the backend's signed notice (`DeviceCore.removalNoticeHolds`); only one that holds
+     * puts the device among the `removed` ones, for which nothing is posted, and then calls `onRemoved`, once for a pairing. No other answer does: not a bare
+     * 401, an error, a timeout or a body that says so without the signature.
+     */
+    removal?: {
+        holds: (deviceId: string, payload: string, signature: string) => boolean;
+        onRemoved: (deviceId: string) => void;
+        removed: RemovedDevices;
+    };
     /** Ends the agent of a session whose chat is gone (`AcpManager.closeIdle`). Without it, nothing is asked. */
     sessionOver?: (sessionId: string) => Promise<void>;
     /** `DeviceCore.signTurn`. */
@@ -294,20 +307,30 @@ export class HostPoster implements SessionObserver {
      * Asks the backend about each session that is idle here whether its chat still needs it, and ends the agent of one whose chat was deleted or
      * taken over elsewhere. An idle session posts nothing, so its agent would otherwise run on for as long as the app does. Only a clear yes ends
      * one: no answer (offline, asleep, a backend that does not know the question) leaves it for the next time. Never throws.
+     *
+     * The question is also how a computer without a running turn learns that it was removed (`isOver`). A session whose open was refused stays local and has no
+     * chat to ask about, so when there is no other, one of those asks: for the notice alone, whatever else the answer says.
      */
     public async checkSessions(): Promise<void> {
         const { sessionOver } = this.options;
         const deviceId = this.options.deviceId();
 
-        if (deviceId === undefined || sessionOver === undefined || this.stopped) {
+        if (deviceId === undefined || sessionOver === undefined || this.stopped || this.isRemoved()) {
             return;
         }
 
         const idle = new Set<string>();
+        let local: string | undefined;
 
         for (const [sessionId, link] of this.sessions) {
-            if (typeof link.threadId === "string" && !link.isClosed) {
+            if (link.isClosed) {
+                continue;
+            }
+
+            if (typeof link.threadId === "string") {
                 idle.add(sessionId);
+            } else if (link.threadId === null) {
+                local = sessionId;
             }
         }
 
@@ -315,10 +338,14 @@ export class HostPoster implements SessionObserver {
             idle.delete(channel.sessionId);
         }
 
+        const asking = local !== undefined && idle.size === 0 ? [local] : [...idle];
+
         await Promise.all(
-            Array.from(idle, async (sessionId) => {
+            asking.map(async (sessionId) => {
                 try {
-                    if (await this.isOver(sessionId, deviceId)) {
+                    const isOver = await this.isOver(sessionId, deviceId);
+
+                    if (isOver && idle.has(sessionId)) {
                         await sessionOver(sessionId);
                     }
                 } catch (error) {
@@ -446,7 +473,7 @@ export class HostPoster implements SessionObserver {
 
         // A session the backend started already has its thread; the open still goes out, to turn it from starting to idle.
         link.threadId = threadId;
-        link.open();
+        void link.open();
     }
 
     /**
@@ -961,7 +988,7 @@ export class HostPoster implements SessionObserver {
             this.endedSessions.delete(sessionId);
         }
 
-        this.sessions.get(sessionId)?.announceClose();
+        void this.sessions.get(sessionId)?.announceClose();
         this.forgetStateOf(sessionId);
     }
 
@@ -1060,16 +1087,28 @@ export class HostPoster implements SessionObserver {
             return;
         }
 
-        this.checkTimer = setInterval(async () => {
-            await this.checkSessions();
-        }, SESSION_CHECK_MS);
+        this.checkTimer = setInterval(
+            guarded(async () => {
+                await this.checkSessions();
+            }),
+            SESSION_CHECK_MS,
+        );
         this.checkTimer.unref();
     }
 
-    /** Its own request, as the fork-hold question's: a refusal here is no answer, and must not count towards the revoked-device streak. */
+    /**
+     * Its own request, as the fork-hold question's: a refusal here is no answer, and must not count towards the revoked-device streak. But for an idle session
+     * it is the only post there is, so a 401 is read for the notice that this computer was removed.
+     */
     private async isOver(sessionId: string, deviceId: string): Promise<boolean> {
         const payload = JSON.stringify({ check: true, deviceId, events: [], issuedAt: this.now(), kind: "turn", sessionId, v: 1 });
         const response = await postSigned(this.options, this.options.endpoint, payload, SESSION_CHECK_TIMEOUT_MS);
+
+        if (response.status === 401) {
+            this.noteRemoval(await answerFields(response));
+
+            return false;
+        }
 
         if (response.status !== 200) {
             await response.body?.cancel();
@@ -1077,9 +1116,9 @@ export class HostPoster implements SessionObserver {
             return false;
         }
 
-        const body: unknown = await response.json();
+        const { ended } = await answerFields(response);
 
-        return isRecord(body) && body.ended === true;
+        return ended === true;
     }
 
     private bindThread(sessionId: string, threadId: string): void {
@@ -1110,11 +1149,14 @@ export class HostPoster implements SessionObserver {
 
         clearTimeout(this.stateTimer);
         this.stateDueAt = dueAt;
-        this.stateTimer = setTimeout(async () => {
-            this.stateTimer = undefined;
-            this.stateDueAt = undefined;
-            await this.runStateFlush();
-        }, ms);
+        this.stateTimer = setTimeout(
+            guarded(async () => {
+                this.stateTimer = undefined;
+                this.stateDueAt = undefined;
+                await this.runStateFlush();
+            }),
+            ms,
+        );
     }
 
     /**
@@ -1304,24 +1346,53 @@ export class HostPoster implements SessionObserver {
         return await this.request(payload);
     }
 
-    /** One signed POST, mapped to what the poster does next. */
-    private async request(payload: string): Promise<PostResult> {
-        const response = await postSigned(this.options, this.options.endpoint, payload, REQUEST_TIMEOUT_MS);
-        let body: unknown = null;
+    /** Whether the account this computer is paired with has removed it (`noteRemoval`). */
+    private isRemoved(): boolean {
+        const deviceId = this.options.deviceId();
 
-        try {
-            body = await response.json();
-        } catch {
-            // Not JSON (a proxy's error page): the status below decides.
+        return deviceId !== undefined && this.options.removal?.removed.has(deviceId) === true;
+    }
+
+    /** Whether a 401 brought the signed notice that this computer was removed; the first time, its agents are stopped. */
+    private noteRemoval(answer: Record<string, unknown>): boolean {
+        const { removal } = this.options;
+        const deviceId = this.options.deviceId();
+        const { error, payload, signature } = answer;
+
+        if (removal === undefined || deviceId === undefined || error !== "device_removed" || typeof payload !== "string" || typeof signature !== "string") {
+            return false;
         }
 
+        if (!removal.holds(deviceId, payload, signature)) {
+            this.options.log?.("[acp-host] an answer said that this computer was removed without a signature that holds; it is not believed");
+
+            return false;
+        }
+
+        // Two posts can be out at once: the agents are stopped for the first answer.
+        if (!removal.removed.has(deviceId)) {
+            this.options.log?.("[acp-host] this computer was removed from the account; its coding agents are stopped");
+            removal.removed.add(deviceId);
+            removal.onRemoved(deviceId);
+        }
+
+        return true;
+    }
+
+    /** One signed POST, mapped to what the poster does next. */
+    private async request(payload: string): Promise<PostResult> {
+        if (this.isRemoved()) {
+            return { kind: "refused" };
+        }
+
+        const response = await postSigned(this.options, this.options.endpoint, payload, REQUEST_TIMEOUT_MS);
+        const fields = await answerFields(response);
+
         if (response.status === 401) {
-            return this.unauthorizedResult();
+            return this.noteRemoval(fields) ? { kind: "refused" } : this.unauthorizedResult();
         }
 
         this.unauthorized = undefined;
-
-        const fields = isRecord(body) ? body : {};
 
         if (response.status === 409 && typeof fields.next === "number") {
             return { kind: "gap", next: fields.next };

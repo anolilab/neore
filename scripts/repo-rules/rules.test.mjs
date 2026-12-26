@@ -121,6 +121,27 @@ const cases = {
         good: [`await user.click(screen.getByRole("button"));`, `fireEvent.scroll(list);`, `fireEvent.drop(zone, { dataTransfer });`],
         path: "apps/web/src/a.render.test.tsx",
     },
+    "form-validator-returns-result": {
+        bad: [
+            `useAppForm({ validators: { onChange: ({ value }) => formSchema.safeParse(value) } });`,
+            `useAppForm({ validators: { onSubmitAsync: async ({ value }) => { return await formSchema.safeParseAsync(value); } } });`,
+            `useAppForm({ validators: { onChange: () => { return { data: {}, success: true }; } } });`,
+            `useAppForm({ validators: { onChange: ({ value }) => { const result = formSchema.safeParse(value); return result.success ? undefined : result.error.issues[0]?.message; } } });`,
+            `useAppForm({ validators: { onChange: ({ value }) => { const result = formSchema.safeParse(value); if (!result.success) { return result.error.flatten().fieldErrors; } return undefined; } } });`,
+            `useAppForm({ validators: { onChange: ({ value }) => value.slug === slug ? undefined : t\`Slug does not match\` } });`,
+            `useAppForm({ validators: { onChange: ({ value }) => { return { email: check(value) }; } } });`,
+            `useAppForm({ validators: { onChange: ({ value }) => { return { ...check(value), success: true }; } } });`,
+            `useAppForm({ validators: { onChange: ({ value }) => check(value) ?? "Required" } });`,
+        ],
+        good: [
+            `useAppForm({ validators: { onChange: formSchema } });`,
+            `useAppForm({ validators: { onChange: ({ value }) => { const issue = check(value); return issue?.message && { fields: { name: { message: issue.message } } }; } } });`,
+            `useAppForm({ validators: { onSubmit: ({ value }) => (value.name ? undefined : { fields: { name: { message: "Name is required" } } }) } });`,
+            `const a = <form.AppField name="slug" validators={{ onChange: ({ value }) => (value ? undefined : "Required") }} />;`,
+            `useAppForm({ validators: { onChange: ({ value }) => { const bad = value.tags.filter((tag) => { return tagSchema.safeParse(tag); }); return bad[0]; } } });`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "host-matched-as-text": {
         bad: [`if (/^http:\\/\\/localhost/u.test(url)) {}`, `const LOCAL = /127\\.0\\.0\\.1/u; LOCAL.test(url);`, `url.startsWith("http://localhost");`],
         good: [`new URL(url).hostname === "localhost";`, `/^localhost$/u.test(host);`, `test("localhost", () => {});`],
@@ -273,6 +294,19 @@ const cases = {
         ],
         good: [`it("reads a large chat", async () => { await run(); });`, `describe("a", () => { it("b", () => {}); });`],
         path: "backend/lunora/a/b.test.ts",
+    },
+    "translate-template-from-argument": {
+        bad: [
+            `const label = (method, t) => { if (method === "email") { return t\`Email\`; } return method; };`,
+            `const LABELS = { EMAIL: (t) => t\`Email\` };`,
+            `const say = ({ error, t }) => error ?? t\`Request failed\`;`,
+        ],
+        good: [
+            `const A = () => { const { t } = useLingui(); return items.map((item) => t\`Remove \${item}\`); };`,
+            `const say = ({ error, t }) => t(messageOf(error));`,
+            `import { t } from "@lingui/core/macro"; const a = () => t\`Email\`;`,
+        ],
+        path: "apps/web/src/a.tsx",
     },
     "unlisted-claim-scope": {
         bad: [

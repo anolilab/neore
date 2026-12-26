@@ -842,6 +842,11 @@ describe("an admin grantee's invites", () => {
         const first = await inviteFrom(GRANTEE, threadId);
 
         await expect(as(friend).mutation(acceptThreadInvite as never, { inviteToken: first } as never)).resolves.toMatchObject({ permission: "admin" });
+        // Both ids: a guest's merge moves the one, and the messages in the chat keep the other (`agent/deleted-authors.ts`).
+        await expect(harness.run(async (ctx: any) => await ctx.db.threadInvites.findFirst({ where: { inviteToken: first } }))).resolves.toMatchObject({
+            acceptedAs: friend,
+            acceptedBy: friend,
+        });
 
         const later = await inviteFrom(GRANTEE, threadId);
 

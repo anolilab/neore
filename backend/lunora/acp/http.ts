@@ -37,7 +37,8 @@ import { addressOfRequest } from "../organization-security/request-address";
 import { refusalOf } from "../organization-security/refused-caller";
 import { readHandoffFlag } from "./lib/handoff-flag";
 import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
-import { vHostEvent } from "./validators";
+import type { StoppedBy } from "./validators";
+import { readStoppedBy, vHostEvent } from "./validators";
 
 export const json = (body: unknown, status: number): Response => Response.json(body, { status });
 
@@ -219,6 +220,8 @@ interface Post {
     firstSeq: number | undefined;
     /** The post starts a turn the agent began itself, between two prompts. */
     ownTurn: boolean;
+    /** Why a session that opened was closed without a person's wish (a `close` post only); absent for any word not on the list. */
+    reason: StoppedBy | undefined;
     sessionId: string;
     threadId: string | undefined;
     turnId: string | undefined;
@@ -280,6 +283,8 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         events,
         firstSeq,
         ownTurn: payload.ownTurn === true,
+        // An unknown word, or one of another type, is no reason: a desktop newer than this backend is closed as a plain close, never refused.
+        reason: readStoppedBy(payload.reason),
         sessionId: payload.sessionId,
         threadId,
         turnId,
@@ -367,6 +372,7 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
         ...(hasUploads && { budgetSpent: true }),
         ...(post.carriesHandoff && { carriesHandoff: true }),
         ...(post.ownTurn && { ownTurn: true }),
+        ...(post.reason !== undefined && { reason: post.reason }),
         deviceId,
         events: await resolveMedia(context, ownerId, post),
         sessionId: post.sessionId,
@@ -418,6 +424,11 @@ export interface DevicePost {
     signature: string;
 }
 
+/** The answer to a post whose device is unknown (`ownerId` null) or whose signature does not hold. */
+type RefuseDevice = (deviceId: string, ownerId: string | null) => Promise<Response>;
+
+const refuseAlike: RefuseDevice = async () => unauthorized();
+
 interface SignedPost {
     deviceId: string;
     now: number;
@@ -432,9 +443,15 @@ const verifyTurnPost = async (ownerId: string, post: SignedPost): Promise<{ user
  * What every signed post of a paired computer starts with, in this order: the per-address flood guard, the body cap, the `{ payload,
  * signature }` shape (a signature that is not 64 hex characters can belong to no device, so it is refused before any lookup and its answer cannot
  * tell whether a device exists), the device the payload names and its owner from the route table. The signature is NOT checked here: the route does
- * that next, on the owner's shard. The `Response` is the refusal to send; every authentication failure is the same 401.
+ * that next, on the owner's shard. The `Response` is the refusal to send; every authentication failure is the same 401, unless the route answers a device
+ * that is not known with something of its own (`refuse`).
  */
-export const readDevicePost = async (context: HttpActionCtx, request: Request, maxBytes: number): Promise<DevicePost | Response> => {
+export const readDevicePost = async (
+    context: HttpActionCtx,
+    request: Request,
+    maxBytes: number,
+    refuse: RefuseDevice = refuseAlike,
+): Promise<DevicePost | Response> => {
     const now = Date.now();
 
     if (!floodAllowed(request.headers.get("cf-connecting-ip") ?? "unknown", now)) {
@@ -464,7 +481,7 @@ export const readDevicePost = async (context: HttpActionCtx, request: Request, m
 
     const ownerId = await deviceOwner(context, deviceId, now);
 
-    return ownerId === null ? unauthorized() : { body, claimed, deviceId, ownerId, payload, signature };
+    return ownerId === null ? await refuse(deviceId, null) : { body, claimed, deviceId, ownerId, payload, signature };
 };
 
 /**
@@ -501,8 +518,9 @@ export const verifyDevicePost = async (
     request: Request,
     maxBytes: number,
     verify: (ownerId: string, post: SignedPost) => Promise<{ userId: string } | null> = verifyTurnPost,
+    refuse: RefuseDevice = refuseAlike,
 ): Promise<Response | VerifiedDevicePost> => {
-    const post = await readDevicePost(context, request, maxBytes);
+    const post = await readDevicePost(context, request, maxBytes, refuse);
 
     if (post instanceof Response) {
         return post;
@@ -515,14 +533,26 @@ export const verifyDevicePost = async (
     const verified = await verify(ownerId, { deviceId, now: Date.now(), payload, signature });
 
     if (verified?.userId !== ownerId) {
-        return unauthorized();
+        return await refuse(deviceId, ownerId);
     }
 
     return (await deviceAccessRefusal(ownerId, request)) ?? { claimed, deviceId, ownerId, payload };
 };
 
+/**
+ * The refusal of a post to the ingest. A computer that was removed is told so with the notice signed at its removal (`devices/lib/removal-notice.ts`), which
+ * makes it stop its coding agents: `{ error: "device_removed", payload, signature }`. The status stays 401, which is all an older app reads. Anything else is
+ * the bare 401, a post of a computer that is still paired and whose signature or clock is wrong included.
+ */
+const refuseIngest: (context: HttpActionCtx) => RefuseDevice = (context) => async (deviceId, knownOwner) => {
+    const ownerId = knownOwner ?? (await context.runQuery(internal.lib.shard_routes.getRouteOwner, { kind: "device-removed", value: deviceId }));
+    const notice = ownerId === null ? null : await systemRunners(ownerId).runQuery(internal.devices.internal.removalNoticeOf, { deviceId });
+
+    return notice === null ? unauthorized() : json({ error: "device_removed", ...notice }, 401);
+};
+
 export const hostIngestHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
-    const verified = await verifyDevicePost(context, request, MAX_INGEST_BYTES);
+    const verified = await verifyDevicePost(context, request, MAX_INGEST_BYTES, verifyTurnPost, refuseIngest(context));
 
     if (verified instanceof Response) {
         return verified;

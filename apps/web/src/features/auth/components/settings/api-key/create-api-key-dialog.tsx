@@ -115,7 +115,7 @@ const CreateAPIKeyDialog = ({ classNames, onOpenChange, onSuccess, refetch, ...p
                         onSubmit={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            form.handleSubmit();
+                            void form.handleSubmit();
                         }}
                     >
                         <div className="flex gap-4">

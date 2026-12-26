@@ -1,5 +1,15 @@
-name: "Cleanup caches by a branch"
+name: "Clean up a closed pull request"
 
+# When a pull request is closed or merged, its runs that are still queued or running
+# are cancelled, so they stop holding runner slots, and its caches are deleted.
+#
+# `.github/scripts/cancel-pr-runs.sh` picks and cancels the runs; its header says which.
+# This job waits in the same queue as the runs it cancels, so when runners are scarce
+# it comes late: run the script yourself right after a merge to free the slots at once.
+#
+# A pull request from a fork gets a read-only token here: its runs are left alone,
+# and its cache deletes fail and only warn. Only the default branch's copy of the
+# script is checked out.
 on: # yamllint disable-line rule:truthy
     pull_request:
         types:
@@ -8,10 +18,50 @@ on: # yamllint disable-line rule:truthy
 permissions: {}
 
 jobs:
-    cleanup-branch-cache:
+    cleanup:
+        name: "Cancel runs and delete caches"
+        if: "github.repository == 'anolilab/neore'"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 10
         permissions:
-            actions: "write" # to delete the closed branch's caches
-            contents: "read"
-        uses: "anolilab/workflows/.github/workflows/cleanup-branch-cache.yaml@253eede9bf0602a89f9ad137fcaacf24c3853419" # v26.1.1
-        with:
-            target-repo: "anolilab/neore"
+            actions: "write" # to cancel the pull request's runs and delete its caches
+            contents: "read" # to check out the cancel script
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            # The script from the default branch: a pull request that changes its arguments
+            # runs main's script on its own close.
+            - name: "Checkout the cancel script"
+              if: "github.event.pull_request.head.repo.full_name == github.repository"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+                  ref: "${{ github.event.repository.default_branch }}"
+                  sparse-checkout: ".github/scripts/cancel-pr-runs.sh"
+                  sparse-checkout-cone-mode: false
+
+            # A fork's pull request gets a read-only token here, so its runs cannot be cancelled.
+            - name: "Cancel the pull request's runs"
+              if: "github.event.pull_request.head.repo.full_name == github.repository"
+              shell: "bash"
+              env:
+                  GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+                  GH_REPO: "${{ github.repository }}"
+                  PR_NUMBER: "${{ github.event.pull_request.number }}"
+                  CANCEL_PR_RUNS_SELF: "${{ github.run_id }}"
+              run: 'bash .github/scripts/cancel-pr-runs.sh "${PR_NUMBER}"'
+
+            - name: "Delete the pull request's caches"
+              if: "!cancelled()"
+              shell: "bash"
+              env:
+                  GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+                  GH_REPO: "${{ github.repository }}"
+                  BRANCH: "refs/pull/${{ github.event.pull_request.number }}/merge"
+              run: |
+                  gh cache list --ref "${BRANCH}" --limit 1000 --json id --jq '.[].id' | while read -r id; do
+                      gh cache delete "${id}" || echo "::warning::Could not delete cache ${id}"
+                  done

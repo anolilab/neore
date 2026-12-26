@@ -18,6 +18,7 @@ import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
+import { ADDS_TESTS, HANDLES_REFUNDS, REVIEW, REVIEWED_WORK, ROUNDS_ONCE } from "@/storybook/fixtures/agent-review";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
 import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
 import { gatewaySendHandlers } from "@/storybook/fixtures/gateway";
@@ -677,6 +678,57 @@ export const HostThreadComposer: Story = {
     },
 };
 
+/** A review sent to a coding agent, with what changed since under it and the replies that followed: how it sits between the messages. */
+export const HostThreadReview: Story = {
+    parameters: {
+        // The host composer's textarea carries `role="combobox"` (axe `aria-allowed-role`): it predates this story, as in `HostThreadHeader`.
+        // Axe checks what this story adds.
+        a11y: { context: { include: ['[aria-label="Changes since this review"]'] } },
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({
+                        messages: [
+                            ...REVIEWED_WORK,
+                            REVIEW,
+                            ROUNDS_ONCE,
+                            userMessage("Add a test for that.", 2),
+                            ADDS_TESTS,
+                            userMessage("Refund lines should lower the total.", 3),
+                            HANDLES_REFUNDS,
+                        ],
+                        thread: thread({ _id: THREAD_IDS.main, runner: "host", title: "Refactor the billing worker" } as Parameters<typeof thread>[0]),
+                    }),
+                    lunora(api.acp.functions.getHostSession, {
+                        _id: "acp_session_1",
+                        agentKey: "claude-code",
+                        agentLabel: "Claude Code",
+                        createdAt: ago(HOUR),
+                        deviceId: "device_nova",
+                        folderId: "folder_billing",
+                        folderLabel: "~/Projects/billing",
+                        status: "idle",
+                        threadId: THREAD_IDS.main,
+                    }),
+                    lunora(api.acp.functions.getThreadCapabilities, null),
+                    lunora(api.acp.handoff.getHandoffWork, null),
+                    lunora(api.chat.sharing.listThreadsSharedWithMe, { continueCursor: null, isDone: true, page: [] }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        const followUp = await canvas.findByRole("region", { name: "Changes since this review" }, STATE_WAIT);
+
+        await expect(within(followUp).getByText("Changed after the review")).toBeInTheDocument();
+        await lunoraIdle();
+        followUp.scrollIntoView({ block: "center" });
+    },
+};
+
 /** A coding-agent chat on a paired computer, as the session read answers it; `worktree` is what the backend says about the thread's own worktree. */
 const hostThreadWithWorktree = (worktree: HostWorktreeInfo): Story["parameters"] => {
     return {
@@ -1098,14 +1150,15 @@ export const BoxFoldsWhileReading: Story = {
         await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0), STATE_WAIT);
         await expect(await canvas.findByRole("button", { name: "More options" }, STATE_WAIT)).toBeVisible();
 
-        const options = canvas.getByRole("button", { name: "More options" });
+        // Looked up each time: on a slow machine the box can still be mounted again after the first look.
+        const foldedAway = () => canvas.getByRole("button", { name: "More options" }).closest("[inert]");
 
         // A turn of the wheel is many small steps, each an event and then the scroll. The first ones can still meet the chat putting
         // itself at its end. Folded away, the settings are out of reach: a query by role does not know `inert`, so it is asked for.
         await waitFor(() => {
             scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -120 }));
             scroller.scrollTop -= 120;
-            expect(options.closest("[inert]")).not.toBeNull();
+            expect(foldedAway()).not.toBeNull();
         }, STATE_WAIT);
         // The last step's own scroll has landed.
         await new Promise((resolve) => {
@@ -1127,7 +1180,7 @@ export const BoxFoldsWhileReading: Story = {
 
         watch();
         await userEvent.click(await canvas.findByRole("textbox", { name: "Message" }));
-        await waitFor(() => expect(options.closest("[inert]")).toBeNull(), STATE_WAIT);
+        await waitFor(() => expect(foldedAway()).toBeNull(), STATE_WAIT);
         await new Promise((resolve) => {
             setTimeout(resolve, 400);
         });
