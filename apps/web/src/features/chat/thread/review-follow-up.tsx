@@ -14,6 +14,7 @@ import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import { describeRange } from "@/features/chat/host/diff-comments";
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
+import { handleReviewPartKey } from "@/features/keyboard/lib/review-keys";
 import type { UIMessage } from "@/lib/agent";
 
 import type { ChangePlace, ChangesSinceReview, FileSinceReview, TurnSinceReview } from "./changes-since-review";
@@ -21,6 +22,7 @@ import { changesSinceReview } from "./changes-since-review";
 import DiffFileNoteContext from "./diff-file-note-context";
 import HostDiffViewer from "./host-diff-viewer";
 import ReviewFileNote from "./review-file-note";
+import ReviewKeysHint from "./review-keys-hint";
 import ReviewPath from "./review-path";
 import useTurnState from "./use-turn-state";
 
@@ -125,7 +127,7 @@ const TurnChanges: FC<TurnChangesProps> = ({ focusPath, startsOpen, threadId, tu
 
     if (patch === undefined) {
         return (
-            <section aria-labelledby={titleId} className="flex flex-col gap-2">
+            <section aria-labelledby={titleId} className="flex flex-col gap-2" data-review-part="">
                 <h3 className="flex min-w-0 gap-2 text-sm font-medium">
                     <TurnTitle id={titleId} turn={turn} />
                 </h3>
@@ -144,6 +146,7 @@ const TurnChanges: FC<TurnChangesProps> = ({ focusPath, startsOpen, threadId, tu
         <Collapsible
             aria-labelledby={titleId}
             className="flex flex-col gap-2"
+            data-review-part=""
             onOpenChange={(open) => {
                 setIsOpen(open);
                 setWasOpened(true);
@@ -152,7 +155,10 @@ const TurnChanges: FC<TurnChangesProps> = ({ focusPath, startsOpen, threadId, tu
             render={<section />}
         >
             <h3 className="text-sm font-medium">
-                <CollapsibleTrigger className="focus-visible:ring-ring flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-start outline-none focus-visible:ring-2">
+                <CollapsibleTrigger
+                    className="focus-visible:ring-ring flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-start outline-none focus-visible:ring-2"
+                    data-review-part-toggle=""
+                >
                     <ChevronRightIcon
                         aria-hidden="true"
                         className={cn("size-4 shrink-0 transition-transform motion-reduce:transition-none", isOpen ? "rotate-90" : "rtl:rotate-180")}
@@ -167,6 +173,7 @@ const TurnChanges: FC<TurnChangesProps> = ({ focusPath, startsOpen, threadId, tu
                     <HostDiffViewer
                         comment={hasFileHeaders ? { messageId, threadId } : undefined}
                         focusPath={hasFileHeaders ? focusPath : undefined}
+                        isPart
                         patch={patch}
                     />
                 </DiffFileNoteContext>
@@ -234,6 +241,7 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
     const [asked, setAsked] = useState<ChangePlace | undefined>();
     const opener = useRef<HTMLButtonElement>(null);
     const rowsId = useId();
+    const keysId = useId();
     const changes = useMemo(() => changesSinceReview(messages, message.id, turnState), [message.id, messages, turnState]);
 
     // Someone the chat is shared with is not told that a computer runs it; a recorded change, which they are sent, says the same.
@@ -311,15 +319,20 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                         </DialogDescription>
                     </DialogHeader>
                     <DialogPanel className="flex flex-col gap-6">
-                        {turns.map((turn) => (
-                            <TurnChanges
-                                focusPath={asked?.messageId === turn.messageId ? asked.path : undefined}
-                                key={turn.messageId}
-                                startsOpen={turn.messageId === startsOpen}
-                                threadId={commentThreadId}
-                                turn={turn}
-                            />
-                        ))}
+                        <div onKeyDown={handleReviewPartKey} role="presentation">
+                            <div aria-describedby={keysId} aria-label={t`Changed files`} className="flex flex-col gap-6" role="group">
+                                <ReviewKeysHint id={keysId} />
+                                {turns.map((turn) => (
+                                    <TurnChanges
+                                        focusPath={asked?.messageId === turn.messageId ? asked.path : undefined}
+                                        key={turn.messageId}
+                                        startsOpen={turn.messageId === startsOpen}
+                                        threadId={commentThreadId}
+                                        turn={turn}
+                                    />
+                                ))}
+                            </div>
+                        </div>
                         {commentThreadId !== undefined && <DiffCommentsDraft threadId={commentThreadId} />}
                     </DialogPanel>
                 </DialogContent>

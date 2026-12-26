@@ -76,6 +76,7 @@ class InertResizeObserver {
 }
 /* eslint-enable class-methods-use-this */
 
+const KEYS_HINT = /^Press J or K/u;
 const COMMENT_BUTTON = /^Comment/u;
 
 const composed = composeDiffComments([
@@ -265,6 +266,61 @@ describe("what followed a review", () => {
         act(() => vi.advanceTimersByTime(TURN_SETTLE_MS * 2));
 
         expect(screen.getAllByText("No change reported yet")).toHaveLength(2);
+    });
+
+    describe("the review keys between the replies", () => {
+        const heading = (number: number) => screen.getByRole("button", { name: `Reply ${String(number)} Done` });
+        const isOpen = (number: number) => heading(number).getAttribute("aria-expanded");
+        const inReply = (number: number) => within(screen.getByRole("region", { name: `Reply ${String(number)}` }));
+
+        beforeEach(() => {
+            Element.prototype.scrollIntoView = vi.fn();
+            harness.messages = [review, replyOf("r1"), { ...replyOf("r2"), hostChanges: { files: [], patch: { tooLarge: true } } }, replyOf("r3")];
+        });
+
+        it("go from a heading into its diff and on to the next reply that has one, opening it only then, and back", async () => {
+            const user = userEvent.setup();
+
+            render(<ReviewFollowUp message={review as never} />);
+            await user.click(screen.getByRole("button", { name: "Open later changes" }));
+            act(() => heading(1).focus());
+            await user.keyboard("k");
+            expect(heading(1).matches(":focus")).toBe(true);
+
+            await user.keyboard("j");
+            expect(inReply(1).getByRole("option", { name: "Line 1, removed: -old" }).matches(":focus")).toBe(true);
+            expect(isOpen(3)).toBe("false");
+
+            await user.keyboard("j");
+            expect(isOpen(3)).toBe("true");
+            expect(inReply(3).getByRole("option", { name: "Line 1, removed: -old" }).matches(":focus")).toBe(true);
+
+            await user.keyboard("jn");
+            expect(inReply(3).getByRole("option", { name: "Line 1, removed: -old" }).matches(":focus")).toBe(true);
+
+            await user.keyboard("k");
+            expect(inReply(1).getByRole("option", { name: "Line 1, removed: -old" }).matches(":focus")).toBe(true);
+
+            act(() => heading(3).focus());
+            await user.keyboard("n");
+            expect(inReply(3).getByRole("region", { name: "Changes to a.ts" }).matches(":focus")).toBe(true);
+
+            await user.keyboard("p");
+            expect(inReply(1).getByRole("region", { name: "Changes to a.ts" }).matches(":focus")).toBe(true);
+        });
+
+        it("work for a viewer the thread is shared with, and are explained once", async () => {
+            const user = userEvent.setup();
+
+            harness.viewer = "guest";
+            render(<ReviewFollowUp message={review as never} />);
+            await user.click(screen.getByRole("button", { name: "Open later changes" }));
+            act(() => heading(1).focus());
+            await user.keyboard("jj");
+
+            expect(inReply(3).getByRole("group", { name: "Change: @@ -1,1 +1,1 @@" }).matches(":focus")).toBe(true);
+            expect(screen.getAllByText(KEYS_HINT)).toHaveLength(1);
+        });
     });
 
     it("is read-only for a viewer the thread is shared with", async () => {

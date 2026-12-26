@@ -150,6 +150,12 @@ export const SharedReadOnly: Story = {
 
         await expect(dialog.getByRole("button", { name: reply(1) })).toHaveAttribute("aria-expanded", "true");
         await expect(dialog.queryByRole("button", { name: /^Comment/u })).not.toBeInTheDocument();
+
+        // The keys go from the heading through both replies.
+        dialog.getByRole("button", { name: reply(1) }).focus();
+        await userEvent.keyboard("jjj");
+        await expect(dialog.getByRole("button", { name: reply(2) })).toHaveAttribute("aria-expanded", "true");
+        await expect(within(dialog.getByRole("region", { name: "Reply 2" })).getByRole("group", { name: /^Change:/u })).toHaveFocus();
     },
 };
 
@@ -169,6 +175,12 @@ export const DialogThreeReplies: Story = {
 
         await expect(dialog.getByRole("button", { name: reply(1) })).toHaveAttribute("aria-expanded", "true");
         await expect(dialog.getByRole("button", { name: reply(2) })).toHaveAttribute("aria-expanded", "false");
+        await expect(dialog.getByRole("button", { name: reply(3) })).toHaveAttribute("aria-expanded", "false");
+
+        // By file from the first heading: two files in the first reply, then the second reply opens, and the third stays closed.
+        dialog.getByRole("button", { name: reply(1) }).focus();
+        await userEvent.keyboard("nnn");
+        await expect(dialog.getByRole("region", { name: "Changes to src/billing/invoice.test.ts" })).toHaveFocus();
         await expect(dialog.getByRole("button", { name: reply(3) })).toHaveAttribute("aria-expanded", "false");
     },
 };
