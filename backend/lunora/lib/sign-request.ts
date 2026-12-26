@@ -98,8 +98,8 @@ const readBodyWithin = async (body: ReadableStream<Uint8Array> | null, maxBytes:
 };
 
 /** The body as text, decoded as `Request.text()` decodes it, or `null` past `maxBytes` (see {@link readBodyWithin}). */
-const readTextWithin = async (request: Request, maxBytes: number): Promise<string | null> => {
-    const bytes = await readBodyWithin(request.body, maxBytes);
+const readTextWithin = async (message: { body: ReadableStream<Uint8Array> | null }, maxBytes: number): Promise<string | null> => {
+    const bytes = await readBodyWithin(message.body, maxBytes);
 
     return bytes === null ? null : new TextDecoder().decode(bytes);
 };

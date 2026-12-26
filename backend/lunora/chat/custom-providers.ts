@@ -31,6 +31,7 @@ import { lastFour } from "../auth/lib/byok-keys";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { chatLogger } from "../lib/logger";
+import { readTextWithin } from "../lib/sign-request";
 import {
     buildModelsRequestHeaders,
     buildModelsUrl,
@@ -42,6 +43,7 @@ import {
     MAX_CUSTOM_PROVIDERS,
     parseGoogleModelsResponse,
     parseModelsResponse,
+    PROBE_MAX_BYTES,
     PROBE_TIMEOUT_MS,
     type StoredCustomProvider,
     validateCustomEndpointUrl,
@@ -493,7 +495,13 @@ export const probeCustomProvider = authAction
         let body: unknown;
 
         try {
-            body = await response.json();
+            const text = await readTextWithin(response, PROBE_MAX_BYTES);
+
+            if (text === null) {
+                return { error: "The endpoint's model list is too large to read", ok: false as const };
+            }
+
+            body = JSON.parse(text);
         } catch {
             const hint = args.type === "anthropic" ? "the server root, without /v1/messages" : "usually ending in /v1";
 

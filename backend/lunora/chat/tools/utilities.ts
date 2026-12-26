@@ -1,6 +1,7 @@
 /**
  * Utility functions and types for tools
  */
+import { readCappedText } from "../../lib/capped-text";
 import { toolsLogger } from "../../lib/logger";
 import { hostSpelling, urlHost } from "../../lib/url-host";
 
@@ -248,6 +249,9 @@ export const sleep = (ms: number): Promise<void> =>
  * available in the Worker runtime). Refuses to follow 3xx redirects by
  * default — caller must opt in via `allowRedirects: true` and is
  * responsible for re-validating the Location target.
+ *
+ * The deadline ends at the response HEADERS. Read the body of a page someone
+ * else named through {@link readPageText}, never `response.text()`.
  */
 export const fetchWithTimeout = async (url: string, options?: RequestInit & { allowRedirects?: boolean }, timeoutMs = 30_000): Promise<Response> => {
     if (!isSafeUrl(url)) {
@@ -278,6 +282,19 @@ export const fetchWithTimeout = async (url: string, options?: RequestInit & { al
 
         throw error;
     }
+};
+
+/** At most this much of a page a tool was asked to read is taken into memory. */
+export const PAGE_MAX_BYTES = 1024 * 1024;
+
+/** What the model is told beside a page whose end was not read. */
+export const PAGE_CUT_NOTE = "Only the start of this page was read: it is too long or answered too slowly.";
+
+/** The text of a page fetched at `startedAt`, with {@link PAGE_CUT_NOTE} when it was cut. `timeoutMs` covers the request and the body together. */
+export const readPageText = async (response: Response, startedAt: number, timeoutMs: number): Promise<{ note?: string; text: string }> => {
+    const { text, truncated } = await readCappedText(response, PAGE_MAX_BYTES, timeoutMs - (Date.now() - startedAt));
+
+    return { text, ...(truncated && { note: PAGE_CUT_NOTE }) };
 };
 
 /**

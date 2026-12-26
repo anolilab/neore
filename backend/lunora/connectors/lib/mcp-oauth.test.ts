@@ -539,6 +539,27 @@ describe("token requests", () => {
         expect(fetch.calls[0]?.body).not.toContain("sec");
     });
 
+    it.each(["application/json", "application/x-www-form-urlencoded"])("takes no part of a token answer without end (%s)", async (contentType) => {
+        const parts = contentType === "application/json" ? ['{"access_token":"', "a"] : ["access_token=", "a"];
+        const body = new ReadableStream<Uint8Array>({
+            pull: (controller) => controller.enqueue(new TextEncoder().encode(parts.length > 1 ? parts.shift() : "a".repeat(64 * 1024))),
+        });
+
+        await expect(
+            exchangeAuthorizationCode(
+                {
+                    client: { clientId: "cid", tokenEndpointAuthMethod: "none" },
+                    code: "c",
+                    codeVerifier: "v",
+                    redirectUri: "https://app.example.com/cb",
+                    resource: "https://r.example.com",
+                    tokenEndpoint,
+                },
+                fakeFetch({ [`POST ${tokenEndpoint}`]: () => new Response(body, { headers: { "content-type": contentType } }) }),
+            ),
+        ).rejects.toMatchObject({ code: "invalid_response" });
+    });
+
     it("stores a rotated refresh token", async () => {
         const fetch = fakeFetch({ [`POST ${tokenEndpoint}`]: json({ access_token: "at2", expires_in: 60, refresh_token: "rt2" }) });
 
