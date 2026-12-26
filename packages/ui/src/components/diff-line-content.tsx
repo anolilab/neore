@@ -16,8 +16,7 @@ const DiffLineContent = ({ text, tokens }: { text: string; tokens: DiffLineToken
                 style === undefined ? (
                     value
                 ) : (
-                    // Tokens have no identity beyond their place in the line.
-                    // eslint-disable-next-line react-x/no-array-index-key
+                    // eslint-disable-next-line react-x/no-array-index-key -- tokens have no identity beyond their place in the line
                     <span className="text-(--diff-token) dark:text-(--diff-token-dark)" key={index} style={style}>
                         {value}
                     </span>
