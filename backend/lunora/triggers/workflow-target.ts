@@ -6,6 +6,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import { launchRun, resolveAccountWithoutSession } from "../workflow/launch";
 import { fillPlaceholders } from "../workflow/value-schema";
 import type { TriggerWorkflow } from "./validators";
@@ -103,13 +104,13 @@ export const startTriggeredWorkflow = async (
     });
 
 /**
- * Why a start was refused, worded for the owner; `undefined` for a failure with no such reason. A full queue empties by itself, so it is
- * not the owner's to fix: the delivery is given back and the trigger is not blamed for it.
+ * Why a start was refused, worded for the owner; `undefined` for a failure with no such reason. A full queue empties by itself and a
+ * suspension may end, so neither is the owner's to fix: the delivery is given back and the trigger is not blamed for it.
  */
 export const workflowRefusal = (error: unknown): { isPassing: boolean; reason: string } | undefined => {
     const code = error instanceof LunoraError ? error.code : undefined;
 
-    if (code === "TOO_MANY_REQUESTS") {
+    if (code === "TOO_MANY_REQUESTS" || (error instanceof LunoraError && error.message === ACCOUNT_CLOSED_MESSAGE)) {
         return { isPassing: true, reason: (error as Error).message };
     }
 

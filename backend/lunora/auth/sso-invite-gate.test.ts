@@ -891,6 +891,35 @@ describe("email verification where mail is delivered", { timeout: 30_000 }, () =
         expect(db.verification!.some((row) => String(row.identifier).startsWith("guest-conversion:"))).toBe(false);
     });
 
+    it("ends every sign-in of the account when its password is reset, as a change in the settings does", async () => {
+        expect.assertions(3);
+
+        const { auth, db } = await createTestAuth();
+
+        await auth.handler(post("/sign-up/email", { email: EMAIL, name: "Owner", password: PASSWORD }));
+
+        const userId = String(db.user![0]!.id);
+
+        // A sign-in made before the reset (a browser, or a desktop, phone or extension grant: all are `session` rows).
+        db.session!.push({
+            createdAt: new Date(),
+            expiresAt: new Date(Date.now() + 3_600_000),
+            id: "old-session",
+            token: "old-token",
+            updatedAt: new Date(),
+            userId,
+        });
+
+        await auth.handler(post("/request-password-reset", { email: EMAIL, redirectTo: "/auth/reset-password" }));
+
+        const [token] = await queuedResetTokens();
+        const reset = await auth.handler(post("/reset-password", { newPassword: OWNER_PASSWORD, token: token! }));
+
+        expect(token).toBeDefined();
+        expect(reset.status).toBe(200);
+        expect(db.session!.filter((row) => row.userId === userId)).toStrictEqual([]);
+    });
+
     /** Makes every read of a guest-conversion record fail, as a D1 error would; other verification reads still work. */
     const failGuestRecordReads = async (auth: Awaited<ReturnType<typeof createTestAuth>>["auth"]) => {
         const { internalAdapter } = await auth.$context;

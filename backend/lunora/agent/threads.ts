@@ -7,7 +7,8 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx as Mu
 import { query } from "../lib/crpc";
 import { claimThreadPurge, markThreadPurged, releaseThreadPurgeClaim } from "./grant-revision";
 import { getAuthUserIdentity } from "../auth";
-import { deleteHumanChecksOfThread } from "../browser/gdpr";
+import { deleteAcpRowsOfThread } from "../acp/lib/thread-rows";
+import { deleteBrowserSessionsOfThread, deleteHumanChecksOfThread } from "../browser/gdpr";
 import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
@@ -51,9 +52,13 @@ import { meetsThreadPermission, redactThreadForPublicViewer, resolveThreadReadAc
 import { type ThreadDoc, vPaginationResult, vThreadCreateFields, vThreadDoc as vThreadDocument, vThreadPatchFields, vThreadStatus } from "./validators";
 import { systemDb } from "../lib/rls/scope";
 import { readPasscodeRow } from "./thread-passcode";
+import { deleteKnowledgeLinksOfThread } from "../knowledge/gdpr";
 import { deleteDocumentsOfThread } from "./thread-documents";
+import { deleteSuggestionsOfThread } from "./thread-suggestions";
 import { deleteDecksOfThread } from "../chat/slides/thread-decks";
 import { deleteVariablesOfThread } from "../prompts/thread-variables";
+import { deleteSandboxSessionsOfThread } from "../sandbox/gdpr";
+import { deleteSkillInvocationsOfThread } from "../skills/gdpr";
 import { clearAwaitingInput, patchThread } from "./table-writes";
 import { deleteMcpEventsOfThread, hasMcpEventsOfThread } from "../public-api/events-log";
 import { runAfterOnShard, runAfterWithRetry } from "../lib/shard-scheduler";
@@ -911,12 +916,20 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             return { cursor: CONTINUED, isDone: false };
         }
 
-        // Its canvas documents, slide decks and the variable values typed into its prompts: what the person made in it, one batch of each
-        // per call as the rows above.
+        // Its canvas documents, slide decks, the variable values typed into its prompts and the replies suggested from its text, one batch
+        // of each per call as the rows above. Then what its runs left in other modules: browser and sandbox sessions with their logs, the
+        // links to knowledge collections and the log of skills run in it.
         const work = [
             await deleteDocumentsOfThread(context, args.threadId),
             await deleteDecksOfThread(context, args.threadId),
             await deleteVariablesOfThread(context, args.threadId),
+            await deleteSuggestionsOfThread(context, args.threadId),
+            // A coding agent's sessions, checkpoints and hand-off state; the first page recorded the sessions as gone, so a late open makes no chat.
+            await deleteAcpRowsOfThread(context, args.threadId),
+            await deleteBrowserSessionsOfThread(context, args.threadId),
+            await deleteSandboxSessionsOfThread(context, args.threadId),
+            await deleteKnowledgeLinksOfThread(context, args.threadId),
+            await deleteSkillInvocationsOfThread(context, args.threadId),
         ];
 
         if (work.includes(false)) {

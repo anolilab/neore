@@ -340,6 +340,7 @@ describe("the messenger destination of a task", () => {
             resultSummary: null,
             reviewNote: null,
             runDestination: null,
+            schedulePausedReason: null,
             skillId: null,
             status: "todo",
             successCriteria: null,

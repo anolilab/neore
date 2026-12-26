@@ -60,7 +60,7 @@ import { endStartingSession } from "./lib/calls";
 import { revokeTokensOfSession } from "./lib/gateway-token";
 import { markHandoffFetched } from "./lib/handoff-work";
 import { settleFailedMove } from "./lib/move-end";
-import { isSessionOver } from "./lib/session-over";
+import { chatOfGoneSession, isSessionOver } from "./lib/session-over";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordWorkCheckpoint } from "./lib/work-checkpoint";
 import { recordFirstSignedUse } from "../devices/lib/state";
@@ -236,6 +236,13 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         }
 
         return { ended: existing.status === "ended", next: 0, outcome: "applied", threadId: existing.threadId as string };
+    }
+
+    // A chat deleted for good took its session row with it: an open that arrives again is that session, not a new one, and makes no chat.
+    const goneChat = await chatOfGoneSession(ctx, device, hostSessionId);
+
+    if (goneChat !== null) {
+        return { ended: true, next: 0, outcome: "applied", ...(goneChat !== "" && { threadId: goneChat }) };
     }
 
     const threadId = await insertThread(ctx.db, {

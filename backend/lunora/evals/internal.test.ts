@@ -13,6 +13,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import schema from "../schema";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { ANONYMOUS_EVALS_MESSAGE, claimCase, completeCase, EVAL_DAILY_LIMIT_MESSAGE, reapCase, TOKEN_BUDGET_MESSAGE } from "./internal";
@@ -184,6 +185,23 @@ describe("claimCase", () => {
 
         expect(await claim(runId, 0)).toBeNull();
         expect(await getDoc(runId)).toMatchObject({ error: ANONYMOUS_EVALS_MESSAGE, status: "failed" });
+    });
+
+    it("fails the run of a suspended account, before the case is claimed", async () => {
+        const { runId } = await seedRun();
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert(
+                    "user",
+                    { _id: USER, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                    { allowExplicitId: true },
+                ),
+        );
+
+        expect(await claim(runId, 0)).toBeNull();
+        expect(await getDoc(runId)).toMatchObject({ error: ACCOUNT_CLOSED_MESSAGE, status: "failed" });
+        expect(await resultCount()).toBe(0);
     });
 
     it("fails the run of an owner who left its organization, before the case is charged", async () => {

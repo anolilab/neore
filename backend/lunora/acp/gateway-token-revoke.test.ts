@@ -4,6 +4,8 @@
  * Against the in-memory harness with a fake gateway; minting is `gateway-token.test.ts`.
  */
 /* eslint-disable unicorn/no-await-expression-member -- reads a field off a row just awaited */
+import { DatabaseSync } from "node:sqlite";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -22,6 +24,8 @@ import {
     state,
     teardown,
 } from "../../test/gateway-token-fixtures";
+import { patchRow } from "../lib/patch";
+import { runInShard } from "../lib/shard-context";
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     const fixtures = await import("../../test/gateway-token-fixtures");
@@ -55,7 +59,8 @@ const eligibility = await import("./gateway-token-eligibility");
 const { applyHostEvents } = await import("./ingest");
 const { deleteSessionsOfThread } = await import("./functions");
 const { deleteSessionRow, endSessionRow } = await import("./lib/sessions");
-const { REDRIVE_AFTER_MS, redriveOwedRevokes, SETTLE_WINDOW_MS } = await import("./lib/gateway-token");
+const { stopSuspendedAccount } = await import("../chat/pause-scope");
+const { REDRIVE_AFTER_MS, redriveOwedRevokes, revokeTokensOfUser, SETTLE_WINDOW_MS } = await import("./lib/gateway-token");
 
 /** What the queue was asked to run, by the key the procedure is registered under. */
 const REVOKE_JOB = "acp_gateway_token:revokeGatewayToken";
@@ -83,6 +88,149 @@ beforeEach(async () => {
 });
 
 afterEach(teardown);
+
+/** The job a suspension queues, and the sweep of the person's shard. */
+const revokeOfClosed = async (userId: string) =>
+    await runInShard(userId, async () => await run(async (ctx) => await ctx.runMutation(eligibility.revokeTokensOfClosedAccount, {})));
+
+describe("a suspended account", () => {
+    it("keeps its tokens revoked when its sign-ins cannot be ended, since the two are no longer one transaction", async () => {
+        const laptop = await pair(state.owner);
+        const endSignIns = async () => await run(async (ctx) => await ctx.runMutation(stopSuspendedAccount, { userId: state.owner }));
+
+        await liveToken(laptop, "s1");
+        await run(async (ctx) => await ctx.db.patch("user", state.owner, { banned: true }));
+
+        // The job that deletes sessions has no part in the revoke: what it did there would go with a delete that fails.
+        await endSignIns();
+        await expect(ledgerRowOf("s1")).resolves.toMatchObject({ state: "active" });
+
+        await revokeOfClosed(state.owner);
+        await run(
+            async (ctx) => await ctx.db.insert("session", { createdAt: 1, expiresAt: 9_999_999_999_999, token: "t1", updatedAt: 1, userId: state.owner }),
+        );
+
+        const { prepare } = DatabaseSync.prototype;
+
+        vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function failingPrepare(this: DatabaseSync, sql: string) {
+            if (sql.startsWith('DELETE FROM "session"')) {
+                throw new Error("D1 is down");
+            }
+
+            return prepare.call(this, sql);
+        });
+
+        await expect(endSignIns()).rejects.toThrow("D1 is down");
+        await expect(ledgerRowOf("s1")).resolves.toMatchObject({ revokePendingSince: expect.any(Number), state: "revoked" });
+    });
+
+    it("leaves an expired token as it is", async () => {
+        const row = await seedToken(await pair(state.owner), { expiresAt: Date.now() - 1000 });
+
+        await run(async (ctx) => await ctx.db.patch("user", state.owner, { banned: true }));
+        await run(async (ctx) => await revokeTokensOfUser(ctx, state.owner, Date.now()));
+
+        await expect(ledger()).resolves.toMatchObject([{ _id: row._id, state: "active" }]);
+        expect(fakes.jobs).toEqual([]);
+    });
+
+    it("has the tokens of all its computers refused at the gateway, and only while it is suspended", async () => {
+        const laptop = await pair(state.owner);
+        const desktop = await pair(state.owner);
+        const elsewhere = await pair(state.other);
+        const suspend = async () => await revokeOfClosed(state.owner);
+        const isLive = async (sessionId: string) => {
+            const row = (await ledgerRowOf(sessionId)) as { keyHash: string; state: string };
+
+            return { atGateway: fakes.spend[row.keyHash]?.isActive ?? true, state: row.state };
+        };
+
+        await liveToken(laptop, "s1");
+        await liveToken(desktop, "s2");
+        await liveToken(elsewhere, "s3");
+
+        await suspend();
+        expect(fakes.jobs).toEqual([]);
+
+        await run(async (ctx) => await ctx.db.patch("user", state.owner, { banned: true }));
+        await suspend();
+
+        for (const sessionId of ["s1", "s2"]) {
+            const row = (await ledgerRowOf(sessionId)) as { _id: string };
+
+            await revokeJob(row._id);
+            await expect(isLive(sessionId)).resolves.toEqual({ atGateway: false, state: "revoked" });
+        }
+
+        expect(fakes.jobs).toHaveLength(2);
+        await expect(isLive("s3")).resolves.toEqual({ atGateway: true, state: "active" });
+    });
+});
+
+describe("a gateway that refuses a revoke for longer than the queue tries", () => {
+    /** The shard's next wake, taken as the root's dispatch takes it. */
+    const takeWake = async (): Promise<number | undefined> =>
+        await run(async (ctx) => {
+            const row = await ctx.db.shardActivity.findFirst({ where: { shardKey: state.owner } });
+
+            if (row) {
+                await patchRow(ctx.db, "shardActivity", row, { nextDueAt: undefined });
+            }
+
+            return row?.nextDueAt;
+        });
+    const sweep = async () => await runInShard(state.owner, async () => await action(async (ctx) => await ctx.runMutation(tokens.sweepGatewayRevokes, {})));
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
+    });
+
+    it("is asked again every few minutes until it accepts, and then the shard is left asleep", async () => {
+        const device = await pair(state.owner);
+
+        await liveToken(device, "s1");
+        await takeWake();
+        await action(async (ctx) => await ctx.runMutation(tokens.revokeHostGatewaySession, { deviceId: device.deviceId, sessionId: "s1" }));
+
+        const { _id: tokenId } = (await ledgerRowOf("s1")) as { _id: string };
+
+        fakes.revokeStatus = 503;
+
+        for (let round = 0; round < 3; round += 1) {
+            expect(fakes.jobs).toEqual([{ args: { tokenId }, ref: REVOKE_JOB }]);
+            fakes.jobs.length = 0;
+
+            for (let delivery = 0; delivery < 3; delivery += 1) {
+                await expect(revokeJob(tokenId)).rejects.toThrow("The gateway refused a token revoke");
+            }
+
+            const wake = await takeWake();
+
+            expect(wake).toBe(Date.now() + REDRIVE_AFTER_MS);
+            vi.setSystemTime(wake!);
+            await sweep();
+        }
+
+        fakes.revokeStatus = 200;
+        fakes.jobs.length = 0;
+        await revokeJob(tokenId);
+        vi.setSystemTime((await takeWake())!);
+
+        await expect(sweep()).resolves.toEqual({ queued: 0 });
+        expect(fakes.jobs).toEqual([]);
+        await expect(takeWake()).resolves.toBeUndefined();
+    });
+
+    it("is not asked any more once the token has expired", async () => {
+        const row = await seedToken(await pair(state.owner), { revokePendingSince: Date.now(), state: "revoked" });
+
+        await takeWake();
+        vi.setSystemTime(row.expiresAt + 1);
+
+        await expect(sweep()).resolves.toEqual({ queued: 0 });
+        await expect(takeWake()).resolves.toBeUndefined();
+    });
+});
 
 describe("the revoke job", () => {
     const revokedRow = async (device: Awaited<ReturnType<typeof pair>>, sessionId: string) => {
@@ -157,13 +305,11 @@ describe("a revoke the queue gave up on", () => {
 
         const queued = await run(async (ctx) => await redriveOwedRevokes(ctx, now));
 
-        expect(queued).toBe(1);
+        expect(queued).toEqual({ nextWakeAt: now - 1000 + REDRIVE_AFTER_MS, queued: 1 });
         expect(fakes.jobs).toEqual([{ args: { tokenId: old._id }, ref: REVOKE_JOB }]);
 
-        // The housekeeping entry point does the same.
-        fakes.jobs.length = 0;
-
-        expect(await action(async (ctx) => await ctx.runMutation(tokens.sweepGatewayRevokes, {}))).toEqual({ queued: 1 });
+        // That job has its own time now: a sweep right after it sends no second one.
+        expect(await action(async (ctx) => await ctx.runMutation(tokens.sweepGatewayRevokes, {}))).toMatchObject({ queued: 0 });
     });
 
     it("gets the gateway told when the job runs again, and then is not owed any more", async () => {

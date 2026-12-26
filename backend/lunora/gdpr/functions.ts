@@ -10,7 +10,7 @@ import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { toEpochMs } from "../lib/epoch-ms";
 import { MAX_LENGTH } from "../lib/validators";
 import { EXPORT_EXPIRY_MS } from "./constants";
-import { assertAccountDeletionAllowed } from "./deletion-guard";
+import { assertAccountDeletionAllowed, isAccountDeletionUnderway } from "./deletion-guard";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { systemDb } from "../lib/rls/scope";
 import { noteShardActivity } from "../lib/shard-housekeeping";
@@ -362,6 +362,12 @@ export const requestAccountDeletion = authMutation.use(rateLimit("gdpr/request")
 
     return { requestId };
 });
+
+/** Whether the account is being erased or has been, for the sign-in that must then be refused (`auth/deletion-sign-in-guard.ts`). */
+export const isDeletionUnderwayFor = internalQuery
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.boolean())
+    .query(async ({ args: { userId }, ctx }) => await isAccountDeletionUnderway(ctx, userId));
 
 /**
  * The page asked for the download on behalf of one account (`expectedUserId`); a session that has since become another account's must not

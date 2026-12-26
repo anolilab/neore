@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ThreadContext from "./thread-context";
@@ -91,6 +92,21 @@ beforeEach(() => {
 });
 
 describe(ThreadContext, () => {
+    it("takes over the server's panel without a mismatch when an answer arrived first", async () => {
+        const box = <ThreadContext thread={{ model: "m1" }} threadId="t1" />;
+        const container = document.body.appendChild(document.createElement("div"));
+
+        container.innerHTML = renderToString(box);
+        answers.set("access", { data: { isOwner: true } });
+
+        const onRecoverableError = vi.fn();
+
+        render(box, { container, hydrate: true, onRecoverableError });
+
+        await expect(screen.findByText("linked pull requests")).resolves.toBeDefined();
+        expect(onRecoverableError).not.toHaveBeenCalled();
+    });
+
     it("shows what the agent is told to the chat's owner alone", () => {
         renderBox();
         expect(screen.queryByText("told to the agent")).toBeNull();

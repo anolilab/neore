@@ -19,6 +19,7 @@ import { bytesToHex, sha256Hex } from "../../lib/crypto";
 import { enqueueJob } from "../../lib/job-queue";
 import { logger } from "../../lib/logger";
 import { patchRow } from "../../lib/patch";
+import { noteShardDueOrRetry } from "../../lib/shard-housekeeping";
 
 export const gatewayTokenLogger = logger.scope("acp-gateway-token");
 
@@ -61,7 +62,7 @@ const LEDGER_RETENTION_MS = 24 * 60 * 60 * 1000;
 /** Rows one mint prunes. */
 const PRUNE_PER_MINT = 20;
 
-/** A revoke the gateway has not acknowledged is queued again by the shard sweep once it is this old (the first job is still being retried before). */
+/** A revoke the gateway has not acknowledged is queued again by the shard sweep this long after it was queued last (that job is still being retried before). */
 export const REDRIVE_AFTER_MS = 5 * 60 * 1000;
 
 /** Owed revokes one sweep queues again. */
@@ -136,7 +137,8 @@ export const heldTokensOf = async (ctx: Pick<QueryCtx, "db">, userId: string, or
 
 /**
  * Queues the call that tells the gateway to refuse a revoked token, which a mutation cannot make itself. It never throws: the row is already
- * marked, so a rejected send must not undo an unpair or a session end; the shard sweep ({@link redriveOwedRevokes}) queues it again.
+ * marked, so a rejected send must not undo an unpair or a session end; the shard sweep ({@link redriveOwedRevokes}) queues it again. Whoever
+ * marks a row wakes the shard for that ({@link noteOwedRevoke}).
  */
 export const queueGatewayRevoke = async (row: Pick<Token, "_id" | "userId">): Promise<void> => {
     try {
@@ -146,12 +148,17 @@ export const queueGatewayRevoke = async (row: Pick<Token, "_id" | "userId">): Pr
     }
 };
 
+/** Wakes the shard once the jobs just queued have had their time: an idle one, as a suspended person's is, has nothing else to look again. */
+export const noteOwedRevoke = async (ctx: Pick<MutationCtx, "db">, userId: string, now: number): Promise<void> => {
+    await noteShardDueOrRetry(ctx, now + REDRIVE_AFTER_MS, userId);
+};
+
 /**
  * Marks a row revoked in the caller's mutation and queues the gateway's refusal of its hash (a gateway call cannot run inside a mutation).
  * The row's budget stays held until the gateway has been told (`markGatewayRevoked`) and the settle window has passed, except a token that was
  * still pending: nobody was ever given it. If the queue gives up, the sweep queues it again; if the gateway stays down the token ends at its own expiry.
  */
-export const revokeTokenRow = async (ctx: Pick<MutationCtx, "db">, row: Token, now: number): Promise<void> => {
+const revokeTokenRow = async (ctx: Pick<MutationCtx, "db">, row: Token, now: number): Promise<void> => {
     if (row.state === "revoked") {
         return;
     }
@@ -170,10 +177,14 @@ export const settleGatewayRevoke = async (ctx: Pick<MutationCtx, "db">, row: Tok
     await patchRow(ctx.db, "acpGatewayTokens", row, { heldUntil: Math.min(row.heldUntil, now + SETTLE_WINDOW_MS), revokePendingSince: undefined });
 };
 
-/** Revokes the rows a read returned, as the live ones of whatever it was asked for. */
-const revokeAll = async (ctx: Pick<MutationCtx, "db">, rows: Token[], now: number): Promise<number> => {
+/** Revokes rows of one person: the live ones a read returned, as those of whatever it was asked for. */
+export const revokeAll = async (ctx: Pick<MutationCtx, "db">, rows: Token[], now: number): Promise<number> => {
     for (const row of rows) {
         await revokeTokenRow(ctx, row, now);
+    }
+
+    if (rows[0]) {
+        await noteOwedRevoke(ctx, rows[0].userId, now);
     }
 
     return rows.length;
@@ -190,36 +201,31 @@ export const revokeTokensOfSession = async (
 ): Promise<number> => {
     const { page } = await ctx.db.acpGatewayTokens.findMany({
         limit: MAX_LIVE_ROWS,
-        where: { deviceId: session.deviceId, hostSessionId: session.hostSessionId, state: { in: ["active", "pending"] }, userId: session.userId },
+        where: {
+            deviceId: session.deviceId,
+            expiresAt: { gt: now },
+            hostSessionId: session.hostSessionId,
+            state: { in: ["active", "pending"] },
+            userId: session.userId,
+        },
     });
 
     return await revokeAll(ctx, page, now);
 };
 
-/** Every live token of one device (a computer, or a server), revoked: the device was unpaired or removed. */
-export const revokeTokensOfDevice = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, now: number): Promise<number> => {
+/** An expired token is refused anyway, so it is left as it is: the work is bounded by the tokens that are live. */
+const revokeEvery = async (
+    ctx: Pick<MutationCtx, "db">,
+    whose: { deviceId: Id<"devices"> } | { organizationId?: string; userId: string },
+    now: number,
+): Promise<number> => {
     let revoked = 0;
 
     // Each pass revokes what it read, so the next one reads what is left: no cursor over a set that shrinks as it is walked.
     for (;;) {
-        const { page } = await ctx.db.acpGatewayTokens.findMany({ limit: MAX_LIVE_ROWS, where: { deviceId, state: { in: ["active", "pending"] } } });
-
-        if (page.length === 0) {
-            return revoked;
-        }
-
-        revoked += await revokeAll(ctx, page, now);
-    }
-};
-
-/** Every live token a member holds in one organization, revoked: they are no longer allowed to run agents there. */
-export const revokeTokensOfMember = async (ctx: Pick<MutationCtx, "db">, userId: string, organizationId: string, now: number): Promise<number> => {
-    let revoked = 0;
-
-    for (;;) {
         const { page } = await ctx.db.acpGatewayTokens.findMany({
             limit: MAX_LIVE_ROWS,
-            where: { organizationId, state: { in: ["active", "pending"] }, userId },
+            where: { ...whose, expiresAt: { gt: now }, state: { in: ["active", "pending"] } },
         });
 
         if (page.length === 0) {
@@ -229,6 +235,17 @@ export const revokeTokensOfMember = async (ctx: Pick<MutationCtx, "db">, userId:
         revoked += await revokeAll(ctx, page, now);
     }
 };
+
+/** Every live token of one device (a computer, or a server), revoked: the device was unpaired or removed. */
+export const revokeTokensOfDevice = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, now: number): Promise<number> =>
+    await revokeEvery(ctx, { deviceId }, now);
+
+/** Every live token a member holds in one organization, revoked: they are no longer allowed to run agents there. */
+export const revokeTokensOfMember = async (ctx: Pick<MutationCtx, "db">, userId: string, organizationId: string, now: number): Promise<number> =>
+    await revokeEvery(ctx, { organizationId, userId }, now);
+
+/** Every live token a person holds, in any organization, revoked: the account was suspended. */
+export const revokeTokensOfUser = async (ctx: Pick<MutationCtx, "db">, userId: string, now: number): Promise<number> => await revokeEvery(ctx, { userId }, now);
 
 /**
  * The usage report of a call a token made was applied: adds what was deducted to that token's tally (`reportedCredits`). The reference comes from
@@ -260,20 +277,35 @@ export const pruneLedger = async (ctx: Pick<MutationCtx, "db">, userId: string, 
 };
 
 /**
- * The shard sweep: queues the gateway's refusal again for each token whose revoke the gateway has not acknowledged for {@link REDRIVE_AFTER_MS}
- * and that has not expired (an expired token is refused anyway). The queue gives a job three deliveries, so a gateway that stays down longer
- * would otherwise leave the token usable until its expiry while the unpair reported success.
+ * The shard sweep: queues the gateway's refusal again for each token whose revoke the gateway has not acknowledged {@link REDRIVE_AFTER_MS} after
+ * it was queued last. The queue gives a job three deliveries, so a gateway that stays down longer would otherwise leave the token usable until
+ * its expiry while the unpair reported success. Wakes the shard for the next look while anything is owed, so it ends with the gateway's
+ * answer or the token's expiry (an expired token is refused anyway). `nextWakeAt` is that look, for the tick, whose own re-arming could
+ * otherwise put a later time in its place.
  */
-export const redriveOwedRevokes = async (ctx: Pick<MutationCtx, "db">, now: number): Promise<number> => {
+export const redriveOwedRevokes = async (ctx: Pick<MutationCtx, "db">, now: number): Promise<{ nextWakeAt?: number; queued: number }> => {
     const { page } = await ctx.db.acpGatewayTokens.findMany({
         limit: REDRIVE_PER_SWEEP,
         orderBy: [{ revokePendingSince: "asc" }],
-        where: { expiresAt: { gt: now }, revokePendingSince: { lt: now - REDRIVE_AFTER_MS }, state: "revoked" },
+        where: { expiresAt: { gt: now }, revokePendingSince: { lte: now - REDRIVE_AFTER_MS }, state: "revoked" },
     });
 
     for (const row of page) {
+        await ctx.db.patch("acpGatewayTokens", row._id, { revokePendingSince: now });
         await queueGatewayRevoke(row);
     }
 
-    return page.length;
+    const { page: owed } = await ctx.db.acpGatewayTokens.findMany({
+        limit: 1,
+        orderBy: [{ revokePendingSince: "asc" }],
+        where: { expiresAt: { gt: now }, revokePendingSince: { gt: 0 }, state: "revoked" },
+    });
+
+    if (owed[0]?.revokePendingSince === undefined) {
+        return { queued: page.length };
+    }
+
+    await noteOwedRevoke(ctx, owed[0].userId, owed[0].revokePendingSince);
+
+    return { nextWakeAt: owed[0].revokePendingSince + REDRIVE_AFTER_MS, queued: page.length };
 };

@@ -30,6 +30,7 @@ import { claimOnce } from "../lib/claim-once";
 import { patchRow } from "../lib/patch";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
+import { isAccountClosed } from "../organization-security/access-rows";
 import {
     budgetFor,
     HOST_TOKEN_SCOPE,
@@ -37,11 +38,12 @@ import {
     heldTokensOf,
     holdOf,
     MAX_HELD_TOKENS_PER_USER,
+    noteOwedRevoke,
     PENDING_MINT_MS,
     pruneLedger,
     queueGatewayRevoke,
     redriveOwedRevokes,
-    revokeTokenRow,
+    revokeAll,
     revokeTokensOfSession,
     settleGatewayRevoke,
     SETTLE_WINDOW_MS,
@@ -55,6 +57,7 @@ const MINT_NONCE_SCOPE = "gateway-mint";
 const MINT_NONCE_TTL_MS = 2 * DEVICE_SIGNATURE_WINDOW_MS + 60_000;
 
 const vRefusal = v.union(
+    v.literal("account_closed"),
     v.literal("ended"),
     v.literal("erasing"),
     v.literal("no_budget"),
@@ -101,7 +104,7 @@ const vSpendRow = v.object({ isActive: v.boolean(), keyHash: v.string(), openRes
  * device reported (`by_deviceId_hostSessionId`), never a thread the request names, and the organization is the thread's OWN (`organizationId` only: a
  * temporary chat's `capOrganizationId` is not one, and a thread with none is personal), never one the request names. A session the backend does not
  * know (a prompt typed on the computer opens its row after the agent started), a personal thread, a member with no credit record, an account being
- * erased and an organization that does not allow agents on a computer get no token.
+ * erased, a suspended or closed one, and an organization that does not allow agents on a computer get no token.
  */
 const judgeMint = async (ctx: MutationCtx, args: { deviceId: string; folderId: string; sessionId: string }) => {
     const deviceId = ctx.db.normalizeId("devices", args.deviceId);
@@ -133,6 +136,11 @@ const judgeMint = async (ctx: MutationCtx, args: { deviceId: string; folderId: s
 
     if (await isAccountDeletionUnderway(ctx, userId)) {
         return refused("erasing");
+    }
+
+    // The door's own answer about the account may be a few seconds old (`access-reader.ts`): a token given on it could follow a suspension's revoke.
+    if (await isAccountClosed(ctx, userId)) {
+        return refused("account_closed");
     }
 
     if ((await hostOrganizationRefusalCode(ctx, organizationId, userId)) !== null) {
@@ -276,8 +284,11 @@ export const confirmHostGatewayMint = internalMutation
 
         if (row?.state !== "pending") {
             if (row) {
-                await patchRow(ctx.db, "acpGatewayTokens", row, { revokePendingSince: Date.now() });
+                const now = Date.now();
+
+                await patchRow(ctx.db, "acpGatewayTokens", row, { revokePendingSince: now });
                 await queueGatewayRevoke(row);
+                await noteOwedRevoke(ctx, row.userId, now);
             }
 
             return { outcome: "revoked" as const };
@@ -297,7 +308,7 @@ export const abandonHostGatewayMint = internalMutation
         const row = await ctx.db.acpGatewayTokens.findFirst({ where: { _id: args.tokenId } });
 
         if (row) {
-            await revokeTokenRow(ctx, row, Date.now());
+            await revokeAll(ctx, [row], Date.now());
         }
 
         return null;
@@ -455,13 +466,10 @@ export const revokeHostGatewaySession = internalMutation
     });
 
 /**
- * The shard sweep (`lib/shard-housekeeping.ts`, every ten minutes for a shard it visits): queues the gateway's refusal again for each revoked
- * token the gateway has not acknowledged and that has not expired. A shard nobody uses is not visited, so for a long gateway outage after the
- * last visit the token still ends at its own expiry.
+ * The shard sweep (`lib/shard-housekeeping.ts`): queues the gateway's refusal again for each revoked token the gateway has not acknowledged
+ * and that has not expired. Runs on the shard's tick, which each revoke arms, an idle shard's too, and with the housekeeping.
  */
 export const sweepGatewayRevokes = internalMutation
     .input({})
-    .output(v.object({ queued: v.number() }))
-    .mutation(async ({ ctx }) => {
-        return { queued: await redriveOwedRevokes(ctx, Date.now()) };
-    });
+    .output(v.object({ nextWakeAt: v.optional(v.number()), queued: v.number() }))
+    .mutation(async ({ ctx }) => await redriveOwedRevokes(ctx, Date.now()));

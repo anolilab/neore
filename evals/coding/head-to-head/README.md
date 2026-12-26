@@ -90,7 +90,7 @@ The eval needs the workspace packages and, for the first-party agent, the `devic
 ## Harder tracks and the pilot (plan 050)
 
 - **Closed task network.** `net.sh up|probe|down` makes the network `h2h-task` (internal, no gateway) and a one-target forwarder `h2h-proxy`; `launch.sh --net h2h-task` puts a third-party agent on it. `run.sh` with `EVAL_ACP_REAL_TRACK`
-  set refuses to start without `H2H_CLOSED_NET=1`, probes the network (it fails closed), tags every run, and scans every log and transcript for the key (the pattern is split in the script so that it does not
+  set refuses to start without `H2H_CLOSED_NET=1`, probes the network (it fails closed), tags every run, and scans every log and transcript for the key (the shape of a key: its prefix and at least 20 key characters, so that a help text naming the prefix does not stop a pilot, as the bundled program of the first-party agent did; `run-scan.test.mjs`; the pattern is split in the script so that it does not
   match itself) before and after. The first-party agent runs on the host; only its checks run in the image.
 - **Window.** `launch.sh --window N` sets each third-party agent's context window (Claude Code `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, opencode `limit.context` and `compaction`). The proxy only records requests over
   the window (`H2H_WINDOW_TOKENS`: `overWindow`, per-run `peak` and `freshInput` at `/__h2h/runs`); it never refuses one. **`proxy.mjs` changed in this work**: every earlier result was produced with the previous version
