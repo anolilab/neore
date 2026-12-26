@@ -446,7 +446,7 @@ describe("a guest's snapshot links merging into an account", () => {
 
                     return await mergeSnapshotLinksPage({ ...context, db }, "guest", "user", BUDGET);
                 }),
-            ).rejects.toThrow();
+            ).rejects.toThrow("D1 statement failed");
 
             await mergeUntilDone();
 

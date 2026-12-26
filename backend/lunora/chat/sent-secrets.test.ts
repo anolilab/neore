@@ -292,7 +292,10 @@ describe("reading it", () => {
         await expect(reveal(id, OTHER)).rejects.toMatchObject({ code: "NOT_FOUND" });
         await expect(look(id, OTHER)).rejects.toMatchObject({ code: "NOT_FOUND" });
         await expect(as(OTHER).mutation(deleteSentSecret as never, { id, threadId } as never)).rejects.toMatchObject({ code: "NOT_FOUND" });
-        await expect(harness.action(revealSentSecret as never, { id, threadId } as never)).rejects.toThrow();
+        await expect(harness.action(revealSentSecret as never, { id, threadId } as never)).rejects.toMatchObject({
+            code: "UNAUTHORIZED",
+            message: "Please sign in to continue",
+        });
         expect(await only()).toMatchObject({ encryptedValue: expect.any(String) });
     });
 

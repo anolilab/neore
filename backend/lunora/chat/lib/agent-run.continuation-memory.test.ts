@@ -196,7 +196,7 @@ describe("what a tool-approval continuation tells product analytics", () => {
 
         const config = { ...BASE_CONFIG, measured: { feature: "sub_agent", tokens: 20 }, stepsLeft: 3, subAgentRunId: "run-1" } as unknown as ToolRunConfig;
 
-        await expect(resume(config, [reply], true, true, failedSteps as never)).rejects.toThrow();
+        await expect(resume(config, [reply], true, true, failedSteps as never)).rejects.toThrow("model call failed");
 
         expect(vi.mocked(reportRunEnd).mock.calls.map((call) => [call[2].feature, call[2].outcome])).toEqual([["sub_agent", "failed"]]);
     });

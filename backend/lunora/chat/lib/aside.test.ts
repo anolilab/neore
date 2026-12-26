@@ -115,7 +115,7 @@ describe("the answer token", () => {
 
     it("refuses a token signed under another secret, and signs nothing with no secret", async () => {
         expect(await verifyAsideAnswer(claim, await signAsideAnswer(claim, SECRET), "z".repeat(32))).toBe(false);
-        await expect(signAsideAnswer(claim, "")).rejects.toThrow();
+        await expect(signAsideAnswer(claim, "")).rejects.toThrow("No secret to sign a side-question answer with");
         expect(await verifyAsideAnswer(claim, await signAsideAnswer(claim, SECRET), "")).toBe(false);
     });
 });

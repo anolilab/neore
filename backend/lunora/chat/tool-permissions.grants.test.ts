@@ -500,7 +500,7 @@ describe("setLowRiskTrustedServer", () => {
     it("needs a signed-in caller", async () => {
         await expect(
             harness.withIdentity({ userId: null } as never).mutation(setLowRiskTrustedServer as never, { server: files, trusted: true } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "UNAUTHORIZED", message: "Please sign in to continue" });
     });
 });
 

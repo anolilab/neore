@@ -449,7 +449,7 @@ describe("runGroupTurn — supervisor with two routed speakers", () => {
             }),
         );
 
-        await expect(runTurn()).rejects.toThrow();
+        await expect(runTurn()).rejects.toThrow("provider exploded");
 
         expect(vi.mocked(reportRunEnd).mock.calls.map((call) => call[2].outcome)).toEqual(["completed", "failed"]);
     });

@@ -236,7 +236,7 @@ describe("a switch above the cold-start threshold", () => {
                         userId: owner,
                     }),
             ),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("string length <= 80000 at handoff") });
 
         expect(await run(async (ctx) => await hasClaim(ctx, "switch", key))).toBe(false);
         expect(await remaining()).toBe(before);

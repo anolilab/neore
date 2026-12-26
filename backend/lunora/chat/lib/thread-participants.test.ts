@@ -305,8 +305,8 @@ describe("getThreadListData participants", () => {
     }, 120_000);
 
     it("refuses a page larger than the cap", async () => {
-        await expect(participantsOf(OWNER, 201)).rejects.toThrow();
-        await expect(participantsOf(OWNER, 0)).rejects.toThrow();
+        await expect(participantsOf(OWNER, 201)).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.paginationOpts") });
+        await expect(participantsOf(OWNER, 0)).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.paginationOpts") });
         await expect(participantsOf(OWNER, 200)).resolves.toEqual([]);
     });
 });

@@ -165,7 +165,7 @@ describe("/clear on a thread that never branched", () => {
     });
 
     it("refuses a reset while the thread is not the requester's own", async () => {
-        await expect(clear(COLLABORATOR)).rejects.toThrow();
+        await expect(clear(COLLABORATOR)).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
         expect(await thread()).not.toHaveProperty("hasContextReset", true);
     });
 });

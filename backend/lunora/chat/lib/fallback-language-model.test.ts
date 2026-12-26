@@ -69,7 +69,9 @@ describe("FallbackLanguageModel", () => {
             const backup = fakeModel("backup");
             const stopped = AbortSignal.abort();
 
-            await expect(new FallbackLanguageModel(primary, [{ model: backup }])[method]({ ...OPTIONS, abortSignal: stopped })).rejects.toThrow();
+            await expect(new FallbackLanguageModel(primary, [{ model: backup }])[method]({ ...OPTIONS, abortSignal: stopped })).rejects.toThrow(
+                "Gateway model proxy failed (502)",
+            );
 
             expect(backup[method]).not.toHaveBeenCalled();
         });
@@ -264,7 +266,7 @@ describe("FallbackLanguageModel", () => {
             } as unknown as LanguageModelV3CallOptions;
 
             await model.doGenerate(OPTIONS);
-            await expect(model.doGenerate(image)).rejects.toThrow();
+            await expect(model.doGenerate(image)).rejects.toThrow("Gateway model proxy failed (502)");
 
             expect(primary.doGenerate).toHaveBeenCalledTimes(2);
         });
@@ -402,7 +404,7 @@ describe("FallbackLanguageModel", () => {
 
             const model = new FallbackLanguageModel(fakeModel("primary", gatewayError("infra")), [{ model: first }, { model: second }]);
 
-            await expect(model.doGenerate({ ...OPTIONS, abortSignal: stopping.signal })).rejects.toThrow();
+            await expect(model.doGenerate({ ...OPTIONS, abortSignal: stopping.signal })).rejects.toThrow("Gateway model proxy failed (502)");
             expect(second.doGenerate).not.toHaveBeenCalled();
         });
 

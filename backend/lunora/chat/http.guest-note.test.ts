@@ -292,7 +292,7 @@ describe("/chat/start with a held guest note", () => {
     it("marks a note sent when its save committed but the reply was lost, so a retry is refused", async () => {
         saved.fail = "lost-reply";
 
-        await expect(sendNote()).rejects.toThrow();
+        await expect(sendNote()).rejects.toThrow("the save's reply was lost");
         expect(await noteStatus()).toBe("sent");
 
         const retry = await sendNote();
@@ -405,10 +405,13 @@ describe("/chat/start with a held guest note", () => {
         expect(await noteStatus()).toBe("held");
     });
 
-    it.each(["agent", "save"] as const)("lets a note be sent again when its %s step failed before anything was stored", async (step) => {
+    it.each([
+        ["agent", "no agent"],
+        ["save", "the save failed"],
+    ] as const)("lets a note be sent again when its %s step failed before anything was stored", async (step, message) => {
         saved.fail = step;
 
-        await expect(sendNote()).rejects.toThrow();
+        await expect(sendNote()).rejects.toThrow(message);
         expect((await sendNote()).status).toBe(200);
         expect(saved.prompts).toHaveLength(1);
     });
