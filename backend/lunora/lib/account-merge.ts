@@ -2479,6 +2479,9 @@ export const handOverOrganizationContributors = internalMutation
  */
 const REASSIGN_BATCH = 200;
 
+/** The tables whose rows say who joined somebody else's chat or page, and under which id (`acceptedAs`). */
+const INVITE_TABLES: ReadonlySet<string> = new Set(["pageInvites", "threadInvites"]);
+
 /**
  * D1 queries one `reassignGlobalRows` call plans for, by what a call costs the Free plan's 50 per invocation: the ones ahead of the
  * table loop (the lease and erasure checks, the grant steps' reads, the plugin step's, with nothing to move), a read of each table, a
@@ -2963,7 +2966,11 @@ export const reassignGlobalRows = internalMutation
                     }
                 }
 
-                const moved = Object.fromEntries(columns.filter((column) => row[column] === args.from).map((column) => [column, args.to]));
+                const moved = {
+                    ...Object.fromEntries(columns.filter((column) => row[column] === args.from).map((column) => [column, args.to])),
+                    // An invite accepted before it kept both ids: what the guest wrote on the owner's shard goes on naming the guest.
+                    ...(INVITE_TABLES.has(table) && row.acceptedBy === args.from && typeof row.acceptedAs !== "string" && { acceptedAs: args.from }),
+                };
 
                 await ctx.db.patch(table as never, row._id as never, moved as never);
 

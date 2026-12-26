@@ -9,7 +9,9 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { runInShard } from "../lib/shard-context";
 import { recordPendingToolApprovals } from "../chat/tool-permissions";
 import schema from "../schema";
+import { saveEditedSiblingHandler } from "./branches";
 import { withConnectorStates } from "./connector-state-shape";
+import { revokeThreadGrantsPage } from "./sharing";
 import { pseudonymiseAuthorBatch, pseudonymiseAuthorOnOwnerShards, pseudonymiseGoneAuthors, sweepGoneAuthors } from "./deleted-authors";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
@@ -100,7 +102,7 @@ const joined = async (fields: Record<string, unknown>): Promise<string> =>
 
 const drainBatch = async (userId: string): Promise<void> => {
     for (let round = 0; round < 50; round += 1) {
-        const { hasMore } = await run(async (ctx) => await pseudonymiseAuthorBatch(ctx, userId));
+        const { hasMore } = await run(async (ctx) => await pseudonymiseAuthorBatch(ctx, userId, OWNER));
 
         if (!hasMore) {
             return;
@@ -112,17 +114,26 @@ const drainBatch = async (userId: string): Promise<void> => {
 
 describe("a deleted person's messages in somebody else's chat", () => {
     it("keep their words and lose everything that points to the person, and other people's stay as they are", async () => {
-        await say(WRITER, "I wrote this", {
+        const original = await say(WRITER, "I wrote this", {
             maskOwner: WRITER,
             providerMetadata: withConnectorStates({ neoreMedia: { model: "m", runBy: WRITER } }, [{ kind: "signed_out", name: "Private CRM", slug: "crm" }]),
             retrievedMemories: [{ memoryId: "memory-of-writer", score: 1 }],
             typedText: "I wrote this",
         });
-        // The owner's edit of that masked prompt: the owner's row, with the writer's mask.
-        await say(OWNER, "I wrote this, edited", { maskOwner: WRITER, stepOrder: 1 });
         await say(OWNER, "mine", { order: 2 });
         await say(OTHER, "another's", { order: 3, typedText: "another's" });
         await say(undefined, "an old row", { order: 4 });
+        // The owner's edit of that masked prompt: the owner's row, with the writer's mask.
+        await run(
+            async (ctx) =>
+                await saveEditedSiblingHandler(ctx, {
+                    message: { content: "I wrote this, edited", role: "user" },
+                    originalMessageId: original as never,
+                    userId: OWNER,
+                }),
+        );
+
+        expect((await messages()).at(-1)).toMatchObject({ maskOwner: WRITER, userId: OWNER });
 
         await drainBatch(WRITER);
 
@@ -130,15 +141,15 @@ describe("a deleted person's messages in somebody else's chat", () => {
 
         expect(rows.map((row) => [row.text, row.userId, row.maskOwner])).toStrictEqual([
             ["I wrote this", DELETED, DELETED],
-            ["I wrote this, edited", OWNER, DELETED],
             ["mine", OWNER, undefined],
             ["another's", OTHER, undefined],
             ["an old row", undefined, undefined],
+            ["I wrote this, edited", OWNER, DELETED],
         ]);
         expect(rows[0]).not.toHaveProperty("typedText");
         expect(rows[0]).not.toHaveProperty("retrievedMemories");
         expect(rows[0]!.message).toStrictEqual({ content: "I wrote this", role: "user" });
-        expect(rows[3]).toHaveProperty("typedText", "another's");
+        expect(rows[2]).toHaveProperty("typedText", "another's");
 
         const stored = JSON.stringify(rows);
 
@@ -211,18 +222,52 @@ describe("a deleted person's messages in somebody else's chat", () => {
     });
 });
 
+describe("a browser and a computer a deleted person's run started in somebody else's chat", () => {
+    it("become the owner's while they run, and go with their log once ended", async () => {
+        await run(async (ctx) => {
+            for (const status of ["active", "completed"]) {
+                const browser = await ctx.db.insert("browserSessions", { startedAt: 1, status, threadId, userId: WRITER });
+                const sandbox = await ctx.db.insert("sandboxSessions", { lastActivityAt: 1, startedAt: 1, status, threadId, userId: WRITER });
+
+                await ctx.db.insert("browserActions", { action: "navigate", sessionId: browser, success: 1, timestamp: 1 });
+                await ctx.db.insert("sandboxActions", { action: "exec", sessionId: sandbox, success: 1, timestamp: 1 });
+            }
+        });
+
+        await drainBatch(WRITER);
+
+        const left = await run(async (ctx) => {
+            return {
+                browserLog: await ctx.db.query("browserActions").collect(),
+                browsers: await ctx.db.query("browserSessions").collect(),
+                sandboxes: await ctx.db.query("sandboxSessions").collect(),
+                sandboxLog: await ctx.db.query("sandboxActions").collect(),
+            };
+        });
+
+        expect(left).toMatchObject({ browsers: [{ status: "active", userId: OWNER }], sandboxes: [{ status: "active", userId: OWNER }] });
+        expect(left.browserLog).toHaveLength(1);
+        expect(left.sandboxLog).toHaveLength(1);
+    });
+});
+
 describe("the account erasure", () => {
-    const erase = async (userId: string): Promise<void> => {
+    /** Every page of the pass; answers whether a shard was left for a reply that is still settling. */
+    const erase = async (userId: string): Promise<boolean> => {
         let cursor: string | null = null;
+        let isAnySettling = false;
 
         for (let round = 0; round < 30; round += 1) {
             const result = (await harness.action(async (ctx: any) => await ctx.runAction(pseudonymiseAuthorOnOwnerShards, { cursor, userId }))) as {
                 cursor: string | null;
                 hasMore: boolean;
+                isSettling: boolean;
             };
 
+            isAnySettling ||= result.isSettling;
+
             if (!result.hasMore) {
-                return;
+                return isAnySettling;
             }
 
             ({ cursor } = result);
@@ -258,13 +303,17 @@ describe("the account erasure", () => {
         expect((await messages()).map((row) => row.userId)).toStrictEqual([DELETED, DELETED]);
     });
 
-    it("stops a reply of theirs that still runs there first, so the owner's chat is not left running", async () => {
+    it("stops a reply of theirs that still runs there, lets it save its last words, and only then takes the person out", async () => {
         await joined({ acceptedAs: WRITER, acceptedBy: WRITER });
-        await run(async (ctx) => {
+        const pending = await say(WRITER, "", { message: { content: "", role: "assistant" }, order: 1, status: "pending", stepOrder: 1 });
+
+        const streamId = await run(async (ctx) => {
             await ctx.db.patch("threads", threadId, { status: "running" });
-            await ctx.db.insert("persistentStreams", {
+
+            return await ctx.db.insert("persistentStreams", {
                 expiresAt: Date.now() + 60_000,
                 messageId: "prompt",
+                runClaimedAt: Date.now(),
                 status: "streaming",
                 streamingConfig: { contentType: "text", model: "m" },
                 threadId,
@@ -272,7 +321,22 @@ describe("the account erasure", () => {
             });
         });
 
-        await erase(WRITER);
+        await expect(erase(WRITER)).resolves.toBe(true);
+
+        // The run still finds its stream, and that it was stopped; nothing of the reply was touched.
+        const stopped = await run(async (ctx) => await ctx.db.get("persistentStreams", streamId));
+
+        expect(stopped).toMatchObject({ status: "done", userId: WRITER });
+        expect(stopped.stoppedAt).toBeTypeOf("number");
+        expect((await messages()).find((row) => row._id === pending)).toMatchObject({ status: "pending", userId: WRITER });
+
+        // It has saved what it owed (`finishStoppedReply` clears the mark).
+        await run(async (ctx) => {
+            await ctx.db.patch("persistentStreams", streamId, { stoppedAt: null });
+            await ctx.db.patch("messages", pending, { status: "success", text: "last words" });
+        });
+
+        await expect(erase(WRITER)).resolves.toBe(false);
 
         const { streams, thread } = await run(async (ctx) => {
             return { streams: await ctx.db.query("persistentStreams").collect(), thread: await ctx.db.get("threads", threadId) };
@@ -280,6 +344,48 @@ describe("the account erasure", () => {
 
         expect(streams).toStrictEqual([]);
         expect(thread.status).not.toBe("running");
+        expect(await messages()).toMatchObject([{ text: "last words", userId: DELETED }]);
+    });
+
+    it("does not wait for a stopped reply whose run died", async () => {
+        await joined({ acceptedAs: WRITER, acceptedBy: WRITER });
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("persistentStreams", {
+                    expiresAt: 1,
+                    messageId: "prompt",
+                    status: "done",
+                    stoppedAt: Date.now() - 10 * 60_000,
+                    streamingConfig: { contentType: "text", model: "m" },
+                    threadId,
+                    userId: WRITER,
+                }),
+        );
+
+        await expect(erase(WRITER)).resolves.toBe(false);
+        expect(await run(async (ctx) => await ctx.db.query("persistentStreams").collect())).toStrictEqual([]);
+    });
+
+    it("still finds the way to a copy the owner made, after the chat itself was deleted for good", async () => {
+        await joined({ acceptedAs: WRITER, acceptedBy: WRITER });
+        await joined({ status: "pending" });
+        await joined({ status: "revoked" });
+
+        for (let page = 0; page < 5; page += 1) {
+            await run(async (ctx) => await revokeThreadGrantsPage({ ...ctx, now: Date.now() }, threadId as never, true));
+        }
+
+        const invites = await run(async (ctx) => (await ctx.db.threadInvites.findMany({})).page);
+
+        // Their id alone, and no address.
+        expect(invites).toMatchObject([{ acceptedBy: WRITER, invitedEmail: "", ownerId: OWNER }]);
+
+        const copy = await run(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "Copy", userId: OWNER }));
+
+        await say(WRITER, "in the copy", { threadId: copy });
+        await erase(WRITER);
+
+        expect(await messages()).toMatchObject([{ text: "in the copy", userId: DELETED }]);
     });
 });
 
@@ -314,13 +420,17 @@ describe("the daily check for authors whose account is gone", () => {
         await say(OWNER, "mine", { order: 20 });
         await say(OTHER, "alive", { order: 21 });
         await say(DELETED, "done before", { order: 22 });
+        // Nobody's message any more, but still under the mask of one who wrote nothing else.
+        await say(OTHER, "edited", { maskOwner: "gone-mask", order: 23 });
 
         await check();
+
+        expect((await messages()).at(-1)).toMatchObject({ maskOwner: DELETED, userId: OTHER });
 
         const authors = (await messages()).map((row) => row.userId);
 
         expect(authors.filter((author) => author === DELETED)).toHaveLength(16);
-        expect(authors.slice(15)).toStrictEqual([OWNER, OTHER, DELETED]);
+        expect(authors.slice(15)).toStrictEqual([OWNER, OTHER, DELETED, OTHER]);
 
         // Safe to repeat, and once a day: the claim holds the second one off.
         await check();

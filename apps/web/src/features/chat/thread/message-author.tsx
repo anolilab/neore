@@ -52,26 +52,20 @@ const useUnnamedPerson = (): ((userId: string) => string) => {
     return (userId) => (userId === DELETED_USER_MARKER ? t`Deleted user` : t`Someone`);
 };
 
-/** Who wrote a user row, in one word for a quote: the viewer, a person the chat is shared with by name, or neither by name. */
-export const useUserMessageAuthor = (): ((message: Pick<UIMessage, "status" | "userId">) => string) => {
+/**
+ * Who wrote a user row, in one word for a quote the viewer takes elsewhere: themselves, or somebody else, never by name. The quote becomes the
+ * viewer's own text, where no erasure of the other person's account reaches it.
+ */
+export const useQuotedAuthor = (): ((message: Pick<UIMessage, "status" | "userId">) => string) => {
     const { t } = useLingui();
     const people = useChatPeople();
-    const access = useThreadAccess();
     const unnamed = useUnnamedPerson();
 
     return (message) => {
-        const author = otherPersonOf(message.userId, people);
+        const { userId } = message;
 
-        if (author !== undefined) {
-            return shownName(access?.users.find((user) => user.userId === author)?.name) ?? unnamed(author);
-        }
-
-        // The owner's own prompt, read by somebody the chat is shared with.
-        if (message.userId !== undefined && message.userId === people.ownerId && people.viewerId !== people.ownerId) {
-            return shownName(access?.ownerName) ?? unnamed(message.userId);
-        }
-
-        return t`You`;
+        // A row naming nobody, and any while the viewer is unknown, is taken for the viewer's, as it always was.
+        return userId === undefined || people.viewerId === undefined || userId === people.viewerId ? t`You` : unnamed(userId);
     };
 };
 

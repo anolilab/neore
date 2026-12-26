@@ -466,7 +466,7 @@ export const undoInviteGrant = internalMutation
     });
 
 /**
- * Revokes a page of a thread's pending invites (`purge`: deletes every invite, whose address outlives its use), then removes its share grants, then (`purge`) its grant revisions, within
+ * Revokes a page of a thread's pending invites (`purge`: every invite, whose address outlives its use), then removes its share grants, then (`purge`) its grant revisions, within
  * {@link GRANT_PAGE_STATEMENTS} of the invocation's D1 queries: each page read is one, a removal
  * {@link REMOVE_GRANT_STATEMENTS}, a purged grant, a revision or an invite {@link WRITE_STATEMENTS}. `true` when none of them is left. A
  * trashed chat's grants advance their revisions as any removal does, so a grant given again after a restore continues
@@ -491,13 +491,17 @@ export const revokeThreadGrantsPage = async (ctx: Pick<MutationCtx, "db" | "now"
     const invites = await ctx.db.threadInvites.findMany({
         consistency: "primary",
         limit: inviteRoom + 1,
-        where: { threadId, ...(!purge && { status: "pending" }) },
+        where: { threadId, ...(purge ? { OR: [{ status: "pending" as const }, { invitedEmail: { gt: "" } }] } : { status: "pending" }) },
     });
     const ended = invites.page.slice(0, inviteRoom);
 
     for (const invite of ended) {
         if (purge) {
-            await ctx.db.delete("threadInvites", invite._id);
+            // One somebody joined by keeps their id and nothing else of theirs: the owner may have copied the chat, and only this leads their
+            // erasure to the copy (`deleted-authors.ts`).
+            await (typeof invite.acceptedBy === "string" && invite.acceptedBy !== invite.ownerId
+                ? ctx.db.patch("threadInvites", invite._id, { invitedEmail: "" })
+                : ctx.db.delete("threadInvites", invite._id));
         } else {
             await ctx.db.patchIf("threadInvites", invite._id, { patch: { status: "revoked" }, where: { status: "pending" } });
         }

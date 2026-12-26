@@ -4,8 +4,8 @@
  *
  * A shared chat lives on its owner's shard, with everything its collaborators write and run there. Two ways lead back to it:
  * - the account erasure follows the invites the person accepted ({@link pseudonymiseAuthorOnOwnerShards}); an invite outlives the access it gave;
- * - once a day each shard looks for authors that have no account any more ({@link sweepGoneAuthors}): one erased before the erasure did this, a
- *   copy the owner made of a chat whose invites went with it, a reply that settled after the last sweep.
+ * - once a day each shard in use looks for authors that have no account any more ({@link sweepGoneAuthors}): one erased before the erasure did
+ *   this, or a row written after its last pass.
  */
 import { v } from "lunorash/server";
 
@@ -13,7 +13,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
-import { eraseBrowserDataForUser } from "../browser/gdpr";
+import { handOverBrowserSessions } from "../browser/gdpr";
 import { eraseRequestsStartedBy, erasePersistentStreamsForUser, pseudonymisePresentationsOf } from "../chat/gdpr";
 import { withoutRunBy } from "../chat/lib/media-run-stamp";
 import type { BatchResult } from "../gdpr/batch";
@@ -26,11 +26,12 @@ import { currentUserShard } from "../lib/shard-context";
 import { mergedGuestTarget } from "../lib/shard-routes";
 import { MAX_LENGTH } from "../lib/validators";
 import { eraseThreadVariablesForUser } from "../prompts/gdpr";
-import { eraseSandboxSessionsForUser } from "../sandbox/gdpr";
+import { handOverSandboxSessions } from "../sandbox/gdpr";
 import { eraseSkillInvocationsForUser } from "../skills/gdpr";
 import { withoutConnectorStates } from "./connector-state-shape";
 import { eraseStreamingMessagesForUser } from "./gdpr";
 import { deleteVectorRow } from "./table-writes";
+import { STOPPED_RUN_SETTLE_MS } from "./thread-streaming";
 import type { VectorTableName } from "./vector/tables";
 
 const rowBytes = (row: unknown): number => new TextEncoder().encode(JSON.stringify(row)).byteLength;
@@ -38,9 +39,6 @@ const rowBytes = (row: unknown): number => new TextEncoder().encode(JSON.stringi
 /** Messages read at once, and the bytes one batch rewrites before it leaves the rest to the next: a row reaches 2 MB, a transaction reads 32. */
 const MESSAGES_PER_READ = 4;
 const MESSAGE_BATCH_BYTES = 8 * 1024 * 1024;
-
-/** Rows of one turn that can hold the words of the person's masked prompt: the prompt, its edits, and the replies beside them. */
-const TURN_ROWS = 50;
 
 /** Takes the person out of one message: their id, the mask, the words kept for their own prompt search, and what only they were shown. */
 const pseudonymiseMessage = async (ctx: MutationCtx, row: Doc<"messages">, userId: string): Promise<void> => {
@@ -59,37 +57,16 @@ const pseudonymiseMessage = async (ctx: MutationCtx, row: Doc<"messages">, userI
     });
 };
 
-const pseudonymiseMessages = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
+/** Rewrites the rows `read` answers, a few at a time and always from the start: a rewritten row has left the range. */
+const rewriteAll = async (read: () => Promise<Doc<"messages">[]>, rewrite: (row: Doc<"messages">) => Promise<void>): Promise<BatchResult> => {
     let bytes = 0;
 
     while (bytes < MESSAGE_BATCH_BYTES) {
-        // From the start each time: a rewritten row has left the range.
-        const rows = await ctx.db
-            .query("messages")
-            .withIndex("by_userId", (q) => q.eq("userId", userId))
-            .take(MESSAGES_PER_READ);
+        const rows = await read();
 
         for (const row of rows) {
             bytes += rowBytes(row);
-            await pseudonymiseMessage(ctx, row, userId);
-
-            if (row.maskOwner !== userId) {
-                continue;
-            }
-
-            // The owner's edit of a masked prompt is the owner's row and keeps the mask, beside the original (`branches.ts#saveEditedSibling`).
-            const turn = await ctx.db
-                .query("messages")
-                .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", row.threadId).eq("order", row.order))
-                .take(TURN_ROWS);
-
-            for (const sibling of turn) {
-                bytes += rowBytes(sibling);
-
-                if (sibling.maskOwner === userId) {
-                    await ctx.db.patch("messages", sibling._id, { maskOwner: DELETED_USER_MARKER });
-                }
-            }
+            await rewrite(row);
         }
 
         if (rows.length < MESSAGES_PER_READ) {
@@ -99,6 +76,31 @@ const pseudonymiseMessages = async (ctx: MutationCtx, userId: string): Promise<B
 
     return { hasMore: true };
 };
+
+const pseudonymiseMessages = async (ctx: MutationCtx, userId: string): Promise<BatchResult> =>
+    await rewriteAll(
+        async () =>
+            await ctx.db
+                .query("messages")
+                .withIndex("by_userId", (q) => q.eq("userId", userId))
+                .take(MESSAGES_PER_READ),
+        async (row) => {
+            await pseudonymiseMessage(ctx, row, userId);
+        },
+    );
+
+/** The person's mask on rows that are somebody else's: the owner's edit of a masked prompt keeps it (`branches.ts#saveEditedSibling`). */
+const pseudonymiseMasks = async (ctx: MutationCtx, userId: string): Promise<BatchResult> =>
+    await rewriteAll(
+        async () =>
+            await ctx.db
+                .query("messages")
+                .withIndex("by_maskOwner", (q) => q.eq("maskOwner", userId))
+                .take(MESSAGES_PER_READ),
+        async (row) => {
+            await ctx.db.patch("messages", row._id, { maskOwner: DELETED_USER_MARKER });
+        },
+    );
 
 /** The canvas documents their replies made in the chat, and the versions they wrote: part of the chat, as the messages are. */
 const pseudonymiseDocuments = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
@@ -123,24 +125,26 @@ const pseudonymiseDocuments = async (ctx: MutationCtx, userId: string): Promise<
 };
 
 /** One step after the other, each to its end before the next begins, so one call is one bounded batch. */
-const STEPS: ReadonlyArray<(ctx: MutationCtx, userId: string) => Promise<BatchResult>> = [
+const STEPS: ReadonlyArray<(ctx: MutationCtx, userId: string, ownerId: string) => Promise<BatchResult>> = [
     // What their runs left beside the messages: nobody reads it once the reply is saved.
     erasePersistentStreamsForUser,
     eraseStreamingMessagesForUser,
     eraseRequestsStartedBy,
-    eraseBrowserDataForUser,
-    eraseSandboxSessionsForUser,
+    // A chat's live browser and computer are whoever's turn it is: they become the owner's. The ended ones go.
+    handOverBrowserSessions,
+    handOverSandboxSessions,
     eraseSkillInvocationsForUser,
     eraseThreadVariablesForUser,
     pseudonymiseDocuments,
     pseudonymisePresentationsOf,
     pseudonymiseMessages,
+    pseudonymiseMasks,
 ];
 
-/** One batch of everything on this shard that names `userId` as the author of something in its owner's chats. Never for the shard's owner. */
-export const pseudonymiseAuthorBatch = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
+/** One batch of everything on `ownerId`'s shard that names `userId` as the author of something in its chats. Never for the owner. */
+export const pseudonymiseAuthorBatch = async (ctx: MutationCtx, userId: string, ownerId: string): Promise<BatchResult> => {
     for (const step of STEPS) {
-        const { hasMore } = await step(ctx, userId);
+        const { hasMore } = await step(ctx, userId, ownerId);
 
         if (hasMore) {
             return { hasMore };
@@ -154,29 +158,36 @@ export const pseudonymiseAuthorBatch = async (ctx: MutationCtx, userId: string):
 const LIVE_PER_CALL = 5;
 
 /**
- * {@link pseudonymiseAuthorBatch} on a chat owner's shard, for {@link pseudonymiseAuthorOnOwnerShards}. While a reply of the person still runs
- * there it does nothing and names it: a run stopped first settles its row and its chat, one whose stream is taken from under it leaves the
- * chat running.
+ * {@link pseudonymiseAuthorBatch} on a chat owner's shard, for {@link pseudonymiseAuthorOnOwnerShards}. Nothing is touched while a reply of the
+ * person runs there, which it names to be stopped, nor while a stopped one still saves the words it owed (`isSettling`): the run learns of its
+ * stop from its stream, so one taken away before then would go on, and leave an empty reply.
  */
 export const pseudonymiseAuthorOnShard = internalMutation
-    .input({ userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.object({ hasMore: v.boolean(), live: v.array(v.object({ messageId: v.string(), threadId: v.string() })) }))
-    .mutation(async ({ args: { userId }, ctx }) => {
-        const { page } = await ctx.db.persistentStreams.findMany({
+    .input({ ownerId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ hasMore: v.boolean(), isSettling: v.boolean(), live: v.array(v.object({ messageId: v.string(), threadId: v.string() })) }))
+    .mutation(async ({ args: { ownerId, userId }, ctx }) => {
+        const { page: live } = await ctx.db.persistentStreams.findMany({
             limit: LIVE_PER_CALL,
             where: { status: { in: ["pending", "streaming"] }, userId },
         });
 
-        if (page.length > 0) {
+        if (live.length > 0) {
             return {
                 hasMore: true,
-                live: page.map(({ messageId, threadId }) => {
+                isSettling: false,
+                live: live.map(({ messageId, threadId }) => {
                     return { messageId, threadId };
                 }),
             };
         }
 
-        return { ...(await pseudonymiseAuthorBatch(ctx, userId)), live: [] };
+        const { page: settling } = await ctx.db.persistentStreams.findMany({ limit: 1, where: { stoppedAt: { gt: ctx.now - STOPPED_RUN_SETTLE_MS }, userId } });
+
+        if (settling.length > 0) {
+            return { hasMore: false, isSettling: true, live: [] };
+        }
+
+        return { ...(await pseudonymiseAuthorBatch(ctx, userId, ownerId)), isSettling: false, live: [] };
     });
 
 /** Accepted invites one action reads: each names up to two ids on one owner's shard, and each pair costs at least one of its calls. */
@@ -215,15 +226,17 @@ export const listJoinedChats = internalQuery
 
 /**
  * One page of the owner shards the person wrote on, for the deletion workflow, which passes `cursor` back in. Out of calls, it answers the same
- * page again: what it finished there costs one call to pass.
+ * page again: what it finished there costs one call to pass. `isSettling`: a shard was left as it is, for a reply that was just stopped there;
+ * the workflow comes back for it.
  */
 export const pseudonymiseAuthorOnOwnerShards = internalAction
     .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.object({ cursor: v.union(v.string(), v.null()), hasMore: v.boolean() }))
+    .output(v.object({ cursor: v.union(v.string(), v.null()), hasMore: v.boolean(), isSettling: v.boolean() }))
     .action(async ({ args: { cursor, userId }, ctx }) => {
         const joined = await ctx.runQuery(internal.agent.deleted_authors.listJoinedChats, { cursor, limit: JOINED_PER_ACTION, userId });
         // The read above is the first.
         let calls = 1;
+        let isAnySettling = false;
 
         for (const { authorId, ownerId } of joined.page) {
             let more = true;
@@ -231,12 +244,12 @@ export const pseudonymiseAuthorOnOwnerShards = internalAction
             while (more) {
                 // Room for this batch and for the stops it can ask for.
                 if (calls + 1 + LIVE_PER_CALL > SWEEP_CALL_BUDGET) {
-                    return { cursor, hasMore: true };
+                    return { cursor, hasMore: true, isSettling: isAnySettling };
                 }
 
-                const { hasMore, live } = await callOnShard(
+                const { hasMore, isSettling, live } = await callOnShard(
                     internal.agent.deleted_authors.pseudonymiseAuthorOnShard,
-                    { userId: authorId },
+                    { ownerId, userId: authorId },
                     { shardKey: ownerId },
                 );
 
@@ -251,11 +264,12 @@ export const pseudonymiseAuthorOnOwnerShards = internalAction
                     calls += 1;
                 }
 
+                isAnySettling ||= isSettling;
                 more = hasMore;
             }
         }
 
-        return { cursor: joined.isDone ? null : joined.continueCursor, hasMore: !joined.isDone };
+        return { cursor: joined.isDone ? null : joined.continueCursor, hasMore: !joined.isDone, isSettling: isAnySettling };
     });
 
 /** Whether `userId` is an account that is gone, and not a guest who lives on as another account. */
@@ -281,12 +295,22 @@ const isGoneAuthor = async (ctx: MutationCtx, userId: string): Promise<boolean> 
     return true;
 };
 
-/** Authors one job looks up: up to seven D1 reads each, within the invocation's statements. */
-const AUTHORS_PER_JOB = 6;
+/** People one job looks up: up to seven D1 reads each, within the invocation's statements. */
+const PEOPLE_PER_JOB = 6;
 
-/** One stretch of the distinct authors on this shard, in the order of their ids, from `after`. Safe to repeat: a rewritten row names nobody. */
+/** The next person after `after`, in the order of the ids, whom a message names as its author, or as the one whose terms mask it. */
+const nextNamed = async (ctx: MutationCtx, by: "author" | "mask", after: string): Promise<string | undefined> => {
+    const messages = ctx.db.query("messages");
+    const row = await (
+        by === "author" ? messages.withIndex("by_userId", (q) => q.gt("userId", after)) : messages.withIndex("by_maskOwner", (q) => q.gt("maskOwner", after))
+    ).first();
+
+    return by === "author" ? row?.userId : row?.maskOwner;
+};
+
+/** One stretch of the people this shard's messages name, authors first and then masks, from `after`. Safe to repeat: a rewritten row names nobody. */
 export const pseudonymiseGoneAuthors = internalMutation
-    .input({ after: v.optional(v.string().max(MAX_LENGTH.id)) })
+    .input({ after: v.optional(v.string().max(MAX_LENGTH.id)), by: v.optional(v.union(v.literal("author"), v.literal("mask"))) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const ownerId = currentUserShard();
@@ -295,40 +319,43 @@ export const pseudonymiseGoneAuthors = internalMutation
             return null;
         }
 
+        let by = args.by ?? "author";
         let after = args.after ?? "";
 
-        for (let looked = 0; looked < AUTHORS_PER_JOB; looked += 1) {
-            const next = await ctx.db
-                .query("messages")
-                .withIndex("by_userId", (q) => q.gt("userId", after))
-                .first();
+        for (let looked = 0; looked < PEOPLE_PER_JOB; looked += 1) {
+            const userId = await nextNamed(ctx, by, after);
 
-            if (next?.userId === undefined) {
+            if (userId === undefined) {
+                if (by === "mask") {
+                    return null;
+                }
+
+                by = "mask";
+                after = "";
+
+                continue;
+            }
+
+            if (userId !== ownerId && userId !== DELETED_USER_MARKER && (await isGoneAuthor(ctx, userId))) {
+                const { hasMore } = await pseudonymiseAuthorBatch(ctx, userId, ownerId);
+
+                // One batch a transaction: the next job looks again at the same person, or goes on past them.
+                await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.pseudonymiseGoneAuthors, { after: hasMore ? after : userId, by });
+
                 return null;
             }
 
-            const authorId = next.userId;
-
-            if (authorId !== ownerId && authorId !== DELETED_USER_MARKER && (await isGoneAuthor(ctx, authorId))) {
-                const { hasMore } = await pseudonymiseAuthorBatch(ctx, authorId);
-
-                // One batch a transaction: the next job looks again at the same author, or goes on past it.
-                await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.pseudonymiseGoneAuthors, { after: hasMore ? after : authorId });
-
-                return null;
-            }
-
-            after = authorId;
+            after = userId;
         }
 
-        await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.pseudonymiseGoneAuthors, { after });
+        await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.pseudonymiseGoneAuthors, { after, by });
 
         return null;
     });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Once a day per shard (`lib/shard-housekeeping.ts`), queues {@link pseudonymiseGoneAuthors}. */
+/** Once a day per shard in use (`lib/shard-housekeeping.ts`: one idle for a month waits until its owner is back), queues {@link pseudonymiseGoneAuthors}. */
 export const sweepGoneAuthors = internalMutation
     .input({})
     .output(v.null())

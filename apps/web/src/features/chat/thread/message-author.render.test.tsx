@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UIMessage } from "@/lib/agent";
 
-import { MessageRunByLine, RunByText, UserMessageLead, useUserMessageAuthor } from "./message-author";
+import { MessageRunByLine, RunByText, UserMessageLead, useQuotedAuthor } from "./message-author";
 
 const OWNER = "user-owner";
 const WRITER = "user-writer";
@@ -18,7 +18,6 @@ const env = vi.hoisted(() => {
     return {
         ownerId: undefined as string | undefined,
         queryInputs: [] as unknown[],
-        ownerName: undefined as string | undefined,
         users: [] as { email: string; name?: string; userId: string }[],
         viewerId: undefined as string | undefined,
     };
@@ -39,7 +38,7 @@ vi.mock("@tanstack/react-query", () => {
     return {
         skipToken: Symbol("skipToken"),
         useQuery: () => {
-            return { data: { ownerName: env.ownerName, users: env.users } };
+            return { data: { users: env.users } };
         },
     };
 });
@@ -82,7 +81,6 @@ const message = (userId: string | undefined, role: "assistant" | "user" = "user"
 beforeEach(() => {
     env.ownerId = OWNER;
     env.viewerId = OWNER;
-    env.ownerName = "Olga Owner";
     env.queryInputs = [];
     env.users = [
         { email: "ana@example.test", name: "Ana Writer", userId: WRITER },
@@ -225,17 +223,17 @@ describe(MessageRunByLine, () => {
     });
 });
 
-describe(useUserMessageAuthor, () => {
-    const Author = ({ userId }: { userId: string | undefined }) => <p>{useUserMessageAuthor()(message(userId))}</p>;
+describe(useQuotedAuthor, () => {
+    const Author = ({ userId }: { userId: string | undefined }) => <p>{useQuotedAuthor()(message(userId))}</p>;
 
-    it("names who wrote a quoted prompt: the viewer, another person, the owner, or one whose account is gone", () => {
+    it("says whose prompt is quoted without naming anybody: the quote outlives the other person's account", () => {
         const { container, rerender } = render(<Author userId={OWNER} />);
 
         expect(container.textContent).toBe("You");
 
         rerender(<Author userId={WRITER} />);
 
-        expect(container.textContent).toBe("Ana Writer");
+        expect(container.textContent).toBe("Someone");
 
         rerender(<Author userId="deleted-user" />);
 
@@ -244,7 +242,7 @@ describe(useUserMessageAuthor, () => {
         env.viewerId = WRITER;
         rerender(<Author userId={OWNER} />);
 
-        expect(container.textContent).toBe("Olga Owner");
+        expect(container.textContent).toBe("Someone");
     });
 });
 

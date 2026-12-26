@@ -3023,6 +3023,60 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("keeps the id a guest joined a chat or a page under when the invite moves to the account, also on one accepted before invites kept both", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const chat = { expiresAt: 1, invitedBy: "owner", invitedEmail: "", ownerId: "owner", permission: "write", status: "accepted", threadId: "t" };
+
+                await context.db.insert("threadInvites", { ...chat, acceptedBy: "guest-a", inviteToken: "older" });
+                await context.db.insert("threadInvites", { ...chat, acceptedAs: "first-guest", acceptedBy: "guest-a", inviteToken: "moved-before" });
+                // The guest's own invite, which somebody else accepted: nothing to keep of the guest.
+                await context.db.insert("threadInvites", { ...chat, acceptedBy: "friend", inviteToken: "theirs", ownerId: "guest-a" });
+                await context.db.insert("pageInvites", {
+                    acceptedBy: "guest-a",
+                    createdAt: 1,
+                    expiresAt: 1,
+                    ownerId: "owner",
+                    pageId: "p",
+                    permission: "comment",
+                    status: "accepted",
+                    tokenHash: "h",
+                    userId: "owner",
+                });
+            });
+
+            const { generation } = (await harness.run(
+                async (context: any) => await context.runMutation(acquireMergeLease, { from: "guest-a", to: "account-n" }),
+            )) as { generation: number };
+
+            for (let call = 1; call <= 20; call += 1) {
+                const { done } = (await harness.run(
+                    async (context: any) => await context.runMutation(reassignGlobalRows, { from: "guest-a", generation, to: "account-n" }),
+                )) as { done: boolean };
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const { chats, pages } = await harness.run(async (context: any) => {
+                return { chats: (await context.db.threadInvites.findMany({})).page, pages: (await context.db.pageInvites.findMany({})).page };
+            });
+            const byToken = Object.fromEntries(chats.map((row: any) => [row.inviteToken, [row.acceptedBy, row.acceptedAs, row.ownerId]]));
+
+            expect(byToken).toStrictEqual({
+                "moved-before": ["account-n", "first-guest", "owner"],
+                older: ["account-n", "guest-a", "owner"],
+                theirs: ["friend", undefined, "account-n"],
+            });
+            expect(pages).toMatchObject([{ acceptedAs: "guest-a", acceptedBy: "account-n" }]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("re-points an owner's shared-pin routes to the new account when the owner moves, so a collaborator's route still finds the thread", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

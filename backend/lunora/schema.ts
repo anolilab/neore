@@ -2760,6 +2760,8 @@ export const schema = defineSchema({
         .index("embeddingId_threadId", ["embeddingId", "threadId"])
         // Every author on this shard, and all that one of them wrote, in the chats and in the copies made of them (`agent/deleted-authors.ts`).
         .index("by_userId", ["userId"])
+        // Whose sensitive terms masked which rows: an edit by somebody else keeps the mask (`branches.ts#saveEditedSibling`).
+        .index("by_maskOwner", ["maskOwner"])
         .searchIndex("text_search", { field: "text", filterFields: ["userId", "threadId"] })
         .searchIndex("typed_text_search", { field: "typedText", filterFields: ["userId"] })
         // A deleted user turn can drop its thread below the palette search's turn gate (`agent/thread-search-triggers.ts`).
