@@ -1,10 +1,12 @@
+/* eslint-disable sonarjs/no-hardcoded-ip -- public addresses are what is judged here, and the ranges kept for examples are refused */
 /**
  * The Worker's one access check, driven through `fetch` over a real SQLite: a token whose session has ended is nobody, and a
  * member an organization refuses gets a 403 on every way in, except for the procedure that says why.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clientAddressKey, withClientAddress, WORKERS_ADDRESS } from "@neore/client-address";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createSqliteD1 } from "../test/sqlite-d1";
+import { ACCESS_DDL, createSqliteD1 } from "../test/sqlite-d1";
 import server from "./server";
 
 const { apiKeyIdentity, extended, fakeApp, session } = vi.hoisted(() => {
@@ -74,18 +76,9 @@ vi.mock("../lunora/_generated/app.js", () => {
 const worker = server as unknown as { fetch: (request: Request, env: unknown, context: unknown) => Promise<Response> };
 const context = { passThroughOnException: () => {}, waitUntil: () => {} };
 
-const DDL = `
-CREATE TABLE "user" ("id" TEXT PRIMARY KEY, "banned" INTEGER, "banExpires" REAL, "banReason" TEXT, "twoFactorEnabled" INTEGER);
-CREATE TABLE "session" ("id" TEXT PRIMARY KEY, "userId" TEXT, "expiresAt" REAL, "impersonatedBy" TEXT, "signInMethod" TEXT, "secondFactorKind" TEXT);
-CREATE TABLE "member" ("id" TEXT PRIMARY KEY, "userId" TEXT, "organizationId" TEXT);
-CREATE TABLE "organization" ("id" TEXT PRIMARY KEY, "name" TEXT);
-CREATE TABLE "organizationSecurity" ("_id" TEXT PRIMARY KEY, "organizationId" TEXT, "signInRule" TEXT);
-CREATE TABLE "passkey" ("id" TEXT PRIMARY KEY, "userId" TEXT);
-CREATE TABLE "account" ("id" TEXT PRIMARY KEY, "userId" TEXT, "providerId" TEXT);
-INSERT INTO "user" ("id") VALUES ('u1');
+const DDL = `${ACCESS_DDL}
 INSERT INTO "session" ("id", "userId", "expiresAt") VALUES ('s1', 'u1', 9999999999999);
-INSERT INTO "organization" VALUES ('org-1', 'Acme');
-INSERT INTO "organizationSecurity" VALUES ('r1', 'org-1', 'strong');
+INSERT INTO "organizationSecurity" ("_id", "organizationId", "signInRule") VALUES ('r1', 'org-1', 'strong');
 `;
 
 describe("the Worker's access check", () => {
@@ -111,7 +104,7 @@ describe("the Worker's access check", () => {
     });
 
     const refuse = () => {
-        database.sqlite.exec(`INSERT INTO "member" VALUES ('m1', 'u1', 'org-1')`);
+        database.sqlite.exec(`INSERT INTO "member" VALUES ('m1', 'u1', 'org-1', 'member')`);
     };
 
     it("lets a member of no organization with a rule through", async () => {
@@ -165,6 +158,65 @@ describe("the Worker's access check", () => {
         await expect(resolveIdentity(new Request("http://x/uploads", { headers: { cookie: "session=1" } }))).rejects.toMatchObject({
             code: "ORGANIZATION_ACCESS_REFUSED",
             status: 403,
+        });
+    });
+
+    describe("an organization's addresses", () => {
+        const SECRET = "the secret the gateway shares";
+        const rpc = async (headers: HeadersInit, functionPath = "agent_threads:listThreads") =>
+            await worker.fetch(
+                new Request("http://x/_lunora/rpc", { body: JSON.stringify({ functionPath }), headers: { cookie: "session=1", ...headers }, method: "POST" }),
+                env,
+                context,
+            );
+        const signed = async (address: string, secret = SECRET): Promise<HeadersInit> =>
+            Object.fromEntries(
+                await withClientAddress(
+                    { "cf-connecting-ip": WORKERS_ADDRESS },
+                    { address, key: await clientAddressKey(secret), method: "POST", url: "http://x/_lunora/rpc" },
+                ),
+            );
+
+        beforeEach(() => {
+            vi.stubEnv("LLM_GATEWAY_SIGNING_SECRET", SECRET);
+            refuse();
+            database.sqlite.exec(`UPDATE "organizationSecurity" SET "signInRule" = NULL, "ipRanges" = '["8.8.8.0/24"]'`);
+        });
+
+        afterEach(() => {
+            vi.unstubAllEnvs();
+        });
+
+        it("are held against where the request came from, itself or through a Worker of ours", async () => {
+            await expect(rpc({ "cf-connecting-ip": "8.8.8.8" })).resolves.toMatchObject({ status: 204 });
+            await expect(rpc({ "cf-connecting-ip": "9.9.9.9" })).resolves.toMatchObject({ status: 403 });
+            await expect(rpc(await signed("8.8.8.8"))).resolves.toMatchObject({ status: 204 });
+            await expect(rpc(await signed("9.9.9.9"))).resolves.toMatchObject({ status: 403 });
+        });
+
+        it("let in nothing that cannot be placed, or that only says where it came from", async () => {
+            await expect(rpc({})).resolves.toMatchObject({ status: 403 });
+            await expect(rpc({ "cf-connecting-ip": WORKERS_ADDRESS, "x-forwarded-for": "8.8.8.8", "x-real-ip": "8.8.8.8" })).resolves.toMatchObject({
+                status: 403,
+            });
+            await expect(rpc(await signed("8.8.8.8", "a guess"))).resolves.toMatchObject({ status: 403 });
+        });
+
+        it("hold for an API key", async () => {
+            apiKeyIdentity.current = { authMethod: "api_key", userId: "u1" };
+
+            const get = async (address: string) =>
+                await worker.fetch(new Request("http://x/api/v1/threads", { headers: { "cf-connecting-ip": address } }), env, context);
+
+            await expect(get("8.8.8.8")).resolves.toMatchObject({ status: 204 });
+            await expect(get("9.9.9.9")).resolves.toMatchObject({ status: 403 });
+        });
+
+        it("are shown to the person's own sign-in", async () => {
+            const { resolveIdentity } = extended.options!(env, {});
+            const request = new Request("http://x/uploads", { headers: { "cf-connecting-ip": "8.8.8.8", cookie: "session=1" } });
+
+            await expect(resolveIdentity(request)).resolves.toMatchObject({ clientAddress: "8.8.8.8", userId: "u1" });
         });
     });
 

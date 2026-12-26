@@ -233,7 +233,7 @@ export const hostUploadHttpAction = async (context: HttpActionCtx, request: Requ
         return unauthorized();
     }
 
-    const refused = await deviceAccessRefusal(ownerId);
+    const refused = await deviceAccessRefusal(ownerId, request);
 
     if (refused) {
         return refused;

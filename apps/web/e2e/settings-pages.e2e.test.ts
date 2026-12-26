@@ -34,6 +34,7 @@ const SETTINGS_PAGES = {
     "auth/teams": { tab: "auth-teams", title: "Teams" },
     "billing/limits": { tab: "auth-billing", title: "Billing" },
     "chat/agent": { tab: "chat-agent", title: "Agent" },
+    "chat/archived": { tab: "chat-archived", title: "Archived chats" },
     "chat/compression": { tab: "app-customization", title: "Customization" },
     "chat/bots": { tab: "chat-bots", title: "Bots" },
     "chat/devices": { tab: "chat-devices", title: "Devices" },

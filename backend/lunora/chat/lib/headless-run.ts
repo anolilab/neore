@@ -383,6 +383,11 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
 
     const { prompt, skill, userId } = options;
 
+    // And its owner's access: a suspended account, or one an organization's directory closed, does nothing any more, by itself either.
+    if (await ctx.runQuery(internal.organization_security.session_proof.isAccountClosedQuery, { userId })) {
+        throw new AgentRunError("account-closed", "This account is closed, so nothing runs for it.");
+    }
+
     // A run outlives its owner's membership (a scheduled trigger, a task, a sub-agent). Refused here, before any thread is
     // filed under an organization the owner can no longer open, or any tool is built under its cap. The kind tells a
     // trigger or task to stop instead of failing on every later run.

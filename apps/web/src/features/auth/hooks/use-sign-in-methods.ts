@@ -14,6 +14,8 @@ export interface SignInMethods {
     /** Registration needs an invitation, and guests are refused (`SIGNUP_INVITE_ONLY`). */
     inviteOnly: boolean;
     oidc: { label: string; providerId: string } | null;
+    /** An organization here has its own identity provider: the sign-in page offers to find it by address. */
+    organizationSso?: boolean;
     passkey: boolean;
     social: string[];
 }
@@ -66,6 +68,7 @@ const useSignInMethods = (): {
     findProvider: (id: string) => Provider | undefined;
     inviteOnly: boolean | undefined;
     isLoading: boolean;
+    organizationSso: boolean;
     passkey: boolean;
     socialProviders: string[];
 } => {
@@ -99,6 +102,7 @@ const useSignInMethods = (): {
         // already decided the page, so it stands until the re-read settles instead of putting the gate back to loading.
         inviteOnly: isSuccess || isError || errorUpdateCount > 0 ? data.inviteOnly : undefined,
         isLoading,
+        organizationSso: data.organizationSso === true,
         passkey: data.passkey,
         socialProviders: oidc ? [...data.social, oidc.providerId] : data.social,
     };

@@ -7,12 +7,15 @@
  * Every delete uses the row's own typed `_id`: a cast to `Id<TableName>` would
  * make the advisor read it as a write to every table.
  */
+import { canonicalEmail } from "@lunora/auth";
+
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { schedulePrune } from "../agent/org-share-jobs";
 import { BATCH, deleteOneByOne, full, type BatchResult } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { scheduleNotePrune } from "../project-notes/sweep";
+import { recordAuditEvent } from "../organization-security/audit-record";
 
 /** Every session of the user (`session.userId` is indexed). */
 export const deleteSessionsOf = async (ctx: MutationCtx, userId: string): Promise<void> => {
@@ -75,7 +78,20 @@ export const readIdentityRows = async (ctx: MutationCtx, { userEmail, userId }: 
     const id = userId as Id<"user">;
     const email = userEmail.trim().toLowerCase();
 
-    const [twoFactors, passkeys, deviceCodes, members, memberCredits, teamMembers, apiKeys, invitations, signUpInvitations] = await Promise.all([
+    const [
+        twoFactors,
+        passkeys,
+        deviceCodes,
+        members,
+        memberCredits,
+        teamMembers,
+        apiKeys,
+        invitations,
+        signUpInvitations,
+        ssoProviders,
+        exclusions,
+        directoryUsers,
+    ] = await Promise.all([
         ctx.db.twoFactor.findMany({ limit: BATCH, where: { userId: id } }).then((result) => result.page),
         ctx.db.passkey.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
         ctx.db.deviceCode.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
@@ -85,9 +101,27 @@ export const readIdentityRows = async (ctx: MutationCtx, { userEmail, userId }: 
         ctx.db.apikey.findMany({ limit: BATCH, where: { referenceId: userId } }).then((result) => result.page),
         email ? ctx.db.invitation.findMany({ limit: BATCH, where: { email } }).then((result) => result.page) : Promise.resolve([]),
         email ? ctx.db.signUpInvitation.findMany({ limit: BATCH, where: { email } }).then((result) => result.page) : Promise.resolve([]),
+        ctx.db.ssoProvider.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+        ctx.db.organizationExclusions.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+        ctx.db.scimUsers
+            .findMany({ limit: BATCH, where: email ? { OR: [{ userId }, { address: canonicalEmail(email) }] } : { userId } })
+            .then((result) => result.page),
     ]);
 
-    return { apiKeys, deviceCodes, invitations, memberCredits, members, passkeys, signUpInvitations, teamMembers, twoFactors };
+    return {
+        apiKeys,
+        deviceCodes,
+        directoryUsers,
+        exclusions,
+        invitations,
+        memberCredits,
+        members,
+        passkeys,
+        signUpInvitations,
+        ssoProviders,
+        teamMembers,
+        twoFactors,
+    };
 };
 
 export type IdentityRows = Awaited<ReturnType<typeof readIdentityRows>>;
@@ -114,6 +148,8 @@ export const deleteIdentityRows = async (ctx: MutationCtx, rows: IdentityRows): 
     const organizationIds = new Set(rows.members.map((row) => row.organizationId));
 
     for (const organizationId of organizationIds) {
+        // Written without the account's id: the member rows are gone, and the log's own erasure (`audit-gdpr.ts`) need not find this one.
+        await recordAuditEvent(ctx, organizationId, { actorId: DELETED_USER_MARKER, kind: "member.left", to: "account_deleted" });
         await schedulePrune(ctx, organizationId);
         await scheduleNotePrune(ctx, organizationId);
     }
@@ -136,6 +172,21 @@ export const deleteIdentityRows = async (ctx: MutationCtx, rows: IdentityRows): 
 
     for (const row of rows.signUpInvitations) {
         await ctx.db.delete("signUpInvitation", row._id);
+    }
+
+    // The directory's record of the person, with their name and address. The directory may send them again: it is the company's own.
+    for (const row of rows.directoryUsers) {
+        await ctx.db.delete("scimUsers", row._id);
+    }
+
+    for (const row of rows.exclusions) {
+        // The organization's decision outlives the account, without naming it: otherwise a new account with the same address would undo it.
+        await ctx.db.patch("organizationExclusions", row._id, { userId: null as never });
+    }
+
+    // The identity provider is the organization's and stays: only who connected it is forgotten.
+    for (const row of rows.ssoProviders) {
+        await ctx.db.patch("ssoProvider", row._id, { userId: DELETED_USER_MARKER });
     }
 };
 

@@ -17,7 +17,12 @@ vi.mock("@lingui/react/macro", () => {
     // One function for every render: the component reads `t` in an effect's dependencies, as Lingui's own is stable.
     const t = (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values);
 
-    return { Plural: () => null, useLingui: () => ({ t }) };
+    return {
+        Plural: () => null,
+        useLingui: () => {
+            return { t };
+        },
+    };
 });
 
 // eslint-disable-next-line no-restricted-syntax -- the component imports the check directly; nothing to inject into

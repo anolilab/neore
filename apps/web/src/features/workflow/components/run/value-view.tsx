@@ -28,7 +28,7 @@ const mediaOf = (value: unknown): { kind: "image" | "video"; url: string } | und
 };
 
 /** A step's prompt or result: its picture or clip when it is one, and its text or JSON with a copy button. */
-const ValueView = ({ label, value }: { label: string; value: unknown }) => {
+const ValueView = ({ heading: Heading, label, value }: { heading: "h2" | "h3"; label: string; value: unknown }) => {
     const { t } = useLingui();
     const [isWhole, setIsWhole] = useState(false);
     const [isCopied, setIsCopied] = useState(false);
@@ -47,7 +47,7 @@ const ValueView = ({ label, value }: { label: string; value: unknown }) => {
     return (
         <section aria-label={label} className="space-y-1.5">
             <div className="flex items-center justify-between">
-                <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>
+                <Heading className="text-muted-foreground text-xs font-medium">{label}</Heading>
                 <Button aria-label={t`Copy ${label}`} className="size-7" onClick={copy} size="icon" variant="ghost">
                     {isCopied ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
                 </Button>

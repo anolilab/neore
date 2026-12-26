@@ -141,7 +141,7 @@ describe("getRelayFlags", () => {
     });
 
     it("refuses a caller who is not signed in", async () => {
-        await expect(harness.action(getRelayFlags as never, {} as never)).rejects.toThrow();
+        await expect(harness.action(getRelayFlags as never, {} as never)).rejects.toThrow("Please sign in to continue");
     });
 
     it("answers the fixed shape for a signed-in caller (the harness has no `ctx.flags`, so this is the fail-closed path, not a flag read)", async () => {

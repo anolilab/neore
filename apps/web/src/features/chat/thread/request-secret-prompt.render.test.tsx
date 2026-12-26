@@ -3,6 +3,7 @@
 import type { ToolPart } from "@neore/chat-ui/types";
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -182,8 +183,8 @@ describe("the secret request card", () => {
 
     it("sends the value exactly as typed, spaces at its ends included", async () => {
         mountCard({ kind: "provider_key", provider: "openai" });
-        fireEvent.change(screen.getByPlaceholderText("Paste it here — it is not shown in the chat"), { target: { value: `  ${SECRET} ` } });
-        fireEvent.click(screen.getByRole("button", { name: SAVE }));
+        await userEvent.type(screen.getByPlaceholderText("Paste it here — it is not shown in the chat"), `  ${SECRET} `);
+        await userEvent.click(screen.getByRole("button", { name: SAVE }));
 
         await waitFor(() => expect(answer).toHaveBeenCalledTimes(1));
         expect(answer.mock.calls[0]?.[0]).toMatchObject({ value: `  ${SECRET} ` });

@@ -10,6 +10,7 @@ import { encryptKey } from "../../lib/encryption";
 import { notify } from "../../notifications/notify";
 import { isAccountDeletionUnderway } from "../../gdpr/deletion-guard";
 import { setShardRoute } from "../../lib/shard-routes";
+import { recordAccountAuditEvent } from "../../organization-security/audit-record";
 import { DEVICE_LIMIT_CODE, MAX_DEVICES_PER_USER } from "./constants";
 import { generateDeviceSecret } from "./signing";
 
@@ -58,6 +59,12 @@ export const insertDevice = async (ctx: Pick<MutationCtx, "db" | "now">, device:
 
     // The host ingest has no session: it finds this device's owner, hence its shard, from this row.
     await setShardRoute(ctx, "device", deviceId as string, device.userId);
+    await recordAccountAuditEvent(
+        ctx,
+        device.userId,
+        { actorId: device.userId, itemId: deviceId as string, kind: "computer.paired", to: device.platform },
+        `paired:${deviceId as string}`,
+    );
 
     return { deviceId: deviceId as string, secret };
 };

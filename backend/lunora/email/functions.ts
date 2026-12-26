@@ -55,6 +55,16 @@ export const sendTwoFactorChanged = async ({ enabled, to }: { enabled: boolean; 
     });
 };
 
+export const sendDomainProofMissing = async ({ domain, isLapsed, lapsesAt, to }: { domain: string; isLapsed: boolean; lapsesAt: number; to: string }) => {
+    const { default: DomainProofMissingEmail } = await import("./templates/domain-proof-missing");
+
+    await queueEmail({
+        react: createElement(DomainProofMissingEmail, { domain, isLapsed, lapsesOn: new Date(lapsesAt).toISOString().slice(0, 10) }),
+        subject: isLapsed ? `${domain} is no longer verified` : `The DNS record of ${domain} is missing`,
+        to,
+    });
+};
+
 export const sendOrganizationInvite = async ({
     acceptUrl,
     inviterEmail,

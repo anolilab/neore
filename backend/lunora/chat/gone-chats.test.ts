@@ -87,6 +87,6 @@ describe("the chats a device holds a copy of", () => {
         const theirs = await makeThread({ lockedAt: 5 });
 
         await expect(ask([theirs], OTHER)).resolves.toEqual({ gone: [theirs], hidden: [] });
-        await expect(harness.query(getGoneChats as never, { threadIds: [theirs] } as never)).rejects.toThrow();
+        await expect(harness.query(getGoneChats as never, { threadIds: [theirs] } as never)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     });
 });

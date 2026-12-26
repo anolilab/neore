@@ -33,6 +33,7 @@
         "@hono/swagger-ui": "catalog:server",
         "@hono/zod-openapi": "catalog:server",
         "@neore/ai": "workspace:*",
+        "@neore/client-address": "workspace:*",
         "@openrouter/ai-sdk-provider": "catalog:ai",
         "@requesty/ai-sdk": "catalog:ai",
         "@visulima/content-safety": "catalog:security",

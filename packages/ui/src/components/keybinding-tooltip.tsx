@@ -8,7 +8,7 @@ interface KeybindingTooltipProperties {
     children: React.ReactNode;
     className?: string;
     hidden?: boolean;
-    side?: "top" | "right" | "bottom" | "left";
+    side?: "top" | "right" | "bottom" | "left" | "inline-end" | "inline-start";
     text: React.ReactNode;
 }
 

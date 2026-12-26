@@ -18,6 +18,7 @@ import { Separator } from "./separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet";
 import { Skeleton } from "./skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
+import { useDirection } from "./use-direction";
 
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
@@ -249,12 +250,15 @@ const Sidebar = <T extends string>({
      * translated box would carry it off screen with the panel.
      */
     rail?: ReactNode;
+
+    /** The edge on a left-to-right page. A right-to-left one mirrors it, as it does everything else beside the sidebar. */
     side?: "left" | "right";
     variant?: "sidebar" | "floating" | "inset";
 }) => {
     const { t } = useLingui();
     const { isMobile, isMobileOpen, isOpen, setState } = useSidebar(name);
     const sheetReference = useRef<HTMLDivElement>(null);
+    const direction = useDirection();
 
     if (collapsible === "none") {
         return (
@@ -270,6 +274,8 @@ const Sidebar = <T extends string>({
     }
 
     if (isMobile) {
+        const sheetSide = (direction === "rtl") === (side === "left") ? "right" : "left";
+
         return (
             <Sheet onOpenChange={(open) => setState({ isMobileOpen: open })} open={isMobileOpen} {...properties}>
                 <SheetContent
@@ -284,7 +290,7 @@ const Sidebar = <T extends string>({
                     // keyboard keeps the default (the first control).
                     initialFocus={() => (hasCoarsePointer() && sheetReference.current ? sheetReference.current : true)}
                     ref={sheetReference}
-                    side={side}
+                    side={sheetSide}
                     style={
                         {
                             "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
@@ -337,12 +343,12 @@ const Sidebar = <T extends string>({
                     side === "left"
                         ? // The slide clears the box's own width plus `--sidebar-offset`, the room it starts from (a launcher beside it), so
                           // its last frames do not sit over what is there.
-                          "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] group-data-[collapsible=offcanvas]:translate-x-[calc(-100%_-_var(--sidebar-offset,0px))]"
-                        : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] group-data-[collapsible=offcanvas]:translate-x-[calc(100%_+_var(--sidebar-offset,0px))]",
+                          "start-0 group-data-[collapsible=offcanvas]:start-[calc(var(--sidebar-width)*-1)] group-data-[collapsible=offcanvas]:translate-x-[calc(-100%_-_var(--sidebar-offset,0px))] rtl:group-data-[collapsible=offcanvas]:translate-x-[calc(100%_+_var(--sidebar-offset,0px))]"
+                        : "end-0 group-data-[collapsible=offcanvas]:end-[calc(var(--sidebar-width)*-1)] group-data-[collapsible=offcanvas]:translate-x-[calc(100%_+_var(--sidebar-offset,0px))] rtl:group-data-[collapsible=offcanvas]:translate-x-[calc(-100%_-_var(--sidebar-offset,0px))]",
                     // Adjust the padding for floating and inset variants.
                     variant === "floating" || variant === "inset"
                         ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-                        : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=right]:border-l",
+                        : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=right]:border-s",
                     // group-data-[side=left]:border-r
                     className,
                 )}
@@ -415,11 +421,12 @@ const SidebarRail = <T extends string>({
                         aria-label={t`Toggle Sidebar`}
                         className={cn(
                             // Above the page: outside the sliding box it has no stacking context of its own, and the page beside it is positioned.
-                            "fixed top-1/2 z-20 h-20 w-8 -translate-y-1/2 cursor-pointer transition-[left,right,translate] duration-300 ease-in-out in-data-[side=left]:left-(--sidebar-width) in-data-[side=left]:group-data-[collapsible=icon]:left-(--sidebar-width-icon) in-data-[side=left]:group-data-[collapsible=offcanvas]:left-(--rail-width,4rem) in-data-[side=right]:right-(--sidebar-width) in-data-[side=right]:group-data-[collapsible=icon]:right-(--sidebar-width-icon) in-data-[side=right]:group-data-[collapsible=offcanvas]:right-0 max-md:hidden",
+                            "fixed top-1/2 z-20 h-20 w-8 -translate-y-1/2 cursor-pointer transition-[left,right,translate] duration-300 ease-in-out in-data-[side=left]:start-(--sidebar-width) in-data-[side=left]:group-data-[collapsible=icon]:start-(--sidebar-width-icon) in-data-[side=left]:group-data-[collapsible=offcanvas]:start-(--rail-width,4rem) in-data-[side=right]:end-(--sidebar-width) in-data-[side=right]:group-data-[collapsible=icon]:end-(--sidebar-width-icon) in-data-[side=right]:group-data-[collapsible=offcanvas]:end-0 max-md:hidden",
                             {
-                                "in-data-[side=left]:-translate-x-2 hover:in-data-[side=left]:translate-x-1 in-data-[side=right]:translate-x-1 hover:in-data-[side=right]:-translate-x-2":
+                                "in-data-[side=left]:-translate-x-2 hover:in-data-[side=left]:translate-x-1 in-data-[side=right]:translate-x-1 hover:in-data-[side=right]:-translate-x-2 rtl:in-data-[side=left]:translate-x-2 rtl:hover:in-data-[side=left]:-translate-x-1 rtl:in-data-[side=right]:-translate-x-1 rtl:hover:in-data-[side=right]:translate-x-2":
                                     isOpen,
-                                "in-data-[side=left]:translate-x-1 in-data-[side=right]:-translate-x-1": !isOpen,
+                                "in-data-[side=left]:translate-x-1 in-data-[side=right]:-translate-x-1 rtl:in-data-[side=left]:-translate-x-1 rtl:in-data-[side=right]:translate-x-1":
+                                    !isOpen,
                             },
                             className,
                         )}
@@ -431,14 +438,17 @@ const SidebarRail = <T extends string>({
                         type="button"
                         {...properties}
                     >
-                        <div
-                            aria-hidden="true"
-                            className="before:bg-muted-foreground after:bg-muted-foreground pointer-events-none h-6 w-4 opacity-50 transition-all ease-in-out group-data-[state=collapsed]:translate-x-0 before:absolute before:top-[calc(50%-7px)] before:h-[9px] before:w-0.5 before:rounded-full before:transition-all after:absolute after:bottom-[calc(50%-7px)] after:h-[9px] after:w-0.5 after:rounded-full after:transition-all in-data-[side=left]:translate-x-2 in-data-[side=left]:before:left-[calc(50%-1px)] in-data-[side=left]:after:left-[calc(50%-1px)] in-data-[side=right]:ml-auto in-data-[side=right]:-translate-x-2 in-data-[side=right]:before:left-[calc(50%+1)] in-data-[side=right]:after:left-[calc(50%+1)] in-[[data-slot=sidebar-rail]:hover]:opacity-100 in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:translate-x-1 group-data-[state=collapsed]:in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:translate-x-3 group-data-[state=collapsed]:group-data-[collapsible=icon]:in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:translate-x-1 in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:before:rotate-45 group-data-[state=collapsed]:in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:before:-rotate-45 in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:after:-rotate-45 group-data-[state=collapsed]:in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:after:rotate-45 in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:-translate-x-1 group-data-[state=collapsed]:in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:-translate-x-3 group-data-[state=collapsed]:group-data-[collapsible=icon]:in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:-translate-x-1 in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:before:-rotate-45 group-data-[state=collapsed]:in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:before:rotate-45 in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:after:rotate-45 group-data-[state=collapsed]:in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:after:-rotate-45"
-                        />
+                        {/* The grip is drawn for a left-to-right page and mirrored as a whole on a right-to-left one. */}
+                        <div className="[direction:ltr] rtl:-scale-x-100">
+                            <div
+                                aria-hidden="true"
+                                className="before:bg-muted-foreground after:bg-muted-foreground pointer-events-none h-6 w-4 opacity-50 transition-all ease-in-out group-data-[state=collapsed]:translate-x-0 before:absolute before:top-[calc(50%-7px)] before:h-[9px] before:w-0.5 before:rounded-full before:transition-all after:absolute after:bottom-[calc(50%-7px)] after:h-[9px] after:w-0.5 after:rounded-full after:transition-all in-data-[side=left]:translate-x-2 in-data-[side=left]:before:left-[calc(50%-1px)] in-data-[side=left]:after:left-[calc(50%-1px)] in-data-[side=right]:ml-auto in-data-[side=right]:-translate-x-2 in-data-[side=right]:before:left-[calc(50%+1)] in-data-[side=right]:after:left-[calc(50%+1)] in-[[data-slot=sidebar-rail]:hover]:opacity-100 in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:translate-x-1 group-data-[state=collapsed]:in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:translate-x-3 group-data-[state=collapsed]:group-data-[collapsible=icon]:in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:translate-x-1 in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:before:rotate-45 group-data-[state=collapsed]:in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:before:-rotate-45 in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:after:-rotate-45 group-data-[state=collapsed]:in-data-[side=left]:in-[[data-slot=sidebar-rail]:hover]:after:rotate-45 in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:-translate-x-1 group-data-[state=collapsed]:in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:-translate-x-3 group-data-[state=collapsed]:group-data-[collapsible=icon]:in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:-translate-x-1 in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:before:-rotate-45 group-data-[state=collapsed]:in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:before:rotate-45 in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:after:rotate-45 group-data-[state=collapsed]:in-data-[side=right]:in-[[data-slot=sidebar-rail]:hover]:after:-rotate-45"
+                            />
+                        </div>
                     </button>
                 }
             />
-            <TooltipContent className="[&_span]:hidden" side={side === "right" ? "left" : "right"}>
+            <TooltipContent className="[&_span]:hidden" side={side === "right" ? "inline-start" : "inline-end"}>
                 {isOpen ? t`Collapse` : t`Expand`}
             </TooltipContent>
         </Tooltip>
@@ -449,7 +459,7 @@ const SidebarInset = ({ className, ...properties }: ComponentProps<"main">) => (
     <main
         className={cn(
             "bg-sidebar relative flex w-full flex-1 flex-col md:peer-data-[variant=inset]:bg-surface-main md:peer-data-[variant=inset]:surface-edge",
-            "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-2xl md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-1",
+            "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ms-0 md:peer-data-[variant=inset]:rounded-2xl md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ms-1",
             className,
         )}
         data-slot="sidebar-inset"
@@ -508,7 +518,7 @@ const SidebarGroupAction = ({ className, render, ...properties }: ComponentProps
         defaultTagName: "button",
         props: {
             className: cn(
-                "text-brand-black dark:text-brand-white ring-sidebar-ring hover:dark:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-md p-0 outline-hidden transition-transform focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+                "text-brand-black dark:text-brand-white ring-sidebar-ring hover:dark:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute end-3 top-3.5 flex aspect-square w-5 items-center justify-center rounded-md p-0 outline-hidden transition-transform focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
                 // Increases the hit area of the button on mobile.
                 "after:absolute after:-inset-2 md:after:hidden",
                 "group-data-[collapsible=icon]:hidden",
@@ -534,7 +544,7 @@ const SidebarMenuItem = ({ className, ...properties }: ComponentProps<"li">) => 
 );
 
 const sidebarMenuButtonVariants = cva(
-    "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-hidden ring-sidebar-ring transition-[width,height,padding] web:hover:dark:bg-sidebar-accent web:hover:text-sidebar-accent-foreground focus-visible:ring-2 active:dark:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:dark:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-gray-200 data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
+    "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-start text-sm outline-hidden ring-sidebar-ring transition-[width,height,padding] web:hover:dark:bg-sidebar-accent web:hover:text-sidebar-accent-foreground focus-visible:ring-2 active:dark:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:dark:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-gray-200 data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
     {
         defaultVariants: {
             size: "default",
@@ -597,7 +607,7 @@ const SidebarMenuButton = <T extends string>({
             align="center"
             className="mx-1 ml-1 rounded p-1 hover:bg-gray-200"
             hidden={!isOpen || isMobile}
-            side="right"
+            side="inline-end"
             text={tooltipProps.children}
         >
             {button}
@@ -618,7 +628,7 @@ const SidebarMenuAction = ({
         defaultTagName: "button",
         props: {
             className: cn(
-                "text-brand-black dark:text-brand-white ring-sidebar-ring hover:dark:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 outline-hidden transition-transform focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+                "text-brand-black dark:text-brand-white ring-sidebar-ring hover:dark:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute end-1 top-1.5 flex aspect-square w-5 items-center justify-center rounded-md p-0 outline-hidden transition-transform focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
                 // Increases the hit area of the button on mobile.
                 "after:absolute after:-inset-2 md:after:hidden",
                 "peer-data-[size=sm]/menu-button:top-1",
@@ -639,7 +649,7 @@ const SidebarMenuAction = ({
 const SidebarMenuBadge = ({ className, ...properties }: ComponentProps<"div">) => (
     <div
         className={cn(
-            "text-brand-black dark:text-brand-white pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums select-none",
+            "text-brand-black dark:text-brand-white pointer-events-none absolute end-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums select-none",
             "peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[active=true]/menu-button:text-sidebar-accent-foreground",
             "peer-data-[size=sm]/menu-button:top-1",
             "peer-data-[size=default]/menu-button:top-1.5",
@@ -687,7 +697,7 @@ const SidebarMenuSkeleton = ({
 const SidebarMenuSub = ({ className, ...properties }: ComponentProps<"ul">) => (
     <ul
         className={cn(
-            "border-sidebar-border mx-3.5 flex min-w-0 translate-x-px flex-col gap-1 border-l px-2.5 py-0.5",
+            "border-sidebar-border mx-3.5 flex min-w-0 translate-x-px rtl:-translate-x-px flex-col gap-1 border-s px-2.5 py-0.5",
             "group-data-[collapsible=icon]:hidden",
             className,
         )}
@@ -716,7 +726,7 @@ const SidebarMenuSubButton = ({
         defaultTagName: "a",
         props: {
             className: cn(
-                "text-brand-black dark:text-brand-white ring-sidebar-ring hover:-accent hover:text-sidebar-accent-foreground active:dark:bg-sidebar-accent active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 outline-hidden focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
+                "text-brand-black dark:text-brand-white ring-sidebar-ring hover:-accent hover:text-sidebar-accent-foreground active:dark:bg-sidebar-accent active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground flex h-7 min-w-0 -translate-x-px rtl:translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 outline-hidden focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
                 "data-[active=true]:dark:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground",
                 size === "sm" && "text-xs",
                 size === "md" && "text-sm",

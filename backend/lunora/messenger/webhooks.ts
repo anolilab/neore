@@ -137,7 +137,7 @@ export const resolveConnectionAndKeys = async <Key extends string>(
 
     // A bot answers with the owner's chats and memory, so an account an organization's sign-in rule or a suspension shuts out is
     // treated like a paused connection: the message is verified and dropped.
-    const { status } = await credentialAccess(connection.userId);
+    const { status } = await credentialAccess(connection.userId, undefined);
 
     return { connection, isPaused: connection.status === "paused" || status !== "ok", keys: keys as Record<Key, string> };
 };
