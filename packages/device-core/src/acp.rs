@@ -27,7 +27,8 @@ use crate::acp_question::{
     PendingView as QuestionView, QuestionRequest, Waiting as QuestionWaiting,
 };
 use crate::acp_worktree::{
-    consent_for, consent_for_id, project_trusted, prune, trust_project, AcpWorktree, FolderFeatures,
+    consent_for, consent_for_id, drop_agent_approvals, project_trusted, prune, trust_project,
+    AcpWorktree, FolderFeatures,
 };
 pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
@@ -614,7 +615,7 @@ impl DeviceState {
                             if settings.acp_agents[i].command != agent.command
                                 || settings.acp_agents[i].args != agent.args
                             {
-                                settings.acp_consents.retain(|c| c.agent_key != agent.key);
+                                drop_agent_approvals(settings, &agent.key);
                             }
 
                             // A command that is no longer the installed one leaves its files with no owner, unless it
@@ -648,7 +649,7 @@ impl DeviceState {
                     }
 
                     settings.acp_agents.retain(|agent| agent.key != key);
-                    settings.acp_consents.retain(|c| c.agent_key != key);
+                    drop_agent_approvals(settings, &key);
                 }
                 AcpUpdate::Grant { agent_key, folder } => {
                     if !settings
@@ -739,7 +740,7 @@ impl DeviceState {
 
             // Every way an approval goes through this update (revoked, its agent removed or re-pointed, a variable that moves
             // the program) ends here, and a reinstall does the same in `acp_install.rs`: the switches and worktrees of a folder
-            // no agent is approved for go with it.
+            // no agent is approved for go with it. Only a reinstall keeps the worktrees.
             prune(settings);
 
             Ok(())

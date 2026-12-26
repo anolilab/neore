@@ -811,6 +811,34 @@ fn removing_the_agent_or_changing_its_program_drops_them_too() {
 }
 
 #[test]
+fn removing_the_agent_forgets_the_worktrees_its_update_kept() {
+    let world = registered("updated-removed");
+
+    world
+        .state
+        .change_settings(|settings| {
+            drop_updated_approvals(settings, "agent");
+            prune(settings);
+
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(world.state.settings().acp_worktrees.len(), 1);
+
+    world
+        .state
+        .acp_update(crate::acp::AcpUpdate::RemoveAgent {
+            key: "agent".into(),
+        })
+        .unwrap();
+
+    let settings = world.state.settings();
+
+    assert!(settings.acp_worktrees.is_empty());
+    assert!(settings.acp_updated_folders.is_empty());
+}
+
+#[test]
 fn a_second_approval_of_the_folder_keeps_the_worktrees_when_the_first_goes() {
     let world = registered("two-agents");
 

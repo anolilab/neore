@@ -211,7 +211,10 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   is a real directory; its `.git` file points into `<repo>/.git/worktrees/`, and the folder it names points back with its own
   `gitdir` file, which the agent cannot write, so a rewritten `.git` cannot borrow another worktree's folder; a relative
   `gitdir:` is read from the worktree). Every change of the approvals (`acp_update`, and a reinstall in `acp_install`)
-  prunes the switches and the worktrees of a folder no agent is approved for; a switch that is only turned off keeps its
+  prunes the switches and the worktrees of a folder no agent is approved for. A reinstall is an update, not the person's word: it
+  drops the approvals and switches, but `acp_updated_folders` keeps the folder's worktrees registered until the folder is approved
+  again (an existing container is accepted only with a registered identity, so forgetting them would refuse every later worktree).
+  They cover no session and the cleanup leaves them alone meanwhile; removing the agent or changing its program by hand forgets them. A switch that is only turned off keeps its
   entries, so the window can still list and remove the folders. A pairing and an unpair turn every switch off.
   **The terminal's writable set** for a worktree session is the worktree, the repository's `objects`, `refs`, `logs` and
   `worktrees/<id>` (each pinned by descriptor on Linux), with the rest of `.git` readable so git finds its configuration:

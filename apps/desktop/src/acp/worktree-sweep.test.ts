@@ -53,7 +53,10 @@ const makeCore = (worktrees: AcpWorktree[]) => {
     const view = (): AcpView => {
         return {
             agents: [],
-            consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: "/code/repo" }],
+            consents: [
+                { agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: "/code/repo" },
+                { agentKey: "claude", folderId: "f2", folderLabel: "other", folderPath: "/code/other" },
+            ],
             envNames: [],
             folderFeatures: { f1: { worktrees: true } },
             worktrees: [...registry],
@@ -323,6 +326,21 @@ describe("the cleanup of worktrees whose chat is gone", () => {
 
         expect(remove).not.toHaveBeenCalled();
         expect(sweep.view().kept).toEqual([]);
+    });
+
+    it("leaves the worktrees of a folder alone while no agent is approved for it, and keeps the person's keep", async () => {
+        const { backend, keeps, remove, sweep } = rig(
+            [entry("0a1b2c3d", { folderId: "f3" }), entry("ffeeddcc", { folderId: "f3" })],
+            { "0a1b2c3d": { since: 0, state: "deleted" } },
+            { keeps: [worktreeKey("f3", "ffeeddcc")] },
+        );
+
+        await sweep.run();
+
+        expect(backend.sent).toHaveLength(0);
+        expect(remove).not.toHaveBeenCalled();
+        expect(sweep.view()).toEqual({ kept: [], unlinked: [] });
+        expect(keeps.kept).toEqual(new Set([worktreeKey("f3", "ffeeddcc")]));
     });
 
     it("forgets a keep once the worktree is no longer registered", async () => {

@@ -4,7 +4,7 @@ import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
 import { worktreeKey } from "./worktree-locks";
 import type { RegistryCore, Removal, RemovalOutcome } from "./worktree-registry";
-import { keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
+import { approvalOf, keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
 import type { SaveRequest } from "./worktree-save";
 import { saveWork, WorktreeSaveRefused } from "./worktree-save";
 
@@ -322,16 +322,20 @@ export class WorktreeSweep {
         const worktrees = view.worktrees ?? [];
         const registered = new Set(worktrees.map((worktree) => worktreeKey(worktree.folderId, worktree.id)));
 
-        await this.options.keeps.prune(registered);
-        this.forgetGone(registered);
+        // A folder whose approval went with an agent's update keeps its worktrees on the list, and the person's Keep with them. Until it is
+        // approved again nothing there is this app's to touch or to show.
+        const covered = worktrees.filter((worktree) => approvalOf(view, worktree.folderId) !== undefined);
 
-        const answers = await this.ask([...new Set(worktrees.map((worktree) => worktree.id))]);
+        await this.options.keeps.prune(registered);
+        this.forgetGone(new Set(covered.map((worktree) => worktreeKey(worktree.folderId, worktree.id))));
+
+        const answers = await this.ask([...new Set(covered.map((worktree) => worktree.id))]);
 
         if (answers === undefined) {
             return;
         }
 
-        for (const worktree of worktrees) {
+        for (const worktree of covered) {
             // eslint-disable-next-line no-await-in-loop -- one worktree at a time: each removal is a git run in a folder of the person's
             await this.consider(worktree, answers.get(worktree.id), now);
         }
