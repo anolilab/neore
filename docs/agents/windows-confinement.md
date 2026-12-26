@@ -335,9 +335,55 @@ survives a restart, so a script that wants the entry can tell. An entry made by 
   managed computer.
 - **CI.** The test on the real device (`nul_access::allow`, a confined `> nul`, the tool's text, the re-apply, `nul_access::deny`) and the
   command line without `--persist` run on the hosted runners, which are thrown away (the precedent is `machine.rs`). The task and the copy are
-  made in a test only with `NEORE_NUL_TASK_TEST=1`, on the guests: see "Endpoint products". Their behaviour on the hosted images is not verified.
+  made in a test only with `NEORE_NUL_TASK_TEST=1`, on the guests, or by the manual workflow below with a signed build. Their behaviour on
+  the hosted images is not verified.
 - **Uninstall:** as for the home folders, by hand: `neore-host windows-deny-nul` before removing the app; without the binary,
   `schtasks /Delete /TN "Neore NUL access" /F` (if there is a task) and a restart.
+
+#### Running the NUL step with a signed build (`.github/workflows/windows-nul-signed.yml`)
+
+A workflow that only the owner starts, by hand (`workflow_dispatch`; never on a push, a pull request or a schedule). It builds the
+release host as `host-bundle.mjs` does for Windows x64 (the import check included), signs it, and runs the step on a `windows-latest`
+runner with that file, to produce the evidence this section asks for before `--persist` is offered to anyone: a signed build, and what
+Defender makes of it.
+
+```text
+gh workflow run windows-nul-signed.yml -f sign=true -f persist=false     # entry only, signed build
+gh workflow run windows-nul-signed.yml -f sign=true -f persist=true      # also --persist, its boot task and the unsigned control
+gh workflow run windows-nul-signed.yml -f sign=false                     # the unsigned build, as a control
+```
+
+`ref` (default `main`) is a branch, a tag or a 40-digit commit SHA; anything else is refused before the checkout.
+
+- **What the owner creates, once, by hand.** The environment **`windows-signing`** (Settings, Environments) with required reviewers, and in
+  it the secrets **`WINDOWS_SIGNING_CERT_BASE64`** (the `.pfx`, base64) and **`WINDOWS_SIGNING_CERT_PASSWORD`**. No value is in the
+  repository. Only the `sign` job reads them, after a reviewer approves it; with either empty the job writes why to its summary and fails
+  (it never falls back to the unsigned file). The timestamp server is the workflow's `TIMESTAMP_URL` (`http://timestamp.digicert.com`);
+  change it there if the certificate's issuer names another. `signtool verify /pa` passes only for a certificate that chains to a root the
+  runner trusts (one from a public CA does; a self-signed one does not, and the job fails at that step).
+- **Jobs.** `build` (prints the commit and the SHA-256 the reviewer approves) then `sign` (certificate imported to the runner's store, the
+  file deleted at once, the store entry removed in an `always()` step; the certificate is never uploaded) then `test`, which runs the
+  host under test from a folder of administrators on `windows-latest`: it records Windows, Defender (signatures, real-time protection,
+  behavior monitor, exclusions), reads the NUL device's list **before and prints it without asserting it** (hosted images differ, and
+  this is itself the measurement), then `windows-nul-status`, `windows-allow-nul`, a confined `cmd /c "echo hi > nul"` and the confined
+  git check (the suite's `with_the_entry_a_confined_git_makes_a_repository_and_a_commit` with `NEORE_NUL_GIT_WORK`), `windows-deny-nul`,
+  and the list again, which must equal the first. With `persist` it also runs `--persist`, starts the task once by hand, and removes
+  everything; then it runs the suite's own `NEORE_NUL_TASK_TEST=1` test as an **unsigned control** (that test starts the unsigned debug
+  host the test build made, not the signed file). A last `always()` step takes the entry, the task, the copy and the record out and checks
+  the list is back.
+- **The tier.** The test reads the decision (`DECISION ...`, not asserted: `NEORE_EXPECT_TIER` is unset). If the image has no process
+  container or no AppContainer access, the summary says "could not test" for the confined checks; that is a limit of the runner and not a
+  result about the entry. With a tier and the entry in place, a failing redirect or git is a failure of the workflow.
+- **What a result means.** The summary ends with a verdict. **Signed build, no Defender detection, real-time protection and the behavior
+  monitor on, no exclusion of the host's folder, and the confined git check passing is the evidence this section asks for from a hosted
+  runner**; any of those missing is named, and the run is then not that evidence. **A detection is a finding to record** (build, signature
+  version, what was flagged, whether it fell in the signed pass or the control) in [windows-confinement-measurements.md](windows-confinement-measurements.md)
+  ("The NUL step"), not a failure of the workflow; a quarantined host also cannot run `windows-deny-nul`, in which case the cleanup deletes the
+  task by name and says so.
+- **What it cannot be.** A hosted runner is not a managed computer: it has Microsoft's image defaults, no group policy and no second endpoint
+  product. A pass there does not replace the run on a managed computer that `--persist` still needs. The workflow was not dispatched when it
+  was written: the PowerShell, the `GetKernelObjectSecurity` read of the device and the signing steps have not run yet, so the first dispatch
+  is itself a test of the workflow.
 
 ### What is not shown
 
