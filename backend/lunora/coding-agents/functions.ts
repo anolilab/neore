@@ -452,6 +452,11 @@ const insertRun = async (ctx: MutationCtx, args: NewRun): Promise<{ error: strin
         return { error: "This chat was deleted" };
     }
 
+    // The same for a task: its deletion took its runs, and one started now would never be deleted.
+    if (args.taskId !== undefined && (await ctx.db.get("tasks", args.taskId)) === null) {
+        return { error: "This task was deleted" };
+    }
+
     const { now } = ctx;
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: every caller passes the run's owner from the server side (startSetupFix: ctx.user.userId; a task: its owner from the claim; the chat tool: the authenticated user). createRun is internal.
     const runId = await ctx.db.insert("codingAgentRuns", {

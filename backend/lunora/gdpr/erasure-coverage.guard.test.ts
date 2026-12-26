@@ -332,7 +332,6 @@ const THREAD_KEPT: Record<string, string> = {
     nodeExecutions: "a step of a workflow's run: it belongs to the run and goes with the account that started it (`workflow/gdpr.ts`)",
     persistentStreams: "a reply's live stream, swept after it ended (`chat/streaming/persistent/purge.ts`)",
     pullRequestGuides: "the guide belongs to the pull request; the chat is only where it was written",
-    taskRuns: "a run belongs to its task and is deleted with it (`tasks/functions.ts`)",
     usageBackfill:
         "one row per person: `threadId` is only the cursor of the walk over the person's chats, with no chat content, and a walk that stands on a deleted chat reads nothing and moves on (`usage/backfill.ts`)",
 };
@@ -366,6 +365,44 @@ describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_
         expect(
             Object.keys(known).filter((table) => deleted.has(table) || !columns[table]?.includes("threadId")),
             "remove the entry: the chat deletion now deletes it, or it has no threadId column",
+        ).toStrictEqual([]);
+    });
+});
+
+/** Roots of a task's deletion: the procedure, and the job that takes the pages it leaves (`tasks/functions.ts`, `tasks/gdpr.ts`). */
+const TASK_DELETE_ROOTS = ["deleteTask", "eraseDeletedTaskRows"];
+
+/** Tables keyed by a task that the task's own deletion leaves in place, and why. */
+const TASK_KEPT: Record<string, string> = {
+    taskSuggestions:
+        "an idea the person accepted or dismissed: its `taskId` only records which task an accept created, and the idea is the person's own (`tasks/gdpr.ts#deleteUserTasks` takes it with the account)",
+};
+
+describe("a deleted task leaves no row of a table keyed by it", { timeout: SCAN_TIMEOUT_MS }, () => {
+    const columns = schemaColumns();
+    const index = functionIndex(files);
+
+    it("reads a call graph worth checking", () => {
+        expect(tablesReachedFrom(index, TASK_DELETE_ROOTS).size).toBeGreaterThan(2);
+    });
+
+    it("deletes, or records why not, each table with a taskId column", () => {
+        const deleted = tablesReachedFrom(index, TASK_DELETE_ROOTS);
+        const keyed = Object.keys(columns).filter((table) => columns[table]?.includes("taskId"));
+
+        expect(keyed.length).toBeGreaterThan(2);
+        expect(
+            keyed.filter((table) => !deleted.has(table) && !(table in TASK_KEPT)).toSorted(byName),
+            "table(s) keyed by taskId that the task's deletion (`tasks/functions.ts#deleteTask`) does not delete: delete them in `tasks/gdpr.ts#deleteRowsOfTask`, or list them in TASK_KEPT with the reason",
+        ).toStrictEqual([]);
+    });
+
+    it("lists no table that the deletion now takes, or the schema no longer has", () => {
+        const deleted = tablesReachedFrom(index, TASK_DELETE_ROOTS);
+
+        expect(
+            Object.keys(TASK_KEPT).filter((table) => deleted.has(table) || !columns[table]?.includes("taskId")),
+            "remove the entry: the task's deletion now deletes it, or it has no taskId column",
         ).toStrictEqual([]);
     });
 });

@@ -419,6 +419,43 @@ describe("createRun in a chat that was deleted", () => {
     it("still starts a run in a live chat", async () => {
         expect(await startIn("live")).not.toStrictEqual({ error: "This chat was deleted" });
     });
+
+    it("starts no run for a task that was deleted, and still starts one for a task that is there", async () => {
+        const [gone, live] = await harness.run(async (ctx: any) => {
+            const userId = await ctx.db.insert("user", { createdAt: 1, email: "dana@example.com", emailVerified: true, name: "Dana Tester", updatedAt: 1 });
+            const task = {
+                attemptCount: 0,
+                createdAt: 1,
+                dependsOn: [],
+                instructions: "Do it",
+                maxRepairRounds: 1,
+                recurring: false,
+                status: "running",
+                title: "T",
+                updatedAt: 1,
+                userId,
+            };
+            const goneTaskId = await ctx.db.insert("tasks", task);
+            const liveTaskId = await ctx.db.insert("tasks", task);
+
+            await ctx.db.delete("tasks", goneTaskId);
+
+            const start = async (taskId: string) =>
+                await ctx.runMutation(createRun, {
+                    agent: "claude_code",
+                    openPr: false,
+                    prompt: "fix the failing test",
+                    repoUrl: "https://github.com/a/b.git",
+                    taskId,
+                    userId,
+                });
+
+            return [await start(goneTaskId), await start(liveTaskId)];
+        });
+
+        expect(gone).toStrictEqual({ error: "This task was deleted" });
+        expect(live).not.toStrictEqual({ error: "This task was deleted" });
+    });
 });
 
 describe("createRun in an organization that lists its models", () => {
