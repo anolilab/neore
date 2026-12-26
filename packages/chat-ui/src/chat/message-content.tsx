@@ -231,7 +231,7 @@ const makeDefaultToolCall = (
         const detailLabelClass = cn("font-mono text-xs", !isError && "text-muted-foreground");
 
         return (
-            <div className={cn("mb-4 rounded-xl", isError ? "bg-destructive/10 surface-hairline" : "surface-flat")}>
+            <div className={cn("not-prose mb-4 rounded-xl", isError ? "bg-destructive/10 surface-hairline" : "surface-flat")}>
                 <button
                     aria-expanded={isExpanded}
                     className={cn("flex w-full items-center gap-2 p-3 text-left text-sm font-medium", isError && "text-destructive")}
@@ -608,7 +608,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
     const input = part.input as { code?: string } | undefined;
 
     return (
-        <div className="border-border mb-4 overflow-hidden rounded-lg border">
+        <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
             {/* Header with code toggle */}
             {input?.code && (
                 <button
@@ -746,7 +746,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
         const actionLabel = input?.action === "navigate" ? t`Navigating to ${target}...` : (browserLoadingLabels[input?.action ?? ""] ?? t`Browser working...`);
 
         return (
-            <div className="border-border bg-muted mb-4 flex items-center gap-3 rounded-lg border px-4 py-3">
+            <div className="not-prose border-border bg-muted mb-4 flex items-center gap-3 rounded-lg border px-4 py-3">
                 <div className="border-border border-t-muted-foreground size-5 animate-spin rounded-full border-2" />
                 <div className="min-w-0 flex-1">
                     <span className="text-muted-foreground text-sm">{actionLabel}</span>
@@ -779,7 +779,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
     // If we have a screenshot, show it prominently
     if (output && screenshotSource) {
         return (
-            <div className="border-border mb-4 overflow-hidden rounded-lg border">
+            <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
                 {/* Header */}
                 <div className="border-border bg-muted flex items-center gap-2 border-b px-3 py-2">
                     <Globe aria-hidden="true" className="text-muted-foreground size-3.5" />
@@ -812,7 +812,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
         const doneLabel = browserDoneLabels[input?.action ?? ""];
 
         return (
-            <div className="border-border mb-4 overflow-hidden rounded-lg border">
+            <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
                 <div className="bg-muted flex items-center gap-2 px-3 py-2">
                     <Globe aria-hidden="true" className="text-success-foreground size-3.5" />
                     <span className="text-muted-foreground text-xs font-medium">{doneLabel ?? input?.action ?? t`Browser`}</span>
@@ -833,7 +833,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
     // Error state
     if (isError || output?.error) {
         return (
-            <div className="border-destructive/30 bg-destructive/10 mb-4 flex items-start gap-2 rounded-lg border px-4 py-3">
+            <div className="not-prose border-destructive/30 bg-destructive/10 mb-4 flex items-start gap-2 rounded-lg border px-4 py-3">
                 <AlertCircle className="text-destructive mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                     <span className="text-destructive text-sm font-medium">{t`Browser error`}</span>

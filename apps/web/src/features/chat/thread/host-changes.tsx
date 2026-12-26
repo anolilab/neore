@@ -68,10 +68,12 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
     };
 
     return (
-        <section
+        // A group, not a landmark: every reply can have one.
+        <div
             aria-label={t`Files changed by this turn`}
             className="not-prose surface-raised my-2 overflow-hidden rounded-xl text-sm"
             data-testid="host-changes"
+            role="group"
         >
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <p className="font-medium">
@@ -168,7 +170,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                     </DialogContent>
                 </Dialog>
             )}
-        </section>
+        </div>
     );
 };
 
