@@ -8,8 +8,9 @@ name: "PR triage"
 # `semantic-pull-request.yml`, `pr-size.yml`, `labeler.yml` and `allo-allo.yaml`.
 #
 # The job keeps the name `Semantic Pull Request`, the check the `main` ruleset
-# requires, and only the title check can turn it red: the labelling and comment
-# steps run whatever the title check says and never fail the job.
+# requires. Only the title check fails it: the labelling and comment steps run
+# whatever the title check says, may fail without failing the job, and each has a
+# short timeout so a slow API cannot run the job out of time.
 #
 # SECURITY: `pull_request_target` runs with the base repository's token. Nothing here
 # checks out or runs the pull request's code: every step reads the event payload or
@@ -36,13 +37,26 @@ concurrency:
 
 permissions: {}
 
+env:
+    ISSUE_WELCOME: >
+        It looks like this is your first issue. Welcome! 👋
+        One of the project maintainers will be with you as soon as possible. We
+        appreciate your patience. To safeguard the health of the project, please
+        take a moment to read our [code of conduct](../blob/main/.github/CODE_OF_CONDUCT.md).
+    PR_WELCOME: >
+        It looks like this is your first pull request. 🎉
+        Thank you for your contribution! One of the project maintainers will triage
+        and assign the pull request for review. We appreciate your patience. To
+        safeguard the health of the project, please take a moment to read our
+        [code of conduct](../blob/main/.github/CODE_OF_CONDUCT.md).
+
 jobs:
     pull-request:
         name: "Semantic Pull Request"
-        # A closed pull request only needs the merge thanks; one closed unmerged needs nothing.
-        if: "github.repository == 'anolilab/neore' && github.event_name == 'pull_request_target' && (github.event.action != 'closed' || github.event.pull_request.merged)"
+        # A closed pull request needs only the merge thanks, and only when it merged into main.
+        if: "github.repository == 'anolilab/neore' && github.event_name == 'pull_request_target' && (github.event.action != 'closed' || (github.event.pull_request.merged && github.event.pull_request.base.ref == 'main'))"
         runs-on: "ubuntu-24.04"
-        timeout-minutes: 5
+        timeout-minutes: 10
         permissions:
             contents: "read"
             issues: "write" # to create the size labels and comment
@@ -75,6 +89,8 @@ jobs:
 
             - name: "Explain the title format"
               if: "always() && steps.lint_pr_title.outputs.error_message != null"
+              continue-on-error: true
+              timeout-minutes: 2
               uses: "marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe" # v4.0.2
               with:
                   header: "pr-title-lint-error"
@@ -92,6 +108,8 @@ jobs:
             # Replaces a previous error comment once the title is fixed.
             - name: "Thank for the title"
               if: "steps.lint_pr_title.outcome == 'success'"
+              continue-on-error: true
+              timeout-minutes: 2
               uses: "marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe" # v4.0.2
               with:
                   header: "pr-title-lint-error"
@@ -103,6 +121,7 @@ jobs:
             - name: "Sync the size label"
               if: "!cancelled() && github.event.action != 'closed'"
               continue-on-error: true
+              timeout-minutes: 2
               uses: "actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3" # v9.0.0
               env:
                   IGNORE_PATHS: |
@@ -173,6 +192,7 @@ jobs:
             - name: "Label by changed paths"
               if: "!cancelled() && github.event.action != 'closed'"
               continue-on-error: true
+              timeout-minutes: 2
               uses: "actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13" # v7.0.0
               with:
                   repo-token: "${{ secrets.GITHUB_TOKEN }}"
@@ -181,19 +201,18 @@ jobs:
             - name: "Welcome a first pull request"
               if: "!cancelled() && github.event.action == 'opened' && github.event.pull_request.base.ref == 'main'"
               continue-on-error: true
+              timeout-minutes: 2
               uses: "actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d" # v3.1.0
               with:
                   repo_token: "${{ secrets.GITHUB_TOKEN }}"
-                  pr_message: >
-                      It looks like this is your first pull request. 🎉
-                      Thank you for your contribution! One of the project maintainers will triage
-                      and assign the pull request for review. We appreciate your patience. To
-                      safeguard the health of the project, please take a moment to read our
-                      [code of conduct](../blob/main/.github/CODE_OF_CONDUCT.md).
+                  # first-interaction requires both messages on either event.
+                  issue_message: "${{ env.ISSUE_WELCOME }}"
+                  pr_message: "${{ env.PR_WELCOME }}"
 
             - name: "Thank the author for the merge"
-              if: "github.event.action == 'closed' && github.event.pull_request.merged && github.event.pull_request.base.ref == 'main'"
+              if: "github.event.action == 'closed'"
               continue-on-error: true
+              timeout-minutes: 2
               uses: "actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3" # v9.0.0
               env:
                   AUTHOR: "${{ github.event.pull_request.user.login }}"
@@ -257,6 +276,7 @@ jobs:
         timeout-minutes: 5
         permissions:
             issues: "write" # to comment
+            pull-requests: "read" # the action lists the author's pull requests too
         steps:
             - name: "Harden Runner"
               uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
@@ -267,8 +287,6 @@ jobs:
               uses: "actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d" # v3.1.0
               with:
                   repo_token: "${{ secrets.GITHUB_TOKEN }}"
-                  issue_message: >
-                      It looks like this is your first issue. Welcome! 👋
-                      One of the project maintainers will be with you as soon as possible. We
-                      appreciate your patience. To safeguard the health of the project, please
-                      take a moment to read our [code of conduct](../blob/main/.github/CODE_OF_CONDUCT.md).
+                  # first-interaction requires both messages on either event.
+                  issue_message: "${{ env.ISSUE_WELCOME }}"
+                  pr_message: "${{ env.PR_WELCOME }}"

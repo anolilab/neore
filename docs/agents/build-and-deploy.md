@@ -281,6 +281,6 @@ scripts/profile-worker-startup.ts <dir> <main>`. Local profiles swing ~100 ms (m
   (`cla`, not `cla / CLA`). That is why `cla.yml` writes the shared CLA job out, named `cla / CLA`, instead of calling it
   with an `if:` that skips members.
 - **Pull request bots share one runner.** `pr-triage.yml` is the title check, the size and path labels and the AlloAllo
-  welcome, in one job named `Semantic Pull Request`; only the title check can fail it. CLA and Vouch skip organization
+  welcome, in one job named `Semantic Pull Request`; only the title check fails it (the other steps may fail alone and time out after 2 minutes). CLA and Vouch skip organization
   members (the agents' pull requests come from the owner's account) and bots before a runner is asked for, using the
   event's `author_association`.
