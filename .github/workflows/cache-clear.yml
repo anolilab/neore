@@ -10,8 +10,8 @@ name: "Clean up a closed pull request"
 # preview and release workflow. A run still going a while after its cancel (one that
 # ignores it, as about one in four did when this was done by hand) is force-cancelled.
 #
-# A pull request from a fork gets a read-only token here: its cancels and deletes
-# fail and only warn. Nothing is checked out.
+# A pull request from a fork gets a read-only token here: its runs are left alone,
+# and its cache deletes fail and only warn. Nothing is checked out.
 on: # yamllint disable-line rule:truthy
     pull_request:
         types:
@@ -33,7 +33,9 @@ jobs:
               with:
                   egress-policy: "audit"
 
+            # A fork's pull request gets a read-only token here, so its runs cannot be cancelled.
             - name: "Cancel the pull request's runs"
+              if: "github.event.pull_request.head.repo.full_name == github.repository"
               shell: "bash"
               env:
                   GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
@@ -41,25 +43,23 @@ jobs:
                   BRANCH: "${{ github.event.pull_request.head.ref }}"
                   HEAD_REPO: "${{ github.event.pull_request.head.repo.full_name }}"
                   CLOSED_AT: "${{ github.event.pull_request.closed_at }}"
+                  PR_NUMBER: "${{ github.event.pull_request.number }}"
                   SELF: "${{ github.run_id }}"
               run: |
                   set -euo pipefail
 
-                  if [[ -z "${HEAD_REPO}" ]]; then
-                      echo "The head repository is gone; nothing to match runs against."
-                      exit 0
-                  fi
-
-                  # Every status a run has before it completes.
+                  # Every status a run has before it completes. A run that names pull requests must name this one:
+                  # another open pull request from the same branch keeps its runs.
                   ids="$(
                       for status in requested queued pending waiting in_progress; do
                           gh api -X GET "repos/${GH_REPO}/actions/runs" -f branch="${BRANCH}" -f status="${status}" -F per_page=100 --paginate
-                      done | jq -r --arg repo "${HEAD_REPO}" --arg closed "${CLOSED_AT}" --arg self "${SELF}" '
+                      done | jq -r --arg repo "${HEAD_REPO}" --arg closed "${CLOSED_AT}" --arg self "${SELF}" --argjson pr "${PR_NUMBER}" '
                           .workflow_runs[]
                           | select((.id | tostring) != $self)
                           | select(.head_repository.full_name == $repo)
                           | select(.event == "pull_request" or .event == "pull_request_target")
                           | select(.created_at < $closed)
+                          | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == $pr))
                           | select(.path | test("^\\.github/workflows/(deploy|preview|release)[^/]*$") | not)
                           | .id' | sort -u
                   )"
@@ -76,6 +76,7 @@ jobs:
 
                   # Up to two minutes for the cancels to land, then force the runs that did not stop.
                   for _ in 1 2 3 4 5 6 7 8; do
+                      sleep 15
                       left=""
                       for id in ${ids}; do
                           status="$(gh api "repos/${GH_REPO}/actions/runs/${id}" --jq '.status')" || status="unknown"
@@ -83,7 +84,6 @@ jobs:
                       done
                       ids="${left}"
                       [[ -n "${ids}" ]] || break
-                      sleep 15
                   done
 
                   for id in ${ids}; do
