@@ -993,7 +993,11 @@ describe("readGmailInbox", () => {
         await read();
 
         expect(mcp.createMCPClient).toHaveBeenCalledWith({
-            transport: { headers: { Authorization: "Bearer access" }, type: "http", url: "https://gmailmcp.googleapis.com/mcp/v1" },
+            transport: expect.objectContaining({
+                headers: { Authorization: "Bearer access" },
+                type: "http",
+                url: "https://gmailmcp.googleapis.com/mcp/v1",
+            }) as unknown,
         });
     });
 

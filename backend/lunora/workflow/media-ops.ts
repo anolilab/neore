@@ -145,7 +145,7 @@ const downloadFrame = async (url: string, falType: string): Promise<Blob> => {
     // Checked before the download: a 3xx would name a host fal did not.
     const download = await fetchOk(assertFalMediaUrl(url), {
         errorPrefix: "Frame download failed",
-        redirect: "error",
+        redirect: "manual",
         timeoutMs: FETCH_TIMEOUT_LONG_MS,
     });
     const declaredType = falType || frameTypeOf(download.headers.get("content-type"));
@@ -178,7 +178,8 @@ export const extractFrameImage = async (
     onSubmitted?: () => void,
 ): Promise<Blob> => {
     // Every request that carries the key refuses a redirect: a 3xx would otherwise be
-    // followed to whatever host it names, with the `Authorization` header.
+    // followed to whatever host it names, with the `Authorization` header. "manual" hands
+    // the 3xx to `fetchOk`, which throws on it; a Worker does not know "error".
     const headers = { Authorization: `Key ${apiKey}` };
     const submit = await fetchOk(`https://${FAL_QUEUE_HOST}/${FRAME_EXTRACT_ENDPOINT}`, {
         body: JSON.stringify({ frame_type: FAL_FRAME_TYPE[frame], video_url: videoUrl }),
@@ -186,7 +187,7 @@ export const extractFrameImage = async (
         headers: { ...headers, "Content-Type": "application/json" },
         includeBody: true,
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
     });
 
     // fal has accepted the request, so it is billed from here on, whatever the rest of the call does.
@@ -204,11 +205,11 @@ export const extractFrameImage = async (
     const deadline = Date.now() + EXTRACT_DEADLINE_MS;
 
     while (Date.now() < deadline) {
-        const statusResponse = await fetchOk(statusUrl, { errorPrefix: "fal.ai frame status failed", headers, redirect: "error" });
+        const statusResponse = await fetchOk(statusUrl, { errorPrefix: "fal.ai frame status failed", headers, redirect: "manual" });
         const status = (await statusResponse.json()) as { error?: string; status?: string };
 
         if (status.status === "COMPLETED") {
-            const resultResponse = await fetchOk(resultUrl, { errorPrefix: "fal.ai frame result failed", headers, redirect: "error" });
+            const resultResponse = await fetchOk(resultUrl, { errorPrefix: "fal.ai frame result failed", headers, redirect: "manual" });
             const result = (await resultResponse.json()) as FalExtractResult;
             const image = result.images?.[0];
 
