@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
 import schema from "../schema";
-import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
+import { ACCOUNT_CLOSED_CODE, ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import type { RunGraph } from "./graph";
 import { getAccountForRun, launchRun, repeatRun, resolveAccountWithoutSession } from "./launch";
 
@@ -130,6 +130,6 @@ describe(resolveAccountWithoutSession, () => {
 
     it("answers the owner's own plan, and refuses a suspended owner", async () => {
         await expect(resolve(false)).resolves.toStrictEqual({ isAdmin: false, isAnonymous: false, orgId: undefined, plan: null });
-        await expect(resolve(true)).rejects.toThrow(ACCOUNT_CLOSED_MESSAGE);
+        await expect(resolve(true)).rejects.toMatchObject({ code: "FORBIDDEN", data: { code: ACCOUNT_CLOSED_CODE }, message: ACCOUNT_CLOSED_MESSAGE });
     });
 });

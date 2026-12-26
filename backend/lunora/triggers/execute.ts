@@ -12,7 +12,7 @@ import { parseCustomModelId } from "@neore/ai/models";
 import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { SANDBOX_TOOLS } from "../chat/lib/tool-builder";
-import { AgentRunError } from "../chat/lib/agent-run";
+import { AgentRunError, readableRunError } from "../chat/lib/agent-run";
 import { agentPromptText } from "../chat/lib/agent-prompt";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
 import { MAX_LENGTH } from "../lib/validators";
@@ -613,9 +613,10 @@ export const executeTrigger = internalAction
             } catch (error) {
                 const userFixable = isUserFixableRunError(error);
                 // The owner reads this in the trigger history; the raw error is logged only.
-                // A run's own refusal carries a message written for the owner, which says what to fix.
+                // A run's own refusal carries a message written for the owner, whether or not it counts toward pausing the trigger.
                 // A custom model's other failures are the owner's endpoint to fix, so they are worded that way.
-                const errorMessage = userFixable ? error.message : toUserFacingError(error, { customEndpoint: parseCustomModelId(model) !== null });
+                const errorMessage =
+                    readableRunError(error) ?? (userFixable ? error.message : toUserFacingError(error, { customEndpoint: parseCustomModelId(model) !== null }));
 
                 console.error(`[Triggers] Trigger ${trigger.name} failed:`, error);
 
