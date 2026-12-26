@@ -7,12 +7,15 @@ export const codeAt = (text: string, index: number): number => text.codePointAt(
 export const isSpace = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
 
 /**
- * What a reader that goes on past a quote with no end keeps from one tag to the next. A closing quote that is missing from the rest of the
- * page is missing for every later tag too, so it is looked for once per quote character, not once per tag.
+ * What a reader that goes on past a quote with no end keeps from one tag to the next.
+ *
+ * Once the page has shown a quote with no closing quote, its quotes can no longer be trusted: every later tag ends at the first `>` after
+ * its `<`. A scan that went on to look for the quote again from each tag would read to that quote from every tag before it, and a page of
+ * thousands of tags would be read thousands of times.
  */
 export interface UnclosedQuotes {
-    /** The quote characters that have no closing quote left in the page. */
-    missing: Set<string>;
+    /** Set by `endOfTag` when it met a quote with no closing quote. */
+    hasUnclosedQuote: boolean;
     /** Told how many characters a search looked at, for the readers that count their work. */
     note: (characters: number) => void;
 }
@@ -22,9 +25,21 @@ export interface UnclosedQuotes {
  * right after an `=` (and the white space after it).
  *
  * A quote with no closing quote ends the search (-1) unless `unclosed` is given; with it, the tag ends at the first `>` after `from`, as it
- * would had the quote been text.
+ * would had the quote been text, and so does every tag after it.
  */
 export const endOfTag = (html: string, from: number, unclosed?: UnclosedQuotes): number => {
+    const plainEnd = (): number => {
+        const end = html.indexOf(">", from);
+
+        unclosed?.note((end === -1 ? html.length : end) - from);
+
+        return end;
+    };
+
+    if (unclosed?.hasUnclosedQuote) {
+        return plainEnd();
+    }
+
     let index = from;
 
     while (index < html.length) {
@@ -44,25 +59,18 @@ export const endOfTag = (html: string, from: number, unclosed?: UnclosedQuotes):
             const quote = html.charAt(index);
 
             if (quote === '"' || quote === "'") {
-                const isKnownMissing = unclosed?.missing.has(quote) === true;
-                const close = isKnownMissing ? -1 : html.indexOf(quote, index + 1);
+                const close = html.indexOf(quote, index + 1);
 
-                if (!isKnownMissing) {
-                    unclosed?.note((close === -1 ? html.length : close) - index);
-                }
+                unclosed?.note((close === -1 ? html.length : close) - index);
 
                 if (close === -1) {
                     if (!unclosed) {
                         return -1;
                     }
 
-                    unclosed.missing.add(quote);
+                    unclosed.hasUnclosedQuote = true;
 
-                    const end = html.indexOf(">", from);
-
-                    unclosed.note((end === -1 ? html.length : end) - from);
-
-                    return end;
+                    return plainEnd();
                 }
 
                 index = close + 1;

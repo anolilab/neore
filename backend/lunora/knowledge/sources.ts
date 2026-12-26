@@ -167,14 +167,14 @@ const endOfElement = (html: string, name: string, from: number, note: (character
  * configured. Blank lines between blocks matter: the chunker splits on them.
  *
  * One forward pass over a stranger's page, up to {@link MAX_URL_BYTES}: a tag runs from its `<` to the first `>` outside a quoted attribute
- * value (`endOfTag`), a comment, an element or a quote whose end the page never has is looked for once (nothing after it can close it), and
+ * value (`endOfTag`), a comment or an element whose end the page never has is looked for once, and once a quote has no end every later tag ends at its first `>` (nothing after it can close it), and
  * a `<` with no `>` left ends the search. A pattern per construct would read to the end of the page again from every opener that stays open.
  */
 export const htmlToText = (html: string, stats?: ReadStats): string => {
     const parts: string[] = [];
     const note = counter(stats);
     const neverClosed = new Set<string>();
-    const unclosedQuotes: UnclosedQuotes = { missing: new Set(), note };
+    const unclosedQuotes: UnclosedQuotes = { hasUnclosedQuote: false, note };
     let hasCommentEnd = true;
     let copied = 0;
     let at = 0;
@@ -271,7 +271,7 @@ export const htmlToText = (html: string, stats?: ReadStats): string => {
 export const htmlTitle = (html: string, stats?: ReadStats): string | undefined => {
     const note = counter(stats);
     const open = TITLE_OPEN_RE.exec(html);
-    const tagEnd = open ? endOfTag(html, open.index + open[0].length, { missing: new Set(), note }) : -1;
+    const tagEnd = open ? endOfTag(html, open.index + open[0].length, { hasUnclosedQuote: false, note }) : -1;
 
     TITLE_CLOSE_RE.lastIndex = tagEnd + 1;
 

@@ -46,6 +46,7 @@ const MARKUP: ReadonlyArray<Case> = [
     ["1 MB of '< '", () => "< ".repeat(500_000)],
     ["50,000 quotes that never close", () => '<a b="'.repeat(SOME)],
     ["50,000 quotes that close in the next tag", () => "<a b='x>".repeat(SOME)],
+    ["50,000 quoted '>' and a last quote that never closes", () => `${"<a ='>'".repeat(SOME)}="`],
     ["entities past the last code point", () => "&#99999999;&#xFFFFFFFF;".repeat(SOME)],
 ];
 

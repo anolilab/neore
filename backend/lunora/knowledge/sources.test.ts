@@ -78,6 +78,8 @@ describe(htmlToText, () => {
         ['<a title="never closed>x</a><p>y</p>', "xy"],
         ["<a title='never closed>x</a><p>y</p>", "xy"],
         ['<a title = "a > b">x</a>', "x"],
+        // After a quote with no end, every tag of the page ends at its first `>`.
+        ["<a t='1 > 0'>x</a><b t=\"never closed>y</b><i t='1 > 0'>z</i>", "xy 0'>z"],
     ])("ends a tag at the first `>` outside a quoted value: %j", (input, expected) => {
         expect(htmlToText(input)).toBe(expected);
     });
