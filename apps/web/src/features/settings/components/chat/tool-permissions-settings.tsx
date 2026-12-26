@@ -13,6 +13,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
+import { mcpNameKey, storedToolMode } from "@neore/backend/chat/mcp-tool-key";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
@@ -158,7 +159,7 @@ const ToolGroup: FC<ToolGroupProps> = ({ description, error, grants, isSaving, o
                     isSaving={isSaving}
                     key={tool.key}
                     onChange={onChange}
-                    override={overrides[tool.key]}
+                    override={storedToolMode(overrides, tool.key)}
                     tool={tool}
                 />
             ))}
@@ -168,7 +169,7 @@ const ToolGroup: FC<ToolGroupProps> = ({ description, error, grants, isSaving, o
 
 /** `mcp:<server>:<tool>` / `connector:<slug>:<tool>` / `builtin:<tool>` to a name a person reads. */
 const describeGrantKey = (key: string): { server?: string; tool: string } => {
-    const [source, ...rest] = key.split(":");
+    const [source, ...rest] = mcpNameKey(key).split(":");
     const tool = rest.at(-1) ?? key;
 
     return source === "builtin" || rest.length < 2 ? { tool } : { server: rest.slice(0, -1).join(":"), tool };

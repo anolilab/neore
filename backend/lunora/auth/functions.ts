@@ -39,6 +39,7 @@ import { runAfterOnShard } from "../lib/shard-scheduler";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { liveTrustedServers } from "../chat/lib/low-risk-trust";
+import { savedServerKeys } from "../chat/lib/mcp-tool-key";
 import { callerRestrictsFull } from "../chat/lib/new-chat-mode";
 import { normalizeSearchDomainBlocklist } from "../chat/tools/search-domains";
 import { addsBackupTwice, backupFilterRejection, eligibleBackupModel, MAX_BACKUP_MODELS, storedBackupModels } from "../chat/lib/backup-model";
@@ -288,6 +289,20 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
 
         if (trusted?.some((entry) => entry.startsWith("mcp:"))) {
             toStore.lowRiskTrustedServers = liveTrustedServers(trusted, toStore.mcpServers as { name: string; url: string }[]);
+        }
+    }
+
+    // So do the allows given for its tools: they are kept only while a saved server has the name and address they were given for.
+    if (tableName === "aiUserPreferences" && Array.isArray(toStore.mcpServers)) {
+        const { toolPermissionGrants, toolPermissions } = { ...settings, ...toStore } as Partial<Doc<"aiUserPreferences">>;
+        const isSaved = await savedServerKeys(toStore.mcpServers as { name: string; url: string }[]);
+
+        if (toolPermissions) {
+            toStore.toolPermissions = Object.fromEntries(Object.entries(toolPermissions).filter(([key, mode]) => mode !== "auto" || isSaved(key)));
+        }
+
+        if (toolPermissionGrants) {
+            toStore.toolPermissionGrants = Object.fromEntries(Object.entries(toolPermissionGrants).filter(([key]) => isSaved(key)));
         }
     }
 
