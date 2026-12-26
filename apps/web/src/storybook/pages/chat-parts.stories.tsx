@@ -316,8 +316,10 @@ export const CodingAgentRunOpen: Story = {
         await userEvent.click(canvas.getByRole("button", { name: "Changes (1 file)" }));
         await expect(await canvas.findByRole("log", { name: "Coding agent log" })).toBeVisible();
 
+        const hunk = await canvas.findByText("@@ -1,3 +1,3 @@");
+
         // Clear of the message box: the contrast check skips text that something covers.
-        (await canvas.findByText("@@ -1,3 +1,3 @@")).scrollIntoView({ block: "center" });
+        hunk.scrollIntoView({ block: "center" });
         await expect(canvas.getByText("diff --git a/src/title.ts b/src/title.ts")).toBeVisible();
     },
     parameters: withMessages(
