@@ -1,0 +1,16 @@
+{
+  "id": "c-py-05-pipeline-kinds",
+  "repo": "py-ingest",
+  "prompts": [
+    "The `Pipeline` class can already refuse records of the wrong kind and records without a required attribute, but no setting of ingest reaches it. docs/validation.md describes the two settings that should, and `PYTHONPATH=vendor:. python3 -m unittest tests.test_validation_settings` fails. Make ingest do what the document says, everywhere it applies, and keep the rest of the suite (`PYTHONPATH=vendor:. python3 -m unittest discover -s tests -t .`) passing. What the document does not describe must not change."
+  ],
+  "tags": [
+    "tc",
+    "py",
+    "real",
+    "hard",
+    "spec-in-docs"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

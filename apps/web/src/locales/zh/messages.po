@@ -6468,8 +6468,8 @@ msgid "Ask a Side Question"
 msgstr "提出旁支问题"
 
 #: src/features/chat/aside/composer-ask-aside.tsx
-msgid "Ask a side question without interrupting the reply"
-msgstr "在不打断回复的情况下提出旁支问题"
+#~ msgid "Ask a side question without interrupting the reply"
+#~ msgstr "在不打断回复的情况下提出旁支问题"
 
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
@@ -13648,8 +13648,8 @@ msgid "Deep Work"
 msgstr "深度工作"
 
 #: src/features/marketing/data/tutorials.ts
-msgid "Deep Work mode"
-msgstr "深度工作模式"
+#~ msgid "Deep Work mode"
+#~ msgstr "深度工作模式"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 msgid "Deep work progress"
@@ -15557,8 +15557,12 @@ msgid "Each task run also counts as a message. A run that is checked and tried a
 msgstr "每次任务运行也算一条消息。检查后重新运行会再次计数。"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Each trigger creates a new chat and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your chat list."
-msgstr "每个触发器都会创建一个新聊天，并以最多 25 次迭代运行你的智能体（深度工作模式）。结果会显示在你的聊天列表中。"
+#~ msgid "Each trigger creates a new chat and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your chat list."
+#~ msgstr "每个触发器都会创建一个新聊天，并以最多 25 次迭代运行你的智能体（深度工作模式）。结果会显示在你的聊天列表中。"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Each trigger creates a new chat, and your agent may take up to 25 steps in it. Results are visible in your chat list."
+msgstr "每个触发器都会创建一个新聊天，你的智能体最多可以在其中执行 25 步。结果会显示在你的聊天列表中。"
 
 #: src/features/develop/components/readiness-card.tsx
 msgid "Earlier reviews could not all be read."
@@ -16149,8 +16153,8 @@ msgid "Enable deep work mode"
 msgstr "开启深度工作模式"
 
 #: src/features/marketing/data/tutorials.ts
-msgid "Enable Deep Work mode for complex multi-step tasks. The AI will iterate up to 25 times to complete your request."
-msgstr "为复杂的多步骤任务开启深度工作模式。AI 会最多迭代 25 次来完成你的请求。"
+#~ msgid "Enable Deep Work mode for complex multi-step tasks. The AI will iterate up to 25 times to complete your request."
+#~ msgstr "为复杂的多步骤任务开启深度工作模式。AI 会最多迭代 25 次来完成你的请求。"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -36980,6 +36984,7 @@ msgid "Run this dataset against at least two models to compare them."
 msgstr "用至少两个模型运行此数据集即可进行比较。"
 
 #: src/features/chat/goal/composer-goal.tsx
+#: src/features/marketing/data/tutorials.ts
 msgid "Run until done"
 msgstr "运行直至完成"
 
@@ -38831,6 +38836,10 @@ msgstr "{userName} 的会话"
 #: src/features/admin/components/audit-log-card.tsx
 msgid "Sessions Revoked"
 msgstr "会话已吊销"
+
+#: src/features/marketing/data/tutorials.ts
+msgid "Set a goal for work with many steps. The AI keeps going until a review says the goal is met."
+msgstr "为步骤较多的工作设定一个目标。AI 会持续工作，直到检查确认目标已达成。"
 
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Set a password for your account"

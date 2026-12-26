@@ -22,7 +22,10 @@ interface SettingsPageProps {
     onBack: () => void;
 }
 
-const sectionTitle = "text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400";
+const sectionTitle = "text-muted-foreground text-xs font-normal";
+const row = "border-border flex min-h-12 items-center justify-between gap-3 border-b py-2 text-sm";
+const pillButton =
+    "border-border hover:bg-accent focus-visible:ring-ring flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50";
 
 export function SettingsPage({ agentBrowser, onBack }: SettingsPageProps) {
     const { data: session } = useSession();
@@ -58,67 +61,71 @@ export function SettingsPage({ agentBrowser, onBack }: SettingsPageProps) {
 
     return (
         <div className="flex h-full flex-col">
-            <header className="flex shrink-0 items-center gap-2 border-b border-gray-200 px-3 py-2.5 dark:border-gray-800">
+            <header className="border-border flex shrink-0 items-center gap-1 border-b px-2 py-2">
                 <button
                     aria-label="Back"
-                    className="flex size-7 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                    className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-8 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
                     onClick={onBack}
                     type="button"
                 >
                     <ArrowLeftIcon aria-hidden="true" className="size-4" />
                 </button>
-                <h1 className="text-sm font-semibold text-gray-800 dark:text-gray-100">Settings</h1>
+                <h1 className="ps-1 text-sm font-semibold outline-none" data-initial-focus tabIndex={-1}>
+                    Settings
+                </h1>
             </header>
 
-            <main className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 py-4 text-sm text-gray-800 dark:text-gray-100">
-                <section aria-labelledby="settings-account" className="flex flex-col gap-2">
+            <main className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 py-4 text-sm">
+                <section aria-labelledby="settings-account" className="flex flex-col">
                     <h2 className={sectionTitle} id="settings-account">
                         Account
                     </h2>
-                    <p className="truncate">{session?.user.email}</p>
-                    <button
-                        className="flex w-fit items-center gap-1.5 rounded-md border border-gray-200 px-3 py-1.5 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-800"
-                        disabled={isSigningOut || !session}
-                        onClick={() => {
-                            if (session) {
-                                void signOut(session.sessionId);
-                            }
-                        }}
-                        type="button"
-                    >
-                        <LogOutIcon aria-hidden="true" className="size-4" />
-                        {isSigningOut ? "Signing out…" : "Sign out"}
-                    </button>
+                    <div className={row}>
+                        <p className="min-w-0 truncate">{session?.user.email}</p>
+                        <button
+                            className={pillButton}
+                            disabled={isSigningOut || !session}
+                            onClick={() => {
+                                if (session) {
+                                    void signOut(session.sessionId);
+                                }
+                            }}
+                            type="button"
+                        >
+                            <LogOutIcon aria-hidden="true" className="size-4" />
+                            {isSigningOut ? "Signing out…" : "Sign out"}
+                        </button>
+                    </div>
                     {signOutFailed && (
-                        <p className="text-xs text-red-600 dark:text-red-400" role="alert">
+                        <p className="text-destructive pt-2 text-xs" role="alert">
                             Sign-out did not finish: this browser could not forget the account. Try again.
                         </p>
                     )}
                 </section>
 
-                <section aria-labelledby="settings-chat" className="flex flex-col gap-3">
+                <section aria-labelledby="settings-chat" className="flex flex-col">
                     <h2 className={sectionTitle} id="settings-chat">
                         Chat
                     </h2>
-                    <div className="flex flex-col gap-1.5">
-                        <span id={modelLabelId}>Default model for new chats</span>
-                        <div aria-labelledby={modelLabelId} role="group">
+                    <div className={row}>
+                        <span id={modelLabelId}>Model for new chats</span>
+                        <div aria-labelledby={modelLabelId} className="min-w-0" role="group">
                             <ModelPickerButton
-                                className="h-8 max-w-full text-xs"
+                                className="h-8 max-w-[200px] gap-1 px-2 text-sm"
                                 modelId={settings?.defaultModelId ?? DEFAULT_CHAT_MODEL}
                                 models={models}
                                 onSelect={(defaultModelId) => {
                                     void updateSettings({ defaultModelId });
                                 }}
                                 size="sm"
-                                variant="outline"
+                                variant="ghost"
                             />
                         </div>
                     </div>
-                    <label className="flex flex-col gap-1.5" htmlFor={languageId}>
-                        <span>Translate selections into</span>
+                    <label className={row} htmlFor={languageId}>
+                        <span>Translate into</span>
                         <select
-                            className="h-8 rounded-md border border-gray-200 bg-white px-2 text-sm focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none dark:border-gray-700 dark:bg-gray-900"
+                            className="bg-background text-foreground focus-visible:ring-ring h-8 max-w-[200px] rounded-md px-1 text-sm focus-visible:ring-2 focus-visible:outline-none"
                             id={languageId}
                             onChange={(event) => {
                                 void updateSettings({ translateLanguage: event.target.value });
@@ -138,22 +145,22 @@ export function SettingsPage({ agentBrowser, onBack }: SettingsPageProps) {
                     <AgentBrowserSection isElsewhere={agentBrowser.isElsewhere} state={agentBrowser.state} titleClass={sectionTitle} userId={session.user.id} />
                 )}
 
-                <section aria-labelledby="settings-shortcuts" className="flex flex-col gap-2">
+                <section aria-labelledby="settings-shortcuts" className="flex flex-col">
                     <h2 className={sectionTitle} id="settings-shortcuts">
                         Keyboard shortcuts
                     </h2>
-                    <dl className="flex flex-col gap-1">
+                    <dl>
                         {commands
                             .filter((command) => command.description)
                             .map((command) => (
-                                <div className="flex justify-between gap-2" key={command.name}>
+                                <div className={row} key={command.name}>
                                     <dt>{command.description}</dt>
-                                    <dd className="font-mono text-xs text-gray-600 dark:text-gray-400">{command.shortcut || "Not set"}</dd>
+                                    <dd className="text-muted-foreground shrink-0 text-xs">{command.shortcut || "Not set"}</dd>
                                 </div>
                             ))}
                     </dl>
                     <button
-                        className="flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-xs text-gray-600 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none dark:text-gray-400 dark:hover:bg-gray-800"
+                        className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring mt-2 flex h-8 w-fit items-center gap-1.5 rounded-full px-3 text-xs focus-visible:ring-2 focus-visible:outline-none"
                         onClick={() => {
                             if (IS_FIREFOX) {
                                 void firefoxBrowser()?.commands?.openShortcutSettings();
@@ -168,18 +175,18 @@ export function SettingsPage({ agentBrowser, onBack }: SettingsPageProps) {
                     </button>
                 </section>
 
-                <section aria-labelledby="settings-connection" className="flex flex-col gap-2">
+                <section aria-labelledby="settings-connection" className="flex flex-col">
                     <h2 className={sectionTitle} id="settings-connection">
                         Connection
                     </h2>
-                    <dl className="flex flex-col gap-1.5 text-xs">
+                    <dl className="text-xs">
                         {[
                             ["App", APP_URL],
                             ["Backend", LUNORA_URL],
                             ["LLM gateway", LLM_GATEWAY_URL],
                         ].map(([label, value]) => (
-                            <div className="flex flex-col" key={label}>
-                                <dt className="text-gray-500 dark:text-gray-400">{label}</dt>
+                            <div className="border-border flex flex-col gap-0.5 border-b py-2.5" key={label}>
+                                <dt className="text-muted-foreground">{label}</dt>
                                 <dd className="font-mono break-all">{value || "Not configured"}</dd>
                             </div>
                         ))}

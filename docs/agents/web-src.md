@@ -48,7 +48,6 @@ apps/web/src/
 | Global state         | providers/                                                 | React context providers                      |
 | **Lunora/cRPC**      | **lib/lunora/**, **packages/client-runtime/src/**          | **cRPC shim, QueryClient, Lunora hooks**     |
 | **Trigger settings** | **features/settings/components/chat/trigger-settings.tsx** | **Trigger CRUD page**                        |
-| **Auto-continue UI** | **packages/chat-ui/src/chat/**                             | **Composer toggle + status bar**             |
 
 ## cRPC INTEGRATION (a shim over `@lunora/react`)
 

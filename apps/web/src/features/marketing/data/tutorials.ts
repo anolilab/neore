@@ -38,10 +38,10 @@ export const TUTORIAL_GROUPS: { id: string; name: MessageDescriptor; tutorials: 
         name: msg`Advanced features`,
         tutorials: [
             {
-                description: msg`Enable Deep Work mode for complex multi-step tasks. The AI will iterate up to 25 times to complete your request.`,
+                description: msg`Set a goal for work with many steps. The AI keeps going until a review says the goal is met.`,
                 doc: "chat",
-                hash: "deep-work-mode-auto-continue",
-                title: msg`Deep Work mode`,
+                hash: "run-until-done-goals",
+                title: msg`Run until done`,
             },
             {
                 description: msg`Create documents, presentations, spreadsheets, and code artifacts directly in the chat canvas.`,

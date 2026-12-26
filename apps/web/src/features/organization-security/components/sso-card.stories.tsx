@@ -53,6 +53,7 @@ const handlersFor = ({
                         domainJoin: false,
                         ipRanges: [],
                         isAddressLimited: false,
+                        isTeamPlan: true,
                         organizationId: ORGANIZATION.id,
                         revision: 1,
                         sessionMaxHours: null,

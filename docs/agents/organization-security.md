@@ -85,3 +85,34 @@ account was a member, which its holder decided.
 
 Sessions, keys and computers live in three places (D1, and the person's own shard), and ending them takes several jobs. The access check reads the directory's row on every request, so
 the account is refused within the reader's memory (10 seconds) of the row being written, whatever the jobs have done by then, and a sign-in made afterwards is refused as well.
+
+## The Team plan and the security features
+
+With `TEAM_PLAN_LIMITS` on (`billing/team-plan.ts`), setting up or changing a security feature and reading the organization's usage analytics or audit log need an
+organization on Team. The order is: role, then whether the feature is open at all (`isSecurityFeatureOn`), then the plan, so nobody is told to buy Team for what is closed
+to them anyway, and a member who may not do it learns nothing about the plan. The plan is asked in the mutation that writes, after the owner proof, as well as wherever an action
+begins, so a plan that ends in between leaves nothing half made (`settings.saveRules`, `domain-store`, `scim/functions.saveToken`). Single sign-on has no `ctx.db`: it asks the
+`teamPlan` reader, once before discovery and once before the provider is stored.
+
+Freeze means nobody is locked out and what is set keeps holding. Enforcement (`rules.ts`, `access-reader.ts`, `access-rows.ts`), recording and the person's own GDPR export never ask.
+
+| Needs Team | Stays possible without it |
+| --- | --- |
+| Adding a domain; proving one never proved | Removing a domain; asking a proved one again; proving again one that lapsed; the daily re-check |
+| Connecting SSO; changing its address field to another one than is stored; metadata of another identity provider (another entity id) | Replacing the secret, client id or metadata of the same identity provider (the form's own body, which sends the stored address field back, included); removing it; signing in through it |
+| A first SCIM token | Renewing the token, disconnecting; every SCIM request, deactivation included |
+| A sign-in rule, a session limit, an address list, joining by domain, the audit log: setting or tightening | Taking one back, loosening it, switching it off |
+| Reading and exporting the audit log; the organization's usage view | Recording; a person's own usage and export |
+
+Loosening is decided against the stored row (`settings.tightensRules`): a rule that is weaker (`sso` to `strong`), a longer session, an address list that keeps every address it
+had, joining switched off. Anything it cannot call plainly looser (a swapped list), or a request that loosens one rule and tightens another, counts as tightening and is refused.
+A domain whose record went missing keeps `verifiedAt` (nothing reads it but `domain-store.ts`; sign-in and joining read `verifiedDomain`, which the lapse clears), so it counts as unproved
+everywhere while proving it again is a repair and needs no Team. Removing it and adding it again is a new listing and does. If another organization proved the domain meanwhile, the unique column refuses as before.
+A kept address range is one a new range of the same family, no longer in prefix, holds (`isRangeKept`): `/25` to `/24` is loosening.
+`updateOrganizationSso` has never asked the flag: it lets an owner mend a provider after the feature closed, and only a change (another address field, another identity provider) asks flag then plan, and only while the limit is in force.
+
+Where the plan is asked once and where twice: a rule, a domain listing, the first SCIM token, an audit-log read and the usage view ask once, in the mutation or query that writes or reads, after the owner proof
+(their actions ask the flag only, which cannot see the stored rules). Twice: proving a domain (in `readDomainForCheck`, before DNS is asked, and again in `markDomainVerified`, after) and connecting single
+sign-on (before discovery, and again before the provider is stored), because an outbound call sits between the two. The usage view asks in every batch of a walk. `saveRules` asks the plan before it
+checks that a provider is connected, so an organization that cannot connect one is not told to.
+Screens read `isTeamPlan` on `getOrganizationSecurity`, `getScim` and `/organization-sso/get`, and the code `TEAM_PLAN_REQUIRED` from the usage view and the audit log.

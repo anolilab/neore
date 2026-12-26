@@ -16,7 +16,7 @@ interface CanvasTextViewerProps {
 const CanvasTextViewer: FC<CanvasTextViewerProps> = ({ className, content }) => (
     <div
         className={cn(
-            "prose prose-slate dark:prose-invert max-w-none p-6",
+            "prose dark:prose-invert max-w-none p-6",
             "prose-headings:font-semibold",
             "prose-code:before:content-[''] prose-code:after:content-['']",
             "prose-pre:bg-muted prose-pre:rounded-lg",

@@ -1,7 +1,6 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import { MessageCircleQuestionIcon } from "lucide-react";
 import type { FC } from "react";
 
@@ -23,24 +22,17 @@ const ComposerAskAside: FC<ComposerAskAsideProps> = ({ onOpened }) => {
     const openAside = useOpenAside();
 
     return (
-        <Tooltip>
-            <TooltipTrigger
-                render={
-                    <button
-                        className={COMPOSER_MENU_ACTION}
-                        onClick={() => {
-                            openAside();
-                            onOpened?.();
-                        }}
-                        type="button"
-                    >
-                        <MessageCircleQuestionIcon aria-hidden="true" className="size-3.5" />
-                        {t`Ask a side question`}
-                    </button>
-                }
-            />
-            <TooltipContent>{t`Ask a side question without interrupting the reply`}</TooltipContent>
-        </Tooltip>
+        <button
+            className={COMPOSER_MENU_ACTION}
+            onClick={() => {
+                openAside();
+                onOpened?.();
+            }}
+            type="button"
+        >
+            <MessageCircleQuestionIcon aria-hidden="true" className="size-3.5" />
+            {t`Ask a side question`}
+        </button>
     );
 };
 

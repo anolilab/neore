@@ -1,8 +1,8 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { isThisWeek, isToday, isYesterday } from "date-fns";
-import { Loader2, PlusIcon } from "lucide-react";
+import { differenceInCalendarDays, isToday, isYesterday } from "date-fns";
+import { Loader2, SquarePen } from "lucide-react";
 
 import type { Thread } from "../types/thread";
 import cn from "../utils/cn";
@@ -21,10 +21,14 @@ interface ThreadListProps {
     threads: Thread[];
 }
 
-type DateGroup = "older" | "this-week" | "today" | "yesterday";
+type DateGroup = "last-7-days" | "older" | "pinned" | "today" | "yesterday";
 
-const getDateGroup = (creationTime: number): DateGroup => {
-    const date = new Date(creationTime);
+const getDateGroup = (thread: Thread): DateGroup => {
+    if (thread.pinnedAt !== undefined) {
+        return "pinned";
+    }
+
+    const date = new Date(thread.createdAt ?? thread._creationTime);
 
     if (isToday(date)) {
         return "today";
@@ -34,21 +38,22 @@ const getDateGroup = (creationTime: number): DateGroup => {
         return "yesterday";
     }
 
-    if (isThisWeek(date)) {
-        return "this-week";
+    if (differenceInCalendarDays(new Date(), date) < 7) {
+        return "last-7-days";
     }
 
     return "older";
 };
 
 const GROUP_LABELS: Record<DateGroup, MessageDescriptor> = {
+    "last-7-days": msg`Last 7 days`,
     older: msg`Older`,
-    "this-week": msg`This Week`,
+    pinned: msg`Pinned`,
     today: msg`Today`,
     yesterday: msg`Yesterday`,
 };
 
-const GROUP_ORDER: DateGroup[] = ["today", "yesterday", "this-week", "older"];
+const GROUP_ORDER: DateGroup[] = ["pinned", "today", "yesterday", "last-7-days", "older"];
 
 const SKELETON_ROWS = ["row-1", "row-2", "row-3", "row-4", "row-5", "row-6"];
 
@@ -59,8 +64,7 @@ const LoadingSkeleton = () => {
         <div aria-busy="true" aria-label={t`Loading threads`} className="flex flex-col gap-1 px-1" role="status">
             {SKELETON_ROWS.map((rowKey) => (
                 <div className="flex animate-pulse flex-col gap-1.5 rounded-lg px-2 py-2" key={rowKey}>
-                    <div className="h-3.5 w-3/4 rounded bg-gray-200 dark:bg-gray-700" />
-                    <div className="h-2.5 w-1/3 rounded bg-gray-100 dark:bg-gray-800" />
+                    <div className="bg-muted h-3.5 w-3/4 rounded" />
                 </div>
             ))}
         </div>
@@ -88,7 +92,7 @@ const ThreadList = ({
     }
 
     for (const thread of threads) {
-        const group = getDateGroup(thread.createdAt ?? thread._creationTime);
+        const group = getDateGroup(thread);
 
         grouped.get(group)!.push(thread);
     }
@@ -96,32 +100,15 @@ const ThreadList = ({
     const isEmpty = isLoading && threads.length === 0;
 
     return (
-        <div className="flex h-full flex-col">
-            {/* New Chat button */}
-            <div className="shrink-0 p-2">
-                <button
-                    className={cn(
-                        "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium",
-                        "bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800",
-                        "focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-none",
-                        "transition-colors",
-                    )}
-                    onClick={onCreateThread}
-                    type="button"
-                >
-                    <PlusIcon aria-hidden="true" className="size-4" />
-                    {t`New Chat`}
-                </button>
-            </div>
-
+        <div className="bg-background flex h-full flex-col">
             {/* Thread groups */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-2">
                 {isEmpty && <LoadingSkeleton />}
 
                 {!isEmpty && threads.length === 0 && (
                     <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
-                        <p className="text-sm text-gray-600 dark:text-gray-400">{t`No conversations yet`}</p>
-                        <p className="text-xs text-gray-600 dark:text-gray-400">{t`Start a new chat to get started`}</p>
+                        <p className="text-muted-foreground text-sm">{t`No conversations yet`}</p>
+                        <p className="text-muted-foreground text-xs">{t`Start a new chat to get started`}</p>
                     </div>
                 )}
 
@@ -136,11 +123,7 @@ const ThreadList = ({
 
                             return (
                                 <div className="mb-3" key={group}>
-                                    <div className="mb-1 px-2 py-1">
-                                        <span className="text-[11px] font-semibold tracking-wider text-gray-600 uppercase dark:text-gray-400">
-                                            {i18n._(GROUP_LABELS[group])}
-                                        </span>
-                                    </div>
+                                    <h2 className="text-muted-foreground px-3 pt-1 pb-1.5 text-xs font-normal">{i18n._(GROUP_LABELS[group])}</h2>
                                     <div className="flex flex-col gap-0.5">
                                         {groupThreads.map((thread) => (
                                             <ThreadItem
@@ -163,10 +146,9 @@ const ThreadList = ({
                             <div className="px-2 pt-1">
                                 <button
                                     className={cn(
-                                        "flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium",
-                                        "text-gray-600 hover:bg-gray-100 hover:text-gray-700",
-                                        "dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200",
-                                        "focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none",
+                                        "flex w-full items-center justify-center gap-2 rounded-full px-3 py-2 text-xs font-medium",
+                                        "text-muted-foreground hover:bg-accent hover:text-foreground",
+                                        "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
                                         "transition-colors",
                                     )}
                                     onClick={onLoadMore}
@@ -185,6 +167,22 @@ const ThreadList = ({
                         )}
                     </>
                 )}
+            </div>
+            {/* New chat: the primary row */}
+            <div className="shrink-0 p-3">
+                <button
+                    className={cn(
+                        "surface-raised text-foreground flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm font-semibold",
+                        "hover:bg-surface-row-hover",
+                        "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
+                        "transition-colors",
+                    )}
+                    onClick={onCreateThread}
+                    type="button"
+                >
+                    <SquarePen aria-hidden="true" className="size-4" />
+                    {t`New chat`}
+                </button>
             </div>
         </div>
     );

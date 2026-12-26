@@ -53,6 +53,13 @@ export const toChatMessages = (rows: ReadonlyArray<unknown>): ChatMessage[] =>
 
 const hasText = (message: ChatMessage): boolean => message.parts.some((part) => (textOf(part)?.trim().length ?? 0) > 0);
 
+/** A reply stopped while it only reasoned is saved with that alone: it is a saved reply, though it has no text. */
+const hasReasoning = (message: ChatMessage): boolean =>
+    message.parts.some((part) => part.type === "reasoning" && "text" in part && typeof part.text === "string" && part.text.trim().length > 0);
+
+/** The live copy of a stream that ended with nothing in it: no text and no reasoning came, so there is nothing to keep showing. */
+export const withoutEmptyLive = (live: LiveReply | null): LiveReply | null => (live && live.text === "" && live.reasoning === "" ? null : live);
+
 export interface LiveReply {
     /** The user message the reply answers — the persisted reply comes after it. */
     promptMessageId: string;
@@ -87,7 +94,7 @@ export const isReplyPersisted = (messages: ChatMessage[], live: Pick<LiveReply, 
                 (message) =>
                     message.role === "assistant" &&
                     message.status !== "pending" &&
-                    hasText(message) &&
+                    (hasText(message) || hasReasoning(message)) &&
                     (!live.speaker || message.speakerSkillId === live.speaker.skillId),
             )
     );

@@ -1,0 +1,43 @@
+{
+    "plain-error": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the ambiguity is an error but not an exit error with code 3",
+        "edits": [
+            { "file": "suggestions.go", "from": "return nil, Exit(msg, 3)", "to": "return nil, errors.New(msg)" },
+            { "file": "suggestions.go", "from": "import (\n\t\"fmt\"", "to": "import (\n\t\"errors\"\n\t\"fmt\"" }
+        ]
+    },
+    "names-sorted": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the matching names are listed alphabetically, not in the order the commands are declared",
+        "edits": [
+            {
+                "file": "suggestions.go",
+                "from": "msg += \": it matches \" + strings.Join(names, \", \")",
+                "to": "sort.Strings(names)\n\t\t\t\tmsg += \": it matches \" + strings.Join(names, \", \")"
+            },
+            { "file": "suggestions.go", "from": "import (\n\t\"fmt\"", "to": "import (\n\t\"fmt\"\n\t\"sort\"" }
+        ]
+    },
+    "hidden-counted-with-visible": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "hidden commands are matched together with the visible ones, so a visible match next to a hidden one is ambiguous",
+        "edits": [{ "file": "suggestions.go", "from": "if command.Hidden != hidden {\n\t\t\t\tcontinue\n\t\t\t}", "to": "_ = hidden" }]
+    },
+    "differently-written": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "the first matching name of a command is found with slices.IndexFunc instead of a loop with break",
+        "edits": [
+            {
+                "file": "suggestions.go",
+                "from": "for _, name := range command.Names() {\n\t\t\t\tif strings.HasPrefix(name, prefix) {\n\t\t\t\t\tmatch = command\n\t\t\t\t\tnames = append(names, name)\n\t\t\t\t\tbreak\n\t\t\t\t}\n\t\t\t}",
+                "to": "if i := slices.IndexFunc(command.Names(), func(name string) bool { return strings.HasPrefix(name, prefix) }); i >= 0 {\n\t\t\t\tmatch = command\n\t\t\t\tnames = append(names, command.Names()[i])\n\t\t\t}"
+            },
+            { "file": "suggestions.go", "from": "import (\n\t\"fmt\"", "to": "import (\n\t\"fmt\"\n\t\"slices\"" }
+        ]
+    }
+}

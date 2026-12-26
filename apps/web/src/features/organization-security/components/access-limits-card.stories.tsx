@@ -22,6 +22,7 @@ const handlersFor = ({ ipRanges = [], sessionMaxHours = null }: { ipRanges?: str
                         domainJoin: false,
                         ipRanges,
                         isAddressLimited: ipRanges.length > 0,
+                        isTeamPlan: true,
                         organizationId: ORGANIZATION.id,
                         revision: 1,
                         sessionMaxHours,
