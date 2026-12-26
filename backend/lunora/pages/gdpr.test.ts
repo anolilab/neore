@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- reading one field of an awaited row keeps each assertion on one line */
 /**
  * What a person wrote on someone else's page sits on that owner's shard, so their account erasure and their export must go there: also once
  * their access was removed, and for what a guest wrote before it merged into the account.

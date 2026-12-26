@@ -42,13 +42,13 @@ describe("startDeletionWorkflow", () => {
                 ...args,
             });
 
-        await expect(start({})).rejects.toThrow();
+        await expect(start({})).rejects.toThrow("workflow engine failed");
         expect(writes).toStrictEqual([
             { errorMessage: "The deletion stopped before it was complete", fromStatus: ["pending"], requestId: "request-1", status: "failed" },
         ]);
 
         // A successor's start is retried by the run that makes it: the request is still being worked on.
-        await expect(start({ instanceId: "deletion-request-1-abc" })).rejects.toThrow();
+        await expect(start({ instanceId: "deletion-request-1-abc" })).rejects.toThrow("workflow engine failed");
         expect(writes).toHaveLength(1);
     });
 });
