@@ -20,9 +20,12 @@ on: # yamllint disable-line rule:truthy
     workflow_dispatch: # yamllint disable-line rule:empty-values
 
 concurrency:
-    # Only the newest tree is worth a baseline; a nightly run is never superseded.
+    # A run is never cancelled once it holds the group. With merges minutes apart, cancelling on push left no run
+    # that finished, so `main` saved no Rust cache, no built Worker and no test timings, and every pull request
+    # built them again. GitHub keeps one more run pending and replaces it with the newest, so the tree tested next
+    # is still the latest one.
     group: "${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}"
-    cancel-in-progress: "${{ github.event_name == 'push' }}"
+    cancel-in-progress: false
 
 permissions:
     contents: "read" # to fetch code (actions/checkout)
