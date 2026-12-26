@@ -58,6 +58,8 @@ export interface SweepOptions {
     deviceId: () => string | undefined;
     endpoint: URL;
     fetch?: typeof fetch;
+    /** Deletes the file checkpoints of a worktree that is gone. Called inside the worktree's lock. */
+    forgetCheckpoints?: (worktree: AcpWorktree) => Promise<void>;
     /** Looks at what a worktree holds. Tests swap it. */
     inspect?: typeof inspectWorktree;
     /** Whether a session or a commit works in the worktree now. Asked inside the worktree's lock. */
@@ -416,6 +418,14 @@ export class WorktreeSweep {
 
         if (outcome.status === "removed" || outcome.status === "missing") {
             this.told.delete(key);
+
+            try {
+                await this.options.forgetCheckpoints?.(worktree);
+            } catch (error) {
+                // The next look at the stores finds it: nothing is where its worktree was.
+                this.log(`[neore-desktop] the checkpoints of a removed worktree could not be deleted: ${error instanceof Error ? error.message : String(error)}`);
+            }
+
             await this.report(worktree.id, "removed");
         } else if (outcome.status === "kept" && !this.told.has(key) && (await this.report(worktree.id, "kept"))) {
             // Only once the backend has it: a report that did not get through is made again by the next pass.

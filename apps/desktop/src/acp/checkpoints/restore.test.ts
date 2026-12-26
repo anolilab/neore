@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import type { World } from "../testing/checkpoint-world";
 import { git, trackedWorlds } from "../testing/checkpoint-world";
+import { folderKey, WorktreeLocks } from "../worktree-locks";
 import { CheckpointStore, removeFolderStores, removeUnapprovedStores } from "./store";
 import type { PlanRow } from "./types";
 
@@ -188,6 +189,69 @@ describe("restoring to before a prompt", () => {
         made.set.enabled = true;
         expect(await made.checkpoints.plan(made.root, `ckpt_${"0".repeat(40)}`)).toEqual({ phrase: "checkpoint_gone", status: "refused" });
         expect(made.readAll()["c.txt"]).toBe("c\n");
+    });
+
+    describe("when the pairing the call was signed under is over", () => {
+        it("refuses one that waited for the root's lock meanwhile", async () => {
+            const locks = new WorktreeLocks();
+            const made = world({ locks });
+            const [, second] = await threeTurns(made);
+            const plan = await planOf(made, second);
+            const before = made.readAll();
+            let release!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+            const held = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            const holding = locks.run(folderKey(made.root.folderId), async () => await held);
+            const applying = made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows));
+
+            made.set.withdrawn = true;
+            release();
+            await holding;
+
+            expect(await applying).toEqual({ phrase: "not_enabled", status: "refused" });
+            expect(made.readAll()).toEqual(before);
+        });
+
+        it("refuses one that is still reading the folder, and the same plan can be applied later", async () => {
+            let ends = false;
+            const made = world({
+                clock: () => {
+                    // The read of the folder is the first that asks for the time, after the look at the pairing.
+                    if (ends) {
+                        made.set.withdrawn = true;
+                    }
+
+                    return Date.now();
+                },
+            });
+            const [, second] = await threeTurns(made);
+            const plan = await planOf(made, second);
+            const before = made.readAll();
+
+            await made.checkpoints.idle();
+            ends = true;
+            expect(await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).toEqual({ phrase: "not_enabled", status: "refused" });
+            expect(made.readAll()).toEqual(before);
+
+            ends = false;
+            made.set.withdrawn = false;
+            expect(await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).toMatchObject({ status: "done" });
+        });
+
+        it("finishes one that has begun to write", async () => {
+            const made = world();
+            const [, second] = await threeTurns(made);
+            const plan = await planOf(made, second);
+
+            made.set.beforeWrite = () => {
+                made.set.withdrawn = true;
+            };
+
+            expect(await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).toMatchObject({ result: { phrase: "restored", restored: 3 }, status: "done" });
+            expect(made.readAll()).toEqual({ "a.txt": "a v1\n", "unrelated.txt": "mine\n" });
+        });
     });
 
     it("warns when another session recorded a state in the root after the point", async () => {

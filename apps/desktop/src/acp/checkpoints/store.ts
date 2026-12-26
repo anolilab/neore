@@ -15,12 +15,20 @@ export const STORE_FAILED = "the checkpoint store could not be made on this comp
 const ROOT_ID = /^[\w-]{1,80}$/u;
 const REF_PREFIX = "refs/neore/";
 const JOURNAL_FILE = /^restore-([\da-f]{16})\.json$/u;
+/** The name of a store this app made: the folder's id, and the worktree's after it. */
+const STORE_NAME = /^([\da-f]{16})(?:-([\da-f]{8}))?$/u;
 
 export interface StoreIndex {
     checkpoints: CheckpointRecord[];
     /** Plan tokens an apply has used: a token is good for one apply. */
     used: string[];
     v: 1;
+}
+
+/** When the store was last repacked, and whether something was dropped that is still on the disk. */
+export interface Upkeep {
+    due: boolean;
+    triedAt: number;
 }
 
 export interface OpenOptions {
@@ -97,7 +105,7 @@ export class CheckpointStore {
 
     public readonly rootId: string;
 
-    private readonly env: NodeJS.ProcessEnv;
+    public readonly env: NodeJS.ProcessEnv;
 
     private constructor(directory: string, rootId: string, env: NodeJS.ProcessEnv) {
         this.directory = directory;
@@ -125,7 +133,7 @@ export class CheckpointStore {
 
     public async readIndex(): Promise<StoreIndex> {
         try {
-            const parsed = JSON.parse(await readFile(path.join(this.directory, "index.json"), "utf8")) as Partial<StoreIndex>;
+            const parsed = JSON.parse(await readFile(this.indexPath, "utf8")) as Partial<StoreIndex>;
 
             return { checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [], used: Array.isArray(parsed.used) ? parsed.used : [], v: 1 };
         } catch {
@@ -133,16 +141,62 @@ export class CheckpointStore {
         }
     }
 
+    /** The index for a step that deletes what it does not name: `undefined` when there is none, and it throws when there is one that cannot be read. */
+    public async readIndexStrictly(): Promise<StoreIndex | undefined> {
+        let text: string;
+
+        try {
+            text = await readFile(this.indexPath, "utf8");
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+                return undefined;
+            }
+
+            throw error;
+        }
+
+        const parsed = JSON.parse(text) as Partial<StoreIndex>;
+
+        if (!Array.isArray(parsed.checkpoints)) {
+            throw new TypeError("not an index of checkpoints");
+        }
+
+        return { checkpoints: parsed.checkpoints, used: Array.isArray(parsed.used) ? parsed.used : [], v: 1 };
+    }
+
+    public async readUpkeep(): Promise<Upkeep> {
+        try {
+            const { due, triedAt } = JSON.parse(await readFile(path.join(this.directory, "upkeep.json"), "utf8")) as Partial<Upkeep>;
+
+            return { due: due === true, triedAt: typeof triedAt === "number" ? triedAt : 0 };
+        } catch {
+            return { due: false, triedAt: 0 };
+        }
+    }
+
+    public async writeUpkeep(upkeep: Upkeep): Promise<void> {
+        await writeAtomic(path.join(this.directory, "upkeep.json"), JSON.stringify(upkeep));
+    }
+
     public async writeIndex(index: StoreIndex): Promise<void> {
-        await writeAtomic(path.join(this.directory, "index.json"), JSON.stringify(index));
+        await writeAtomic(this.indexPath, JSON.stringify(index));
     }
 
     public journalPath(restoreId: string): string {
         return path.join(this.directory, `restore-${restoreId}.json`);
     }
 
+    public get indexPath(): string {
+        return path.join(this.directory, "index.json");
+    }
+
     public async journals(): Promise<string[]> {
-        const names = (await orUndefined(async () => await readdir(this.directory))) ?? [];
+        return (await orUndefined(async () => await this.journalsStrictly())) ?? [];
+    }
+
+    /** The journals for a step that deletes what they do not hold: it throws when they cannot be listed. */
+    public async journalsStrictly(): Promise<string[]> {
+        const names = await readdir(this.directory);
 
         return names.flatMap((name) => JOURNAL_FILE.exec(name)?.[1] ?? []);
     }
@@ -172,6 +226,23 @@ export const storeNames = async (dataDirectory: string): Promise<string[]> => {
 
         throw error;
     }
+};
+
+/** The folder and the worktree a store's name stands for; `undefined` for a name this app did not make. */
+export const rootOfStore = (name: string): { folderId: string; worktreeId?: string } | undefined => {
+    const found = STORE_NAME.exec(name);
+
+    return found === null ? undefined : { folderId: found[1] ?? "", ...(found[2] !== undefined && { worktreeId: found[2] }) };
+};
+
+/** The names of the trees the store keeps alive (`pin`). */
+export const pinned = async (run: RunGit): Promise<string[]> => {
+    const listed = await run(["for-each-ref", "--format=%(refname)", REF_PREFIX]);
+
+    return listed
+        .toString("utf8")
+        .split("\n")
+        .flatMap((name) => (name.startsWith(REF_PREFIX) ? [name.slice(REF_PREFIX.length)] : []));
 };
 
 /** Keeps a tree alive under a ref, so a prune that removes the ref is what lets `gc` drop it. */

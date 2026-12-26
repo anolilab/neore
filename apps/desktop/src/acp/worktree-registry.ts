@@ -40,11 +40,11 @@ export const keptMessage = (inspection: Inspection): string => {
 };
 
 /** The worktree the core lists under this folder id and worktree id. */
-export const registeredWorktree = (view: AcpView, folderId: string, id: string): AcpWorktree | undefined =>
+export const registeredWorktree = (view: Pick<AcpView, "worktrees">, folderId: string, id: string): AcpWorktree | undefined =>
     view.worktrees?.find((candidate) => candidate.folderId === folderId && candidate.id === id);
 
 /** The approval of a folder, by the id the core lists it under. */
-export const approvalOf = (view: AcpView, folderId: string): AcpView["consents"][number] | undefined =>
+export const approvalOf = (view: Pick<AcpView, "consents">, folderId: string): AcpView["consents"][number] | undefined =>
     view.consents.find((candidate) => candidate.folderId === folderId);
 
 interface RemoveRegisteredOptions {

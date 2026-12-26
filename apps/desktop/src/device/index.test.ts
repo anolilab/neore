@@ -1464,6 +1464,30 @@ describe("coding agents on a server", () => {
                     expect(vi.mocked(commitAndPush).mock.calls[0]?.[0].signal?.aborted).toBe(true);
                 });
 
+                it("refuses a restore that waited for its root's lock and gets it only afterwards", async () => {
+                    const folder = latch();
+                    const lock = vi.spyOn(WorktreeLocks.prototype, "run").mockImplementationOnce(async (_key, work) => {
+                        await folder.opened;
+
+                        return await work();
+                    });
+                    const restoring = deliver("c13", { checkpointId: `ckpt_${"e".repeat(40)}`, dryRun: false, kind: "restore", planToken: "a".repeat(64), selected: [0] });
+
+                    await vi.waitFor(() => expect(lock).toHaveBeenCalledOnce());
+                    lock.mockRestore();
+                    core.removalNoticeHolds.mockReturnValue(true);
+                    await contact();
+                    // The folder's switch is on: without the removal the answer is that the checkpoint is not there.
+                    const approved = JSON.parse(core.acpView()) as object;
+
+                    core.acpView.mockReturnValue(JSON.stringify({ ...approved, folderFeatures: { f1: { checkpoints: true } } }));
+
+                    folder.open();
+                    await restoring;
+
+                    expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not_enabled");
+                });
+
                 it("is left running when the notice does not hold", async () => {
                     core.removalNoticeHolds.mockReturnValue(false);
                     await contact();
@@ -3705,7 +3729,12 @@ describe("the copies kept for file checkpoints", () => {
         make("0123456789abcdef", "fedcba9876543210");
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
 
+        const consent = (folderId: string) => {
+            return { agentKey: "alpha", folderId, folderLabel: folderId, folderPath: `/${folderId}` };
+        };
+
         // Removing one approval leaves the other folder's copies.
+        core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents: [consent("0123456789abcdef"), consent("fedcba9876543210")], envNames: [] }));
         core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "alpha", folderId: "0123456789abcdef", op: "revoke" });
         expect(left()).toStrictEqual(["fedcba9876543210"]);
@@ -3714,6 +3743,15 @@ describe("the copies kept for file checkpoints", () => {
         core.acpView.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
         await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
         expect(left()).toStrictEqual([]);
+    });
+
+    it("stays for a folder that an agent's update left without an approval, when another folder is approved first", async () => {
+        make("0123456789abcdef", "fedcba9876543210");
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { args: [], command: "/bin/alpha", key: "alpha", label: "Alpha", op: "saveAgent" });
+        expect(left()).toStrictEqual(["0123456789abcdef", "fedcba9876543210"]);
     });
 
     // A folder that cannot be listed is not an empty one: root can read anything, so there is nothing to refuse.

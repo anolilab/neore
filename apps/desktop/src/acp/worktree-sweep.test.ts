@@ -147,6 +147,7 @@ const rig = (
     states: Record<string, Answer | "omit">,
     extra: {
         deviceId?: string | null;
+        forgetCheckpoints?: (worktree: AcpWorktree) => Promise<void>;
         inspect?: () => Promise<Inspection>;
         keeps?: string[];
         now?: () => number;
@@ -174,6 +175,7 @@ const rig = (
         keeps,
         locks,
         now: extra.now ?? (() => NOW),
+        ...(extra.forgetCheckpoints !== undefined && { forgetCheckpoints: extra.forgetCheckpoints }),
         ...(extra.onChange !== undefined && { onChange: extra.onChange }),
         remove: remove as never,
         ...(extra.inspect !== undefined && { inspect: extra.inspect as never }),
@@ -233,6 +235,26 @@ describe("the cleanup of worktrees whose chat is gone", () => {
         expect(core.acpWorktreeUnregister).toHaveBeenCalledWith("f1", "0a1b2c3d");
         expect(core.registry.map((candidate) => candidate.id)).toEqual(["ffeeddcc"]);
         expect(backend.reports().map((call) => call.body.outcomes)).toEqual([[{ id: "0a1b2c3d", state: "removed" }]]);
+    });
+
+    it.each(["removed", "missing"] as const)("deletes the checkpoints of a worktree that is %s, inside its lock, and tells the backend even when that fails", async (status) => {
+        const forgetCheckpoints = vi.fn(async () => {
+            throw new Error("busy");
+        });
+        const made = rig([entry("0a1b2c3d")], { "0a1b2c3d": { since: NOW - 8 * DAY, state: "archived" } }, {
+            forgetCheckpoints: async (worktree) => {
+                expect(made.locks.isHeld(worktreeKey("f1", worktree.id))).toBe(true);
+                await forgetCheckpoints();
+            },
+            remove: vi.fn(async () => {
+                return { status };
+            }),
+        });
+
+        await made.sweep.run();
+
+        expect(forgetCheckpoints).toHaveBeenCalledOnce();
+        expect(made.backend.reports()).toHaveLength(1);
     });
 
     it("moves with the cleanup's own clock: the same answer removes when the clock is eight days ahead", async () => {
