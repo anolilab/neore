@@ -427,6 +427,7 @@ const NOT_EXPORTED: Record<string, string> = {
     embeddings_1408: "vectors derived from text that is exported itself",
     embeddings_1536: "vectors derived from text that is exported itself",
     jwks: "the server's signing keys",
+    organizationSecurity: "an organization's rule about its members' sign-ins; no person's data in it",
     pagePresence: "who has a page open right now; expires in minutes",
     passkey: "a credential",
     payment_customers: "kept by the payment provider's module, not a table of this app's own user data",
