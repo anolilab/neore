@@ -335,6 +335,9 @@ describe("account deletion workflow: order", () => {
         before("delete-user-memory-reflection-final", "delete-user-embeddings-final");
         before("delete-user-embeddings", "delete-user-embeddings-final");
         before("delete-user-identity", "purge-user-document-history");
+        // The admin audit log is rewritten once the user row is gone: no admin action on the person can write their address behind it.
+        before("delete-user-identity", "anonymise-admin-audit-log");
+        before("anonymise-admin-audit-log", "purge-user-document-history");
         before("purge-user-document-history", "erase-post-hog-person");
         // A plugin skill create that passed its erasing check before the first sweeps can commit after them: the sweeps repeat while the
         // erasing marker is still set, and before the audited deletes' history is purged.
