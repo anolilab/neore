@@ -395,6 +395,7 @@ const makeCore = () => {
         promptSecret: vi.fn(),
         promptTouchId: vi.fn(async () => JSON.stringify({ again: false, answered: true, text: null })),
         reapIdleServers: vi.fn(async () => false),
+        removalNoticeHolds: vi.fn((_deviceId: string, _payload: string, _signature: string) => false),
         runningShellJobs: vi.fn(() => 0),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
         settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
@@ -1233,10 +1234,13 @@ describe("coding agents on a server", () => {
         /** The build's gateway address: no `NEORE_GATEWAY_URL` is defined for a test, so it is the development default. */
         const GATEWAY = "http://localhost:8787";
         const OWN_PLAN = JSON.stringify({ args: [], command: "agent", cwd: "/srv/app", env: {}, firstParty: true, gatewayRoute: true, scratch: false, secretNames: [] });
+        /** What the ingest answers from now on, when the test sets it. */
+        let answerIngest: (() => Response) | undefined;
         let backendPosts: { check?: string; deviceId?: string; folderId?: string; sessionId?: string; url: string }[];
 
         beforeEach(() => {
             backendPosts = [];
+            answerIngest = undefined;
             vi.stubGlobal(
                 "fetch",
                 vi.fn(async (url: unknown, init?: { body?: string }) => {
@@ -1246,6 +1250,10 @@ describe("coding agents on a server", () => {
 
                     if (String(url).endsWith("/hosts/gateway-token")) {
                         return Response.json({ budget: 5, expiresAt: 1, token: TOKEN });
+                    }
+
+                    if (answerIngest !== undefined && String(url).endsWith("/hosts/ingest")) {
+                        return answerIngest();
                     }
 
                     return Response.json(String(url).endsWith("/revoke") ? { revoked: 1 } : { ended: false, next: 0, threadId: "thread-1" });
@@ -1322,6 +1330,48 @@ describe("coding agents on a server", () => {
                 expect(backendPosts.indexOf(mintAndRevoke()[1] as never)).toBeLessThan(postsWhenPairingChanged ?? -1);
                 expect(mintAndRevoke()[1]).toMatchObject({ deviceId: "desk-1", sessionId: "s9" });
                 await vi.waitFor(() => expect(core.acpSessionClosed).toHaveBeenCalledWith("s9"));
+            });
+
+            describe("because the account removed this computer", () => {
+                /** The next thing this computer tells the backend: a second session opened in an approved folder. */
+                const contact = async (): Promise<void> => {
+                    const actual = await vi.importActual<typeof import("../acp/process")>("../acp/process");
+
+                    answerIngest = () => Response.json({ error: "device_removed", payload: "notice", signature: "signature" }, { status: 401 });
+                    core.acpView.mockReturnValue(
+                        JSON.stringify({
+                            agents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }],
+                            consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: scratch.work }],
+                        }),
+                    );
+                    core.acpPrepare.mockReturnValue(prepared({ callId: "c10", command: { ...START, sessionId: "s10", threadId: "t10" }, deviceId: "desk-1", server: null }));
+                    spawnAgent.mockImplementationOnce((plan_, key) => actual.spawnAgent(plan_, key));
+                    await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+                    await vi.waitFor(() => expect(core.removalNoticeHolds).toHaveBeenCalledWith("desk-1", "notice", "signature"), 5000);
+                };
+
+                it("is ended whatever the person approved, says so in the window, and starts none until the pairing changes", async () => {
+                    core.removalNoticeHolds.mockReturnValue(true);
+                    await contact();
+
+                    await vi.waitFor(() => {
+                        expect(core.acpSessionClosed).toHaveBeenCalledWith("s9");
+                        expect(core.acpSessionClosed).toHaveBeenCalledWith("s10");
+                    });
+                    expect(core.stopShellJobs).toHaveBeenCalledOnce();
+                    // Nothing of the person's is cleared from afar: the pairing stands until they unpair here.
+                    expect(core.settingsUpdate).not.toHaveBeenCalled();
+                    expect(await invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ isRemoved: true, paired: true });
+                    await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "claude", "/srv/app")).rejects.toThrow("removed from your account");
+                });
+
+                it("is left running when the notice does not hold", async () => {
+                    core.removalNoticeHolds.mockReturnValue(false);
+                    await contact();
+
+                    expect(core.acpSessionClosed).not.toHaveBeenCalledWith("s9");
+                    expect(await invoke(LOCAL_CHANNEL.settingsGet, localEvent())).not.toHaveProperty("isRemoved");
+                });
             });
 
             it("is left alone by a pairing of the same device: the account does not change, so nothing is revoked by the time the core is asked to pair", async () => {
@@ -3139,6 +3189,33 @@ describe("shutdown", () => {
         expect(core.stop).toHaveBeenCalledTimes(1);
         // What the agents and terminals detached goes too.
         expect(agentRunsKill).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("a start after the account removed this computer while it was off", () => {
+    it("learns it from the end of the turn the last run left, and starts no agent", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ error: "device_removed", payload: "notice", signature: "signature" }, { status: 401 })),
+        );
+        const firstFolder = fake.userData;
+
+        fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+        rmSync(firstFolder, { force: true, recursive: true });
+        writeFileSync(path.join(fake.userData, "acp-host-turns.json"), JSON.stringify({ turns: [{ sessionId: "s1", threadId: "thread-1", turnId: "t1" }] }));
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+        core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: true, roots: [] }));
+        core.acpView.mockReturnValue(
+            JSON.stringify({ agents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }], consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: "/srv/app" }] }),
+        );
+        core.removalNoticeHolds.mockReturnValue(true);
+        fake.handlers.clear();
+        registerDeviceIpc(options);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        await vi.waitFor(async () => expect(await invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ isRemoved: true }));
+        await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "claude", "/srv/app")).rejects.toThrow("removed from your account");
+        expect(spawnAgent).not.toHaveBeenCalled();
     });
 });
 

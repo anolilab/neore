@@ -118,6 +118,7 @@ registerModule(registry, "acp_ingest", await import("./ingest"));
 registerModule(registry, "acp_fork_hold", await import("./fork-hold"));
 registerModule(registry, "acp_handoff", await import("./handoff"));
 registerModule(registry, "acp_upload", await import("./upload"));
+registerModule(registry, "devices_internal", { removalNoticeOf: deviceInternals.removalNoticeOf });
 registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
 registerModule(registry, "agent_streams", await import("../agent/streams"));
@@ -2298,6 +2299,67 @@ describe("stopping and revoking", () => {
         expect(reply?.error).toMatch(REMOVED);
         await expect(as(ownerId).query(getHostSession as never, { threadId } as never)).resolves.toMatchObject({ status: "ended" });
         expect(await row(threadId)).toMatchObject({ status: "active" });
+    });
+
+    describe("what a removed computer is told", () => {
+        const HOLDS = async (device: Paired, { payload, signature }: Record<string, any>) => {
+            expect(JSON.parse(payload)).toMatchObject({ deviceId: device.deviceId, kind: "removed", v: 1 });
+
+            await expect(signDevicePayload(device.secret, "removed", payload)).resolves.toBe(signature);
+        };
+
+        it.each([
+            ["at once, while its route is still remembered", false],
+            ["at its next contact, however late", true],
+        ])("is a notice signed with its own secret, %s, and its servers get theirs", async (_case, isRouteForgotten) => {
+            const desktop = await pair(ownerId);
+            const server = (await as(ownerId).mutation(
+                devices.registerDevice as never,
+                { name: "build-box", platform: "linux", viaDeviceId: desktop.deviceId } as never,
+            )) as { deviceId: string; secret: string };
+            const threadId = await openSession(desktop);
+
+            await openSession({ ...server, userId: ownerId });
+            await as(ownerId).mutation(devices.revokeDevice as never, { deviceId: desktop.deviceId } as never);
+
+            if (isRouteForgotten) {
+                resetOwnerCache();
+            }
+
+            for (const device of [desktop, { ...server, userId: ownerId }]) {
+                const answer = await turn(device, threadId, "t1", 0, [START()]);
+
+                expect(answer).toMatchObject({ json: { error: "device_removed" }, status: 401 });
+                await HOLDS(device, answer.json);
+            }
+        });
+
+        it("is never said for a bad signature, a wrong clock or a computer nobody knows", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+            const post = { events: [START()], firstSeq: 0, threadId, turnId: "t1" };
+            const answers = [
+                await ingest(device, post, { secret: "f".repeat(64) }),
+                await ingest(device, { ...post, issuedAt: Date.now() - 60 * 60_000 }),
+                await ingest({ ...device, deviceId: "no-such-device" }, post),
+            ];
+
+            expect(answers.map(({ json, status }) => [status, Object.keys(json), json.error])).toEqual(answers.map(() => [401, ["error"], "unauthorized"]));
+        });
+
+        it("is not given out while the computer is still paired, as after a removal that did not happen", async () => {
+            const device = await pair(ownerId);
+            const { recordRemovalNotice } = await import("../devices/lib/removal-notice");
+
+            await harness.run(async (ctx: any) => {
+                await recordRemovalNotice({ db: ctx.db, now: Date.now() }, await ctx.db.devices.findFirst({ where: { _id: device.deviceId } }));
+            });
+
+            const stale = await ingest(device, { events: [SESSION_OPEN], issuedAt: Date.now() - 60 * 60_000 });
+
+            expect(stale).toMatchObject({ json: { error: "unauthorized" }, status: 401 });
+            expect(stale.json).not.toHaveProperty("signature");
+        });
     });
 
     it("a coding agent's turn takes no steer", async () => {

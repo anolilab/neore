@@ -136,6 +136,12 @@ export interface PosterOptions {
     media?: Omit<MediaOptions, "deviceId" | "fetch" | "log" | "now">;
     now?: () => number;
     random?: () => number;
+
+    /**
+     * What a removal of this computer from the account does. `holds` checks the backend's signed notice (`DeviceCore.removalNoticeHolds`); only one that holds
+     * calls `stop`, once for a pairing. No other answer does: not a bare 401, an error, a timeout or a body that says so without the signature.
+     */
+    removal?: { holds: (deviceId: string, payload: string, signature: string) => boolean; stop: (deviceId: string) => void };
     /** Ends the agent of a session whose chat is gone (`AcpManager.closeIdle`). Without it, nothing is asked. */
     sessionOver?: (sessionId: string) => Promise<void>;
     /** `DeviceCore.signTurn`. */
@@ -258,6 +264,9 @@ export class HostPoster implements SessionObserver {
 
     /** The run of consecutive 401s, if any: its length, when it began and when the latest came. */
     private unauthorized: { count: number; last: number; reported: boolean; since: number } | undefined;
+
+    /** The pairing the account removed: nothing is posted for it any more. A new pairing has another id. */
+    private removedAs: string | undefined;
 
     /** What the last run left running, until `recover` has ended it. */
     private unrecovered: RunningTurn[] = [];
@@ -1311,8 +1320,43 @@ export class HostPoster implements SessionObserver {
         return await this.request(payload);
     }
 
+    /** Whether the account this computer is paired with has removed it (`noteRemoval`). */
+    private isRemoved(): boolean {
+        return this.removedAs !== undefined && this.removedAs === this.options.deviceId();
+    }
+
+    /** Whether a 401 brought the signed notice that this computer was removed; the first time, its agents are stopped. */
+    private noteRemoval(answer: Record<string, unknown>): boolean {
+        const { removal } = this.options;
+        const deviceId = this.options.deviceId();
+        const { error, payload, signature } = answer;
+
+        if (removal === undefined || deviceId === undefined || error !== "device_removed" || typeof payload !== "string" || typeof signature !== "string") {
+            return false;
+        }
+
+        if (!removal.holds(deviceId, payload, signature)) {
+            this.options.log?.("[acp-host] an answer said that this computer was removed without a signature that holds; it is not believed");
+
+            return false;
+        }
+
+        // Two posts can be out at once: the agents are stopped for the first answer.
+        if (!this.isRemoved()) {
+            this.removedAs = deviceId;
+            this.options.log?.("[acp-host] this computer was removed from the account; its coding agents are stopped");
+            removal.stop(deviceId);
+        }
+
+        return true;
+    }
+
     /** One signed POST, mapped to what the poster does next. */
     private async request(payload: string): Promise<PostResult> {
+        if (this.isRemoved()) {
+            return { kind: "refused" };
+        }
+
         const response = await postSigned(this.options, this.options.endpoint, payload, REQUEST_TIMEOUT_MS);
         let body: unknown = null;
 
@@ -1322,13 +1366,13 @@ export class HostPoster implements SessionObserver {
             // Not JSON (a proxy's error page): the status below decides.
         }
 
+        const fields = isRecord(body) ? body : {};
+
         if (response.status === 401) {
-            return this.unauthorizedResult();
+            return this.noteRemoval(fields) ? { kind: "refused" } : this.unauthorizedResult();
         }
 
         this.unauthorized = undefined;
-
-        const fields = isRecord(body) ? body : {};
 
         if (response.status === 409 && typeof fields.next === "number") {
             return { kind: "gap", next: fields.next };

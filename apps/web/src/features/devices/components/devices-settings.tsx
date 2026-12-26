@@ -421,7 +421,7 @@ export const DeviceRow: FC<{
             <DeviceScope deviceId={device._id} projectIds={device.projectIds} />
             <ConfirmDialog
                 confirmLabel={t`Remove`}
-                description={t`The agent can no longer ask this device for anything. Its activity log stays until it expires.`}
+                description={`${t`The agent can no longer ask this device for anything. Its activity log stays until it expires.`} ${t`Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again.`}`}
                 destructive
                 loading={revoke.isPending}
                 onConfirm={() => {

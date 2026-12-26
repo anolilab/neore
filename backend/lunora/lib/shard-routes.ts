@@ -16,13 +16,24 @@ import { internalQuery } from "../_generated/server";
  * `thread-public` routes a share TOKEN (the anonymous share page);
  * `thread-share` routes the id of a PUBLIC thread, so `/chat/<id>` opened by a
  * signed-in stranger can still find its share page. `device` routes a paired
- * device's id to its owner, for the host ingest (`acp/http.ts`). `watch` routes a
+ * device's id to its owner, for the host ingest (`acp/http.ts`), and `device-removed` the id
+ * of one that was removed, for the notice it is told with (`devices/lib/removal-notice.ts`). `watch` routes a
  * watched repository's id to its owner, for the repository webhook
  * (`source-control/webhook.ts`). `guest-link` routes the SHA-256 of a guest link token to the
  * thread owner, for the guest's message and view (`chat/guest-links.ts`). `merged-guest` routes a converting guest's id
  * to the account it merges into, written before the merge reads any of the guest's grants (`lib/account-merge.ts`).
  */
-export type ShardRouteKind = "device" | "guest-link" | "merged-guest" | "messenger" | "page-public" | "thread-public" | "thread-share" | "trigger" | "watch";
+export type ShardRouteKind =
+    | "device"
+    | "device-removed"
+    | "guest-link"
+    | "merged-guest"
+    | "messenger"
+    | "page-public"
+    | "thread-public"
+    | "thread-share"
+    | "trigger"
+    | "watch";
 
 /** The `shardRoutes.key` for `value` of `kind`. */
 export const shardRouteKey = (kind: ShardRouteKind, value: string): string => `${kind}:${value}`;
@@ -129,6 +140,7 @@ export const getRouteOwner = internalQuery
     .input({
         kind: v.union(
             v.literal("device"),
+            v.literal("device-removed"),
             v.literal("guest-link"),
             v.literal("messenger"),
             v.literal("page-public"),

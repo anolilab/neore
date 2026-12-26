@@ -43,6 +43,7 @@ export interface ServerAgentsOptions {
         acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string;
         /** Checks the server's host binary for Neore's own agent; it runs ssh, so it is awaited before the (synchronous) start. */
         hostAgentCheckAsync: (deviceId: string, agentKey: string, folder: string) => Promise<string>;
+        removalNoticeHolds: (deviceId: string, payload: string, signature: string) => boolean;
         signTurn: (payload: string) => string;
     };
     fetch?: typeof fetch;
@@ -57,6 +58,8 @@ export interface ServerAgentsOptions {
     onChange: () => void;
     /** Told what an agent on a server says is used of its account's plan (`quota.ts`). */
     onQuota?: (source: QuotaSource, pools: QuotaPool[]) => void;
+    /** The account removed a server, and its agents are being stopped. */
+    onRemoved?: () => void;
     /** A session of Neore's own agent is open on a server, with the id of the record the agent saves there. */
     onSavedSession?: (deviceId: string, nativeSessionId: string) => void;
     /** Where the form questions of agents on a server are asked (`question.ts`). Without it no session offers the capability. */
@@ -93,6 +96,9 @@ export interface ServerRuntime {
 
 export class ServerAgents {
     private readonly runtimes = new Map<string, ServerRuntime>();
+
+    /** Servers the account removed (`endRemoved`), for the window to say so. */
+    private readonly removedServers = new Set<string>();
 
     /** Servers whose removal is under way: no command may start a turn on them until the runtime is gone. */
     private readonly removing = new Set<string>();
@@ -206,6 +212,11 @@ export class ServerAgents {
         this.removals.set(deviceId, removal);
 
         return removal;
+    }
+
+    /** Whether the account removed this server while the person still has it here. */
+    public isRemoved(deviceId: string): boolean {
+        return this.removedServers.has(deviceId);
     }
 
     /** Ends and forgets every server with a runtime: the computer is being unpaired. */
@@ -359,6 +370,18 @@ export class ServerAgents {
         this.runtimes.delete(deviceId);
     }
 
+    /** The account removed this server: its agents end at once. The server stays in the list until the person removes it here. */
+    private async endRemoved(deviceId: string): Promise<void> {
+        this.removedServers.add(deviceId);
+        this.options.onRemoved?.();
+
+        try {
+            await this.runtimes.get(deviceId)?.acp.endRemoved();
+        } catch (error) {
+            this.options.log?.(`[acp-host] an agent of a removed server could not be ended: ${(error as Error).message}`);
+        }
+    }
+
     private record(deviceId: string): ServerRecord {
         const server = this.options.servers().find((candidate) => candidate.deviceId === deviceId);
 
@@ -380,6 +403,12 @@ export class ServerAgents {
             endpoint: new URL("hosts/ingest", options.backendOrigin()),
             fetch: options.fetch,
             log: options.log,
+            removal: {
+                holds: (id, payload, signature) => options.core.removalNoticeHolds(id, payload, signature),
+                stop: (id) => {
+                    this.endRemoved(id);
+                },
+            },
             // No `media`: the folder is on the server, and the files a reply names are read from this computer's disk.
             sessionOver: async (sessionId) => await this.runtimes.get(deviceId)?.acp.closeIdle(sessionId),
             sign: (payload) => options.core.signTurn(payload),

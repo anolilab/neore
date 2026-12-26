@@ -37,6 +37,8 @@ pub enum Domain {
     Service,
     /// A post about a dev server the computer shares with its owner's other devices (`/hosts/preview`).
     Preview,
+    /// The backend's word that this device was removed from the account, signed at the removal (`removal_notice_holds`).
+    Removed,
 }
 
 impl Domain {
@@ -53,6 +55,7 @@ impl Domain {
             Domain::Load => "neore-device:load:v1\n",
             Domain::Service => "neore-device:service:v1\n",
             Domain::Preview => "neore-device:preview:v1\n",
+            Domain::Removed => "neore-device:removed:v1\n",
         }
     }
 }
@@ -341,6 +344,19 @@ pub fn verify_files_ticket(
     Ok(ticket)
 }
 
+/// Whether this is the backend's notice that `device_id` was removed from its account: signed with the device's own secret under the
+/// `removed` domain, which nothing else is signed in, and naming the device. It has no expiry: a removed device never comes back (a new
+/// pairing has an id and a secret of its own), so an old notice says nothing false.
+pub fn removal_notice_holds(secret: &str, device_id: &str, signed: &Signed) -> bool {
+    if !verify(secret, Domain::Removed, &signed.payload, &signed.signature) {
+        return false;
+    }
+
+    serde_json::from_str::<Value>(&signed.payload).is_ok_and(|notice| {
+        notice["v"] == 1 && notice["kind"] == "removed" && notice["deviceId"] == device_id
+    })
+}
+
 pub fn sign_value(secret: &str, domain: Domain, value: &Value) -> Signed {
     let payload = value.to_string();
     let signature = sign(secret, domain, &payload);
@@ -408,6 +424,52 @@ mod tests {
             sign(SECRET, Domain::Preview, r#"{"v":1,"kind":"preview"}"#),
             "7d73471ae58622b95c1610cbb786b7b1c802fe86d4d622a0e2ea3413879d2a2a"
         );
+        assert_eq!(
+            sign(SECRET, Domain::Removed, r#"{"v":1,"kind":"removed"}"#),
+            "81beaa92471e3aa8a8eb579b11aa142751cddfb601f6052b3e3433b92fa6fc77"
+        );
+    }
+
+    #[test]
+    fn a_removal_notice_holds_only_for_the_device_it_names_and_only_from_the_backend() {
+        let notice = |value: Value| sign_value(SECRET, Domain::Removed, &value);
+        let removed = json!({ "v": 1, "kind": "removed", "deviceId": "dev1", "removedAt": 1_000 });
+
+        assert!(removal_notice_holds(
+            SECRET,
+            "dev1",
+            &notice(removed.clone())
+        ));
+        // Another device, and a pairing of the same computer that has a secret of its own.
+        assert!(!removal_notice_holds(
+            SECRET,
+            "dev2",
+            &notice(removed.clone())
+        ));
+        assert!(!removal_notice_holds(
+            &"f".repeat(64),
+            "dev1",
+            &notice(removed.clone())
+        ));
+        // Signed for this device, but as something else: a turn post says what it likes in its fields.
+        assert!(!removal_notice_holds(
+            SECRET,
+            "dev1",
+            &sign_value(SECRET, Domain::Turn, &removed)
+        ));
+        assert!(!removal_notice_holds(
+            SECRET,
+            "dev1",
+            &notice(json!({ "v": 1, "kind": "removal", "deviceId": "dev1" }))
+        ));
+        assert!(!removal_notice_holds(
+            SECRET,
+            "dev1",
+            &Signed {
+                payload: removed.to_string(),
+                signature: String::new()
+            }
+        ));
     }
 
     fn files_ticket(overrides: Value) -> Signed {

@@ -33,6 +33,8 @@ let children: Map<number, AgentProcess>;
 /** Every `ServerAgents` a test set up, so the teardown can wait for what each still writes into the scratch folder. */
 let created: ServerAgents[];
 let records: ServerRecord[] | undefined;
+/** The account has removed the server: every post is answered with the notice. */
+let isRemoved: boolean;
 /** Set once the core has dropped a server: its secret is gone, so nothing can be signed for it any more. */
 let secretGone: boolean;
 /** What the core was asked to check on a server before an agent started there, in order with the starts. */
@@ -59,6 +61,10 @@ const backend = async (url: URL | string, init?: RequestInit): Promise<Response>
     const post = JSON.parse(payload) as Post;
 
     posts.push({ post, signature, url: String(url) });
+
+    if (isRemoved) {
+        return Response.json({ error: "device_removed", payload: "notice", signature: "signed as srv-1" }, { status: 401 });
+    }
 
     if (post.threadId === undefined) {
         return Response.json({ ended: false, next: 0, threadId: "thread-1" });
@@ -128,6 +134,7 @@ const setup = (extra: Partial<ServerAgentsOptions> = {}): { remote: RemoteAgents
 
                 return "";
             },
+            removalNoticeHolds: (deviceId, payload, signature) => deviceId === SERVER && payload === "notice" && signature === "signed as srv-1",
             signTurn: (payload) => {
                 if (secretGone) {
                     throw new Error("that server is not paired with this computer");
@@ -162,6 +169,7 @@ beforeEach(() => {
     children = new Map();
     created = [];
     records = undefined;
+    isRemoved = false;
     secretGone = false;
     events = [];
     ownAgent = false;
@@ -302,6 +310,20 @@ describe("coding agents on a server", () => {
         // A pair the core does not approve is refused before a process is started.
         await expect(servers.get(SERVER).acp.startSession("fake", "Fake", "/not/approved")).rejects.toThrow("not approved");
         expect(started).toEqual([]);
+    });
+
+    it("stops a server's agents once the account removed the server, and starts none there", async () => {
+        const onRemoved = vi.fn();
+        const { servers } = setup({ onRemoved });
+        const runtime = servers.get(SERVER);
+
+        isRemoved = true;
+        await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-2", threadId: "thread-2" });
+
+        await expect.poll(() => runtime.acp.summaries()[0]?.status, { timeout: 8000 }).toBe("ended");
+        expect(onRemoved).toHaveBeenCalledOnce();
+        expect(servers.isRemoved(SERVER)).toBe(true);
+        await expect(runtime.acp.startSession("fake", "Fake on build-box", scratch.work)).rejects.toThrow("removed from your account");
     });
 
     it("stops the remote agent when the app quits", async () => {

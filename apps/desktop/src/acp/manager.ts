@@ -178,6 +178,9 @@ const renewWhile = (reservation: Reservation, intervalMs: number, firstMs: numbe
     };
 };
 
+/** Why no agent starts on a computer or a server the account removed on the web. */
+const REMOVED_FROM_ACCOUNT = "it was removed from your account, so no agent starts there: unpair it in this window, or pair it again";
+
 const STOPPED_MESSAGE = "the prompt was stopped before it was sent";
 
 /** How many refused typed prompts a session keeps for the window to pick up. */
@@ -316,8 +319,8 @@ export class AcpManager {
 
     private readonly processes = new Set<AgentProcess>();
 
-    /** Set when the manager is dropped with its server: no start may spawn on it from then on. */
-    private retired = false;
+    /** Why no start may spawn: the manager is dropped with its server, or the account removed this computer. */
+    private retired: string | undefined;
 
     /** Starts that have asked for a plan and not yet registered a session; they hold a place under `MAX_SESSIONS`. */
     private starting = 0;
@@ -1308,13 +1311,22 @@ export class AcpManager {
     }
 
     /** Refuses every new start from now on: a start still waiting on a closing session must not spawn once the runtime is dropped. */
-    public refuse(): void {
-        this.retired = true;
+    public refuse(reason = "that server is being removed"): void {
+        this.retired = reason;
     }
 
-    /** Lets starts through again, for a removal that failed and kept the runtime. */
+    /** Lets starts through again: a removal failed and kept the runtime, or the removed computer has another pairing, or none. */
     public reopen(): void {
-        this.retired = false;
+        this.retired = undefined;
+    }
+
+    /**
+     * The account removed the computer or the server this manager runs agents for: every session ends, whatever approval it has, and no start is let
+     * through until `reopen`.
+     */
+    public async endRemoved(): Promise<void> {
+        this.refuse(REMOVED_FROM_ACCOUNT);
+        await this.closeUnapproved({ agents: [], consents: [] });
     }
 
     /** Refuses new starts and ends everything still running: the runtime is being dropped. */
@@ -1395,8 +1407,8 @@ export class AcpManager {
     }
 
     private refuseRetired(): void {
-        if (this.retired) {
-            throw new Error("that server is being removed");
+        if (this.retired !== undefined) {
+            throw new Error(this.retired);
         }
     }
 

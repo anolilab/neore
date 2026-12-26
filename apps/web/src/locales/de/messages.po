@@ -10010,6 +10010,10 @@ msgstr "Coding-Agenten"
 msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "Coding-Agenten — Claude Code und Codex in einem Fenster"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."
+msgstr "Coding-Agenten, die darauf laufen, stoppen innerhalb von etwa einer Minute, wenn die Desktop-App dort aktuell ist. Ist es offline, laufen sie weiter, bis es sich wieder verbindet."
+
 #. placeholder {0}: device.name
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents you can start on {0}"
