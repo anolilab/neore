@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AcpView, AcpWorktree } from "./types";
 import type { Inspection } from "./worktree";
-import { WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import { WorktreeRefused } from "./worktree";
 import { folderKey, worktreeKey, WorktreeLocks } from "./worktree-locks";
 import { keptMessage, removeRegistered } from "./worktree-registry";
 
@@ -24,10 +24,10 @@ const view: AcpView = {
     worktrees: [worktree],
 };
 const coreFor = (shown: AcpView = view) => {
-    return { acpView: () => JSON.stringify(shown), acpWorktreeUnregister: vi.fn(() => true) };
+    return { acpView: () => JSON.stringify(shown), acpWorktreeRemoving: vi.fn((_folderId: string, _id: string, _isRemoving: boolean) => true), acpWorktreeUnregister: vi.fn(() => true) };
 };
 const unsaved = (overrides: Partial<Extract<Inspection, { status: "unsaved" }>> = {}): Inspection => {
-    return { hidden: 0, ignoredBytes: 0, ignoredFiles: 0, inProgress: false, status: "unsaved", tracked: 0, unreachable: false, untracked: 0, ...overrides };
+    return { hidden: 0, ignoredBytes: 0, ignoredFiles: 0, inProgress: false, repositories: 0, status: "unsaved", tracked: 0, unreachable: false, untracked: 0, ...overrides };
 };
 
 /** Lets everything that is ready to run run, so a step that is held back has had its chance: no time passes. */
@@ -45,7 +45,7 @@ describe("removing a registered worktree", () => {
         });
 
         await expect(removeRegistered(core, "f1", "0a1b2c3d", { remove })).resolves.toEqual({ status: "removed" });
-        expect(remove).toHaveBeenCalledWith({ container: { dev: "64768", ino: "1234" }, folderPath: "/code/repo", id: "0a1b2c3d" });
+        expect(remove).toHaveBeenCalledWith({ container: { dev: "64768", ino: "1234" }, folderPath: "/code/repo", id: "0a1b2c3d", onBegin: expect.any(Function) });
         expect(core.acpWorktreeUnregister).toHaveBeenCalledWith("f1", "0a1b2c3d");
     });
 
@@ -72,7 +72,7 @@ describe("removing a registered worktree", () => {
         expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
     });
 
-    it("refuses with the engine's fixed phrase, and without a path, when the engine refuses", async () => {
+    it("says in fixed words, without a path, what stands in the way, and takes the mark back when git refused before it changed anything", async () => {
         const core = coreFor();
         const outcome = await removeRegistered(core, "f1", "0a1b2c3d", {
             remove: async () => {
@@ -80,7 +80,27 @@ describe("removing a registered worktree", () => {
             },
         });
 
-        expect(outcome).toEqual({ message: WORKTREE_PHRASES.remove_failed, status: "refused" });
+        expect(outcome).toEqual({ message: expect.stringContaining("Git refused"), status: "blocked" });
+        expect(core.acpWorktreeRemoving.mock.calls).toEqual([["f1", "0a1b2c3d", false]]);
+        expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, Inspection, boolean, string]>([
+        ["half of it is gone", unsaved({ tracked: 900 }), true, "stopped"],
+        ["it is no worktree any more", { reason: "not_a_worktree", status: "unreadable" }, true, "stopped"],
+        ["it is whole, with new work", unsaved({ untracked: 1 }), true, "kept"],
+        ["it could not be looked at", { reason: "mounted", status: "unreadable" }, true, "kept"],
+        ["it was never begun", unsaved({ tracked: 900 }), false, "kept"],
+    ])("tells what an earlier removal left from work: %s", async (_name, inspection, isMarked, status) => {
+        const core = coreFor({ ...view, worktrees: [{ ...worktree, ...(isMarked && { removing: true }) }] });
+        const outcome = await removeRegistered(core, "f1", "0a1b2c3d", {
+            remove: async () => {
+                return { inspection, status: "kept" };
+            },
+        });
+
+        expect(outcome).toMatchObject({ status });
+        expect(core.acpWorktreeRemoving).toHaveBeenCalledTimes(isMarked && inspection.status === "unsaved" && inspection.tracked === 0 ? 1 : 0);
         expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
     });
 
@@ -205,6 +225,7 @@ describe("removing a registered worktree", () => {
 
             return {
                 acpView: () => JSON.stringify({ ...view, worktrees: [...registry] }),
+                acpWorktreeRemoving: () => true,
                 acpWorktreeUnregister: vi.fn((folderId: string, id: string) => {
                     const at = registry.findIndex((candidate) => candidate.folderId === folderId && candidate.id === id);
 
@@ -301,7 +322,7 @@ describe("removing a registered worktree", () => {
 
 describe("the words for a kept worktree", () => {
     it("name counts only, never a path or a file", () => {
-        const message = keptMessage(unsaved({ hidden: 1, inProgress: true, tracked: 1, unreachable: true }));
+        const message = keptMessage(unsaved({ hidden: 1, inProgress: true, repositories: 0, tracked: 1, unreachable: true }));
 
         expect(message).toContain("1 changed file");
         expect(message).toContain("1 hidden change");

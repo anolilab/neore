@@ -1,26 +1,47 @@
 import type { AcpView, AcpWorktree } from "./types";
-import type { ContainerIdentity, Inspection, RemoveResult } from "./worktree";
-import { dropEmptyContainer, removeWorktree, WorktreeRefused } from "./worktree";
+import type { ContainerIdentity, Inspection, RemoveResult, UnreadableReason } from "./worktree";
+import { dropEmptyContainer, isHalfRemoved, removeWorktree, WorktreeRefused } from "./worktree";
 import type { WorktreeLocks } from "./worktree-locks";
 import { folderKey, worktreeKey } from "./worktree-locks";
 
 /** The part of the core the removal needs. */
 export interface RegistryCore {
     acpView: () => string;
+    /** Marks a worktree whose folder git is about to delete, or takes the mark back: a marked one runs no session and takes none of the folder's ten places. */
+    acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean) => boolean;
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
 }
 
 export type Removal = (request: Parameters<typeof removeWorktree>[0]) => Promise<RemoveResult>;
 
 /** What the window shows after "Remove": fixed phrases and counts, never a path or a line of git's output. */
-export type RemovalOutcome = { message: string; status: "kept" | "refused" } | { status: "missing" | "removed" };
+export type RemovalOutcome =
+    /** `blocked`: something other than unsaved work stands in the way. `stopped`: git deleted only a part of the folder. `refused`: the worktree was not looked at. */
+    { message: string; status: "blocked" | "kept" | "refused" | "stopped" } | { status: "missing" | "removed" };
+
+const IN_USE = "A program is running in that worktree, such as a terminal or a development server. Close it first.";
+const REMOVE_FAILED = "Git refused to remove the worktree. It may be locked in git, or something in it changed just then.";
+
+/** What the person is told of a folder that git deleted only a part of. The app deletes nothing by itself, so the rest is theirs. */
+export const HALF_REMOVED =
+    "Removing it stopped halfway. Everything that was committed is on its branch. What is left of the folder is not a worktree any more: take out what you need, then delete it yourself.";
+
+/** The reasons a person can do something about; any other is said in general. */
+const UNREADABLE_BECAUSE: Partial<Record<UnreadableReason, string>> = {
+    folder_locked: "Kept: a folder in it cannot be opened or changed by this account.",
+    links_on_windows: "Kept: its installed packages hold links to other folders, which git would delete through on Windows.",
+    mounted: "Kept: a disk or another folder is mounted in it.",
+    path_too_deep: "Kept: a path in it is longer than this system takes.",
+    programs_unknown: "Kept: it could not be told whether a program is running in it.",
+    too_many_entries: "Kept: it holds more files than this app looks through.",
+};
 
 const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
 
 /** Why a worktree was kept, from what the inspection counted. */
 export const keptMessage = (inspection: Inspection): string => {
     if (inspection.status === "unreadable") {
-        return "Kept: the worktree could not be checked for unsaved work.";
+        return UNREADABLE_BECAUSE[inspection.reason] ?? "Kept: the worktree could not be checked for unsaved work.";
     }
 
     if (inspection.status !== "unsaved") {
@@ -31,6 +52,7 @@ export const keptMessage = (inspection: Inspection): string => {
         inspection.tracked > 0 && plural(inspection.tracked, "changed file", "changed files"),
         inspection.untracked > 0 && plural(inspection.untracked, "new file", "new files"),
         inspection.ignoredFiles > 0 && `${plural(inspection.ignoredFiles, "ignored file", "ignored files")} with content`,
+        inspection.repositories > 0 && plural(inspection.repositories, "git repository of its own", "git repositories of their own"),
         inspection.hidden > 0 && plural(inspection.hidden, "hidden change", "hidden changes"),
         inspection.inProgress && "a merge, rebase or similar in progress",
         inspection.unreachable && "a commit no branch holds",
@@ -38,6 +60,31 @@ export const keptMessage = (inspection: Inspection): string => {
 
     return `Kept: it holds unsaved work (${parts.join(", ")}). Save or discard it in the folder first.`;
 };
+
+/** Whether a removal found all of a worktree there: one that could not be looked at may be what an earlier one left. */
+const isWhole = (result: RemoveResult): boolean =>
+    result.status === "in_use" || (result.status === "kept" && result.inspection.status !== "unreadable" && !isHalfRemoved(result.inspection));
+
+/** What a removal means to the person. `wasBegun`: an earlier one was, so what is there can be what git left. */
+const outcomeOf = (result: RemoveResult, wasBegun: boolean): RemovalOutcome => {
+    switch (result.status) {
+        case "in_use": {
+            return { message: IN_USE, status: "blocked" };
+        }
+        case "kept": {
+            return wasBegun && isHalfRemoved(result.inspection) ? { message: HALF_REMOVED, status: "stopped" } : { message: keptMessage(result.inspection), status: "kept" };
+        }
+        case "stopped": {
+            return { message: HALF_REMOVED, status: "stopped" };
+        }
+        default: {
+            return { status: result.status };
+        }
+    }
+};
+
+/** How many of a folder's ten places these worktrees take: one that git deleted only a part of takes none. */
+export const placesTaken = (worktrees: ReadonlyArray<AcpWorktree>): number => worktrees.filter(({ removing }) => removing !== true).length;
 
 /** The worktree the core lists under this folder id and worktree id. */
 export const registeredWorktree = (view: AcpView, folderId: string, id: string): AcpWorktree | undefined =>
@@ -125,22 +172,33 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
                 container: { dev: worktree.containerDev, ino: worktree.containerIno },
                 folderPath: consent.folderPath,
                 id,
+                onBegin: () => {
+                    core.acpWorktreeRemoving(folderId, id, true);
+                },
             });
         } catch (error) {
-            if (error instanceof WorktreeRefused) {
-                return { message: error.message, status: "refused" };
+            if (!(error instanceof WorktreeRefused)) {
+                throw error;
             }
 
-            throw error;
+            if (error.reason === "remove_failed") {
+                core.acpWorktreeRemoving(folderId, id, false);
+            }
+
+            const blocked: RemovalOutcome = { message: error.reason === "remove_failed" ? REMOVE_FAILED : error.message, status: "blocked" };
+
+            await options.after?.(blocked, worktree);
+
+            return blocked;
         }
 
-        let outcome: RemovalOutcome;
+        const outcome = outcomeOf(result, worktree.removing === true);
 
-        if (result.status === "kept") {
-            outcome = { message: keptMessage(result.inspection), status: "kept" };
-        } else {
-            outcome = { status: result.status };
+        if (outcome.status === "missing" || outcome.status === "removed") {
             await forgetWorktree(worktree, consent.folderPath);
+        } else if (worktree.removing === true && isWhole(result)) {
+            // The app stopped before git began.
+            core.acpWorktreeRemoving(folderId, id, false);
         }
 
         await options.after?.(outcome, worktree);

@@ -5,8 +5,8 @@ import type { Fetched, Received } from "./handoff/receive";
 import { ReceiveFailed } from "./handoff/receive";
 import type { AcpView, AcpWorktree } from "./types";
 import type { ContainerIdentity, CreateRequest, CreateResult } from "./worktree";
-import { bringBack, createWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
-import { registeredWorktree } from "./worktree-registry";
+import { bringBack, createWorktree, inspectWorktree, isHalfRemoved, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import { placesTaken, registeredWorktree } from "./worktree-registry";
 
 /**
  * The phrases the core refuses a start or a registration with (`acp_worktree.rs`). The backend keeps the same texts in its fixed list
@@ -27,6 +27,7 @@ export interface WorktreeStartCore {
     acpSessionRoot: (agentKey: string, folderId: string, worktreeId?: string) => string;
     acpView: () => string;
     acpWorktreeRegister: (request: string) => string;
+    acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean) => boolean;
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
 }
 
@@ -94,12 +95,31 @@ const phraseOf = (error: unknown): string => {
 
 const containerOf = (known: AcpWorktree | undefined): ContainerIdentity | undefined => (known === undefined ? undefined : { dev: known.containerDev, ino: known.containerIno });
 
-/** A folder that an undo the app stopped in left under its other name is still the thread's: it is never taken for one that is gone. */
-const findAgain = async (known: AcpWorktree, folderPath: string): Promise<void> => {
+/**
+ * Finds what the app stopped in the middle of. A folder that an undo left under its other name is still the thread's: it is never taken for one that is
+ * gone. One whose removal was begun is the thread's again when all of it is there; what git left of one is no place to work in.
+ */
+const findAgain = async (known: AcpWorktree, folderPath: string, core: WorktreeStartCore): Promise<void> => {
+    const request = { container: { dev: known.containerDev, ino: known.containerIno }, folderPath, id: known.id };
+
     try {
-        await bringBack({ container: { dev: known.containerDev, ino: known.containerIno }, folderPath, id: known.id });
+        await bringBack(request);
     } catch (error) {
         throw new WorktreeStartFailed(phraseOf(error));
+    }
+
+    if (known.removing !== true) {
+        return;
+    }
+
+    const inspection = await inspectWorktree(request);
+
+    if (inspection.status === "unreadable" || isHalfRemoved(inspection)) {
+        throw new WorktreeStartFailed(WORKTREE_PHRASES.not_a_worktree);
+    }
+
+    if (inspection.status !== "missing") {
+        core.acpWorktreeRemoving(known.folderId, known.id, false);
     }
 };
 
@@ -167,7 +187,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     const siblings = (view.worktrees ?? []).filter((candidate) => candidate.folderId === folderId && candidate.id !== worktree.id);
 
     if (known !== undefined) {
-        await findAgain(known, folderPath);
+        await findAgain(known, folderPath, core);
     }
 
     if (known !== undefined && (await (dependencies.isFolder ?? defaultIsFolder)(known.path))) {
@@ -191,7 +211,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
             ...(container !== undefined && { container }),
             folderPath,
             id: worktree.id,
-            live: siblings.length,
+            live: placesTaken(siblings),
             ...(ownBranch !== undefined && { ownBranch }),
             ...(worktree.startBranches !== undefined && { startBranches: worktree.startBranches }),
         });

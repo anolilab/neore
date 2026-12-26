@@ -24,6 +24,12 @@ describe("the rows of the cleanup card", () => {
         expect(row).toMatchObject({ folderId: item.folderId, id: item.id });
     });
 
+    it("offers only the folder of what a removal that stopped halfway left", () => {
+        const [row] = cleanupRows({ kept: [{ ...item, isHalfRemoved: true, message: "Removing it stopped halfway." }], unlinked: [] });
+
+        expect(row?.actions.map((action) => action.action)).toEqual(["open"]);
+    });
+
     it("offers one nobody can link to a thread Remove and Keep, never the commit, and never removes it on its own", () => {
         const [row] = cleanupRows({ kept: [], unlinked: [item] });
 

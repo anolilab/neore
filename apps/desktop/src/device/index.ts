@@ -2515,7 +2515,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             buttons: ["Cancel", "Commit and remove"],
             cancelId: 0,
             defaultId: 0,
-            detail: "Everything that changed or is new in it, except files the repository ignores, is committed to that branch, and the folder is removed. The repository's own commit hooks run, as for any commit here. Nothing is pushed. If the commit is refused, or a file the repository ignores is left, the folder stays.",
+            detail: "Everything that changed or is new in it, except files the repository ignores, is committed to that branch, and the folder is removed. The repository's own commit hooks run, as for any commit here. Nothing is pushed. If the commit is refused, or a file the repository ignores is left outside installed packages and marked caches, the folder stays.",
             message: `Commit the work in the worktree on branch ${wanted.branch} and remove it?`,
             noLink: true,
             type: "question" as const,

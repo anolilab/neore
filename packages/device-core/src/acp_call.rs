@@ -1159,6 +1159,7 @@ mod tests {
             folder_id: "f1".into(),
             id: id.into(),
             path: format!("/home/me/neore.neore-worktrees/{id}"),
+            removing: false,
             thread_id: thread.into(),
         }
     }

@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,10 +7,10 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { Git } from "./commit";
+import type { Git, GitResult } from "./commit";
 import { CANCELLED, GIT_MISSING, runGitCommand, TIMED_OUT } from "./commit";
 import type { ContainerIdentity, CreateRequest, WorktreeDependencies, WorktreeReason, WorktreeRequest } from "./worktree";
-import { branchName, containerPath, createWorktree, dropEmptyContainer, inspectWorktree, removeWorktree, worktreePath, WorktreeRefused } from "./worktree";
+import { branchName, containerPath, createWorktree, dropEmptyContainer, inspectWorktree, isHalfRemoved, removeWorktree, worktreePath, WorktreeRefused } from "./worktree";
 
 const ID = "0a1b2c3d";
 const OTHER_ID = "ffeeddcc";
@@ -716,7 +717,7 @@ describe("what is unsaved", () => {
         await writeFile(path.join(root, ".env"), "TOKEN=1\n");
         await writeFile(path.join(root, "local.db"), "12345");
 
-        expect(await inspectWorktree(request)).toStrictEqual({ hidden: 0, ignoredBytes: 13, ignoredFiles: 2, inProgress: false, status: "unsaved", tracked: 4, unreachable: false, untracked: 1 });
+        expect(await inspectWorktree(request)).toStrictEqual({ hidden: 0, ignoredBytes: 13, ignoredFiles: 2, inProgress: false, repositories: 0, status: "unsaved", tracked: 4, unreachable: false, untracked: 1 });
     });
 
     it.each([
@@ -1099,5 +1100,241 @@ describe(removeWorktree, () => {
 
         await expect(removeWorktree(requestOf(fixture, result.container))).rejects.toMatchObject(refused("remove_failed"));
         expect(existsSync(result.path)).toBe(true);
+    });
+});
+
+describe("folders that a tool makes again", () => {
+    const TAG = "Signature: 8a477f597d28d172789f06886806bc55\n# a cache\n";
+    const isRoot = process.getuid?.() === 0;
+
+    /** A worktree whose committed `.gitignore` names installed packages, caches and secrets. */
+    const ignoring = async () => {
+        const made = await setup();
+
+        await writeFile(path.join(made.root, ".gitignore"), "node_modules\nNode_Modules\ncache/\ndist/\n.env\n");
+        git(made.root, "add", ".gitignore");
+        git(made.root, "commit", "-q", "-m", "ignore");
+
+        return made;
+    };
+
+    const put = async (root: string, name: string, text: string): Promise<void> => {
+        await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+        await writeFile(path.join(root, name), text);
+    };
+
+    it("do not keep a worktree, and what their links lead to stays", async () => {
+        const { fixture, request, root } = await ignoring();
+        const store = path.join(fixture.parent, "store");
+
+        await put(store, "left-pad/index.js", "stored\n");
+        await put(root, "node_modules/.modules.yaml", "x\n");
+        // A package may bring a file of this name: it goes with the folder it was installed into.
+        await put(root, "node_modules/some-package/.env", "EXAMPLE=1\n");
+        await symlink(path.join(store, "left-pad"), path.join(root, "node_modules", "left-pad"));
+        await symlink(path.join(store, "left-pad", "index.js"), path.join(root, "node_modules", "index.js"));
+        await put(root, "src/node_modules/b/index.js", "x\n");
+        await put(root, "cache/CACHEDIR.TAG", TAG);
+        await put(root, "cache/debug/app.o", "x\n");
+        // A tool that ignores its own folder from the inside.
+        await put(root, ".venv/.gitignore", "*\n");
+        await put(root, ".venv/CACHEDIR.TAG", TAG);
+        await put(root, ".venv/bin/python", "x\n");
+
+        expect(await inspectWorktree(request)).toStrictEqual({ status: "clean" });
+        expect(await removeWorktree(request)).toStrictEqual({ status: "removed" });
+        expect(existsSync(root)).toBe(false);
+        expect(git(fixture.folder, "worktree", "list", "--porcelain")).not.toContain(root);
+        expect(readFileSync(path.join(store, "left-pad", "index.js"), "utf8")).toBe("stored\n");
+    });
+
+    it.each<[string, (root: string, parent: string) => Promise<void>, Record<string, number>]>([
+        ["a .env beside them", async (root) => await put(root, ".env", "TOKEN=1\n"), { ignoredFiles: 1 }],
+        ["a build folder with no tag", async (root) => await put(root, "dist/app.js", "x"), { ignoredFiles: 1 }],
+        ["a tag that does not say so", async (root) => await put(root, "cache/CACHEDIR.TAG", "Signature: 0\n"), { ignoredFiles: 1 }],
+        [
+            "a tag that is a link",
+            async (root, parent) => {
+                await put(parent, "tag", TAG);
+                await mkdir(path.join(root, "cache"));
+                await symlink(path.join(parent, "tag"), path.join(root, "cache", "CACHEDIR.TAG"));
+            },
+            { ignoredFiles: 1 },
+        ],
+        ["a tag that is a folder", async (root) => await put(root, "cache/CACHEDIR.TAG/x", TAG), { ignoredFiles: 1 }],
+        [
+            "a node_modules that is a link",
+            async (root, parent) => {
+                await put(parent, "shared/x.js", "x");
+                await symlink(path.join(parent, "shared"), path.join(root, "src", "node_modules"));
+            },
+            { ignoredFiles: 1 },
+        ],
+        ["a name in another letter case", async (root) => await put(root, "src/Node_Modules/x.js", "x"), { ignoredFiles: 1 }],
+        [
+            "a repository in the installed packages",
+            async (root) => {
+                await put(root, "node_modules/fork/mine.js", "x");
+                await writeFile(path.join(root, "node_modules", "fork", ".git"), "gitdir: elsewhere\n");
+            },
+            { repositories: 1 },
+        ],
+        [
+            "installed packages that hold a tracked file",
+            async (root) => {
+                await put(root, "src/node_modules/patched/tracked.js", "x");
+                git(root, "add", "-f", "src/node_modules/patched/tracked.js");
+                git(root, "commit", "-q", "-m", "patched");
+                await put(root, "src/node_modules/patched/mine.js", "x");
+            },
+            { ignoredFiles: 1 },
+        ],
+        [
+            "a repository without a working tree in the installed packages",
+            async (root) => {
+                await put(root, "node_modules/backup.git/HEAD", "ref: refs/heads/main\n");
+                await put(root, "node_modules/backup.git/objects/ab/cd", "x");
+                await mkdir(path.join(root, "node_modules", "backup.git", "refs"));
+            },
+            { repositories: 1 },
+        ],
+        [
+            // Git says nothing of it, and would delete its commits.
+            "a repository in a tracked folder",
+            async (root) => {
+                git(path.join(root, "src"), "init", "-q");
+            },
+            { repositories: 1 },
+        ],
+        [
+            "packages that git does not ignore",
+            async (root) => {
+                await writeFile(path.join(root, ".gitignore"), "");
+                git(root, "commit", "-q", "-am", "ignore nothing");
+            },
+            { untracked: 1 },
+        ],
+    ])("keep it with %s, and lose nothing", async (_name, change, expected) => {
+        const { fixture, request, root } = await ignoring();
+
+        await put(root, "node_modules/a/index.js", "x\n");
+        await change(root, fixture.parent);
+
+        expect(await removeWorktree(request)).toMatchObject({ inspection: { ignoredFiles: 0, repositories: 0, tracked: 0, untracked: 0, ...expected }, status: "kept" });
+        expect(readFileSync(path.join(root, "node_modules", "a", "index.js"), "utf8")).toBe("x\n");
+    });
+
+    it("are not looked through without an end, nor on Windows when git would delete through their links", async () => {
+        const { request, root } = await ignoring();
+
+        await put(root, "node_modules/a/index.js", "x\n");
+        await symlink(path.join(root, "src"), path.join(root, "node_modules", "b"));
+
+        expect(await inspectWorktree(request, { limits: { entries: 3 } })).toStrictEqual({ reason: "too_many_entries", status: "unreadable" });
+        expect(await inspectWorktree(request, { platform: "win32" })).toStrictEqual({ reason: "links_on_windows", status: "unreadable" });
+        expect(await inspectWorktree(request)).toStrictEqual({ status: "clean" });
+    });
+
+    it.skipIf(isRoot || process.platform === "win32").each([
+        ["cache/locked", 0o555],
+        ["notes", 0o000],
+    ])("and any other folder keep it while git could not read or delete them: %s", async (name, mode) => {
+        const { request, root } = await ignoring();
+
+        await put(root, "cache/CACHEDIR.TAG", TAG);
+        await put(root, `${name}/x`, "x\n");
+        await chmod(path.join(root, name), mode);
+
+        try {
+            expect(await removeWorktree(request)).toStrictEqual({ inspection: { reason: "folder_locked", status: "unreadable" }, status: "kept" });
+        } finally {
+            await chmod(path.join(root, name), 0o755);
+        }
+    });
+
+    it.skipIf(process.platform === "win32")("stay while a program works in the worktree, in a folder whose name lsof writes in its own way", async () => {
+        const parent = await folderOf("worktree-tab\t");
+        const fixture = { folder: path.join(parent, "repo"), parent };
+
+        await mkdir(fixture.folder);
+        git(fixture.folder, "init", "-q", "-b", "main");
+        git(fixture.folder, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "first");
+
+        const made = await created(fixture);
+        const program = spawn(process.execPath, ["-e", "process.stdin.resume(); console.log('up')"], { cwd: made.path });
+
+        try {
+            await once(program.stdout, "data");
+
+            // Linux names the folder as it is; on macOS it cannot be told apart, which keeps it too.
+            expect(await removeWorktree(requestOf(fixture, made.container))).toMatchObject({ status: process.platform === "linux" ? "in_use" : "kept" });
+            expect(existsSync(made.path)).toBe(true);
+        } finally {
+            program.stdin.end();
+            await once(program, "exit");
+        }
+    });
+
+    it.skipIf(process.platform === "win32")("stay while a program works in the worktree", async () => {
+        const { request, root } = await ignoring();
+
+        await put(root, "node_modules/caf\u{E9}/index.js", "x\n");
+
+        const program = spawn(process.execPath, ["-e", "process.stdin.resume(); console.log('up')"], { cwd: path.join(root, "node_modules", "caf\u{E9}") });
+
+        try {
+            await once(program.stdout, "data");
+
+            expect(await removeWorktree(request)).toStrictEqual({ status: "in_use" });
+            expect(existsSync(path.join(root, "node_modules", "caf\u{E9}", "index.js"))).toBe(true);
+        } finally {
+            program.stdin.end();
+            await once(program, "exit");
+        }
+
+        expect(await removeWorktree(request)).toStrictEqual({ status: "removed" });
+    });
+});
+
+describe("a removal that git does not finish", () => {
+    /** Git, but for the removal: that one deletes a file, and then ends as `end` says. */
+    const halfway =
+        (root: string, end: () => Promise<GitResult>): Git =>
+        async (args, options) => {
+            if (!args.includes("remove")) {
+                return await runGitCommand(args, options);
+            }
+
+            await rm(path.join(root, "a.txt"));
+
+            return await end();
+        };
+
+    it("is written down before git begins, and says what is left, whether git gave up or was stopped", async () => {
+        const { fixture, request, root } = await setup();
+        const record = path.join(fixture.folder, ".git", "worktrees", ID);
+        const onBegin = vi.fn(() => {
+            expect(existsSync(path.join(root, "a.txt"))).toBe(true);
+        });
+        const stopped = halfway(root, async () => {
+            throw new Error(TIMED_OUT);
+        });
+
+        expect(await removeWorktree({ ...request, onBegin }, { git: stopped })).toStrictEqual({ status: "stopped" });
+        expect(onBegin).toHaveBeenCalledOnce();
+        expect(isHalfRemoved(await inspectWorktree(request))).toBe(true);
+
+        git(root, "checkout", "--", "a.txt");
+
+        // Git drops its record of a worktree that it could delete only a part of.
+        const gaveUp = halfway(root, async () => {
+            await rm(record, { recursive: true });
+
+            return { code: 255, stdout: "" };
+        });
+
+        expect(await removeWorktree(request, { git: gaveUp })).toStrictEqual({ status: "stopped" });
+        expect(isHalfRemoved(await inspectWorktree(request))).toBe(true);
+        expect(existsSync(path.join(root, "src", "b.txt"))).toBe(true);
     });
 });

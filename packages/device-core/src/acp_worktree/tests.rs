@@ -159,6 +159,7 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 folder_id: "f1".into(),
                 id: "0a1b2c3d".into(),
                 path: "/code/repo.neore-worktrees/0a1b2c3d".into(),
+                removing: false,
                 thread_id: "t".into(),
             });
         }
@@ -424,6 +425,29 @@ fn unregistering_forgets_the_entry_and_nothing_else() {
 }
 
 #[test]
+fn a_worktree_that_is_being_removed_covers_no_session_until_the_mark_is_taken_back() {
+    let world = registered("removing");
+    let root = |state: &DeviceState| state.acp_session_root("agent", &world.folder_id, Some(ID));
+
+    assert!(root(&world.state).is_ok());
+    assert!(!world
+        .state
+        .acp_worktree_removing(&world.folder_id, "ffffffff", true)
+        .unwrap());
+    assert!(world
+        .state
+        .acp_worktree_removing(&world.folder_id, ID, true)
+        .unwrap());
+    assert!(root(&world.state).is_err());
+    assert!(root(&DeviceState::new(&world.dir.join("data"), Box::new(|_| {}))).is_err());
+    assert!(world
+        .state
+        .acp_worktree_removing(&world.folder_id, ID, false)
+        .unwrap());
+    assert!(root(&world.state).is_ok());
+}
+
+#[test]
 fn a_folder_holds_at_most_ten_worktrees() {
     let world = registered("cap");
 
@@ -467,6 +491,16 @@ fn a_folder_holds_at_most_ten_worktrees() {
     );
     assert!(refusal(&world, &registration(&world).replace(ID, id)).contains("too many"));
     assert_eq!(world.state.settings().acp_worktrees.len(), MAX_PER_FOLDER);
+
+    // One whose removal stopped halfway takes no place.
+    assert!(world
+        .state
+        .acp_worktree_removing(&world.folder_id, ID, true)
+        .unwrap());
+    assert!(world
+        .state
+        .acp_worktree_register(&registration(&world).replace(ID, id))
+        .is_ok());
 }
 
 #[test]

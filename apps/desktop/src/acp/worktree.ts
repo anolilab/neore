@@ -12,8 +12,8 @@
  * Large-file filters are not run (`GIT_LFS_SKIP_SMUDGE`), submodules are not initialised or looked into, and nothing from the person's folder is
  * copied or run. Every refusal is a fixed phrase: no path and no git line leaves this module, because the phrase may be stored by the backend.
  *
- * A worktree is removed only when it is clean: nothing tracked changed, no untracked file, no ignored file with content, no merge, rebase or
- * cherry-pick under way, no commit that only this worktree's HEAD holds, and nothing git is told not to report (a file marked skip-worktree or
+ * A worktree is removed only when it is clean: nothing tracked changed, no untracked file, no ignored file with content outside a folder that a tool
+ * makes again (`worktree-contents.ts`), no repository of its own, no merge, rebase or cherry-pick under way, no commit that only this worktree's HEAD holds, and nothing git is told not to report (a file marked skip-worktree or
  * assume-unchanged, a folder where a submodule would be). Anything git cannot say for sure counts as not clean. The branch is never deleted. A stash is not looked at (it is
  * shared by every worktree of the repository), and neither is whether the branch was merged.
  */
@@ -27,6 +27,9 @@ import type { Git, GitResult } from "./commit";
 import { CANCELLED, GIT_MISSING, isApprovedFolder, isolatedGitEnvironment, realpathOrEmpty, requireRepo, runGitCommand, SAFE_FLAGS, SETTINGS_REFUSED, TIMED_OUT } from "./commit";
 import { settingsArePlain, withoutConfigHooks } from "./git-env";
 import { normalisedRemote } from "./handoff/remote";
+import { isWorkedIn } from "./working-folders";
+import type { LookReason } from "./worktree-contents";
+import { LookEnded, lookThrough } from "./worktree-contents";
 
 /**
  * Hooks off for the steps of the worktree engine: `core.hooksPath=` for the hook files, and the switch of each event a step of ours can fire for
@@ -58,21 +61,27 @@ export const quietEnvironment = (git: Git, cwd: string, env: NodeJS.ProcessEnv, 
 export interface WorktreeLimits {
     /** The longest `git worktree add` may take: a checkout of a large repository. */
     addTimeoutMs: number;
+    /** The most files and folders a look goes through; a worktree with more reads as one that could not be checked. */
+    entries: number;
     /** The most worktrees one folder may have alive. */
     maxLive: number;
     /** The least free space left on the volume, in bytes. */
     minFreeBytes: number;
     /** The most output of `git status` and `git ls-tree` read; a longer one reads as a failed step, never as an empty one. */
     outputBytes: number;
+    /** The longest `git worktree remove` may take: installed packages can be hundreds of thousands of files, and a git that is stopped leaves the rest of them. */
+    removeTimeoutMs: number;
     /** The longest a worktree's path may be on Windows, which the checkout's own files are added to. */
     windowsPathMax: number;
 }
 
 export const WORKTREE_LIMITS: WorktreeLimits = {
     addTimeoutMs: 5 * 60_000,
+    entries: 2_000_000,
     maxLive: 10,
     minFreeBytes: 2 * 1024 ** 3,
     outputBytes: 64 * 1024 * 1024,
+    removeTimeoutMs: 30 * 60_000,
     windowsPathMax: 200,
 };
 
@@ -80,8 +89,6 @@ export const WORKTREE_LIMITS: WorktreeLimits = {
 const SIZE_MULTIPLE = 2;
 const STEP_TIMEOUT_MS = 90_000;
 const STATUS_TIMEOUT_MS = 3 * 60_000;
-/** Ignored files are measured this many at a time. */
-const STAT_BATCH = 64;
 /** The most branch names tried: the plain one, then `-2` to `-9`. */
 const MAX_ATTEMPTS = 9;
 const PREFIX_MAX_BYTES = 40;
@@ -1078,17 +1085,22 @@ export interface WorktreeRequest {
     signal?: AbortSignal;
 }
 
+/** Why a worktree could not be looked at. Only a `WorktreeReason` ever leaves the computer; the others are for the local window. */
+export type UnreadableReason = LookReason | WorktreeReason | "programs_unknown";
+
 /** What `inspectWorktree` found. Only `clean` and `missing` allow a removal. */
 export type Inspection =
     | { status: "clean" }
     | { status: "missing" }
-    | { reason: WorktreeReason; status: "unreadable" }
+    | { reason: UnreadableReason; status: "unreadable" }
     | {
           /** Files marked skip-worktree or assume-unchanged, and folders where a submodule would be that hold something: git does not report changes to either. */
           hidden: number;
           ignoredBytes: number;
           ignoredFiles: number;
           inProgress: boolean;
+          /** Git repositories in it, tracked folders and installed packages included. */
+          repositories: number;
           status: "unsaved";
           tracked: number;
           /** HEAD is detached and no branch or tag holds its commit, so removing the worktree would leave the commit to be collected. */
@@ -1104,6 +1116,19 @@ interface Located {
     gitDirectory: string;
     root: string;
 }
+
+const GIT_FILE = /^gitdir: (.+)$/mu;
+
+/** Whether the folder's `.git` leads to a git directory that is there. Git says of one that does not only that it failed, as it does of much else. */
+const leadsToGit = async (root: string): Promise<boolean> => {
+    try {
+        const target = GIT_FILE.exec(await readFile(path.join(root, ".git"), "utf8"))?.[1];
+
+        return target !== undefined && (await exists(path.resolve(root, target)));
+    } catch {
+        return false;
+    }
+};
 
 /**
  * Finds the worktree and checks that it is what the registry says: the container is the recorded folder, the worktree is a real folder in it,
@@ -1133,7 +1158,7 @@ const locate = async (request: WorktreeRequest, context: Context, step: (cwd: st
 
     const found = await lstat(root);
 
-    if (found.isSymbolicLink() || !found.isDirectory()) {
+    if (found.isSymbolicLink() || !found.isDirectory() || !(await leadsToGit(root))) {
         throw new WorktreeRefused("not_a_worktree");
     }
 
@@ -1191,41 +1216,6 @@ const countStatus = (output: string): StatusCounts => {
     }
 
     return counts;
-};
-
-interface IgnoredTotals {
-    bytes: number;
-    files: number;
-}
-
-/**
- * The ignored files that hold something: a file with no bytes is nothing to lose. What cannot be measured, and a folder git did not open, count as
- * holding something, so a doubt keeps the worktree.
- */
-const measureIgnored = async (root: string, names: ReadonlyArray<string>): Promise<IgnoredTotals> => {
-    const totals: IgnoredTotals = { bytes: 0, files: 0 };
-
-    for (let start = 0; start < names.length; start += STAT_BATCH) {
-        // eslint-disable-next-line no-await-in-loop -- bounded batches: a tree of ignored files can hold hundreds of thousands
-        const sizes = await Promise.all(
-            names.slice(start, start + STAT_BATCH).map(async (name) => {
-                try {
-                    const found = await lstat(path.join(root, name));
-
-                    return found.isDirectory() ? Infinity : found.size;
-                } catch {
-                    return Infinity;
-                }
-            }),
-        );
-
-        for (const size of sizes) {
-            totals.files += size > 0 ? 1 : 0;
-            totals.bytes += size > 0 && Number.isFinite(size) ? size : 0;
-        }
-    }
-
-    return totals;
 };
 
 const hasInProgressState = async (gitDirectory: string): Promise<boolean> => {
@@ -1288,37 +1278,39 @@ const inspectLocated = async (located: Located, context: Context, signal: AbortS
     }
 
     // `--ignore-submodules=all`: git would otherwise run `git status` inside every nested repository, under that repository's own config and filters.
-    const status = await run(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignored", "--ignore-submodules=all"], {
-        maxOutputBytes: context.limits.outputBytes,
-        timeoutMs: STATUS_TIMEOUT_MS,
-    });
+    const readStatus = async (...listed: string[]): Promise<GitResult> =>
+        await run(["status", "--porcelain=v2", "-z", "--ignore-submodules=all", ...listed], { maxOutputBytes: context.limits.outputBytes, timeoutMs: STATUS_TIMEOUT_MS });
+    const status = await readStatus("--untracked-files=all");
+    // This way git names a folder that holds nothing but ignored files once, and one with a tracked or a new file in it never: only a folder that is
+    // git's to ignore as a whole can be one that does not count.
+    const ignoredStatus = await readStatus("--untracked-files=normal", "--ignored=traditional");
     const hidden = await countHidden(run, located.root, context.limits);
     const unreachable = await isUnreachable(run);
 
     // A status cut off at the output limit comes back as a failed step: it never reads as an empty one.
-    if (hidden === undefined || unreachable === undefined || status.code !== 0) {
+    if (hidden === undefined || unreachable === undefined || status.code !== 0 || ignoredStatus.code !== 0) {
         return { reason: "git_failed", status: "unreadable" };
     }
 
     const counts = countStatus(status.stdout);
-    const ignored = await measureIgnored(located.root, counts.ignored);
+    const { bytes, files, repositories } = await lookThrough(located.root, countStatus(ignoredStatus.stdout).ignored, context.limits.entries, context.platform);
     const inProgress = await hasInProgressState(located.gitDirectory);
 
-    if (!inProgress && !unreachable && hidden === 0 && counts.tracked === 0 && counts.untracked === 0 && ignored.files === 0) {
+    if (!inProgress && !unreachable && hidden === 0 && files === 0 && repositories === 0 && counts.tracked === 0 && counts.untracked === 0) {
         return { status: "clean" };
     }
 
-    return { hidden, ignoredBytes: ignored.bytes, ignoredFiles: ignored.files, inProgress, status: "unsaved", tracked: counts.tracked, unreachable, untracked: counts.untracked };
+    return { hidden, ignoredBytes: bytes, ignoredFiles: files, inProgress, repositories, status: "unsaved", tracked: counts.tracked, unreachable, untracked: counts.untracked };
 };
 
-/** The inspection, with the one context a removal goes on to use. */
-const inspectWith = async (request: WorktreeRequest, context: Context): Promise<Inspection> => {
+/** The inspection, with the one context a removal goes on to use, and where the worktree was found. */
+const inspectWith = async (request: WorktreeRequest, context: Context): Promise<{ inspection: Inspection; located?: Located }> => {
     try {
         const located = await locate(request, context, (cwd) => stepIn(cwd, context, request.signal));
 
-        return located === undefined ? { status: "missing" } : await inspectLocated(located, context, request.signal);
+        return located === undefined ? { inspection: { status: "missing" } } : { inspection: await inspectLocated(located, context, request.signal), located };
     } catch (error) {
-        return { reason: error instanceof WorktreeRefused ? error.reason : "git_failed", status: "unreadable" };
+        return { inspection: { reason: error instanceof WorktreeRefused || error instanceof LookEnded ? error.reason : "git_failed", status: "unreadable" } };
     }
 };
 
@@ -1326,21 +1318,47 @@ const inspectWith = async (request: WorktreeRequest, context: Context): Promise<
  * Whether the worktree holds anything that would be lost by removing it. Reads only; fails closed: a git step that did not finish or whose
  * output was cut off is `unreadable`, never "nothing there".
  */
-export const inspectWorktree = async (request: WorktreeRequest, dependencies: WorktreeDependencies = {}): Promise<Inspection> => await inspectWith(request, contextOf(dependencies));
+export const inspectWorktree = async (request: WorktreeRequest, dependencies: WorktreeDependencies = {}): Promise<Inspection> => {
+    const { inspection } = await inspectWith(request, contextOf(dependencies));
+
+    return inspection;
+};
+
+/** Whether a worktree whose removal was begun looks like what a git that stopped half way leaves: tracked files are gone, or it is no worktree any more. */
+export const isHalfRemoved = (inspection: Inspection): boolean =>
+    (inspection.status === "unreadable" && inspection.reason === "not_a_worktree") || (inspection.status === "unsaved" && inspection.tracked > 0);
 
 export type RemoveResult =
+    // A program works in the folder (a terminal, a development server): the folder is untouched.
+    | { status: "in_use" }
     // The folder was not there; a registration git still held for it was dropped.
     | { status: "missing" }
     // Something would be lost, or git could not say that nothing would: the folder is untouched.
     | { inspection: Inspection; status: "kept" }
-    | { status: "removed" };
+    | { status: "removed" }
+    // Git began to delete the folder, and something of it is still there. Everything that was committed is on the branch.
+    | { status: "stopped" };
+
+/** The answer for a worktree a program works in, or where that cannot be told; `undefined` when none does. */
+const blockedBy = async (root: string): Promise<RemoveResult | undefined> => {
+    try {
+        return (await isWorkedIn(root)) ? { status: "in_use" } : undefined;
+    } catch {
+        return { inspection: { reason: "programs_unknown", status: "unreadable" }, status: "kept" };
+    }
+};
+
+export interface RemovalRequest extends WorktreeRequest {
+    /** Called right before git begins to delete, for the caller to write that down: a computer that goes off meanwhile leaves the rest of the folder. */
+    onBegin?: () => void;
+}
 
 /**
  * Removes the worktree's folder and git's registration of it when it is clean, and nothing else: the branch stays, and no `--force` is passed.
  * `git worktree remove` does not look at ignored files, so the inspection before it is what keeps them. A file made between the inspection and
- * the removal is not seen.
+ * the removal is not seen. Git forgets a worktree even when it could delete only a part of it: that is `stopped`, and nothing here deletes the rest.
  */
-export const removeWorktree = async (request: WorktreeRequest, dependencies: WorktreeDependencies = {}): Promise<RemoveResult> => {
+export const removeWorktree = async (request: RemovalRequest, dependencies: WorktreeDependencies = {}): Promise<RemoveResult> => {
     const context = contextOf(dependencies);
     const folder = await approvedFolder(request.folderPath, context.platform);
 
@@ -1348,27 +1366,54 @@ export const removeWorktree = async (request: WorktreeRequest, dependencies: Wor
         await bringBack({ ...request, folderPath: folder }, dependencies);
     }
 
-    const inspection = await inspectWith(request, context);
+    const { inspection, located } = await inspectWith(request, context);
 
     if (inspection.status !== "clean" && inspection.status !== "missing") {
         return { inspection, status: "kept" };
     }
 
-    const step = stepIn(folder, context, request.signal);
-
+    // Without the caller's signal: git is not stopped once it deletes.
+    const step = stepIn(folder, context, undefined);
     const root = worktreePath(folder, request.id);
 
-    if (inspection.status === "missing") {
+    if (located === undefined) {
         await forgetMissing(step, root);
 
         return { status: "missing" };
     }
 
-    const removal = await step(["worktree", "remove", "--", root]);
+    const blocked = await blockedBy(root);
 
-    if (removal.code !== 0 || (await exists(root))) {
+    if (blocked !== undefined) {
+        return blocked;
+    }
+
+    request.onBegin?.();
+
+    let refused = false;
+
+    try {
+        const removal = await step(["-c", "core.longpaths=true", "worktree", "remove", "--", root], { timeoutMs: context.limits.removeTimeoutMs });
+
+        // Git looks again itself and refuses before it changes anything; once it deletes, its record of the worktree goes too, whatever it could delete.
+        refused = removal.code !== 0 && (await exists(located.gitDirectory));
+    } catch (error) {
+        if (!(error instanceof WorktreeRefused && error.reason === "timed_out")) {
+            throw error;
+        }
+    }
+
+    if (!(await exists(root))) {
+        if (await exists(located.gitDirectory)) {
+            await forgetMissing(step, root);
+        }
+
+        return { status: "removed" };
+    }
+
+    if (refused) {
         throw new WorktreeRefused("remove_failed");
     }
 
-    return { status: "removed" };
+    return { status: "stopped" };
 };

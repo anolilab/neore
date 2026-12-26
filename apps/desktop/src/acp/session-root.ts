@@ -18,7 +18,7 @@ export interface Covering {
 
 const switchedOn = (view: AcpApprovals, folderId: string): boolean => view.folderFeatures?.[folderId]?.worktrees === true;
 
-/** The worktrees of folders the agent is approved for (any agent, when none is named) whose switch is on. */
+/** The worktrees of folders the agent is approved for (any agent, when none is named) whose switch is on, but for one that git is deleting or deleted a part of. */
 const coveredWorktrees = (view: AcpApprovals, agentKey?: string): Required<Covering>[] => {
     const covering: Required<Covering>[] = [];
     const registered = view.worktrees ?? [];
@@ -26,7 +26,7 @@ const coveredWorktrees = (view: AcpApprovals, agentKey?: string): Required<Cover
     for (const worktree of registered) {
         const consent = view.consents.find((candidate) => (agentKey === undefined || candidate.agentKey === agentKey) && candidate.folderId === worktree.folderId);
 
-        if (consent !== undefined && switchedOn(view, worktree.folderId)) {
+        if (consent !== undefined && worktree.removing !== true && switchedOn(view, worktree.folderId)) {
             covering.push({ consent, worktree });
         }
     }

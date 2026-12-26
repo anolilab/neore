@@ -1335,6 +1335,20 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
+    /// Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
+    /// that folder and id). A marked one runs no session and takes none of the folder's places.
+    #[napi]
+    pub fn acp_worktree_removing(
+        &self,
+        folder_id: String,
+        id: String,
+        is_removing: bool,
+    ) -> Result<bool> {
+        self.state
+            .acp_worktree_removing(&folder_id, &id, is_removing)
+            .map_err(Error::from_reason)
+    }
+
     /// Forgets a worktree once its folder is gone (`false` when none was registered under that folder and id).
     #[napi]
     pub fn acp_worktree_unregister(&self, folder_id: String, id: String) -> Result<bool> {

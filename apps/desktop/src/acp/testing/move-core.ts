@@ -176,6 +176,8 @@ export class MoveStandIn implements MoveCore {
         return JSON.stringify(entry);
     };
 
+    public acpWorktreeRemoving = (_folderId: string, id: string): boolean => this.registered.some((entry) => entry.id === id);
+
     public acpWorktreeUnregister = (folderId: string, id: string): boolean => {
         const before = this.registered.length;
         const kept = this.registered.filter((entry) => !(entry.folderId === folderId && entry.id === id));
