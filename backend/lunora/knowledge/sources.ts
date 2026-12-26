@@ -12,6 +12,8 @@
  */
 import { LunoraError } from "lunorash/server";
 
+import { endOfTag, type UnclosedQuotes } from "../lib/html-tag";
+
 /** Largest body read from a URL. Pages are far smaller; a PDF link may not be. */
 export const MAX_URL_BYTES = 10 * 1024 * 1024;
 export const MAX_URL_LENGTH = 2048;
@@ -114,6 +116,15 @@ export interface ReadStats {
     read: number;
 }
 
+/** Adds what a reader looked at to `stats`; with none, counts nothing. */
+const counter =
+    (stats: ReadStats | undefined) =>
+    (characters: number): void => {
+        if (stats) {
+            stats.read += characters;
+        }
+    };
+
 const MAX_CODE_POINT = 0x10_ff_ff;
 
 /** The character a numeric entity names; one past the last code point is no character, and `String.fromCodePoint` throws on it. */
@@ -155,18 +166,15 @@ const endOfElement = (html: string, name: string, from: number, note: (character
  * HTML → readable text with its paragraph structure, for when no parser is
  * configured. Blank lines between blocks matter: the chunker splits on them.
  *
- * One forward pass over a stranger's page, up to {@link MAX_URL_BYTES}: a tag runs from its `<` to the first `>` after it, a comment or an
- * element whose end the page never has is looked for once (nothing after it can close it), and a `<` with no `>` left ends the search. A
- * pattern per construct would read to the end of the page again from every opener that stays open.
+ * One forward pass over a stranger's page, up to {@link MAX_URL_BYTES}: a tag runs from its `<` to the first `>` outside a quoted attribute
+ * value (`endOfTag`), a comment, an element or a quote whose end the page never has is looked for once (nothing after it can close it), and
+ * a `<` with no `>` left ends the search. A pattern per construct would read to the end of the page again from every opener that stays open.
  */
 export const htmlToText = (html: string, stats?: ReadStats): string => {
     const parts: string[] = [];
-    const note = (characters: number): void => {
-        if (stats) {
-            stats.read += characters;
-        }
-    };
+    const note = counter(stats);
     const neverClosed = new Set<string>();
+    const unclosedQuotes: UnclosedQuotes = { missing: new Set(), note };
     let hasCommentEnd = true;
     let copied = 0;
     let at = 0;
@@ -201,26 +209,21 @@ export const htmlToText = (html: string, stats?: ReadStats): string => {
             hasCommentEnd = false;
         }
 
-        const close = html.indexOf(">", open + 1);
+        const closing = html.charAt(open + 1) === "/";
+        const nameStart = open + (closing ? 2 : 1);
+        let nameEnd = nameStart;
+
+        while (nameEnd < html.length && WORD_CHAR_RE.test(html.charAt(nameEnd))) {
+            nameEnd += 1;
+        }
+
+        // A tag ends at the first `>` outside a quoted attribute value; a quote with no end left in the page is looked for once.
+        const close = endOfTag(html, nameEnd, unclosedQuotes);
 
         note((close === -1 ? html.length : close) - open);
 
         if (close === -1) {
             break;
-        }
-
-        // `<>` is text, not a tag.
-        if (close === open + 1) {
-            at = close + 1;
-            continue;
-        }
-
-        const closing = html.charAt(open + 1) === "/";
-        const nameStart = open + (closing ? 2 : 1);
-        let nameEnd = nameStart;
-
-        while (nameEnd < close && WORD_CHAR_RE.test(html.charAt(nameEnd))) {
-            nameEnd += 1;
         }
 
         const name = html.slice(nameStart, nameEnd).toLowerCase();
@@ -266,16 +269,15 @@ export const htmlToText = (html: string, stats?: ReadStats): string => {
 };
 
 export const htmlTitle = (html: string, stats?: ReadStats): string | undefined => {
+    const note = counter(stats);
     const open = TITLE_OPEN_RE.exec(html);
-    const tagEnd = open ? html.indexOf(">", open.index) : -1;
+    const tagEnd = open ? endOfTag(html, open.index + open[0].length, { missing: new Set(), note }) : -1;
 
     TITLE_CLOSE_RE.lastIndex = tagEnd + 1;
 
     const close = tagEnd === -1 ? null : TITLE_CLOSE_RE.exec(html);
 
-    if (stats) {
-        stats.read += close ? close.index : html.length;
-    }
+    note(close ? close.index : html.length);
 
     const title = close ? html.slice(tagEnd + 1, close.index) : undefined;
 

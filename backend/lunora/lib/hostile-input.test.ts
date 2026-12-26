@@ -44,6 +44,8 @@ const MARKUP: ReadonlyArray<Case> = [
     ["one line of 1 MB", () => "word ".repeat(200_000)],
     ["1 MB of '<'", () => "<".repeat(1_000_000)],
     ["1 MB of '< '", () => "< ".repeat(500_000)],
+    ["50,000 quotes that never close", () => '<a b="'.repeat(SOME)],
+    ["50,000 quotes that close in the next tag", () => "<a b='x>".repeat(SOME)],
     ["entities past the last code point", () => "&#99999999;&#xFFFFFFFF;".repeat(SOME)],
 ];
 
@@ -224,7 +226,7 @@ const ROWS: ReadonlyArray<Row> = [
 ];
 
 /** A pattern that reads angle-bracket markup and runs to a character class it does not stop at: `<x[^>]*>`, `<x>[\s\S]*?</x>`. */
-const REGEX_LITERAL = /\/(?![/*])(?:\\.|\[(?:\\.|[^\]\n])*\]|[^/\n\\[])+\/[dgimsuvy]*/gu;
+const REGEX_LITERAL = /\/(?![/*])(?:\\.|\[(?:\\.|[^\]\n\\])*\]|[^/\n\\[])+\/[dgimsuvy]*/gu;
 const OPENS_A_TAG = /(?<!\(\?)(?<!\\)<[\\/!a-zA-Z([]/u;
 const RUNS_ON = /\[\^[<>]|\[\\s\\S\]\*\?|\.\*\?|\.\+\?/u;
 const SOURCE_FILE = /\.tsx?$/u;

@@ -70,6 +70,18 @@ describe(htmlToText, () => {
         expect(htmlToText(input)).toBe(expected);
     });
 
+    it.each([
+        ["<span data-note='</div>'>inside</span>", "inside"],
+        ['<img alt="1 > 0"> y', "y"],
+        ['<a title="<br>">x</a>', "x"],
+        ["<p>it's <b>5</b> o'clock</p>", "it's 5 o'clock"],
+        ['<a title="never closed>x</a><p>y</p>', "xy"],
+        ["<a title='never closed>x</a><p>y</p>", "xy"],
+        ['<a title = "a > b">x</a>', "x"],
+    ])("ends a tag at the first `>` outside a quoted value: %j", (input, expected) => {
+        expect(htmlToText(input)).toBe(expected);
+    });
+
     it("leaves an entity past the last code point as it is", () => {
         expect(htmlToText("&#65;&#99999999;&#xFFFFFFFF;")).toBe("A&#99999999;&#xFFFFFFFF;");
     });
@@ -80,6 +92,8 @@ describe(htmlTitle, () => {
         expect(htmlTitle("<HEAD><Title lang=en> A &amp; B </TITLE></HEAD>")).toBe("A & B");
         expect(htmlTitle("<title>never closed")).toBeUndefined();
         expect(htmlTitle("<title ")).toBeUndefined();
+        expect(htmlTitle('<title data-x="a > b"> A </title>')).toBe("A");
+        expect(htmlTitle('<title data-x="never closed> A </title>')).toBe("A");
     });
 });
 
