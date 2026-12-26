@@ -2145,6 +2145,9 @@ export const schema = defineSchema({
         storageId: v.optional(v.string()),
         userEmail: v.string(),
         userId: v.string(),
+        // A deletion's confirmation mail is written in this language (`appLanguage` as it was when the request was made, since the settings
+        // are gone by the time it is sent). Cleared wherever `userEmail` is.
+        userLanguage: v.optional(v.string()),
         workflowId: v.optional(v.string()),
     })
         .shardBy("userId")
@@ -6413,6 +6416,9 @@ export const schema = defineSchema({
         aboutMe: v.optional(v.string()),
         // Appearance presets (accepted values: `auth/fields.ts`).
         accentColor: v.optional(v.string()),
+        // The language the person uses the app in, and the one mails they did not ask for are written in (`email/language.ts`). One of the nine web
+        // locales. NOT `language` below, which is the language of the AI's replies. Absent = English.
+        appLanguage: v.optional(v.string()),
         // Ask before a sub-agent runs on another model than the reply that delegates (`sub-agents/delegation-model.ts`). Absent = on.
         askBeforeOtherModel: v.optional(v.boolean()),
         // Auto-archive threads idle this many days (`agent/auto-archive.ts`). Absent or 0 = off; 7-365 otherwise.

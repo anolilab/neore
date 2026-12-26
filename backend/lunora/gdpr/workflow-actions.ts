@@ -3,6 +3,7 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { withDependency } from "../lib/dependency";
+import { MAX_LENGTH } from "../lib/validators";
 import { DELETION_STOPPED_MESSAGE } from "./constants";
 
 /**
@@ -42,6 +43,8 @@ export const startDeletionWorkflow = internalAction
         requestId: v.id("gdprRequests"),
         userEmail: v.string(),
         userId: v.string(),
+        // The language of the confirmation mail (`DeletionParams.userLanguage`).
+        userLanguage: v.optional(v.string().max(MAX_LENGTH.short)),
     })
     .output(v.null())
     .action(async ({ args: { instanceId, ...params }, ctx: context }) => {

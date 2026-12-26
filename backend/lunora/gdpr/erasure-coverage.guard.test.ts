@@ -261,7 +261,7 @@ const ACCOUNT_KEPT: Record<string, string> = {
     embeddings_1536: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     gdprAuditLog: "the record that the erasure happened: its details are cut to the listed keys (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
     gdprRequests:
-        "the record that the erasure happened: address, error text and file are removed (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
+        "the record that the erasure happened: address, language of the confirmation mail, error text and file are removed (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
     jwks: "the server's signing keys",
     organizationAuditEvents: "the organization's own log: the person's id is replaced by a marker (`organization-security/audit-gdpr.ts#anonymiseAuditEvents`)",
     payment_events: "the payment provider's event ids, kept to refuse a replay",

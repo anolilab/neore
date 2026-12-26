@@ -54,6 +54,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalQuery } from "../_generated/server";
 import { gdprLogger } from "../lib/logger";
+import { DEFAULT_EMAIL_LOCALE } from "../email/locale";
 import { queueEmail } from "../email/mailer";
 import { SITE_URL } from "../env";
 import { withDependency } from "../lib/dependency";
@@ -1670,15 +1671,14 @@ export const sendExportReadyEmail = internalAction
         // Link to the app, never to storage: the privacy page's Download button signs a fresh short-lived URL.
         const downloadUrl = `${SITE_URL.replace(TRAILING_SLASH, "")}/dashboard/settings/privacy`;
 
-        const { default: DataExportReadyEmail } = await import("../email/templates/data-export-ready");
+        const { default: DataExportReadyEmail, subject } = await import("../email/templates/data-export-ready");
+        // The person's stored language, read on their own shard (the action runs on it).
+        const locale = (await context.runQuery(internal.email.language.appLanguageOf, { userId: request.userId })) ?? DEFAULT_EMAIL_LOCALE;
 
         await withDependency("mail", () =>
             queueEmail({
-                react: DataExportReadyEmail({
-                    downloadUrl,
-                    expiresAt: request.expiresAt ? new Date(request.expiresAt).toLocaleDateString() : "7 days",
-                }),
-                subject: "Your data export is ready",
+                react: DataExportReadyEmail({ downloadUrl, expiresAt: request.expiresAt || undefined, locale }),
+                subject: subject(locale),
                 to: userEmail,
             }),
         );
