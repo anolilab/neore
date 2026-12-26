@@ -703,6 +703,7 @@ for a schema table that is neither policed nor listed:
 | `messenger_functions.updateConnectionStatus` | mutation | authMutation + RL | — | row.userId == caller | ok |
 | `notifications_daily_brief.dismissDailyBriefOffer` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user) | ok — new |
 | `notifications_daily_brief.setDailyBriefEnabled` | mutation | authMutation + RL | userSettings, dailyBriefState | caller-scoped (ctx.user) | ok — new |
+| `email_language.setAppLanguage` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user); skipped while an admin acts as the person and while the account is being deleted; the value is one of nine literals | ok — new |
 | `notifications_task_email.setTaskEmailEnabled` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user) | ok — new |
 | `notifications_chat_toast_settings.setChatToastEnabled` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user) | ok — new |
 | `notifications_push_event_settings.setPushEventEnabled` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user) | ok — new |

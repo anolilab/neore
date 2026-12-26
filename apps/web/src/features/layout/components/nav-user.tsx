@@ -32,6 +32,7 @@ import { clearPromptQueues } from "@/features/chat/core/stores/prompt-queue-sess
 import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { dropStoredDrafts } from "@/features/chat/split/composer-drafts";
 import { clearThreadListCache, releaseThreadListWrites } from "@/features/chat/thread-list/lib/thread-list-cache";
+import { useSetAppLanguage } from "@/features/layout/hooks/use-set-app-language";
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { useReleasePushOnSignOut } from "@/features/notifications/hooks/use-release-push-on-sign-out";
 import { dropTaskHandOff } from "@/features/tasks/lib/task-hand-off";
@@ -138,6 +139,8 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
 
     const { data: sessionData, isPending: sessionPending } = useSession(authClient);
     const user = sessionData?.user;
+    const isSignedIn = user !== undefined && !isAnonymous;
+    const { mutate: setAppLanguage } = useSetAppLanguage();
     const releasePush = useReleasePushOnSignOut();
     const { isPending: checkoutPending, startCheckout } = useCheckout();
     const [activeSessionPending, setActiveSessionPending] = useState(false);
@@ -193,6 +196,11 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
             // there anyway, so skipping the round-trip is the correct behaviour.
             if (isSupportedLocale(locale)) {
                 void updateLocale({ data: locale });
+
+                // Also the language of the mails they did not ask for, once signed in with an account.
+                if (isSignedIn) {
+                    setAppLanguage({ language: locale });
+                }
             }
 
             // Reflect the locale in the URL (e.g. /de/...) without a reload.
@@ -211,7 +219,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
 
             globalThis.history.replaceState(null, "", newPath);
         },
-        [i18n],
+        [i18n, isSignedIn, setAppLanguage],
     );
 
     const currentLocale = i18n.locale ?? DEFAULT_LOCALE;

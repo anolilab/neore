@@ -861,4 +861,9 @@ export default createConfig(
             "sonarjs/fixme-tag": "warn",
         },
     },
+    {
+        // A mail is rendered to text on the server. Nothing hot-reloads it, so a template may export its words and its subject beside the component.
+        files: ["lunora/email/templates/**/*.tsx"],
+        rules: { "react-refresh/only-export-components": "off" },
+    },
 );

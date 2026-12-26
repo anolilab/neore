@@ -627,7 +627,7 @@ export const minimiseUserRecords = async (context: MutationCtx, userId: string, 
             errorMessage: undefined,
             revocationsStorageId: undefined,
             storageId: undefined,
-            ...(request._id !== retainEmailOf && { userEmail: "" }),
+            ...(request._id !== retainEmailOf && { userEmail: "", userLanguage: undefined }),
         });
     }
 
