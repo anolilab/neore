@@ -61,11 +61,11 @@ Entry points: `apps/web/src/routes/__root.tsx` (app), `backend/lunora/chat/execu
 Always `pnpm`. Lint does not include types: run both. Git hooks format on commit and check formatting on push.
 
 ```bash
-pnpm lint:types                          # vis run lint:types — NOT `pnpm typecheck`
+pnpm lint:types:fast                     # while you work (tsrs, seconds); `pnpm lint:types` (tsc, minutes, GBs) once per PR
 pnpm lint                                # vis run lint:all: eslint + oxlint + oxfmt (Prettier for md) + dedupe; `lint:eslint:fix`, `lint:oxfmt:fix`
 pnpm vis run test                        # every test; there is NO root `pnpm test` (`pnpm test` inside a project)
 pnpm build:packages                      # then `pnpm --filter @neore/backend run build` for the Worker
-cd backend && pnpm codegen               # backend codegen
+pnpm codegen:backend                     # backend codegen, cached across worktrees; `pnpm codegen` in backend/ never is
 ```
 
 ## SCOPED KNOWLEDGE — READ BEFORE YOU TOUCH

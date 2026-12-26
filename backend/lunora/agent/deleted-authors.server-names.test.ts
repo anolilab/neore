@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * The names of a deleted person's own MCP servers go from their tool calls in somebody else's chat, and nobody else's do.
  */
