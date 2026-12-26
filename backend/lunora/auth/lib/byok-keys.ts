@@ -73,7 +73,7 @@ export const mergeKeyEntries = async (
 
         const rest = Object.fromEntries(Object.entries(entry).filter(([field]) => field !== "key" && !SERVER_FIELDS.has(field))) as { enabled: boolean };
         const previous = stored?.[name];
-        const plaintext = typeof entry.key === "string" ? entry.key.trim() : undefined;
+        const plaintext = typeof entry.key === "string" ? entry.key : undefined;
 
         if (plaintext) {
             const hadKey = Boolean(previous?.encryptedKey);

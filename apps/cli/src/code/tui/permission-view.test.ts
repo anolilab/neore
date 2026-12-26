@@ -336,7 +336,7 @@ describe("nothing between what is asked and what is shown", () => {
 
         expect(shown(plain)).not.toContain("Allowing it means");
         expect(shown({ ...plain, name: "Allow always" })).toContain("Allow always");
-        expect(shown({ ...plain, optionId: "allow-everything" })).toContain("allow-everything");
+        expect(shown({ ...plain, optionId: "allow-this-session" })).toContain("allow-this-session");
         expect(shown({ ...plain, _meta: { scope: "always" } })).toContain("always");
     });
 

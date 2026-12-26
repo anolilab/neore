@@ -7447,6 +7447,24 @@ describe("answerHostPermission", () => {
             await expect(alertAnswer(threadId, { decline: true })).resolves.toEqual({ sent: true });
         });
 
+        it("neither lists nor takes an option that ends the agent's permission checks, and lists what allows least first", async () => {
+            const offered = [
+                { kind: "allow_once", name: "Yes, and bypass permissions", optionId: "plan_bypass" },
+                { kind: "allow_once", name: "Yes, auto-accept edits", optionId: "plan_accept_edits" },
+                { kind: "allow_once", name: "Yes, manually approve edits", optionId: "plan_default" },
+                { kind: "reject_once", name: "No", optionId: "no" },
+            ];
+            const threadId = await commandWaiting({ options: offered, plan: "1. Do it", toolKind: "switch_mode" });
+            const [pending] = (await as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)) as Row[];
+
+            expect(pending?.options.filter((option: Row) => option.kind === "allow_once").map((option: Row) => option.optionId)).toEqual([
+                "plan_default",
+                "plan_accept_edits",
+            ]);
+            await expect(alertAnswer(threadId, { optionId: "plan_bypass", planShown: true }, null)).rejects.toThrow("did not offer that option");
+            expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+        });
+
         it("lets a card allow a plan only when it says that it showed it, so an app from before plans were shown cannot", async () => {
             const threadId = await commandWaiting({ plan: "1. Delete everything", toolKind: "switch_mode" });
 

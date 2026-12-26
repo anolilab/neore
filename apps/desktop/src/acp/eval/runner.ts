@@ -19,7 +19,7 @@ import { performance } from "node:perf_hooks";
 import type { SessionObserver } from "../host-events";
 import { isWithin } from "../path-inside";
 import type { PermissionGate, PermissionOutcome, PermissionRequest } from "../permission";
-import { offeredOptions } from "../permission";
+import { answerableTo, describePermission } from "../permission";
 import type { AgentProcess, Spawner } from "../process";
 import { spawnAgent } from "../process";
 import { AgentSession, turnFailureCode } from "../session";
@@ -256,7 +256,7 @@ export const evalGate = (workdir: string): PermissionGate & { counts: { approval
 
     return {
         ask: async (request: PermissionRequest): Promise<PermissionOutcome> => {
-            const options = offeredOptions(request.params);
+            const options = answerableTo(describePermission(request));
             const outside = pathsNamedBy(request.params).some((target) => !isWithin(root, canonicalOf(path.resolve(root, target))));
             const choice = options.find((option) => option.kind === (outside ? "reject_once" : "allow_once"));
 

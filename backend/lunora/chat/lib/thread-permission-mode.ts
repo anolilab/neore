@@ -1,7 +1,7 @@
 /**
  * The per-thread permission mode of a cloud thread: how much of the run the owner leaves unasked.
  *
- * - `supervised` — every tool that is not read-only asks.
+ * - `supervised` — every tool that is not read-only asks, in the chat and in every sub-agent and worker it started.
  * - `auto`       — today's behaviour: each tool keeps its own default. This is also what an absent value means.
  * - `full`       — every tool that would ask runs, except the ones that wait for a person and MCP or connector tools that
  *                  send or pay (`send-pay-tools.ts`).
@@ -23,6 +23,12 @@ export const COMPARISON_COLUMN_MODE_CODE = "COMPARISON_COLUMN_MODE";
  * so the client tells it from a save that failed by this code, as it does {@link COMPARISON_COLUMN_MODE_CODE}.
  */
 export const MODE_ABOVE_CEILING_CODE = "MODE_ABOVE_ORGANIZATION_CEILING";
+
+/**
+ * The error code of a save refused because the chat is a sub-agent's or worker's whose lead chat is supervised: it asks at least as much
+ * as that chat, so a wider mode would never apply. Nothing was saved, as for {@link COMPARISON_COLUMN_MODE_CODE}.
+ */
+export const SUPERVISED_BY_LEAD_CODE = "SUPERVISED_BY_LEAD";
 
 /** What an absent value means. */
 export const DEFAULT_THREAD_PERMISSION_MODE: ThreadPermissionMode = "auto";

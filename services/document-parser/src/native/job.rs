@@ -393,6 +393,12 @@ fn clean_env(command: &mut tokio::process::Command) {
         "TESSDATA_PREFIX",
         "OMP_THREAD_LIMIT",
         "DOC_PARSER_OCR_LANGUAGES",
+        // Where the page-orientation model is (`orientation.rs`), and that it is not fetched.
+        "HF_HOME",
+        "HF_HUB_CACHE",
+        "HUGGINGFACE_HUB_CACHE",
+        "HF_HUB_OFFLINE",
+        "HUGGINGFACE_HUB_OFFLINE",
     ] {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);
