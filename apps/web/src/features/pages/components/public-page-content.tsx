@@ -17,7 +17,7 @@ const PublicPageContent: FC<{ content: JSONContent }> = ({ content }) => {
         immediatelyRender: false,
     });
 
-    return <EditorContent className="prose prose-slate dark:prose-invert max-w-none" editor={editor} />;
+    return <EditorContent className="prose dark:prose-invert max-w-none" editor={editor} />;
 };
 
 export default PublicPageContent;

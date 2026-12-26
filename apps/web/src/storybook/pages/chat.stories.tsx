@@ -1098,14 +1098,15 @@ export const BoxFoldsWhileReading: Story = {
         await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0), STATE_WAIT);
         await expect(await canvas.findByRole("button", { name: "More options" }, STATE_WAIT)).toBeVisible();
 
-        const options = canvas.getByRole("button", { name: "More options" });
+        // Looked up each time: on a slow machine the box can still be mounted again after the first look.
+        const foldedAway = () => canvas.getByRole("button", { name: "More options" }).closest("[inert]");
 
         // A turn of the wheel is many small steps, each an event and then the scroll. The first ones can still meet the chat putting
         // itself at its end. Folded away, the settings are out of reach: a query by role does not know `inert`, so it is asked for.
         await waitFor(() => {
             scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -120 }));
             scroller.scrollTop -= 120;
-            expect(options.closest("[inert]")).not.toBeNull();
+            expect(foldedAway()).not.toBeNull();
         }, STATE_WAIT);
         // The last step's own scroll has landed.
         await new Promise((resolve) => {
@@ -1127,7 +1128,7 @@ export const BoxFoldsWhileReading: Story = {
 
         watch();
         await userEvent.click(await canvas.findByRole("textbox", { name: "Message" }));
-        await waitFor(() => expect(options.closest("[inert]")).toBeNull(), STATE_WAIT);
+        await waitFor(() => expect(foldedAway()).toBeNull(), STATE_WAIT);
         await new Promise((resolve) => {
             setTimeout(resolve, 400);
         });
