@@ -52,6 +52,9 @@ export const storeRecordsExportSection = internalAction
                 case "userVariableDefaults": {
                     return await ctx.runQuery(internal.prompts.gdpr.collectUserVariableDefaultsForExport, args);
                 }
+                default: {
+                    throw new LunoraError("BAD_REQUEST", "Unknown export section");
+                }
             }
         };
 
@@ -72,12 +75,11 @@ export const storeRecordsExportSection = internalAction
         let cut = false;
         let cursor: string | undefined;
 
-        for (let queries = 0; !cut; queries += 1) {
-            if (queries >= RECORDS_MAX_QUERIES) {
-                cut = true;
+        let queries = 0;
+        let ended = false;
 
-                break;
-            }
+        while (!ended && !cut && queries < RECORDS_MAX_QUERIES) {
+            queries += 1;
 
             const page = await collect(section, cursor);
 
@@ -94,12 +96,12 @@ export const storeRecordsExportSection = internalAction
                 bytes += rowBytes;
             }
 
-            if (page.cursor === null) {
-                break;
-            }
-
-            cursor = page.cursor;
+            ended = page.cursor === null;
+            cursor = page.cursor ?? undefined;
         }
+
+        // A walk that ran out of queries before the history ended is cut, as one that ran out of bytes is.
+        cut ||= !ended;
 
         if (rows.length === 0 && !cut) {
             return { stored: false };

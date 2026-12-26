@@ -16,6 +16,8 @@ import { storeRecordsExportSection } from "./records-section";
 type Handler = { handler: (ctx: unknown, args: unknown) => Promise<unknown> };
 type Stored = { cut: boolean; rows: Record<string, any>[] };
 
+const byText = (a: string, b: string): number => a.localeCompare(b);
+
 const USER = "user-reader";
 const OTHER = "user-other";
 const RUN = "request-1:instance-1";
@@ -88,8 +90,6 @@ describe("the system prompt presets section", () => {
 
         expect(30).toBeGreaterThan(RECORD_PAGE_ROWS * 4);
         expect(cut).toBe(false);
-        const byText = (a: string, b: string): number => a.localeCompare(b);
-
         expect(rows.map((row) => String(row["name"])).toSorted(byText)).toStrictEqual(
             Array.from({ length: 30 }, (_unused, index) => `preset-${String(index)}`).toSorted(byText),
         );
@@ -103,7 +103,7 @@ describe("the system prompt presets section", () => {
 
         const [row] = stored("systemPromptPresets").rows;
 
-        expect(Object.keys(row!).toSorted()).toStrictEqual([
+        expect(Object.keys(row!).toSorted(byText)).toStrictEqual([
             "createdAt",
             "description",
             "id",
@@ -172,7 +172,7 @@ describe("the thread variables section", () => {
         const { rows } = stored("threadVariables");
         const text = objects.get(keyOf("threadVariables")) ?? "";
 
-        expect(rows.map((row) => row["threadId"]).toSorted()).toStrictEqual(["chat-1", "chat-2"]);
+        expect(rows.map((row) => row["threadId"]).toSorted(byText)).toStrictEqual(["chat-1", "chat-2"]);
         expect(rows.find((row) => row["threadId"] === "chat-1")).toStrictEqual({
             threadId: "chat-1",
             updatedAt: 5,
