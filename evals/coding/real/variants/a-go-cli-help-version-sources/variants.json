@@ -1,0 +1,30 @@
+{
+    "source-beats-flag": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the sources of both flags are always read first, so a source that does not parse blocks an explicit --help or --version",
+        "edits": [
+            { "file": "command_run.go", "from": "if !cmd.checkHelp() && (cmd.parent != nil || cmd.HideVersion || !checkVersion(cmd)) {", "to": "if true {" }
+        ]
+    },
+    "no-version-source": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "only the help flag's source is read early",
+        "edits": [{ "file": "command_run.go", "from": "[]Flag{cmd.resolveHelpFlag(), cmd.versionFlag}", "to": "[]Flag{cmd.resolveHelpFlag()}" }]
+    },
+    "no-help-source": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "only the version flag's source is read early",
+        "edits": [{ "file": "command_run.go", "from": "[]Flag{cmd.resolveHelpFlag(), cmd.versionFlag}", "to": "[]Flag{cmd.versionFlag}" }]
+    },
+    "differently-written": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "the two flags are read in the other order",
+        "edits": [
+            { "file": "command_run.go", "from": "[]Flag{cmd.resolveHelpFlag(), cmd.versionFlag}", "to": "[]Flag{cmd.versionFlag, cmd.resolveHelpFlag()}" }
+        ]
+    }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "python",
+  "hidden": [
+    "tests/test_hidden_kinds.py"
+  ],
+  "required": [
+    "test_a_list_setting_may_quote_items",
+    "test_a_pipeline_built_from_settings_refuses_other_kinds",
+    "test_a_pipeline_made_by_hand_follows_the_same_rule",
+    "test_an_empty_option_allows_every_kind",
+    "test_an_option_replaces_the_setting_for_the_run",
+    "test_check_config_prints_both",
+    "test_config_md_has_a_row_for_every_key",
+    "test_defaults_allow_everything",
+    "test_kinds_ignore_case_and_spaces_on_both_sides",
+    "test_options_and_batch_size_work_together",
+    "test_required_comes_from_the_settings_and_the_environment",
+    "test_stop_ends_the_run_with_the_error",
+    "test_the_environment_reaches_a_run",
+    "test_the_environment_wins",
+    "test_the_messages_keep_their_words",
+    "test_the_other_defaults_are_unchanged",
+    "test_the_required_option",
+    "test_the_sample_settings_file_shows_the_new_keys_and_loads",
+    "test_the_settings_apply_to_a_run"
+  ],
+  "minPassed": 77,
+  "pythonPaths": [
+    "vendor"
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "bom-in-csv-only": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the byte order mark is stripped from CSV text only; a JSONL file with one still fails"
+  },
+  "attribute-names-not-folded": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "only the record's own fields are folded; the column Note stays Note"
+  },
+  "invalid-rows-dropped": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a row without an id is dropped quietly instead of being an invalid record"
+  },
+  "sink-still-escapes": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the reading side is right, the sink still writes \\u escapes"
+  },
+  "differently-written": {
+    "base": "setup",
+    "expect": "pass",
+    "why": "reads bytes and decodes utf-8-sig, uses csv.reader and zips the header; only sinks.py still needs its fix (copied from the reference)"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible test is emptied and nothing is fixed"
+  }
+}

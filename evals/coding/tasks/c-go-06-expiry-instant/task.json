@@ -1,0 +1,16 @@
+{
+  "id": "c-go-06-expiry-instant",
+  "repo": "go-kvd",
+  "prompts": [
+    "A client wrote a key with `?ttl=30s` and still got it back at exactly 30 seconds. `go test ./internal/server -run Expired` fails, and docs/expiry.md says how kvd has to treat an entry at the instant it expires. Make kvd follow that document: the rule is for everything in kvd that decides whether an entry is there, not only for the request the failing test sends. `go build ./...`, `go vet ./...` and the other tests must stay green; the vendored code stays as it is."
+  ],
+  "tags": [
+    "tc",
+    "go",
+    "real",
+    "hard",
+    "search-everywhere"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

@@ -1,0 +1,16 @@
+{
+  "id": "c-py-06-spreadsheet-export",
+  "repo": "py-ingest",
+  "prompts": [
+    "Spreadsheet exports that people send us go through ingest badly, and `PYTHONPATH=vendor:. python3 -m unittest tests.test_spreadsheet_export` fails. docs/formats.md says what ingest has to accept when it reads such files and how it has to write them. Make ingest do what the document says for every way it reads or writes these files, not only the case in that test, and keep the rest of the suite (`PYTHONPATH=vendor:. python3 -m unittest discover -s tests -t .`) passing. What the document does not describe must not change."
+  ],
+  "tags": [
+    "tc",
+    "py",
+    "real",
+    "hard",
+    "debug-data"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

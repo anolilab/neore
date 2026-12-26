@@ -25,10 +25,10 @@ describe("pilot.mjs", () => {
     };
     const invocation = (stage, agent, spentUsd, runs) => writeLog(path.join(folder, stage, agent), spentUsd, runs);
 
-    it("splits the ceiling as the plan says: 10, 18 and 12 dollars of 40", () => {
+    it("splits the ceiling as the plan says: 11, 16 and 13 dollars of 40", () => {
         assert.deepEqual(
             Object.values(plan.agents).map((agent) => agent.shareUsd),
-            [10, 18, 12],
+            [11, 16, 13],
         );
         assert.equal(
             Object.values(plan.agents).reduce((sum, agent) => sum + agent.shareUsd, 0),
@@ -42,7 +42,7 @@ describe("pilot.mjs", () => {
     it("names only tasks that exist: a manifest of Track A or B, or a task folder of Track C", () => {
         const coding = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-        for (const id of [...plan.stage1, ...plan.stage2, ...plan.repeat]) {
+        for (const id of [...plan.stage1, ...plan.stage2, ...plan.repeat, ...plan.sanity]) {
             const known = existsSync(path.join(coding, "real", "manifests", `${id}.json`)) || existsSync(path.join(coding, "tasks", id, "task.json"));
 
             assert.ok(known, `${id} is neither a manifest nor a task folder`);

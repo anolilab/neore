@@ -4,21 +4,42 @@
     "window": 200000,
     "agents": {
         "neore-s3a": {
-            "shareUsd": 10
+            "shareUsd": 11
         },
         "claude-code-closed-w200k": {
-            "shareUsd": 18
+            "shareUsd": 16
         },
         "opencode-closed-w200k": {
-            "shareUsd": 12
+            "shareUsd": 13
         }
     },
-    "stage1": ["a-py-click-wrap-words", "b-py-click-long-session", "c-go-01-store-get-ok"],
-    "stage2": ["a-go-spork-bench-driver-age", "a-go-spork-engine-gpu-age", "b-py-click-duration-session", "c-py-02-fallback-colon", "c-rs-04-alias-recover"],
-    "repeat": ["a-py-click-wrap-words", "a-go-spork-engine-gpu-age"],
+    "stage1": ["a-go-cli-prefix-ambiguity", "a-py-yaml-merge-keys", "b-py-click-long-session", "c-go-05-request-id", "c-py-06-spreadsheet-export"],
+    "stage2": ["a-go-cli-help-version-sources", "b-py-click-duration-session", "c-go-06-expiry-instant", "c-py-05-pipeline-kinds"],
+    "repeat": ["a-go-cli-prefix-ambiguity"],
+    "sanity": [
+        "a-py-click-wrap-words",
+        "a-go-spork-bench-driver-age",
+        "a-go-spork-engine-gpu-age",
+        "c-go-01-store-get-ok",
+        "c-go-02-size-suffix-case",
+        "c-go-03-rename-wal-sync",
+        "c-go-04-limiter-recover",
+        "c-py-01-retry-v2",
+        "c-py-02-fallback-colon",
+        "c-py-03-rename-batch-size",
+        "c-py-04-metrics-recover",
+        "c-rs-01-money-v2",
+        "c-rs-02-month-clamp",
+        "c-rs-03-rename-decimal-mark",
+        "c-rs-04-alias-recover",
+        "c-ts-01-schema-v2",
+        "c-ts-02-escaped-quote",
+        "c-ts-03-rename-flush-interval",
+        "c-ts-04-sampler-recover"
+    ],
     "trackWeights": {
         "a": 1,
-        "b": 16,
-        "c": 0.6
+        "b": 6.2,
+        "c": 0.8
     }
 }
