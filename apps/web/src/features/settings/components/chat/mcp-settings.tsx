@@ -30,6 +30,9 @@ interface MCPTestResult {
     tools: string[];
 }
 
+/** Tools a notice names before it counts the rest. */
+const MAX_NAMED_TOOLS = 10;
+
 const MCPSettings: FC = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
@@ -298,11 +301,24 @@ const MCPSettings: FC = () => {
                 updatedServers[editingIndex] = serverData;
             }
 
-            await updateAIUserPreferences({
+            const { endedAllows } = await updateAIUserPreferences({
                 mcpServers: updatedServers,
             });
 
-            toast.success(editingIndex === null ? t`MCP server added` : t`MCP server updated`);
+            // Stays until it is closed: a later run that goes without one of these tools does not say so.
+            if (previous && endedAllows.length > 0) {
+                const namesText = endedAllows.slice(0, MAX_NAMED_TOOLS).join(", ");
+                const more = endedAllows.length - MAX_NAMED_TOOLS;
+                const tools = more > 0 ? t`${namesText}, +${more} more` : namesText;
+
+                toast.warning(t`MCP server updated`, {
+                    description: t`No longer always allowed, because the server's name or address changed: ${tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions.`,
+                    duration: Infinity,
+                });
+            } else {
+                toast.success(editingIndex === null ? t`MCP server added` : t`MCP server updated`);
+            }
+
             resetForm();
         } catch (error) {
             toast.error(t`Failed to save MCP server`);

@@ -2036,6 +2036,7 @@ msgid "{names} could not be added to the comparison."
 msgstr "{names} を比較に追加できませんでした。"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}、他 {more} 件"
 
@@ -29049,6 +29050,10 @@ msgstr "レンズが選択されていません"
 msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "変更された行はありません。ファイルが空か、名前が変更されただけです。"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgstr "サーバーの名前またはアドレスが変わったため、常に許可ではなくなりました: {tools}。タスクとトリガーは、確認が必要なツールなしで実行されます。「ツールの権限」でもう一度許可してください。"
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"
 msgstr "利用できなくなりました"
@@ -45992,8 +45997,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "これらのコメントは以前のレビューを置き換えます。それより後のやり取りはチャットから消えますが、エージェントは引き続き覚えています。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-msgstr "これらのツールは、表示されている時刻まで確認なしで実行されます。次のメッセージから再び確認を求めるには、許可を取り消してください。"
+#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+#~ msgstr "これらのツールは、表示されている時刻まで確認なしで実行されます。次のメッセージから再び確認を求めるには、許可を取り消してください。"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
+msgstr "これらのツールは、表示されている時刻まで確認なしで実行されます。次のメッセージから再び確認を求めるには、許可を取り消してください。同じ名前の他のサーバーでのこのツールの許可も終了します。"
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."

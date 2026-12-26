@@ -16,7 +16,7 @@ vi.mock("./grant-runtime", () => {
     };
 });
 
-const ctxWith = (saved: { name: string }[], grants: { name: string; slug: string }[]) => {
+const ctxWith = (saved: { name: string; url: string }[], grants: { mcpUrl: string; name: string; slug: string }[]) => {
     return {
         runQuery: vi.fn(async (reference: unknown) => {
             if (reference === internal.auth.functions.getMCPServersQuery) {
@@ -34,15 +34,19 @@ const ctxWith = (saved: { name: string }[], grants: { name: string; slug: string
 
 describe("findUserMcpServerIdentity", () => {
     it("names the user's own server when a connector shares its name", async () => {
-        const ctx = ctxWith([{ name: "Notion" }], [{ name: "Notion", slug: "notion" }]);
+        const ctx = ctxWith([{ name: "Notion", url: "https://own.example/mcp" }], [{ mcpUrl: "https://notion.example/mcp", name: "Notion", slug: "notion" }]);
 
-        await expect(findUserMcpServerIdentity(ctx as never, "alice", "Notion")).resolves.toStrictEqual({ name: "Notion" });
+        await expect(findUserMcpServerIdentity(ctx as never, "alice", "Notion")).resolves.toStrictEqual({ name: "Notion", url: "https://own.example/mcp" });
     });
 
     it("names a connector by its slug", async () => {
-        const ctx = ctxWith([], [{ name: "Notion", slug: "notion" }]);
+        const ctx = ctxWith([], [{ mcpUrl: "https://notion.example/mcp", name: "Notion", slug: "notion" }]);
 
-        await expect(findUserMcpServerIdentity(ctx as never, "alice", "Notion")).resolves.toStrictEqual({ connectorSlug: "notion", name: "Notion" });
+        await expect(findUserMcpServerIdentity(ctx as never, "alice", "Notion")).resolves.toStrictEqual({
+            connectorSlug: "notion",
+            name: "Notion",
+            url: "https://notion.example/mcp",
+        });
     });
 
     it("finds nothing for a name the user has no server for", async () => {

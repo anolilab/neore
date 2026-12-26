@@ -119,7 +119,7 @@ vi.mock("../../connectors/lib/user-mcp-servers", () => {
             return userId === "alice" && state.config?.name === name ? state.config : null;
         },
         findUserMcpServerIdentity: async (_ctx: unknown, userId: string, name: string) =>
-            userId === "alice" && state.config?.name === name ? { connectorSlug: state.config.connectorSlug, name: state.config.name } : null,
+            userId === "alice" && state.config?.name === name ? state.config : null,
     };
 });
 
@@ -139,12 +139,6 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => {
     return {
         Client: class {
             private token = "";
-
-            async callTool({ name }: { name: string }) {
-                this.check();
-
-                return { content: [{ text: `called ${name}`, type: "text" }] };
-            }
 
             async close() {}
 
@@ -170,6 +164,13 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => {
                 this.check();
 
                 return { contents: [{ mimeType: "text/html", text: "<p>app</p>", uri }] };
+            }
+
+            /** A `tools/call`, the one request the proxy makes itself. */
+            async request({ params }: { params: { name: string } }) {
+                this.check();
+
+                return { content: [{ text: `called ${params.name}`, type: "text" }] };
             }
 
             private check() {

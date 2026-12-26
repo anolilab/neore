@@ -21,12 +21,12 @@ import type { RateLimitName } from "../lib/rate-limiter";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { authLogger } from "../lib/logger";
 import { aiUserPreferencesFields, userSettingsFieldsWithoutUserId } from "./fields";
-import type { McpSecretHeader } from "./lib/mcp-secret-headers";
 import { assertSettingsWritable } from "./lib/preference-writes";
 import { forgetGoneServers } from "../acp/lib/coding-agent-server-rows";
 import { pruneMcpOAuthClients } from "../connectors/lib/mcp-oauth-client-rows";
-import { mcpServersWithSecretHeaders, pruneMcpSecretHeaders } from "./lib/mcp-secret-headers";
+import { mcpServersWithSecretHeaders } from "./lib/mcp-secret-headers";
 import { newCredentialedMcpServerNames } from "./lib/mcp-url-credentials";
+import { columnsFollowingServers } from "./lib/saved-server-columns";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
 import { getMembersByUserId, getOrganization, getUser } from "./lib/better-auth-queries";
 import { getCurrentUserInternal } from "./lib/helper";
@@ -38,8 +38,6 @@ import { MODE_ABOVE_CEILING_CODE, maxThreadModeOf, modeAboveCeilingMessage, refu
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
-import { liveTrustedServers } from "../chat/lib/low-risk-trust";
-import { savedServerKeys } from "../chat/lib/mcp-tool-key";
 import { callerRestrictsFull } from "../chat/lib/new-chat-mode";
 import { normalizeSearchDomainBlocklist } from "../chat/tools/search-domains";
 import { addsBackupTwice, backupFilterRejection, eligibleBackupModel, MAX_BACKUP_MODELS, storedBackupModels } from "../chat/lib/backup-model";
@@ -269,7 +267,9 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
         }
     }
 
-    // Header secrets (`requestSecret`) belong to a saved server: follow the list when the Settings page sends one.
+    let endedAllows: string[] = [];
+
+    // What is kept per saved server follows the list when the Settings page sends one.
     if (tableName === "aiUserPreferences" && Array.isArray(toStore.mcpServers)) {
         const servers = toStore.mcpServers as { headers?: { key: string; value: string }[]; name: string; url: string }[];
         const credentialed = newCredentialedMcpServerNames(servers, (settings as { mcpServers?: { name: string; url: string }[] } | null)?.mcpServers);
@@ -278,32 +278,10 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
             throw new LunoraError("BAD_REQUEST", `Put credentials in a header, not in the address of an MCP server: ${credentialed.join(", ")}`);
         }
 
-        const secrets = ((settings as { mcpSecretHeaders?: McpSecretHeader[] } | null)?.mcpSecretHeaders ?? []) as McpSecretHeader[];
+        const following = await columnsFollowingServers({ ...settings, ...toStore } as Partial<Doc<"aiUserPreferences">>, servers);
 
-        toStore.mcpSecretHeaders = pruneMcpSecretHeaders(secrets, servers);
-    }
-
-    // A server saved away takes its trust with it, so adding the same name and url again does not start trusted.
-    if (tableName === "aiUserPreferences" && Array.isArray(toStore.mcpServers)) {
-        const trusted = (settings as { lowRiskTrustedServers?: string[] } | null)?.lowRiskTrustedServers;
-
-        if (trusted?.some((entry) => entry.startsWith("mcp:"))) {
-            toStore.lowRiskTrustedServers = liveTrustedServers(trusted, toStore.mcpServers as { name: string; url: string }[]);
-        }
-    }
-
-    // So do the allows given for its tools: they are kept only while a saved server has the name and address they were given for.
-    if (tableName === "aiUserPreferences" && Array.isArray(toStore.mcpServers)) {
-        const { toolPermissionGrants, toolPermissions } = { ...settings, ...toStore } as Partial<Doc<"aiUserPreferences">>;
-        const isSaved = await savedServerKeys(toStore.mcpServers as { name: string; url: string }[]);
-
-        if (toolPermissions) {
-            toStore.toolPermissions = Object.fromEntries(Object.entries(toolPermissions).filter(([key, mode]) => mode !== "auto" || isSaved(key)));
-        }
-
-        if (toolPermissionGrants) {
-            toStore.toolPermissionGrants = Object.fromEntries(Object.entries(toolPermissionGrants).filter(([key]) => isSaved(key)));
-        }
+        Object.assign(toStore, following.columns);
+        ({ endedAllows } = following);
     }
 
     const savedKeyPurposes = Object.keys(inputArguments).filter((k) => KEY_INPUT_FIELDS.has(k));
@@ -415,6 +393,8 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
     if (tableName === "userSettings" && (ideasTurnedOff || memoryTurnedOff)) {
         await runAfterOnShard(context.scheduler, 0, internal.tasks.suggestions.eraseUserTaskSuggestions, { before: now, userId }, userId);
     }
+
+    return { endedAllows };
 };
 
 // Generic over the table, so `getAIUserPreferences` returns
@@ -1142,7 +1122,7 @@ export const updateUserSettings = authMutation
             assertTimeZone(timezone);
         }
 
-        const result = await settingsUpsert("userSettings", options);
+        await settingsUpsert("userSettings", options);
 
         if (timezone !== before?.timezone) {
             await applyPersonTimeZone(ctx, userId, timezone);
@@ -1161,8 +1141,6 @@ export const updateUserSettings = authMutation
         }
 
         ctx.log.event("auth.update_user_settings", { fieldCount: Object.keys(options.args).length });
-
-        return result;
     });
 
 /**
@@ -1268,6 +1246,8 @@ export const getUserSettings = query.input({}).query(async (options) => {
 export const updateAIUserPreferences = authMutation
     .use(rateLimit("settings/update"))
     .input(aiUserPreferencesFields)
+    /** `endedAllows`: the tools that were always allowed until this save renamed, moved or removed their MCP server. */
+    .output(v.object({ endedAllows: v.array(v.string()) }))
     .mutation(async (options) => {
         const { ctx } = options;
         const result = await settingsUpsert("aiUserPreferences", options);

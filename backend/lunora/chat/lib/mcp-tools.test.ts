@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { mcpRuntimeToolName } from "./mcp-tool-name";
 import { assertSafeMcpUrl, closeMCPClientsThenSettle, getMCPTools, PROGRESS_FINISH_DEADLINE_MS, testMCPServer } from "./mcp-tools";
 import type { MCPServerConfig } from "./mcp-tools";
+import { serverToolDescriptors } from "./tool-permissions";
 
 // One fake client per server URL; `tools()` returns that server's tools.
 const SERVER_TOOLS: Record<string, Record<string, unknown>> = {
@@ -39,8 +40,6 @@ const OAUTH_URL = "https://oauth.example/mcp";
 
 /** What `fingerprintMcpTool` returns: a short hex hash. */
 const FINGERPRINT = /^[0-9a-f]{32}$/u;
-const OWNER_A = /^my server@[0-9a-f]{32}$/u;
-const OWNER_B = /^my_server@[0-9a-f]{32}$/u;
 
 vi.mock("@ai-sdk/mcp", () => {
     return {
@@ -105,36 +104,39 @@ describe("getMCPTools", () => {
     });
 
     it("keeps colliding sanitised names apart and records each tool's real server", async () => {
-        const result = await getMCPTools([server("my server", "https://a.example/mcp"), server("my_server", "https://b.example/mcp")]);
+        const servers = [server("my server", "https://a.example/mcp"), server("my_server", "https://b.example/mcp")];
+        const result = await getMCPTools(servers);
 
         expect(Object.keys(result.tools)).toStrictEqual(["mcp_my_server__delete", "mcp_my_server__delete_2", "mcp_my_server__list"]);
         const fingerprint = expect.stringMatching(FINGERPRINT);
+        // The key every other reader of a stored choice builds for the same server.
+        const [ofA, ofB] = await Promise.all(servers.map(async (saved) => await serverToolDescriptors(saved)));
 
         expect(Object.fromEntries(result.descriptors)).toStrictEqual({
             mcp_my_server__delete: {
+                ...ofA?.("delete"),
                 annotations: { destructiveHint: true },
                 endpoint: "https://a.example/mcp",
                 fingerprint,
-                permissionOwner: expect.stringMatching(OWNER_A),
                 protocol: "http",
                 serverName: "my server",
                 toolName: "delete",
                 url: "https://a.example/mcp",
             },
             mcp_my_server__delete_2: {
+                ...ofB?.("delete"),
                 annotations: { readOnlyHint: true },
                 endpoint: "https://b.example/mcp",
                 fingerprint,
-                permissionOwner: expect.stringMatching(OWNER_B),
                 protocol: "http",
                 serverName: "my_server",
                 toolName: "delete",
                 url: "https://b.example/mcp",
             },
             mcp_my_server__list: {
+                ...ofB?.("list"),
                 endpoint: "https://b.example/mcp",
                 fingerprint,
-                permissionOwner: expect.stringMatching(OWNER_B),
                 protocol: "http",
                 serverName: "my_server",
                 toolName: "list",
@@ -153,8 +155,10 @@ describe("getMCPTools", () => {
             connectorSlug: "notion",
             endpoint: "https://c.example/mcp",
             fingerprint: expect.stringMatching(FINGERPRINT),
+            key: "connector:notion:run",
             protocol: "sse",
             serverName: "Notion",
+            source: "connector",
             toolName: "run",
         });
     });

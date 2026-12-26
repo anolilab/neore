@@ -2035,6 +2035,7 @@ msgid "{names} could not be added to the comparison."
 msgstr "{names} could not be added to the comparison."
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}, +{more} more"
 
@@ -29048,6 +29049,10 @@ msgstr "No lens selected"
 msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "No lines changed: the file is empty, or it was only renamed."
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgstr "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"
 msgstr "no longer available"
@@ -45991,8 +45996,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "These take the place of your earlier review: what came after it leaves the chat. The agent still remembers it."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-msgstr "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+#~ msgstr "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
+msgstr "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."

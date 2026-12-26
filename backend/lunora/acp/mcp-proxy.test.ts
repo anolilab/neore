@@ -69,17 +69,17 @@ vi.mock("../chat/lib/mcp-client", async (importOriginal) => {
             const attempt = async () =>
                 await operation(
                     {
-                        callTool: async (call: { arguments: unknown; name: string }) => {
-                            provider.calls.push(call);
+                        listTools: async () => {
+                            return { tools: provider.tools };
+                        },
+                        request: async ({ params }: { params: { arguments: unknown; name: string } }) => {
+                            provider.calls.push(params);
 
                             if (provider.callFailure !== undefined) {
                                 throw provider.callFailure;
                             }
 
                             return provider.result;
-                        },
-                        listTools: async () => {
-                            return { tools: provider.tools };
                         },
                     },
                     config,

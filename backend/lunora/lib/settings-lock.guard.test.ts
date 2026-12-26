@@ -102,6 +102,8 @@ const findNullOrganizationWrites = (): string[] =>
 /** The signed-in mutations that gained the active organization, by the function holding the call. */
 const SIGNED_IN_WRITERS: ReadonlyArray<string> = [
     "deleteCustomProvider",
+    "endToolGrants",
+    "recordToolGrant",
     "saveComposerSecret",
     "saveCustomProvider",
     "setCodingAgentServer",
@@ -109,7 +111,6 @@ const SIGNED_IN_WRITERS: ReadonlyArray<string> = [
     "setProjectToolChoice",
     "setTaskEmailEnabled",
     "updateBrowserSettings",
-    "writeToolGrant",
     "writeToolPermission",
 ];
 

@@ -2036,6 +2036,7 @@ msgid "{names} could not be added to the comparison."
 msgstr "Impossible d'ajouter à la comparaison : {names}."
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}, +{more} de plus"
 
@@ -29049,6 +29050,10 @@ msgstr "Aucun objectif sélectionné"
 msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "Aucune ligne modifiée : le fichier est vide ou a seulement été renommé."
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgstr "Ne sont plus toujours autorisés, car le nom ou l’adresse du serveur a changé : {tools}. Les tâches et les déclencheurs s’exécutent sans un outil qui demande d’abord. Autorisez-le de nouveau dans Autorisations des outils."
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"
 msgstr "n’est plus disponible"
@@ -45992,8 +45997,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "Ces commentaires remplacent votre revue précédente : ce qui suivait quitte le chat. L’agent s’en souvient encore."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-msgstr "Ces outils s’exécutent sans demander jusqu’à l’heure indiquée. Révoquez-en un pour qu’il vous soit à nouveau demandé dès votre prochain message."
+#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+#~ msgstr "Ces outils s’exécutent sans demander jusqu’à l’heure indiquée. Révoquez-en un pour qu’il vous soit à nouveau demandé dès votre prochain message."
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
+msgstr "Ces outils s’exécutent sans demander jusqu’à l’heure indiquée. Révoquez-en un pour qu’il vous soit à nouveau demandé dès votre prochain message. Cela met aussi fin à son autorisation sur les autres serveurs du même nom."
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."

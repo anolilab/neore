@@ -35,7 +35,7 @@ vi.mock("../../connectors/lib/user-mcp-servers", () => {
     return {
         findUserMcpServer: async () => null,
         findUserMcpServerIdentity: async (_ctx: unknown, _userId: string, name: string) =>
-            state.configured && name === "Notion" ? { connectorSlug: "notion", name } : null,
+            state.configured && name === "Notion" ? { connectorSlug: "notion", name, url: "https://notion.example/mcp" } : null,
     };
 });
 

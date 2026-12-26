@@ -150,8 +150,9 @@ describe("allows for the tools of the saved MCP servers", () => {
         await saveServers([{ ...SERVER, enabled: false }, OTHER]);
         expect(await allowsOf()).toStrictEqual({ grants: { [files]: 1, [other]: 1 }, modes: { ...kept, [files]: "auto" } });
 
-        await saveServers(changed);
-        await saveServers([SERVER, OTHER]);
+        // The answer names what the person's tasks and triggers go without from now on.
+        expect(await saveServers(changed)).toStrictEqual({ endedAllows: ["write"] });
+        expect(await saveServers([SERVER, OTHER])).toStrictEqual({ endedAllows: [] });
         expect(await allowsOf()).toStrictEqual({ grants: { [other]: 1 }, modes: kept });
     });
 });

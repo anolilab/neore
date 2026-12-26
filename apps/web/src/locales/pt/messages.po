@@ -2036,6 +2036,7 @@ msgid "{names} could not be added to the comparison."
 msgstr "Não foi possível adicionar {names} à comparação."
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}, +{more} mais"
 
@@ -29049,6 +29050,10 @@ msgstr "Nenhuma lente selecionada"
 msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "Nenhuma linha alterada: o arquivo está vazio ou só foi renomeado."
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgstr "Deixaram de ser sempre permitidas, porque o nome ou o endereço do servidor mudou: {tools}. As tarefas e os gatilhos são executados sem uma ferramenta que pergunta primeiro. Permita-a novamente em Permissões de ferramentas."
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"
 msgstr "não está mais disponível"
@@ -45992,8 +45997,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "Estes comentários substituem sua revisão anterior: o que veio depois sai do chat. O agente ainda se lembra disso."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido. Revogue uma para ser consultado novamente a partir da sua próxima mensagem."
+#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+#~ msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido. Revogue uma para ser consultado novamente a partir da sua próxima mensagem."
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
+msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido. Revogue uma para ser consultado novamente a partir da sua próxima mensagem. Isso também encerra a permissão dela em outros servidores com o mesmo nome."
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
