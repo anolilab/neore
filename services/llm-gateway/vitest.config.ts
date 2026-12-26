@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
 
+import { localLimits } from "../../scripts/vitest/local-limits";
 import { timeSharding } from "../../scripts/vitest/time-sharding";
 
 export default defineConfig({
@@ -14,6 +15,7 @@ export default defineConfig({
     },
     test: {
         ...timeSharding(import.meta.url),
+        ...localLimits(),
         coverage: {
             exclude: ["src/**/*.test.ts", "src/index.ts"],
             include: ["src/**/*.ts"],

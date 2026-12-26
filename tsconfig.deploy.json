@@ -22,6 +22,8 @@
         "scripts/run-memory-scope-check.ts",
         "scripts/profile-worker-startup.ts",
         "scripts/vitest/time-sharding.ts",
-        "scripts/vitest/time-sharding.test.ts"
+        "scripts/vitest/time-sharding.test.ts",
+        "scripts/vitest/local-limits.ts",
+        "scripts/vitest/local-limits.test.ts"
     ]
 }
