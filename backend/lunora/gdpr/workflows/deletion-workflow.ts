@@ -87,6 +87,9 @@ const SNAPSHOT_CREATE_WAIT_ROUNDS = 4;
 /** Scheduling the analytics retry is the only thing that finishes a failed erasure, so it gets a longer budget than a default step (30 s doubling, about an hour in total). */
 const SCHEDULE_RETRY_STEP_CONFIG = { retries: { backoff: "exponential", delay: "30 seconds", limit: 7 } } as const;
 
+/** What the workflow engine throws into the handler of a run an operator paused. */
+const ENGINE_PAUSE = "Aborting engine: User called pause";
+
 const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (workflowContext): Promise<void> => {
     // Every step works on this user's rows, which live on their shard.
     const context = onUserShard(workflowContext, workflowContext.params.userId);
@@ -1644,6 +1647,11 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         try {
             await eraseAccount(workflowContext);
         } catch (error) {
+            // A paused run goes on later: that is no failure.
+            if (error instanceof Error && error.message === ENGINE_PAUSE) {
+                throw error;
+            }
+
             // A step that ran out of retries ends the run here. While the request stays open the person cannot sign in
             // (`auth/deletion-sign-in-guard.ts`), so it is failed at once: they can ask again, and an operator sees it. One that failed for a
             // reason of its own, or ended, keeps what it says.

@@ -630,6 +630,20 @@ describe("account deletion workflow: failure", () => {
         await expect(execute()).rejects.toThrow("deleteUserFiles failed");
     });
 
+    it("leaves the request open when the engine pauses the run, which goes on later", async () => {
+        failOn = (entry) => {
+            if (entry.kind === "run" && entry.ref === "gdpr_steps_deletion_steps:deleteUserFiles") {
+                throw new Error("Aborting engine: User called pause");
+            }
+
+            return false;
+        };
+
+        await expect(execute()).rejects.toThrow("User called pause");
+
+        expect(runs().filter((entry) => entry.args["status"] === "failed")).toStrictEqual([]);
+    });
+
     it("keeps the auth records when an earlier data step fails, so the deletion can resume", async () => {
         failOn = (entry) => entry.kind === "run" && entry.ref === "gdpr_steps_deletion_steps:deleteUserFiles";
 

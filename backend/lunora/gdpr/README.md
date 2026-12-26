@@ -25,7 +25,8 @@ This module implements full EU GDPR (General Data Protection Regulation) complia
   NEW instance with the request's id, address and user id (a restarted instance answers from its finished steps). It walks the chats again, and only then
   completes the request and confirms.
 - **A deletion request that is `failed` with "The deletion stopped before it was complete"**: a step ran out of retries. The person can sign in and ask again unless their
-  auth records are gone already; otherwise start a NEW instance as above.
+  auth records are gone already; otherwise start a NEW instance as above. Until then the account stays marked as erasing, so pins, snapshot links and
+  invites to its chats are refused: asking again is the way out.
 - **Nothing may start behind the erasure.** Sessions and API keys go first, a new sign-in is refused while the request is open
   (`auth/deletion-sign-in-guard.ts`), and what starts a run from outside (tasks, evals, routines, messenger connections) goes before the chats. A run that was
   already under way can still write, so the chats, their contents and the grants are swept once more after the auth records.
