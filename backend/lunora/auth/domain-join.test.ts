@@ -224,6 +224,30 @@ describe("joining by a company address", { timeout: 30_000 }, () => {
         expect(world.db.organizationExclusions).toStrictEqual([]);
     });
 
+    it("ends an invitation from before the removal: it would bring them back with its old role", async () => {
+        const world = await createWorld();
+
+        await world.addUser("owner@acme.com", "owner");
+        await world.addUser("ada@acme.com", "member");
+        world.db.invitation!.push({
+            email: "ada@acme.com",
+            expiresAt: new Date(Date.now() + 60_000),
+            id: "i-old",
+            organizationId: ORG,
+            role: "admin",
+            status: "pending",
+        });
+        await world.signIn("owner@acme.com");
+        await world.send("/organization/remove-member", { memberIdOrEmail: "ada@acme.com", organizationId: ORG });
+        await world.signIn("ada@acme.com");
+
+        const { status } = await world.send("/organization/accept-invitation", { invitationId: "i-old" });
+
+        expect(status).toBeGreaterThanOrEqual(400);
+        expect(memberOf(world, "ada@acme.com")).toBeUndefined();
+        expect(world.db.organizationExclusions).toHaveLength(1);
+    });
+
     describe("through the organization's single sign-on", () => {
         it("creates the account and the membership in one step", async () => {
             const world = await connectedWorld({ email: NEW, sub: "new" });
