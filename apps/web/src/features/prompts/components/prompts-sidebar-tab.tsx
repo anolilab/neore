@@ -25,6 +25,7 @@ import { markComposerDraft, noteSavedPrompt } from "@/features/chat/core/utils/d
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
+import promptSettingsMessage from "../lib/prompt-settings-message";
 import validatePromptSettings, { mergePromptSettings, promptFeaturesToApply } from "../lib/prompt-validation";
 import {
     extractVariables,
@@ -45,7 +46,7 @@ interface PromptsSidebarTabProps {
 }
 
 const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const { upgradeToast } = useCheckout();
     const crpc = useCRPC();
     const models = useFeatureFlaggedModels();
@@ -226,19 +227,19 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
     // dialog, since the model list can change while it is open.
     const canUsePrompt = useCallback(
         (prompt: SavedPrompt) => {
-            const validationResult = validatePromptSettings(prompt.model ?? undefined, prompt.reasoningEffort ?? undefined, prompt.enabledFeatures, models);
+            const problems = validatePromptSettings(prompt.model ?? undefined, prompt.reasoningEffort ?? undefined, prompt.enabledFeatures, models);
 
-            if (validationResult.isValid) {
+            if (problems.length === 0) {
                 return true;
             }
 
-            const errorMessages = Object.values(validationResult.errors).filter(Boolean).flat().join(", ");
+            const errorMessages = problems.map((problem) => promptSettingsMessage(problem, i18n)).join(" ");
 
             toast.error(t`Cannot use prompt: ${errorMessages}`);
 
             return false;
         },
-        [models, t],
+        [i18n, models, t],
     );
 
     const handleUse = useCallback(

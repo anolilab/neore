@@ -33,6 +33,10 @@ pub struct Arms {
     /// line which files changed. Adds no tool; `equip` turns it into `Config::instruction_stamp` (`acp/refresh.rs`). Judged on
     /// success, not on turns (`apps/desktop/src/acp/eval/arms.ts`).
     pub s10: bool,
+    /// Steering: a message sent while a turn runs reaches the model at the next safe point, after every call of the last reply has
+    /// its result and before the next request (`neore/steer`, `acp/steer.rs`). Adds no tool; `equip` turns it into
+    /// `Config::steering`. Judged on success, not on turns (`apps/desktop/src/acp/eval/arms.ts`).
+    pub s11: bool,
 }
 
 impl Arms {
@@ -64,6 +68,7 @@ impl Arms {
                 "s6" => arms.s6 = true,
                 "s7" => arms.s7 = true,
                 "s10" => arms.s10 = true,
+                "s11" => arms.s11 = true,
                 other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
             }
         }
@@ -96,7 +101,7 @@ mod tests {
             })
         );
         assert_eq!(
-            Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7,s10")),
+            Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7,s10,s11")),
             Ok(Arms {
                 s2: true,
                 s3a: true,
@@ -104,7 +109,8 @@ mod tests {
                 s4b: true,
                 s6: true,
                 s7: true,
-                s10: true
+                s10: true,
+                s11: true
             })
         );
         assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
@@ -138,8 +144,9 @@ mod tests {
             s6,
             s7,
             s10,
+            s11,
         } = Arms::parse(Some(&names.join(","))).unwrap();
-        let switches = [s4a, s4b, s2, s3a, s6, s7, s10];
+        let switches = [s4a, s4b, s2, s3a, s6, s7, s10, s11];
 
         assert!(switches.iter().all(|on| *on));
         assert_eq!(names.len(), switches.len(), "{names:?}");

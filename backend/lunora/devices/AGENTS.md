@@ -24,6 +24,9 @@
   that may be lost. Whether a code may still pair lives on the owner's shard
   (`devicePairingRevocations`, written by `revokeDevice`), never on the global
   `deviceCode` row: the two stores do not commit together.
+- **A removed computer is told so with proof** (`lib/removal-notice.ts`): `removeDevice` signs `{ v, kind: "removed", deviceId, removedAt }` with the device's own
+  secret, under the domain `removed`, before it deletes the secret, and `/hosts/ingest` answers its next post 401 `{ error: "device_removed", payload, signature }`.
+  Sign nothing else in that domain, and give the notice out only while no device row stands. Reasoning: `docs/agents/backend-acp.md`, "A computer that was removed".
 - **That machine speaks for itself** (`service-http.ts`, `service.ts`; `POST /hosts/service`, off unless `HEADLESS_HOST_SERVICE`):
   signed under the `service` domain with a one-time nonce, the signature first in a query, then ONE mutation per request (signature again, nonce,
   limit, the work), and only for

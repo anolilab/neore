@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChunkBatcher, ShownRow } from "./chunk-batcher";
 import { appendTexts, createChunkBatcher } from "./chunk-batcher";
+import { deletedUserText } from "./deleted-user-text";
 import type { ChatFile } from "./files/chat-files";
 import type { OpenOutcome } from "./files/open-file";
 import { MessageRowView } from "./message-row";
@@ -176,5 +177,29 @@ describe(MessageRowView, () => {
         expect(mounted.container?.querySelector("img")).toBeNull();
         expect(mounted.container?.querySelector("button")).toBeNull();
         expect(mounted.container?.textContent).toContain("flagged for review");
+    });
+});
+
+describe("a message whose writer's account is gone", () => {
+    it("says so above the words, which stay, and nothing above any other message", () => {
+        const host = document.createElement("div");
+        const root = createRoot(host);
+        const written: ShownRow = { ...row("m1", "still here"), role: "user" };
+
+        act(() => root.render(<MessageRowView onOpenFile={onOpenFile} onShare={onShare} row={{ ...written, isFromDeletedUser: true }} />));
+
+        expect(host.textContent).toContain("Deleted user");
+        expect(host.textContent).toContain("still here");
+
+        act(() => root.render(<MessageRowView onOpenFile={onOpenFile} onShare={onShare} row={written} />));
+
+        expect(host.textContent).not.toContain("Deleted user");
+
+        act(() => root.unmount());
+    });
+
+    it("says it in the phone's language, and in English for one it has no words for", () => {
+        expect(deletedUserText("de-AT")).toBe("Gelöschter Benutzer");
+        expect(deletedUserText("sv")).toBe("Deleted user");
     });
 });

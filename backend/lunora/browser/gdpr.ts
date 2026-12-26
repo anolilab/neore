@@ -61,6 +61,26 @@ export const deleteBrowserSessionsOfThread = async (ctx: Pick<MutationCtx, "db">
 };
 
 /**
+ * A deleted person's browsers in somebody else's chats, on that owner's shard (`agent/deleted-authors.ts`): one still open is the chat's, so it
+ * becomes the owner's; an ended one goes with its log, and so do the asks to clear a site.
+ */
+export const handOverBrowserSessions = async (ctx: MutationCtx, userId: string, ownerId: string): Promise<BatchResult> => {
+    const sessions = await ctx.db
+        .query("browserSessions")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .collect();
+
+    for (const session of sessions) {
+        if (session.status === "active") {
+            await ctx.db.patch("browserSessions", session._id, { userId: ownerId });
+        }
+    }
+
+    // What is left is ended.
+    return await eraseBrowserDataForUser(ctx, userId);
+};
+
+/**
  * Browser sessions with their actions, the sites a run asked the user to clear, and the user's browser extensions.
  * The ask rows grow with use, so they go first, one {@link BATCH} per call (`hasMore` while any may remain); the
  * sessions and extensions go in the call that finds none left.

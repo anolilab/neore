@@ -12,9 +12,9 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as z from "zod";
 
+import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import useOnSuccessTransition from "@/features/auth/hooks/use-success-transition";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
-import emailSchema from "@/features/auth/validators/email-schema";
 
 import type { AuthFormClassNames } from "../auth-form";
 import OTPInputGroup from "../otp-input-group";
@@ -80,15 +80,7 @@ export const OTPForm = ({
             }
         },
         validators: {
-            onChange: ({ value }: { value: { code: string } }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return result.error.flatten().fieldErrors;
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 
@@ -162,6 +154,7 @@ const EmailForm = ({
     setEmail: (email: string) => void;
 }) => {
     const { t } = useLingui();
+    const emailSchema = useEmailSchema();
     const isHydrated = useIsHydrated();
 
     const { authClient, toast } = useAuth();
@@ -196,15 +189,7 @@ const EmailForm = ({
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return result.error.flatten().fieldErrors;
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 

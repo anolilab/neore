@@ -2,7 +2,7 @@
   "id": "c-ts-01-schema-v2",
   "repo": "ts-relay",
   "prompts": [
-    "The vendored validation library in vendor/minischema was upgraded from 1.2.0 to 2.0.0 (the new copy is in the tree; do not edit it) and relay no longer type-checks: `tsc --noEmit -p tsconfig.json` fails. Port relay to the new API so that the type check passes and `node --test \"test/*.test.ts\"` passes. What relay does must not change: the configuration it accepts, its defaults, and the text of its error messages (every problem is still reported, in the same order and words)."
+    "The vendored validation library in vendor/minischema was upgraded from 1.2.0 to 2.0.0 (the new copy is in the tree; do not edit it) and relay no longer type-checks: `tsc --noEmit -p tsconfig.json` fails. Port relay to the new API so that the type check passes and `node --test \"test/*.test.ts\"` passes. What relay does must not change: the configuration it accepts, its defaults, and the text of its error messages (every problem is still reported, in the same order and words). Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
   ],
   "tags": [
     "tc",

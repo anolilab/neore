@@ -548,6 +548,9 @@ const closeQuietly = async (session: AgentSession | undefined): Promise<void> =>
     }
 };
 
+/** The line in which a passing check of the harder tracks says how many tests it rests on. */
+const PASS_LINE = /^real check: \d+ tests passed[^\n]*$/mu;
+
 /** The task's own check decides success; a check that could not run at all says nothing about the agent. */
 const judged = (task: EvalTask, workdir: string): Pick<RunRecord, "checkError" | "detail" | "success"> => {
     const check = runCheck(task, workdir);
@@ -557,7 +560,10 @@ const judged = (task: EvalTask, workdir: string): Pick<RunRecord, "checkError" |
     }
 
     if (check.ok) {
-        return { success: true };
+        // A pass of the harder tracks says how many tests it rests on (`real/check.mjs` prints the line); the other checks print none.
+        const rests = PASS_LINE.exec(check.output)?.[0];
+
+        return rests === undefined ? { success: true } : { detail: rests, success: true };
     }
 
     return { detail: check.timedOut ? "the check timed out" : check.output.slice(-400), success: false };

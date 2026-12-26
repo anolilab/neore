@@ -32,6 +32,7 @@ import { isOwnBrowser } from "./lib/extension";
 import { insertSignedCall } from "./lib/jobs";
 import { decryptKey } from "../lib/encryption";
 import { announceNewDevice, assertRoomForDevice, insertDevice, sendDevicePairedAlert } from "./lib/register";
+import { readRemovalNotice } from "./lib/removal-notice";
 import { mergeTaint } from "./lib/taint";
 import { clearMachineFromProjects } from "../projects/machine-location";
 import { noteShardActivity } from "../lib/shard-housekeeping";
@@ -534,6 +535,12 @@ export const registerHeadlessDevice = internalMutation
 
         return registered;
     });
+
+/** The signed notice of a computer that was removed, for its next post (`acp/http.ts`): `null` for one that is still paired, or was never known here. */
+export const removalNoticeOf = internalQuery
+    .input({ deviceId: v.string().max(MAX_LENGTH.id) })
+    .output(v.union(v.null(), v.object({ payload: v.string(), signature: v.string() })))
+    .query(async ({ args, ctx }) => await readRemovalNotice(ctx, args.deviceId));
 
 /**
  * The owner's alert for one device that is still pending, run as its own job (`registerHeadlessDevice`, and the sweep below).

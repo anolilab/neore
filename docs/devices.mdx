@@ -137,6 +137,20 @@ open:
 The files are on your computer, so they open in the desktop app, in your own
 chats. The diff is kept with the reply and opens everywhere.
 
+### What changed after your review
+
+When you send comments on a diff to the agent, your message then lists each
+comment and whether a later reply changed that file. **Open later changes**
+shows the diffs of those replies, one reply at a time, and you can comment on
+them again. The list ends at your next review.
+
+Select a comment to open the latest change to its file. A file with no recorded
+change is marked, since that comment may need a follow-up.
+
+It counts only the files the agent's own tools reported writing, so "No change
+recorded since" does not rule out a change made another way. It does not say
+whether a comment was dealt with.
+
 ### Requests of an agent that was resumed
 
 A coding agent can go on with a session it had saved, for example when you switch
@@ -608,7 +622,12 @@ You can end a pairing from either side:
 - **From the web** — click **Remove** next to the device in
   **Settings → Chat → Devices**. This works from any browser, so use
   it if you lose a laptop. Waiting requests are cancelled and nothing
-  new can be sent to it. Its activity log stays until it expires. The
+  new can be sent to it. Coding agents that run on it, and on the
+  servers it holds, are stopped within about a minute; the desktop
+  app's settings window says so, and starts none until you unpair or
+  pair again, after a restart too. A computer that is offline stops them when it connects
+  again. This needs an up-to-date desktop app on it. Its activity log
+  stays until it expires. The
   saved agent sessions on the computer (what Neore's own coding agent
   keeps there so a chat can continue) stay: delete them in the
   desktop app's settings window.
