@@ -35,6 +35,7 @@ import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts, collectAllViewedMarks } from "../../source-control/export-pages";
 import { issueLinksExportKey } from "../../source-control/gdpr";
 import { storeAllTaskSuggestionPages, taskSuggestionsExportPageKey } from "../../tasks/export-pages";
+import { RECORD_SECTIONS, recordsExportKey } from "../records-export";
 import { clearUsagePieces, collectUsageExport, UsageExportError, type UsageExportIo, type UsagePageSummary, usageObjectKey } from "../usage-export-steps";
 
 export interface ExportParams {
@@ -679,6 +680,27 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                     ),
             )) as { stored: boolean };
 
+            // The person's own small tables (`gdpr/records-export.ts`), one stored object each, stored the same way: only which sections
+            // are there goes to the file step, never a row. A section with no rows stores nothing.
+            const recordSections: string[] = [];
+
+            for (const section of RECORD_SECTIONS) {
+                const name = `store-records-${section}`;
+                const { stored } = (await context.step.do(
+                    name,
+                    async () =>
+                        await context.run(
+                            internal.gdpr.records_section.storeRecordsExportSection,
+                            { key: recordsExportKey(browserPrefix, section), runKey: scope, section, userId },
+                            { dedupId: stepDedupId(scope, name) },
+                        ),
+                )) as { stored: boolean };
+
+                if (stored) {
+                    recordSections.push(section);
+                }
+            }
+
             await progress({ currentStep: "collecting_usage", progress: 70 });
             const collected = await collectUsageExport(usageIo);
 
@@ -733,6 +755,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             prompts,
                             pullRequestGuides,
                             pullRequestThreads,
+                            recordSections,
                             requestId,
                             reviewDrafts,
                             runWebhooks,
