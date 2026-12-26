@@ -5,6 +5,7 @@
  */
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { allowSays } from "@neore/ai/utils/permission-options";
+import { markUnseen, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
 
 import type { HooksView } from "../../acp/hooks/types";
 import type { PortRow } from "../../acp/preview/controller";
@@ -31,6 +32,7 @@ import { PromptSubmit } from "./prompt-submit";
 import type { QuestionBar } from "./question-card";
 import { questionBar } from "./question-card";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
+import { fillUnseen, fillUnseenParts } from "./unseen-dom";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
     cancelled: "stopped",
@@ -1078,8 +1080,8 @@ const answerRequests = (action: () => Promise<unknown>) =>
         }
     });
 
-/** The agent's plan as it was written: Markdown is not drawn, so nothing in it can hide. */
-const planBlock = (text: string): HTMLElement => {
+/** The agent's plan as it was written: Markdown is not drawn, so nothing in it can hide. A hidden character in it is spelled out. */
+const planBlock = (text: string): { alarm: boolean; block: HTMLElement } => {
     const block = document.createElement("section");
     const title = document.createElement("h3");
     const plan = document.createElement("pre");
@@ -1087,11 +1089,36 @@ const planBlock = (text: string): HTMLElement => {
     title.textContent = "Proposed plan";
     block.setAttribute("aria-label", "Proposed plan");
     plan.tabIndex = 0;
-    plan.textContent = text;
+
+    const alarm = fillUnseen(plan, text, { kind: "prose" });
+
     block.append(title, plan);
 
-    return block;
+    return { alarm, block };
 };
+
+/** The card's own warning: its `id` is what the Allow buttons point at as their description. */
+const unseenWarning = (request: PermissionView): HTMLElement => {
+    const warning = document.createElement("div");
+
+    warning.className = "warning";
+    warning.id = `unseen-${String(request.id)}`;
+    warning.setAttribute("role", "alert");
+    warning.textContent = UNSEEN_WARNING;
+
+    return warning;
+};
+
+/** The first line and the full text of a request, each hidden character of the agent's words spelled out in place. `true` when one has no explanation. */
+const fillRequestText = (request: PermissionView, line: HTMLElement, full: HTMLElement): boolean => {
+    const first = fillUnseen(line, [request.tool, request.target, request.folder].filter(Boolean).join(" · "));
+    const parts = [...(request.command === null ? [] : [{ text: request.command }]), { kind: "prose" as const, text: request.details }];
+
+    return fillUnseenParts(full, parts) || first;
+};
+
+/** The command is shown without a click, and so is the details of a request to leave the plan mode that brought no plan. */
+const isOpenByDefault = (request: PermissionView): boolean => request.command !== null || (request.toolKind === "switch_mode" && request.plan === null);
 
 const requestLine = (request: PermissionView): HTMLElement => {
     const box = document.createElement("div");
@@ -1103,15 +1130,22 @@ const requestLine = (request: PermissionView): HTMLElement => {
 
     box.className = "request";
     line.className = "line";
-    line.textContent = [request.tool, request.target, request.folder].filter(Boolean).join(" · ");
     summary.textContent = request.command === null ? "Full details" : "Full command and details";
     full.tabIndex = 0;
-    full.textContent = request.command === null ? request.details : `${request.command}\n\n${request.details}`;
+    // Everything the agent wrote is shown with its hidden characters spelled out in place, and the card says once that there are some.
+    let hidden = fillRequestText(request, line, full);
+
     details.append(summary, full);
     // The command is what the person is allowing: it is shown without a click, not folded behind the summary. So is a plan, in a block of its
     // own; a request to leave the plan mode that brought none has nothing else to show than its details.
-    details.open = request.command !== null || (request.toolKind === "switch_mode" && request.plan === null);
+    details.open = isOpenByDefault(request);
     actions.className = "row";
+
+    const plan = request.plan === null ? undefined : planBlock(request.plan);
+    const warning = unseenWarning(request);
+
+    // The names of the agent's options are its words too: spelled where they are written on a button, and counted for the warning.
+    hidden ||= plan?.alarm === true || request.options.some((option) => markUnseen(option.name, { kind: "prose" }).hasAlarm);
 
     // Allow once stays on offer here: the person may know what the agent is doing. The card must not look like it told them.
     const unsaid = document.createElement("div");
@@ -1121,13 +1155,22 @@ const requestLine = (request: PermissionView): HTMLElement => {
 
     const says = allowSays(request.options, { command: request.command ?? undefined, kind: request.toolKind, plan: request.plan ?? undefined });
 
-    for (const option of request.options) {
-        const label = says !== undefined || request.options.length > 1 ? `Allow once: ${option.name}` : "Allow once";
+    const toolName = markUnseen(request.tool).plain;
 
-        actions.append(button(label, `${label}: ${request.tool}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionAnswer(request.id, option.optionId))));
+    for (const option of request.options) {
+        const label = says !== undefined || request.options.length > 1 ? `Allow once: ${markUnseen(option.name, { kind: "prose" }).plain}` : "Allow once";
+
+        const allow = button(label, `${label}: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionAnswer(request.id, option.optionId)));
+
+        // A screen reader reads the warning when the button is reached, not only when the card appeared.
+        if (hidden) {
+            allow.setAttribute("aria-describedby", warning.id);
+        }
+
+        actions.append(allow);
     }
 
-    actions.append(button("Deny", `Deny: ${request.tool}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
+    actions.append(button("Deny", `Deny: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
 
     if (request.options.length === 0 && !request.detailsComplete && (request.plan !== null || request.toolKind === "switch_mode")) {
         unsaid.textContent = "The plan was too long to show whole, so it cannot be allowed. Ask the agent for a shorter one.";
@@ -1140,7 +1183,7 @@ const requestLine = (request: PermissionView): HTMLElement => {
         unsaid.textContent = "This agent offers no safe way to allow this once, so it can only be denied.";
     }
 
-    box.append(line, ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(request.plan === null ? [] : [planBlock(request.plan)]), details, actions);
+    box.append(line, ...(hidden ? [warning] : []), ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(plan === undefined ? [] : [plan.block]), details, actions);
 
     return box;
 };
@@ -1164,7 +1207,7 @@ const renderRequests = (): void => {
             const heading = document.createElement("h2");
             const ids = approveAllIds(group);
 
-            heading.textContent = `${group.agentLabel} asks (${String(group.requests.length)})`;
+            fillUnseen(heading, `${group.agentLabel} asks (${String(group.requests.length)})`);
             section.append(heading, ...group.requests.map((request) => requestLine(request)));
 
             // The ids are the ones drawn here. A request that arrives later redraws the bar, and answers only itself until the user presses again.

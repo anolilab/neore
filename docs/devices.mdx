@@ -329,12 +329,46 @@ you do not answer within five minutes is denied.
   web pages or search results, knowledge-base search results, results
   from MCP or connector tools, the output of an earlier action on
   your computer, or files attached to the chat
+- **Requests with hidden characters** — see below
 
 Text from those sources can try to steer the assistant. So such a
 request shows a warning — _"This request follows content from outside
 (…). Text there can try to steer the agent — check exactly what will
 run before allowing it."_ — and it asks you **even if you already
 always-allowed the tool**.
+
+### Hidden characters in a request
+
+Some characters draw nothing, or turn the text around them: a
+right-to-left override, a zero-width space, a byte order mark, a soft
+hyphen, a carriage return. In a command they can make the text on the
+screen read differently from what runs.
+
+The window therefore shows each such character where it stands, as its
+code (for example `<U+202E>`), and a line says that the text contains
+hidden characters. The command that runs is never changed. Letters with
+accents, right-to-left words, a joiner between emoji, and a joiner inside a
+word of a script that needs it are not a warning; the joiner is still
+shown as a code. So are characters that look like nothing but are not
+spaces (the braille blank, private-use characters), and, in a command or
+a path only, look-alike spaces such as the no-break space; and a byte
+order mark at the very start of a file. In words and in files a no-break
+space is left as it is: French and Japanese need it. In words (not in a
+command or a path) a joiner or non-joiner beside a letter of Persian, Indic
+and similar scripts, a zero-width space between Thai, Lao, Burmese or Khmer
+letters, and a direction mark beside Hebrew or Arabic letters are shown
+without a warning too. A very long text with many such characters is drawn
+with the first part as codes in place and the rest as plain text with each
+one written out as `<U+200B>`; the warning is then always shown.
+
+A request with hidden characters never offers **Always allow**, it asks
+**even if you already always-allowed the tool**, and a coding agent's
+request with them is never part of "Approve all".
+
+If a file is longer than the window shows, the start and the end are shown
+with a line saying how many bytes lie between them. Hidden characters in
+the part that is left out still raise the warning, and that line says how
+many there are. A command is never cut: one that is too long is refused.
 
 ### Managing always-allowed tools
 

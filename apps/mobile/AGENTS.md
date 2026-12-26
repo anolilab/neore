@@ -74,7 +74,7 @@
 - **A coding agent's permission requests** (`src/chat/host-permissions/`) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
   computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Allow once
   and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, is an `execute` call that names no
-  command, or asks to leave plan mode with no plan (`planMissing`). A plan is shown whole as plain text (`planPieces`), and only a card that shows it sends
+  command, or asks to leave plan mode with no plan (`planMissing`). Every text of the agent's (its tool, target, command, folder, plan and the name of its allow option) is shown with its hidden characters written out in place (`UnseenText`, `@neore/ai/utils/unseen-text`; past `MAX_UNSEEN_PIECES` the rest is one text with the marks written as codes), with one warning line that the Allow button carries as its hint. A plan is shown whole as plain text (`planPieces`), and only a card that shows it sends
   `planShown`, without which the server refuses the allow. One answer per request: the buttons stay off until the request leaves the list, or 75 s pass with the computer not having taken it. A lost
   connection under an answer is told as unconfirmed, never as not sent. No `channel` is sent (that is the alert's), and typed text never answers a request.
 - **Travel** (`src/time-zone/`) — the chat list offers to switch the account to the phone's time zone, by the rules shared

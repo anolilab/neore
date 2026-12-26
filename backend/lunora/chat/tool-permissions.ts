@@ -37,6 +37,7 @@ import type { RunToolSelection } from "../bots/run-tool-selection";
 import { readRunToolSelection } from "../bots/run-tool-selection";
 import { readRunProjectId } from "../projects/run-project";
 import { SUB_AGENT_MAX_DEPTH } from "../sub-agents/logic";
+import { inputHidesText } from "./lib/input-hides-text";
 import { readRunOffEntries } from "./lib/run-off-entries";
 import type { ThreadPermissionMode } from "./lib/thread-permission-mode";
 import { internalMutation, internalQuery } from "../_generated/server";
@@ -1215,7 +1216,7 @@ export const respondToToolApproval = authMutation
             return { alreadyResolved: true, streamId: claim.streamId };
         }
 
-        const { config, ownerId, runId, signIn, toolName } = claim;
+        const { config, input, ownerId, runId, signIn, toolName } = claim;
 
         // A request that waits for a sign-in is answered with the sign-in, never as a standing allow, and an approval is
         // taken only once the connector or server is signed in: the call it resumes would otherwise fail on the same refusal. The throws roll
@@ -1251,6 +1252,12 @@ export const respondToToolApproval = authMutation
 
         if (channelProblem !== undefined) {
             throw new LunoraError("BAD_REQUEST", channelProblem);
+        }
+
+        // A remembered answer is for the tool, not for this call: the card spells a hidden character out and offers none, so only a
+        // client that skips the card sends one for such a call. The throw rolls the claim back, so the request stays open.
+        if (["always", "hour", "today"].includes(decision) && inputHidesText(input)) {
+            throw new LunoraError("BAD_REQUEST", "This call holds hidden characters: approve it once, or deny it");
         }
 
         // The key recorded when the tool was built. A snapshot without one

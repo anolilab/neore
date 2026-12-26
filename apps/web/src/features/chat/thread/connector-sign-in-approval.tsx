@@ -26,6 +26,7 @@ import { useRelayFlag } from "@/hooks/use-relay-flags";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import { spelled } from "../host/unseen-text";
 import { useConnectorSignIn } from "./use-connector-sign-in";
 
 type Answer = "continue" | "without";
@@ -37,11 +38,14 @@ interface ConnectorSignInApprovalProps {
     tool: string;
 }
 
-const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId, request, threadId, tool }) => {
+const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId, request, threadId, tool: toolName }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const headingId = useId();
-    const { name, signedIn, state } = request;
+    const { signedIn, state } = request;
+    // The names are the server's or the agent's words: written where a sentence takes them, hidden characters and all.
+    const name = spelled(request.name);
+    const tool = spelled(toolName);
     const [answer, setAnswer] = useState<Answer | null>(null);
     // The answer that was refused because the request had been closed, before the live read said so.
     const [refusedAsClosed, setRefusedAsClosed] = useState(false);

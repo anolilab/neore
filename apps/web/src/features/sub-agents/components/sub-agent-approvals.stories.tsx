@@ -21,6 +21,7 @@ const REQUEST: Request = {
     approvalId: "approval-1",
     childThreadId: CHILD_ID,
     input: JSON.stringify({ path: "/projects/old.txt" }, null, 2),
+    hidesText: false,
     omittedCharacters: 0,
     othersOpen: 0,
     question: null,

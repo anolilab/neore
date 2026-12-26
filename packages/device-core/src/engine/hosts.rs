@@ -10,6 +10,7 @@ use std::thread;
 use super::host_agents::approved_folder;
 use super::reconnect::{Attempt, AttemptGuard, ConnectError, ReconnectView};
 use super::*;
+use crate::actions::Seen;
 use crate::install::{self, Installed, Remote};
 use crate::ssh::{
     Hello, HostConnection, HostKey, Interact, DOWNLOAD_IDLE, HOST_VERSION, MULTIPLEXING,
@@ -411,6 +412,8 @@ impl Interact for AskUser {
 /// filesystem, so the server does the real planning and checking. `None` for a tool a server does not have.
 struct Described {
     detail: String,
+    /// `detail` holds a hidden character that nothing explains.
+    hidden_characters: bool,
     kind: &'static str,
 }
 
@@ -422,34 +425,37 @@ fn describe_call(tool: &str, input: &Value, host: &str) -> Result<Described, Str
             .ok_or_else(|| "path is required".to_owned())
     };
 
-    Ok(match tool {
-        "fs_list" => Described {
-            detail: format!(
+    let mut seen = Seen::default();
+    let (detail, kind) = match tool {
+        "fs_list" => (
+            format!(
                 "List the folder {} on {host}",
-                text("path")
-                    .filter(|path| !path.is_empty())
-                    .unwrap_or("(the first shared folder)")
+                seen.text(
+                    text("path")
+                        .filter(|path| !path.is_empty())
+                        .unwrap_or("(the first shared folder)")
+                )
             ),
-            kind: "fs",
-        },
-        "fs_read" => Described {
-            detail: format!("Read the file {} on {host}", path()?),
-            kind: "fs",
-        },
+            "fs",
+        ),
+        "fs_read" => (
+            format!("Read the file {} on {host}", seen.text(path()?)),
+            "fs",
+        ),
         "fs_write" => {
             let content = text("content").ok_or("content is required")?;
             let overwrite = input.get("overwrite").and_then(Value::as_bool) == Some(true);
 
-            Described {
-                detail: format!(
+            (
+                format!(
                     "{} {} on {host} ({} bytes):\n{}",
                     if overwrite { "Overwrite" } else { "Create" },
-                    path()?,
+                    seen.text(path()?),
                     content.len(),
-                    cap_utf8(content, 2000).0
+                    seen.file_preview(content)
                 ),
-                kind: "fs",
-            }
+                "fs",
+            )
         }
         "shell_run" => {
             let command = text("command")
@@ -461,18 +467,27 @@ fn describe_call(tool: &str, input: &Value, host: &str) -> Result<Described, Str
                 return Err("the command is too long".into());
             }
 
-            Described {
-                detail: format!(
-                    "Run on {host} in {}:\n{command}",
-                    text("cwd")
-                        .map(str::trim)
-                        .filter(|cwd| !cwd.is_empty())
-                        .unwrap_or("the first shared folder"),
+            (
+                format!(
+                    "Run on {host} in {}:\n{}",
+                    seen.text(
+                        text("cwd")
+                            .map(str::trim)
+                            .filter(|cwd| !cwd.is_empty())
+                            .unwrap_or("the first shared folder")
+                    ),
+                    seen.text(command)
                 ),
-                kind: "shell",
-            }
+                "shell",
+            )
         }
         _ => return Err(format!("{tool} is not a tool of this server")),
+    };
+
+    Ok(Described {
+        detail,
+        hidden_characters: seen.alarm,
+        kind,
     })
 }
 
@@ -1873,12 +1888,14 @@ impl DeviceState {
                 detail.clone_from(&described.detail);
 
                 let wait = Duration::from_millis(call.expires_at.saturating_sub(now_ms()));
+                let input = unseen::spell_input(&call.tool, &call.input);
                 let answer = self.prompts.ask(
                     PromptBody::Call {
                         allow_always: false,
                         detail: described.detail,
+                        hidden_characters: described.hidden_characters || input.alarm,
                         host: Some(host.name.clone()),
-                        input: serde_json::to_string_pretty(&call.input).unwrap_or_default(),
+                        input: input.text,
                         sandbox: (described.kind == "shell")
                             .then(|| host_sandbox(&host, link.hello())),
                         tainted_by: call.tainted_by.clone(),
@@ -2017,6 +2034,42 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize};
     use std::sync::Barrier;
     use std::time::Instant;
+
+    #[test]
+    fn what_a_server_is_asked_to_run_is_spelled_and_warned_about() {
+        let shell =
+            describe_call("shell_run", &json!({ "command": "ls \u{202e}rm" }), "box").unwrap();
+
+        assert_eq!(
+            shell.detail,
+            "Run on box in the first shared folder:\nls <U+202E>rm"
+        );
+        assert!(shell.hidden_characters);
+
+        let plain = describe_call("shell_run", &json!({ "command": "ls -la" }), "box").unwrap();
+
+        assert!(!plain.hidden_characters);
+    }
+
+    #[test]
+    fn a_long_file_for_a_server_shows_its_start_and_end_and_what_is_left_out() {
+        let content = format!(
+            "{}{}{}",
+            "a".repeat(1000),
+            "m".repeat(3000),
+            "z".repeat(1000)
+        );
+        let write = describe_call(
+            "fs_write",
+            &json!({ "path": "big.txt", "content": content }),
+            "box",
+        )
+        .unwrap();
+
+        assert!(write.detail.contains("(5000 bytes)"), "{}", write.detail);
+        assert!(write.detail.contains("[… 3000 bytes left out of 5000 …]"));
+        assert!(!write.hidden_characters);
+    }
 
     const DESKTOP_SECRET: &str = "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0";
     const HOST_SECRET: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
@@ -2349,6 +2402,40 @@ mod tests {
         assert!(!allow_always);
         assert!(detail.contains("build-box") && detail.contains("make test"));
         assert!(sandbox.as_ref().unwrap().confined);
+
+        let _ = stdfs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_servers_file_that_starts_with_a_byte_order_mark_does_not_warn_in_the_prompt() {
+        let link = FakeLink::new(true);
+        let (state, dir, _) = engine("bom", &link);
+        let state = Arc::new(state);
+        let prompts = answering(&state, "once");
+        let call = call_for(
+            HOST_SECRET,
+            host_id("bom").as_str(),
+            "fs_write",
+            json!({ "path": "bom.txt", "content": "\u{feff}hello" }),
+            &[],
+        );
+
+        state.execute(&call).unwrap();
+
+        let prompts = prompts.lock().unwrap();
+        let PromptBody::Call {
+            detail,
+            hidden_characters,
+            input,
+            ..
+        } = &prompts[0].body
+        else {
+            panic!("a call prompt");
+        };
+
+        assert!(!*hidden_characters, "{detail}");
+        assert!(detail.contains("<U+FEFF>hello"), "{detail}");
+        assert!(input.contains("<U+FEFF>hello"), "{input}");
 
         let _ = stdfs::remove_dir_all(dir);
     }

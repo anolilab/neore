@@ -24,7 +24,7 @@ const INVISIBLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}\u{2028}\u
  * What the permission view always spells out: every control, format, private and unassigned character, every space but the
  * ordinary one, and what fonts draw as nothing (an empty braille cell, a note without a head, a missing object).
  */
-const HIDDEN = /[\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u{A0}\u{1680}\u{2000}-\u{200A}\u{202F}\u{205F}\u{2800}\u{3000}\u{FFFC}\u{1D159}]/u;
+const HIDDEN = /[\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u{A0}\u{1680}\u{2000}-\u{200A}\u{202F}\u{205F}\u{2800}\u{3000}\u{FFFC}\u{1D159}\u{1D15A}]/u;
 
 /**
  * One character alone, letters with at most three marks each (which join in some scripts), or a Thai or Lao letter and the

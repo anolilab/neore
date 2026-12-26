@@ -38,6 +38,7 @@ use crate::sandbox::{self, NetworkTier};
 use crate::simulator_call;
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::store::{self, Host, Pairing, Settings};
+use crate::unseen::{self, TextKind};
 
 mod folder_files;
 mod host_agents;
@@ -1162,19 +1163,33 @@ impl DeviceState {
                     _ => None,
                 };
 
+                let mut hidden_characters = action.hides_text();
+
                 detail = panel.as_ref().map_or_else(
                     || shell_jobs::detail(&action, &call),
-                    |described| described.detail.clone(),
+                    |described| {
+                        // The panel's words come from the page on screen: spelled like any other text an agent or a site wrote.
+                        let spelled = unseen::spell(&described.detail, TextKind::Prose);
+
+                        hidden_characters = spelled.alarm;
+
+                        spelled.text
+                    },
                 );
+                let input = unseen::spell_input(&call.tool, &call.input);
+
+                hidden_characters |= input.alarm;
 
                 // Reading or stopping a command the person already approved asks nothing: it starts nothing.
                 let job_call = matches!(action, Action::Job(_));
                 let (skip_prompt, offer_always) = if job_call {
                     (true, false)
                 } else {
+                    // A remembered yes is for the tool, and the person has not read what it is asked to do this time: a
+                    // request with a hidden character is decided like a tainted one, so it asks and never offers "Always".
                     decide(
                         &call.tool,
-                        tainted,
+                        tainted || hidden_characters,
                         action.read_only(),
                         &settings.allow_rules,
                     )
@@ -1186,8 +1201,9 @@ impl DeviceState {
                     let body = PromptBody::Call {
                         allow_always: offer_always,
                         detail: detail.clone(),
+                        hidden_characters,
                         host: None,
-                        input: serde_json::to_string_pretty(&call.input).unwrap_or_default(),
+                        input: input.text,
                         sandbox: sandbox_state(&action),
                         tainted_by: call.tainted_by.clone(),
                         thread_title: call.thread_title.clone(),
@@ -4165,6 +4181,23 @@ mod tests {
         u64,
         TestDir,
     ) {
+        let (state, worker, prompt, dir) = open_prompt_shown(name, tool, input, settings);
+
+        (state, worker, prompt.id, dir)
+    }
+
+    /// [`open_prompt`] with the whole prompt, to read what the window is shown.
+    fn open_prompt_shown(
+        name: &str,
+        tool: &str,
+        input: Value,
+        settings: impl FnOnce(&mut Settings, &Path),
+    ) -> (
+        std::sync::Arc<DeviceState>,
+        std::thread::JoinHandle<Result<Signed, String>>,
+        Prompt,
+        TestDir,
+    ) {
         use std::sync::mpsc::channel;
         use std::sync::Arc;
 
@@ -4211,7 +4244,7 @@ mod tests {
         };
         let prompt = next_prompt(&received);
 
-        (state, worker, prompt.id, dir)
+        (state, worker, prompt, dir)
     }
 
     fn finish(
@@ -4222,6 +4255,128 @@ mod tests {
         state.prompt_answer(prompt, "once").unwrap();
 
         serde_json::from_str(&worker.join().unwrap().unwrap().payload).unwrap()
+    }
+
+    #[test]
+    fn a_request_with_a_hidden_character_is_spelled_warned_and_not_offered_always() {
+        let hidden = "b\u{202e}.txt";
+        let (state, worker, prompt, _dir) = open_prompt_shown(
+            "hidden-path",
+            "fs_read",
+            json!({ "path": hidden }),
+            |_, root| stdfs::write(root.join(hidden), "x").unwrap(),
+        );
+        let PromptBody::Call {
+            allow_always,
+            detail,
+            hidden_characters,
+            input,
+            ..
+        } = &prompt.body
+        else {
+            panic!("a call");
+        };
+
+        assert!(*hidden_characters);
+        assert!(!*allow_always);
+        assert!(detail.ends_with("b<U+202E>.txt"), "{detail}");
+        assert!(input.contains("b<U+202E>.txt") && !input.contains('\u{202e}'));
+        // The answer still runs the call on the real path.
+        assert_eq!(finish(&state, worker, prompt.id)["status"], "completed");
+    }
+
+    #[test]
+    fn an_allow_rule_does_not_skip_a_request_with_a_hidden_character() {
+        let hidden = "b\u{202e}.txt";
+        let (state, worker, prompt, _dir) = open_prompt_shown(
+            "hidden-rule",
+            "fs_read",
+            json!({ "path": hidden }),
+            |settings, root| {
+                settings.allow_rules = vec!["fs_read".to_owned()];
+                stdfs::write(root.join(hidden), "x").unwrap();
+            },
+        );
+        let PromptBody::Call {
+            allow_always,
+            hidden_characters,
+            ..
+        } = &prompt.body
+        else {
+            panic!("a call");
+        };
+
+        assert!(*hidden_characters);
+        assert!(!*allow_always);
+        finish(&state, worker, prompt.id);
+    }
+
+    #[test]
+    fn a_file_that_starts_with_a_byte_order_mark_does_not_warn_in_the_prompt() {
+        let content = "\u{feff}hello";
+        let (state, worker, prompt, _dir) = open_prompt_shown(
+            "bom-file",
+            "fs_write",
+            json!({ "path": "bom.txt", "content": content }),
+            |_, _| {},
+        );
+        let PromptBody::Call {
+            detail,
+            hidden_characters,
+            input,
+            ..
+        } = &prompt.body
+        else {
+            panic!("a call");
+        };
+
+        assert!(!*hidden_characters, "{detail}");
+        // The mark is still shown, in the file's preview and in the exact input.
+        assert!(detail.contains("<U+FEFF>hello"), "{detail}");
+        assert!(input.contains("<U+FEFF>hello"), "{input}");
+        finish(&state, worker, prompt.id);
+    }
+
+    #[test]
+    fn a_byte_order_mark_inside_a_path_still_warns() {
+        let hidden = "b\u{feff}.txt";
+        let (state, worker, prompt, _dir) = open_prompt_shown(
+            "bom-path",
+            "fs_write",
+            json!({ "path": hidden, "content": "x" }),
+            |_, _| {},
+        );
+        let PromptBody::Call {
+            hidden_characters, ..
+        } = &prompt.body
+        else {
+            panic!("a call");
+        };
+
+        assert!(*hidden_characters);
+        finish(&state, worker, prompt.id);
+    }
+
+    #[test]
+    fn a_plain_request_still_offers_always() {
+        let (state, worker, prompt, _dir) = open_prompt_shown(
+            "plain-path",
+            "fs_read",
+            json!({ "path": "a.txt" }),
+            |_, _| {},
+        );
+        let PromptBody::Call {
+            allow_always,
+            hidden_characters,
+            ..
+        } = &prompt.body
+        else {
+            panic!("a call");
+        };
+
+        assert!(!*hidden_characters);
+        assert!(*allow_always);
+        finish(&state, worker, prompt.id);
     }
 
     #[test]

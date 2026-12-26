@@ -22348,7 +22348,7 @@ msgstr "Ulepszanie..."
 msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "w {0, plural, one {# pliku} few {# plikach} many {# plikach} other {# pliku}}"
 
-#. placeholder {0}: request.folder
+#. placeholder {0}: spelled(request.folder)
 #: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "W {0}"
@@ -46082,7 +46082,7 @@ msgstr "Ten {requestNoun} ma już połączone tyle czatów, ile może przechowyw
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "Ten {requestNoun} jest w stosie, którego nie można tu scalić. Scal go na {hostLabel}."
 
-#. placeholder {0}: stack.baseBranch
+#. placeholder {0}: spelled(stack.baseBranch)
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
@@ -47540,6 +47540,10 @@ msgstr "Ta propozycja wygasła."
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "To zadanie jeszcze nie było uruchamiane."
+
+#: src/features/chat/host/unseen-text.tsx
+msgid "This text contains hidden characters. Each one is shown as its code, where it stands. Check it before you allow it."
+msgstr "Ten tekst zawiera ukryte znaki. Każdy z nich jest pokazany jako swój kod, w tym samym miejscu. Sprawdź go, zanim zezwolisz."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."

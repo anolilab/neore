@@ -4,13 +4,14 @@ import { useLingui } from "@lingui/react/macro";
 import { allowSays } from "@neore/ai/utils/permission-options";
 import { ShieldQuestion } from "lucide-react";
 import type { FC } from "react";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 
 import { RequestButton } from "@/features/chat/requests/request-control";
 import HostMarkdown from "@/features/develop/components/host-markdown";
 
 import { hidesText } from "./plan-hides-text";
 import QuotePlanButton from "./quote-plan-button";
+import { hasUnseenAlarm, hasUnseenMarks, spelled, UNSEEN_BLOCK, UnseenText, UnseenWarning } from "./unseen-text";
 
 /** A request a coding agent waits on, as the backend lists it (`acp/validators.ts#vPendingPermission`). */
 export interface PendingRequest {
@@ -39,9 +40,16 @@ export type PermissionAnswer = { decline: true } | { optionId: string };
 const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAnswer) => void; request: PendingRequest }> = ({ busy, onAnswer, request }) => {
     const { t } = useLingui();
     const planId = useId();
+    const warningId = useId();
+    const hasHidden = useMemo(
+        () => hasUnseenAlarm([request.tool, request.target, request.command, request.folder], [request.plan, ...request.options.map((option) => option.name)]),
+        [request.command, request.folder, request.options, request.plan, request.target, request.tool],
+    );
+    const unseen = hasHidden ? { "aria-describedby": warningId } : {};
     const allow = request.options.find((option) => option.kind === "allow_once");
     const reject = request.options.find((option) => option.kind === "reject_once");
-    const allowName = allowSays(request.options, { command: request.command, kind: request.toolKind, plan: request.plan });
+    const allowSaid = allowSays(request.options, { command: request.command, kind: request.toolKind, plan: request.plan });
+    const allowName = allowSaid === undefined ? undefined : spelled(allowSaid, "prose");
     // The computer and the server leave out an option that ends the agent's permission checks: with no other, a plan cannot be accepted.
     const isBypassOnly =
         allow === undefined &&
@@ -55,11 +63,23 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
         <li className="bg-muted rounded-lg border p-3 text-sm" data-request-card="">
             <p className="flex items-center gap-2 font-medium">
                 <ShieldQuestion aria-hidden="true" className="size-4 shrink-0" />
-                <span>{request.tool}</span>
+                <span className={UNSEEN_BLOCK.className} dir={UNSEEN_BLOCK.dir}>
+                    <UnseenText text={request.tool} />
+                </span>
             </p>
-            {request.target !== undefined && <p className="text-muted-foreground mt-1 font-mono text-xs break-all">{request.target}</p>}
+            {hasHidden && <UnseenWarning id={warningId} />}
+            {request.target !== undefined && (
+                <p className={`text-muted-foreground mt-1 font-mono text-xs break-all ${UNSEEN_BLOCK.className}`} dir={UNSEEN_BLOCK.dir}>
+                    <UnseenText text={request.target} />
+                </p>
+            )}
             {request.command !== undefined && (
-                <pre className="mt-1 max-h-32 overflow-auto rounded border p-2 font-mono text-xs whitespace-pre-wrap">{request.command}</pre>
+                <pre
+                    className={`mt-1 max-h-32 overflow-auto rounded border p-2 font-mono text-xs whitespace-pre-wrap ${UNSEEN_BLOCK.className}`}
+                    dir={UNSEEN_BLOCK.dir}
+                >
+                    <UnseenText text={request.command} />
+                </pre>
             )}
             {request.plan !== undefined && (
                 <div className="mt-2">
@@ -79,15 +99,17 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
                         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region has to take the focus to be scrolled by keyboard
                         tabIndex={0}
                     >
-                        {hidesText(request.plan) ? (
-                            <pre className="font-sans text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{request.plan}</pre>
+                        {hidesText(request.plan) || hasUnseenMarks(request.plan, "prose") ? (
+                            <pre className={`font-sans text-sm/relaxed wrap-anywhere whitespace-pre-wrap ${UNSEEN_BLOCK.className}`} dir={UNSEEN_BLOCK.dir}>
+                                <UnseenText kind="prose" text={request.plan} />
+                            </pre>
                         ) : (
                             <HostMarkdown text={request.plan} />
                         )}
                     </div>
                 </div>
             )}
-            {request.folder !== undefined && <p className="text-muted-foreground mt-1 text-xs">{t`In ${request.folder}`}</p>}
+            {request.folder !== undefined && <p className="text-muted-foreground mt-1 text-xs">{t`In ${spelled(request.folder)}`}</p>}
             {request.incomplete === true && (
                 <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
                     {t`This request was too long to show whole. You can decline it here; to allow it, answer on your computer.`}
@@ -116,7 +138,7 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
             )}
             <div className="mt-2 flex gap-2">
                 {allow !== undefined && (
-                    <RequestButton answer="primary" disabled={busy} onClick={() => onAnswer({ optionId: allow.optionId })} size="sm" type="button">
+                    <RequestButton {...unseen} answer="primary" disabled={busy} onClick={() => onAnswer({ optionId: allow.optionId })} size="sm" type="button">
                         {t`Allow once`}
                     </RequestButton>
                 )}

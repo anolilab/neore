@@ -13,6 +13,8 @@ import type { FC } from "react";
 
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 
+import { spelled } from "../host/unseen-text";
+
 /** The saved call's moves, or `null` when it is not such a call (a card never guesses). */
 export const readChatMoves = (input: unknown): ChatMove[] | null => {
     const moves = (input as { moves?: unknown } | null)?.moves;
@@ -62,7 +64,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
     }
 
     const chats = new Map(names.chats.map((chat) => [chat.id, chat]));
-    const collections = new Map(names.collections.map((collection) => [collection.id, collection.name]));
+    const collections = new Map(names.collections.map((collection) => [collection.id, spelled(collection.name)]));
 
     const wordsOf = ({ collectionId, move, newCollection, until, untilPullRequestChange }: ChatMove): string => {
         switch (move) {
@@ -71,7 +73,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
             }
             case "file": {
                 if (newCollection) {
-                    const { name } = newCollection;
+                    const name = spelled(newCollection.name);
 
                     return t`Put in a new collection, “${name}”`;
                 }
@@ -114,7 +116,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
             return t`A chat that is no longer available`;
         }
 
-        return chat.isLocked ? t`Locked chat` : chat.title || t`Untitled chat`;
+        return chat.isLocked ? t`Locked chat` : spelled(chat.title, "prose") || t`Untitled chat`;
     };
 
     return (

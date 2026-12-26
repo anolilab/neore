@@ -5,8 +5,9 @@ import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { Check, Clock, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 
+import { hasUnseenAlarm, inputHasUnseenAlarm, UNSEEN_BLOCK, UnseenText, UnseenWarning } from "../host/unseen-text";
 import { RequestButton } from "../requests/request-control";
 
 export type ToolApprovalDecision = "always" | "approve" | "deny" | "hour" | "today";
@@ -22,6 +23,8 @@ export interface ToolApprovalViewProps {
     details?: ReactNode;
     /** No answer can be given: one was sent, or the request is not complete yet. */
     disabled: boolean;
+    /** Text of the request that this card does not draw (an input shown cut) holds a hidden character that nothing explains: the warning stands. */
+    hasHiddenText?: boolean;
     heading: string;
     input: unknown;
     /** Shows the arguments open: where the card is the only place the person reads them before answering. */
@@ -48,6 +51,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     canAlwaysAllow = true,
     details,
     disabled,
+    hasHiddenText = false,
     heading,
     input,
     inputOpen = false,
@@ -84,20 +88,35 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
         inputPreview = JSON.stringify(input, null, 2);
     }
 
+    // What the tool will be given, with every character nobody would see spelled out where it stands. The card says so once, the Approve
+    // button carries that line as its description, and "Always allow" and the periods are not offered for a request read this way.
+    const hasHidden = useMemo(
+        () => hasHiddenText || inputHasUnseenAlarm(input) || hasUnseenAlarm([], [heading, server ?? undefined]),
+        [hasHiddenText, heading, input, server],
+    );
+    const warningId = `${headingId}-hidden`;
+    const unseen = hasHidden ? { "aria-describedby": warningId } : {};
+    const mayRemember = !hasHidden;
+
     const content = (
         <>
             <div className="flex items-start gap-2">
                 <ShieldAlert aria-hidden="true" className={cn("text-attention mt-0.5 shrink-0", isLarge ? "size-6" : "size-4")} />
                 <div className="min-w-0 flex-1">
-                    <p className={cn("font-medium", isLarge ? "text-lg" : "text-sm")} id={headingId}>
-                        {heading}
+                    <p className={cn("font-medium", isLarge ? "text-lg" : "text-sm", UNSEEN_BLOCK.className)} dir={UNSEEN_BLOCK.dir} id={headingId}>
+                        <UnseenText kind="prose" text={heading} />
                     </p>
-                    {server && <p className={quiet}>{server}</p>}
+                    {server && (
+                        <p className={cn(quiet, UNSEEN_BLOCK.className)} dir={UNSEEN_BLOCK.dir}>
+                            <UnseenText kind="prose" text={server} />
+                        </p>
+                    )}
                     <p className={quiet} role="status">
                         {statusText}
                     </p>
                 </div>
             </div>
+            {hasHidden && <UnseenWarning id={warningId} />}
 
             {details}
 
@@ -108,12 +127,13 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     {/* Long arguments scroll: the keyboard reaches them, and the region is named by its card's heading. */}
                     <pre
                         aria-labelledby={headingId}
-                        className="surface-well mt-1 max-h-48 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
+                        className={cn("surface-well mt-1 max-h-48 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap", UNSEEN_BLOCK.className)}
+                        dir={UNSEEN_BLOCK.dir}
                         role="region"
                         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
                         tabIndex={0}
                     >
-                        {inputPreview}
+                        <UnseenText kind="prose" text={inputPreview} />
                     </pre>
                 </details>
             )}
@@ -121,6 +141,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
             {isOwner && (
                 <div className="mt-3 flex flex-wrap gap-2">
                     <RequestButton
+                        {...unseen}
                         answer="primary"
                         aria-label={t`Approve ${tool} once`}
                         className={touchSize}
@@ -143,7 +164,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                         <X aria-hidden="true" />
                         {t`Deny`}
                     </RequestButton>
-                    {canAlwaysAllow && !onceOnly && (
+                    {canAlwaysAllow && !onceOnly && mayRemember && (
                         <Button
                             aria-label={t`Always allow ${tool}`}
                             className={touchSize}
@@ -156,7 +177,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                             {t`Always allow`}
                         </Button>
                     )}
-                    {canAllowForAPeriod && !onceOnly && (
+                    {canAllowForAPeriod && !onceOnly && mayRemember && (
                         <>
                             <Button className={touchSize} disabled={disabled} onClick={() => onRespond("hour")} size={buttonSize} variant="ghost">
                                 <Clock aria-hidden="true" />
