@@ -20,10 +20,9 @@ import { moveWorkCheckpoint } from "./work-checkpoint";
 type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "rate_limited" | "session_ended" | "session_starting";
 
 /**
- * Opens a new session for a chat whose newest one ended with a mark that lets it go on (`sessions.ts#isReopenMarked`). First, one that ended before its agent
- * opened: a fork whose `acp_start` was refused or expired (it holds none of the source's
- * conversation), or any start of the chat - an agent switch, a clear, a first start - that was refused, failed or lapsed (`calls.ts#endStartingSession`).
- * A message sent to it opens a new session for the same agent, computer and folder in the same chat, as a switch of agent does (`switch.ts#startOn`).
+ * Opens a new session, for the same agent, computer and folder, in a chat whose newest one ended with a mark that lets it go on (`sessions.ts#isReopenMarked`),
+ * as a switch of agent does (`switch.ts#startOn`). A session its app stopped (`stoppedBy`) is told apart further down; the rest is of one that never opened: a
+ * fork whose `acp_start` was refused or expired (it holds none of the source's conversation), or any other start that was refused, failed or lapsed.
  *
  * What the new session carries, by what the failed row held:
  * - the taint it was signed with (`taintedBy`), so the new start and every prompt keep the warning the failed one had;
