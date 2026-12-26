@@ -401,8 +401,8 @@ const purgeJobOutput = async (ctx: ActionContext, fileId: Id<"chatFiles">, prefi
 };
 
 /**
- * Fails the row for a job that ended in a failure, and, when that was applied, empties what the job wrote: a failed job has no manifest to read, and
- * its slices are the largest thing it left. A message the row did not take (another job's, a late one) is the consumer's orphan case, not this.
+ * Fails the row for a job that ended in a failure, and, when that was applied, empties what the job wrote: a failed job has no manifest, so nothing
+ * reads its slices. A message the row did not take (another job's, a late one) is the consumer's orphan case, not this.
  */
 const failJob = async (ctx: ActionContext, message: { fileId: Id<"chatFiles">; jobId: string; reason: string }): Promise<void> => {
     const result = await ctx.runMutation(internal.agent.extraction_jobs.applyExtractionMessage, { ...message, pagesDone: 0, pagesTotal: 0, type: "failed" });
@@ -469,7 +469,8 @@ export const consumeExtractionMessage = internalAction
             await assembleAndFinish(ctx, { claimedAt: result.claimedAt, fileId: args.fileId, jobId: args.jobId });
         }
 
-        // The job failed and the row took it: what it wrote before failing goes now (its last word, so nothing is still writing).
+        // The job failed and the row took it: what it wrote before failing goes now. A slice write still in flight can land after this (the Worker's `runner.ts`
+        // does not wait for it on a cancel); the cancel's retries and the file's erasure empty it again.
         if (result.outcome === "applied" && args.type === "failed" && isSafeJobPath(args.fileId, args.jobId)) {
             await purgeJobOutput(ctx, args.fileId, jobOutputPrefix(args.fileId, args.jobId));
         }
