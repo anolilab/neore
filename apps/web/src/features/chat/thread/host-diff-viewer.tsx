@@ -262,7 +262,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                                 className={cn(
                                     "focus-visible:ring-ring cursor-pointer scroll-mt-6 px-3 whitespace-pre focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                                     LINE_CLASS[line.kind],
-                                    isSelected && "bg-linear-to-r from-primary/10 to-primary/10 shadow-[inset_4px_0_0_var(--primary)]",
+                                    isSelected && "bg-linear-to-r from-primary/10 to-primary/10",
                                     commented.has(`${file.path}\u{0}${line.id}`) && "border-l-primary border-l-2",
                                 )}
                                 data-line={line.id}
@@ -281,6 +281,8 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                                 role="option"
                                 tabIndex={index === stop ? 0 : -1}
                             >
+                                {/* In view however far the lines are scrolled sideways; it takes the row's padding, so the text does not move. */}
+                                {isSelected && <span aria-hidden="true" className="bg-primary sticky start-0 -ms-3 me-2 inline-block h-5 w-1 align-top" />}
                                 <DiffLineContent text={line.text} tokens={tokens.get(line.id)} />
                             </li>
                         );
