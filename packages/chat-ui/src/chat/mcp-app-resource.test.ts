@@ -53,7 +53,7 @@ describe(openableLink, () => {
         "file:///etc/passwd",
         "neore://auth/callback",
         "vscode://file/x",
-        "https://user:pass@example.com",
+        "https://user:pass@example.com", // secret-scanner:allow
         "/chat/new",
         "",
         undefined,
