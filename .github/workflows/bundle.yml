@@ -6,6 +6,26 @@ on: # yamllint disable-line rule:truthy
     # eslint-disable-next-line yml/no-empty-mapping-value
     pull_request: # yamllint disable-line rule:empty-values
         types: ["opened", "synchronize", "reopened"]
+        # Only what can reach the web client's bundle: the app, the workspace packages it
+        # imports (the Rust device core is not one), the backend modules it imports
+        # (`@neore/backend/*`), the dependency set and the budget itself. Tests, stories and
+        # docs never ship. It is not a required check: a workflow-level `paths:` filter cannot
+        # leave a pull request waiting. The merge queue ignores `paths:` and always runs it.
+        paths:
+            - "apps/web/**"
+            - "packages/**"
+            - "backend/**"
+            - "package.json"
+            - "pnpm-lock.yaml"
+            - "pnpm-workspace.yaml"
+            - "scripts/check-web-bundle.ts"
+            - ".github/workflows/bundle.yml"
+            - "!packages/device-core/**"
+            - "!packages/device-core-node/**"
+            - "!**/*.test.ts"
+            - "!**/*.test.tsx"
+            - "!**/*.stories.tsx"
+            - "!**/*.md"
     merge_group: # yamllint disable-line rule:empty-values
 
 concurrency:
