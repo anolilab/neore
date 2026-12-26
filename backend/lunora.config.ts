@@ -30,6 +30,9 @@ export default {
     },
     services: {
         browserRenderer: { dir: "../services/browser-renderer" },
+        // The container-backed front of the document parser (`services/document-jobs`). Deployed only where `DOCUMENT_JOBS_ENABLED` is set
+        // (`alchemy.run.ts`); unbound, the backend reads documents through `documentParser` alone.
+        documentJobs: { dir: "../services/document-jobs" },
         documentParser: { dir: "../services/document-parser" },
         // The gateway is also PUBLIC (the browser posts to `/v1/*`), so a binding
         // to its default `fetch` would be indistinguishable from an internet

@@ -413,11 +413,13 @@ jobs:
                   LLM_GATEWAY_URL: "${{ steps.origins.outputs.gateway }}"
                   # The shared secret of the document-jobs Worker (services/document-jobs), which builds a Docker
                   # image of the document-parser during this deploy (Dockerfile.ocr, Tesseract in) and pushes it to
-                  # Cloudflare's registry through Alchemy. Nothing calls that Worker yet; unset, it refuses every
-                  # call. A long random string.
+                  # Cloudflare's registry through Alchemy. The backend sends it as `x-internal-secret` where the Worker is
+                  # deployed (DOCUMENT_JOBS_ENABLED), and the deploy refuses that without it. A long random string.
                   DOCUMENT_JOBS_SECRET: "${{ secrets.DOCUMENT_JOBS_SECRET }}"
                   # "true" (a repository or environment variable) declares the Worker, its container and its queues: off by default.
                   DOCUMENT_JOBS_ENABLED: "${{ vars.DOCUMENT_JOBS_ENABLED }}"
+                  # "true" on production only once the container's EU placement was checked on staging; production refuses DOCUMENT_JOBS_ENABLED without it.
+                  DOCUMENT_JOBS_EU_VERIFIED: "${{ vars.DOCUMENT_JOBS_EU_VERIFIED }}"
                   # "true" (with DOCUMENT_JOBS_ENABLED) gives document-jobs a workers.dev URL for the staging placement check; leave it unset otherwise.
                   DOCUMENT_JOBS_PROBE: "${{ vars.DOCUMENT_JOBS_PROBE }}"
                   # Authenticates the backend's own job dispatch (the jobs queue

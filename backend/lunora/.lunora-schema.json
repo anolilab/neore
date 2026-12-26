@@ -8067,11 +8067,43 @@
           "optional": true,
           "unique": false
         },
+        "extractionJobId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "extractionPendingAt": {
           "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "extractionProgress": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "pagesDone": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "pagesTotal": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "updatedAt": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
         "extractionReason": {
           "kind": "union",
@@ -8079,6 +8111,13 @@
           "optional": true,
           "unique": false,
           "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"cancelled\""
+            },
             {
               "kind": "literal",
               "nullable": false,

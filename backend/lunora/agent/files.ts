@@ -16,7 +16,10 @@ import { FILE_ATTACH_SCOPE, FILE_ATTACH_TTL_MS } from "./file-attach-claim";
 import { checkThreadAccessBatchHandler } from "./threads";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { paginatedDocsOf } from "../lib/output-validators";
-import { extractedTextKeyFor, extractedTextOwner } from "../lib/extracted-text";
+import { abandonedMarkerOf, documentJobIdOf, hasLiveDocumentJob } from "../lib/document-job-id";
+import { ROOT_SHARD_KEY } from "../lib/shard-context";
+import { runAfterOnShard } from "../lib/shard-scheduler";
+import { extractedPrefixFor, extractedTextKeyFor, extractedTextOwner } from "../lib/extracted-text";
 import { isDocumentMimeType } from "../lib/document-limits";
 import { vExtractionReason } from "../lib/extraction-reason-validator";
 import { MAX_LENGTH, paginationOptionsValidator } from "../lib/validators";
@@ -484,6 +487,7 @@ export const fileForUser = async (
               extractedChars: row.extractedChars,
               extractedText: row.extractedText,
               extractedTextKey: row.extractedTextKey,
+              extractionJobId: row.extractionJobId,
               extractionReason: row.extractionReason,
               extractionStatus: row.extractionStatus,
               filename: row.filename,
@@ -565,6 +569,7 @@ export const getFileForUser = internalQuery
                 extractedChars: v.optional(v.number()),
                 extractedText: v.optional(v.string()),
                 extractedTextKey: v.optional(v.string()),
+                extractionJobId: v.optional(v.string()),
                 extractionReason: v.optional(vExtractionReason),
                 extractionStatus: v.optional(
                     v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
@@ -940,7 +945,14 @@ const deleteFileRowWithMetadata = async (context: MutationContext, fileId: Id<"c
  */
 const discardFileRow = async (
     context: MutationContext,
-    file: { _id: Id<"chatFiles">; discardingAt?: number; hash: string; mediaType: string; storageId: string },
+    file: {
+        _id: Id<"chatFiles">;
+        discardingAt?: number;
+        extractionJobId?: string;
+        hash: string;
+        mediaType: string;
+        storageId: string;
+    },
     where: Record<string, unknown>,
 ): Promise<{ deleteIds: Id<"chatFileObjectDeletes">[] } | null> => {
     const { now } = context;
@@ -973,6 +985,23 @@ const discardFileRow = async (
     // object that was never written is a no-op. The save refuses a row the mark above has taken and deletes what it wrote.
     if (isDocumentMimeType(file.mediaType)) {
         await record(extractedTextKeyFor(file._id));
+    }
+
+    // A document job (`agent/extraction-jobs.ts`) wrote under `extracted/<fileId>/`, and may still be writing: it is told to stop (retried by the
+    // scheduler until the Worker answers) and the prefix is emptied after it did. The prefix is recorded as well, so the sweep empties it if that action
+    // dies, and a message of the job that comes later, naming a row that is gone, empties what it wrote since. Only a file that ever had a job has any.
+    const jobId = documentJobIdOf(file);
+
+    if (jobId !== undefined) {
+        await record(extractedPrefixFor(file._id));
+        // Whatever the row's status: a run given up (`abandoned:<id>`), or one the person cancelled, may still be running if its stop never got through.
+        await runAfterOnShard(
+            context.scheduler,
+            0,
+            internal.agent.extraction_jobs.cancelDocumentJob,
+            { fileId: file._id, jobId, purge: "file" },
+            ROOT_SHARD_KEY,
+        );
     }
 
     const { page: grants } = await context.db.chatFileAccess.findMany({ where: { fileId: file._id } });
@@ -1172,22 +1201,102 @@ export const deleteStoredObjectsJob = internalAction
         return null;
     });
 
+/*
+ * ROW WRITE RULES. One `chatFiles` row is shared by hash across uploads, so a Worker-parser read and a document job (`agent/extraction-jobs.ts`), or
+ * two parser reads, can write the same row. WHO MAY WRITE is decided by `extractionJobId` alone, never by `extractionStatus`: a parser read is handed
+ * `null` or `abandoned:<id>` by its start (never a live id) and every parser write is conditional on that value; a job's writes, a Stop and an
+ * abandon are conditional on a live id, so they never match what a parser read holds. Where two parser reads overlap, the status
+ * is left as on origin/main: the last write wins.
+ *
+ *   States of a row:  (1) never had a job id        (2) job running: live id, `processing`      (3) completed by a job: live id, `completed`
+ *                     (4) `abandoned:<id>`, any status (the parser has it)   (5) cancelled: live id, `failed`, `cancelled`   (6) failed (live id, `failed` or `pending`)
+ *   X = the job id the caller's gate saw (absent: the gate threw). I = what the start left on the row, which the parser's own writes are conditional on.
+ *
+ *   writer                   | (1)                 | (2)                              | (3)       | (4)                    | (5), (6)                     |
+ *   -------------------------|---------------------|----------------------------------|-----------|------------------------|------------------------------|
+ *   parser start             | applies (as main)   | X = id: abandons the job, applies | refused   | applies if X is absent | applies if X = id or absent; |
+ *   (markExtractionProcessing)|                    | X absent or other: refused       |           | or = the marker        | the row is given up (4)      |
+ *   parser success / failure | applies, whatever   | dropped                          | dropped   | applies if I = marker  | dropped                      |
+ *   (saveExtractedText,      | the status (as main)|                                  |           |                        |                              |
+ *   markExtractionFailed)    |                     |                                  |           |                        |                              |
+ *   job start                | applies             | skips (the job stays)            | skips     | applies unless         | applies; the old job is      |
+ *   (startDocumentJob)       | unless `completed`  |                                  |           | `completed` (else skip)| told to stop                 |
+ *   job progress, done,      | dropped: orphan     | applies if the id matches        | orphan    | orphan                 | orphan (its output goes); dropped while `pending` |
+ *   failed (queue, check)    |                     |                                  |           |                        |                              |
+ *   cancel (Stop)            | refused             | applies if the id matches        | refused   | refused                | refused                      |
+ *   abandon (the submit      | not applicable      | applies if the id matches; the   | the caller reads nothing: the row is another's, or gone  |
+ *   failed)                  |                     | caller then reads with the parser| (a Stop, a delete, a job that finished)                  |
+ *   scheduled check          | stops the chain     | settles the row, purges on a     | stops     | stops                  | stops                        |
+ *                            |                     | failure; reschedules itself      |           |                        |                              |
+ *   parser: unsupported type | marks, whatever      | dropped                          | dropped   | marks (the marker is   | dropped                      |
+ *   (markExtractionUnsupported)| the status (as main) |                                 |           | the parser's)          |                              |
+ *   Try again                | applies from `failed`, or from a `pending` gone stale | applies only once the chip shows it failed (a quiet job) | refused (not failed) | applies from `failed`; refused while `processing` | applies; the next read starts a new job or gives this one up |
+ *   (startReadingAgain)      |                     |                                  |           |                        |                              |
+ *   erasure mark             | applies (`discardingAt`), every state; the job writers, the abandon, Stop and the parser's start and success name it and are then dropped (the parser's failure does not, as on main); a job id of any kind is told to stop |
+ *   (discardFileRow)         |                     |                                  |           |                        |                              |
+ *
+ * One difference from origin/main for state (1): a row being deleted (`discardingAt`) is not marked `processing` (nothing reads it, and the read's
+ * own save is dropped there as on main).
+ */
 export const markExtractionProcessing = internalMutation
     .input({
+        /** The job id the caller's gate saw on the row (`null`: none). Absent: the gate threw, and a row a job is reading or has read is left alone. */
+        expectedJobId: v.optional(v.union(v.null(), v.string())),
         fileId: v.id("chatFiles"),
     })
-    .output(v.null())
+    .output(v.object({ jobId: v.union(v.null(), v.string()), ok: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
+        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
 
         if (!file) {
-            return null;
+            return { jobId: null, ok: true };
         }
 
-        // A retry starts from a clean row: the last failure's wording goes while it reads again.
-        await patchRow(ctx.db, "chatFiles", file, { extractionError: undefined, extractionReason: undefined, extractionStatus: "processing" });
+        const named = file.extractionJobId ?? null;
 
-        return null;
+        // A job that started since the gate looked (another upload, with the flag on) is not ours to abandon: the parser reads nothing.
+        if (args.expectedJobId !== undefined && args.expectedJobId !== named) {
+            return { jobId: named, ok: false };
+        }
+
+        // A job's text is the job's: a row it completed is never read again, and a row it is reading is only taken over by a caller that saw that job
+        // (its binding or secret is gone). A gate that threw saw nothing, so it abandons nothing.
+        if (
+            hasLiveDocumentJob(file) &&
+            (file.extractionStatus === "completed" || (args.expectedJobId === undefined && file.extractionStatus === "processing"))
+        ) {
+            return { jobId: named, ok: false };
+        }
+
+        // A retry starts from a clean row: the last failure's wording goes while it reads again. The Worker parser is reading it now, so a job the row
+        // still names (it failed or was stopped, this is the retry on the other path, or its binding or secret is gone) is given up: the row stops
+        // naming it, its progress goes, and a run that may still be going is told to stop. Left as it was, the chip would offer to stop a read that is
+        // no job's, and read as stalled. The write is conditional on the id it read, so a job that starts between the read and the write wins.
+        const job = hasLiveDocumentJob(file) ? file.extractionJobId : undefined;
+        const jobId = job === undefined ? named : abandonedMarkerOf(job);
+        const { applied } = await ctx.db.patchIf("chatFiles", file._id, {
+            patch: {
+                extractionError: null,
+                extractionReason: null,
+                extractionStatus: "processing",
+                ...(job !== undefined && { extractionJobId: jobId, extractionProgress: null }),
+            } as never,
+            // On a row with a job, the status read as well: a Stop or a finish that lands between the read and the write wins. A row with no job (or a
+            // given-up one) is written whatever its status, as on origin/main.
+            where: { discardingAt: null, extractionJobId: named, ...(job !== undefined && { extractionStatus: file.extractionStatus ?? null }) },
+        });
+
+        if (applied && job !== undefined) {
+            await runAfterOnShard(
+                ctx.scheduler,
+                0,
+                internal.agent.extraction_jobs.cancelDocumentJob,
+                { fileId: file._id, jobId: job, purge: "job" },
+                ROOT_SHARD_KEY,
+            );
+        }
+
+        return { jobId, ok: applied };
     });
 
 /**
@@ -1201,6 +1310,8 @@ export const saveExtractedText = internalMutation
         extractedText: v.string().max(MAX_LENGTH.document),
         extractedTextKey: v.optional(v.string()),
         fileId: v.id("chatFiles"),
+        /** The job id `markExtractionProcessing` left on the row: a job that took the row since owns its result, and this one is dropped. */
+        ifJobId: v.union(v.null(), v.string()),
     })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
@@ -1221,11 +1332,17 @@ export const saveExtractedText = internalMutation
                 extractionReason: null,
                 extractionStatus: "completed",
             } as never,
-            where: { discardingAt: null },
+            // The job id alone, not the status: another read of the parser may have set `failed` (a timeout) while this one was reading, and this text
+            // still stands, as on origin/main.
+            where: { discardingAt: null, extractionJobId: args.ifJobId },
         });
 
         if (!applied) {
-            return false;
+            // Gone or being deleted: the caller takes its object back. A job took the row meanwhile: its text stands, this one is dropped, and the object
+            // is left (the row may name the key, and the file's erasure empties it).
+            const now = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
+
+            return now !== null && now.discardingAt === undefined;
         }
 
         if (file.extractedTextKey && file.extractedTextKey !== args.extractedTextKey) {
@@ -1246,6 +1363,8 @@ export const markExtractionFailed = internalMutation
     .input({
         error: v.string(),
         fileId: v.id("chatFiles"),
+        /** The job id `markExtractionProcessing` left on the row: a job that took the row since owns its result, and the parser's failure is dropped. */
+        ifJobId: v.union(v.null(), v.string()),
         reason: vExtractionReason,
     })
     .output(v.null())
@@ -1256,10 +1375,10 @@ export const markExtractionFailed = internalMutation
             return null;
         }
 
-        await ctx.db.patch("chatFiles", args.fileId, {
-            extractionError: args.error,
-            extractionReason: args.reason,
-            extractionStatus: "failed",
+        // The job id alone, not the status: as on origin/main, a failure of one read marks the row failed after another read's text was saved.
+        await ctx.db.patchIf("chatFiles", args.fileId, {
+            patch: { extractionError: args.error, extractionReason: args.reason, extractionStatus: "failed" } as never,
+            where: { extractionJobId: args.ifJobId },
         });
 
         return null;
@@ -1328,13 +1447,18 @@ export const markExtractionUnsupported = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
+        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
 
-        if (!file) {
+        // A row a job has (reading it, or having read, stopped or failed it) is the job's: the same bytes uploaded under another media type must not
+        // flip it, and a job that starts between this read and the write wins.
+        if (!file || hasLiveDocumentJob(file)) {
             return null;
         }
 
-        await ctx.db.patch("chatFiles", args.fileId, { extractionStatus: "unsupported" });
+        await ctx.db.patchIf("chatFiles", file._id, {
+            patch: { extractionStatus: "unsupported" } as never,
+            where: { extractionJobId: file.extractionJobId ?? null },
+        });
 
         return null;
     });

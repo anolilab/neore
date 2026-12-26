@@ -34959,6 +34959,10 @@ msgid "Reading the reviews…"
 msgstr "正在读取审查…"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document was stopped."
+msgstr "已停止读取此文档。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading this document took too long."
 msgstr "读取此文档耗时过长。"
 

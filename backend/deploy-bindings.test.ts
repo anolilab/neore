@@ -33,7 +33,7 @@ import { compareStrings } from "./lunora/lib/collections";
 import { queueBindingName } from "@lunora/queue";
 
 import { JOBS_QUEUE_CONSUMER, JOBS_QUEUE_DEV_CONSUMER_OVERRIDES, SUB_AGENTS_QUEUE_CONSUMER } from "./lunora/lib/job-queue-config";
-import { jobs, jobsDeadLetters, subAgents } from "./lunora/queues";
+import { documentExtractions, jobs, jobsDeadLetters, subAgents } from "./lunora/queues";
 
 const HERE = import.meta.dirname;
 
@@ -183,6 +183,16 @@ describe("deploy bindings", () => {
             retry_delay: subAgents.retryDelay,
         });
         expect(subAgents.deadLetterQueue).toBe(jobsDeadLetters.name);
+    });
+
+    // The document-jobs Worker sends to this queue; the deploy attaches the consumer only where that Worker is (`deploy-env-bindings.test.ts`).
+    it("declares the document-extractions queue as lunora/queues.ts says", () => {
+        expect(wrangler.queues?.producers).toContainEqual({ binding: queueBindingName("documentExtractions"), queue: documentExtractions.name });
+        expect(wrangler.queues?.consumers?.find((entry) => entry.queue === documentExtractions.name)).toMatchObject({
+            max_retries: documentExtractions.maxRetries,
+            queue: documentExtractions.name,
+        });
+        expect(ofType("queue_consumer").map((binding) => binding.resource)).toContain(documentExtractions.name);
     });
 
     /*

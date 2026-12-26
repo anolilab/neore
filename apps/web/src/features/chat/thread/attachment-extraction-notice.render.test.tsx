@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -24,15 +25,27 @@ describe("AttachmentExtractionNotice", () => {
         expect(screen.queryByRole("button")).toBeNull();
     });
 
-    it("offers Try again for a failure that was the reader's, and asks once while it runs", () => {
+    it("offers Try again for a failure that was the reader's, and asks once while it runs", async () => {
+        const user = userEvent.setup();
         const retry = vi.fn();
         const { rerender } = render(<AttachmentExtractionNotice id="notice" name="plan.docx" onRetry={retry} reason="timeout" />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Try again to read plan.docx" }));
+        await user.click(screen.getByRole("button", { name: "Try again to read plan.docx" }));
         expect(retry).toHaveBeenCalledOnce();
 
         rerender(<AttachmentExtractionNotice id="notice" isRetrying name="plan.docx" onRetry={retry} reason="timeout" />);
         expect((screen.getByRole("button", { name: "Try again to read plan.docx" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("says a stopped read was stopped, in its own words, and offers Try again", async () => {
+        const user = userEvent.setup();
+        const retry = vi.fn();
+
+        render(<AttachmentExtractionNotice id="notice" name="plan.docx" onRetry={retry} reason="cancelled" />);
+
+        expect(screen.getByText("Reading this document was stopped.")).toBeTruthy();
+        await user.click(screen.getByRole("button", { name: "Try again to read plan.docx" }));
+        expect(retry).toHaveBeenCalledOnce();
     });
 
     it("does not offer Try again when the file itself is the problem", () => {
