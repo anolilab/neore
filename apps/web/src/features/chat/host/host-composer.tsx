@@ -92,6 +92,7 @@ import {
     dropSteer,
     forgetOtherSteerAttempts,
     hasSteerAttempt,
+    heldSteerPrefix,
     mergeReturnedSteers,
     returnSteer,
     settleSteerRequest,
@@ -537,7 +538,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     useEffect(() => {
         // A render that trails the box (words just put back into it) judges nothing: the next one does.
         if (!steeringNow && cleanPromptText(boxText.current) === trimmed) {
-            forgetOtherSteerAttempts(threadId, composed);
+            forgetOtherSteerAttempts(threadId, composed, trimmed);
         }
     }, [composed, steeringNow, threadId, trimmed]);
     const status = session?.status;
@@ -1073,10 +1074,12 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
+        // Words an earlier add may have put into the turn, put back beside a draft, go out alone under their own id: the draft is another message.
+        const held = hasSteerAttempt(threadId, composed) ? undefined : heldSteerPrefix(threadId, trimmed);
         // What this press sends, taken before the wait: text typed while the request is out is not what was sent.
-        const words = composed;
-        const typed = text;
-        const sentQuotes = quotes.map((quote) => quote.id);
+        const words = held ?? composed;
+        const typed = held ?? text;
+        const sentQuotes = held === undefined ? quotes.map((quote) => quote.id) : [];
         const steerId = beginSteer(threadId, words);
         // An earlier try of these words was never answered: an answer that does not read the first try says nothing of it.
         const tried = hasSteerAttempt(threadId, words);
@@ -1126,11 +1129,23 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             }
 
             dropSteer(threadId, steerId);
-            submit(
-                composed,
-                text,
-                quotes.map((quote) => quote.id),
-            );
+
+            if (held === undefined) {
+                submit(
+                    composed,
+                    text,
+                    quotes.map((quote) => quote.id),
+                );
+
+                return;
+            }
+
+            // Only the held words go the ordinary way; the draft stays in the box for its own press.
+            const rest = boxText.current.startsWith(held) ? boxText.current.slice(held.length).trimStart() : boxText.current;
+
+            boxText.current = rest;
+            setText(rest);
+            submit(held);
 
             return;
         }
@@ -1169,7 +1184,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         // Words an "Add to this turn" may have put into the turn are tried again under the same id, never sent again as another message.
-        if (hasSteerAttempt(threadId, composed)) {
+        if (hasSteerAttempt(threadId, composed) || heldSteerPrefix(threadId, trimmed) !== undefined) {
             void steerNow();
 
             return;
