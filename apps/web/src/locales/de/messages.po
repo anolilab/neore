@@ -6468,8 +6468,8 @@ msgid "Ask a Side Question"
 msgstr "Nebenfrage stellen"
 
 #: src/features/chat/aside/composer-ask-aside.tsx
-msgid "Ask a side question without interrupting the reply"
-msgstr "Eine Nebenfrage stellen, ohne die Antwort zu unterbrechen"
+#~ msgid "Ask a side question without interrupting the reply"
+#~ msgstr "Eine Nebenfrage stellen, ohne die Antwort zu unterbrechen"
 
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
@@ -13639,8 +13639,8 @@ msgid "Deep Work"
 msgstr "Deep Work"
 
 #: src/features/marketing/data/tutorials.ts
-msgid "Deep Work mode"
-msgstr "Deep-Work-Modus"
+#~ msgid "Deep Work mode"
+#~ msgstr "Deep-Work-Modus"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 msgid "Deep work progress"
@@ -15544,8 +15544,12 @@ msgid "Each task run also counts as a message. A run that is checked and tried a
 msgstr "Jeder Aufgabenlauf zählt auch als Nachricht. Ein Lauf, der geprüft und wiederholt wird, zählt noch einmal."
 
 #: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Each trigger creates a new chat and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your chat list."
-msgstr "Jeder Trigger erstellt einen neuen Chat und führt deinen Agent mit bis zu 25 Iterationen aus (Deep-Work-Modus). Die Ergebnisse siehst du in deiner Chat-Liste."
+#~ msgid "Each trigger creates a new chat and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your chat list."
+#~ msgstr "Jeder Trigger erstellt einen neuen Chat und führt deinen Agent mit bis zu 25 Iterationen aus (Deep-Work-Modus). Die Ergebnisse siehst du in deiner Chat-Liste."
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Each trigger creates a new chat, and your agent may take up to 25 steps in it. Results are visible in your chat list."
+msgstr "Jeder Trigger erstellt einen neuen Chat, in dem dein Agent bis zu 25 Schritte machen kann. Die Ergebnisse siehst du in deiner Chatliste."
 
 #: src/features/develop/components/readiness-card.tsx
 msgid "Earlier reviews could not all be read."
@@ -16136,8 +16140,8 @@ msgid "Enable deep work mode"
 msgstr "Deep-Work-Modus aktivieren"
 
 #: src/features/marketing/data/tutorials.ts
-msgid "Enable Deep Work mode for complex multi-step tasks. The AI will iterate up to 25 times to complete your request."
-msgstr "Aktiviere den Deep-Work-Modus für komplexe mehrstufige Aufgaben. Die KI iteriert bis zu 25-mal, um deine Anfrage zu erledigen."
+#~ msgid "Enable Deep Work mode for complex multi-step tasks. The AI will iterate up to 25 times to complete your request."
+#~ msgstr "Aktiviere den Deep-Work-Modus für komplexe mehrstufige Aufgaben. Die KI iteriert bis zu 25-mal, um deine Anfrage zu erledigen."
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -36926,6 +36930,7 @@ msgid "Run this dataset against at least two models to compare them."
 msgstr "Führe diesen Datensatz mit mindestens zwei Modellen aus, um sie zu vergleichen."
 
 #: src/features/chat/goal/composer-goal.tsx
+#: src/features/marketing/data/tutorials.ts
 msgid "Run until done"
 msgstr "Bis zur Erledigung ausführen"
 
@@ -38777,6 +38782,10 @@ msgstr "Sitzungen für {userName}"
 #: src/features/admin/components/audit-log-card.tsx
 msgid "Sessions Revoked"
 msgstr "Sitzungen widerrufen"
+
+#: src/features/marketing/data/tutorials.ts
+msgid "Set a goal for work with many steps. The AI keeps going until a review says the goal is met."
+msgstr "Setze ein Ziel für Arbeit mit vielen Schritten. Die KI macht weiter, bis eine Prüfung sagt, dass das Ziel erreicht ist."
 
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Set a password for your account"

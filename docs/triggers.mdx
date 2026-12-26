@@ -5,7 +5,7 @@ description: Automate agent execution on schedules, via webhooks, or when a page
 
 # Triggers
 
-Triggers let you automate AI agent execution without manually starting a conversation. When a trigger fires, it creates a new chat and runs the AI autonomously with Deep Work mode (up to 25 iterations). Results appear in your chat list like any other conversation.
+Triggers let you automate AI agent execution without manually starting a conversation. When a trigger fires, it creates a new chat and runs the AI on its own, for up to 25 steps. Results appear in your chat list like any other conversation.
 
 ## Quick Start
 
@@ -194,7 +194,7 @@ that fail one after the other pause the trigger, as three failed agent runs do.
 When a trigger fires:
 
 1. A new chat is created, tagged with the trigger's metadata
-2. The AI runs autonomously using Deep Work mode (up to 25 iterations)
+2. The AI works on its own, for up to 25 steps
 3. The agent can use all available tools — web search, code execution, document creation, etc.
 4. Memory extraction runs automatically after the AI finishes
 5. The completed chat appears in your chat list
@@ -251,7 +251,7 @@ Schedule the AI to draft a weekly newsletter or social media posts on a recurrin
 **Issue:** Trigger fires but the AI response is empty or unhelpful
 - **Solution:** Add a detailed system prompt to guide the AI's behavior
 - **Solution:** Include an input template that provides context for the task
-- **Solution:** Enable Deep Work mode settings if the task requires multiple steps
+- **Solution:** Split a task that needs more than 25 steps over several triggers
 
 **Issue:** Too many chats being created
 - **Solution:** Adjust the cron schedule to run less frequently
@@ -260,6 +260,6 @@ Schedule the AI to draft a weekly newsletter or social media posts on a recurrin
 ## Related Features
 
 - [Chat](/docs/chat) — Chats created by triggers appear in your chat list
-- [Deep Work Mode](/docs/chat#deep-work-mode-auto-continue) — All triggers use Deep Work mode automatically
+- [Steps in a reply](/docs/chat#steps-in-a-reply) — How far a run may go
 - [Settings](/docs/settings) — Access trigger management from chat settings
 - [Memory](/docs/memory) — Trigger executions contribute to your memory
