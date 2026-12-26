@@ -1,5 +1,5 @@
 /** Rules for the React code of the web app and the packages it renders with. */
-import { isCall, isFunction, memberName, unwrap } from "./ast.mjs";
+import { contains, isCall, isFunction, memberName, unwrap } from "./ast.mjs";
 import { walk } from "./engine.mjs";
 import { isSource } from "./general-rules.mjs";
 
@@ -125,4 +125,32 @@ export const enterWithoutCompositionCheck = {
     id: "enter-without-composition-check",
     message:
         "While a person types Japanese or Chinese, Enter confirms the candidate and must not also submit. Return first when `event.nativeEvent.isComposing` is true.",
+};
+
+/** A `Button` of size `icon-sm` (24 px) or `icon-xs` (20 px) has to make up the 44 px a finger needs. */
+export const smallIconButtonWithoutCoarseArea = {
+    enter: (node, _parents, file) => {
+        if (node.type !== "JSXOpeningElement" || node.name.name !== "Button") {
+            return;
+        }
+
+        const attribute = (name) => node.attributes.find((entry) => entry.type === "JSXAttribute" && entry.name.name === name);
+        const size = attribute("size")?.value?.value ?? attribute("size")?.value?.expression?.value;
+        const className = attribute("className");
+
+        if (size !== "icon-sm" && size !== "icon-xs") {
+            return;
+        }
+
+        // A class list kept in a constant (`TOUCH_TARGET`) is not read; it is judged where it is written.
+        const kept = className && contains(className.value, (inner) => inner.type === "Identifier" && /^[A-Z][A-Z0-9_]*$/u.test(inner.name));
+
+        if (!kept && !/(?:pointer-coarse|max-sm):(?:min-h|size)-11/u.test(className ? classNames(className) : "")) {
+            file.report(node);
+        }
+    },
+    files: inWeb(WEB_COMPONENT),
+    id: "small-icon-button-without-coarse-area",
+    message:
+        "An icon-sm or icon-xs button is 20 to 24 px. Add `pointer-coarse:size-11` (or `pointer-coarse:min-h-11 pointer-coarse:min-w-11`) so a finger can hit it.",
 };
