@@ -9,6 +9,7 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import { FIND_IN_THREAD_EVENT } from "@/features/keyboard/lib/find-in-thread-target";
+import isImeKey from "@/lib/is-ime-key";
 
 import { scrollToMessage } from "../message-list";
 import type { FindPaging } from "./match";
@@ -167,7 +168,7 @@ const ThreadFindBar: FC = () => {
 
     // Enter submits the form (next); Shift+Enter is the one key the form cannot tell apart.
     const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-        if (!(event.key === "Enter" && event.shiftKey)) {
+        if (!(event.key === "Enter" && event.shiftKey) || isImeKey(event.nativeEvent)) {
             return;
         }
 

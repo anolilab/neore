@@ -11,6 +11,7 @@ import type { ActionCtx } from "../_generated/server";
 import { authAction, rateLimit } from "../lib/crpc";
 import { threadShardFor } from "../lib/thread-shard";
 import { MAX_LENGTH } from "../lib/validators";
+import { cutText } from "../lib/cut-text";
 import { isHostCapabilityAvailable } from "./capabilities";
 import type { HostDriver } from "./driver";
 import { openHost } from "./open-host";
@@ -56,7 +57,7 @@ interface UnresolvedDiscussion {
 const excerptOf = (body: string): { body: string; bodyTruncated: boolean } => {
     const truncated = body.length > STATUS_REVIEW_BODY_MAX_CHARS;
 
-    return { body: truncated ? body.slice(0, STATUS_REVIEW_BODY_MAX_CHARS) : body, bodyTruncated: truncated };
+    return { body: truncated ? cutText(body, STATUS_REVIEW_BODY_MAX_CHARS) : body, bodyTruncated: truncated };
 };
 
 /** The comments on the pull request as a whole that are still to be settled, oldest first; nothing for a host that does not track that. */

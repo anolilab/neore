@@ -13,6 +13,8 @@ import { Textarea } from "@ui/components/textarea";
 import { Globe, Lock, X } from "lucide-react";
 import { memo, useCallback, useId, useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
+
 import type { GalleryCategory } from "../../hooks/use-gallery";
 import { usePublishWorkflow, useUnpublishWorkflow, useUpdateGalleryMeta } from "../../hooks/use-gallery";
 
@@ -95,7 +97,7 @@ const PublishDialogComponent = ({
     const handleTagKeyDown = useCallback(
         (e: React.KeyboardEvent) => {
             // With a modifier the key publishes (`DialogAction`).
-            if (e.key !== "Enter" || e.metaKey || e.ctrlKey) {
+            if (e.key !== "Enter" || e.metaKey || e.ctrlKey || isImeKey(e.nativeEvent)) {
                 return;
             }
 

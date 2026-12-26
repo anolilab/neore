@@ -9,6 +9,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { asTypedSecret } from "@neore/backend/request-secret-limits";
 import { emptyDestination, fitsDestination, MCP_DESTINATION } from "@neore/backend/secret-destination";
 import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
@@ -41,7 +42,7 @@ const AttachSecretDialog = ({ onOpenChange, onSaved }: AttachSecretDialogProps) 
             return;
         }
 
-        const sent = value.trim();
+        const sent = asTypedSecret(value);
 
         // Cleared before the call returns: the value lives in this component for no longer than the typing.
         setValue("");

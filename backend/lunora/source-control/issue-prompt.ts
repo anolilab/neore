@@ -4,6 +4,7 @@
  */
 import { stripHiddenText } from "@neore/ai/utils";
 
+import { cutText } from "../lib/cut-text";
 import { HOST_PROMPT_MAX_BYTES, hostPromptBytes, quote } from "./guide-prompt";
 import type { IssueComment, IssueDetail } from "./issue-types";
 import type { HostView } from "./types";
@@ -91,7 +92,7 @@ export const issueEvidence = (detail: IssueDetail, { items, missing }: ReadComme
             newer: missing === "newer" ? unread : 0,
             older: visible.length - kept.length + (missing === "older" ? unread : 0),
         },
-        labels: detail.labels.slice(0, LABELS_MAX).map((label) => clean(label.name).slice(0, LABEL_MAX_CHARS)),
+        labels: detail.labels.slice(0, LABELS_MAX).map((label) => cutText(clean(label.name), LABEL_MAX_CHARS)),
         number: detail.number,
         pullRequests: detail.pullRequests.slice(0, PULL_REQUESTS_MAX).map(({ number, repository, state }) => {
             return { number, repository, state };

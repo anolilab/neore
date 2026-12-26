@@ -15,6 +15,7 @@ import { useReactFlow } from "@xyflow/react";
 import { Loader2, Sparkles } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
 import { useAction } from "@/lib/lunora/crpc";
 
 import { useWorkflowStore } from "../stores/workflow-store";
@@ -99,7 +100,7 @@ const PromptToWorkflowDialog = () => {
                             disabled={isGenerating}
                             onChange={(e) => setPrompt(e.target.value)}
                             onKeyDown={(e) => {
-                                if (!(e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
+                                if (!(e.key === "Enter" && (e.metaKey || e.ctrlKey)) || isImeKey(e.nativeEvent)) {
                                     return;
                                 }
 

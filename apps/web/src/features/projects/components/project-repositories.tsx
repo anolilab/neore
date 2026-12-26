@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { repoLabels, REPOSITORIES_REFRESH_MS } from "../lib/repositories";
@@ -104,7 +105,7 @@ const RepoBranchInput: FC<{ name: string; onSave: (branch: string, revision: num
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                     // Saved once, on the blur this causes.
-                    if (event.key !== "Enter") {
+                    if (event.key !== "Enter" || isImeKey(event.nativeEvent)) {
                         return;
                     }
 
@@ -255,7 +256,7 @@ const ProjectRepositories: FC<{ projectId: string }> = ({ projectId }) => {
 
     // Inside the project form: Enter in either field adds the repository, it never submits the form.
     const onEnter = (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key !== "Enter") {
+        if (event.key !== "Enter" || isImeKey(event.nativeEvent)) {
             return;
         }
 

@@ -215,6 +215,8 @@ export interface ScopedCache {
     /** The unsent words of a chat (or of the new chat, `chatKey` `new`), or `undefined` when there are none. */
     loadDraft: (chatKey: string) => Promise<SavedDraft | undefined>;
     loadMessages: (threadId: string) => Promise<MessageRow[]>;
+    /** The chats anything is saved of: the list, and chats opened from elsewhere, whose messages alone are here. */
+    loadSavedIds: () => Promise<string[]>;
     loadStatuses: () => Promise<StatusRow[]>;
     loadThreads: () => Promise<ThreadRow[]>;
 
@@ -476,6 +478,14 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                             updatedAt: row.updated_at,
                         };
                     });
+                }),
+            loadSavedIds: () =>
+                scoped<string[]>([], async () => {
+                    const rows = await database.getAllAsync<{ id: string }>(
+                        "SELECT id FROM cached_threads UNION SELECT thread_id FROM cached_messages UNION SELECT thread_id FROM cached_statuses WHERE thread_id IS NOT NULL",
+                    );
+
+                    return rows.map((row) => row.id);
                 }),
             loadStatuses: () =>
                 scoped<StatusRow[]>([], async () => {

@@ -14,6 +14,7 @@ import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
 import ChangedByAdminMark from "@/features/admin/components/changed-by-admin-mark";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { PromptVariable } from "../lib/prompt-variables";
@@ -201,7 +202,7 @@ const ThreadVariablesConfig = ({ threadId }: ThreadVariablesConfigProps) => {
                 <Input
                     className="flex-1"
                     onChange={(e) => setNewVariableName(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleAddVariable()}
+                    onKeyDown={(e) => e.key === "Enter" && !isImeKey(e.nativeEvent) && handleAddVariable()}
                     placeholder={t`Variable name...`}
                     value={newVariableName}
                 />

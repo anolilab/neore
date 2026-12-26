@@ -114,6 +114,8 @@ const refuseGrantWithoutAccounts = async (ctx: Pick<QueryContext, "db">, userId:
 // Thread Access Functions — internal only; use chat/sharing.ts for auth-gated client APIs
 export const getThreadAccess = internalQuery
     .input({
+        /** For a caller about to act on the answer: a replica may miss a grant just made, or still hold one just removed. */
+        primary: v.optional(v.boolean()),
         threadId: v.id("threads"),
         userId: v.string(),
     })
@@ -134,7 +136,7 @@ export const getThreadAccess = internalQuery
             v.null(),
         ),
     )
-    .query(async ({ args, ctx }) => await findLiveGrant(ctx, args.threadId, args.userId));
+    .query(async ({ args, ctx }) => await findLiveGrant(ctx, args.threadId, args.userId, { primary: args.primary === true }));
 
 /**
  * The owner of `threadId` when `userId` holds an unexpired grant on it — the
@@ -466,18 +468,20 @@ export const undoInviteGrant = internalMutation
     });
 
 /**
- * Removes a page of a thread's share grants, then (`purge`) its grant revisions, then revokes its pending invites, within
+ * Revokes a page of a thread's pending invites, then removes its share grants, then (`purge`) its grant revisions, within
  * {@link GRANT_PAGE_STATEMENTS} of the invocation's D1 queries: each page read is one, a removal
  * {@link REMOVE_GRANT_STATEMENTS}, a purged grant, a revision or an invite {@link WRITE_STATEMENTS}. `true` when none of them is left. A
  * trashed chat's grants advance their revisions as any removal does, so a grant given again after a restore continues
  * past them; a chat deleted for good keeps none: its status answers no one by a grant again. A purge first marks the
  * chat ({@link markThreadPurged}), so a grant or a count written after its reads takes itself back. Primary reads: a
  * replica that lags a fresh grant would leave it behind.
+ *
+ * The invites go first: an accept writes its grant and then marks the invite used. Marked before this revoked it, its grant is there for the
+ * read below; marked after, the mark is refused and the accept takes its grant back (`chat/sharing.ts#acceptThreadInvite`).
  */
 export const revokeThreadGrantsPage = async (ctx: Pick<MutationCtx, "db" | "now">, threadId: Id<"threads">, purge: boolean): Promise<boolean> => {
     const cost = purge ? WRITE_STATEMENTS : REMOVE_GRANT_STATEMENTS;
-    // Less the grants' read, and one statement kept for the next read.
-    let left = GRANT_PAGE_STATEMENTS - 1;
+    let left = GRANT_PAGE_STATEMENTS;
 
     if (purge) {
         // Before any read below: a write that misses the mark landed before it, so those reads find it.
@@ -485,9 +489,28 @@ export const revokeThreadGrantsPage = async (ctx: Pick<MutationCtx, "db" | "now"
         left -= 2;
     }
 
-    const limit = Math.max(1, Math.floor((left - 1) / cost));
-    const grants = await ctx.db.threadAccess.findMany({ consistency: "primary", limit: limit + 1, where: { threadId } });
-    const removed = storedRows(grants.page.slice(0, limit));
+    const inviteRoom = Math.floor((left - 1) / WRITE_STATEMENTS);
+    const invites = await ctx.db.threadInvites.findMany({ consistency: "primary", limit: inviteRoom + 1, where: { status: "pending", threadId } });
+    const pending = invites.page.slice(0, inviteRoom);
+
+    for (const invite of pending) {
+        await ctx.db.patchIf("threadInvites", invite._id, { patch: { status: "revoked" }, where: { status: "pending" } });
+    }
+
+    if (invites.page.length > inviteRoom) {
+        return false;
+    }
+
+    left -= 1 + WRITE_STATEMENTS * pending.length;
+
+    const grantRoom = Math.floor((left - 1) / cost);
+
+    if (grantRoom < 1) {
+        return false;
+    }
+
+    const grants = await ctx.db.threadAccess.findMany({ consistency: "primary", limit: grantRoom + 1, where: { threadId } });
+    const removed = storedRows(grants.page.slice(0, grantRoom));
 
     for (const grant of removed) {
         if (purge) {
@@ -495,48 +518,31 @@ export const revokeThreadGrantsPage = async (ctx: Pick<MutationCtx, "db" | "now"
         } else {
             await removeGrant(ctx, grant);
         }
-
-        left -= cost;
     }
 
-    if (grants.page.length > limit) {
+    if (grants.page.length > grantRoom) {
         return false;
     }
 
-    if (purge) {
-        // Less this read, and one kept for the invites'.
-        const room = Math.floor((left - 2) / WRITE_STATEMENTS);
-
-        if (room < 1) {
-            return false;
-        }
-
-        const revisions = await ctx.db.threadAccessRevisions.findMany({ consistency: "primary", limit: room + 1, where: { threadId } });
-
-        for (const row of revisions.page.slice(0, room)) {
-            await ctx.db.delete("threadAccessRevisions", row._id);
-        }
-
-        if (revisions.page.length > room) {
-            return false;
-        }
-
-        left -= 1 + WRITE_STATEMENTS * revisions.page.length;
+    if (!purge) {
+        return true;
     }
 
-    const room = Math.floor((left - 1) / WRITE_STATEMENTS);
+    left -= 1 + cost * removed.length;
 
-    if (room < 1) {
+    const revisionRoom = Math.floor((left - 1) / WRITE_STATEMENTS);
+
+    if (revisionRoom < 1) {
         return false;
     }
 
-    const invites = await ctx.db.threadInvites.findMany({ consistency: "primary", limit: room + 1, where: { status: "pending", threadId } });
+    const revisions = await ctx.db.threadAccessRevisions.findMany({ consistency: "primary", limit: revisionRoom + 1, where: { threadId } });
 
-    for (const invite of invites.page.slice(0, room)) {
-        await ctx.db.patch("threadInvites", invite._id, { status: "revoked" });
+    for (const row of revisions.page.slice(0, revisionRoom)) {
+        await ctx.db.delete("threadAccessRevisions", row._id);
     }
 
-    return invites.page.length <= room;
+    return revisions.page.length <= revisionRoom;
 };
 
 /**
@@ -791,16 +797,23 @@ export const createThreadInvite = internalMutation
         return insertedId as Id<"threadInvites">;
     });
 
+const vInviteStatus = v.union(v.literal("pending"), v.literal("accepted"), v.literal("expired"), v.literal("revoked"));
+
+/**
+ * Moves an invite on, and answers what it is afterwards. `onlyPending`: nothing is written unless the invite is still pending in the very
+ * write, so an accept and a revoke at the same moment cannot both win. `applied` says whether this call moved it.
+ */
 export const updateThreadInvite = internalMutation
     .input({
         acceptedAt: v.optional(v.number()),
         acceptedBy: v.optional(v.string()),
         inviteId: v.id("threadInvites"),
+        onlyPending: v.optional(v.boolean()),
         status: v.optional(v.union(v.literal("pending"), v.literal("accepted"), v.literal("expired"), v.literal("revoked"))),
     })
-    .output(v.null())
+    .output(v.object({ acceptedBy: v.optional(v.string()), applied: v.boolean(), status: v.from(vInviteStatus) }))
     .mutation(async ({ args, ctx }) => {
-        const invite = await ctx.db.threadInvites.findFirst({ where: { _id: args.inviteId } });
+        const invite = storedRow(await ctx.db.threadInvites.findFirst({ where: { _id: args.inviteId } }));
 
         assert(invite, `Thread invite ${args.inviteId} not found`);
 
@@ -818,9 +831,19 @@ export const updateThreadInvite = internalMutation
             patch.acceptedBy = args.acceptedBy;
         }
 
-        await ctx.db.patch("threadInvites", args.inviteId, withoutUndefined(patch));
+        if (args.onlyPending !== true) {
+            await ctx.db.patch("threadInvites", args.inviteId, withoutUndefined(patch));
 
-        return null;
+            return { applied: true, status: args.status ?? invite.status, ...(args.acceptedBy !== undefined && { acceptedBy: args.acceptedBy }) };
+        }
+
+        const { applied } = await ctx.db.patchIf("threadInvites", args.inviteId, { patch: withoutUndefined(patch), where: { status: "pending" } });
+        const now = applied ? null : storedRow(await ctx.db.threadInvites.findFirst({ consistency: "primary", where: { _id: args.inviteId } }));
+
+        // Gone meanwhile (the chat was deleted): as good as revoked.
+        return applied
+            ? { applied, status: args.status ?? "pending", ...(args.acceptedBy !== undefined && { acceptedBy: args.acceptedBy }) }
+            : { applied, status: now?.status ?? "revoked", ...(now?.acceptedBy !== undefined && { acceptedBy: now.acceptedBy }) };
     });
 
 export const deleteThreadInvite = internalMutation

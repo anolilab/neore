@@ -17,6 +17,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { SecretFormat, SecretUse } from "../tools/request-secret-constants";
 import {
+    asTypedSecret,
     REQUEST_SECRET_TOOL_NAME,
     SECRET_DECLINED_REASON,
     SECRET_FIELD_NAME_RE,
@@ -224,7 +225,7 @@ export const claimSecretAnswer = async (
 
     for (const [index, field] of asked.entries()) {
         const { expectedUrl: fieldUrl, value: raw } = answers[index]!;
-        const value = raw.trim();
+        const value = asTypedSecret(raw);
 
         if (value.length === 0 || value.length > secretValueMax(field.use)) {
             throw new LunoraError("BAD_REQUEST", "Provide a value that fits where it is going");

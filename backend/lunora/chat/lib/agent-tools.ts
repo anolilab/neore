@@ -204,7 +204,7 @@ export interface BuildAgentToolsOptions {
      * `ask` tool pauses for a person.
      */
     threadId?: string;
-    /** Headless only: the mode of the bot the run belongs to, applied only where it asks more (`ToolPermissionOptions.unattendedMode`). */
+    /** Headless only: the mode of the bot the run belongs to, or of the chat that started a sub-agent (`readLeadMode`), applied only where it asks more (`ToolPermissionOptions.unattendedMode`). */
     unattendedMode?: ThreadPermissionMode;
     /**
      * Resolves to whether the run's prompt carries knowledge, memory or project context (`RunContext.untrustedContext`).
@@ -597,7 +597,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                           return [];
                       }),
             snapshot || linkThreadId === undefined ? [] : offeredChatMarkTools(ctx, linkThreadId, userId),
-            // A headless run ignores the thread's mode, so it does not read it. A failed read fails closed (supervised) even for a
+            // A headless run ignores the thread's mode, so it does not read it; a sub-agent's caller hands in its lead's (`unattendedMode`). A failed read fails closed (supervised) even for a
             // thread with no stored mode: the read cannot tell, and restoring the automatic defaults could undo a mode the owner chose.
             headless || modeThreadId === undefined
                 ? undefined

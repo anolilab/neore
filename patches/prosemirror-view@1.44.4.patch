@@ -1,0 +1,79 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 525a282f6f29eb16ed1e85f1e7e5c1fdfefb983d..c7ebf311860092ffa9f11776419b65f4ce3ab81f 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -39,10 +39,13 @@ function parentNode(node) {
+ var reusedRange = null;
+ function textRange(node, from, to) {
+   var range = reusedRange || (reusedRange = document.createRange());
+-  range.setEnd(node, to == null ? node.nodeValue.length : to);
+-  range.setStart(node, from || 0);
++  range.setEnd(node, to == null ? node.nodeValue.length : withinNode(node, to));
++  range.setStart(node, withinNode(node, from || 0));
+   return range;
+ }
++function withinNode(node, offset) {
++  return Math.max(0, Math.min(offset, nodeSize(node)));
++}
+ function clearReusedRange() {
+   reusedRange = null;
+ }
+@@ -1188,7 +1191,7 @@ var CompositionViewDesc = function (_ViewDesc2) {
+     value: function domFromPos(pos) {
+       return {
+         node: this.textDOM,
+-        offset: pos
++        offset: withinNode(this.textDOM, pos)
+       };
+     }
+   }, {
+@@ -1526,7 +1529,7 @@ var TextViewDesc = function (_NodeViewDesc) {
+     value: function domFromPos(pos) {
+       return {
+         node: this.nodeDOM,
+-        offset: pos
++        offset: withinNode(this.nodeDOM, pos)
+       };
+     }
+   }, {
+diff --git a/dist/index.js b/dist/index.js
+index e591db2ab5ed9051ce2de8e015707f5f46507c90..d0b8f1fd5193e55b300211281f456e3f775ba6fd 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -19,10 +19,16 @@ let reusedRange = null;
+ // updates, for some reason.
+ function textRange(node, from, to) {
+     let range = reusedRange || (reusedRange = document.createRange());
+-    range.setEnd(node, to == null ? node.nodeValue.length : to);
+-    range.setStart(node, from || 0);
++    range.setEnd(node, to == null ? node.nodeValue.length : withinNode(node, to));
++    range.setStart(node, withinNode(node, from || 0));
+     return range;
+ }
++// An edit the browser made (dictation, for one) can leave the DOM shorter
++// than the document until it is read. An offset past the end of its node
++// throws, so it is held at the end; the pending read brings them in line.
++function withinNode(node, offset) {
++    return Math.max(0, Math.min(offset, nodeSize(node)));
++}
+ function clearReusedRange() {
+     reusedRange = null;
+ }
+@@ -1150,7 +1156,7 @@ class CompositionViewDesc extends ViewDesc {
+         return this.posAtStart + offset;
+     }
+     domFromPos(pos) {
+-        return { node: this.textDOM, offset: pos };
++        return { node: this.textDOM, offset: withinNode(this.textDOM, pos) };
+     }
+     ignoreMutation(mut) {
+         return mut.type === "characterData" && mut.target.nodeValue == mut.oldValue;
+@@ -1495,7 +1501,7 @@ class TextViewDesc extends NodeViewDesc {
+         return false;
+     }
+     domFromPos(pos) {
+-        return { node: this.nodeDOM, offset: pos };
++        return { node: this.nodeDOM, offset: withinNode(this.nodeDOM, pos) };
+     }
+     localPosFromDOM(dom, offset, bias) {
+         if (dom == this.nodeDOM)

@@ -6,6 +6,7 @@ The rules for working in `backend/lunora/sharing-history/` (`sharingEvents`: who
 
 - One small immutable `.global()` row per effect: `kind` (`events.ts`; the schema column spells the same list, `history.test.ts` pins them), `itemKind`, `itemId`, `ownerId`, `actorId`, optional `subjectId`, levels, `organizationId`, `at`. B1 writes the thread kinds; the skill, rule-file and proposal kinds are in the enum for later writers.
 - **Ids and fixed words only.** No name, title, e-mail address, token (or its hash), IP or text, ever: a column that could hold free text does not belong here. An invite has no subject (the invitee has no account yet); the person appears on `thread.invite_accepted`. `viaAdmin` says an administrator acted as the person, never which one.
+- What is shared NOW is `shared-items/`: a new way to share adds its event here and its source there.
 - Not the admin trail: `auditLog` stays the record for investigations. This is a convenience for the people involved.
 
 ## WRITING
