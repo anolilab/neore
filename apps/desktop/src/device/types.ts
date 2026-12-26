@@ -146,7 +146,7 @@ export interface HostView {
     /** Moves when this server's guidance switch changes or the server is paired again: what a confirmation for it is given under. */
     guidanceEpoch: number;
     identityFile: string | null;
-    /** It was removed from the account on the web, and its agents were stopped (`ServerAgents.isRemoved`): added by the main process. */
+    /** It was removed from the account on the web, and its agents were stopped (`RemovedDevices`): added by the main process. */
     isRemoved?: boolean;
     /** False where Neore does not share one connection between sessions (Windows): the server has an ssh process of its own. */
     multiplexed: boolean;

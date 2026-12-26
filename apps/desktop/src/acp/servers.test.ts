@@ -11,6 +11,7 @@ import { declineGate } from "./permission";
 import type { AgentProcess } from "./process";
 import { spawnAgent } from "./process";
 import { RemoteAgents } from "./remote-process";
+import { RemovedDevices } from "./removed-devices";
 import type { ServerAgentsOptions, ServerRecord } from "./servers";
 import { ServerAgents } from "./servers";
 import { Scratch } from "./testing/harness";
@@ -150,6 +151,7 @@ const setup = (extra: Partial<ServerAgentsOptions> = {}): { remote: RemoteAgents
         gate: declineGate,
         onChange: () => {},
         remote,
+        removed: new RemovedDevices(`${scratch.dir}/removed.json`, () => {}),
         servers: () => records ?? [record()],
         userData: scratch.dir,
         ...extra,
@@ -317,13 +319,27 @@ describe("coding agents on a server", () => {
         const { servers } = setup({ onRemoved });
         const runtime = servers.get(SERVER);
 
-        isRemoved = true;
+        // One session, and idle: its only word with the backend is the question of the minute.
         await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-2", threadId: "thread-2" });
+        await expect.poll(() => runtime.poster.busy).toBe(false);
+        isRemoved = true;
+        await runtime.poster.checkSessions();
 
         await expect.poll(() => runtime.acp.summaries()[0]?.status, { timeout: 8000 }).toBe("ended");
         expect(onRemoved).toHaveBeenCalledOnce();
         expect(servers.isRemoved(SERVER)).toBe(true);
         await expect(runtime.acp.startSession("fake", "Fake on build-box", scratch.work)).rejects.toThrow("removed from your account");
+
+        // Removing it here too, when that fails, does not let an agent start there again.
+        vi.spyOn(runtime.acp, "closeUnapproved").mockRejectedValueOnce(new Error("close failed"));
+        await expect(servers.remove(SERVER)).rejects.toThrow("close failed");
+        await expect(servers.get(SERVER).acp.startSession("fake", "Fake on build-box", scratch.work)).rejects.toThrow("removed from your account");
+
+        // Nor does a restart, before anything reached the backend.
+        const again = setup().servers;
+
+        expect(again.isRemoved(SERVER)).toBe(true);
+        await expect(again.get(SERVER).acp.startSession("fake", "Fake on build-box", scratch.work)).rejects.toThrow("removed from your account");
     });
 
     it("stops the remote agent when the app quits", async () => {

@@ -47,6 +47,7 @@ import type { AgentQuotas } from "../acp/quota";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
+import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
@@ -193,14 +194,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         panelEpoch?: number;
         registry?: AgentRegistry;
         remote?: RemoteAgents;
-        /** The pairing the account removed on the web (`endRemovedPairing`): its agents were stopped, and none starts while it stands. */
-        removedPairing?: string;
         saved?: SavedSessions;
         servers?: ServerAgents;
         signIn?: AgentSignIn;
         sweep?: WorktreeSweep;
         transport?: HostTransport;
     } = {};
+    /** The pairing and the servers the account removed on the web (`endRemovedPairing`, `ServerAgents`): no agent starts there while they stand here. */
+    const removed = new RemovedDevices(path.join(app.getPath("userData"), "acp-removed-devices.json"), (message) => console.error(message));
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
     const gatewayUrl = gatewayOrigin();
 
@@ -505,12 +506,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.panelCleared = clearPanel();
         options.simulators?.forgetAgents();
 
-        if (state.removedPairing !== undefined) {
-            state.removedPairing = undefined;
-            state.acp?.reopen();
-        }
-
         return true;
+    };
+
+    /** Whether the account removed the pairing that stands now. */
+    const isPairingRemoved = (): boolean => removed.has(requireTransport().status().deviceId ?? "");
+
+    /** An unpair or another pairing is the person's own answer to a removal, and so is a server they removed here. */
+    const forgetUnpairedRemovals = (): void => {
+        const { deviceId } = requireTransport().status();
+
+        removed.retain([...deviceId ? [deviceId] : [], ...requireTransport().settingsGet().hosts.map((host) => host.deviceId)]);
     };
 
     const onEvent = (event: CoreEvent): void => {
@@ -541,6 +547,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // A review waiting for ticks ends with the switch or the pairing it was opened under.
                 mcpImports.settingsChanged();
                 endAgentsOfOldPairing();
+                forgetUnpairedRemovals();
 
                 for (const site of sites) {
                     send(site, DEVICE_CHANNEL.changed);
@@ -580,7 +587,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /**
      * The account removed this computer, which the backend proved (`HostPoster`): every coding agent of the pairing ends, with what it runs, and so do the
-     * clones, the commits and the shell jobs. Nothing of the person's is deleted and the pairing stays until they unpair here: a removal from afar must not
+     * clones, the commits, the shell jobs and a sign-in another device started. Nothing of the person's is deleted and the pairing stays until they unpair here: a removal from afar must not
      * clear this computer. Servers are removed with it on the web, and each one's own poster learns it.
      */
     const endRemovedPairing = async (deviceId: string): Promise<void> => {
@@ -588,12 +595,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             return;
         }
 
-        state.removedPairing = deviceId;
+        removed.add(deviceId);
         cloneRuns.abortAll();
+        state.signIn?.cancelRemote();
         send(state.local?.webContents, LOCAL_EVENT.changed);
 
-        // Also when no agent ran yet in this run: the manager that a start would make must know it may not.
-        const ended = await Promise.allSettled([requireAcp().endRemoved(), requireCore().stopShellJobs()]);
+        const ended = await Promise.allSettled([state.acp?.closeUnapproved({ agents: [], consents: [] }), requireCore().stopShellJobs()]);
 
         for (const result of ended) {
             if (result.status === "rejected") {
@@ -608,8 +615,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return {
             ...view,
-            hosts: view.hosts.map((host) => state.servers?.isRemoved(host.deviceId) === true ? { ...host, isRemoved: true } : host),
-            ...state.removedPairing !== undefined && { isRemoved: true },
+            hosts: view.hosts.map((host) => removed.has(host.deviceId) ? { ...host, isRemoved: true } : host),
+            ...isPairingRemoved() && { isRemoved: true },
         };
     };
 
@@ -640,8 +647,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             },
             removal: {
                 holds: (deviceId, payload, signature) => core.removalNoticeHolds(deviceId, payload, signature),
+                known: (deviceId) => removed.has(deviceId),
                 stop: (deviceId) => {
-                    endRemovedPairing(deviceId);
+                    void endRemovedPairing(deviceId);
                 },
             },
             sessionOver: async (sessionId) => await state.acp?.closeIdle(sessionId),
@@ -852,6 +860,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
+            isRemoved: isPairingRemoved,
             links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
@@ -934,6 +943,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             onSavedSession: (deviceId, nativeSessionId) => requireSavedSessions().record(deviceId, nativeSessionId),
             questions: coreQuestionGate(core),
             remote: state.remote,
+            removed,
             servers: () =>
                 (JSON.parse(core.settingsGet()) as SettingsView).hosts.map((host) => {
                     return { acpAgents: host.acpAgents, acpConsents: host.acpConsents, deviceId: host.deviceId, name: host.name };

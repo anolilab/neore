@@ -23,6 +23,7 @@ import type { PermissionGate } from "./permission";
 import type { QuestionGate } from "./question";
 import type { QuotaPool, QuotaSource } from "./quota";
 import type { RemoteAgents } from "./remote-process";
+import type { RemovedDevices } from "./removed-devices";
 import type { AcpView, SpawnPlan } from "./types";
 
 /** What the runtime needs to know of a server, read from the core when asked (the person edits it in the local window). */
@@ -65,6 +66,8 @@ export interface ServerAgentsOptions {
     /** Where the form questions of agents on a server are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
     remote: RemoteAgents;
+    /** The devices the account removed on the web (`endRemoved`), kept over a restart. */
+    removed: RemovedDevices;
     /** The paired servers. */
     servers: () => ServerRecord[];
     /** Resolves once every withdrawn send's receipt is out of the command log, and rejects while one still is not (`commands.ts`). */
@@ -96,9 +99,6 @@ export interface ServerRuntime {
 
 export class ServerAgents {
     private readonly runtimes = new Map<string, ServerRuntime>();
-
-    /** Servers the account removed (`endRemoved`), for the window to say so. */
-    private readonly removedServers = new Set<string>();
 
     /** Servers whose removal is under way: no command may start a turn on them until the runtime is gone. */
     private readonly removing = new Set<string>();
@@ -216,7 +216,7 @@ export class ServerAgents {
 
     /** Whether the account removed this server while the person still has it here. */
     public isRemoved(deviceId: string): boolean {
-        return this.removedServers.has(deviceId);
+        return this.options.removed.has(deviceId);
     }
 
     /** Ends and forgets every server with a runtime: the computer is being unpaired. */
@@ -372,11 +372,11 @@ export class ServerAgents {
 
     /** The account removed this server: its agents end at once. The server stays in the list until the person removes it here. */
     private async endRemoved(deviceId: string): Promise<void> {
-        this.removedServers.add(deviceId);
+        this.options.removed.add(deviceId);
         this.options.onRemoved?.();
 
         try {
-            await this.runtimes.get(deviceId)?.acp.endRemoved();
+            await this.runtimes.get(deviceId)?.acp.closeUnapproved({ agents: [], consents: [] });
         } catch (error) {
             this.options.log?.(`[acp-host] an agent of a removed server could not be ended: ${(error as Error).message}`);
         }
@@ -405,8 +405,9 @@ export class ServerAgents {
             log: options.log,
             removal: {
                 holds: (id, payload, signature) => options.core.removalNoticeHolds(id, payload, signature),
+                known: (id) => this.isRemoved(id),
                 stop: (id) => {
-                    this.endRemoved(id);
+                    void this.endRemoved(id);
                 },
             },
             // No `media`: the folder is on the server, and the files a reply names are read from this computer's disk.
@@ -444,6 +445,7 @@ export class ServerAgents {
 
                 return consent === undefined ? undefined : { folderId: consent.folderId, folderLabel: consent.folderLabel };
             },
+            isRemoved: () => this.isRemoved(deviceId),
             log: options.log,
             observer: poster,
             onChange: options.onChange,

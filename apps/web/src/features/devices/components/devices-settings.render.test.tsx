@@ -35,6 +35,10 @@ vi.mock("sonner", () => {
     return { toast: { error: vi.fn(), success: vi.fn() } };
 });
 
+vi.mock("./agent-sign-in", () => {
+    return { default: () => null };
+});
+
 vi.mock("./device-scope", () => {
     return { default: () => null };
 });
@@ -233,12 +237,12 @@ const sshServer = { _id: "s1", acpOffers: [], name: "build box", platform: "linu
 type Reconnect = { attempt: number | null; maxAttempts: number; phase: "connecting" | "gaveUp" | "waiting"; reason: string | null };
 
 const rowClient = new QueryClient();
-const rowElement = (reconnect: Reconnect | undefined, connected: boolean | undefined) => (
+const rowElement = (reconnect: Reconnect | undefined, connected: boolean | undefined, shown: object = sshServer) => (
     <QueryClientProvider client={rowClient}>
         <ul>
             <DeviceRow
                 connected={connected}
-                device={sshServer as never}
+                device={shown as never}
                 isThisComputer={false}
                 now={Date.now()}
                 onConnectionChange={() => {}}
@@ -252,6 +256,23 @@ const press = async (element: HTMLElement): Promise<void> => {
     await userEvent.click(element);
 };
 const renderRow = (reconnect?: Reconnect) => render(rowElement(reconnect, false));
+
+describe("<DeviceRow> removal", () => {
+    it.each([
+        ["a computer with the desktop app", undefined, true],
+        ["a server over SSH", "ssh", false],
+        ["a machine paired by code", "headless", false],
+        ["the browser", "extension", false],
+    ])("says what happens to running coding agents for %s only where it is true", async (_kind, transport, isTold) => {
+        render(rowElement(undefined, undefined, { ...sshServer, transport }));
+        await press(screen.getByRole("button", { name: "Remove" }));
+
+        const dialog = await screen.findByRole("alertdialog");
+
+        expect(dialog.textContent).toContain("The agent can no longer ask this device for anything.");
+        expect(dialog.textContent?.includes("its desktop app is up to date")).toBe(isTold);
+    });
+});
 
 describe("<DeviceRow> connection failure", () => {
     it("shows the device core's reason while it retries, in the row's words, and not once the server is connected", async () => {

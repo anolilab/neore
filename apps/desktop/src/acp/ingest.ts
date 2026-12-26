@@ -38,6 +38,7 @@ import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
 import { collectMedia, imageReferences } from "./media";
 import type { PlanEntry } from "./plan";
+import { readCapped } from "./registry";
 import { SessionLink } from "./session-link";
 import { isRecord, postSigned } from "./signed-post";
 import { MAX_TOOL_OUTPUT_CHARS } from "./tool-output";
@@ -58,6 +59,9 @@ const REFUSED_STATUSES = new Set([400, 403, 413]);
 /** How often the backend is asked whether the chats of idle sessions are gone, and how long an answer may take: a start can wait on it. */
 export const SESSION_CHECK_MS = 60_000;
 const SESSION_CHECK_TIMEOUT_MS = 5000;
+
+/** A refusal is a word, or the notice of a removal: an answer past this is not ours. */
+const MAX_REFUSAL_BYTES = 16 * 1024;
 
 /** How many times a start report (a worktree that could not be made, an agent that is signed out) is posted before it is given up on (the backend then ends the session without it). */
 const START_REPORT_ATTEMPTS = 3;
@@ -139,9 +143,14 @@ export interface PosterOptions {
 
     /**
      * What a removal of this computer from the account does. `holds` checks the backend's signed notice (`DeviceCore.removalNoticeHolds`); only one that holds
-     * calls `stop`, once for a pairing. No other answer does: not a bare 401, an error, a timeout or a body that says so without the signature.
+     * calls `stop`, once for a pairing. No other answer does: not a bare 401, an error, a timeout or a body that says so without the signature. `stop` puts the
+     * device among the removed ones before it returns, and nothing is posted for one of those (`known`, `RemovedDevices`).
      */
-    removal?: { holds: (deviceId: string, payload: string, signature: string) => boolean; stop: (deviceId: string) => void };
+    removal?: {
+        holds: (deviceId: string, payload: string, signature: string) => boolean;
+        known: (deviceId: string) => boolean;
+        stop: (deviceId: string) => void;
+    };
     /** Ends the agent of a session whose chat is gone (`AcpManager.closeIdle`). Without it, nothing is asked. */
     sessionOver?: (sessionId: string) => Promise<void>;
     /** `DeviceCore.signTurn`. */
@@ -265,9 +274,6 @@ export class HostPoster implements SessionObserver {
     /** The run of consecutive 401s, if any: its length, when it began and when the latest came. */
     private unauthorized: { count: number; last: number; reported: boolean; since: number } | undefined;
 
-    /** The pairing the account removed: nothing is posted for it any more. A new pairing has another id. */
-    private removedAs: string | undefined;
-
     /** What the last run left running, until `recover` has ended it. */
     private unrecovered: RunningTurn[] = [];
 
@@ -309,7 +315,7 @@ export class HostPoster implements SessionObserver {
         const { sessionOver } = this.options;
         const deviceId = this.options.deviceId();
 
-        if (deviceId === undefined || sessionOver === undefined || this.stopped) {
+        if (deviceId === undefined || sessionOver === undefined || this.stopped || this.isRemoved()) {
             return;
         }
 
@@ -1079,10 +1085,21 @@ export class HostPoster implements SessionObserver {
         this.checkTimer.unref();
     }
 
-    /** Its own request, as the fork-hold question's: a refusal here is no answer, and must not count towards the revoked-device streak. */
+    /**
+     * Its own request, as the fork-hold question's: a refusal here is no answer, and must not count towards the revoked-device streak. But for an idle session
+     * it is the only post there is, so a 401 is read for the notice that this computer was removed.
+     */
     private async isOver(sessionId: string, deviceId: string): Promise<boolean> {
         const payload = JSON.stringify({ check: true, deviceId, events: [], issuedAt: this.now(), kind: "turn", sessionId, v: 1 });
         const response = await postSigned(this.options, this.options.endpoint, payload, SESSION_CHECK_TIMEOUT_MS);
+
+        if (response.status === 401) {
+            const refusal: unknown = JSON.parse(await readCapped(response, MAX_REFUSAL_BYTES));
+
+            this.noteRemoval(isRecord(refusal) ? refusal : {});
+
+            return false;
+        }
 
         if (response.status !== 200) {
             await response.body?.cancel();
@@ -1322,7 +1339,9 @@ export class HostPoster implements SessionObserver {
 
     /** Whether the account this computer is paired with has removed it (`noteRemoval`). */
     private isRemoved(): boolean {
-        return this.removedAs !== undefined && this.removedAs === this.options.deviceId();
+        const deviceId = this.options.deviceId();
+
+        return deviceId !== undefined && this.options.removal?.known(deviceId) === true;
     }
 
     /** Whether a 401 brought the signed notice that this computer was removed; the first time, its agents are stopped. */
@@ -1343,7 +1362,6 @@ export class HostPoster implements SessionObserver {
 
         // Two posts can be out at once: the agents are stopped for the first answer.
         if (!this.isRemoved()) {
-            this.removedAs = deviceId;
             this.options.log?.("[acp-host] this computer was removed from the account; its coding agents are stopped");
             removal.stop(deviceId);
         }
