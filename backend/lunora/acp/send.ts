@@ -610,7 +610,8 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     });
 
     if (result.outcome === "steered") {
-        return json({ steered: true }, 200);
+        // The call id lets the composer ask whether the computer took the call (`getHostSteerDelivery`) and give the words back when it did not.
+        return json({ callId: result.callId, steered: true }, 200);
     }
 
     if (result.outcome === "sent") {

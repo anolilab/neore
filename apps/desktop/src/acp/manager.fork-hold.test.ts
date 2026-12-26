@@ -235,6 +235,28 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         expect(manager.snapshot(id).turns).toEqual([]);
     });
 
+    it("gives the words of a message sent into a turn back when the agent was lost or a failure dropped them, and not when a Stop did", async () => {
+        const id = await start();
+        const session = (manager as unknown as { sessions: Map<string, { steer: () => Promise<unknown>; wasStopped: (turnId: string) => boolean }> }).sessions.get(id);
+        const steer = vi.spyOn(session as { steer: () => Promise<unknown> }, "steer");
+        const kept = () => manager.snapshot(id).refused?.map((entry) => entry.text) ?? [];
+
+        steer.mockResolvedValueOnce({ status: "lost" });
+        await manager.steerRemote(id, "lost words", "turn-1");
+        expect(kept()).toEqual(["lost words"]);
+
+        // Dropped, though no Stop named the turn: a failed turn emptied the queue.
+        steer.mockResolvedValueOnce({ status: "dropped" });
+        await manager.steerRemote(id, "failed turn words", "turn-2");
+        expect(kept()).toEqual(["lost words", "failed turn words"]);
+
+        // Dropped by a Stop: the person meant them not to go.
+        vi.spyOn(session as { wasStopped: (turnId: string) => boolean }, "wasStopped").mockReturnValue(true);
+        steer.mockResolvedValueOnce({ status: "dropped" });
+        await manager.steerRemote(id, "stopped words", "turn-3");
+        expect(kept()).toEqual(["lost words", "failed turn words"]);
+    });
+
     it("is refused the same way when the backend could not be asked", async () => {
         const id = await start();
 

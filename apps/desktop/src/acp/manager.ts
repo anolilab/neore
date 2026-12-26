@@ -919,6 +919,10 @@ export class AcpManager {
 
             if (result.status === "handed_back" && session.submissionEpoch === epoch) {
                 await this.sendLocal(sessionId, words);
+            } else if (result.status === "lost" || (result.status === "dropped" && !session.wasStopped(turnId))) {
+                // The agent ended before it answered, or a failed turn dropped the queue: no Stop of the person's meant these words to go, so they are given back.
+                this.keepRefused(sessionId, words);
+                session.showUnsent(words);
             }
         } catch (error) {
             // Not sent, and nothing else will send it: the words are put back where the person can find them, in this window's own box and in the turn the

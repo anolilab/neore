@@ -926,6 +926,9 @@ export class AgentSession {
         const waiting = this.queue.findIndex((entry) => entry.turnId === turnId);
 
         if (waiting === -1) {
+            // A Stop for a turn that is over here (it ended before the backend heard) still stops what was sent for it: words added to that turn are dropped.
+            this.rememberStopped(turnId);
+
             return false;
         }
 
@@ -961,8 +964,7 @@ export class AgentSession {
         }
 
         this.cancelRequested = true;
-        this.stoppedTurns.push(this.current.id);
-        this.stoppedTurns.splice(0, Math.max(0, this.stoppedTurns.length - MAX_STOPPED_TURNS));
+        this.rememberStopped(this.current.id);
 
         // A prompt the agent was never given is not cancelled in the agent, and the agent's grace period does not run: the turn ends when its
         // folder has been recorded (`recordBefore`), however long that takes.
@@ -1187,6 +1189,11 @@ export class AgentSession {
         this.showQuoted(this.current?.own === true ? undefined : this.current, "Not sent", words);
     }
 
+    /** Whether a Stop named this turn (it ended, or was ending, by one): the words sent for it are dropped, not started as a prompt. */
+    public wasStopped(turnId: string): boolean {
+        return this.stoppedTurns.includes(turnId);
+    }
+
     /** The session's background processes, as the agent lists them now. */
     public async backgroundProcesses(): Promise<ProcessRow[]> {
         this.requireProcessControl();
@@ -1308,6 +1315,11 @@ export class AgentSession {
         turn.append("text", `\n\n> **${label}:**\n${quoted}\n\n`);
         this.observeDelta(turn, "text", false);
         this.options.onChange();
+    }
+
+    private rememberStopped(turnId: string): void {
+        this.stoppedTurns.push(turnId);
+        this.stoppedTurns.splice(0, Math.max(0, this.stoppedTurns.length - MAX_STOPPED_TURNS));
     }
 
     private requireProcessControl(): void {

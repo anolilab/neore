@@ -28,6 +28,8 @@ const { onAcpCallEnded } = await import("./lib/calls");
 const { liveHostStream } = await import("./lib/waiting-requests");
 const calls = await import("./calls");
 const send = await import("./send");
+const remote = await import("./remote");
+const { finishHostTurn, stopHostTurn } = await import("./lib/finish");
 
 registerModule(registry, "acp_calls", calls);
 registerModule(registry, "acp_ingest", await import("./ingest"));
@@ -224,6 +226,49 @@ describe("words added to the turn that runs", () => {
 
         expect((await sendAs(other, threadId, "go left", { steer: true })).outcome).toBe("not_found");
         expect(await sentCalls()).toHaveLength(2);
+    });
+
+    it("is not delivered after the person's Stop met it, and is after a natural end, when it would be handed back and sent", async () => {
+        const stopped = await runningTurn();
+
+        await sendAs(ownerId, stopped.threadId, "go left", { steer: true });
+
+        const live = await run(async (ctx) => await liveHostStream(ctx, stopped.threadId as never));
+
+        await run(async (ctx) => await stopHostTurn(ctx, live as never, Date.now()));
+        expect(((await sentCalls())[1] as Row).status).toBe("expired");
+
+        harness.close();
+        harness = lunoraTest(schema as never);
+        ownerId = await insertUser();
+
+        const ended = await runningTurn();
+
+        await sendAs(ownerId, ended.threadId, "go left", { steer: true });
+
+        const running = await run(async (ctx) => await liveHostStream(ctx, ended.threadId as never));
+
+        await run(async (ctx) => await finishHostTurn(ctx, running as never, { reason: "finished" }, Date.now()));
+        expect(((await sentCalls())[1] as Row).status).toBe("pending");
+    });
+
+    it("tells the composer whether the computer took the call, to its owner only", async () => {
+        const { threadId } = await runningTurn();
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+
+        const call = (await sentCalls())[1] as Row;
+        const ask = async (userId: string) => await as(userId).query(remote.getHostSteerDelivery as never, { callId: call._id, threadId } as never);
+
+        expect(await ask(ownerId)).toBe("pending");
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { status: "completed" } as never));
+        expect(await ask(ownerId)).toBe("delivered");
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { status: "expired" } as never));
+        expect(await ask(ownerId)).toBe("failed");
+        // A call of another person's reads as failed: nothing of it is told.
+        expect(await ask(await insertUser())).toBe("failed");
     });
 
     it("leaves the turn alone when its call fails: the failure finds no stream of its own to end", async () => {

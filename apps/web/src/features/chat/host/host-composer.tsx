@@ -86,6 +86,7 @@ import HostSignIn, { useHostSignIn } from "./host-sign-in";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 import { formatReportedCost } from "./reported-cost";
+import { settleSteerRequest, steerRequestId } from "./steer-attempts";
 
 /** Whether this build has a domain for shared previews (`host-preview-entry.ts`). Written into the build, so without one their code is never asked for. */
 const HAS_PREVIEWS = Boolean(import.meta.env.VITE_PREVIEW_DOMAIN);
@@ -299,13 +300,38 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     const running = live !== null && live !== undefined;
     const { data: waiting } = useQuery(crpc.acp.remote.getHostPendingPermissions.queryOptions(running ? { threadId: id } : skipToken));
+    const [steeringNow, setSteeringNow] = useState(false);
+    // The words of a message just added to the turn, kept until the computer is known to have taken the call: a call that never reached it gives them back.
+    const [pendingSteer, setPendingSteer] = useState<{ callId: string; words: string } | undefined>(undefined);
     // Whether the computer's agent takes a message while it works (the desktop's report, `followUp: steer`): then "Add to this turn" is offered beside the queue.
     const { data: capabilities } = useQuery(crpc.acp.functions.getThreadCapabilities.queryOptions(running ? { threadId: id } : skipToken));
     const canAddToTurn = followUpControl(capabilities) === "steer";
+    const { data: delivery } = useQuery({
+        ...crpc.acp.remote.getHostSteerDelivery.queryOptions(pendingSteer === undefined ? skipToken : { callId: pendingSteer.callId, threadId: id }),
+        refetchInterval: 2000,
+    });
     const cancel = useMutation(crpc.acp.remote.cancelHostTurn.mutationOptions());
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
 
     const messages = useHostSendErrorMessages();
+
+    // A call the computer never took (it was asleep, the turn was stopped first) gives the words back, in front of what was typed since. A call it took, or
+    // one still on its way, keeps them out of the box: the agent may apply them, which this does not tell.
+    useEffect(() => {
+        if (pendingSteer === undefined || delivery === undefined || delivery === null || delivery === "pending") {
+            return;
+        }
+
+        if (delivery === "failed") {
+            const merged = boxText.current === "" ? pendingSteer.words : `${pendingSteer.words}\n\n${boxText.current}`;
+
+            boxText.current = merged;
+            setText(merged);
+            toast.error(t`Your computer did not take the message, so it is back in the box.`);
+        }
+
+        setPendingSteer(undefined);
+    }, [delivery, pendingSteer, t]);
     const moveCopy = useMoveCopy();
     const fileQuoteMessages = useFileQuoteMessages();
 
@@ -330,7 +356,6 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const steerOnSend = userSettings.data?.hostFollowUpSteer === true;
     // The reason the head was refused, kept beside the paused queue after the toast has gone.
     const [queueError, setQueueError] = useState<string | undefined>(undefined);
-    const [steeringNow, setSteeringNow] = useState(false);
     // Set when a send came too early: a move began, or the agent is opening its session. The session read normally shows it next, and this bridges the gap so
     // the head is not sent again at once. It lets go after a short wait.
     const [hold, setHold] = useState<HostHold | undefined>(undefined);
@@ -841,7 +866,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // While a turn runs, a send depends on the interrupt setting: nothing is sent until the setting has loaded. A failed read
     // is not a pending one; the setting then reads as its default, which queues.
-    const canSubmit = canWrite && !sending && (!running || !userSettings.isPending);
+    // Not while words are being added to the turn: the same text queued meanwhile would run again after it.
+    const canSubmit = canWrite && !sending && !steeringNow && (!running || !userSettings.isPending);
     // Send is off only for that wait, so the person is told what it waits for.
     const waitsForSetting = canWrite && !sending && running && userSettings.isPending;
 
@@ -1033,23 +1059,38 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
+        // What this press sends, taken before the wait: text typed while the request is out is not what was sent.
+        const words = composed;
+        const typed = text;
+        const sentQuotes = quotes.map((quote) => quote.id);
+
         setSteeringNow(true);
 
-        const result = await sendHostMessage({ requestId: crypto.randomUUID(), steer: true, text: composed, threadId });
+        const result = await sendHostMessage({ requestId: steerRequestId(threadId, words), steer: true, text: words, threadId });
 
         setSteeringNow(false);
 
         if (result.ok) {
-            boxText.current = "";
-            setText("");
-            dropQuotes(quotes.map((quote) => quote.id));
+            settleSteerRequest(threadId, words);
+            dropQuotes(sentQuotes);
+
+            if (boxText.current === typed) {
+                boxText.current = "";
+                setText("");
+            }
+
             setQueueError(undefined);
+
+            if (result.callId !== undefined) {
+                setPendingSteer({ callId: result.callId, words });
+            }
 
             return;
         }
 
         // The turn is over, or this agent cannot be steered: the text goes the ordinary way, queued or sent, never as an interruption.
         if (result.error === "turn_not_running") {
+            settleSteerRequest(threadId, words);
             submit(
                 composed,
                 text,
@@ -1059,7 +1100,12 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        setQueueError(messages[result.error]);
+        // Said where the person is looking: the queue's own line is only drawn while something is queued.
+        toast.error(messages[result.error]);
+
+        if (queue.items.length > 0) {
+            setQueueError(messages[result.error]);
+        }
     };
 
     const slash = slashAtCursor(text, cursor);

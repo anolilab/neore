@@ -34,7 +34,7 @@ export type HostSendError =
  * started, which may have ended long ago. `messageId` is the saved prompt. Any may be missing from an answer that could not be read.
  */
 export type HostSendResult =
-    | { duplicate?: boolean; messageId?: string; ok: true; steered?: true; streamId?: string }
+    | { callId?: string; duplicate?: boolean; messageId?: string; ok: true; steered?: true; streamId?: string }
     | { error: HostSendError; ok: false };
 
 const KNOWN: ReadonlySet<string> = new Set([
@@ -77,12 +77,13 @@ const SEND_DEADLINE_MS = 30_000;
 /** A 200's body. The message is sent whatever the body says; what it names is only a hint for the composer. */
 const acceptedOf = async (response: Response): Promise<HostSendResult> => {
     try {
-        const body = (await response.json()) as { duplicate?: unknown; messageId?: unknown; steered?: unknown; streamId?: unknown };
+        const body = (await response.json()) as { callId?: unknown; duplicate?: unknown; messageId?: unknown; steered?: unknown; streamId?: unknown };
 
         return {
             ok: true,
             ...(body.duplicate === true && { duplicate: true }),
             ...(body.steered === true && { steered: true as const }),
+            ...(typeof body.callId === "string" && { callId: body.callId }),
             ...(typeof body.messageId === "string" && { messageId: body.messageId }),
             ...(typeof body.streamId === "string" && { streamId: body.streamId }),
         };

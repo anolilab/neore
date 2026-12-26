@@ -21,14 +21,21 @@ const turnIdOf = (call: Call): string | undefined => {
     }
 };
 
-const withdraw = async (ctx: MutationCtx, stream: Stream, now: number, reason: string, matches: (call: Call) => boolean): Promise<void> => {
+const withdraw = async (
+    ctx: MutationCtx,
+    stream: Stream,
+    now: number,
+    reason: string,
+    matches: (call: Call) => boolean,
+    statuses: ReadonlyArray<"claimed" | "pending"> = ["pending", "claimed"],
+): Promise<void> => {
     const session = await sessionOfThread(ctx, stream.threadId as Id<"threads">);
 
     if (!session) {
         return;
     }
 
-    for (const status of ["pending", "claimed"] as const) {
+    for (const status of statuses) {
         const { page } = await ctx.db.deviceCalls.findMany({ limit: 50, where: { deviceId: session.deviceId, status } });
 
         for (const call of page) {
@@ -37,6 +44,33 @@ const withdraw = async (ctx: MutationCtx, stream: Stream, now: number, reason: s
             }
         }
     }
+};
+
+/** The turn a send adds its words to (`steer: { turnId }`, `lib/steer-turn.ts`), or none for an ordinary send. */
+const steeredTurnOf = (call: Call): string | undefined => {
+    try {
+        const parsed = JSON.parse(call.input) as { steer?: { turnId?: unknown } };
+
+        return typeof parsed.steer?.turnId === "string" ? parsed.steer.turnId : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+/**
+ * Words added to the turn that ended (`lib/steer-turn.ts`) that the computer has not taken are not delivered once the turn is over by a Stop, a deletion or a
+ * timeout: a steer that came after the turn's natural end is handed back and sent as a prompt, but one the person's Stop met must not start a new turn. Only
+ * a call still `pending` is expired; one the computer already took is running there and is answered by what it does.
+ */
+export const withdrawSteers = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
+    await withdraw(
+        ctx,
+        stream,
+        now,
+        "Stopped",
+        (call) => call.toolName === "acp_send" && stream.hostTurnId !== undefined && steeredTurnOf(call) === stream.hostTurnId,
+        ["pending"],
+    );
 };
 
 /** A prompt the computer has not acknowledged does not run after the person pressed Stop. */

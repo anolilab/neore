@@ -1328,6 +1328,35 @@ export const getHostPendingPermissions = authQuery
     });
 
 /**
+ * Whether the computer took the words a steer sent (`/hosts/send` with `steer`, answered with its call id): `delivered` once the call completed, `failed` when it
+ * ended without the computer taking it (it never came back online in time, it refused, the turn was stopped first), `pending` until then. Only the delivery:
+ * whether the agent then applied the words is not told here, so the composer keeps them only until this says `failed`. The owner's own steer in the owner's own thread.
+ */
+export const getHostSteerDelivery = authQuery
+    .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(v.union(v.literal("delivered"), v.literal("failed"), v.literal("pending")))
+    .query(async ({ args, ctx }) => {
+        const callId = ctx.db.normalizeId("deviceCalls", args.callId);
+        const call = callId === null ? null : await ctx.db.deviceCalls.findFirst({ where: { _id: callId } });
+
+        if (
+            !call ||
+            call.userId !== ctx.user.userId ||
+            call.threadId !== args.threadId ||
+            call.toolName !== "acp_send" ||
+            !(await ownHostThread(ctx, args.threadId, ctx.user.userId))
+        ) {
+            return "failed" as const;
+        }
+
+        if (call.status === "completed") {
+            return "delivered" as const;
+        }
+
+        return call.status === "pending" || call.status === "claimed" ? ("pending" as const) : ("failed" as const);
+    });
+
+/**
  * Whether the agent's reported state lists this value: for an option, one of its choices; with no option, a mode of the legacy
  * mode state, which only stands in when the agent sent no options at all.
  */

@@ -44,9 +44,9 @@ describe("postHostMessage", () => {
     });
 
     it("adds words to the turn that runs when asked to steer, and names the refusal when none does", async () => {
-        const steered = answering(200, { steered: true });
+        const steered = answering(200, { callId: "call-1", steered: true });
 
-        await expect(sendHostMessage({ ...INPUT, steer: true }, { fetch: steered as never })).resolves.toEqual({ ok: true, steered: true });
+        await expect(sendHostMessage({ ...INPUT, steer: true }, { fetch: steered as never })).resolves.toEqual({ callId: "call-1", ok: true, steered: true });
         expect(JSON.parse((steered.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({ ...INPUT, steer: true });
 
         await expect(sendHostMessage({ ...INPUT, steer: true }, { fetch: answering(409, { error: "turn_not_running" }) as never })).resolves.toEqual({

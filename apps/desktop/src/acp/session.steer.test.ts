@@ -473,6 +473,22 @@ describe("words the backend names a turn for", () => {
         expect(steerFrames(agent)).toHaveLength(0);
     });
 
+    it("are dropped for a turn a Stop named after it was over here, which the backend had not heard ended", async () => {
+        const { agent, prompt, session } = await runningAs("turn-1");
+
+        agent.say({ id: prompt.id, result: { stopReason: "end_turn" } });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        // The turn ended here; the person's Stop for it arrives after.
+        expect(session.cancelTurn("turn-1")).toBe(false);
+        expect(session.wasStopped("turn-1")).toBe(true);
+        await expect(session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "dropped" });
+
+        // A turn no Stop named, over by now, hands the words back.
+        await expect(session.steer("go left", {}, { expectTurnId: "turn-2", handBack: true })).resolves.toEqual({ status: "handed_back" });
+        expect(steerFrames(agent)).toHaveLength(0);
+    });
+
     it("are dropped, not handed back, when a Stop came after they were sent", async () => {
         const { agent, session } = await runningAs("turn-1");
         const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true });
