@@ -26,16 +26,15 @@ interface HostBarProps {
     text: HostRunText;
 }
 
-const Bar = ({ isContinueDisabled, isStale, onContinue, session, text }: HostBarProps & { session: HostSession }) => {
-    const startFailure = startFailureOf(session);
+/** `startFailure`: why the agent never started, in a chat that still takes a message. One that does not says so at the message box. */
+type BarProps = HostBarProps & { session: HostSession; startFailure: ReturnType<typeof startFailureOf> };
 
-    return (
+const Bar = ({ isContinueDisabled, isStale, onContinue, session, startFailure, text }: BarProps) => (
     <View style={{ gap: 4, paddingHorizontal: 12, paddingTop: 8 }}>
         <Text numberOfLines={2} style={{ fontSize: 12 }}>
             {[session.agentLabel, session.folderLabel, session.worktree?.branch, statusWords(session, isStale, text)].filter(Boolean).join(" · ")}
         </Text>
-        {/* A chat that takes no message says this at the message box already. */}
-        {startFailure !== undefined && !isSessionClosed(session) ? <Text style={{ fontSize: 12 }}>{text[startFailure]}</Text> : null}
+        {startFailure === undefined ? null : <Text style={{ fontSize: 12 }}>{text[startFailure]}</Text>}
         {canContinue(session)
             ? (
             <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -53,8 +52,7 @@ const Bar = ({ isContinueDisabled, isStale, onContinue, session, text }: HostBar
             )
             : null}
     </View>
-    );
-};
+);
 
 /** Above the message box of a chat that runs on a computer: which agent and folder, how it stands, and Continue after a turn that was cut off. */
 export const HostBar = ({ session, ...props }: HostBarProps) => {
@@ -62,5 +60,5 @@ export const HostBar = ({ session, ...props }: HostBarProps) => {
         return null;
     }
 
-    return <Bar {...props} session={session} />;
+    return <Bar {...props} session={session} startFailure={isSessionClosed(session) ? undefined : startFailureOf(session)} />;
 };
