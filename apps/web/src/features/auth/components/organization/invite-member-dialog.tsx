@@ -81,7 +81,7 @@ const InviteMemberDialog = ({ classNames, onOpenChange, ...properties }: InviteM
             }
         },
         validators: {
-            onChange: ({ value }) => formSchema.safeParse(value),
+            onChange: formSchema,
         },
     });
 

@@ -63,7 +63,7 @@ const CreateTeamDialog = ({ className: _className, classNames, onOpenChange, ref
             }
         },
         validators: {
-            onChange: ({ value }) => formSchema.safeParse(value),
+            onChange: formSchema,
         },
     });
 
