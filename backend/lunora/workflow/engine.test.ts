@@ -122,6 +122,21 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+describe("starting a run", () => {
+    it("refuses a workflow that was deleted after its graph was read, and sends no job", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.delete("projects", projectId);
+        });
+
+        await expect(start(chain.nodes, chain.edges)).rejects.toThrow("This workflow was deleted");
+
+        expect(jobsQueueMessages).toHaveLength(0);
+        const executions = await harness.run(async (ctx: any) => await ctx.db.query("workflowExecutions").collect());
+
+        expect(executions).toHaveLength(0);
+    });
+});
+
 describe("a run", () => {
     it("runs the steps that only pass data on at once, and sends a job for each step that works", async () => {
         const id = await start(chain.nodes, chain.edges);
