@@ -21,6 +21,7 @@ import type { BoardTask } from "../lib/task-board";
 import { isRepeating, limitsAnything, NOTE_MAX, reviewReason } from "../lib/task-board";
 import TaskCheckFirst from "./task-check-first";
 import TaskRunNotice from "./task-run-notice";
+import TaskSchedulePaused from "./task-schedule-paused";
 import TaskScopeSummary from "./task-scope-summary";
 import TaskSkippedSlot from "./task-skipped-slot";
 import { TaskStatusBadge } from "./task-status";
@@ -264,6 +265,7 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                     </DialogHeader>
                     <DialogPanel className="max-h-[70vh] min-h-0 flex-1 overflow-y-auto">
                         <div className="space-y-5 text-sm">
+                            {task.schedulePausedReason && <TaskSchedulePaused reason={task.schedulePausedReason} taskId={task._id} />}
                             {task.status === "needs_review" && <ReviewPanel task={task} />}
 
                             <dl className="space-y-3">

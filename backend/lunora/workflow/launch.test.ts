@@ -1,9 +1,12 @@
 /** What a run is refused for before anything is written, and the inputs it is written with. */
+import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
+import schema from "../schema";
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import type { RunGraph } from "./graph";
-import { launchRun, repeatRun } from "./launch";
+import { getAccountForRun, launchRun, repeatRun, resolveAccountWithoutSession } from "./launch";
 
 const node = (id: string, type: string, data: Record<string, unknown> = {}) => {
     return { data, id, position: { x: 0, y: 0 }, type };
@@ -106,5 +109,27 @@ describe(launchRun, () => {
         const { written } = await launch(withInput, { coerceInputs: true, inputs: { count: "2", topic: "tides" } });
 
         expect(written).toMatchObject({ inputs: { count: 2, topic: "tides" }, variables: { count: "2", topic: "tides" } });
+    });
+});
+
+describe(resolveAccountWithoutSession, () => {
+    const resolve = async (banned: boolean) => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            return await harness.run(async (ctx: any) => {
+                const userId = await ctx.db.insert("user", { banned, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 });
+                const runQuery = async (_reference: unknown, args: object) => await ctx.runQuery(getAccountForRun, args);
+
+                return await resolveAccountWithoutSession({ runQuery } as never, { userId });
+            });
+        } finally {
+            harness.close();
+        }
+    };
+
+    it("answers the owner's own plan, and refuses a suspended owner", async () => {
+        await expect(resolve(false)).resolves.toStrictEqual({ isAdmin: false, isAnonymous: false, orgId: undefined, plan: null });
+        await expect(resolve(true)).rejects.toThrow(ACCOUNT_CLOSED_MESSAGE);
     });
 });

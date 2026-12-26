@@ -8,6 +8,7 @@ import { useScheduleLabel } from "../hooks/use-schedule-label";
 import { useWaitLabel } from "../hooks/use-wait-label";
 import type { BoardTask } from "../lib/task-board";
 import { isInFlight } from "../lib/task-board";
+import TaskSchedulePaused from "./task-schedule-paused";
 import { TaskStatusBadge } from "./task-status";
 
 /** Statuses a task can be (re)started from with the Run button. */
@@ -96,7 +97,10 @@ const TaskCard = ({
                 {task.attemptCount > 0 && <li>{t`Attempts: ${task.attemptCount}`}</li>}
             </ul>
 
-            {task.status === "failed" && task.lastError && <p className="text-destructive line-clamp-2 text-xs">{task.lastError}</p>}
+            {task.schedulePausedReason && <TaskSchedulePaused reason={task.schedulePausedReason} taskId={task._id} />}
+            {task.status === "failed" && task.lastError && task.lastError !== task.schedulePausedReason && (
+                <p className="text-destructive line-clamp-2 text-xs">{task.lastError}</p>
+            )}
             {(task.status === "done" || task.status === "needs_review") && task.resultSummary && (
                 <p className="text-muted-foreground line-clamp-3 text-xs">{task.resultSummary}</p>
             )}

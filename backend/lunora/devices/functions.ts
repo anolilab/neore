@@ -27,6 +27,7 @@ import { phraseOfRefusal, RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../
 import { liveHostStream } from "../acp/lib/waiting-requests";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
 import { callerSignInStanding } from "../auth/lib/caller-session";
+import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { isThreadLocked } from "../lib/thread-lock";
 import { internal } from "../_generated/internal";
 import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
@@ -147,6 +148,9 @@ export const registerDevice = authMutation
         if (impersonatedBy) {
             throw new LunoraError("FORBIDDEN", "A device cannot be paired while impersonating");
         }
+
+        // The pairing outlives the sign-in, so the sign-in must be live now.
+        await requireLiveSignIn(ctx);
 
         await assertMayPair(ctx, userId);
         await assertRoomForDevice(ctx, userId);

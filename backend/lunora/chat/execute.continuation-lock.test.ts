@@ -61,6 +61,7 @@ beforeAll(async () => {
     registerModule(registry, "chat_goals_internal", await import("./goals/internal"));
     registerModule(registry, "chat_streaming", await import("./streaming"));
     registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
+    registerModule(registry, "organization_security_session_proof", await import("../organization-security/session-proof"));
     registerModule(registry, "sub_agents_functions", await import("../sub-agents/functions"));
 });
 
@@ -98,13 +99,13 @@ const seedPausedRun = async (harness: ReturnType<typeof lunoraTest>, lockedAt: n
         return { streamId: String(streamId), threadId: String(threadId) };
     });
 
-const resume = async (harness: ReturnType<typeof lunoraTest>, ids: { streamId: string; threadId: string }) =>
+const resume = async (harness: ReturnType<typeof lunoraTest>, ids: { streamId: string; threadId: string }, extra: { startedBy?: string } = {}) =>
     await harness.action(
         async (ctx: any) =>
             await ctx.runAction(continueAfterToolApproval, {
                 approvalId: "approval-1",
                 approved: true,
-                config,
+                config: { ...config, ...extra },
                 streamId: ids.streamId,
                 threadId: ids.threadId,
                 userId: OWNER,
@@ -154,6 +155,34 @@ describe("continueAfterToolApproval and the chat lock", () => {
             const rows = await readRows(harness, ids);
 
             expect(rows.streamStatus).toBe("pending");
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("continueAfterToolApproval and a suspended account", () => {
+    it.each([
+        ["the chat's owner", OWNER],
+        ["the collaborator whose turn it goes on with", "guest-1"],
+    ])("does not go on for %s, and finishes the stream and the thread", async (_whose, suspended) => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const ids = await seedPausedRun(harness, undefined);
+
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert(
+                        "user",
+                        { _id: suspended, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                        { allowExplicitId: true },
+                    ),
+            );
+            await resume(harness, ids, { startedBy: "guest-1" });
+
+            expect(resumeApprovedRun).not.toHaveBeenCalled();
+            await expect(readRows(harness, ids)).resolves.toStrictEqual({ status: "active", streamStatus: "done" });
         } finally {
             harness.close();
         }

@@ -18223,6 +18223,10 @@ msgstr "Impossibile interrompere l'impersonificazione"
 msgid "Failed to submit the review"
 msgstr "Impossibile inviare la revisione"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Failed to turn the schedule back on"
+msgstr "Impossibile riattivare la pianificazione"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unarchive chat"
 msgstr "Impossibile ripristinare la chat dall'archivio"
@@ -37454,6 +37458,14 @@ msgstr "Idee per attività pianificate attivate"
 msgid "Schedule or webhook"
 msgstr "Pianificazione o webhook"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule paused: its runs could not start"
+msgstr "Pianificazione in pausa: le sue esecuzioni non sono potute partire"
+
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule turned back on"
+msgstr "Pianificazione riattivata"
+
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Scheduled"
 msgstr "Programmato"
@@ -39987,6 +39999,10 @@ msgstr "saltata: in attesa della tua revisione"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "saltata: in attesa delle sue dipendenze"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: your account was suspended"
+msgstr "saltata: il tuo account era sospeso"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification."
@@ -48202,6 +48218,7 @@ msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "Trasforma qualsiasi repository GitHub in un endpoint MCP remoto"
 
 #: src/features/chat/thread/connector-state-card.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Turn back on"
 msgstr "Riattiva"
 
