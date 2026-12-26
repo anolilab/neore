@@ -19,7 +19,7 @@ const SWEEP_PAGE = 100;
 /** Deleted organizations one sweep call clears: each costs several D1 statements of the call's own budget. */
 const SWEEP_ERASES = 4;
 
-/** Linked sign-ins one call removes. */
+/** Linked sign-ins, or people kept out, one call removes. */
 const LINK_PAGE = 20;
 
 /** Tables with rows of an organization that end with it, in the order the sweep reads them. */
@@ -48,6 +48,16 @@ const eraseOrganization = async (ctx: MutationCtx, organizationId: string): Prom
 
     for (const domain of domains) {
         await ctx.db.delete("organizationDomains", domain._id);
+    }
+
+    const { page: exclusions } = await ctx.db.organizationExclusions.findMany({ consistency: "primary", limit: LINK_PAGE, where: { organizationId } });
+
+    for (const exclusion of exclusions) {
+        await ctx.db.delete("organizationExclusions", exclusion._id);
+    }
+
+    if (exclusions.length === LINK_PAGE) {
+        return { hasMore: true };
     }
 
     const row = await ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId } });

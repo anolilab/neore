@@ -33,6 +33,7 @@ export const SSO_NOT_AVAILABLE = "SSO_NOT_AVAILABLE";
 export const SSO_EMAIL_OUTSIDE_DOMAIN = "SSO_EMAIL_OUTSIDE_DOMAIN";
 export const SSO_NOT_A_MEMBER = "SSO_NOT_A_MEMBER";
 export const SSO_ACCEPT_INVITATION = "SSO_ACCEPT_INVITATION";
+export const SSO_JOIN_FIRST = "SSO_JOIN_FIRST";
 export const SSO_ADMIN_ACCOUNT = "SSO_ADMIN_ACCOUNT";
 export const SSO_EMAIL_UNVERIFIED = "SSO_EMAIL_UNVERIFIED";
 
@@ -89,6 +90,9 @@ export const organizationOfProvider = async (adapter: unknown, providerId: strin
     return provider?.organizationId ?? undefined;
 };
 
+/** The organization that lets people with an address of this domain join (`domain-join.ts`). */
+type DomainJoin = (domain: string) => Promise<string | undefined>;
+
 interface SsoPerson {
     email: string;
     /** An administrator of the installation. */
@@ -101,7 +105,7 @@ interface SsoPerson {
  * Whether an organization's provider may sign this person in. An account that was there before has to be a MEMBER's: an owner can invite any
  * address of their domain alone, so an invitation nobody accepted must not open the account behind it. It is enough to create one.
  */
-const judgeSsoUser = async (adapter: SsoAdapter, providerId: string, person: SsoPerson): Promise<APIError | undefined> => {
+const judgeSsoUser = async (adapter: SsoAdapter, providerId: string, person: SsoPerson, joins: DomainJoin | undefined): Promise<APIError | undefined> => {
     const provider = await readProvider(adapter, providerId);
 
     if (!provider?.organizationId || provider.domainVerified !== true) {
@@ -124,6 +128,12 @@ const judgeSsoUser = async (adapter: SsoAdapter, providerId: string, person: Sso
 
     if (person.userId !== undefined && (await adapter.findOne({ model: "member", where: [{ field: "userId", value: person.userId }, ...where] })) !== null) {
         return undefined;
+    }
+
+    const isOpenToDomain = (await joins?.(emailDomain)) === organizationId;
+
+    if (isOpenToDomain) {
+        return person.userId === undefined ? undefined : refuse(SSO_JOIN_FIRST, "Join the organization in your settings first.");
     }
 
     const invitation = await adapter.findOne({
@@ -164,7 +174,7 @@ const creating = new WeakMap<object, string>();
  * Judged at each row an identity provider's answer writes (the account it creates, the link it adds, the session it starts), so there is
  * no way through that a changed library route could open: better-auth reads the refusal's code and shows it.
  */
-const assertSsoUser = async (ctx: HookContext, person: { email?: unknown; userId?: unknown }): Promise<void> => {
+const assertSsoUser = async (ctx: HookContext, person: { email?: unknown; userId?: unknown }, joins: DomainJoin | undefined): Promise<void> => {
     const providerId = ssoProviderOf(ctx);
 
     if (providerId === undefined || !ctx) {
@@ -183,7 +193,7 @@ const assertSsoUser = async (ctx: HookContext, person: { email?: unknown; userId
             : null;
     const email = known?.email ?? (typeof person.email === "string" ? person.email : "");
     const isNew = known === null || creating.get(ctx.context) === email.toLowerCase();
-    const refusal = await judgeSsoUser(adapter, providerId, { email, isAdmin: known?.role === "admin", ...(!isNew && { userId: known.id }) });
+    const refusal = await judgeSsoUser(adapter, providerId, { email, isAdmin: known?.role === "admin", ...(!isNew && { userId: known.id }) }, joins);
 
     if (refusal) {
         throw refusal;
@@ -255,6 +265,7 @@ const updateInputSchema = strictObject({
 export interface OrganizationSsoOptions {
     /** Whether the person may set single sign-on up for the organization (`organization-security/features.ts`). */
     isFeatureOn: (caller: { organizationId: string; userId: string }) => Promise<boolean>;
+    joins?: DomainJoin;
     /** Told of a change that was made, for the audit log. */
     onChanged?: (change: { actorId: string; kind: "sso.added" | "sso.changed" | "sso.removed"; organizationId: string; protocol?: string }) => Promise<void>;
     siteUrl: string;
@@ -445,7 +456,7 @@ const provedDomains = async (adapter: SsoAdapter, organizationId: string): Promi
 const pairOf = <T>(oidc: T | undefined, saml: T | undefined): boolean => (oidc === undefined) === (saml === undefined);
 
 export const organizationSso = (options: OrganizationSsoOptions) => {
-    const { isFeatureOn, onChanged, siteUrl } = options;
+    const { isFeatureOn, joins, onChanged, siteUrl } = options;
     const base = sso({
         // Nobody becomes a member by signing in here; joining by domain is the organization's own switch (`organization-security/domains.ts`).
         domainVerification: { enabled: true },
@@ -700,7 +711,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                         account: {
                             create: {
                                 before: async (account, ctx) => {
-                                    await assertSsoUser(ctx, { userId: account.userId });
+                                    await assertSsoUser(ctx, { userId: account.userId }, joins);
 
                                     return judgeSsoLink(ctx, account) as undefined;
                                 },
@@ -710,7 +721,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                         session: {
                             create: {
                                 before: async (session, ctx) => {
-                                    await assertSsoUser(ctx, { userId: session.userId });
+                                    await assertSsoUser(ctx, { userId: session.userId }, joins);
                                 },
                             },
                         },
@@ -718,7 +729,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                             create: {
                                 // Ahead of the invite gate, which admits an address only when it is verified: the organization proved the domain.
                                 before: async (user, ctx) => {
-                                    await assertSsoUser(ctx, { email: user.email });
+                                    await assertSsoUser(ctx, { email: user.email }, joins);
 
                                     return ssoProviderOf(ctx) === undefined ? undefined : { data: { ...user, emailVerified: true } };
                                 },

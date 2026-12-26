@@ -18877,6 +18877,47 @@
       "relations": {},
       "shardMode": "global:d1"
     },
+    "organizationExclusions": {
+      "commitOrdered": false,
+      "fields": {
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "organizationId_userId": {
+          "fields": [
+            "organizationId",
+            "userId"
+          ],
+          "unique": true
+        },
+        "userId": {
+          "fields": [
+            "userId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
     "organizationPolicies": {
       "commitOrdered": false,
       "fields": {
@@ -18962,6 +19003,12 @@
       "fields": {
         "auditLogSince": {
           "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "domainJoin": {
+          "kind": "boolean",
           "nullable": false,
           "optional": true,
           "unique": false

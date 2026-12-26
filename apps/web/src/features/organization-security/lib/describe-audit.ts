@@ -39,6 +39,8 @@ const KIND_LABELS: Record<AuditKind, MessageDescriptor> = {
     "password.changed": msg`Password changed`,
     "password.reset": msg`Password was reset`,
     "policy.changed": msg`Organization policy changed`,
+    "security.domain_join_off": msg`Joining by company address turned off`,
+    "security.domain_join_on": msg`Joining by company address turned on`,
     "security.reset_by_support": msg`Security rules reset by support`,
     "security.sign_in_rule_changed": msg`Sign-in rule changed`,
     "session.started": msg`Signed in`,

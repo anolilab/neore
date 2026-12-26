@@ -8,8 +8,12 @@ import SsoCard from "./sso-card";
 
 const state = vi.hoisted(() => {
     return {
-        actions: { addDomain: vi.fn(), checkDomain: vi.fn(), removeDomain: vi.fn(), setSignInRule: vi.fn() } as Record<string, ReturnType<typeof vi.fn>>,
+        actions: { addDomain: vi.fn(), checkDomain: vi.fn(), removeDomain: vi.fn(), setDomainJoin: vi.fn(), setSignInRule: vi.fn() } as Record<
+            string,
+            ReturnType<typeof vi.fn>
+        >,
         connection: { current: null as null | object },
+        domainJoin: { current: false },
         domains: { current: [] as object[] },
         features: { current: { sso: true } as object | undefined },
         fetch: vi.fn(),
@@ -52,7 +56,7 @@ vi.mock("../hooks/use-organization-security", () => {
                 features: state.features.current,
                 organizationId: "org-1",
                 refresh: vi.fn(),
-                rules: { revision: 3, signInRule: state.rule.current },
+                rules: { domainJoin: state.domainJoin.current, revision: 3, signInRule: state.rule.current },
             };
         },
     };
@@ -87,6 +91,8 @@ const SETUP = { assertionUrl: "https://app.test/acs", entityId: "https://app.tes
 const OIDC = { clientId: "client", domains: ["acme.com"], emailField: null, issuer: "https://idp.test", protocol: "oidc" };
 
 const REQUIRE_IT = /^Require it/u;
+const JOIN_TEXT = /can create a Neore account/u;
+const LET_THEM = /^Let them join/u;
 const REMOVE = /^Remove/u;
 
 const renderCards = () => {
@@ -106,6 +112,7 @@ describe("company domains and single sign-on", () => {
         state.standing.current = { twoFactorEnabled: true };
         state.features.current = { sso: true };
         state.rule.current = null;
+        state.domainJoin.current = false;
         state.connection.current = null;
         state.domains.current = [];
         state.fetch.mockImplementation(async (path: string) => (path.endsWith("/get") ? { connection: state.connection.current, setup: SETUP } : {}));
@@ -149,6 +156,36 @@ describe("company domains and single sign-on", () => {
         expect(state.actions.removeDomain).not.toHaveBeenCalled();
         await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: REMOVE }));
         await waitFor(() => expect(state.actions.removeDomain).toHaveBeenCalledWith({ domainId: "d1", organizationId: "org-1" }));
+    });
+
+    it("lets people of a verified domain join after asking, and stops it at once", async () => {
+        const user = userEvent.setup();
+
+        state.features.current = { domainJoin: true };
+        state.domains.current = [
+            { createdAt: 1, domain: "acme.com", id: "d1", isVerified: true, lapsesAt: null, recordName: "n", recordValue: "v" },
+            { createdAt: 2, domain: "acme.de", id: "d2", isVerified: false, lapsesAt: null, recordName: "n2", recordValue: "v2" },
+        ];
+        renderCards();
+
+        const description = await screen.findByText(JOIN_TEXT);
+
+        expect(description.textContent).toContain("address of acme.com can");
+        await user.click(screen.getByRole("switch", { name: "Let people with a company address join" }));
+        expect(state.actions.setDomainJoin).not.toHaveBeenCalled();
+        await user.click(await screen.findByRole("button", { name: LET_THEM }));
+        await waitFor(() => expect(state.actions.setDomainJoin).toHaveBeenCalledWith({ expectedRevision: 3, isOn: true, organizationId: "org-1" }));
+    });
+
+    it("keeps the switch of joining that is on when the feature is taken away", async () => {
+        const user = userEvent.setup();
+
+        state.features.current = {};
+        state.domainJoin.current = true;
+        state.domains.current = [{ createdAt: 1, domain: "acme.com", id: "d1", isVerified: true, lapsesAt: null, recordName: "n", recordValue: "v" }];
+        renderCards();
+        await user.click(await screen.findByRole("switch", { name: "Let people with a company address join" }));
+        await waitFor(() => expect(state.actions.setDomainJoin).toHaveBeenCalledWith({ expectedRevision: 3, isOn: false, organizationId: "org-1" }));
     });
 
     it("connects an OpenID Connect provider, showing the address it needs first", async () => {

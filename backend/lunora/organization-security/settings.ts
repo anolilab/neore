@@ -33,6 +33,7 @@ const nextAuditLogSince = (wanted: boolean | undefined, current: number | undefi
 
 interface Recorded {
     auditLogSince?: number;
+    domainJoin?: boolean;
     signInRule?: string;
 }
 
@@ -53,6 +54,10 @@ const recordChanges = async (
         events.push({ actorId, kind: after.auditLogSince === undefined ? "audit_log.turned_off" : "audit_log.turned_on" });
     }
 
+    if (after.domainJoin !== before.domainJoin) {
+        events.push({ actorId, kind: after.domainJoin === true ? "security.domain_join_on" : "security.domain_join_off" });
+    }
+
     if (after.signInRule !== before.signInRule) {
         events.push({ actorId, from: before.signInRule ?? "none", kind: "security.sign_in_rule_changed", to: after.signInRule ?? "none" });
     }
@@ -70,7 +75,11 @@ export const saveRules = internalMutation
     .input({
         expectedRevision: v.number(),
         organizationId: v.string().max(MAX_LENGTH.id),
-        rules: v.object({ auditLog: v.optional(v.boolean()), signInRule: v.optional(v.union(v.literal("strong"), v.literal("sso"), v.null())) }),
+        rules: v.object({
+            auditLog: v.optional(v.boolean()),
+            domainJoin: v.optional(v.boolean()),
+            signInRule: v.optional(v.union(v.literal("strong"), v.literal("sso"), v.null())),
+        }),
         sessionId: v.union(v.string().max(MAX_LENGTH.id), v.null()),
         userId: v.string().max(MAX_LENGTH.id),
     })
@@ -125,13 +134,25 @@ export const saveRules = internalMutation
             });
         }
 
+        if (rules.domainJoin === true && (await ctx.db.organizationDomains.findFirst({ where: { organizationId, verifiedDomain: { gt: "" } } })) === null) {
+            throw new LunoraError("BAD_REQUEST", "Verify a domain of your organization first");
+        }
+
+        // Only `true` is stored: joining that is off leaves nothing behind.
+        const domainJoin = (rules.domainJoin ?? row?.domainJoin) === true ? true : undefined;
         const auditLogSince = nextAuditLogSince(rules.auditLog, row?.auditLogSince, ctx.now);
         const revision = expectedRevision + 1;
 
         if (row) {
             const { applied } = await ctx.db.patchIf("organizationSecurity", row._id, {
                 // `null` removes the column: clearing a rule leaves nothing stored.
-                patch: { auditLogSince: auditLogSince ?? (null as never), revision, signInRule: signInRule ?? (null as never), updatedAt: ctx.now },
+                patch: {
+                    auditLogSince: auditLogSince ?? (null as never),
+                    domainJoin: domainJoin ?? (null as never),
+                    revision,
+                    signInRule: signInRule ?? (null as never),
+                    updatedAt: ctx.now,
+                },
                 where: { revision: row.revision },
             });
 
@@ -145,6 +166,7 @@ export const saveRules = internalMutation
                     revision,
                     updatedAt: ctx.now,
                     ...(auditLogSince !== undefined && { auditLogSince }),
+                    ...(domainJoin && { domainJoin }),
                     ...(signInRule && { signInRule }),
                 });
             } catch (error) {
@@ -154,8 +176,8 @@ export const saveRules = internalMutation
         }
 
         await recordChanges(ctx, organizationId, userId, {
-            after: { auditLogSince, signInRule },
-            before: { auditLogSince: row?.auditLogSince, signInRule: row?.signInRule },
+            after: { auditLogSince, domainJoin, signInRule },
+            before: { auditLogSince: row?.auditLogSince, domainJoin: row?.domainJoin, signInRule: row?.signInRule },
         });
 
         // A computer's gateway token outlives the sign-in that got it: those of members the rule shuts out end now.

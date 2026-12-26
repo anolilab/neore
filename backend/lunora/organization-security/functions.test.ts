@@ -10,6 +10,7 @@ import {
     getSecurityFeatures,
     listMembersWithoutSecondFactor,
     resetOrganizationSecurity,
+    setDomainJoin,
     setSignInRule,
 } from "./functions";
 import { deleteOrganizationSecurity, sweepOrphanedOrganizationSecurity } from "./erase";
@@ -120,6 +121,7 @@ describe("organization security settings", () => {
         await expect(as(MEMBER).query(getOrganizationSecurity as never, {} as never)).resolves.toStrictEqual({
             auditLogSince: null,
             canEdit: false,
+            domainJoin: false,
             organizationId: ORG,
             revision: 1,
             signInRule: "strong",
@@ -166,8 +168,47 @@ describe("organization security settings", () => {
         flag.on = on;
 
         await expect(save(OWNER, { expectedRevision: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
-        await expect(as(OWNER).action(getSecurityFeatures as never, {} as never)).resolves.toStrictEqual({ auditLog: false, signInRule: false, sso: false });
+        await expect(as(OWNER).action(getSecurityFeatures as never, {} as never)).resolves.toStrictEqual({
+            auditLog: false,
+            domainJoin: false,
+            signInRule: false,
+            sso: false,
+        });
         await expect(save(OWNER, { expectedRevision: 1, signInRule: null })).resolves.toStrictEqual({ revision: 2 });
+    });
+
+    describe("joining by a company address", () => {
+        const set = async (userId: string, isOn: boolean, expectedRevision = 0) =>
+            await as(userId).action(setDomainJoin as never, { expectedRevision, isOn, organizationId: ORG } as never);
+        const addDomain = async (fields: object = {}) =>
+            await t.run(async (ctx: any) => {
+                await ctx.db.insert("organizationDomains", { createdAt: 1, domain: "acme.com", organizationId: ORG, token: "t", ...fields });
+            });
+
+        it("needs a proved domain, an owner and the feature, and leaves the other rules alone", async () => {
+            await save(OWNER);
+            await expect(set(OWNER, true, 1)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+            await addDomain();
+            await expect(set(OWNER, true, 1)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+            await addDomain({ domain: "acme.de", verifiedDomain: "acme.de" });
+            await expect(set(MEMBER, true, 1)).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+            flag.on = false;
+            await expect(set(OWNER, true, 1)).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+            flag.on = true;
+            await expect(set(OWNER, true, 1)).resolves.toStrictEqual({ revision: 2 });
+            await expect(as(OWNER).query(getOrganizationSecurity as never, {} as never)).resolves.toMatchObject({ domainJoin: true, signInRule: "strong" });
+            await expect(as(MEMBER).query(getOrganizationSecurity as never, {} as never)).resolves.toMatchObject({ domainJoin: false, signInRule: "strong" });
+
+            flag.on = false;
+            await expect(set(OWNER, false, 2)).resolves.toStrictEqual({ revision: 3 });
+
+            const [row] = await rowsOf("organizationSecurity");
+
+            expect(row).toMatchObject({ signInRule: "strong" });
+            expect(row).not.toHaveProperty("domainJoin");
+        });
     });
 
     describe("the organization's own single sign-on as the rule", () => {

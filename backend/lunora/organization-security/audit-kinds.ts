@@ -30,6 +30,8 @@ export const AUDIT_KINDS = {
         "organization.updated",
         "policy.changed",
         "security.reset_by_support",
+        "security.domain_join_off",
+        "security.domain_join_on",
         "security.sign_in_rule_changed",
         "sso.added",
         "sso.changed",

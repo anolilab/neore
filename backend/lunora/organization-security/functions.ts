@@ -75,6 +75,8 @@ export const getOrganizationSecurity = authQuery
             /** When the audit log was turned on; `null` while it is off, and for anyone but an owner. */
             auditLogSince: v.union(v.number(), v.null()),
             canEdit: v.boolean(),
+            /** People with an address of a proved domain may join by themselves; `false` for anyone but an owner. */
+            domainJoin: v.boolean(),
             organizationId: v.union(v.string(), v.null()),
             revision: v.number(),
             signInRule: vSignInRule,
@@ -84,7 +86,7 @@ export const getOrganizationSecurity = authQuery
         const organization = ctx.user.activeOrganization;
 
         if (!organization) {
-            return { auditLogSince: null, canEdit: false, organizationId: null, revision: 0, signInRule: null };
+            return { auditLogSince: null, canEdit: false, domainJoin: false, organizationId: null, revision: 0, signInRule: null };
         }
 
         const row = await ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId: organization.id } });
@@ -94,6 +96,7 @@ export const getOrganizationSecurity = authQuery
         return {
             auditLogSince: canEdit ? (row?.auditLogSince ?? null) : null,
             canEdit,
+            domainJoin: canEdit && row?.domainJoin === true,
             organizationId: organization.id,
             revision: row?.revision ?? 0,
             signInRule: row?.signInRule ?? null,
@@ -104,22 +107,23 @@ export const getOrganizationSecurity = authQuery
 export const getSecurityFeatures = authAction
     .use(rateLimit("organization/security"))
     .input({})
-    .output(v.object({ auditLog: v.boolean(), signInRule: v.boolean(), sso: v.boolean() }))
+    .output(v.object({ auditLog: v.boolean(), domainJoin: v.boolean(), signInRule: v.boolean(), sso: v.boolean() }))
     .action(async ({ ctx }) => {
         const organization = ctx.user.activeOrganization;
 
         if (organization?.role !== "owner") {
-            return { auditLog: false, signInRule: false, sso: false };
+            return { auditLog: false, domainJoin: false, signInRule: false, sso: false };
         }
 
         const caller = { organizationId: organization.id, userId: ctx.user.userId };
-        const [auditLog, signInRule, sso] = await Promise.all([
+        const [auditLog, domainJoin, signInRule, sso] = await Promise.all([
             isSecurityFeatureOn("auditLog", caller),
+            isSecurityFeatureOn("domainJoin", caller),
             isSecurityFeatureOn("signInRule", caller),
             isSecurityFeatureOn("sso", caller),
         ]);
 
-        return { auditLog, signInRule, sso };
+        return { auditLog, domainJoin, signInRule, sso };
     });
 
 /** The members who could not pass the sign-in rule today: no authenticator app, passkey or single sign-on on their account. */
@@ -168,6 +172,7 @@ const RULE_FEATURE: Readonly<Record<SignInRule, SecurityFeature>> = { sso: "sso"
 
 interface RuleChange {
     auditLog?: boolean;
+    domainJoin?: boolean;
     signInRule?: SignInRule | null;
 }
 
@@ -221,6 +226,16 @@ export const setAuditLog = authAction
     .input({ expectedRevision: v.number(), isOn: v.boolean(), organizationId: v.string().max(MAX_LENGTH.id) })
     .output(v.object({ revision: v.number() }))
     .action(async ({ args, ctx }): Promise<{ revision: number }> => await saveRuleChange(ctx, args, { auditLog: args.isOn }, args.isOn ? "auditLog" : null));
+
+/** Let people with an address of a proved domain join by themselves, or stop it. Owner only. Those who joined stay. */
+export const setDomainJoin = authAction
+    .use(refuseImpersonated("An organization's security rules cannot be changed while impersonating"))
+    .use(rateLimit("organization/security"))
+    .input({ expectedRevision: v.number(), isOn: v.boolean(), organizationId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ revision: v.number() }))
+    .action(
+        async ({ args, ctx }): Promise<{ revision: number }> => await saveRuleChange(ctx, args, { domainJoin: args.isOn }, args.isOn ? "domainJoin" : null),
+    );
 
 /**
  * The way back in for an organization whose only owner lost every second factor: an administrator of the installation clears its
