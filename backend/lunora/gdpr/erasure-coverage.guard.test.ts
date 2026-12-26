@@ -317,6 +317,8 @@ describe("account erasure covers every table", { timeout: SCAN_TIMEOUT_MS }, () 
 
 /** Tables keyed by a chat that the chat's own deletion leaves in place, and why. */
 const THREAD_KEPT: Record<string, string> = {
+    acpGatewayTokens:
+        "the ledger of what a coding agent's token was allowed to spend: hashes and counts, no chat content, and a revoke the gateway may still owe; pruned after expiry (`acp/lib/gateway-token.ts#pruneLedger`) and erased with the account",
     deviceCalls: "a call to a paired computer, swept a fixed time after it was made (`devices/internal.ts`)",
     embeddings_128: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_256: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
@@ -330,20 +332,13 @@ const THREAD_KEPT: Record<string, string> = {
     persistentStreams: "a reply's live stream, swept after it ended (`chat/streaming/persistent/purge.ts`)",
     pullRequestGuides: "the guide belongs to the pull request; the chat is only where it was written",
     taskRuns: "a run belongs to its task and is deleted with it (`tasks/functions.ts`)",
+    usageBackfill:
+        "one row per person: `threadId` is only the cursor of the walk over the person's chats, with no chat content, and a walk that stands on a deleted chat reads nothing and moves on (`usage/backfill.ts`)",
 };
 
 /** Keyed by a chat and kept after it is deleted until the account is erased: not decided whether the chat's deletion should take them. */
 const THREAD_PENDING: Record<string, string> = {
-    acpCheckpoints: "a coding agent's file checkpoints of the chat's turns",
-    acpGatewayTokens: "a coding agent's sign-in tokens for the chat",
-    acpHandoffWork: "a coding agent's hand-off state",
-    acpSessions: "a coding agent's session for the chat: ended with it, and the row stays",
-    browserSessions: "a cloud browser session of the chat, with the last address it had open",
     codingAgentRuns: "a coding agent's runs for the chat",
-    knowledgeCollectionLinks: "the links from the chat to knowledge collections",
-    sandboxSessions: "a sandbox the chat used: ended, and the row stays",
-    skillInvocations: "the log of skills run in the chat",
-    usageBackfill: "usage rows being counted back for the chat",
 };
 
 describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_TIMEOUT_MS }, () => {

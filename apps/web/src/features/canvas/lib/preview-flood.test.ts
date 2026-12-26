@@ -12,6 +12,15 @@ it("reads a page's messages up to the limit, drops the rest, reports a flood, an
     expect(gate(1, 1000)).toBe("ok");
 });
 
+it("counts two frames that take turns each on its own, so neither escapes the limit", () => {
+    const gate = createFloodGate();
+    const results = Array.from({ length: 2 * (FLOOD_PER_SECOND + 1) }, (_, index) => gate((index % 2) + 1, 0));
+
+    expect(results.filter((result) => result === "flood").length).toBeGreaterThan(0);
+    expect(gate(3, 0)).toBe("ok");
+    expect(gate(1, 1000)).toBe("ok");
+});
+
 it("lets a page that restarts itself have its document again, unless it does so without a pause", () => {
     const isAllowed = createReloadGate();
 
