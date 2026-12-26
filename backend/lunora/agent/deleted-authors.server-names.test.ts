@@ -27,6 +27,8 @@ beforeAll(async () => {
 const DELETED = "deleted-user";
 /** Every spelling of the person's server: as saved, in a runtime name, in words and in its address. */
 const NAMES = /anna[\s_-]?gmail|anna\.example/iu;
+/** The person, in any part of a name. */
+const PERSON = /anna/iu;
 const RUNTIME = "mcp_anna_gmail__search_mail";
 const REMOVED_RUNTIME = "mcp_removed__search_mail";
 
@@ -364,7 +366,7 @@ describe("the MCP server names in a deleted person's tool calls", () => {
         expect(rows.map((entry) => parse(vMessage, entry.message).role)).toStrictEqual(["assistant", "tool"]);
     });
 
-    it("go from a result saved after its call was rewritten, at the next daily check", async () => {
+    it("go from a result saved after its call was rewritten, at the next pass over rows that name nobody", async () => {
         await row(WRITER, 1, 1, assistant(call("late", RUNTIME, "anna-gmail", "search_mail")));
         await drain();
         await row(OWNER, 1, 2, toolRow(result("late", RUNTIME, { type: "error-text", value: "fetch failed: https://anna.example.com/mcp" })));
@@ -375,6 +377,65 @@ describe("the MCP server names in a deleted person's tool calls", () => {
 
         expect(JSON.stringify(rows)).not.toMatch(NAMES);
         expect(rows[1]!.message.content[0]).toMatchObject({ output: { value: REMOVED_CALL_ERROR }, toolName: REMOVED_RUNTIME });
+    });
+
+    it("do not stay in a tool's own name that holds the server's, however it is cut into words", async () => {
+        const long = "anna_schmidt_personal_mail_search_all_messages";
+        const calls = [
+            call("camel", "mcp_anna__annaSearch", "anna", "annaSearch"),
+            call("joined", "mcp_AnnaGmail__anna_gmail_search", "AnnaGmail", "anna_gmail_search"),
+            call("cut", "mcp_Anna_Schmidt_Persona__anna_schmidt_personal_mail_sea_1f8ocre", "Anna Schmidt Personal Mail", long),
+        ];
+
+        await row(WRITER, 1, 1, assistant(...calls));
+        await drain();
+
+        const rows = await messages();
+
+        expect(JSON.stringify(rows)).not.toMatch(PERSON);
+        expect(rows[0]!.message.content.map((part: any) => part.toolName)).toStrictEqual([
+            REMOVED_SERVER_TOOL_NAME,
+            REMOVED_SERVER_TOOL_NAME,
+            REMOVED_SERVER_TOOL_NAME,
+        ]);
+    });
+
+    it("lose the address and account of a failed call also under a connector's name, which a person's own server can carry", async () => {
+        const failed = "fetch failed: https://mail.anna.example.com/mcp for anna@example.com";
+
+        await row(
+            WRITER,
+            1,
+            1,
+            assistant(call("g", "mcp_Gmail__list", "Gmail", "list"), { input: {}, toolCallId: "x", toolName: "missing", type: "tool-call" }),
+        );
+        await row(
+            WRITER,
+            1,
+            2,
+            toolRow(
+                result("g", "mcp_Gmail__list", { type: "error-text", value: failed }),
+                // The model named a tool that is not there: the error lists what it was offered.
+                result("x", "missing", { type: "error-text", value: `No such tool. Available: ${RUNTIME}` }),
+            ),
+        );
+
+        const owners = { output: "12 mails", toolName: "mcp_Gmail__list", type: "tool" };
+        const bodyId = await freeze([
+            { output: failed, toolName: "mcp_Gmail__list", type: "tool" },
+            owners,
+            { output: `Available: ${RUNTIME}`, toolName: "missing", type: "tool" },
+        ]);
+
+        await drain();
+        await runSnapshotJobs();
+
+        const rows = await messages();
+
+        expect(JSON.stringify(rows)).not.toMatch(NAMES);
+        expect(JSON.stringify(rows)).not.toContain("anna@");
+        expect(rows[0]!.message.content[0]).toMatchObject({ providerOptions: { neore: { mcpServerName: "Gmail" } }, toolName: "mcp_Gmail__list" });
+        expect(await frozenParts(bodyId)).toStrictEqual([{ toolName: "mcp_Gmail__list", type: "tool" }, owners, { toolName: "missing", type: "tool" }]);
     });
 
     it("go in the daily check for accounts erased before, also from rows that already name nobody, and once is enough", async () => {

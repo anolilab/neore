@@ -56,7 +56,7 @@ const TURN_BYTES = 4 * 1024 * 1024;
 type RemovedByThread = Map<string, RemovedNames>;
 
 const removedOf = (removed: RemovedByThread, threadId: string): RemovedNames => {
-    const noted = removed.get(threadId) ?? { serverNames: new Set<string>(), toolNames: new Set<string>() };
+    const noted = removed.get(threadId) ?? { failedNames: new Set<string>(), serverNames: new Set<string>(), toolNames: new Set<string>() };
 
     removed.set(threadId, noted);
 
@@ -64,13 +64,14 @@ const removedOf = (removed: RemovedByThread, threadId: string): RemovedNames => 
 };
 
 /** A job a chat: its links alone are up to 34 global statements. */
-const scrubSnapshotsOf = async (ctx: MutationCtx, removed: RemovedNames): Promise<void> => {
-    for (const [threadId, { serverNames, toolNames }] of removed) {
-        if (serverNames.size === 0 && toolNames.size === 0) {
+const scrubSnapshotsOf = async (ctx: MutationCtx, removed: RemovedByThread): Promise<void> => {
+    for (const [threadId, { failedNames, serverNames, toolNames }] of removed) {
+        if (failedNames.size === 0 && serverNames.size === 0 && toolNames.size === 0) {
             continue;
         }
 
         await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.scrubSnapshotNames, {
+            failedNames: [...failedNames],
             serverNames: [...serverNames],
             threadId,
             toolNames: [...toolNames],
@@ -81,13 +82,14 @@ const scrubSnapshotsOf = async (ctx: MutationCtx, removed: RemovedNames): Promis
 /** {@link removeServerNamesFromSnapshots}, on the chat owner's shard. Safe to repeat. */
 export const scrubSnapshotNames = internalMutation
     .input({
+        failedNames: v.sensitive(v.array(v.string())),
         serverNames: v.sensitive(v.array(v.string())),
         threadId: v.string().max(MAX_LENGTH.id),
         toolNames: v.sensitive(v.array(v.string())),
     })
     .output(v.null())
-    .mutation(async ({ args: { serverNames, threadId, toolNames }, ctx }) => {
-        await removeServerNamesFromSnapshots(ctx, threadId as Id<"threads">, { serverNames, toolNames });
+    .mutation(async ({ args: { failedNames, serverNames, threadId, toolNames }, ctx }) => {
+        await removeServerNamesFromSnapshots(ctx, threadId as Id<"threads">, { failedNames, serverNames, toolNames });
 
         return null;
     });
@@ -156,11 +158,7 @@ const withoutServerNames = async (
     // A model call's warnings can name a tool it was offered and never called. Diagnostics: dropped rather than rewritten.
     const warnings = JSON.stringify(row.warnings ?? []);
     const isWarningNamed = withoutNames(warnings, serverNames) !== warnings;
-    let bytes = 0;
-
-    if (calls.size > 0) {
-        bytes = await withoutResultNames(ctx, row, calls, names);
-    }
+    const bytes = calls.size > 0 ? await withoutResultNames(ctx, row, calls, names) : 0;
 
     const changes = {
         ...(content && { message: { ...(row.message as { content?: unknown }), content } }),
@@ -519,7 +517,7 @@ export const pseudonymiseGoneAuthors = internalMutation
 
             if (userId === undefined) {
                 if (by === "mask") {
-                    // Once a month: it reads every such row, for those rewritten before the server names went and results saved late.
+                    // Once a month, as it reads every such row: for those rewritten before the server names went, and a result saved after its call was.
                     if (await claimOnce(ctx, "gone-authors-server-names", ownerId, 30 * DAY_MS, ownerId)) {
                         await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.pseudonymiseGoneAuthors, { by: "removed" });
                     }
