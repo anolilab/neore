@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/t
 import { Textarea } from "@neore/ui/components/textarea";
 import { useMutation } from "@tanstack/react-query";
 import { Braces, FileText, FolderTree, Loader2, MessageCircleQuestionIcon, MessageSquare, PinIcon, Sparkles } from "lucide-react";
-import type { FC, MouseEvent as ReactMouseEvent } from "react";
+import type { FC } from "react";
 import { Activity, lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import AsidePanel from "@/features/chat/aside/aside-panel";
@@ -23,12 +23,12 @@ import useModelCombobox from "@/features/chat/model-settings/use-model-combobox"
 import PinsSidebarTab from "@/features/chat/pins/pins-sidebar-tab";
 import ApplyPresetMenu from "@/features/chat/prompt-improvement/components/apply-preset-menu";
 import SystemPromptOptimizerDialog from "@/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog";
-import { RIGHT_SIDEBAR_MAX_WIDTH, RIGHT_SIDEBAR_MIN_WIDTH, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import PromptsSidebarTab from "@/features/prompts/components/prompts-sidebar-tab";
 import ThreadVariablesConfig from "@/features/prompts/components/thread-variables-config";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import SidebarResizeHandle from "./sidebar-resize-handle";
 import type { ThreadContextRecord } from "./thread-context";
 import ThreadContext from "./thread-context";
 import { effectiveRightSidebarTab, isTextModelId } from "./use-thread-context-shown";
@@ -243,69 +243,13 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
     );
 };
 
-// Minimum center content width to always keep visible
-const MIN_CENTER_WIDTH = 320;
-// Left sidebar width from route.tsx: calc(var(--spacing) * 66) = 264px
-const LEFT_SIDEBAR_WIDTH = 264;
-
-const SidebarResizeHandle: FC = () => {
-    const setRightSidebarWidth = useUIStateStore((s) => s.setRightSidebarWidth);
-    const isLeftSidebarOpen = useUIStateStore((s) => s.sidebars["left"]?.isOpen ?? true);
-
-    const handleMouseDown = (e: ReactMouseEvent) => {
-        e.preventDefault();
-
-        // Compute effective max before drag starts so it's stable during the gesture
-        const occupiedByLeft = isLeftSidebarOpen ? LEFT_SIDEBAR_WIDTH : 0;
-        const effectiveMax = Math.min(RIGHT_SIDEBAR_MAX_WIDTH, window.innerWidth - occupiedByLeft - MIN_CENTER_WIDTH);
-
-        let lastWidth = 0;
-
-        const handleMouseMove = (moveEvent: MouseEvent) => {
-            const newWidth = Math.min(effectiveMax, Math.max(RIGHT_SIDEBAR_MIN_WIDTH, window.innerWidth - moveEvent.clientX));
-
-            lastWidth = newWidth;
-            // Direct DOM update avoids React re-renders during drag
-            const wrapper = document.querySelector("[data-sidebar-right-wrapper]") as HTMLElement | null;
-
-            if (wrapper) {
-                wrapper.style.setProperty("--sidebar-width", `${newWidth}px`);
-            }
-        };
-
-        const handleMouseUp = () => {
-            if (lastWidth > 0) {
-                setRightSidebarWidth(lastWidth);
-            }
-
-            document.body.style.cursor = "";
-            document.body.style.userSelect = "";
-            document.removeEventListener("mousemove", handleMouseMove);
-            document.removeEventListener("mouseup", handleMouseUp);
-        };
-
-        document.body.style.cursor = "col-resize";
-        document.body.style.userSelect = "none";
-        document.addEventListener("mousemove", handleMouseMove);
-        document.addEventListener("mouseup", handleMouseUp);
-    };
-
-    return (
-        <div
-            aria-hidden="true"
-            className="hover:bg-sidebar-border/60 active:bg-sidebar-border absolute top-0 left-0 z-50 h-full w-1 cursor-col-resize transition-colors"
-            onMouseDown={handleMouseDown}
-        />
-    );
-};
-
 /** The details panel of a chat that is locked and not unlocked yet: it shows nothing of the chat. */
 export const LockedThreadSidebar: FC = () => {
     const { t } = useLingui();
 
     return (
         <Sidebar
-            className="[&>div]:border-border [&>div]:bg-surface-panel top-(--shell-top) h-[calc(100svh-var(--shell-top))] pr-2 pb-2 [&>div]:rounded-[14px] md:[&>div]:border"
+            className="[&>div]:border-border [&>div]:bg-surface-panel top-(--shell-top) h-[calc(100svh-var(--shell-top))] pe-2 pb-2 [&>div]:rounded-[14px] md:[&>div]:border"
             collapsible="offcanvas"
             data-focus-area="panel"
             name="right"
@@ -343,7 +287,7 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
 
     return (
         <Sidebar
-            className="[&>div]:border-border [&>div]:bg-surface-panel top-(--shell-top) h-[calc(100svh-var(--shell-top))] pr-2 pb-2 [&>div]:rounded-[14px] md:[&>div]:border"
+            className="[&>div]:border-border [&>div]:bg-surface-panel top-(--shell-top) h-[calc(100svh-var(--shell-top))] pe-2 pb-2 [&>div]:rounded-[14px] md:[&>div]:border"
             collapsible="offcanvas"
             data-focus-area="panel"
             name="right"

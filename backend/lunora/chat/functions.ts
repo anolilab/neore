@@ -8918,19 +8918,14 @@ export const listMCPToolsMeta = authAction
 
         const { createMCPClient } = await import("@ai-sdk/mcp");
         const { assertSafeMcpUrl, headersToRecord } = await import("./lib/mcp-tools");
+        const { mcpTransport } = await import("./lib/mcp-transport");
 
         const serverResults = await Promise.allSettled(
             servers.map(async (config) => {
                 assertSafeMcpUrl(config.url);
 
                 const headers = headersToRecord(config.headers);
-                const client = await createMCPClient({
-                    transport: {
-                        type: config.protocol,
-                        url: config.url,
-                        ...(headers && { headers }),
-                    },
-                });
+                const client = await createMCPClient({ transport: mcpTransport(config, headers) });
 
                 try {
                     const { tools } = await client.listTools();
