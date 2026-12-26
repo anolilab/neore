@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { localWorkers } from "./local-limits";
+import { localLimits, localWorkers } from "./local-limits";
 
 describe(localWorkers, () => {
     it.each([
@@ -12,5 +12,24 @@ describe(localWorkers, () => {
         { cores: 2, expected: 2, load: 0 },
     ])("takes $expected workers of $cores cores at load $load", ({ cores, expected, load }) => {
         expect(localWorkers(cores, load)).toBe(expected);
+    });
+});
+
+describe(localLimits, () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it("gives every config of a run the first answer", () => {
+        vi.stubEnv("CI", "");
+        vi.stubEnv("NEORE_LOCAL_WORKERS", "3");
+
+        expect(localLimits()).toStrictEqual({ maxWorkers: 3 });
+    });
+
+    it("leaves CI to Vitest", () => {
+        vi.stubEnv("CI", "true");
+
+        expect(localLimits()).toStrictEqual({});
     });
 });

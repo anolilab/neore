@@ -13,5 +13,17 @@ export const localWorkers = (cores: number, load: number): number => {
     return Math.min(half, Math.max(Math.min(4, half), Math.round(cores - load)));
 };
 
-/** Spread into a project's `test` config. */
-export const localLimits = (): { maxWorkers?: number } => (process.env.CI ? {} : { maxWorkers: localWorkers(availableParallelism(), loadavg()[0] ?? 0) });
+/**
+ * Spread into a project's `test` config. The first answer of a run is kept in the environment: Vitest evaluates a config
+ * file again for each project that has its own plugins (the Storybook modes), and refuses projects of one group whose
+ * `maxWorkers` differ, which a load that moved in between would cause.
+ */
+export const localLimits = (): { maxWorkers?: number } => {
+    if (process.env.CI) {
+        return {};
+    }
+
+    process.env.NEORE_LOCAL_WORKERS ??= String(localWorkers(availableParallelism(), loadavg()[0] ?? 0));
+
+    return { maxWorkers: Number(process.env.NEORE_LOCAL_WORKERS) };
+};
