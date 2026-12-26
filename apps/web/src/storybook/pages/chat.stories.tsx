@@ -185,6 +185,8 @@ export const VoiceTake: Story = {
             useChatUIStore.getState().clearComposer();
         };
     },
+    // The button is a chunk of its own. Loaded before the play, so that building it does not count against the wait for the button.
+    loaders: [async () => await import("@/features/chat/thread/composer-voice-input")],
     // No realtime token: the take runs on the browser's own recognition.
     parameters: { msw: { handlers: { speech: http.post("/api/scribe-token", () => new HttpResponse(null, { status: 404 })) } } },
     play: async ({ canvas }) => {
