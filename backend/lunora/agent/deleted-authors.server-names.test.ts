@@ -10,9 +10,11 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { REMOVED_CALL_ERROR } from "../chat/lib/removed-server-labels";
 import { computeTaint } from "../devices/lib/taint";
 import { runInShard } from "../lib/shard-context";
+import { parse } from "../lib/validators";
 import schema from "../schema";
 import { pseudonymiseAuthorBatch, pseudonymiseGoneAuthors, scrubSnapshotNames, sweepGoneAuthors } from "./deleted-authors";
 import { toUIMessages } from "./ui-messages";
+import { vMessage } from "./validators";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -274,6 +276,43 @@ describe("the MCP server names in a deleted person's tool calls", () => {
             tool("mcp_owner_crm__list"),
             { text: "Done", type: "text" },
         ]);
+    });
+
+    it("go from a secret tool's result, which repeats its input, and from the row's error and warnings", async () => {
+        const secret = { fields: [{ name: "key", use: { header: "Authorization", kind: "mcp_header", server: "anna-gmail" } }] };
+
+        await row(
+            WRITER,
+            1,
+            1,
+            assistant(call("call", RUNTIME, "anna-gmail", "search_mail"), { input: secret, toolCallId: "ask", toolName: "requestSecret", type: "tool-call" }),
+            {
+                error: "anna-gmail did not answer",
+                warnings: [{ message: `${RUNTIME} has no schema`, type: "other" }],
+            },
+        );
+        await row(OWNER, 1, 2, toolRow({ ...result("ask", "requestSecret", { type: "json", value: { status: "saved" } }), input: secret }));
+
+        await drain();
+
+        const rows = await messages();
+
+        expect(JSON.stringify(rows)).not.toMatch(NAMES);
+        expect(rows[0]).not.toHaveProperty("warnings");
+        expect(rows.map((entry) => parse(vMessage, entry.message).role)).toStrictEqual(["assistant", "tool"]);
+    });
+
+    it("go from a result saved after its call was rewritten, at the next daily check", async () => {
+        await row(WRITER, 1, 1, assistant(call("late", RUNTIME, "anna-gmail", "search_mail")));
+        await drain();
+        await row(OWNER, 1, 2, toolRow(result("late", RUNTIME, { type: "error-text", value: "fetch failed: https://anna.example.com/mcp" })));
+
+        await check();
+
+        const rows = await messages();
+
+        expect(JSON.stringify(rows)).not.toMatch(NAMES);
+        expect(rows[1]!.message.content[0]).toMatchObject({ output: { value: REMOVED_CALL_ERROR }, toolName: REMOVED_SERVER_TOOL_NAME });
     });
 
     it("go in the daily check for accounts erased before, also from rows that already name nobody, and once is enough", async () => {

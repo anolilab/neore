@@ -48234,6 +48234,7 @@ msgstr "Too many wrong codes. Try again in 15 minutes."
 #: src/features/chat/sharing/shared-thread-page.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
 #: src/features/chat/thread/tool-approval.tsx
+#: src/features/devices/components/device-tool-call.tsx
 msgid "Tool"
 msgstr "Tool"
 

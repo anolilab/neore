@@ -8,6 +8,7 @@
  * - once a day each shard in use looks for authors that have no account any more ({@link sweepGoneAuthors}): one erased before the erasure did
  *   this, or a row written after its last pass.
  */
+import { REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -17,7 +18,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { handOverBrowserSessions } from "../browser/gdpr";
 import { eraseRequestsStartedBy, erasePersistentStreamsForUser, pseudonymisePresentationsOf, removeServerNamesFromSnapshots } from "../chat/gdpr";
 import { withoutRunBy } from "../chat/lib/media-run-stamp";
-import { type RemovedCalls, withoutOwnServerNames, withoutOwnServerResults, withoutRuntimeNames } from "../chat/lib/removed-server-labels";
+import { type RemovedCalls, withoutNames, withoutOwnServerNames, withoutOwnServerResults } from "../chat/lib/removed-server-labels";
 import type { BatchResult } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { SWEEP_CALL_BUDGET } from "../gdpr/owner-sweep";
@@ -43,11 +44,12 @@ const MESSAGES_PER_READ = 4;
 const MESSAGE_BATCH_BYTES = 8 * 1024 * 1024;
 
 /** Rows one job of the daily check looks at again for names left behind: a row reaches 2 MB, a transaction reads 32. */
-const LEFT_PAGE = 8;
+const LEFT_PAGE = 4;
 
 /** Rows read after a call for its results, a few at a time: they are saved at later steps of the same turn. */
 const TURN_ROWS = 100;
-const TURN_PAGE = 4;
+const TURN_PAGE = 2;
+const TURN_BYTES = 4 * 1024 * 1024;
 
 /** What a batch took out of the rows of one chat, for what was copied from them (`scrubSnapshotNames`). */
 type RemovedNames = Map<string, { serverNames: Set<string>; toolNames: Set<string> }>;
@@ -60,15 +62,18 @@ const noteRemovedNames = (removed: RemovedNames, threadId: string, calls: Remove
             noted.serverNames.add(name);
         }
 
-        if (toolName.startsWith("mcp_")) {
+        // A call rewritten earlier has nothing left to copy the removal to.
+        if (toolName.startsWith("mcp_") && toolName !== REMOVED_SERVER_TOOL_NAME) {
             noted.toolNames.add(toolName);
         }
     }
 
-    removed.set(threadId, noted);
+    if (noted.serverNames.size > 0 || noted.toolNames.size > 0) {
+        removed.set(threadId, noted);
+    }
 };
 
-/** A job a chat: its links alone are up to 41 global statements. */
+/** A job a chat: its links alone are up to 34 global statements. */
 const scrubSnapshotsOf = async (ctx: MutationCtx, removed: RemovedNames): Promise<void> => {
     for (const [threadId, { serverNames, toolNames }] of removed) {
         await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.scrubSnapshotNames, {
@@ -115,7 +120,7 @@ const withoutResultNames = async (ctx: MutationCtx, row: Doc<"messages">, calls:
 
     dropAnswered(unanswered, contentOf(row));
 
-    for (let read = 0; read < TURN_ROWS && unanswered.size > 0; read += TURN_PAGE) {
+    for (let read = 0; read < TURN_ROWS && bytes < TURN_BYTES && unanswered.size > 0; read += TURN_PAGE) {
         const later = await ctx.db
             .query("messages")
             .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", row.threadId).eq("order", row.order).gt("stepOrder", after))
@@ -149,9 +154,13 @@ const withoutServerNames = async (
     ctx: MutationCtx,
     row: Doc<"messages">,
     removed: RemovedNames,
-): Promise<{ bytes: number; changes: { error?: string; message?: unknown } | undefined }> => {
+): Promise<{ bytes: number; changes: { error?: string; message?: unknown; warnings?: undefined } | undefined }> => {
     const { calls, content } = withoutOwnServerNames(contentOf(row));
-    const error = row.error === undefined ? undefined : withoutRuntimeNames(row.error);
+    const serverNames = [...calls.values()].flatMap((call) => call.serverNames);
+    const error = row.error === undefined ? undefined : withoutNames(row.error, serverNames);
+    // A model call's warnings can name a tool it was offered and never called. Diagnostics: dropped rather than rewritten.
+    const warnings = JSON.stringify(row.warnings ?? []);
+    const isWarningNamed = withoutNames(warnings, serverNames) !== warnings;
     let bytes = 0;
 
     if (calls.size > 0) {
@@ -159,7 +168,11 @@ const withoutServerNames = async (
         bytes = await withoutResultNames(ctx, row, calls);
     }
 
-    const changes = { ...(content && { message: { ...(row.message as { content?: unknown }), content } }), ...(error !== row.error && { error }) };
+    const changes = {
+        ...(content && { message: { ...(row.message as { content?: unknown }), content } }),
+        ...(error !== row.error && { error }),
+        ...(isWarningNamed && { warnings: undefined }),
+    };
 
     return { bytes, changes: Object.keys(changes).length > 0 ? changes : undefined };
 };

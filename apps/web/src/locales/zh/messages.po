@@ -48235,6 +48235,7 @@ msgstr "错误验证码次数过多。请在 15 分钟后重试。"
 #: src/features/chat/sharing/shared-thread-page.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
 #: src/features/chat/thread/tool-approval.tsx
+#: src/features/devices/components/device-tool-call.tsx
 msgid "Tool"
 msgstr "工具"
 

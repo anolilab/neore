@@ -63,11 +63,10 @@ const mapStrings = (value: unknown, change: (text: string) => string): unknown =
     return value;
 };
 
-export const withoutRuntimeNames = (text: string): string =>
-    text.replaceAll(RUNTIME_NAMES, (name) => (isOwnRuntimeName(name) ? REMOVED_SERVER_TOOL_NAME : name));
+const withoutRuntimeNames = (text: string): string => text.replaceAll(RUNTIME_NAMES, (name) => (isOwnRuntimeName(name) ? REMOVED_SERVER_TOOL_NAME : name));
 
-/** `text` without any spelling of the names: "anna-gmail" is also "Anna Gmail" and "anna_gmail". */
-const withoutNames = (text: string, serverNames: ReadonlyArray<string>): string => {
+/** `text` without the person's runtime names, and without any spelling of the server names: "anna-gmail" is also "Anna Gmail" and "anna_gmail". */
+export const withoutNames = (text: string, serverNames: ReadonlyArray<string>): string => {
     let result = withoutRuntimeNames(text);
 
     for (const name of serverNames) {
@@ -131,7 +130,15 @@ const rewriteCall = (part: Part, calls: RemovedCalls): Part => {
     }
 
     const neore = part.providerOptions?.neore;
-    const label = typeof neore?.mcpServerName === "string" && neore.mcpServerRemoved !== true ? neore.mcpServerName : undefined;
+
+    // Rewritten on an earlier pass: all that can be left is a result saved since.
+    if (neore?.mcpServerRemoved === true) {
+        calls.set(toolCallId, { serverNames: [], toolName });
+
+        return part;
+    }
+
+    const label = typeof neore?.mcpServerName === "string" ? neore.mcpServerName : undefined;
     const isOwn = isOwnRuntimeName(toolName);
 
     if (!isOwn && (label === undefined || CATALOGUE_NAMES.has(label))) {
@@ -173,7 +180,11 @@ const rewriteResult = (part: Part, calls: RemovedCalls, ownRow: boolean): Part =
 
     const { toolName } = part;
     const call = typeof part.toolCallId === "string" ? calls.get(part.toolCallId) : undefined;
-    const answers = call !== undefined && (toolName === call.toolName || toolName === REMOVED_SERVER_TOOL_NAME) ? call : undefined;
+    // A call that lost its name earlier says its runtime name no more, while a result saved since still does.
+    const isSameTool =
+        call !== undefined &&
+        (toolName === call.toolName || toolName === REMOVED_SERVER_TOOL_NAME || (call.toolName === REMOVED_SERVER_TOOL_NAME && isOwnRuntimeName(toolName)));
+    const answers = isSameTool ? call : undefined;
 
     // On somebody else's row only the results of the person's calls are touched: their other results are about their own servers.
     if (!ownRow && answers === undefined) {
@@ -188,14 +199,20 @@ const rewriteResult = (part: Part, calls: RemovedCalls, ownRow: boolean): Part =
 
     const isRemovedServer = isOwnRuntimeName(toolName) || (answers !== undefined && !SECRET_SERVER_TOOLS.has(toolName));
     const serverNames = new Set(answers?.serverNames);
-    let { output, result } = part;
+    let { input, output, result } = part;
 
     if (SECRET_SERVER_TOOLS.has(toolName)) {
+        // A step's result repeats the input of its call.
+        input = withoutServerKeys(input, serverNames);
         output = withoutServerKeys(output, serverNames) as Part["output"];
         result = withoutServerKeys(result, serverNames);
     }
 
     const scrub = (value: unknown): unknown => mapStrings(value, (text) => withoutNames(text, [...serverNames]));
+
+    if (SECRET_SERVER_TOOLS.has(toolName)) {
+        input = scrub(input);
+    }
 
     if (output?.type === "error-text" || output?.type === "error-json" || part.isError === true) {
         output = isRemovedServer ? { type: "error-text", value: REMOVED_CALL_ERROR } : (scrub(output) as Part["output"]);
@@ -215,6 +232,7 @@ const rewriteResult = (part: Part, calls: RemovedCalls, ownRow: boolean): Part =
 
     return {
         ...part,
+        ...(input !== undefined && { input }),
         ...(output !== undefined && { output }),
         ...(result !== undefined && { result }),
         toolName: isRemovedServer && toolName.startsWith("mcp_") ? REMOVED_SERVER_TOOL_NAME : toolName,

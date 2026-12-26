@@ -178,10 +178,10 @@ export const removeServerNamesFromSnapshots = async (
     threadId: Id<"threads">,
     removed: { serverNames: ReadonlyArray<string>; toolNames: ReadonlyArray<string> },
 ): Promise<void> => {
-    // Twice the cap a chat holds, for the one link a rollout can add above it: 41 statements at the most.
+    // The cap a chat holds, and the one link a rollout can add above it. A write counts twice: 34 statements at the most.
     const { page } = await ctx.db.chatSnapshots.findMany({
         consistency: "primary",
-        limit: 2 * SNAPSHOT_MAX_PER_THREAD,
+        limit: SNAPSHOT_MAX_PER_THREAD + 1,
         where: { expiresAt: { gt: ctx.now }, threadId },
     });
 
