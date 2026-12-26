@@ -1,12 +1,9 @@
-import { FileTextIcon, GlobeIcon, TextQuoteIcon, XIcon } from "lucide-react";
+import { FileTextIcon, TextQuoteIcon, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { PageContext } from "@/page-context/build";
 import { estimateTokens } from "@/page-context/build";
-
-interface PageContextChipProps {
-    context: PageContext;
-    onRemove: () => void;
-}
+import type { PageOffer } from "@/page-context/page-offer";
 
 const hostOf = (url: string): string => {
     try {
@@ -16,35 +13,82 @@ const hostOf = (url: string): string => {
     }
 };
 
+interface PageCardProps {
+    icon: ReactNode;
+    onRemove: () => void;
+    /** What the card is called to a screen reader before its title. */
+    prefix: string;
+    removeLabel: string;
+    subtitle: string;
+    title: string;
+}
+
+/** A page in the message box: its title, where it is from and how much of it, with a way to drop it. */
+function PageCard({ icon, onRemove, prefix, removeLabel, subtitle, title }: PageCardProps) {
+    // Padding, not margin: a margin on the first child would collapse out of the card and leave the edge touching.
+    return (
+        <div className="p-2 pb-0">
+            <div className="border-border flex items-center gap-2.5 rounded-xl border px-3 py-2">
+                <span aria-hidden="true" className="text-muted-foreground shrink-0">
+                    {icon}
+                </span>
+                <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold" title={title}>
+                        <span className="sr-only">{prefix}</span>
+                        {title}
+                    </p>
+                    <p className="text-muted-foreground truncate text-xs">{subtitle}</p>
+                </div>
+                <button
+                    aria-label={removeLabel}
+                    className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+                    onClick={onRemove}
+                    type="button"
+                >
+                    <XIcon aria-hidden="true" className="size-4" />
+                </button>
+            </div>
+        </div>
+    );
+}
+
+interface PageOfferCardProps {
+    offer: PageOffer;
+    onRemove: () => void;
+}
+
+/** The page on offer. Nothing of it is read until the person sends. */
+export function PageOfferCard({ offer, onRemove }: PageOfferCardProps) {
+    return (
+        <PageCard
+            icon={<FileTextIcon className="size-4" />}
+            onRemove={onRemove}
+            prefix="Page offered: "
+            removeLabel="Remove page"
+            subtitle={`${offer.host} · whole page`}
+            title={offer.title}
+        />
+    );
+}
+
+interface PageContextChipProps {
+    context: PageContext;
+    onRemove: () => void;
+}
+
 /** The page that will go with the next message, with a way to drop it. */
 export function PageContextChip({ context, onRemove }: PageContextChipProps) {
-    const Icon = context.text ? FileTextIcon : TextQuoteIcon;
     const kind = context.text ? "Page" : "Selection";
     const tokens = estimateTokens(context);
 
     return (
-        <div className="mx-3 mt-3 flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-2 text-xs dark:border-gray-700 dark:bg-gray-900">
-            <Icon aria-hidden="true" className="size-4 shrink-0 text-gray-500 dark:text-gray-400" />
-            <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-gray-800 dark:text-gray-100" title={context.title}>
-                    <span className="sr-only">{`${kind} attached: `}</span>
-                    {context.title}
-                </p>
-                <p className="flex items-center gap-1 truncate text-gray-500 dark:text-gray-400">
-                    <GlobeIcon aria-hidden="true" className="size-3 shrink-0" />
-                    <span className="truncate">{hostOf(context.url)}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{`${kind}, ~${tokens.toLocaleString()} tokens`}</span>
-                </p>
-            </div>
-            <button
-                aria-label={`Remove attached ${kind.toLowerCase()}`}
-                className="flex size-6 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-200 hover:text-gray-800 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-                onClick={onRemove}
-                type="button"
-            >
-                <XIcon aria-hidden="true" className="size-3.5" />
-            </button>
-        </div>
+        <PageCard
+            icon={context.text ? <FileTextIcon className="size-4" /> : <TextQuoteIcon className="size-4" />}
+            onRemove={onRemove}
+            prefix={`${kind} attached: `}
+            removeLabel={`Remove attached ${kind.toLowerCase()}`}
+            subtitle={`${hostOf(context.url)} · ${kind}, ~${tokens.toLocaleString()} tokens`}
+            title={context.title}
+        />
     );
 }

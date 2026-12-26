@@ -64,7 +64,7 @@ export const TrimmedToolOutput: FC<{ outputRef: ToolOutputRef }> = ({ outputRef 
 
     if (state.status === "error") {
         return (
-            <p className="text-xs text-red-700 dark:text-red-400" role="alert">
+            <p className="text-destructive text-xs" role="alert">
                 {t`Output could not be loaded.`}
             </p>
         );

@@ -5,7 +5,7 @@
  */
 
 const MARKER_CLASS =
-    "ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full bg-gray-200 text-[9px] font-bold text-gray-600 no-underline align-super transition-colors hover:bg-blue-100 hover:text-blue-700 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-blue-900 dark:hover:text-blue-300";
+    "ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full bg-muted text-[9px] font-bold text-muted-foreground no-underline align-super transition-colors hover:bg-accent hover:text-foreground";
 
 /**
  * `url` when it is an absolute http(s) URL, else `undefined`. A source URL

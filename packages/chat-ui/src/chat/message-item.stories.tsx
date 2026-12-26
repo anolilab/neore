@@ -89,6 +89,15 @@ export const UserWithPage: Story = {
     },
 };
 
+/** The caller's name for the model shows instead of its id. */
+export const WithModelName: Story = {
+    args: { message: ASSISTANT, modelName: "Claude Sonnet 4.5" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Claude Sonnet 4.5")).toBeVisible();
+        await expect(canvas.queryByText("anthropic/claude-sonnet-4.5")).toBeNull();
+    },
+};
+
 /** Usage shows a stats line under the reply. */
 export const WithUsage: Story = {
     args: { message: { ...ASSISTANT, usage: { completionTokens: 480, durationMs: 6000, promptTokens: 1200, totalTokens: 1680, ttftMs: 640 } } },

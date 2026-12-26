@@ -8,16 +8,12 @@ interface WorkingBarProps {
     thread: string;
 }
 
-const button =
-    "rounded px-2 py-1 font-medium hover:bg-blue-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-blue-900";
+const button = "rounded px-2 py-1 font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 /** Says that an agent uses the browser right now, and ends it. */
 export function WorkingBar({ onStop, thread }: WorkingBarProps) {
     return (
-        <div
-            className="flex items-center gap-2 border-b border-blue-200 bg-blue-50 px-3 py-1.5 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100"
-            role="status"
-        >
+        <div className="border-border bg-muted text-muted-foreground flex items-center gap-2 border-b px-3 py-1.5 text-xs" role="status">
             <MonitorDotIcon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1">An agent is using a tab in this browser</span>
             <button
