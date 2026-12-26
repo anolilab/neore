@@ -47,7 +47,6 @@ import { systemDb } from "../lib/rls/scope";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
 import { recordSharingEvent } from "../sharing-history/record";
 import { ensureShareCard, findShareCard } from "./share-card";
-import { type StoredRow, storedRows } from "../lib/stored-row";
 
 type Reader = Pick<QueryCtx, "db">;
 
@@ -63,7 +62,7 @@ export const rowsOfThread = async (
     ctx: Reader,
     threadId: Id<"threads">,
     { newestFirst = false, primary = true }: { newestFirst?: boolean; primary?: boolean } = {},
-): Promise<StoredRow<Doc<"threadShares">>[]> => {
+): Promise<Doc<"threadShares">[]> => {
     const { page } = await systemDb(ctx).threadShares.findMany({
         ...(primary && { consistency: "primary" as const }),
         limit: THREAD_ROWS,
@@ -72,7 +71,7 @@ export const rowsOfThread = async (
         where: { threadId },
     });
 
-    return storedRows(page);
+    return page;
 };
 
 /**
@@ -140,7 +139,7 @@ export const revokeOrgShare = async (
 
         statements += 1;
 
-        for (const row of storedRows(page)) {
+        for (const row of page) {
             await ctx.db.delete("threadShares", row._id);
             deleted.add(row._id);
             statements += 2;
@@ -311,5 +310,5 @@ export const membersAmong = async (
         where: { organizationId, userId: { in: owners } },
     });
 
-    return { complete: page.length < limit, present: new Set(storedRows(page).map((member) => member.userId)) };
+    return { complete: page.length < limit, present: new Set(page.map((member) => member.userId)) };
 };

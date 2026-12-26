@@ -19,7 +19,6 @@ import { enqueueJob } from "../lib/job-queue";
 import { logger } from "../lib/logger";
 import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
-import { storedPage, storedRows } from "../lib/stored-row";
 import { MERGE_MARKER_MAX_AGE_MS } from "../lib/account-moves";
 import { mergedGuestTarget } from "../lib/shard-routes";
 import { MAX_LENGTH } from "../lib/validators";
@@ -86,7 +85,7 @@ const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise
             markers.length === 0
                 ? { page: [] }
                 : await ctx.db.threadShares.findMany({ consistency: "primary", limit: markers.length, where: { shareId: { in: markers } } });
-        const settled = new Set(storedRows(rows).map((row) => row.shareId));
+        const settled = new Set(rows.map((row) => row.shareId));
         const unsettled = page.page.filter(
             (thread) => (thread.orgShareId === undefined || !settled.has(thread.orgShareId)) && shareMarkerAge(thread.orgShareId, ctx.now) > SHARE_GRACE_MS,
         );
@@ -134,7 +133,7 @@ const sweepRowsPage = async (ctx: MutationCtx, cursor: string | null): Promise<v
         return;
     }
 
-    const rows = storedPage(await ctx.db.threadShares.findMany({ consistency: "primary", cursor, limit: ROW_PAGE, where: { ownerId: userId } }));
+    const rows = await ctx.db.threadShares.findMany({ consistency: "primary", cursor, limit: ROW_PAGE, where: { ownerId: userId } });
 
     const aged = rows.page.filter((candidate) => ctx.now - candidate.orgSharedAt > SHARE_GRACE_MS);
 
@@ -178,7 +177,7 @@ export const eraseOrganizationShares = internalMutation
     .mutation(async ({ args: { organizationId }, ctx }) => {
         const { page } = await ctx.db.threadShares.findMany({ consistency: "primary", limit: ERASE_PAGE, where: { organizationId } });
 
-        for (const row of storedRows(page)) {
+        for (const row of page) {
             await ctx.db.delete("threadShares", row._id);
         }
 
@@ -197,9 +196,7 @@ export const pruneOrganizationShares = internalMutation
     .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), organizationId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
     .mutation(async ({ args: { cursor, organizationId }, ctx }) => {
-        const shares = storedPage(
-            await ctx.db.threadShares.findMany({ consistency: "primary", cursor: cursor ?? null, limit: PRUNE_PAGE, where: { organizationId } }),
-        );
+        const shares = await ctx.db.threadShares.findMany({ consistency: "primary", cursor: cursor ?? null, limit: PRUNE_PAGE, where: { organizationId } });
         const owners = [...new Set(shares.page.map((row) => row.ownerId))];
 
         if (owners.length === 0) {
@@ -247,7 +244,7 @@ export const sweepOrphanedOrganizationShares = internalMutation
     .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const shares = storedPage(await ctx.db.threadShares.findMany({ consistency: "primary", cursor: args.cursor ?? null, limit: SWEEP_PAGE }));
+        const shares = await ctx.db.threadShares.findMany({ consistency: "primary", cursor: args.cursor ?? null, limit: SWEEP_PAGE });
         const organizationIds = [...new Set(shares.page.map((row) => row.organizationId))];
         const existing = organizationIds.length === 0 ? new Set<string>() : await existingOrganizations(ctx.db, organizationIds);
         // The owners of each organization that still exists, read once per organization and exact (`IN` its owners in this page).

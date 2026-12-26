@@ -1,7 +1,7 @@
 /**
  * The gate in front of the operator routes under `/admin/*` that `LUNORA_ADMIN_TOKEN` opens (`seed-invitations-http.ts`,
- * `email-canonical-backfill-http.ts`, `memory/vector-scope-check-http.ts`). `lunora run` cannot dispatch an internal function, so these routes are how the
- * operator and the deploy reach one.
+ * `email-canonical-backfill-http.ts`, `memory/vector-scope-check-http.ts`): how the operator and the deploy start this work. For a new one-off, `lunora run --internal`
+ * runs an internal function without a route.
  *
  * The rate limit is charged BEFORE the token check and per client IP, so it throttles token guessing, not just successful
  * calls. Unset, the token disables the route (503) rather than opening it. The bearer is compared in constant time.

@@ -7,7 +7,6 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { type StoredRow, storedRows } from "../lib/stored-row";
 
 /** Copies of one grant read to find a live one: nothing keys `(threadId, userId)` unique, but more than a few is a fault. Past them, no access. */
 export const GRANT_COPIES_SCANNED = 4;
@@ -24,14 +23,14 @@ export const findLiveGrant = async (
     threadId: Id<"threads">,
     userId: string,
     { primary = false }: { primary?: boolean } = {},
-): Promise<StoredRow<Doc<"threadAccess">> | null> => {
+): Promise<Doc<"threadAccess"> | null> => {
     const { page } = await ctx.db.threadAccess.findMany({
         ...(primary && { consistency: "primary" as const }),
         limit: GRANT_COPIES_SCANNED,
         where: { threadId, userId },
     });
 
-    return storedRows(page).find((grant) => !isTombstonedGrant(grant)) ?? null;
+    return page.find((grant) => !isTombstonedGrant(grant)) ?? null;
 };
 
 /** Whether anyone holds a grant on `threadId` that is not being deleted (an organization share is {@link threadIsShared}'s field). */
@@ -39,7 +38,7 @@ export const threadHasLiveGrant = async (ctx: Pick<QueryCtx, "db">, threadId: Id
     const { page } = await ctx.db.threadAccess.findMany({ limit: GRANT_COPIES_SCANNED, where: { threadId } });
 
     // Past a page of tombstones, taken as shared: the callers refuse what a shared chat may not do.
-    return page.length === GRANT_COPIES_SCANNED || storedRows(page).some((grant) => !isTombstonedGrant(grant));
+    return page.length === GRANT_COPIES_SCANNED || page.some((grant) => !isTombstonedGrant(grant));
 };
 
 /** The chat's own row, as far as a share check needs it. */
@@ -72,6 +71,6 @@ export const threadSharedWithOthers = async (ctx: Pick<QueryCtx, "db">, thread: 
     // Past a page of copies, taken as shared: the callers refuse what a shared chat may not do.
     return (
         page.length === GRANT_COPIES_SCANNED ||
-        storedRows(page).some((grant) => !isTombstonedGrant(grant) && grant.userId !== ownerId && (grant.expiresAt === undefined || grant.expiresAt > now))
+        page.some((grant) => !isTombstonedGrant(grant) && grant.userId !== ownerId && (grant.expiresAt === undefined || grant.expiresAt > now))
     );
 };

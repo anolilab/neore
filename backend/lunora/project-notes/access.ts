@@ -12,13 +12,12 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { systemDb } from "../lib/rls/scope";
-import type { StoredRow } from "../lib/stored-row";
 import { readableProject } from "../projects/functions";
 import type { NoteLevel } from "./limits";
 
-type NoteProject = StoredRow<Doc<"projects">>;
+type NoteProject = Doc<"projects">;
 
-export type NoteState = StoredRow<Doc<"projectNoteState">>;
+export type NoteState = Doc<"projectNoteState">;
 
 export interface NoteAccess {
     /** An admin is writing as the caller: what they write is not wholly the caller's (`notes.ts#isWhollyBy`). */
