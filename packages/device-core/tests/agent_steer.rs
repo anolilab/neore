@@ -289,6 +289,8 @@ fn a_steer_sent_while_the_last_reply_is_written_goes_on_with_the_turn() {
         2,
         "one more call, as a steer buys no more"
     );
+    // What the person reads: the two replies are told apart by a blank line; the history the model is sent (below) has none.
+    assert_eq!(client.text(), "all done\n\nand the other thing too");
     // The reply had no calls, so the steer is a message of its own after it.
     assert_eq!(
         sent(&mock, 1)[1..],
