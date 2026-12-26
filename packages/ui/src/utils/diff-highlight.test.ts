@@ -152,8 +152,8 @@ describe(readableOnDiff, () => {
                     .padStart(2, "0");
             })
             .join("")}`;
-    // The surfaces the diffs sit on (`global.css`): the code surface, a flat card, `bg-muted/40` over the page or a dialog, and muted in a chat reply.
-    const surfaces = { dark: ["#08090a", "#1d2024", mix("#23262b", 0.4, "#1a1c20"), "#23262b"], light: ["#ffffff", mix("#e9e9e6", 0.4, "#f4f4f2"), "#e9e9e6"] };
+    // The surfaces the diffs sit on (`global.css`): the code surface, a flat card, and `bg-muted/40` over the page or a dialog.
+    const surfaces = { dark: ["#08090a", "#1d2024", mix("#23262b", 0.4, "#1a1c20")], light: ["#ffffff", mix("#e9e9e6", 0.4, "#f4f4f2")] };
     const accent = { dark: "#f4f4f2", light: "#0e0f11" };
     const card = { dark: "#1d2024", light: "#ffffff" };
     const tints = ["#00bc7d", "#fb2c36", "#ff2056"]; // emerald-500, red-500, rose-500

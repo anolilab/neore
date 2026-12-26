@@ -37,14 +37,13 @@ import SetupFixButton from "./setup-fix-dialog";
 
 export type CodingAgentRun = NonNullable<ReturnOf<typeof api.coding_agents.functions.getRun>>;
 
-// Each kind sets its text colour: in a chat reply the typography styles give a `pre` a light one, for a dark block.
 const DIFF_LINE_CLASS: Record<DiffLineKind, string> = {
-    added: "bg-emerald-500/10 text-foreground",
-    context: "text-foreground",
+    added: "bg-emerald-500/10",
+    context: "",
     file: "mt-2 font-semibold text-foreground first:mt-0",
     hunk: "text-sky-700 dark:text-sky-300",
-    meta: "text-muted-foreground/70",
-    removed: "bg-rose-500/10 text-foreground",
+    meta: "text-muted-foreground",
+    removed: "bg-rose-500/10",
 };
 
 const DiffViewer: FC<{ diff: string }> = memo(({ diff }) => {
@@ -188,7 +187,7 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
     };
 
     return (
-        <section aria-labelledby={headingId} className={cn("my-2 w-full max-w-3xl rounded-lg border p-3", className)} ref={sectionRef} tabIndex={-1}>
+        <section aria-labelledby={headingId} className={cn("not-prose my-2 w-full max-w-3xl rounded-lg border p-3", className)} ref={sectionRef} tabIndex={-1}>
             <header className="flex flex-wrap items-center gap-2">
                 <SquareTerminal aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <h3 className="min-w-0 flex-1 truncate text-sm font-medium" id={headingId}>
