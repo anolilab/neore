@@ -6,8 +6,8 @@
 #   H2H_OUT=<the same folder> EVAL_ACP_REAL=<...> pilot.sh gate          # reads stage one's cost; exit 1 when the pilot would pass the ceiling
 #   PILOT_CONFIRM=... H2H_KEY_FILE=<...> H2H_OUT=<same> EVAL_ACP_REAL=<...> pilot.sh stage2     # the rest of the tasks once, then the two repeated tasks again
 #
-# What it runs is in pilot.json: the agents and their shares of the ceiling (10, 18 and 12 dollars), the tasks of the first stage (one of each track: 9 runs), of the second, and the two
-# that are run twice. Every invocation has the closed task network (run.sh refuses without it), a declared window of 200,000 tokens for every agent, a cap of 6 dollars a run (a long session of 30 prompts costs 3 to 5; a fix or a fixture is held to 3 by its task) at the
+# What it runs is in pilot.json: the agents and their shares of the ceiling (11, 16 and 13 dollars), the tasks of the first stage (two fixes, one long session and two fixtures: 5 runs), of the second, and the one
+# that is run twice; the old, easy tasks (`sanity` in pilot.json) are not in the pilot. Every invocation has the closed task network (run.sh refuses without it), a declared window of 200,000 tokens for every agent, a cap of 6 dollars a run (a long session of 30 prompts costs 3 to 5; a fix or a fixture is held to 3 by its task) at the
 # proxy and for the harness (a fix and a fixture are held to 3 by their task), and the key only in the proxy's environment. This script refuses to start without PILOT_CONFIRM.
 set -eu
 

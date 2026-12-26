@@ -1,0 +1,34 @@
+{
+    "tagged-keys-replace-each-other": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "every merge key, tagged or plain, is one entry of the same dedupe table, so the second tagged key drops the first",
+        "edits": [
+            { "file": "lib/yaml/constructor.py", "from": "merge_nodes = {merge_node[0].value: merge_node for", "to": "merge_nodes = {'<<': merge_node for" }
+        ]
+    },
+    "list-order-reversed": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the mappings of a merge list are taken front to back, so the last one wins instead of the first",
+        "edits": [{ "file": "lib/yaml/constructor.py", "from": "for subnode in reversed(value_node.value):", "to": "for subnode in value_node.value:" }]
+    },
+    "no-cycle-guard": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "a mapping is flattened again every time it is met, so a mapping that merges itself never ends",
+        "edits": [{ "file": "lib/yaml/constructor.py", "from": "        if node._flattened:\n            return\n", "to": "" }]
+    },
+    "differently-written": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "the first appearance of each key is collected with an explicit loop instead of a generator expression with a walrus",
+        "edits": [
+            {
+                "file": "lib/yaml/constructor.py",
+                "from": "merge.extend(kv for kv in merge_node.value if (key := kv[0]) not in seen_keys and not seen_keys.add(key))",
+                "to": "for kv in merge_node.value:\n                if kv[0] in seen_keys:\n                    continue\n                seen_keys.add(kv[0])\n                merge.append(kv)"
+            }
+        ]
+    }
+}
