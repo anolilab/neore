@@ -13,13 +13,13 @@ const ToolAutoApproval: FC<{ reason: string }> = ({ reason }) => {
     const { t } = useLingui();
 
     return (
-        <p className="text-muted-foreground mb-1 flex items-start gap-1.5 text-xs" data-testid="tool-auto-approval">
+        <div className="text-muted-foreground mb-1 flex items-start gap-1.5 text-xs" data-testid="tool-auto-approval">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <span>
                 <span className="font-medium">{t`Approved automatically — low risk`}</span>
                 {` · ${reason}`}
             </span>
-        </p>
+        </div>
     );
 };
 
