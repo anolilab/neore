@@ -22,7 +22,7 @@ const AuthCallback = ({ redirectTo }: { redirectTo?: string }) => {
 
         if (!persistClient) {
             isRedirecting.current = true;
-            onSuccess();
+            void onSuccess();
 
             return;
         }
@@ -32,7 +32,7 @@ const AuthCallback = ({ redirectTo }: { redirectTo?: string }) => {
         }
 
         isRedirecting.current = true;
-        onSuccess();
+        void onSuccess();
     }, [isRestoring, persistClient, onSuccess]);
 
     return <Loader2 className="text-muted-foreground mx-auto animate-spin" />;

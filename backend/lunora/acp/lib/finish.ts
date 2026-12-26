@@ -32,6 +32,7 @@ import {
     hostResultText,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
+import { isUnreceived, recordReceipt } from "./unreceived-prompt";
 import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend } from "./withdraw";
 import { recordWorkCheckpoint } from "./work-checkpoint";
 
@@ -263,6 +264,10 @@ export const endHostTurn = async (
 
     // A pull request's guide written by this turn is finished, or failed, by how the turn ended. A turn the agent began itself wrote none.
     const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
+
+    if (opener) {
+        await recordReceipt(ctx, opener, isUnreceived(stream.hostState, end.reason));
+    }
 
     if (!opener || !isOwnTurnRow(opener)) {
         await settleHostGuide(ctx, stream, end.reason);

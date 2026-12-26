@@ -13,6 +13,11 @@ const statusWords = (session: HostSession, isStale: boolean, text: HostRunText):
         return session.lastEventAt === undefined ? text.offlineStatus : fill(text.lastSeen, { when: formatMoment(session.lastEventAt, {}) });
     }
 
+    // The server opens a new session for the next message, so the chat is not over: "Ended" stays for one that takes no message, or whose agent could not start.
+    if (session.status === "ended" && !isSessionClosed(session) && startFailureOf(session) === undefined) {
+        return text.ready;
+    }
+
     return { busy: text.working, ended: text.ended, idle: text.ready, offline: text.offlineStatus, starting: text.starting }[session.status];
 };
 

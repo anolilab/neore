@@ -340,7 +340,15 @@ const CreateAgentApproval: FC<CreateAgentApprovalProps> = ({ agent, approvalId, 
                 <CreateAgentDetails
                     agent={agent}
                     isOwner={isOwner}
-                    onRetry={failed.length > 0 ? () => failed.forEach((query) => query.refetch()) : undefined}
+                    onRetry={
+                        failed.length > 0
+                            ? () => {
+                                  for (const query of failed) {
+                                      void query.refetch();
+                                  }
+                              }
+                            : undefined
+                    }
                     tools={tools}
                 />
             }

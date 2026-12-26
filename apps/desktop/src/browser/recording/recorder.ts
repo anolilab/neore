@@ -5,6 +5,7 @@
  * A picture is painted over where a field holds a secret, or what the person typed, before it is kept anywhere, this process's list included. A page that
  * will not hold still for that gives no picture. What a page itself writes in its text cannot be told apart from the rest of it.
  */
+import { guarded } from "../../guarded.js";
 import type { AgentTab } from "../agent/agent-browser.js";
 import type { Picture } from "../agent/driver.js";
 import type { RecordedMoment, Recording } from "./store.js";
@@ -70,7 +71,12 @@ export class Recorder {
         if (recording.pictures.length >= MAX_PICTURES || recording.bytes >= MAX_BYTES) {
             await this.end(tab.id);
         } else {
-            recording.timer = setTimeout(() => this.end(tab.id), PAUSE_MS);
+            recording.timer = setTimeout(
+                guarded(async () => {
+                    await this.end(tab.id);
+                }),
+                PAUSE_MS,
+            );
             recording.timer.unref();
         }
 
@@ -125,7 +131,7 @@ export class Recorder {
         const begun: Running = { agent, at: this.dependencies.now(), bytes: 0, pictures: [], profile, steps: [] };
 
         if (known !== undefined) {
-            this.end(tab);
+            void this.end(tab);
         }
 
         this.running.set(tab, begun);

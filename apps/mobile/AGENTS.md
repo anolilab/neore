@@ -23,7 +23,7 @@
   web (`recent-searches.ts` in client-runtime). A search is kept when it is submitted, run again, or a chat is opened from it.
 - **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`):
     - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
-    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure.
+    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure. 409 `session_starting` (a computer's agent is still opening, perhaps because of this send; nothing was taken): the same, told in the row above the box, whose Cancel ends the tries (`tries` in the chat screen, apart from the send's own abort, so a try the server took first goes on) and gives the prompt back.
     - A try with no answer (timeout, dropped connection, 5xx) is resent a bounded number of times under the same id.
     - 200 with `duplicate: true`: the first send's ids. Open that chat like any start.
     - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.
@@ -41,7 +41,7 @@
       the next sign-in (a send begun mid-teardown is stopped at once). A stopped send moves no route, leaves its retry
       delay at once (`abortableSleep`), and changes nothing on the screen if its start answers anyway (`afterStart`).
     - A start with `streaming: false` (no `streamToken`) follows no stream: the chat's saved reply is read instead.
-    - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case. Nothing is polled for or resent by the app on its own: a returned prompt waits for its person, and its resend is idempotent.
+    - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case. No returned prompt is polled for or resent by the app on its own: it waits for its person, and its resend is idempotent.
 - **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`, [reference](../../docs/agents/mobile.md#receiving-a-share)) — a share opens a NEW chat with its
   text and files at the message box; nothing is sent. The native payload is taken once and waits in memory for its account; a sign-out drops it. The route
   names it by id, never by content, and the draft carries `draftFrom: "shellLink"` until it is sent or emptied. expo-sharing is patched and built from source
@@ -49,7 +49,7 @@
 - **Files of a message** (`src/chat/attachments/`, [reference](../../docs/agents/mobile.md#files-of-a-message)) — from a share, or the "+" of a cloud chat (camera, photos, files); on the
   phone until Send, which uploads them one at a time and then starts the chat with their `fileIds`. One that fails sends nothing and stays. Types, sizes and the count come from the backend's own
   rules (`file-rules.ts`), and the share settings in `app.json` are tested against them. A file's copy is deleted once it is no longer needed.
-- **Stop** (`src/chat/use-stop-reply.ts`) — shown while `getActiveStreamForThread` answers a stream; cloud: `stopRun`, computer turn (`hostState`): `cancelHostTurn`, both with the `streamId` on screen; a group chat (`stopRun` refuses it): `stopGroupTurn`. It takes Send's place (Send stays only while it can send typed text). A stopped stream ends `done`. Media runs are no stream: not stopped here.
+- **Stop** (`src/chat/use-stop-reply.ts`) — shown while `getActiveStreamForThread` answers a stream; cloud: `stopRun`, computer turn (`hostState`): `cancelHostTurn`, both with the `streamId` on screen; a group chat (`stopRun` refuses it): `stopGroupTurn`. It is the "Replying" row on top of the message box's tray, at rest and open (Send shows beside dictate only while it can send typed text). The box is one line at rest and opens on focus, text, files, a secret or dictation; its field is the same mounted element in both (`chat-composer.tsx`). A stopped stream ends `done`. Media runs are no stream: not stopped here.
 - **A coding agent's form questions** (`src/chat/host-questions/`, [reference](../../docs/agents/mobile.md#form-questions)) — followed only while the reply is a
   computer's turn. Drafts live in `useHostQuestions` at the screen, never in a card. The rules are the backend's (`@neore/backend/acp/question-draft`), shared
   with the web. A refused or failed answer keeps what was typed. A locked chat shows none (the phone has no unlock flow).

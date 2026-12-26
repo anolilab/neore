@@ -25,7 +25,7 @@ const WorkflowListPage = () => {
             workflowContent: undefined,
         });
 
-        navigate({
+        void navigate({
             to: "/workflow/$workflowId",
             params: { workflowId },
         });

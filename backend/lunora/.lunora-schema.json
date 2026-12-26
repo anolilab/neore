@@ -5372,6 +5372,28 @@
             }
           ]
         },
+        "stoppedBy": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"app_stopped\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"stop_unanswered\""
+            }
+          ]
+        },
         "taintVersion": {
           "kind": "number",
           "nullable": false,

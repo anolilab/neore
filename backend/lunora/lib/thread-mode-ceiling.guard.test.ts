@@ -50,7 +50,9 @@ describe("the thread mode ceiling holds every run and every self-approving codin
     });
 
     it("opens an agent on a paired computer in four places only, each behind the organization's refusal", () => {
-        expect(filesCalling("openHostSession(")).toStrictEqual(["acp/lib/session-reopen.ts", "acp/remote.ts", "acp/switch.ts", "sub-agents/functions.ts"]);
+        // Two of the four go through the wrapper beside it, which takes back the row of a refused start.
+        expect(filesCalling("openHostSession(")).toStrictEqual(["acp/lib/start-session.ts", "acp/remote.ts", "sub-agents/functions.ts"]);
+        expect(filesCalling("openHostSessionOrNone(")).toStrictEqual(["acp/lib/session-reopen.ts", "acp/switch.ts"]);
 
         expect(textOf("acp/remote.ts")).toContain("hostOrganizationRefusal(");
         expect(textOf("acp/switch.ts")).toContain("hostOrganizationRefusal");

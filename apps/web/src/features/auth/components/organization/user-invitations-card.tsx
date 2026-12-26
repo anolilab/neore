@@ -157,7 +157,7 @@ const UserInvitationsCard = ({ className, classNames, ...properties }: SettingsC
                             invitation={invitation}
                             key={invitation.id}
                             refetchInvitations={() => {
-                                refetchInvitations();
+                                void refetchInvitations();
                             }}
                         />
                     ))}

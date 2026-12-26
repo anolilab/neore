@@ -12,7 +12,7 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useAuth } from "@lunora/react";
 import type { SessionAuthStatus } from "@neore/client-runtime";
-import { installBearer, seedHydratedAuthToken, TOKEN_RETRY_DELAY_MS, tokenRefreshDelayMs } from "@neore/client-runtime";
+import { installBearer, seedHydratedAuthToken } from "@neore/client-runtime";
 import { IconSpriteSheet } from "@neore/ui/components/ai-elements/provider-icon";
 import { CSPProvider } from "@neore/ui/components/csp-provider";
 import { DirectionProvider } from "@neore/ui/components/direction";
@@ -29,6 +29,7 @@ import AppearanceSync from "@/features/appearance/components/appearance-sync";
 import { ACCENT_BOOT_SCRIPT } from "@/features/appearance/lib/accent-boot-script";
 import { CHAT_TEXT_SIZE_BOOT_SCRIPT } from "@/features/appearance/lib/chat-text-size";
 import LoginPromptHost from "@/features/auth/components/auth/login-prompt-host";
+import useBearerRenewal from "@/features/auth/hooks/use-bearer-renewal";
 import { AuthQueryProvider } from "@/features/auth/lib/auth-query-provider";
 import { clearLastAccountHint, hasLastAccountHint, startsSignedIn, writeLastAccountHint } from "@/features/auth/lib/last-account-hint";
 import AuthUIProviderTanstack from "@/features/auth/lib/tanstack/auth-ui-provider-tanstack";
@@ -47,9 +48,10 @@ import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
 import { isSettingsTab } from "@/features/settings/lib/settings-navigation";
 import usePostHogIdentity from "@/hooks/use-posthog-identity";
 import { authClient } from "@/lib/auth/client";
-import getSessionToken, { getSessionAuthState } from "@/lib/auth/server-functions";
+import getSessionToken from "@/lib/auth/server-functions";
 import { toRouteTarget } from "@/lib/auth-route-target";
 import env from "@/lib/env";
+import { guarded } from "@/lib/guarded";
 import { DEFAULT_LOCALE } from "@/lib/intl/client";
 import { CRPCProvider, useLunora, useLunoraAuth } from "@/lib/lunora/crpc";
 import { isNativeShell, setNativeBadge } from "@/lib/native/bridge";
@@ -189,65 +191,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
     // a re-run must not cancel it — so it is released on unmount instead.
     useEffect(() => () => clearTimeout(postLoginRefetchRef.current), []);
 
-    // Renew the RPC bearer before it expires (see `lib/lunora/token-refresh.ts`). Each new
-    // token re-runs this effect with the new schedule. A failed renewal keeps the current token.
-    useEffect(() => {
-        if (rpcToken === null) {
-            return undefined;
-        }
-
-        const delay = tokenRefreshDelayMs(rpcToken);
-
-        if (delay === undefined) {
-            return undefined;
-        }
-
-        let isCancelled = false;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-
-        const scheduleRenewal = (wait: number) => {
-            timer = setTimeout(async () => {
-                try {
-                    // The status tells an ended session apart from a failed read: only the first
-                    // stops renewal. A `unknown` read (network, 429, 5xx) must be retried.
-                    const { status, token } = await getSessionAuthState();
-
-                    if (isCancelled) {
-                        return;
-                    }
-
-                    if (status === "unauthenticated") {
-                        // The session has ended: drop the bearer and stop renewing it.
-                        lunoraClient.setAuthToken(null, null);
-
-                        return;
-                    }
-
-                    // The server can answer the token it already minted (it caches for a minute).
-                    // Setting the same string changes nothing, so the effect would never re-run
-                    // and renewal would stop for this session. Treat it as a failed attempt.
-                    if (token && token !== rpcToken) {
-                        installBearer(lunoraClient, token);
-
-                        return;
-                    }
-
-                    scheduleRenewal(TOKEN_RETRY_DELAY_MS);
-                } catch {
-                    if (!isCancelled) {
-                        scheduleRenewal(TOKEN_RETRY_DELAY_MS);
-                    }
-                }
-            }, wait);
-        };
-
-        scheduleRenewal(delay);
-
-        return () => {
-            isCancelled = true;
-            clearTimeout(timer);
-        };
-    }, [rpcToken, lunoraClient]);
+    useBearerRenewal(lunoraClient, rpcToken, sessionData ? { id: sessionData.session.id, userId: sessionData.user.id } : undefined);
 
     /**
      * Forces the backend connection to re-authenticate with a fresh token.
@@ -311,7 +255,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
 
             // Small delay to let auth token propagate
             postLoginRefetchRef.current = setTimeout(() => {
-                queryClient.refetchQueries({
+                void queryClient.refetchQueries({
                     type: "active",
                 });
             }, 100);
@@ -453,14 +397,14 @@ const RootComponent = () => {
     // Memoize navigation callbacks to prevent AuthUIProviderTanstack re-renders
     const handleNavigate = useCallback(
         (href: string) => {
-            router.navigate(toRouteTarget(href));
+            void router.navigate(toRouteTarget(href));
         },
         [router],
     );
 
     const handleReplace = useCallback(
         (href: string) => {
-            router.navigate({ ...toRouteTarget(href), replace: true });
+            void router.navigate({ ...toRouteTarget(href), replace: true });
         },
         [router],
     );

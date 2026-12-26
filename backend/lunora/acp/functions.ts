@@ -49,7 +49,7 @@ const vHostSessionDetail = v.object({
     agentKey: v.string(),
     agentLabel: v.string(),
     agentState: v.optional(vAcpAgentState),
-    // True for a chat whose newest session ended before its agent opened (a fork, a switch or a start that failed): a message sent now opens a fresh
+    // True for a chat whose newest session ended with a mark that lets it go on (`lib/sessions.ts#isReopenMarked`): a message sent now opens a fresh
     // session in the same chat, so the composer takes one although the session has ended. Absent otherwise.
     canReopen: v.optional(v.boolean()),
     // The same fact under its old name, kept so a web client from before `canReopen` still enables its composer. Always equal to `canReopen`.

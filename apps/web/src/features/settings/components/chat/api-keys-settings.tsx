@@ -352,6 +352,8 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
             await onSave(inputValue.trim());
             setInputValue("");
             setShowInput(false);
+        } catch {
+            // The save told the person (a toast); the key stays in the box to try again.
         } finally {
             setIsSaving(false);
         }
@@ -362,6 +364,8 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
 
         try {
             await onClear();
+        } catch {
+            // The clear told the person (a toast).
         } finally {
             setIsClearing(false);
         }
@@ -420,7 +424,7 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
                             onChange={(e) => setInputValue(e.target.value)}
                             onKeyDown={(e) => {
                                 if (e.key === "Enter" && !isImeKey(e.nativeEvent)) {
-                                    handleSave();
+                                    void handleSave();
                                 } else if (e.key === "Escape") {
                                     setShowInput(false);
                                     setInputValue("");

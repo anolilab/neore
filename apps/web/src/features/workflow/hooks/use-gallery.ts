@@ -87,7 +87,7 @@ export const usePublishWorkflow = () => {
     return useMutation({
         ...crpc.workflow.gallery.publishWorkflow.mutationOptions(),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["workflow"] });
+            void queryClient.invalidateQueries({ queryKey: ["workflow"] });
         },
     });
 };
@@ -102,7 +102,7 @@ export const useUnpublishWorkflow = () => {
     return useMutation({
         ...crpc.workflow.gallery.unpublishWorkflow.mutationOptions(),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["workflow"] });
+            void queryClient.invalidateQueries({ queryKey: ["workflow"] });
         },
     });
 };
@@ -117,7 +117,7 @@ export const useUpdateGalleryMeta = () => {
     return useMutation({
         ...crpc.workflow.gallery.updateGalleryMeta.mutationOptions(),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["workflow"] });
+            void queryClient.invalidateQueries({ queryKey: ["workflow"] });
         },
     });
 };
@@ -133,7 +133,7 @@ export const useForkWorkflow = () => {
     return useMutation({
         ...forkOptions,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["workflow"] });
+            void queryClient.invalidateQueries({ queryKey: ["workflow"] });
         },
     });
 };

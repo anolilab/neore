@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent } from "electron";
 import { BrowserWindow, ipcMain, session } from "electron";
 
+import { reportLoadFailure } from "../load-failure.js";
 import { isOwnFrame } from "../trust.js";
 import { isDictationAsset } from "./permissions.js";
 import type { SettingsApi } from "./settings-api.js";
@@ -105,7 +106,7 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
                 win = undefined;
             }
         });
-        created.loadFile(PAGE);
+        reportLoadFailure(created.loadFile(PAGE), "the dictation settings");
         win = created;
     };
 

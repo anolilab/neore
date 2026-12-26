@@ -158,7 +158,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
 
             try {
                 await setActiveSession({ sessionToken });
-                onSessionChange?.();
+                void onSessionChange?.();
             } catch (error) {
                 toast({
                     message: getLocalizedError({ error, t }),

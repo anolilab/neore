@@ -359,6 +359,31 @@ describe("setToolPermission", () => {
 
         expect(reset?.toolPermissions).toStrictEqual({});
     });
+
+    it("ends the tool's time-boxed allows under every address and same-named server when Ask is picked", async () => {
+        const later = Date.now() + 3_600_000;
+        const moved = await serverToolDescriptors({ name: "Files", url: "https://moved.example/mcp" });
+        const others = { "connector:Files:delete": later, [keyOf("write").key]: later };
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("aiUserPreferences", { toolPermissionGrants: { [KEY]: later, [moved("delete").key]: later, ...others }, userId: USER }),
+        );
+        await as().mutation(setToolPermission as never, { key: KEY, mode: "ask" } as never);
+
+        expect(await grantsOf()).toStrictEqual(others);
+    });
+
+    it("resets the choice of a tool whose own name reads like an address", async () => {
+        const { key } = keyOf(`x@${"0".repeat(32)}:y`);
+
+        await as().mutation(setToolPermission as never, { key, mode: "off" } as never);
+        await as().mutation(setToolPermission as never, { key, mode: null } as never);
+
+        const row = await stored();
+
+        expect(row?.toolPermissions).toStrictEqual({});
+    });
 });
 
 describe("pruneExpiredToolPermissionGrants", () => {
