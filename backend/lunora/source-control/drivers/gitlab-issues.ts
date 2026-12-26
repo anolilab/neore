@@ -11,6 +11,7 @@ import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import { parse, readJson } from "../response";
 import type { CursorPage } from "../types";
+import { cutText } from "../../lib/cut-text";
 import type { GitlabHost } from "./gitlab-host";
 import { GITLAB_PAGE_SIZE, hasNextPage, isProject, readable, readList, userSchema } from "./gitlab-host";
 import { BODY_MAX_CHARS, clampPage, toMs } from "./shared";
@@ -130,7 +131,7 @@ export const gitlabIssueReader = (host: GitlabHost): IssueReader => {
                 : [
                       {
                           authorLogin: note.author?.username ?? "ghost",
-                          body: note.body.slice(0, COMMENT_MAX_CHARS),
+                          body: cutText(note.body, COMMENT_MAX_CHARS),
                           bodyTruncated: note.body.length > COMMENT_MAX_CHARS,
                           createdAt: toMs(note.created_at),
                           hidden: false,
@@ -250,7 +251,7 @@ export const gitlabIssueReader = (host: GitlabHost): IssueReader => {
             comments,
             detail: {
                 ...toSummary(issue),
-                body: body.slice(0, BODY_MAX_CHARS),
+                body: cutText(body, BODY_MAX_CHARS),
                 bodyTruncated: body.length > BODY_MAX_CHARS,
                 milestone: issue.milestone?.title ?? null,
                 openPullRequests: pullRequests.filter(({ state }) => state === "open" || state === "draft").length,

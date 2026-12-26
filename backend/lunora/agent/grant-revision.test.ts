@@ -156,6 +156,42 @@ describe("a thread grant's revision", () => {
         expect(await last()).toBeUndefined();
     });
 
+    it("removes the grant of an invite accepted while the trash revokes the invites", async () => {
+        await harness.run(async (ctx: any) => {
+            const inviteId = await ctx.db.insert("threadInvites", {
+                expiresAt: Date.now() + 60_000,
+                invitedBy: OWNER,
+                invitedEmail: "reader@example.com",
+                inviteToken: "token",
+                ownerId: OWNER,
+                permission: "read",
+                status: "pending",
+                threadId,
+            });
+            const threadInvites = withMembers(ctx.db.threadInvites, {
+                findMany: async (query: unknown) => {
+                    // The accept: its grant first, then the mark.
+                    await ctx.db.insert("threadAccess", {
+                        grantedAt: 0,
+                        grantedBy: OWNER,
+                        ownerId: OWNER,
+                        permission: "read",
+                        revision: 1,
+                        threadId,
+                        userId: READER,
+                    });
+                    await ctx.db.patch("threadInvites", inviteId, { acceptedBy: READER, status: "accepted" });
+
+                    return await ctx.db.threadInvites.findMany(query);
+                },
+            });
+
+            await revokeThreadGrantsPage({ ...ctx, db: withMembers(ctx.db, { threadInvites }) }, threadId as never, false);
+        });
+
+        expect(await grant()).toBeNull();
+    });
+
     it("takes a revision past one a concurrent write claimed between its read and its write", async () => {
         await run(createThreadAccess, { grantedBy: OWNER, ownerId: OWNER, permission: "read", threadId, userId: READER });
 
