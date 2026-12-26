@@ -169,6 +169,14 @@ const FOLDER_BEING_MOVED = "this thread is being moved, so the message was not s
 
 export type SendResult = { position: number; status: "queued" } | { status: "started" };
 
+/** What {@link AgentSession.send} is given when words sent into a running turn become an ordinary prompt. */
+interface SteerFallback {
+    beforeRun?: () => Promise<void>;
+    onDropped?: () => void;
+    onTurn?: (turnId: string | undefined) => void;
+    turnId?: string;
+}
+
 /** What became of words sent into a running turn ({@link AgentSession.steer}). */
 export type SteerResult = SendResult | { status: "applied" } | { status: "dropped" } | { status: "lost" };
 
@@ -1107,14 +1115,14 @@ export class AgentSession {
      * - taken: `applied`;
      * - not taken because the turn could not (it ended, a call limit, too many waiting, nothing ran): they are sent as an ordinary prompt now, so no race loses
      *   them (`queued` or `started`, as {@link send}); a failed turn's queue is dropped as for any prompt typed behind it;
-     * - not taken because the person pressed Stop: `dropped`, as the rest of the queue is;
+     * - a Stop (or a failed turn) dropped the queue meanwhile: `dropped`, as the rest of the queue is;
      * - the agent ended, or said nothing readable: `lost`.
      * A session that cannot be steered (no turn, the turn is the agent's own, not offered) sends them as an ordinary prompt at once. There is no time limit: a tool
      * can run for minutes, and the answer comes when the agent has decided. `fallback` is what {@link send} is given when the words become a prompt.
      */
     public async steer(
         words: string,
-        fallback: { beforeRun?: () => Promise<void>; onDropped?: () => void; onTurn?: (turnId: string | undefined) => void; turnId?: string } = {},
+        fallback: SteerFallback = {},
     ): Promise<SteerResult> {
         if (!this.steerControl) {
             return this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
@@ -1215,7 +1223,7 @@ export class AgentSession {
      * are they; a move that took the folder meanwhile refuses them (they are given back to the caller); and a prompt that starts at once is first
      * judged by the caller's `beforeRun` as one that waits would be.
      */
-    private async steerFallback(words: string, fallback: { beforeRun?: () => Promise<void>; onDropped?: () => void; onTurn?: (turnId: string | undefined) => void; turnId?: string }, dropsBefore: number): Promise<SteerResult> {
+    private async steerFallback(words: string, fallback: SteerFallback, dropsBefore: number): Promise<SteerResult> {
         if (this.queueDrops !== dropsBefore) {
             return { status: "dropped" };
         }
