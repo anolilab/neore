@@ -194,8 +194,14 @@ describe("creating a link", () => {
         );
 
         for (const userId of ["user-stranger", "user-admin"]) {
-            await expect(harness.withIdentity({ userId } as never).mutation(guestLinks.createGuestLink as never, { threadId } as never)).rejects.toBeDefined();
-            await expect(harness.withIdentity({ userId } as never).query(guestLinks.getGuestLink as never, { threadId } as never)).rejects.toBeDefined();
+            await expect(harness.withIdentity({ userId } as never).mutation(guestLinks.createGuestLink as never, { threadId } as never)).rejects.toMatchObject({
+                code: "NOT_FOUND",
+                message: "Thread not found or you do not have access to it.",
+            });
+            await expect(harness.withIdentity({ userId } as never).query(guestLinks.getGuestLink as never, { threadId } as never)).rejects.toMatchObject({
+                code: "NOT_FOUND",
+                message: "Thread not found or you do not have access to it.",
+            });
         }
 
         expect(await rows("threadGuestLinks")).toHaveLength(0);

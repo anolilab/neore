@@ -34,11 +34,11 @@ import { createAcpCall, createAcpCancelCall } from "../devices/lib/acp-call";
 import { isDeviceInScope } from "../devices/lib/scope";
 import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
 import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib/state";
-import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS } from "./lib/constants";
+import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS, STEER_INTERRUPTED_REASON } from "./lib/constants";
 import { claimKeyOf, FORK_CHILD_SCOPE, forkChildKey, forkClaimKey } from "./lib/fork-claim";
 import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
 import { activeMove, movingError } from "./lib/move-marker";
-import { withdrawSend } from "./lib/withdraw";
+import { withdrawSend, withdrawSteersOfThread } from "./lib/withdraw";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread, ownHostThread } from "./lib/host-thread";
 import { forkReplyStamp } from "./lib/fork-reply-stamp";
@@ -1289,6 +1289,8 @@ export const cancelHostTurn = authMutation
         const stream = namedLive ? named : await liveHostStream(ctx, args.threadId);
 
         if (!stream) {
+            // The turn ended (its `turn_end` landed first) while the person pressed Stop: words added to it that the computer has not taken must not start a prompt now.
+            await withdrawSteersOfThread(ctx, args.threadId, ctx.now);
             ctx.log.event("acp.cancel_host_turn", { cancelled: false, reason: "no_turn", withdrewPrompt: false });
 
             return { cancelled: false, reason: "no_turn" as const };
@@ -1325,6 +1327,46 @@ export const getHostPendingPermissions = authQuery
         const waiting = await hostRequestsNow(ctx, args.threadId);
 
         return waiting?.requests ?? [];
+    });
+
+/**
+ * Whether the computer took the words a steer sent (`/hosts/send` with `steer`, answered with its call id): `delivered` once the call completed, `failed` when it
+ * ended without the computer taking it (it never claimed it in time, the turn was stopped first) or answered that it refused or failed it, `unknown` when the
+ * computer claimed it and then lost it (its lease or deadline lapsed) or said a restart cut it short, so the agent may have the words, `pending` until then. Only the
+ * delivery: whether the agent then applied the words is not told here, so the composer gives the words back only on `failed`. The owner's own steer in the owner's own thread.
+ */
+export const getHostSteerDelivery = authQuery
+    .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(v.union(v.literal("delivered"), v.literal("failed"), v.literal("pending"), v.literal("unknown")))
+    .query(async ({ args, ctx }) => {
+        const callId = ctx.db.normalizeId("deviceCalls", args.callId);
+        const call = callId === null ? null : await ctx.db.deviceCalls.findFirst({ where: { _id: callId } });
+
+        if (
+            !call ||
+            call.userId !== ctx.user.userId ||
+            call.threadId !== args.threadId ||
+            call.toolName !== "acp_send" ||
+            !(await ownHostThread(ctx, args.threadId, ctx.user.userId))
+        ) {
+            return "failed" as const;
+        }
+
+        if (call.status === "completed") {
+            return "delivered" as const;
+        }
+
+        if (call.status === "pending" || call.status === "claimed") {
+            return "pending" as const;
+        }
+
+        // The computer answered that it did not take the words (a signed refusal or failure): they are given back, unless it says a restart cut it short, when
+        // the agent may have them. A call it claimed and then lost (the lease lapsed, the deadline passed) may have been applied there too.
+        if (call.status === "failed" || call.status === "denied") {
+            return (call.error ?? "").replace(REFUSAL_PREFIX, "").startsWith(STEER_INTERRUPTED_REASON) ? ("unknown" as const) : ("failed" as const);
+        }
+
+        return call.claimedAt === undefined ? ("failed" as const) : ("unknown" as const);
     });
 
 /**

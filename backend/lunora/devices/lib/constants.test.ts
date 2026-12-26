@@ -16,6 +16,7 @@ import {
     MIN_FILES_PROTOCOL,
     MIN_HANDOFF_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
+    MIN_STEER_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
@@ -29,6 +30,7 @@ import {
     isComputerSkillsCapable,
     isHandoffCapable,
     isStartBranchCapable,
+    isSteerCapable,
     isMoveCapable,
     isWorktreeCapable,
     isWorktreeCommitCapable,
@@ -244,5 +246,17 @@ describe("the branch a new worktree starts from", () => {
         expect(isStartBranchCapable({ hostProtocol: MIN_START_BRANCH_PROTOCOL - 1 })).toBe(false);
         expect(isStartBranchCapable({})).toBe(false);
         expect(isStartBranchCapable({ hostProtocol: MIN_START_BRANCH_PROTOCOL, transport: "ssh" })).toBe(false);
+    });
+});
+
+describe("words added to a running turn", () => {
+    it("go only to the desktop app itself that reported the protocol which knows the key", () => {
+        const reported = Number(REPORTED.exec(readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8"))?.[1]);
+
+        expect(MIN_STEER_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(isSteerCapable({ hostProtocol: MIN_STEER_PROTOCOL })).toBe(true);
+        expect(isSteerCapable({ hostProtocol: MIN_STEER_PROTOCOL - 1 })).toBe(false);
+        expect(isSteerCapable({})).toBe(false);
+        expect(isSteerCapable({ hostProtocol: MIN_STEER_PROTOCOL, transport: "ssh" })).toBe(false);
     });
 });

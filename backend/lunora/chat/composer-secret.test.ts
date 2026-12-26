@@ -272,7 +272,7 @@ describe("saveComposerSecret refusals and secrecy", () => {
     it("refuses an unsigned caller", async () => {
         await expect(
             harness.mutation(saveComposerSecret as never, { use: { kind: "provider_key", provider: "openai" }, value: KEY } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "UNAUTHORIZED", message: "Please sign in to continue" });
         expect(await rows("aiUserPreferences")).toHaveLength(0);
     });
 

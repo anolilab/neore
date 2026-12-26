@@ -24,6 +24,7 @@ export type HostSendError =
     | "session_ended"
     | "session_starting"
     | "too_large"
+    | "turn_not_running"
     | "turn_running"
     | "unreachable"
     | "worker_thread";
@@ -32,7 +33,9 @@ export type HostSendError =
  * `streamId` is the turn the message started, or, for a repeat of an earlier request (`duplicate`), the turn that request
  * started, which may have ended long ago. `messageId` is the saved prompt. Any may be missing from an answer that could not be read.
  */
-export type HostSendResult = { duplicate?: boolean; messageId?: string; ok: true; streamId?: string } | { error: HostSendError; ok: false };
+export type HostSendResult =
+    | { callId?: string; duplicate?: boolean; messageId?: string; ok: true; steered?: true; streamId?: string }
+    | { error: HostSendError; ok: false };
 
 const KNOWN: ReadonlySet<string> = new Set([
     "busy",
@@ -51,6 +54,7 @@ const KNOWN: ReadonlySet<string> = new Set([
     "session_ended",
     "session_starting",
     "too_large",
+    "turn_not_running",
     "turn_running",
     "worker_thread",
 ]);
@@ -73,11 +77,13 @@ const SEND_DEADLINE_MS = 30_000;
 /** A 200's body. The message is sent whatever the body says; what it names is only a hint for the composer. */
 const acceptedOf = async (response: Response): Promise<HostSendResult> => {
     try {
-        const body = (await response.json()) as { duplicate?: unknown; messageId?: unknown; streamId?: unknown };
+        const body = (await response.json()) as { callId?: unknown; duplicate?: unknown; messageId?: unknown; steered?: unknown; streamId?: unknown };
 
         return {
             ok: true,
             ...(body.duplicate === true && { duplicate: true }),
+            ...(body.steered === true && { steered: true as const }),
+            ...(typeof body.callId === "string" && { callId: body.callId }),
             ...(typeof body.messageId === "string" && { messageId: body.messageId }),
             ...(typeof body.streamId === "string" && { streamId: body.streamId }),
         };
@@ -92,6 +98,8 @@ export interface HostSendInput {
     /** Sends the text in place of that earlier prompt: the chat goes on from there. */
     fromMessageId?: string;
     requestId: string;
+    /** Adds the text to the turn that runs instead of starting one (the agent takes it at its next step); refused as `turn_not_running` when none does. */
+    steer?: boolean;
     text: string;
     threadId: string;
 }

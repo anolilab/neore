@@ -20,6 +20,7 @@ import {
     MIN_HANDOFF_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
+    MIN_STEER_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
     SHELL_JOB_STOP_TOOL,
@@ -82,6 +83,10 @@ export const isHandoffCapable = (device: DeviceKind): boolean =>
 /** Whether the computer can be told which branch a new worktree starts from: the desktop app itself, with a protocol that knows the key. Unreported is NOT capable. */
 export const isStartBranchCapable = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_START_BRANCH_PROTOCOL;
+
+/** Whether the computer takes words into a running turn (a send's `steer`): the desktop app itself, with a protocol that knows the key. Unreported is NOT capable. */
+export const isSteerCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_STEER_PROTOCOL;
 
 /** What the computer's signed manifest said of an approved folder: what stands for its repository, and whether work may be checked out beside it. */
 export const folderFactsOf = (

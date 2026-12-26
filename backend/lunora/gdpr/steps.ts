@@ -6,6 +6,7 @@ import { viewText } from "../chat/lib/sensitive-terms";
 import { readStoredTerms } from "../chat/sensitive-terms-store";
 import { collectMcpOAuthClientsForExport } from "../connectors/gdpr";
 import { readStoredText } from "../lib/storage-read";
+import { capRecordsToFile, isRecordSection, type RecordSection, recordsExportKey, type StoredRecords } from "./records-export";
 import { projectNotesExportKey } from "../project-notes/limits";
 import { contentProposalsExportKey } from "../content-proposals/gdpr";
 import { capWorkflowsToFile, EMPTY_WORKFLOWS_EXPORT, type WorkflowsExport, workflowsExportKey } from "../workflow/export";
@@ -1114,6 +1115,9 @@ export const generateExportFile = internalAction
         // keying the export by its request id makes the blob traceable back to the
         // row that produced it — otherwise a stray object in the bucket is
         // unattributable, which is a poor property for a GDPR artefact.
+        // The sections of the person's own small tables the workflow stored under `browserPrefix` (`gdpr/records-export.ts`), read here.
+        // Optional so a step queued with an earlier signature still validates: absent is no section.
+        recordSections: v.optional(v.array(v.string())),
         requestId: v.id("gdprRequests"),
         // Review drafts on pull requests (`source-control/gdpr.ts`). Optional for
         // the same in-flight-replay reason as `threadTags`.
@@ -1383,6 +1387,25 @@ export const generateExportFile = internalAction
             args.threadIssueLinksStored === true && browserPrefix !== undefined
                 ? (JSON.parse(await readStoredText(context.storage, issueLinksExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
                 : [];
+
+        // The person's own small tables, each from the object the workflow stored, never through this action's arguments. A name this
+        // build does not know is an export from another one: it is left out, not guessed at.
+        const recordSections = (args.recordSections ?? []).filter((name): name is RecordSection => isRecordSection(name));
+
+        if (recordSections.length > 0 && browserPrefix === undefined) {
+            throw new Error("The records were stored without a prefix to read them from");
+        }
+
+        const recordsRead: Partial<Record<RecordSection, StoredRecords>> = {};
+
+        for (const section of recordSections) {
+            if (browserPrefix !== undefined) {
+                recordsRead[section] = JSON.parse(
+                    await readStoredText(context.storage, recordsExportKey(browserPrefix, section), { maxBytes: MAX_EXPORT_BYTES }),
+                ) as StoredRecords;
+            }
+        }
+
         const taskSuggestionPages = args.taskSuggestionPages ?? 0;
 
         // The task suggestions, every page the workflow stored under the run's prefix (`tasks/export-pages.ts`), read from their objects.
@@ -1485,6 +1508,8 @@ export const generateExportFile = internalAction
             prompts: args.prompts,
             pullRequestGuides: args.pullRequestGuides ?? { guides: [] },
             pullRequestThreads: args.pullRequestThreads ?? { links: [] },
+            // The person's own small tables, held to what the rest of the file leaves just below.
+            records: {} as Partial<Record<RecordSection, StoredRecords>>,
             reviewDrafts: args.reviewDrafts ?? { drafts: [] },
             runWebhooks: args.runWebhooks ?? { runWebhooks: [] },
             settings: args.settings,
@@ -1512,6 +1537,13 @@ export const generateExportFile = internalAction
         };
 
         const usageBytes = usageJson === undefined ? 0 : textBytes(usageJson);
+
+        // The records take their share first, before the workflow runs, the plugin rows and the suggestions: each section is cut at its own
+        // bytes and says so, and all of them stay under what the rest of the file leaves.
+        exportData.records = capRecordsToFile(
+            recordsRead,
+            MAX_EXPORT_BYTES - textBytes(JSON.stringify(exportData, null, 2)) - usageBytes - PLUGINS_SPLICE_SLACK_BYTES,
+        );
 
         // The workflow runs take what the other sections leave, the plugin rows' own included: a long history is cut, never the export.
         exportData.workflows = capWorkflowsToFile(

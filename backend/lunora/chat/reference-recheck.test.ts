@@ -43,7 +43,10 @@ describe("referenceBytesForProvider", () => {
     });
 
     it("fails the job when a file's object is missing, rather than sending its URL", async () => {
-        await expect(referenceBytesForProvider(storageWith({}), [SIGNED_URL], ["gone"])).rejects.toThrow();
+        await expect(referenceBytesForProvider(storageWith({}), [SIGNED_URL], ["gone"])).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Stored object not found: gone",
+        });
     });
 
     it("refuses a stored object that is not an image", async () => {
@@ -53,7 +56,10 @@ describe("referenceBytesForProvider", () => {
     });
 
     it("fails closed without storage", async () => {
-        await expect(referenceBytesForProvider(undefined, [SIGNED_URL], ["k1"])).rejects.toThrow();
+        await expect(referenceBytesForProvider(undefined, [SIGNED_URL], ["k1"])).rejects.toMatchObject({
+            code: "INTERNAL",
+            message: "Storage is not configured",
+        });
     });
 
     it("keeps the copy once the stored object is gone, as a grant revoked after the copy would leave it", async () => {

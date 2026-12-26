@@ -13,9 +13,11 @@
 import type { HttpActionCtx, Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
+import { followUpControl } from "@neore/ai/capabilities";
 import { stripHiddenText } from "@neore/ai/utils";
 
 import { internal } from "../_generated/internal";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { isUnlockProofValid } from "../agent/thread-passcode";
@@ -25,7 +27,7 @@ import { createStreamToken } from "../chat/streaming/persistent/stream-token";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, notTypedMarksOfMessage, parseNotTypedDraft } from "../lib/not-typed-text";
 import { vNotTypedMarks } from "../lib/not-typed-text-validator";
-import { claimedAtOf, claimOnce } from "../lib/claim-once";
+import { claimedAtOf, claimOnce, claimRow, recordClaimResult } from "../lib/claim-once";
 import { checkRateLimit, getUserTier } from "../lib/rate-limiter";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -42,6 +44,7 @@ import { editTargetOf } from "./lib/edit-target";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
+import { queueHostSteer } from "./lib/steer-turn";
 import { reopenableSession, sessionOfThread } from "./lib/sessions";
 import { forkStartLapsed, hasUndecidedFork } from "./lib/undecided-fork";
 import { FORK_CLAIM_TTL_MS } from "./lib/constants";
@@ -62,7 +65,9 @@ const EDIT_REFUSALS = { earlier_session: "earlier_session", fork_copying: "busy"
 
 const vSendResult = v.union(
     v.object({ messageId: v.string(), outcome: v.literal("sent"), streamId: v.string() }),
-    v.object({ messageId: v.optional(v.string()), outcome: v.literal("duplicate"), streamId: v.optional(v.string()) }),
+    v.object({ callId: v.optional(v.string()), messageId: v.optional(v.string()), outcome: v.literal("duplicate"), streamId: v.optional(v.string()) }),
+    // Words added to the turn that runs: a signed call went to the computer, and nothing else was written (`lib/steer-turn.ts`).
+    v.object({ callId: v.string(), outcome: v.literal("steered") }),
     v.object({
         outcome: v.union(
             v.literal("busy"),
@@ -80,6 +85,7 @@ const vSendResult = v.union(
             v.literal("session_ended"),
             v.literal("session_starting"),
             v.literal("too_large"),
+            v.literal("turn_not_running"),
             v.literal("turn_running"),
             v.literal("worker_thread"),
         ),
@@ -101,6 +107,8 @@ export interface SendToHostInput {
     organizationId?: string;
     plan: "free" | "premium";
     requestId: string;
+    /** Add the text to the turn that runs instead of starting one (`lib/steer-turn.ts`): refused as `turn_not_running` when none does. */
+    steer?: boolean;
     /** Untrusted content the text carries; signed into the call so the computer never offers "Always allow" for the turn. */
     taintedBy?: ReadonlyArray<DeviceTaintSource>;
     text: string;
@@ -109,6 +117,102 @@ export interface SendToHostInput {
     unlockProof?: string;
     userId: string;
 }
+
+/**
+ * The steer of {@link sendToHostFor}: the same guards as a send (the owner's, the worker thread's, the lock, the organization's cap, a fork still undecided, a move, the rate
+ * limit), then one signed call that names the running turn. A retry of the same `requestId` finds the first try. Nothing about the thread changes here.
+ */
+const steerHostFor = async (
+    ctx: MutationCtx,
+    args: {
+        key: string;
+        organizationId?: string;
+        plan: "free" | "premium";
+        taintedBy?: ReadonlyArray<DeviceTaintSource>;
+        text: string;
+        thread: Doc<"threads">;
+        threadId: Id<"threads">;
+        unlockProof?: string;
+        userId: string;
+    },
+): Promise<Infer<typeof vSendResult>> => {
+    const { key, text, thread, threadId, userId } = args;
+    const { now } = ctx;
+
+    // A retry after a lost answer finds the first call: its id is what the composer tracks, so a call that never reaches the computer still gives the words back.
+    const taken = await claimRow(ctx, "host-send", key);
+
+    if (taken !== null) {
+        return { outcome: "duplicate" as const, ...(taken.result !== undefined && taken.result !== "" && { callId: taken.result }) };
+    }
+
+    if (await isWorkerThread(ctx, threadId)) {
+        return { outcome: "worker_thread" as const };
+    }
+
+    if (isThreadLocked(thread) && !(await isUnlockProofValid(ctx.db, thread, userId, args.unlockProof, now))) {
+        return { outcome: "locked" as const };
+    }
+
+    const refused = await hostOrganizationRefusalCode(ctx, hostOrganizationOf(thread, args.organizationId), userId);
+
+    if (refused) {
+        return { outcome: refused };
+    }
+
+    const session = await sessionOfThread(ctx, threadId);
+
+    if (await hasUndecidedFork(ctx, threadId)) {
+        return { outcome: "fork_pending" as const };
+    }
+
+    if (!session || session.status === "ended") {
+        return { outcome: "session_ended" as const };
+    }
+
+    // Only an agent the computer reported as taking words into a turn (`followUp: steer`, which its own switch and arm decide): any other is sent the text the
+    // ordinary way, since a steer it cannot take would be queued behind the turn, which `turn_running` exists to prevent.
+    if (followUpControl(session.capabilities) !== "steer") {
+        return { outcome: "turn_not_running" as const };
+    }
+
+    if (activeMove(session, now) !== undefined) {
+        return { outcome: "moving" as const };
+    }
+
+    // Words about to be sent are not marked as typed here: the turn's own prompt carries the marks, and a steer saves no message.
+    const limited = await checkRateLimit(ctx, `hosts/send:${args.plan}`, { key: userId });
+
+    if (!limited.ok) {
+        return { outcome: "rate_limited" as const };
+    }
+
+    const queued = await queueHostSteer(ctx, { session, taintedBy: args.taintedBy, text, threadId, userId }, now);
+
+    if ("error" in queued) {
+        const outcomes = {
+            busy: "busy",
+            context_unsupported: "context_unsupported",
+            ineligible: "session_ended",
+            input_too_large: "too_large",
+            offline: "offline",
+            outdated: "outdated",
+            turn_not_running: "turn_not_running",
+        } as const;
+
+        return { outcome: outcomes[queued.error] };
+    }
+
+    await claimOnce(ctx, "host-send", key, SEND_CLAIM_TTL_MS, userId);
+
+    const claimedAt = await claimedAtOf(ctx, "host-send", key);
+
+    if (claimedAt !== null) {
+        await recordClaimResult(ctx, "host-send", key, claimedAt, queued.callId);
+    }
+
+    return { callId: queued.callId, outcome: "steered" as const };
+};
 
 /** The body of {@link sendToHost}, callable from a mutation that sends a prompt as part of its own write. */
 export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Promise<Infer<typeof vSendResult>> => {
@@ -124,6 +228,20 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // A host thread is the owner's alone: anyone else's, a cloud thread and a missing one read the same.
     if (!threadId || !thread || thread.userId !== userId || thread.deleted === true || !isHostRunThread(thread)) {
         return { outcome: "not_found" as const };
+    }
+
+    if (args.steer === true) {
+        return await steerHostFor(ctx, {
+            key,
+            organizationId: args.organizationId,
+            plan: args.plan,
+            taintedBy: args.taintedBy,
+            text,
+            thread,
+            threadId,
+            unlockProof: args.unlockProof,
+            userId,
+        });
     }
 
     const claimedAt = await claimedAtOf(ctx, "host-send", key);
@@ -350,6 +468,8 @@ export const sendToHost = internalMutation
         // The caller's tier, as `/chat/start` takes it: the limit a paying account has is its own.
         plan: v.union(v.literal("free"), v.literal("premium")),
         requestId: v.string().max(MAX_LENGTH.id),
+        // Add the text to the turn that runs instead of starting one (`lib/steer-turn.ts`).
+        steer: v.optional(v.boolean()),
         text: v.string().max(100_000),
         threadId: v.string().max(MAX_LENGTH.id),
         // The owner's passcode proof for a locked chat, as every other write into a thread takes it.
@@ -358,7 +478,15 @@ export const sendToHost = internalMutation
     })
     .output(vSendResult)
     // This is the person's own send, from `/hosts/send`: it carries their account guidance, unless an admin is acting as them.
-    .mutation(async ({ args: { impersonated, ...args }, ctx }) => await sendToHostFor(ctx, { ...args, hostContext: impersonated !== true }));
+    .mutation(async ({ args: { impersonated, ...args }, ctx }) => {
+        // Words added to a running turn save no message, so no mark of an admin acting as the person or of text the person did not type can be kept
+        // on them: such a steer is refused, never sent unmarked.
+        if (args.steer === true && (impersonated === true || Object.keys(args.notTyped ?? {}).length > 0)) {
+            return { outcome: "not_allowed" as const };
+        }
+
+        return await sendToHostFor(ctx, { ...args, hostContext: impersonated !== true });
+    });
 
 const json = (body: unknown, status: number): Response => Response.json(body, { status });
 
@@ -378,6 +506,7 @@ const STATUS: Record<string, number> = {
     session_ended: 409,
     session_starting: 409,
     too_large: 413,
+    turn_not_running: 409,
     turn_running: 409,
     worker_thread: 409,
 };
@@ -408,6 +537,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         draftFrom: rawDraftFrom,
         fromMessageId,
         requestId,
+        steer,
         text: rawText,
         threadId,
         unlockProof,
@@ -426,6 +556,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         requestId.length > MAX_LENGTH.id ||
         threadId.length > MAX_LENGTH.id ||
         (fromMessageId !== undefined && (typeof fromMessageId !== "string" || fromMessageId.length === 0 || fromMessageId.length > MAX_LENGTH.id)) ||
+        (steer !== undefined && (steer !== true || fromMessageId !== undefined)) ||
         text.trim() === "" ||
         text.length > MAX_SEND_CHARS ||
         (unlockProof !== undefined && (typeof unlockProof !== "string" || unlockProof.length > MAX_LENGTH.short))
@@ -480,11 +611,17 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         organizationId,
         plan,
         requestId,
+        ...(steer === true && { steer }),
         text,
         threadId,
         unlockProof,
         userId,
     });
+
+    if (result.outcome === "steered") {
+        // The call id lets the composer ask whether the computer took the call (`getHostSteerDelivery`) and give the words back when it did not.
+        return json({ callId: result.callId, steered: true }, 200);
+    }
 
     if (result.outcome === "sent") {
         const streamToken = await createStreamToken(result.streamId, userId, threadId, signingSecret);
@@ -496,6 +633,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         return json(
             {
                 duplicate: true,
+                ...(result.callId !== undefined && { callId: result.callId }),
                 ...(result.messageId !== undefined && { messageId: result.messageId }),
                 ...(result.streamId !== undefined && {
                     streamId: result.streamId,

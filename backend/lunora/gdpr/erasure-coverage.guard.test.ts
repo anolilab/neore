@@ -489,10 +489,7 @@ const EXPORT_PENDING: Record<string, string> = {
     projectNoteGrants: "what the person lets each member do with a project's team notes",
     signUpInvitation: "sign-up invitations sent to the person's address",
     skillInvocations: "the log of skills run in the person's chats",
-    systemPromptPresets: "the person's saved system prompts (name and text): the person wrote them",
     teamMember: "the person's team memberships",
-    threadVariables: "the variable values the person typed into a chat's prompts",
-    userVariableDefaults: "the person's default variable values",
 };
 
 describe("the data export covers every table", { timeout: SCAN_TIMEOUT_MS }, () => {

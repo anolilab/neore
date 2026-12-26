@@ -520,6 +520,13 @@ export const startRun = internalMutation
     .output(v.id("workflowExecutions"))
     .mutation(async ({ args, ctx }) => {
         const { inputs, organizationId, origin, projectId, repeat, triggerId, userId, variables } = args;
+
+        // The launch read the workflow's graph in a query of its own: a delete that ran since took the workflow's rows (`gdpr.ts`), and a run
+        // started now would stay until the account is erased.
+        if ((await ctx.db.projects.findFirst({ where: { _id: projectId } })) === null) {
+            throw new LunoraError("NOT_FOUND", "This workflow was deleted");
+        }
+
         const graph = (await ownedStorageRefsInUrlFields(ctx, userId, args.graph)) as RunGraph;
         const active = await activeRunsOf(ctx, userId);
         const queued = active < MAX_ACTIVE_RUNS ? [] : await queuedRunsOf(ctx, userId, MAX_QUEUED_RUNS);

@@ -308,18 +308,21 @@ describe("proposeSteer", () => {
         expect(check.texts).toStrictEqual([["ask about \u{27E6}N0000abcd\u{27E7} today"]]);
     });
 
-    it.each(["flagged", "unavailable"] as const)("holds nothing when the content check answers %s", async (verdict) => {
+    it.each([
+        ["flagged", "BAD_REQUEST"],
+        ["unavailable", "SERVICE_UNAVAILABLE"],
+    ] as const)("holds nothing when the content check answers %s", async (verdict, code) => {
         check.verdict = verdict;
 
-        await expect(propose("hi")).rejects.toThrow();
+        await expect(propose("hi")).rejects.toMatchObject({ code });
         expect(await entries()).toStrictEqual([]);
     });
 
     it.each([
-        ["too long", "x".repeat(1001)],
-        ["made of hidden characters", "\u{200B}\u{E0041}"],
-    ])("refuses text that is %s", async (_case, text) => {
-        await expect(propose(text)).rejects.toThrow();
+        ["too long", "x".repeat(1001), "A message into another person's reply is at most 1000 characters on 20 lines"],
+        ["made of hidden characters", "\u{200B}\u{E0041}", "There is nothing to send"],
+    ])("refuses text that is %s", async (_case, text, message) => {
+        await expect(propose(text)).rejects.toMatchObject({ code: "BAD_REQUEST", message });
         expect(await entries()).toStrictEqual([]);
     });
 
@@ -330,21 +333,23 @@ describe("proposeSteer", () => {
                 feature.on = false;
             },
             WRITER,
+            "CONFLICT",
         ],
-        ["the sender has no grant", async () => {}, STRANGER],
-        ["the sender may only read", async () => {}, READER],
-        ["the sender is the owner", async () => {}, OWNER],
-        ["the run did not declare itself open", useClosedStream, WRITER],
-        ["the reply is a writer's own", async () => await patchStream({ userId: SECOND }), WRITER],
-        ["the reply has ended", async () => await patchStream({ status: "done" }), WRITER],
-        ["the reply is pausing", async () => await patchStream({ pauseRequestedAt: 1 }), WRITER],
-        ["a coding agent writes the reply", async () => await patchStream({ producer: "host" }), WRITER],
+        ["the sender has no grant", async () => {}, STRANGER, "UNAUTHORIZED"],
+        ["the sender may only read", async () => {}, READER, "UNAUTHORIZED"],
+        ["the sender is the owner", async () => {}, OWNER, "CONFLICT"],
+        ["the run did not declare itself open", useClosedStream, WRITER, "CONFLICT"],
+        ["the reply is a writer's own", async () => await patchStream({ userId: SECOND }), WRITER, "CONFLICT"],
+        ["the reply has ended", async () => await patchStream({ status: "done" }), WRITER, "CONFLICT"],
+        ["the reply is pausing", async () => await patchStream({ pauseRequestedAt: 1 }), WRITER, "CONFLICT"],
+        ["a coding agent writes the reply", async () => await patchStream({ producer: "host" }), WRITER, "CONFLICT"],
         [
             "the owner has a request open",
             async () => {
                 ownerRequest.open = true;
             },
             WRITER,
+            "CONFLICT",
         ],
         [
             "the chat works toward a goal",
@@ -361,6 +366,7 @@ describe("proposeSteer", () => {
                 });
             },
             WRITER,
+            "CONFLICT",
         ],
         [
             "an admin acts as the sender",
@@ -368,12 +374,13 @@ describe("proposeSteer", () => {
                 impersonation.by = "admin";
             },
             WRITER,
+            "FORBIDDEN",
         ],
-        ["the sign-in is a browser extension's", async () => await signIn(WRITER, { clientGrant: "extension" }), WRITER],
-    ])("holds nothing and checks no text when %s", async (_case, arrange, userId) => {
+        ["the sign-in is a browser extension's", async () => await signIn(WRITER, { clientGrant: "extension" }), WRITER, "FORBIDDEN"],
+    ])("holds nothing and checks no text when %s", async (_case, arrange, userId, code) => {
         await arrange();
 
-        await expect(propose("hi", { userId })).rejects.toThrow();
+        await expect(propose("hi", { userId })).rejects.toMatchObject({ code });
         expect(await entries()).toStrictEqual([]);
         expect(check.texts).toStrictEqual([]);
     });

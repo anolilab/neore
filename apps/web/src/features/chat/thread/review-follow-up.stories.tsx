@@ -6,6 +6,7 @@ import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { ChatMessagesContext, ChatStreamingContext, ChatThreadContext } from "@/features/chat/core/context/chat-context-hooks";
 import type { ChatMessagesContextValue, ChatStreamingContextValue, ThreadData } from "@/features/chat/core/context/chat-context-types";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
+import { useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import type { UIMessage } from "@/lib/agent";
 import { ago, HOUR } from "@/storybook/clock";
 import {
@@ -101,7 +102,10 @@ const openDialog = async (): Promise<HTMLElement> => {
 const meta = {
     // No message stands above the card here, so there is no gap for it to take back.
     args: { isLast: true, message: REVIEW as unknown as UIMessage },
-    beforeEach: () => () => useDiffCommentStore.setState({ drafts: {}, editing: {}, focusDue: {} }),
+    beforeEach: () => () => {
+        useDiffCommentStore.setState({ drafts: {}, editing: {}, focusDue: {} });
+        useUnfinishedCommentsStore.setState({ boxes: {} });
+    },
     component: ReviewFollowUp,
     decorators: [inChat],
     parameters: { layout: "padded", msw: { handlers: handlers() } },
@@ -146,6 +150,12 @@ export const SharedReadOnly: Story = {
 
         await expect(dialog.getByRole("button", { name: reply(1) })).toHaveAttribute("aria-expanded", "true");
         await expect(dialog.queryByRole("button", { name: /^Comment/u })).not.toBeInTheDocument();
+
+        // The keys go from the heading through both replies.
+        dialog.getByRole("button", { name: reply(1) }).focus();
+        await userEvent.keyboard("jjj");
+        await expect(dialog.getByRole("button", { name: reply(2) })).toHaveAttribute("aria-expanded", "true");
+        await expect(within(dialog.getByRole("region", { name: "Reply 2" })).getByRole("group", { name: /^Change:/u })).toHaveFocus();
     },
 };
 
@@ -166,14 +176,21 @@ export const DialogThreeReplies: Story = {
         await expect(dialog.getByRole("button", { name: reply(1) })).toHaveAttribute("aria-expanded", "true");
         await expect(dialog.getByRole("button", { name: reply(2) })).toHaveAttribute("aria-expanded", "false");
         await expect(dialog.getByRole("button", { name: reply(3) })).toHaveAttribute("aria-expanded", "false");
+
+        // By file from the first heading: two files in the first reply, then the second reply opens, and the third stays closed.
+        dialog.getByRole("button", { name: reply(1) }).focus();
+        await userEvent.keyboard("nnn");
+        await expect(dialog.getByRole("region", { name: "Changes to src/billing/invoice.test.ts" })).toHaveFocus();
+        await expect(dialog.getByRole("button", { name: reply(3) })).toHaveAttribute("aria-expanded", "false");
     },
 };
 
-/** A second reply opened, with a comment being written in it: closing the section and opening it again keeps the text. */
+/** A second reply opened, with a comment being written in it: closing the section or the dialog and opening it again keeps the text. */
 export const DialogSecondReplyOpened: Story = {
     parameters: THREE_REPLIES,
     play: async () => {
-        const dialog = within(await openDialog());
+        const popup = await openDialog();
+        const dialog = within(popup);
         const toggle = dialog.getByRole("button", { name: reply(2) });
 
         await userEvent.click(toggle);
@@ -186,6 +203,18 @@ export const DialogSecondReplyOpened: Story = {
         await expect(second.queryByRole("textbox")).not.toBeInTheDocument();
         await userEvent.click(toggle);
         await expect(second.getByRole("textbox")).toHaveValue("Add a case with a refund.");
+
+        // Closing the whole dialog keeps it as well, beside a comment started in another reply.
+        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.keyboard("{Enter}Use the helper.");
+        await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+        await exitAnimationEnded(popup);
+
+        const again = within(await openDialog());
+
+        await userEvent.click(again.getByRole("button", { name: reply(2) }));
+        await expect(again.getByRole("textbox", { name: "Comment on src/billing/invoice.ts, lines 39" })).toHaveValue("Use the helper.");
+        await expect(again.getByRole("textbox", { name: "Comment on the whole file src/billing/invoice.test.ts" })).toHaveValue("Add a case with a refund.");
     },
 };
 
@@ -234,6 +263,23 @@ export const DialogLongLinesAndMissingDiff: Story = {
 
         await expect(lines.scrollWidth).toBeGreaterThan(lines.clientWidth);
         await expect(popup.scrollWidth).toBeLessThanOrEqual(popup.clientWidth);
+
+        // The bar of a selected line stays at the edge when its line is scrolled, and the text does not move for it.
+        const line = dialog.getByRole("option", { name: /^Line 62, added:/u });
+        const text = () => within(line).getByText("BillingError").getBoundingClientRect().left;
+        const before = text();
+
+        await userEvent.click(line);
+        await expect(text()).toBeCloseTo(before, 0);
+        lines.scrollLeft = getComputedStyle(lines).direction === "rtl" ? -300 : 300;
+        await waitFor(async () => {
+            await expect(text()).not.toBeCloseTo(before, 0);
+        });
+
+        const bar = line.querySelector("[aria-hidden]")?.getBoundingClientRect();
+        const box = lines.getBoundingClientRect();
+
+        await expect(getComputedStyle(lines).direction === "rtl" ? box.right - (bar?.right ?? 0) : (bar?.left ?? 0) - box.left).toBeCloseTo(0, 0);
         await expect(dialog.queryByRole("button", { name: reply(2) })).not.toBeInTheDocument();
         await expect(dialog.getByText("The diff of this reply is not available. Its files and their line counts are shown.")).toBeInTheDocument();
     },
