@@ -145,8 +145,10 @@ later action has already opened a new browser.
 Every URL the browser is asked to open is validated before the request leaves
 the backend. Requests to private, loopback, link-local, CGNAT and other reserved
 address ranges are rejected, including obfuscated forms such as decimal-encoded
-IPv4 literals. Administrators can additionally configure a domain allowlist or
-blocklist.
+IPv4 literals. The same check holds for everything the browser asks for after that:
+each redirect, link, frame, popup and picture.
+
+There is no setting yet to limit the browser to certain sites, or to keep it off some.
 
 ## Common Use Cases
 

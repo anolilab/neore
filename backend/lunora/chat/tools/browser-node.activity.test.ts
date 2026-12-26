@@ -360,6 +360,32 @@ describe("a browser action on a running browser", () => {
         expect(renderer.mock.lastCall?.[0]).toMatchObject({ body: { sessionId: "s-2" } });
     });
 
+    it("opens no address the person's lists keep closed, and has the renderer hold every other page the browser opens to them", async () => {
+        const setLists = async (browserSettings: object) =>
+            await harness.run(async (ctx: any) => {
+                const [preferences] = await ctx.db.query("aiUserPreferences").collect();
+
+                if (preferences) {
+                    await ctx.db.patch("aiUserPreferences", preferences._id, { browserSettings });
+                } else {
+                    await ctx.db.insert("aiUserPreferences", { browserSettings, userId: OWNER });
+                }
+            });
+
+        await addSession(NOW);
+        await setLists({ domainBlocklist: ["example.com"] });
+        await expect(act()).resolves.toMatchObject({ error: expect.stringContaining("blocked by your settings"), success: false });
+        expect(renderer).not.toHaveBeenCalled();
+
+        await setLists({ domainAllowlist: ["*.Example.com."], domainBlocklist: ["ads.example.com"] });
+        renderer.mockResolvedValue(answered({ sessionId: "s-1", success: true, url: "https://example.com/" }));
+
+        for (const action of ["navigate", "click"]) {
+            await act(action);
+            expect(renderer.mock.lastCall?.[0]).toMatchObject({ body: { action, sites: { allow: ["*.example.com"], block: ["ads.example.com"] } } });
+        }
+    });
+
     it("drops a session the renderer retired, so the next action opens a new browser, and tells the agent to navigate first", async () => {
         await addSession(NOW - 1000);
         renderer.mockResolvedValueOnce({

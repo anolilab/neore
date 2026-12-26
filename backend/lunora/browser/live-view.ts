@@ -23,7 +23,7 @@ import { fetchWithDeadline } from "../lib/fetch-timeout";
 import { getRateLimitKey, getUserTier, rateLimitGuard } from "../lib/rate-limiter";
 import { systemDb } from "../lib/rls/scope";
 import { isServiceBound, serviceFetch } from "../lib/services";
-import { validateDomain } from "../chat/tools/utilities";
+import { siteRulesOf, validateDomain } from "../chat/tools/utilities";
 import { lastGrantRevision } from "../agent/grant-revision";
 import { activeThreadSession } from "./functions";
 import { claimIdOf, releaseTokenFor } from "./release-token";
@@ -1064,7 +1064,7 @@ export const navigateInControl = authAction
             signal === undefined
                 ? { data: undefined, error: undefined, response: undefined }
                 : await browserAction({
-                      body: { action: "navigate", sessionId: navigation.providerSessionId, url },
+                      body: { action: "navigate", sessionId: navigation.providerSessionId, sites: navigation.sites, url },
                       client,
                       signal,
                   }).catch(() => {
@@ -1172,6 +1172,7 @@ export const beginControlNavigation = internalMutation
                 navigatingUntil: v.number(),
                 providerSessionId: v.string(),
                 sessionId: v.id("browserSessions"),
+                sites: v.optional(v.object({ allow: v.array(v.string()), block: v.array(v.string()) })),
             }),
         ),
     )
@@ -1222,6 +1223,7 @@ export const beginControlNavigation = internalMutation
             navigatingUntil,
             providerSessionId: browser.providerSessionId,
             sessionId: browser.session._id,
+            sites: siteRulesOf(preferences?.browserSettings),
         };
     });
 

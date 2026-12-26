@@ -138,7 +138,9 @@ interface Body {
     origin?: string;
     password?: string;
     reconnectOnly?: boolean;
+    selector?: string;
     sessionId?: string;
+    sites?: { allow?: string[]; block?: string[] };
     url?: string;
     username?: string;
 }
@@ -642,6 +644,7 @@ describe("the session hold every isolate shares", () => {
             context: () => context,
             evaluate: async () => evaluating.promise,
             setDefaultTimeout: () => undefined,
+            url: () => "https://example.com/",
         };
         const answer = post(env, "/action", { action: "extract", sessionId: "lost" });
 
@@ -916,5 +919,131 @@ describe("the session hold every isolate shares", () => {
             sessionCloseUnconfirmed: true,
             success: false,
         });
+    });
+});
+
+describe("the sites a call may open", () => {
+    interface Paused {
+        request: { url: string };
+        requestId: string;
+        resourceType: string;
+    }
+
+    interface Answer {
+        content?: string;
+        error?: string;
+        success: boolean;
+    }
+
+    /** A browser on `at` whose guard is asked about `requests` while the page loads or is clicked. */
+    const guardedBrowser = (at: string, requests: { type: string; url: string }[], answers: string[]) => {
+        let onPaused: ((event: Paused) => void) | undefined;
+        let current = at;
+        const ask = () => {
+            for (const { type, url } of requests) {
+                onPaused?.({ request: { url }, requestId: url, resourceType: type });
+            }
+        };
+        const page = {
+            click: async () => {
+                ask();
+                current = "chrome-error://chromewebdata/";
+            },
+            context: () => {
+                return { route: async () => undefined };
+            },
+            evaluate: async () => "text",
+            goto: async () => {
+                ask();
+
+                throw new Error("page.goto: net::ERR_BLOCKED_BY_CLIENT at https://good.example/");
+            },
+            setDefaultTimeout: () => undefined,
+            title: async () => "A page",
+            url: () => current,
+            waitForLoadState: async () => undefined,
+            waitForTimeout: async () => undefined,
+            waitForURL: async () => undefined,
+        };
+
+        return {
+            close: async () => undefined,
+            contexts: () => [{ pages: () => [page] }],
+            newBrowserCDPSession: async () => {
+                return {
+                    on: (_event: string, listener: (event: Paused) => void) => {
+                        onPaused = listener;
+                    },
+                    send: async (method: string, { requestId }: { requestId?: string }) => {
+                        if (requestId !== undefined) {
+                            answers.push(`${method} ${requestId}`);
+                        }
+                    },
+                };
+            },
+            sessionId: () => "sites",
+        };
+    };
+
+    const send = async (body: Body, browser: Partial<ReturnType<typeof guardedBrowser>>): Promise<Answer> => {
+        const { env, pending } = binding();
+        const answer = post(env, "/action", { sessionId: "sites", ...body });
+
+        await vi.waitFor(() => expect(pending).toHaveLength(1));
+        pending[0]?.(browser as never);
+
+        const response = await answer;
+
+        return await response.json();
+    };
+
+    const sites = { allow: ["*.good.example"], block: ["ads.good.example"] };
+
+    it("holds each page and frame to the lists, and every request to the private-address check, and says why a page did not open", async () => {
+        const answers: string[] = [];
+        const requests = [
+            { type: "Document", url: "https://good.example/" },
+            { type: "Image", url: "https://cdn.example/logo.png" },
+            { type: "Image", url: "http://169.254.169.254/latest" },
+            { type: "Document", url: "https://ads.good.example/" },
+            { type: "Document", url: "https://elsewhere.example/" },
+        ];
+        const answer = await send({ action: "navigate", sites, url: "https://good.example/" }, guardedBrowser("about:blank", requests, answers));
+
+        expect(answers).toStrictEqual([
+            "Fetch.continueRequest https://good.example/",
+            "Fetch.continueRequest https://cdn.example/logo.png",
+            "Fetch.failRequest http://169.254.169.254/latest",
+            "Fetch.failRequest https://ads.good.example/",
+            "Fetch.failRequest https://elsewhere.example/",
+        ]);
+        expect(answer).toMatchObject({ error: 'Redirected to blocked URL: Domain "elsewhere.example" is not in your allowed domains list', success: false });
+    });
+
+    it("does not call a click done that led to a page that was not opened", async () => {
+        const browser = guardedBrowser("https://good.example/", [{ type: "Document", url: "https://elsewhere.example/" }], []);
+
+        await expect(send({ action: "click", selector: "#go", sites }, browser)).resolves.toMatchObject({
+            error: expect.stringContaining("elsewhere.example"),
+            success: false,
+        });
+    });
+
+    it("runs nothing on a page the browser moved to between two calls", async () => {
+        const browser = guardedBrowser("https://elsewhere.example/", [], []);
+
+        await expect(send({ action: "extract", sites }, browser)).resolves.toMatchObject({ error: expect.stringContaining("nothing was run"), success: false });
+        // Without lists only a private address is refused there.
+        await expect(send({ action: "extract" }, browser)).resolves.toMatchObject({ content: "text", success: true });
+    });
+
+    it("runs nothing when the browser cannot be held to the lists", async () => {
+        const browser = { ...guardedBrowser("https://good.example/", [], []), newBrowserCDPSession: undefined };
+
+        await expect(send({ action: "extract", sites }, browser)).resolves.toMatchObject({
+            error: expect.stringContaining("could not be held"),
+            success: false,
+        });
+        await expect(send({ action: "extract" }, browser)).resolves.toMatchObject({ success: true });
     });
 });

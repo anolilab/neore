@@ -17,7 +17,7 @@ import { browserIdOf, NO_PROVIDER_SESSION, rendererCallBudget, rendererCallHold 
 import { isServiceBound, serviceFetch } from "../../lib/services";
 import { type ClickTargetLook, purchaseTargetNeedsApproval } from "../lib/purchase-gate";
 import { toolLimitKey } from "./tool-limits";
-import { validateDomain } from "./utilities";
+import { siteRulesOf, validateDomain } from "./utilities";
 
 ("use node");
 
@@ -40,7 +40,6 @@ export const executeBrowserAction = internalAction
         approvedCallId: v.optional(v.string()),
         /** An `ask`-mode decision look (`chat/tools/browser.ts`): every target it reads is recorded, since every call asks. */
         askDecision: v.optional(v.boolean()),
-        browserSettings: v.optional(v.any()),
         /** How this click is dispatched (`browserClickMode`, chosen by the tool): see the renderer's `clickMode`. */
         clickMode: v.optional(v.union(v.literal("page"), v.literal("pointer"), v.literal("all"))),
         /** The approval look of this tool call: its target is recorded for the decision, so the approved click can be checked against it. */
@@ -63,15 +62,18 @@ export const executeBrowserAction = internalAction
         userTier: v.optional(v.string()),
     })
     .action(async ({ args, ctx }) => {
-        const { action, browserSettings, threadId, userId } = args;
+        const { action, threadId, userId } = args;
 
         // ── Cloudflare Browser Rendering path — the browser-renderer Worker,
         // over its service binding. Absent binding → the "not configured" error
         // below, instead of a failure inside the client.
         if (isServiceBound(ctx, "browserRenderer")) {
-            // Domain validation for navigate actions
+            // The person's allowed and blocked sites, for the address asked for and (`sites`) for all the browser goes on to open.
+            const settings = await ctx.runQuery(internal.browser.functions.getBrowserDomainSettings, { userId });
+            const sites = siteRulesOf(settings);
+
             if (action === "navigate" && args.url) {
-                const domainError = validateDomain(args.url, browserSettings as any);
+                const domainError = validateDomain(args.url, settings);
 
                 if (domainError) {
                     return { error: domainError, success: false };
@@ -220,7 +222,7 @@ export const executeBrowserAction = internalAction
                 }
 
                 const sent: BrowserActionRequest = looksFirst
-                    ? { action: "screenshot", sessionId: cfSessionId }
+                    ? { action: "screenshot", sessionId: cfSessionId, sites }
                     : {
                           action,
                           direction: args.direction as "up" | "down" | undefined,
@@ -231,6 +233,7 @@ export const executeBrowserAction = internalAction
                           fullPage: args.fullPage,
                           selector: args.selector,
                           sessionId: cfSessionId,
+                          sites,
                           text: args.text,
                           url: args.url,
                           ...(args.approvalLook === true && { visibleOnly: true }),

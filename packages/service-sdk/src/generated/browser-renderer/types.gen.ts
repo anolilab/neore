@@ -9,6 +9,7 @@ export type BrowserLoginRequest = {
      * The time the caller gives the whole call, browser setup included; nothing is typed once too little of it is left
      */
     budgetMs?: number;
+    sites?: BrowserSites;
     /**
      * The login page; its origin must be exactly `origin`
      */
@@ -69,6 +70,20 @@ export type BrowserLoginErrorResponse = {
     sessionId?: string;
 };
 
+/**
+ * The sites the person allows and blocks, lower case: every page, redirect, popup and frame is held to them. "*.example.com" is the site and its subdomains
+ */
+export type BrowserSites = {
+    /**
+     * When not empty, only these are opened
+     */
+    allow?: Array<string>;
+    /**
+     * These are never opened
+     */
+    block?: Array<string>;
+};
+
 export type BrowserActionRequest = {
     /**
      * The browser action to execute
@@ -102,6 +117,7 @@ export type BrowserActionRequest = {
      * Click, with `expectTarget`: "page" checks and clicks in the page; "all" checks, then makes a real click
      */
     clickMode?: "page" | "pointer" | "all";
+    sites?: BrowserSites;
     /**
      * Click: refuse an element that opacity hides too (an approved click, the one a person saw); an ordinary click ignores opacity
      */
