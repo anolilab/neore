@@ -29427,6 +29427,10 @@ msgstr "Nessuna scorciatoia trovata"
 msgid "No shortcuts match \"{query}\"."
 msgstr "Nessuna scorciatoia corrisponde a \"{query}\"."
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "Nessun segnale da {count} min. Interrompi termina il suo turno."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "Nessuna skill"
@@ -43740,6 +43744,10 @@ msgstr "Il ciclo dell’agente è sempre attivo per un’esecuzione sistematica 
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "L'agente non ha modificato alcun file."
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "L'agente potrebbe essersi bloccato."
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."

@@ -24,6 +24,8 @@ export interface HostActivityTool {
 export interface HostActivity {
     /** The latest plan the turn received, whole; absent when the agent sent none. */
     plan?: PlanEvent["entries"];
+    /** For how many minutes the agent has shown no sign of life (`silence.ts`); absent while it is not silent. */
+    silentMinutes?: number;
     /** The turn's own tool calls in the order they started, the most recent {@link MAX_ACTIVITY_TOOLS}. */
     tools: HostActivityTool[];
     /** The turn waits for the person's own model server, which is busy or down. */

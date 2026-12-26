@@ -29427,6 +29427,10 @@ msgstr "ショートカットが見つかりません"
 msgid "No shortcuts match \"{query}\"."
 msgstr "「{query}」に一致するショートカットはありません。"
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "{count} 分間反応がありません。停止でこのターンを終了します。"
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "スキルなし"
@@ -43740,6 +43744,10 @@ msgstr "エージェントループは体系的なタスク実行のため常に
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "エージェントはファイルを変更しませんでした。"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "エージェントが止まっている可能性があります。"
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."

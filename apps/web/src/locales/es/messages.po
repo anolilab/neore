@@ -29427,6 +29427,10 @@ msgstr "No se encontraron atajos"
 msgid "No shortcuts match \"{query}\"."
 msgstr "Ningún atajo coincide con \"{query}\"."
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "Sin señales de él desde hace {count} min. Con Detener terminas su turno."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "Sin habilidad"
@@ -43740,6 +43744,10 @@ msgstr "El bucle del agente está siempre activado para ejecutar las tareas de f
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "El agente no hizo cambios en los archivos."
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "Puede que el agente se haya atascado."
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."

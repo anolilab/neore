@@ -35,6 +35,8 @@ export interface HostToolRow {
 
 export interface HostActivityBody {
     plan?: HostPlanEntry[];
+    /** For how many minutes the agent has shown no sign of life; absent while it is not silent. */
+    silentMinutes?: number;
     tools?: HostToolRow[];
     waitsForServer?: boolean;
 }
@@ -312,6 +314,22 @@ const LinkedServerWait: FC<{ isWaiting: boolean }> = ({ isWaiting }) => {
     );
 };
 
+/** The agent has given no sign of life for a while (`backend/lunora/acp/lib/silence.ts`). Only told: nothing stops it but the composer's Stop. */
+const SilentAgent: FC<{ minutes: number | undefined }> = ({ minutes }) => {
+    const { i18n, t } = useLingui();
+    const count = formatNumber(minutes ?? 0, i18n.locale);
+
+    return (
+        <p className="text-muted-foreground mb-2 flex flex-wrap items-center gap-x-1 text-sm">
+            {/* The region stays, and leaves the minutes out: it speaks once, not at each minute. */}
+            <span className="empty:hidden" role="status">
+                {minutes !== undefined && t`The agent may be stuck.`}
+            </span>
+            {minutes !== undefined && <span>{t`No sign from it for ${count} min. Stop ends its turn.`}</span>}
+        </p>
+    );
+};
+
 /** Everything the running turn reports, in the order a reader takes it in: the plan, then what it ran. */
 // Mounted for the whole streaming turn, so a call that finishes after the turn starts is announced; the list waits for its tools.
 export const HostActivity: FC<{ activity: HostActivityBody | undefined }> = ({ activity }) => (
@@ -319,5 +337,6 @@ export const HostActivity: FC<{ activity: HostActivityBody | undefined }> = ({ a
         {activity?.plan !== undefined && <HostPlan entries={activity.plan} />}
         <HostToolCalls tools={activity?.tools ?? []} />
         <LinkedServerWait isWaiting={activity?.waitsForServer === true} />
+        <SilentAgent minutes={activity?.silentMinutes} />
     </>
 );
