@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+
+import type { HostSendResult } from "./host-send";
+import { createSteerWords, givesBackWords, steerMayBeTaken } from "./steer-words";
+
+const make = () => {
+    let counter = 0;
+
+    return createSteerWords(() => {
+        counter += 1;
+
+        return `id-${String(counter)}`;
+    });
+};
+
+const sentWith = (...answers: HostSendResult[]) => {
+    const sent: { requestId: string; steer: true; text: string; threadId: string }[] = [];
+    const send = async (input: { requestId: string; steer: true; text: string; threadId: string }): Promise<HostSendResult> => {
+        sent.push(input);
+
+        return answers.shift() ?? { ok: true };
+    };
+
+    return { send, sent };
+};
+
+describe("the request id of words sent into a running turn", () => {
+    it("is the same for a retry of the same words, and another for other words or another thread", () => {
+        const words = make();
+        const first = words.requestId("t1", "go left");
+
+        expect(words.requestId("t1", "go left")).toBe(first);
+        expect(words.requestId("t2", "go left")).not.toBe(first);
+    });
+
+    it("is forgotten when other words begin, and when the words are settled", () => {
+        const words = make();
+        const first = words.requestId("t1", "go left");
+
+        words.requestId("t1", "go right");
+        expect(words.requestId("t1", "go left")).not.toBe(first);
+
+        const second = words.requestId("t1", "go left");
+
+        words.settle("t1", "go left");
+        expect(words.requestId("t1", "go left")).not.toBe(second);
+    });
+
+    it("goes when the account goes", () => {
+        const words = make();
+        const first = words.requestId("t1", "go left");
+
+        words.clear();
+        expect(words.requestId("t1", "go left")).not.toBe(first);
+    });
+});
+
+describe("words held beside a draft", () => {
+    it("are the box's first paragraph, kept while the box holds them and forgotten when it does not", () => {
+        const words = make();
+
+        words.requestId("t8", "go left");
+
+        expect(words.heldPrefix("t8", "go left")).toBeUndefined();
+        expect(words.heldPrefix("t8", "go left\n\nmore")).toBe("go left");
+        expect(words.heldPrefix("t8", "go left more")).toBeUndefined();
+
+        words.forgetOthers("t8", "go left\n\nmore");
+        expect(words.heldPrefix("t8", "go left\n\nmore")).toBe("go left");
+
+        words.forgetOthers("t8", "go right\n\nmore");
+        expect(words.heldPrefix("t8", "go left\n\nmore")).toBeUndefined();
+    });
+});
+
+describe("words given back to the box", () => {
+    it("keep the order they were sent in, also when they come back one at a time, and go ahead of what was typed since", () => {
+        const words = make();
+        const first = words.begin("t5", "go left");
+        const second = words.begin("t5", "go right");
+
+        words.giveBack("t5", second);
+        expect(words.mergeReturned("t5", "and test")?.text).toBe("go right\n\nand test");
+
+        words.giveBack("t5", first);
+        expect(words.mergeReturned("t5", "go right\n\nand test")?.text).toBe("go left\n\ngo right\n\nand test");
+        expect(words.mergeReturned("t5", "anything")).toBeUndefined();
+    });
+
+    it("go in front of a box that no longer starts with the words that came back before", () => {
+        const words = make();
+        const first = words.begin("t6", "one");
+        const second = words.begin("t6", "two");
+
+        words.giveBack("t6", second);
+        words.mergeReturned("t6", "");
+        words.giveBack("t6", first);
+
+        expect(words.mergeReturned("t6", "something else")?.text).toBe("one\n\nsomething else");
+    });
+
+    it("tell their subscribers when a thread's steers change", () => {
+        const words = make();
+        let told = 0;
+        const stop = words.subscribe(() => {
+            told += 1;
+        });
+        const before = words.steersOf("t7");
+
+        words.begin("t7", "go left");
+        stop();
+        words.begin("t7", "go right");
+
+        expect(told).toBe(1);
+        expect(words.steersOf("t7")).not.toBe(before);
+    });
+});
+
+describe("what an add leaves behind", () => {
+    it("tracks a taken call and settles the words' id", async () => {
+        const words = make();
+        const { send, sent } = sentWith({ callId: "call-1", ok: true, steered: true });
+        const outcome = await words.add({ send, threadId: "t1", words: "go left" });
+
+        expect(outcome).toMatchObject({ callId: "call-1", kind: "added" });
+        expect(words.steersOf("t1")).toMatchObject([{ callId: "call-1", state: "waiting", words: "go left" }]);
+        expect(words.hasAttempt("t1", "go left")).toBe(false);
+        expect(sent[0]?.steer).toBe(true);
+    });
+
+    it("keeps the id of a lost answer, so the retry is the same message", async () => {
+        const words = make();
+        const { send, sent } = sentWith({ error: "unreachable", ok: false }, { callId: "call-1", duplicate: true, ok: true });
+
+        expect(await words.add({ send, threadId: "t1", words: "go left" })).toMatchObject({ kind: "refused", mayBeTaken: true });
+        expect(words.hasAttempt("t1", "go left")).toBe(true);
+        expect(await words.add({ send, threadId: "t1", words: "go left" })).toMatchObject({ callId: "call-1", kind: "added" });
+        expect(sent[1]?.requestId).toBe(sent[0]?.requestId);
+    });
+
+    it("keeps the id for an answer that does not read the first try only when there was one", async () => {
+        const words = make();
+        const { send } = sentWith({ error: "not_found", ok: false }, { error: "unreachable", ok: false }, { error: "not_found", ok: false });
+
+        // A first try refused before the first try is looked for proves nothing: the id is spent.
+        expect(await words.add({ send, threadId: "t1", words: "go left" })).toMatchObject({ mayBeTaken: false });
+        expect(words.hasAttempt("t1", "go left")).toBe(false);
+
+        await words.add({ send, threadId: "t1", words: "go left" });
+        expect(await words.add({ send, threadId: "t1", words: "go left" })).toMatchObject({ mayBeTaken: true });
+        expect(words.hasAttempt("t1", "go left")).toBe(true);
+    });
+
+    it("tells that the turn is over and spends the id", async () => {
+        const words = make();
+        const { send } = sentWith({ error: "turn_not_running", ok: false });
+
+        expect(await words.add({ send, threadId: "t1", words: "go left" })).toMatchObject({ kind: "turn_over" });
+        expect(words.hasAttempt("t1", "go left")).toBe(false);
+    });
+});
+
+describe("the judgement of a refusal and of the computer's word", () => {
+    it("treats a lost answer, and the answers before the first try is read after an earlier try, as possibly taken", () => {
+        expect(steerMayBeTaken("unreachable", false)).toBe(true);
+        expect(steerMayBeTaken("not_allowed", true)).toBe(true);
+        expect(steerMayBeTaken("not_allowed", false)).toBe(false);
+        expect(steerMayBeTaken("offline", true)).toBe(false);
+    });
+
+    it("gives words back only for `failed`", () => {
+        expect(givesBackWords("failed")).toBe(true);
+        expect(givesBackWords("unknown")).toBe(false);
+        expect(givesBackWords("delivered")).toBe(false);
+        expect(givesBackWords(undefined)).toBe(false);
+    });
+});
