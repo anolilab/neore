@@ -1186,6 +1186,14 @@ msgstr "{columnCount, plural, other {# 列}}"
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
 msgstr "{commentCount, plural, other {# 条评论等待提交}}"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "{commented, plural, one {{changed} of # commented file changed so far} other {{changed} of # commented files changed so far}}"
+msgstr "{commented, plural, other {到目前为止，# 个已评论文件中有 {changed} 个已更改}}"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "{commented, plural, one {{changed} of # commented file changed} other {{changed} of # commented files changed}}"
+msgstr "{commented, plural, other {# 个已评论文件中有 {changed} 个已更改}}"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "{comments, plural, one {# unresolved comment} other {# unresolved comments}}"
 msgstr "{comments, plural, other {# 条未解决的评论}}"

@@ -37,6 +37,10 @@ export interface TurnSinceReview {
 
 export interface ChangesSinceReview {
     comments: (SentComment & { since: FileSinceReview })[];
+    /** The files the review commented on, each counted once, and those of them a later reply changed, deleted or moved. */
+    files: { changed: number; commented: number };
+    /** A turn can still add to this. */
+    isOpen: boolean;
     turns: TurnSinceReview[];
 }
 
@@ -129,6 +133,8 @@ export const changesSinceReview = (messages: ReadonlyArray<ThreadMessage>, revie
         comments: review.comments.map((comment) => {
             return { ...comment, since: last.get(comment.path) ?? (isOpen ? "waiting" : "unrecorded") };
         }),
+        files: { changed: last.size, commented: commented.size },
+        isOpen,
         turns,
     };
 };

@@ -629,7 +629,7 @@ const MessageItem: FC<MessageItemProps> = memo(
                         {content}
                     </UserMessage>
                     {/* Only what looks like a review follows the message list; every other row is told apart by this one check. */}
-                    {message.text.startsWith(REVIEW_MESSAGE_START) && <ReviewFollowUp message={message} />}
+                    {message.text.startsWith(REVIEW_MESSAGE_START) && <ReviewFollowUp isLast={isLast} message={message} />}
                 </div>
             );
         }

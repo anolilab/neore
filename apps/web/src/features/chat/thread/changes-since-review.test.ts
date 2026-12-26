@@ -118,9 +118,13 @@ describe("changesSinceReview", () => {
         expect(changes?.turns).toEqual([{ files: [{ ...file("a.ts"), commented: true }], messageId: "r1", number: 1 }]);
     });
 
-    it("keeps a row for each comment on one path", () => {
-        const changed = reply("r1", { files: [file("a.ts")], patch: edit("a.ts") });
+    it("keeps a row for each comment on one path, and counts its file once", () => {
+        const changed = reply("r1", { files: [file("a.ts"), file("z.ts")], patch: edit("a.ts") + edit("z.ts") });
 
+        expect(changesSinceReview([review("review", "a.ts", "b.ts", "a.ts"), changed], "review", "idle")).toMatchObject({
+            files: { changed: 1, commented: 2 },
+            isOpen: false,
+        });
         expect(sinceOf([review("review", "a.ts", "b.ts", "a.ts"), changed])).toEqual(["changed", "unrecorded", "changed"]);
     });
 

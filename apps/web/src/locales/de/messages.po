@@ -1186,6 +1186,14 @@ msgstr "{columnCount, plural, one {# Spalte} other {# Spalten}}"
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
 msgstr "{commentCount, plural, one {# Kommentar wartet auf das Absenden} other {# Kommentare warten auf das Absenden}}"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "{commented, plural, one {{changed} of # commented file changed so far} other {{changed} of # commented files changed so far}}"
+msgstr "{commented, plural, one {Bisher {changed} von # kommentierter Datei geändert} other {Bisher {changed} von # kommentierten Dateien geändert}}"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "{commented, plural, one {{changed} of # commented file changed} other {{changed} of # commented files changed}}"
+msgstr "{commented, plural, one {{changed} von # kommentierter Datei geändert} other {{changed} von # kommentierten Dateien geändert}}"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "{comments, plural, one {# unresolved comment} other {# unresolved comments}}"
 msgstr "{comments, plural, one {# offener Kommentar} other {# offene Kommentare}}"

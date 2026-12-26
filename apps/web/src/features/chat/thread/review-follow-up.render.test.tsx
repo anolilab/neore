@@ -115,6 +115,7 @@ describe("what followed a review", () => {
         const [first, second] = screen.getAllByRole("listitem");
 
         expect(first?.textContent).toBe("a.ts<b>Why?</b>Changed after the review");
+        expect(screen.getByText("1 of 2 commented files changed")).toBeTruthy();
         expect(second?.textContent).toBe("c.tsSplit thisNo change recorded since");
 
         const opener = screen.getByRole("button", { name: "Open later changes" });

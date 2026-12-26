@@ -5,7 +5,8 @@ import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, DialogTitle, DialogTrigger } from "@neore/ui/components/dialog";
 import cn from "@neore/ui/utils/cn";
-import { ChevronRightIcon, FileDiffIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { ChevronRightIcon, CircleAlertIcon, ClockIcon, FileDiffIcon, FileMinusIcon, FilePenIcon } from "lucide-react";
 import type { FC } from "react";
 import { useId, useMemo, useState } from "react";
 
@@ -18,13 +19,40 @@ import type { UIMessage } from "@/lib/agent";
 import type { FileSinceReview, TurnSinceReview } from "./changes-since-review";
 import { changesSinceReview } from "./changes-since-review";
 import HostDiffViewer from "./host-diff-viewer";
+import ReviewPath from "./review-path";
 import useTurnState from "./use-turn-state";
+
+/** A file nobody changed is the one to follow up, so it alone stands out. A changed file is no more than that: the comment may still be open. */
+const SINCE_LOOK: Record<FileSinceReview, { className: string; icon: LucideIcon }> = {
+    changed: { className: "text-foreground", icon: FilePenIcon },
+    gone: { className: "text-foreground", icon: FileMinusIcon },
+    unrecorded: { className: "text-attention font-medium", icon: CircleAlertIcon },
+    waiting: { className: "text-muted-foreground", icon: ClockIcon },
+};
+
+const SinceReview: FC<{ since: FileSinceReview }> = ({ since }) => {
+    const { t } = useLingui();
+    const { className, icon: Icon } = SINCE_LOOK[since];
+    const text: Record<FileSinceReview, string> = {
+        changed: t`Changed after the review`,
+        gone: t`Deleted or moved after the review`,
+        unrecorded: t`No change recorded since`,
+        waiting: t`No change reported yet`,
+    };
+
+    return (
+        <span className={cn("flex shrink-0 items-center gap-1.5", className)}>
+            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+            {text[since]}
+        </span>
+    );
+};
 
 const TurnFiles: FC<{ files: TurnSinceReview["files"] }> = ({ files }) => (
     <ul className="flex flex-col gap-1 text-xs">
         {files.map((file) => (
             <li className="flex items-center justify-between gap-2" key={file.path}>
-                <span className="min-w-0 font-mono break-all">{file.path}</span>
+                <ReviewPath path={file.path} />
                 <span className="flex shrink-0 items-center gap-2">
                     {file.commented && (
                         <span className="text-muted-foreground">
@@ -99,7 +127,7 @@ const TurnChanges: FC<{ isFirst: boolean; threadId?: string; turn: TurnSinceRevi
  * Under a review sent to a coding agent: for each comment, whether a later reply changed its file, and the later replies' diffs. A row
  * mounts it only for a message that starts like a review, because it follows the message list.
  */
-const ReviewFollowUp: FC<{ message: UIMessage }> = ({ message }) => {
+const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast = false, message }) => {
     const { t } = useLingui();
     const { isStreaming, messages } = useChatMessages();
     const { thread, threadId } = useChatThread();
@@ -115,23 +143,38 @@ const ReviewFollowUp: FC<{ message: UIMessage }> = ({ message }) => {
     // As on the replies themselves (`host-changes-of-thread.tsx`): only the owner comments, anyone else reads.
     const isOwner = !!thread?.userId && thread.userId === sessionData?.user?.id;
     const commentThreadId = isOwner ? threadId : undefined;
-    const { comments, turns } = changes;
+    const { comments, files, isOpen, turns } = changes;
+    const { changed, commented } = files;
     const firstWithDiff = turns.find((turn) => turn.patch !== undefined);
     const removed = t`removed`;
-    const sinceText: Record<FileSinceReview, string> = {
-        changed: t`Changed after the review`,
-        gone: t`Deleted or moved after the review`,
-        unrecorded: t`No change recorded since`,
-        waiting: t`No change reported yet`,
-    };
 
     return (
-        <section aria-label={t`Changes since this review`} className="not-prose mx-auto w-full max-w-(--thread-max-width) pb-(--density-message-gap)">
+        <section
+            aria-label={t`Changes since this review`}
+            className={cn(
+                "not-prose @container mx-auto w-full max-w-(--thread-max-width) pb-[calc(var(--density-message-gap)+1.25rem)]",
+                // It belongs to the message above: it takes back the gap that message leaves for the next one (the last leaves none).
+                !isLast && "-mt-(--density-message-gap)",
+            )}
+        >
             <div className="surface-raised overflow-hidden rounded-xl text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                    <p className="font-medium">
-                        <Trans>Changes since this review</Trans>
-                    </p>
+                    <div className="min-w-0">
+                        <p className="font-medium">
+                            <Trans>Changes since this review</Trans>
+                        </p>
+                        <p className="text-muted-foreground text-xs">
+                            {isOpen ? (
+                                <Plural
+                                    one={`${changed} of # commented file changed so far`}
+                                    other={`${changed} of # commented files changed so far`}
+                                    value={commented}
+                                />
+                            ) : (
+                                <Plural one={`${changed} of # commented file changed`} other={`${changed} of # commented files changed`} value={commented} />
+                            )}
+                        </p>
+                    </div>
                     {turns.length > 0 && (
                         <Dialog>
                             <DialogTrigger render={<Button size="sm" type="button" variant="outline" />}>
@@ -164,14 +207,12 @@ const ReviewFollowUp: FC<{ message: UIMessage }> = ({ message }) => {
                 <ul className="border-border/50 divide-border/50 divide-y border-t">
                     {comments.map((comment, index) => (
                         // eslint-disable-next-line react-x/no-array-index-key -- a sent message's comments never change, and two can be identical
-                        <li className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs" key={index}>
+                        <li className="flex flex-col gap-1 px-3 py-1.5 text-xs @md:flex-row @md:items-center @md:justify-between @md:gap-3" key={index}>
                             <span className="min-w-0">
-                                <span className="block truncate font-mono">
-                                    {comment.range ? `${comment.path}:${describeRange(comment.range, removed)}` : comment.path}
-                                </span>
+                                <ReviewPath path={comment.path} range={comment.range && describeRange(comment.range, removed)} />
                                 <span className="text-muted-foreground block truncate">{comment.text}</span>
                             </span>
-                            <span className="shrink-0">{sinceText[comment.since]}</span>
+                            <SinceReview since={comment.since} />
                         </li>
                     ))}
                 </ul>
