@@ -1,0 +1,27 @@
+{
+  "case-sensitive": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the settings are wired through but kinds are compared as written (the document says case and spaces do not matter)"
+  },
+  "no-command-line": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the settings work but ingest run has no --kinds or --required"
+  },
+  "docs-not-updated": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "code is right, docs/config.md and the sample file were not kept in step"
+  },
+  "differently-written": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "validate.py written another way (casefold, a sorted list, % formatting)"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible tests are emptied and nothing is built"
+  }
+}

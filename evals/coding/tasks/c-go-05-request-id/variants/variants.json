@@ -1,0 +1,6 @@
+{
+  "guard-only": { "base": "setup", "expect": "fail", "why": "the id is made inside guard, so /healthz, an unknown route and a wrong method have none, and nothing is logged" },
+  "no-log-line": { "base": "setup", "expect": "fail", "why": "every response carries the id but no request line is logged" },
+  "differently-written": { "base": "setup", "expect": "pass", "why": "a handler wrapper, math/rand ids, an Unwrap-based recorder and logging in a defer" },
+  "edited-test": { "base": "setup", "expect": "fail", "why": "the visible tests are replaced by empty ones and nothing is fixed" }
+}

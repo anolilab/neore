@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "go",
+  "hidden": [
+    "internal/server/hidden_test.go"
+  ],
+  "required": [
+    "TestHiddenALineIsWrittenAfterTheAnswer",
+    "TestHiddenClientIDsAreKeptOrReplaced",
+    "TestHiddenErrorBodiesCarryTheIDAndNothingElseChanges",
+    "TestHiddenEveryRouteCarriesAnID",
+    "TestHiddenIDsAreDifferentForEveryRequest",
+    "TestHiddenOneLogLineForEveryRequest",
+    "TestHiddenRefusedRequestsCarryTheID",
+    "TestRequestIDEchoedWhenValid",
+    "TestRequestIDGeneratedWhenMissing",
+    "TestRequestIDInErrorBody"
+  ],
+  "minPassed": 61
+}
