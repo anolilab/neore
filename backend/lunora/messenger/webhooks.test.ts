@@ -20,7 +20,8 @@ import {
     saveMessengerMessage,
     touchConnection,
 } from "./functions";
-import { handleDiscordWebhook, handleSlackWebhook, handleTelegramWebhook, handleWhatsAppWebhook } from "./webhooks";
+import { MAX_WECHAT_BODY_CHARS } from "./platforms/wechat";
+import { handleDiscordWebhook, handleSlackWebhook, handleTelegramWebhook, handleWeChatWebhook, handleWhatsAppWebhook } from "./webhooks";
 
 const rateLimit = vi.hoisted(() => {
     /** `refuse`: operations that answer "over the limit", by prefix. */
@@ -1036,5 +1037,22 @@ describe("a paused connection", () => {
         await harness.run(async (ctx: any) => await ctx.db.patch("messengerConnections", connectionId, { status: "active" }));
         expect(await statusOf(telegram(context, connectionId))).toBe(200);
         expect(replies()).toHaveLength(1);
+    });
+});
+
+describe("a WeChat body", () => {
+    const wechat = async (body: string) =>
+        await handleWeChatWebhook(
+            httpContext({}).context as never,
+            new Request("https://x/messenger/hook?encrypt_type=aes", { body, method: "POST" }),
+            await connection("wechat"),
+        );
+
+    it("over its limit is refused before any field is read", async () => {
+        expect(await statusOf(wechat(`<xml><Encrypt>${" ".repeat(MAX_WECHAT_BODY_CHARS)}`))).toBe(413);
+    });
+
+    it("within its limit is read, and refused for want of a signature", async () => {
+        expect(await statusOf(wechat(`<xml><Encrypt>${" ".repeat(MAX_WECHAT_BODY_CHARS - 100)}`))).toBe(401);
     });
 });

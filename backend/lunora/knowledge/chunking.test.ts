@@ -16,6 +16,8 @@ import {
 /** The chunker as it was before headings: heading-less text must still come out exactly like this. */
 const BLANK_LINE_RE = /\n\s*\n/;
 const WHITESPACE_RE = /\s+/;
+/** A half of a surrogate pair at the start or the end of a text: the mark of a cut through the middle of a character. */
+const LONE_SURROGATE_EDGE_RE = /^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/u;
 
 const legacyChunkText = (text: string): { content: string; index: number }[] => {
     const chunks: { content: string; index: number }[] = [];
@@ -257,6 +259,29 @@ describe("page lines", () => {
         const chunks = chunkText("<!-- PAGE 2 -->\n\nbody", MARKDOWN);
 
         expect(chunks).toStrictEqual([{ content: "<!-- PAGE 2 -->\n\nbody", index: 0 }]);
+    });
+});
+
+describe("a token with no break", () => {
+    it("is cut into chunks that fit the embedding input, with the whole of it kept", () => {
+        const word = "x".repeat(10_000);
+        const chunks = chunkText(`intro\n\n${word}`, MARKDOWN);
+
+        expect(chunks.length).toBeGreaterThan(4);
+
+        for (const chunk of chunks) {
+            expect(chunk.content.length).toBeLessThanOrEqual(EMBEDDING_INPUT_BUDGET);
+        }
+
+        expect(chunks.map((chunk) => chunk.content).join("")).toContain("x".repeat(1500));
+    });
+
+    it("is not cut inside a surrogate pair", () => {
+        const chunks = chunkText("😀".repeat(5000), MARKDOWN);
+
+        for (const chunk of chunks) {
+            expect(chunk.content).not.toMatch(LONE_SURROGATE_EDGE_RE);
+        }
     });
 });
 

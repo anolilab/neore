@@ -64,7 +64,7 @@ import type { TeamsActivity } from "./platforms/teams";
 import { isTrustedServiceUrl, parseTeamsActivity, TEAMS_ACTIVITY_MAX_AGE_MS, verifyTeamsRequest } from "./platforms/teams";
 import { parseSlackEvent, SLACK_EVENT_MAX_AGE_MS, validateSlackSignature } from "./platforms/slack";
 import { parseTelegramUpdate, shouldValidateTelegramWebhook, TELEGRAM_UPDATE_MAX_AGE_MS } from "./platforms/telegram";
-import { decryptWeChatMessage, parseWeChatMessage, readXmlField, validateWeChatSignature } from "./platforms/wechat";
+import { decryptWeChatMessage, MAX_WECHAT_BODY_CHARS, parseWeChatMessage, readXmlField, validateWeChatSignature } from "./platforms/wechat";
 import { parseWhatsAppWebhook, validateWhatsAppSignature, verifyWhatsAppSubscription, WHATSAPP_SERVICE_WINDOW_MS } from "./platforms/whatsapp";
 import type { MessengerPlatform } from "./schema";
 
@@ -727,7 +727,7 @@ export const handleWeChatWebhook = async (context: HttpActionCtx, request: Reque
     const url = new URL(request.url);
     const rawBody = await readTextWithin(request, MAX_MESSENGER_BODY_BYTES);
 
-    if (rawBody === null) {
+    if (rawBody === null || rawBody.length > MAX_WECHAT_BODY_CHARS) {
         return tooLarge();
     }
 
@@ -737,10 +737,10 @@ export const handleWeChatWebhook = async (context: HttpActionCtx, request: Reque
         "wechat_encoding_aes_key",
         "wechat_token",
     ]);
-    const encrypted = readXmlField(rawBody, "Encrypt");
+    const encrypted = url.searchParams.get("encrypt_type") === "aes" ? readXmlField(rawBody, "Encrypt") : undefined;
 
     // Safe mode only — see `platforms/wechat.ts` for why plaintext mode is refused.
-    if (!resolved || url.searchParams.get("encrypt_type") !== "aes" || !encrypted) {
+    if (!resolved || !encrypted) {
         return unauthorized();
     }
 
