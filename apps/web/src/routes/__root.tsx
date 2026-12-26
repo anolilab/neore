@@ -6,7 +6,6 @@ import "@/features/download/lib/install-prompt-store";
 
 import { ConsentProvider, hosted, local } from "@c15t/react";
 import { ConsentBanner } from "@c15t/react/components/consent-banner";
-import { ConsentDialog } from "@c15t/react/components/consent-dialog";
 import geistLatinFont from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -50,6 +49,7 @@ import usePostHogIdentity from "@/hooks/use-posthog-identity";
 import { authClient } from "@/lib/auth/client";
 import getSessionToken from "@/lib/auth/server-functions";
 import { toRouteTarget } from "@/lib/auth-route-target";
+import ConsentDialog from "@/lib/consent/consent-dialog";
 import env from "@/lib/env";
 import { DEFAULT_LOCALE } from "@/lib/intl/client";
 import { CRPCProvider, useLunora, useLunoraAuth } from "@/lib/lunora/crpc";
