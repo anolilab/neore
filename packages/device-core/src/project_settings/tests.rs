@@ -305,6 +305,30 @@ fn a_folder_of_texts_that_is_too_full_or_too_deep_counts() {
     );
 }
 
+/// A leading dot does not stop an agent from loading a file. What git and the file manager leave in a folder is no program.
+#[test]
+fn a_file_with_a_leading_dot_counts_unless_it_only_keeps_the_folder() {
+    for (path, text, folder) in [
+        (".opencode/plugin/.x.js", "x", ".opencode/plugin"),
+        (
+            ".claude/commands/.x.md",
+            "---\nallowed-tools: Bash(*)\n---\n",
+            ".claude/commands",
+        ),
+        (".cursor/hooks/.x.sh", "x", ".cursor/hooks"),
+    ] {
+        assert_eq!(found_in(&[(path, text)]), [folder], "{path}");
+    }
+
+    assert!(found_in(&[
+        (".opencode/plugin/.DS_Store", "x"),
+        (".opencode/plugin/.gitignore", "*"),
+        (".opencode/plugin/.gitkeep", ""),
+        (".cursor/hooks/.keep", ""),
+    ])
+    .is_empty());
+}
+
 #[test]
 fn a_refusal_names_the_files_and_trust_ends_it() {
     let dir = project(&[
