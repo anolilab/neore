@@ -18991,8 +18991,12 @@ msgid "File type not supported."
 msgstr "Type de fichier non pris en charge."
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "File type not supported. Supported: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
-msgstr "Type de fichier non pris en charge. Formats pris en charge : PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
+msgid "File type not supported. Supported: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF, EPUB, TXT, MD, CSV, TSV, JSON."
+msgstr "Type de fichier non pris en charge. Formats pris en charge : PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF, EPUB, TXT, MD, CSV, TSV, JSON."
+
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+#~ msgid "File type not supported. Supported: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
+#~ msgstr "Type de fichier non pris en charge. Formats pris en charge : PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "File upload"
@@ -32554,8 +32558,12 @@ msgid "PDF preview"
 msgstr "Aperçu du PDF"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — max 5MB"
-msgstr "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — 5 Mo max."
+msgid "PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF, EPUB, TXT, MD, CSV, TSV, JSON — max 5MB"
+msgstr "PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF, EPUB, TXT, MD, CSV, TSV, JSON — 5 Mo max."
+
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+#~ msgid "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — max 5MB"
+#~ msgstr "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — 5 Mo max."
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "PE executable"

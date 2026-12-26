@@ -26,6 +26,15 @@ describe(contentMatchesType, () => {
         ["text/plain", bytes("hello world")],
         ["text/plain", bytes(0xff, 0xfe, "h", 0, "i", 0)],
         ["application/json; charset=utf-8", bytes('{"a":1}')],
+        ["application/vnd.oasis.opendocument.text", bytes("PK", 3, 4, 20)],
+        ["application/vnd.oasis.opendocument.spreadsheet", bytes("PK", 3, 4, 20)],
+        ["application/vnd.oasis.opendocument.presentation", bytes("PK", 3, 4, 20)],
+        ["application/epub+zip", bytes("PK", 3, 4, 20)],
+        ["application/rtf", bytes(String.raw`{\rtf1\ansi\deff0 hello}`)],
+        ["text/csv", bytes("name,age\nAda,36\n")],
+        ["text/csv; charset=utf-8", bytes("name,age\n")],
+        ["text/tab-separated-values", bytes("name\tage\nAda\t36\n")],
+        ["text/csv", bytes(0xff, 0xfe, "a", 0, ",", 0, "b", 0)],
         // No rule for the type: passes.
         ["application/x-unknown", bytes(0, 1, 2)],
     ])("accepts %s that starts like one", (type, head) => {
@@ -44,6 +53,15 @@ describe(contentMatchesType, () => {
         ["text/plain", bytes(0x89, "PNG", 0x0d, 0x0a, 0x1a, 0x0a, 0)],
         ["image/svg+xml", bytes("<svg", 0)],
         ["application/pdf", bytes()],
+        ["application/vnd.oasis.opendocument.text", bytes("%PDF-1.7")],
+        ["application/vnd.oasis.opendocument.spreadsheet", bytes(String.raw`{\rtf1`)],
+        ["application/vnd.oasis.opendocument.presentation", bytes()],
+        ["application/epub+zip", bytes("<html>")],
+        ["application/rtf", bytes("PK", 3, 4)],
+        ["application/rtf", bytes(String.raw`hello {\rtf1}`)],
+        ["application/rtf", bytes()],
+        ["text/csv", bytes("PK", 3, 4, 0)],
+        ["text/tab-separated-values", bytes("a", 0, "b")],
     ])("refuses %s whose bytes are something else", (type, head) => {
         expect(contentMatchesType(head, type)).toBe(false);
     });

@@ -1,7 +1,8 @@
 import { api } from "@neore/backend/api";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_EXPIRED, CHAT_UPLOAD_TOO_LARGE, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "@neore/backend/chat-upload-codes";
-import { chatAttachmentLimit } from "@neore/backend/document-limits";
-import { attachmentContentType, DOCX_TYPE } from "@neore/client-runtime";
+import { chatAttachmentLimit, VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
+import { UPLOAD_ALLOWED_MIME } from "@neore/backend/upload-file-types";
+import { attachmentContentType } from "@neore/client-runtime";
 import { TEXT_PREVIEW_EXTENSIONS } from "@neore/ui/components/file-renderers/file-type-utilities";
 import { decodeTextBytes } from "@neore/ui/utils/decode-text";
 
@@ -236,10 +237,42 @@ const getFileLabel = (isVideo: boolean | undefined, isAudio: boolean | undefined
     return "Document";
 };
 
-/** Accept common file types - images, text, documents, PDFs, video, audio, DOCX. The composer's file picker uses the same list. */
-// The types the chat upload accepts (the server's allowlist), so the picker offers nothing it would refuse. HEIC is not named:
-// with `image/*` alone the iOS photo picker hands over JPEG itself, and macOS lists HEIC photos under `image/*` already.
-export const ATTACHMENT_ACCEPT = `image/*,text/plain,text/markdown,text/html,text/css,text/javascript,text/xml,text/yaml,application/pdf,application/json,application/javascript,application/typescript,application/xml,${DOCX_TYPE},.md,${TEXT_PREVIEW_SUFFIXES.join(",")},.txt,.docx`;
+/**
+ * The types a chat attachment may be: the server's allowlist (`UPLOAD_ALLOWED_MIME`, the one list) and the voice note's own type.
+ * Images, video and audio are judged by their kind in `add`, so a photo or clip of a format the list does not name still gets
+ * its own message from the server.
+ */
+export const ATTACHMENT_ALLOWED_TYPES: ReadonlySet<string> = new Set<string>([...UPLOAD_ALLOWED_MIME, VOICE_NOTE_MIME_TYPE]);
+
+/**
+ * Extensions the picker names beside the types, for the browsers that report no type for these files (`.md` on most systems,
+ * the OpenDocument and e-book formats on many): each is uploaded as a type of {@link ATTACHMENT_ALLOWED_TYPES} (`attachmentContentType`).
+ */
+export const ATTACHMENT_DOCUMENT_SUFFIXES: ReadonlyArray<string> = [
+    ".md",
+    ...TEXT_PREVIEW_SUFFIXES,
+    ".txt",
+    ".docx",
+    ".doc",
+    ".xls",
+    ".xlsx",
+    ".ppt",
+    ".pptx",
+    ".odt",
+    ".ods",
+    ".odp",
+    ".rtf",
+    ".epub",
+];
+
+// What the file picker offers: every type the chat upload accepts, so it offers nothing the server would refuse and hides nothing it takes.
+// The images are `image/*`, whatever the list names. HEIC is not named: with `image/*` alone the iOS photo picker hands over JPEG itself,
+// and macOS lists HEIC photos under `image/*` already. The composer's file picker uses the same list.
+export const ATTACHMENT_ACCEPT = [
+    "image/*",
+    ...[...ATTACHMENT_ALLOWED_TYPES].filter((type) => !type.startsWith("image/")),
+    ...ATTACHMENT_DOCUMENT_SUFFIXES,
+].join(",");
 
 /**
  * What the file picker takes in this browser: {@link ATTACHMENT_ACCEPT}, and HEIC by its extension where the browser has no HEIC of its
@@ -278,11 +311,8 @@ export const createLunoraAttachmentAdapter = (lunora: LunoraClient, currentUserI
         const isImage = contentType.startsWith("image/");
         const isVideo = contentType.startsWith("video/");
         const isAudio = contentType.startsWith("audio/");
-        const isText = isTextContentType(contentType);
-        const isPdf = contentType === "application/pdf";
-        const isDocx = contentType === DOCX_TYPE;
 
-        if (!isImage && !isText && !isPdf && !isVideo && !isAudio && !isDocx) {
+        if (!isImage && !isVideo && !isAudio && !ATTACHMENT_ALLOWED_TYPES.has(contentType)) {
             throw new AttachmentUploadError(source.name, "unsupported");
         }
 

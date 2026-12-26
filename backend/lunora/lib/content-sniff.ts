@@ -25,10 +25,13 @@ const WAVE = ascii("WAVE");
 const WAV_PCM_MONO_16K = [...ascii("fmt "), 16, 0, 0, 0, 1, 0, 1, 0, 0x80, 0x3e, 0, 0];
 const BMP = ascii("BM");
 const ICO = [0x00, 0x00, 0x01, 0x00];
-/** Office Open XML (docx/xlsx/pptx) and every other zip. */
+/** Office Open XML (docx/xlsx/pptx), OpenDocument, EPUB and every other zip. */
 const ZIP = [0x50, 0x4b, 0x03, 0x04];
 /** Legacy Office (doc/xls/ppt): an OLE2 compound file. */
 const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+
+/** RTF opens with the group `{\rtf`. */
+const RTF = ascii(String.raw`{\rtf`);
 
 const UTF16_LE = [0xff, 0xfe];
 const UTF16_BE = [0xfe, 0xff];
@@ -52,6 +55,16 @@ export const contentMatchesType = (head: Uint8Array, contentType: string): boole
     const type = contentType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
 
     switch (type) {
+        case "application/epub+zip":
+        case "application/vnd.oasis.opendocument.presentation":
+        case "application/vnd.oasis.opendocument.spreadsheet":
+        case "application/vnd.oasis.opendocument.text":
+        case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+        case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+        case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+        case "application/zip": {
+            return startsWith(head, ZIP);
+        }
         case "application/msword":
         case "application/vnd.ms-excel":
         case "application/vnd.ms-powerpoint": {
@@ -60,11 +73,8 @@ export const contentMatchesType = (head: Uint8Array, contentType: string): boole
         case "application/pdf": {
             return startsWith(head, PDF);
         }
-        case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
-        case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
-        case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-        case "application/zip": {
-            return startsWith(head, ZIP);
+        case "application/rtf": {
+            return startsWith(head, RTF);
         }
         case "audio/wav": {
             // The one recording format (16 kHz, mono, 16-bit PCM), so the size limit is a length limit too: a slower format fits more in it.

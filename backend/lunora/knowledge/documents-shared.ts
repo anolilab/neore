@@ -28,12 +28,15 @@ export const MAX_RELATIVE_PATH = 1024;
 
 /** What a document may be: text the ingest reads directly, or a format the document parser handles. */
 const ACCEPTED_MIME_TYPES = new Set([
+    "application/epub+zip",
     "application/json",
     "application/msword",
     "application/pdf",
     "application/rtf",
     "application/vnd.ms-excel",
     "application/vnd.ms-powerpoint",
+    "application/vnd.oasis.opendocument.presentation",
+    "application/vnd.oasis.opendocument.spreadsheet",
     "application/vnd.oasis.opendocument.text",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

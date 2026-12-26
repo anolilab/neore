@@ -30,7 +30,7 @@ import { useAuthActiveOrganization } from "@/features/auth/hooks/use-auth-sessio
 import type { CollectionScope, CollectionView } from "@/features/knowledge/components/collection-picker";
 import { CollectionPicker, MoveToCollection } from "@/features/knowledge/components/collection-picker";
 import KnowledgeImportActions from "@/features/knowledge/components/knowledge-import-actions";
-import { MAX_DOCUMENT_BYTES } from "@/features/knowledge/lib/documents";
+import { documentMimeType, KNOWLEDGE_ACCEPT, MAX_DOCUMENT_BYTES } from "@/features/knowledge/lib/documents";
 import { knowledgeErrorKind } from "@/features/knowledge/lib/import-batch-error";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { uploadFile } from "@/lib/upload/upload-file";
@@ -45,18 +45,6 @@ const STATUS_COLORS: Record<string, string> = {
     indexed: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
     pending: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200",
     processing: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
-};
-
-const ACCEPTED_FILE_TYPES: Record<string, string[]> = {
-    "application/json": [".json"],
-    "application/msword": [".doc"],
-    "application/pdf": [".pdf"],
-    "application/vnd.ms-excel": [".xls"],
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
-    "text/csv": [".csv"],
-    "text/markdown": [".md"],
-    "text/plain": [".txt"],
 };
 
 /** What a row shows: the stored fields both an own file and a shared collection's file carry. */
@@ -117,8 +105,8 @@ const KnowledgeBaseSettings: FC = () => {
 
     const uploadSingleFile = useCallback(
         async (file: File) => {
-            // 1. Send the bytes to the upload route
-            const uploadId = await uploadFile(file, { contentType: file.type });
+            // 1. Send the bytes to the upload route, as the type the name says: a browser reports a `.md` or `.odt` with none, a `.csv` as Excel
+            const uploadId = await uploadFile(file, { contentType: documentMimeType(file.name, file.type) ?? file.type });
 
             // 2. Take the upload into the vault; its real type and size come back
             const vaultFile = await saveVaultFile({ fileName: file.name, uploadId });
@@ -247,7 +235,7 @@ const KnowledgeBaseSettings: FC = () => {
     );
 
     const { getInputProps, getRootProps, isDragActive } = useDropzone({
-        accept: ACCEPTED_FILE_TYPES,
+        accept: KNOWLEDGE_ACCEPT,
         disabled: isUploading || Boolean(selected && !selected.isOwner),
         maxFiles: 10,
         // The vault cap the upload is saved under (`backend/lunora/vault/lib/file-constants.ts`).
@@ -262,7 +250,7 @@ const KnowledgeBaseSettings: FC = () => {
             if (rejection?.errors.find(({ code }) => code === "file-too-large")) {
                 toast.error(t`File size too large. Maximum 5MB allowed.`);
             } else if (rejection?.errors.find(({ code }) => code === "file-invalid-type")) {
-                toast.error(t`File type not supported. Supported: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX.`);
+                toast.error(t`File type not supported. Supported: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF, EPUB, TXT, MD, CSV, TSV, JSON.`);
             } else {
                 toast.error(t`File upload rejected.`);
             }
@@ -297,7 +285,7 @@ const KnowledgeBaseSettings: FC = () => {
             ) : (
                 <SettingsRow
                     control={<KnowledgeImportActions collectionId={ownSelected} onChange={refreshAll} />}
-                    description={t`PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — max 5MB`}
+                    description={t`PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF, EPUB, TXT, MD, CSV, TSV, JSON — max 5MB`}
                     title={t`Add documents`}
                 >
                     {/* Upload zone */}

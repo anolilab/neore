@@ -1,3 +1,5 @@
+import { KNOWLEDGE_DOCUMENT_MIME_TYPES } from "@neore/backend/upload-file-types";
+
 import ownValue from "@/lib/own-value";
 
 /**
@@ -31,12 +33,15 @@ const MIME_BY_EXTENSION: Record<string, string> = {
     csv: "text/csv",
     doc: "application/msword",
     docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    epub: "application/epub+zip",
     htm: "text/html",
     html: "text/html",
     json: "application/json",
     markdown: "text/markdown",
     md: "text/markdown",
     mdx: "text/markdown",
+    odp: "application/vnd.oasis.opendocument.presentation",
+    ods: "application/vnd.oasis.opendocument.spreadsheet",
     odt: "application/vnd.oasis.opendocument.text",
     pdf: "application/pdf",
     ppt: "application/vnd.ms-powerpoint",
@@ -51,6 +56,20 @@ const MIME_BY_EXTENSION: Record<string, string> = {
     yaml: "application/yaml",
     yml: "application/yaml",
 };
+
+/**
+ * What the knowledge dropzone offers, as the dropzone's `accept`: the server's knowledge document types
+ * (`KNOWLEDGE_DOCUMENT_MIME_TYPES`, every one on the upload allowlist) with the extensions this file knows for each.
+ * A browser reports a `.md` with no type, so the extension is what lets the file through.
+ */
+export const KNOWLEDGE_ACCEPT: Record<string, string[]> = Object.fromEntries(
+    KNOWLEDGE_DOCUMENT_MIME_TYPES.map((type) => [
+        type,
+        Object.entries(MIME_BY_EXTENSION)
+            .filter(([, mimeType]) => mimeType === type)
+            .map(([extension]) => `.${extension}`),
+    ]),
+);
 
 /** Read as text and sent as UTF-8; everything else is sent as base64 for the parser. */
 const TEXT_MIME_PREFIXES = ["text/", "application/json", "application/xml", "application/yaml"];

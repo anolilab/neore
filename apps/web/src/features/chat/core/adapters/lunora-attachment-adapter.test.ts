@@ -1,4 +1,5 @@
 import { api } from "@neore/backend/api";
+import { UPLOAD_ALLOWED_MIME } from "@neore/backend/upload-file-types";
 import { attachmentContentType } from "@neore/client-runtime";
 import { TEXT_PREVIEW_EXTENSIONS } from "@neore/ui/components/file-renderers/file-type-utilities";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,8 @@ import { UploadFailedError } from "@/lib/upload/upload-error";
 
 import {
     ATTACHMENT_ACCEPT,
+    ATTACHMENT_ALLOWED_TYPES,
+    ATTACHMENT_DOCUMENT_SUFFIXES,
     attachmentSizeLimit,
     attachmentTextChars,
     AttachmentTooLargeError,
@@ -443,6 +446,49 @@ describe(createLunoraAttachmentAdapter, () => {
             // The shared rule keeps its own list: a preview added here must be added there, or its file is refused.
             expect(attachmentContentType({ name: `a.${extension}`, type: "" })).toBe("text/plain");
         }
+    });
+
+    it("offers every type the server takes, so the picker greys out nothing it would accept", () => {
+        const accept = ATTACHMENT_ACCEPT.split(",");
+
+        for (const type of UPLOAD_ALLOWED_MIME) {
+            expect(accept).toContain(type.startsWith("image/") ? "image/*" : type);
+        }
+
+        expect(accept).toContain("audio/wav");
+        // The server's own note on HEIC: it is not named, `image/*` covers the photo pickers.
+        expect(accept).not.toContain("image/heic");
+        expect(new Set(accept).size).toBe(accept.length);
+    });
+
+    it("names an extension for each document type a browser may report without a type, each uploaded as a type the server takes", () => {
+        const accept = ATTACHMENT_ACCEPT.split(",");
+
+        for (const suffix of ATTACHMENT_DOCUMENT_SUFFIXES) {
+            expect(accept).toContain(suffix);
+            expect(ATTACHMENT_ALLOWED_TYPES.has(attachmentContentType({ name: `a${suffix}`, type: "" }))).toBe(true);
+        }
+    });
+
+    it.each([
+        ["report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+        ["budget.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+        ["deck.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+        ["old.doc", "application/msword"],
+        ["old.xls", "application/vnd.ms-excel"],
+        ["old.ppt", "application/vnd.ms-powerpoint"],
+        ["letter.odt", "application/vnd.oasis.opendocument.text"],
+        ["rows.ods", "application/vnd.oasis.opendocument.spreadsheet"],
+        ["talk.odp", "application/vnd.oasis.opendocument.presentation"],
+        ["note.rtf", "application/rtf"],
+        ["book.epub", "application/epub+zip"],
+        ["rows.csv", "text/plain"],
+    ])("attaches %s, whether the browser names its type or not", async (name, type) => {
+        const adapter = createLunoraAttachmentAdapter(client().lunora);
+
+        await expect(adapter.add({ file: new File(["x"], name, { type: "" }) })).resolves.toMatchObject({ contentType: expect.any(String), type: "document" });
+        await expect(adapter.add({ file: new File(["x"], name, { type }) })).resolves.toMatchObject({ type: "document" });
+        expect(ATTACHMENT_ALLOWED_TYPES.has(type)).toBe(true);
     });
 
     it("refuses a type it does not attach, as a typed error", async () => {
