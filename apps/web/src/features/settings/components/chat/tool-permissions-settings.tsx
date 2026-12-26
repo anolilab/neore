@@ -343,11 +343,14 @@ const ToolPermissionsSettings: FC = () => {
     const managed = useEffectiveSetting();
     const settingsOptions = crpc.chat.tool_permissions.getToolPermissionSettings.queryOptions({});
     const { data: settings, isLoading } = useQuery(settingsOptions);
+    const { data: preferences, isPending: isPreferencesPending } = useQuery(crpc.auth.functions.getAIUserPreferences.queryOptions({}));
 
     const listMcpTools = useAction(api.chat.tool_permissions.listMcpToolPermissions);
     const { data: mcpData, isLoading: isMcpLoading } = useQuery({
+        enabled: !isPreferencesPending,
         queryFn: () => listMcpTools({}),
-        queryKey: ["tool-permissions-mcp"],
+        // A tool's key holds its server's name and address, so a list from before an edit of the servers names other tools than a run uses.
+        queryKey: ["tool-permissions-mcp", preferences?.mcpServers?.map(({ enabled, name, url }) => [name, url, enabled])],
         retry: 1,
         staleTime: 5 * 60 * 1000,
     });
