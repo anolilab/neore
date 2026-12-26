@@ -39,7 +39,7 @@ const Layout = ({ collapsible, defaultOpen = "all", side, variant, withLauncher 
         {withLauncher && <div className="bg-sidebar relative z-20 hidden h-svh w-(--rail-width) shrink-0 md:block" data-testid="launcher" />}
         <Sidebar
             aria-label="Workspace"
-            className={withLauncher ? "left-(--rail-width) [--sidebar-offset:var(--rail-width)]" : undefined}
+            className={withLauncher ? "start-(--rail-width) [--sidebar-offset:var(--rail-width)]" : undefined}
             collapsible={collapsible}
             name="main"
             rail={withRail ? <SidebarRail name="main" side={side ?? "left"} /> : undefined}
@@ -132,6 +132,9 @@ const sidebarParts = (canvasElement: HTMLElement) => {
     return { container, gap };
 };
 
+/** Whether the story runs on a right-to-left page, where a sidebar sits at the other edge. */
+const isRtl = () => document.documentElement.dir === "rtl";
+
 /** The CSS transitions on an element, by the property they animate, with the time each takes to start and to run. */
 const transitionsOf = (element: HTMLElement) =>
     element
@@ -216,7 +219,7 @@ const slidePlay =
         const isOffScreen = () => {
             const box = container.getBoundingClientRect();
 
-            return side === "left" ? box.right <= 0 : box.left >= globalThis.innerWidth;
+            return isRtl() === (side === "left") ? box.left >= globalThis.innerWidth : box.right <= 0;
         };
         const moving = (element: HTMLElement) =>
             transitionsOf(element)
@@ -249,6 +252,12 @@ const slidePlay =
             await expect(isOffScreen()).toBe(false);
 
             return;
+        }
+
+        // The box lies over the room the page keeps for it, at whichever edge the text direction puts that room. This layout draws the
+        // sidebar first, so only the one at the page's start has its room beside it.
+        if (side === "left") {
+            await expect(container.getBoundingClientRect().left).toBe(gap.getBoundingClientRect().left);
         }
 
         // Open, the rail sits on the sidebar's edge above the page, and a click there reaches it.
@@ -323,6 +332,15 @@ export const SlidesClearOfTheLauncher: Story = {
 
         const { width } = container.getBoundingClientRect();
         const launcherBox = launcher.getBoundingClientRect();
+        // How far the box still reaches past the launcher's outer edge into the page.
+        const reachPastLauncher = () => {
+            const box = container.getBoundingClientRect();
+
+            return isRtl() ? launcherBox.right - box.left : box.right - launcherBox.left;
+        };
+
+        // Open, the box starts where the launcher ends.
+        await expect(reachPastLauncher()).toBe(launcherBox.width + width);
 
         await userEvent.click(trigger);
 
@@ -337,14 +355,14 @@ export const SlidesClearOfTheLauncher: Story = {
             transition.currentTime = transition === slide ? 199 : 0;
         }
 
-        // Within a few pixels of the end: the box's right edge has cleared the launcher, not stopped on its right edge.
-        await expect(container.getBoundingClientRect().right).toBeLessThanOrEqual(launcherBox.left + 4);
+        // Within a few pixels of the end: the box's trailing edge has cleared the launcher, not stopped on it.
+        await expect(reachPastLauncher()).toBeLessThanOrEqual(4);
 
         for (const transition of transitions) {
             transition.finish();
         }
 
-        await expect(container.getBoundingClientRect().right).toBeLessThanOrEqual(launcherBox.left);
+        await expect(reachPastLauncher()).toBeLessThanOrEqual(0);
         await expect(width).toBeGreaterThan(0);
 
         const handle = canvasElement.querySelector<HTMLElement>('[data-slot="sidebar-rail"]');
@@ -354,7 +372,9 @@ export const SlidesClearOfTheLauncher: Story = {
         if (handle) {
             await settled(handle);
             // Within the few pixels the handle is nudged by.
-            await expect(Math.abs(handle.getBoundingClientRect().left - launcherBox.right)).toBeLessThanOrEqual(8);
+            const handleBox = handle.getBoundingClientRect();
+
+            await expect(Math.abs(isRtl() ? handleBox.right - launcherBox.left : handleBox.left - launcherBox.right)).toBeLessThanOrEqual(8);
         }
     },
 };
