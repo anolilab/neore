@@ -177,7 +177,7 @@ describe("the access reader", () => {
             database.sqlite.exec(`UPDATE "session" SET "secondFactorKind" = 'totp'`);
             await expect(read(SESSION)).resolves.toStrictEqual(refusal);
             await expect(read(CREDENTIAL)).resolves.toStrictEqual(refusal);
-            await expect(read({ kind: "credential", userId: "u2" })).resolves.toStrictEqual({ status: "ok" });
+            await expect(read({ ...CREDENTIAL, userId: "u2" })).resolves.toStrictEqual({ status: "ok" });
         });
 
         it.each([
