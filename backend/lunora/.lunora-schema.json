@@ -18880,6 +18880,12 @@
     "organizationExclusions": {
       "commitOrdered": false,
       "fields": {
+        "addressDigest": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
         "createdAt": {
           "kind": "number",
           "nullable": false,
@@ -18895,15 +18901,15 @@
         "userId": {
           "kind": "string",
           "nullable": false,
-          "optional": false,
+          "optional": true,
           "unique": false
         }
       },
       "indexes": {
-        "organizationId_userId": {
+        "organizationId_addressDigest": {
           "fields": [
             "organizationId",
-            "userId"
+            "addressDigest"
           ],
           "unique": true
         },
