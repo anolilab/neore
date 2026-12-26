@@ -40,7 +40,7 @@ vi.mock("../lib/job-queue", () => {
     };
 });
 
-const { getPauseState, pauseClosedAccount, setBotPaused, setEverythingPaused } = await import("./pause-scope");
+const { getPauseState, pauseClosedAccount, setBotPaused, setEverythingPaused, stopSuspendedAccount } = await import("./pause-scope");
 const { claimRound } = await import("../tasks/internal");
 
 let OWNER: string;
@@ -90,6 +90,47 @@ beforeEach(async () => {
 
 afterEach(() => {
     harness.close();
+});
+
+describe("a suspended account", () => {
+    const stop = async () => await harness.run(async (ctx: any) => await ctx.runMutation(stopSuspendedAccount, { userId: OWNER }));
+
+    it("has its running replies stopped, not another person's or one that waits, and nothing of its own paused", async () => {
+        const waiting = await insert("threads", { status: "running", title: "Waiting", userId: OWNER });
+        const visited = await stream(botThread);
+        const paused = await stream(waiting);
+
+        await stream(plainThread);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("persistentStreams", visited, { userId: "guest" });
+            await ctx.db.patch("persistentStreams", paused, {
+                pause: {
+                    from: "prompt",
+                    id: "p1",
+                    reason: "rate_limit",
+                    retryAt: 1,
+                    run: {
+                        messageId: "prompt",
+                        streamId: paused,
+                        streamingConfig: { contentType: "text", model: "test-model" },
+                        threadId: waiting,
+                        userId: OWNER,
+                    },
+                    status: 429,
+                },
+            });
+        });
+
+        // Lifted before the job ran: nothing to stop.
+        await stop();
+        expect(enqueued).toStrictEqual([]);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("user", OWNER, { banned: true }));
+        await stop();
+
+        expect(enqueued).toStrictEqual([{ messageId: "prompt", onlyNamed: true, threadId: plainThread }]);
+        await expect(state()).resolves.toStrictEqual({});
+    });
 });
 
 describe("pausing a bot", () => {
@@ -325,6 +366,21 @@ describe("an account an organization's directory closed", () => {
         await expect(harness.run(async (ctx: any) => await ctx.db.get("threads", group as never))).resolves.toMatchObject({
             groupChat: { stopRequestedAt: expect.any(Number) },
         });
+    });
+
+    it("keeps a queued sub-agent run for when the person is back, also before the pause has been set", async () => {
+        const runId = await insert("subAgentRuns", {
+            createdAt: Date.now(),
+            depth: 1,
+            parentThreadId: plainThread,
+            status: "queued",
+            task: "Look it up",
+            updatedAt: Date.now(),
+            userId: OWNER,
+        });
+
+        await expect(harness.run(async (ctx: any) => await claimQueuedRun(ctx, runId as never))).resolves.toBeNull();
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("subAgentRuns", runId as never))).resolves.toMatchObject({ status: "queued" });
     });
 
     it("keeps a queued task for when the person is back, also before the pause has been set", async () => {

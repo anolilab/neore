@@ -25,6 +25,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { internalQuery } from "../_generated/server";
 import schema from "../schema";
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import { scriptedModel, textStep, toolCallStep } from "./group/test-models";
 import { CAP_WRAP_UP_INSTRUCTION } from "./lib/cap-wrap-up";
 import { REFUSED_SERVERS_NOTE } from "./lib/system-context-kinds";
@@ -263,6 +264,7 @@ let ids: { messageId: string; streamId: string; threadId: string };
 beforeAll(async () => {
     // No organization of these tests lists models.
     registerModule(registry, "auth_organization_policy", await import("../auth/organization-policy"));
+    registerModule(registry, "organization_security_session_proof", await import("../organization-security/session-proof"));
     registerModule(registry, "agent_branches", await import("../agent/branches"));
     registerModule(registry, "agent_context_reset_read", await import("../agent/context-reset-read"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));
@@ -466,6 +468,28 @@ describe("runStreamingAgent: a successful turn", () => {
         expect(usageArgs).toMatchObject({ date: expect.stringMatching(ISO_DATE), replyKey: expect.any(String), tokens: 8, userId: OWNER });
         // A plain turn has no invoked skill, so the usage page files it under the assistant.
         expect(usageArgs).not.toHaveProperty("skillName");
+    });
+});
+
+describe("runStreamingAgent: an account suspended since its run was queued", () => {
+    it("asks no model, says why in the reply and frees the thread", async () => {
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert(
+                    "user",
+                    { _id: OWNER, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                    { allowExplicitId: true },
+                ),
+        );
+
+        await run();
+
+        expect(modelState.builtAgents).toBe(0);
+        await expect(readState()).resolves.toMatchObject({
+            chunkText: expect.stringContaining(ACCOUNT_CLOSED_MESSAGE),
+            streamStatus: "done",
+            threadStatus: "error",
+        });
     });
 });
 

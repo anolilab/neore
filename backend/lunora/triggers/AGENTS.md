@@ -48,6 +48,7 @@
   `.json()` or `.arrayBuffer()`: a chunked body names no length and would be buffered whole before any cap.
 - **Zone**: a schedule's `timezone` is fixed, or the person's own with `timezoneMode: "follow"`; how it moves is in `tasks/AGENTS.md`.
 - **Paused** (bot or everything): a webhook delivery is accepted as usual; `executeTrigger` keeps it in `heldTriggerRuns` (`held-runs.ts`: once per payload, 20 per routine, then one `filtered` row) and it runs once when the pause ends. Schedule slots are skipped.
+  A suspended owner's slots are skipped too and their watchers not checked (`isAccountClosed`), but a webhook delivery is refused at admission, not kept.
 - A held row stays small (payload cut to what a run frames, filters not re-run): read, delete and export them a few at a time, and drop them after 28 days. A `sensitive` or connector firing is never kept: its hold is let go.
 
 ## CHECK FIRST (SCHEDULED ROUTINES)

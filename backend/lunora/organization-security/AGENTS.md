@@ -67,7 +67,10 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
   stays, with `deletedAt`. Never an installation administrator's account.
 - Closing takes hold of a member of now, never an installation administrator. The jobs that end credentials, and the pause of everything (`chat/pause-scope.ts#pauseClosedAccount`), ask
   `access-rows.ts#isClosedByDirectory` first, with every condition of the reader. Nothing of the person's work is deleted: a mistake in the directory has to be undoable.
-- Work that runs without the person asks `access-rows.ts#isAccountClosed` (suspended or closed): `runHeadlessAgent` and `tasks/account.ts` do. A new kind of background run asks it too.
+- Work that runs without the person asks `access-rows.ts#isAccountClosed` (suspended or closed) at the door that starts it: `runHeadlessAgent`, `tasks/account.ts`, a queued or resumed chat run
+  (`chat/execute.ts`), the claims of workflow steps, eval cases and sub-agent runs, and the sweeps of routines and watchers. A new kind of background run asks it too.
+- A suspension sets no pause: a slot is skipped and the row stays on, a queued run ends with the reason, and nothing is kept to run when it ends. `banUser` stops the replies being written
+  (`chat/pause-scope.ts#stopSuspendedAccount`). A claim whose account `isClosedByDirectory` keeps its work instead: the pause that holds it is on its way.
 
 ## AUDIT LOG
 
