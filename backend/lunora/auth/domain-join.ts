@@ -73,6 +73,7 @@ interface JoinAdapter {
     deleteMany: (input: { model: string; where: Condition[] }) => Promise<unknown>;
     findOne: (input: { model: string; where: Condition[] }) => Promise<unknown>;
     update: (input: { model: string; update: Record<string, unknown>; where: Condition[] }) => Promise<unknown>;
+    updateMany: (input: { model: string; update: Record<string, unknown>; where: Condition[] }) => Promise<unknown>;
 }
 
 /** Where the store has transactions, the user this request just created is only visible inside its own. */
@@ -135,8 +136,13 @@ const exclusionOf = async (organizationId: string, email: string): Promise<Condi
 const isKeptOut = async (adapter: JoinAdapter, organizationId: string, email: string): Promise<boolean> =>
     (await adapter.findOne({ model: "organizationExclusions", where: await exclusionOf(organizationId, email) })) !== null;
 
+/** Never throws: the person is a member already, and a row left behind only matters after they are out again. */
 const allowBack = async (adapter: JoinAdapter, organizationId: string, email: string): Promise<void> => {
-    await adapter.deleteMany({ model: "organizationExclusions", where: await exclusionOf(organizationId, email) });
+    try {
+        await adapter.deleteMany({ model: "organizationExclusions", where: await exclusionOf(organizationId, email) });
+    } catch (error) {
+        authLogger.error("[auth] the row that kept a person out is still there after they came back", { error, organizationId });
+    }
 };
 
 /** Never throws: the removal is made, and answering it as failed would make an owner do it again for nothing. */
@@ -148,6 +154,16 @@ const keepOut = async (adapter: JoinAdapter, { email, organizationId, userId }: 
             await adapter.create({ data: { addressDigest, createdAt: Date.now(), organizationId, userId }, model: "organizationExclusions" });
         }
 
+        // An invitation from before the removal would let them back in, with a role nobody means any more.
+        await adapter.updateMany({
+            model: "invitation",
+            update: { status: "canceled" },
+            where: [
+                { field: "organizationId", value: organizationId },
+                { field: "email", value: canonicalEmail(email) },
+                { field: "status", value: "pending" },
+            ],
+        });
         // Back in by the offer in the moment before the row above was there.
         await adapter.deleteMany({
             model: "member",

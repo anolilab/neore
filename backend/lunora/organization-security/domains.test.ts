@@ -111,6 +111,7 @@ describe(normalizeDomain, () => {
         "victim.com,b.attacker.com",
         "acme_.com",
         "ａｃｍｅ.com",
+        "ａcme.рф",
     ])("refuses %s", (value) => {
         expect(normalizeDomain(value)).toBeUndefined();
     });

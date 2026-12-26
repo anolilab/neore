@@ -2,9 +2,10 @@
  * Joining an organization by a company address, for an account that is there already: the offer, and taking it. The person decides, since
  * membership holds their whole account to the organization's sign-in rules. For a new account see `domain-join.ts`.
  */
+import { canonicalEmail } from "@lunora/auth";
 import { LunoraError, v } from "lunorash/server";
 
-import type { QueryCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { queueSeatSync } from "../billing/seats";
 import { MEMBERSHIP_LIMIT } from "../lib/constants";
@@ -41,7 +42,7 @@ const findOffer = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<Off
         ctx.db.member.findFirst({ consistency: "primary", where: { organizationId, userId } }),
         ctx.db.organizationExclusions.findFirst({
             consistency: "primary",
-            where: { addressDigest, organizationId },
+            where: { OR: [{ addressDigest }, { userId }], organizationId },
         }),
         ctx.db.organization.findFirst({ where: { _id: ctx.db.asId("organization", organizationId) } }),
     ]);
@@ -58,6 +59,15 @@ export const getJoinOffer = authQuery
     .input({})
     .output(v.union(v.object({ asksMoreOfSignIn: v.boolean(), name: v.string(), organizationId: v.string() }), v.null()))
     .query(async ({ ctx }) => await findOffer(ctx, ctx.user.userId));
+
+/** Ends the open invitations of an address: one left open would bring the person back after a later removal, with its old role. */
+const cancelInvitations = async (ctx: MutationCtx, organizationId: string, email: string): Promise<void> => {
+    const { page } = await ctx.db.invitation.findMany({ limit: 10, where: { email: canonicalEmail(email), organizationId, status: "pending" } });
+
+    for (const invitation of page) {
+        await ctx.db.patch("invitation", invitation._id, { status: "canceled" });
+    }
+};
 
 /** Takes the offer. The mutation runs on the caller's own shard, so two of theirs at once cannot both find no membership. */
 export const joinByDomain = authMutation
@@ -96,6 +106,7 @@ export const joinByDomain = authMutation
             return null;
         }
 
+        await cancelInvitations(ctx, organizationId, ctx.user.email);
         await recordAuditEvent(ctx, organizationId, { actorId: userId, kind: "member.joined", to: "member" });
         await queueSeatSync(organizationId);
 
@@ -118,6 +129,8 @@ export const keepOutOfOrganization = internalMutation
         if ((await ctx.db.organizationExclusions.findFirst({ consistency: "primary", where: { addressDigest, organizationId } })) === null) {
             await ctx.db.insert("organizationExclusions", { addressDigest, createdAt: ctx.now, organizationId, userId });
         }
+
+        await cancelInvitations(ctx, organizationId, user.email);
 
         return null;
     });

@@ -126,6 +126,24 @@ describe("joining an organization by a company address", () => {
         await expect(join()).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
 
+    it("uses up the invitations of the address", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("invitation", {
+                    createdAt: 1,
+                    email: "ada@acme.com",
+                    expiresAt: Date.now() + 60_000,
+                    inviterId: "owner",
+                    organizationId: ORG,
+                    role: "admin",
+                    status: "pending",
+                }),
+        );
+        await join();
+        await expect(run(async (ctx) => await ctx.db.invitation.findMany({ where: {} }))).resolves.toMatchObject({ page: [{ status: "canceled" }] });
+        await expect(run(async (ctx) => await ctx.db.member.findMany({ where: {} }))).resolves.toMatchObject({ page: [{ role: "member" }] });
+    });
+
     it("takes the person's own web sign-in, not an app's", async () => {
         const phone = t.withIdentity({ grantSessionId: SESSION, userId: ADA } as never);
 
