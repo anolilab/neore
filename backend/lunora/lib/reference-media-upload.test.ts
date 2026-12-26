@@ -85,25 +85,32 @@ const storage = () => {
                 ? {
                       body: new Response(sliceOf(object.bytes, options?.range) as BodyInit).body,
                       customMetadata: object.customMetadata,
+                      etag: `etag-${key}`,
                       httpMetadata: { contentType: object.contentType },
                       size: object.bytes.byteLength,
                   }
                 : null;
         }),
-        getMetadata: vi.fn(async (key: string) => {
+        getSignedUrl: async (key: string) => `http://localhost:8788/${key}?sig=read`,
+        head: vi.fn(async (key: string) => {
             const object = objects.get(key);
 
             return object
                 ? {
-                      contentType: object.contentType,
                       customMetadata: object.customMetadata,
+                      etag: `etag-${key}`,
+                      httpMetadata: { contentType: object.contentType },
                       key,
                       size: object.bytes.byteLength,
-                      uploaded: object.uploaded.getTime(),
+                      uploaded: object.uploaded,
                   }
                 : null;
         }),
-        getSignedUrl: async (key: string) => `http://localhost:8788/${key}?sig=read`,
+        store: vi.fn(async (key: string, body: Uint8Array, options?: { contentType?: string }) => {
+            objects.set(key, { bytes: body, contentType: options?.contentType, uploaded: new Date() });
+
+            return { etag: "etag", httpEtag: '"etag"', key };
+        }),
     };
 };
 
@@ -293,7 +300,7 @@ describe(finalizeStagedReferenceMedia, () => {
         await finalize(ctx, BOB, "bcdefghijklmnopqrstuv");
 
         // Only Alice's finalize wrote; Bob's hit the existing row and key.
-        expect(ctx.storage.createMultipartUpload).toHaveBeenCalledTimes(1);
+        expect(ctx.storage.store).toHaveBeenCalledTimes(1);
         expect(objects.size).toBe(1);
         expect(objects.has(stagingKeyFor(BOB, "bcdefghijklmnopqrstuv", "reference-media"))).toBe(false);
     });
@@ -322,9 +329,9 @@ describe(finalizeStagedReferenceMedia, () => {
         wav.set([...ascii("RIFF"), 0, 0, 0, 0, ...ascii("WAVE")]);
 
         const key = stage(ALICE, wav, "audio/wav");
-        const metadata = ctx.storage.getMetadata.getMockImplementation()!;
+        const metadata = ctx.storage.head.getMockImplementation()!;
 
-        ctx.storage.getMetadata.mockImplementation(async (name: string) => {
+        ctx.storage.head.mockImplementation(async (name: string) => {
             const found = await metadata(name);
 
             return found && { ...found, size: 1024 };

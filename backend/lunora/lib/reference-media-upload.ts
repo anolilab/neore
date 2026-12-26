@@ -175,7 +175,7 @@ export const finalizeStagedReferenceMedia = async (
     const key = stagingKeyFor(userId, args.uploadId, "reference-media");
 
     try {
-        const metadata = await ctx.storage.getMetadata(key);
+        const metadata = await ctx.storage.head(key);
 
         if (!metadata) {
             throw expired();
@@ -185,7 +185,7 @@ export const finalizeStagedReferenceMedia = async (
             throw new LunoraError("BAD_REQUEST", "This upload was not made as reference media.", { data: { code: CHAT_UPLOAD_UNSUPPORTED_TYPE } });
         }
 
-        const contentType = normalizeContentType(metadata.contentType ?? "");
+        const contentType = normalizeContentType(metadata.httpMetadata?.contentType ?? "");
         const maxBytes = referenceMediaLimitFor(contentType);
 
         if (maxBytes === undefined) {
@@ -200,18 +200,25 @@ export const finalizeStagedReferenceMedia = async (
             throw new LunoraError("BAD_REQUEST", "The file is empty.");
         }
 
-        const head = await readRange(ctx, key, 0, Math.min(HEAD_BYTES, metadata.size));
+        const head = await readRange(ctx, key, 0, Math.min(HEAD_BYTES, metadata.size), metadata.etag);
         // Only an MP3 needs its frames: one more range, from the audio's start, bounded
         // to the scan window, and only when the file holds a frame header there at all.
         const audioOffset = mpegFrameOffset(head);
         const windowLength = Math.min(MPEG_SCAN_BYTES + 4, metadata.size - audioOffset);
-        const mpegWindow = contentType === "audio/mpeg" && windowLength >= 4 ? await readRange(ctx, key, audioOffset, windowLength) : undefined;
+        const mpegWindow = contentType === "audio/mpeg" && windowLength >= 4 ? await readRange(ctx, key, audioOffset, windowLength, metadata.etag) : undefined;
 
         if (!referenceMediaMatches(head, contentType, mpegWindow)) {
             throw new LunoraError("BAD_REQUEST", "The file's contents do not match its type.", { data: { code: CHAT_UPLOAD_CONTENT_MISMATCH } });
         }
 
-        const { fileId, url } = await storeStagedFile(ctx, userId, { contentType, filename: args.filename, maxBytes, size: metadata.size, stagingKey: key });
+        const object = await ctx.storage.download(key);
+
+        // The bytes hashed and copied are the version whose head was checked.
+        if (!object || object.etag !== metadata.etag) {
+            throw expired();
+        }
+
+        const { fileId, url } = await storeStagedFile(ctx, userId, { contentType, filename: args.filename, maxBytes, object, stagingKey: key });
 
         return { fileId, url };
     } finally {

@@ -286,14 +286,24 @@ const finalizeContext = (
 
             const { length = object.bytes.byteLength, offset = 0 } = options?.range ?? {};
 
-            return { body: new Blob([object.bytes.slice(offset, offset + length)]).stream() };
-        },
-        getMetadata: async (key: string) => {
-            const object = objects.get(key);
-
-            return object && { contentType: object.contentType, customMetadata: object.customMetadata, size: object.bytes.byteLength };
+            return { body: new Blob([object.bytes.slice(offset, offset + length)]).stream(), etag: "etag", size: object.bytes.byteLength };
         },
         getSignedUrl: async (key: string) => `https://files.example/${key}`,
+        head: async (key: string) => {
+            const object = objects.get(key);
+
+            return (
+                object && {
+                    customMetadata: object.customMetadata,
+                    etag: "etag",
+                    httpMetadata: { contentType: object.contentType },
+                    size: object.bytes.byteLength,
+                }
+            );
+        },
+        store: async (key: string) => {
+            return { etag: "etag", httpEtag: '"etag"', key };
+        },
     };
     const runMutation = vi.fn(async (reference: unknown) =>
         reference === internal.agent.files.useExistingFile ? null : { fileId: "file-1", storageId: "agent-files/stored" },
