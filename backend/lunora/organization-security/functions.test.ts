@@ -118,6 +118,7 @@ describe("organization security settings", () => {
     it("stores the owner's rule, shows it to every member, and clears it", async () => {
         await expect(save(OWNER)).resolves.toStrictEqual({ revision: 1 });
         await expect(as(MEMBER).query(getOrganizationSecurity as never, {} as never)).resolves.toStrictEqual({
+            auditLogSince: null,
             canEdit: false,
             organizationId: ORG,
             revision: 1,
@@ -165,7 +166,7 @@ describe("organization security settings", () => {
         flag.on = on;
 
         await expect(save(OWNER, { expectedRevision: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
-        await expect(as(OWNER).action(getSecurityFeatures as never, {} as never)).resolves.toStrictEqual({ signInRule: false });
+        await expect(as(OWNER).action(getSecurityFeatures as never, {} as never)).resolves.toStrictEqual({ auditLog: false, signInRule: false });
         await expect(save(OWNER, { expectedRevision: 1, signInRule: null })).resolves.toStrictEqual({ revision: 2 });
     });
 
@@ -205,7 +206,7 @@ describe("organization security settings", () => {
 
         expect(log).toHaveLength(1);
         expect(log[0]).toMatchObject({ action: "organization.update", adminId: "user-admin" });
-        await expect(as(OWNER).query(getOrganizationSecurity as never, {} as never)).resolves.toMatchObject({ revision: 0, signInRule: null });
+        await expect(as(OWNER).query(getOrganizationSecurity as never, {} as never)).resolves.toMatchObject({ revision: 2, signInRule: null });
     });
 
     it("goes with its organization: by the queued erase, or by the daily sweep, which keeps a living one's", async () => {

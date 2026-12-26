@@ -457,6 +457,9 @@ export const RATE_LIMIT_CONFIGS = {
     "notifications/update:premium": Ratelimit.fixedWindow(180, MINUTE),
     "organization/accept:free": Ratelimit.fixedWindow(10, MINUTE),
     "organization/accept:premium": Ratelimit.fixedWindow(30, MINUTE),
+    // One call reads 200 rows, so a year of a large organization's log is a few hundred calls.
+    "organization/auditExport:free": Ratelimit.fixedWindow(300, MINUTE),
+    "organization/auditExport:premium": Ratelimit.fixedWindow(300, MINUTE),
     "organization/cancelInvite:free": Ratelimit.fixedWindow(10, MINUTE),
     "organization/cancelInvite:premium": Ratelimit.fixedWindow(30, MINUTE),
     // Organization limits

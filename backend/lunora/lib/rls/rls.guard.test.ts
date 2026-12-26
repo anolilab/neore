@@ -129,6 +129,8 @@ const SYSTEM_DB_IMPORTERS = [
     "sharing-history/record.ts",
     // The wider owner views of the sharing history: each proves the organization or project role first, then reads past the policy.
     "sharing-history/functions.ts",
+    // An organization's audit log: every read proves the owner role on the primary first, then reads that organization's index only.
+    "organization-security/audit-log.ts",
     // Which members have no second factor: the owner's role is proved first, and only names come back, never a credential row.
     "organization-security/functions.ts",
     // What the caller shares now: grants, invites, snapshot links and collections by their owner's (or a link's maker's) id, which is the

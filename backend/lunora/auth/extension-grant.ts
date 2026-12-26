@@ -285,7 +285,7 @@ export const authorizeExtension = async (
 export const exchangeExtensionCode = async (
     store: ExtensionGrantStore,
     input: { code: string; codeVerifier: string; ipAddress?: string; now?: number; redirectUri: string; userAgent?: string },
-): Promise<{ expiresAt: number; token: string; user: ExtensionGrantProfile }> => {
+): Promise<{ app: ClientGrantKind; expiresAt: number; proof: SessionProof; token: string; user: ExtensionGrantProfile }> => {
     const invalid = new ExtensionGrantError("invalid_grant", "The sign-in code is invalid or has expired. Try signing in again.");
 
     if (!CODE.test(input.code)) {
@@ -320,7 +320,13 @@ export const exchangeExtensionCode = async (
         userAgent: input.userAgent,
     });
 
-    return { expiresAt: session.expiresAt.getTime(), token: session.token, user: profileOf(user) };
+    return {
+        app: clientGrantKindOf(stored.redirectUri),
+        expiresAt: session.expiresAt.getTime(),
+        proof: stored.proof ?? {},
+        token: session.token,
+        user: profileOf(user),
+    };
 };
 
 /**

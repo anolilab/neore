@@ -32,6 +32,17 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
 - A remembered device is not a second factor. A code counts only while the account still has two-factor on.
 - An administrator of the installation acting as a person is exempt: the access is theirs, and recorded as such.
 
+## AUDIT LOG
+
+- Written only while `organizationSecurity.auditLogSince` is set: an organization that never turned it on keeps nothing. Every kind is in `audit-kinds.ts`, and
+  the web app must have words for it (`describe-audit.ts`, held by its type and test).
+- **Ids and fixed words only.** `from` and `to` pass `isFixedWord`; a setting's change names the field, never the value. No name, address, title, key or IP. Names, and an
+  invitation's address, are looked up when an owner reads.
+- From a mutation: `recordAuditEvent` (one organization) or `recordAccountAuditEvent` (every organization of a person), after the effect; neither throws.
+  better-auth's routes: `auth/organization-audit.ts` (`ROUTES`), which reads what the route answered; a new route that changes a member, a team or a credential goes there.
+- Support acting for a person is `support` or `viaSupport`, never which administrator.
+- Read only through `audit-log.ts` (`requireOwner` on the primary, the active organization's index). Erasing an account pseudonymises; organization delete and 12 months remove.
+
 ## SETTINGS
 
 - A rule is set by an action (the flag is an outbound question) and written by `settings.ts#saveRules`, which re-reads the owner role and the owner's own web

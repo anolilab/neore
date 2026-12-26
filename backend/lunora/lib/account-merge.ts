@@ -341,6 +341,8 @@ export const GLOBAL_USER_TABLES_NOT_REASSIGNED: Readonly<Record<string, string>>
     documentHistory: "an audit trail records who acted; it is not re-attributed",
     member: "a guest joins no organization",
     memberCredits: "a guest joins no organization",
+    organizationAuditEvents:
+        "names no guest: a guest cannot turn an audit log on (`organization-security/settings.ts`) and cannot be invited to an organization that keeps one",
     pinWriteLeases:
         "the in-flight pin-write lease of the account being merged or erased: it names no content, and the move removes it when it ends, so nothing re-points it",
     projectNoteGrants:

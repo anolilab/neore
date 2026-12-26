@@ -2926,6 +2926,31 @@ export const schema = defineSchema({
         .index("slug", ["slug"])
         .triggers((t) => auditTriggersFor(t, "organization", AUDIT_TABLES["organization"]!)),
 
+    /**
+     * An organization's audit log (`organization-security/audit-record.ts`), written only while its owner keeps one. Ids and fixed
+     * words: no name, address, title, key or text a person typed; names are looked up when an owner reads it. Kept 12 months.
+     */
+    organizationAuditEvents: defineTable({
+        /** A user id, `system`, `support` (never which administrator) or `deleted-user`. */
+        actorId: v.string(),
+        at: v.number(),
+        /** One row per event and organization, however often the job that writes it runs. */
+        eventKey: v.string(),
+        from: v.optional(v.string()),
+        itemId: v.optional(v.string()),
+        kind: v.string(),
+        organizationId: v.string(),
+        subjectId: v.optional(v.string()),
+        to: v.optional(v.string()),
+        viaSupport: v.optional(v.boolean()),
+    })
+        .global()
+        .index("actorId_and_at", ["actorId", "at"])
+        .index("at", ["at"])
+        .index("eventKey", ["eventKey"], { unique: true })
+        .index("organizationId_and_at", ["organizationId", "at"])
+        .index("subjectId_and_at", ["subjectId", "at"]),
+
     organizationPolicies: defineTable({
         // The policy as canonical JSON text, written only after `auth/lib/organization-policy.ts`
         // accepted it. Text, not a typed object, so the parser stays the one place that knows its shape.
@@ -2959,6 +2984,8 @@ export const schema = defineSchema({
      * member, so a column's name is part of `access-reader.ts` too.
      */
     organizationSecurity: defineTable({
+        /** When the owner turned the audit log on; unset keeps none (`organizationAuditEvents`). */
+        auditLogSince: v.optional(v.number()),
         organizationId: v.string(),
         // Moves on every write, so a screen never overwrites a change it did not see.
         revision: v.number(),

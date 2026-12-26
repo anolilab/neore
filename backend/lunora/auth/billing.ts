@@ -26,6 +26,8 @@ import { creemTierPatch } from "../billing/plans";
 import { authLogger } from "../lib/logger";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
+import { AUDIT_SUPPORT_ACTOR, AUDIT_SYSTEM_ACTOR } from "../organization-security/audit-kinds";
+import { recordAuditEvent } from "../organization-security/audit-record";
 
 /** Valid billing tiers. */
 type BillingTier = "free" | "pro" | "enterprise";
@@ -228,6 +230,13 @@ export const updateBillingSettings = authMutation
             await patchBetterAuthRow(context.db, "organization", org, withoutUndefined(updates));
         }
 
+        await recordAuditEvent(context, orgId, {
+            actorId: context.user.userId,
+            kind: "billing.settings_changed",
+            to: Object.keys(updates).join(","),
+            viaSupport: Boolean(context.user.impersonatedBy),
+        });
+
         context.log.event("billing.update_billing_settings", {
             organizationId: orgId,
             updatedAllowedModels: args.allowedModels !== undefined,
@@ -261,6 +270,15 @@ export const setOrganizationBillingTier = adminMutation
 
         if (Object.keys(updates).length > 0) {
             await patchBetterAuthRow(context.db, "organization", org, updates);
+        }
+
+        if (args.baseTier !== undefined && args.baseTier !== org.baseTier) {
+            await recordAuditEvent(context, args.organizationId, {
+                actorId: AUDIT_SUPPORT_ACTOR,
+                from: org.baseTier ?? "free",
+                kind: "billing.plan_changed",
+                to: args.baseTier,
+            });
         }
 
         context.log.event("billing.set_organization_billing_tier", {
@@ -305,6 +323,15 @@ export const applyCreemSubscription = internalMutation
                 await patchBetterAuthRow(context.db, "user", row as Doc<"user">, patch);
             } else {
                 await patchBetterAuthRow(context.db, "organization", row as Doc<"organization">, patch);
+
+                if (row.baseTier !== update.baseTier) {
+                    await recordAuditEvent(context, referenceId, {
+                        actorId: AUDIT_SYSTEM_ACTOR,
+                        from: row.baseTier ?? "free",
+                        kind: "billing.plan_changed",
+                        to: update.baseTier,
+                    });
+                }
             }
         }
 

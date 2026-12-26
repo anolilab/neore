@@ -18710,6 +18710,109 @@
       "relations": {},
       "shardMode": "global:d1"
     },
+    "organizationAuditEvents": {
+      "commitOrdered": false,
+      "fields": {
+        "actorId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "at": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "eventKey": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "from": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "itemId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "kind": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "subjectId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "to": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "viaSupport": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "actorId_and_at": {
+          "fields": [
+            "actorId",
+            "at"
+          ],
+          "unique": false
+        },
+        "at": {
+          "fields": [
+            "at"
+          ],
+          "unique": false
+        },
+        "eventKey": {
+          "fields": [
+            "eventKey"
+          ],
+          "unique": true
+        },
+        "organizationId_and_at": {
+          "fields": [
+            "organizationId",
+            "at"
+          ],
+          "unique": false
+        },
+        "subjectId_and_at": {
+          "fields": [
+            "subjectId",
+            "at"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
     "organizationPolicies": {
       "commitOrdered": false,
       "fields": {
@@ -18793,6 +18896,12 @@
     "organizationSecurity": {
       "commitOrdered": false,
       "fields": {
+        "auditLogSince": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "organizationId": {
           "kind": "string",
           "nullable": false,
