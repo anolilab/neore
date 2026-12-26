@@ -94,6 +94,7 @@ import {
     UPDATE_FAILURES_FILE,
     writePendingUpdate,
 } from "./update-notice.js";
+import { watchForUpdates } from "./update-watch.js";
 import { createDebouncer, DEFAULT_SIZE, readWindowState, restorableState, SAVE_DEBOUNCE_MS, WINDOW_STATE_FILE, writeWindowState } from "./window-state.js";
 
 interface ShellState {
@@ -1757,7 +1758,7 @@ const createUpdateReport = (): { failed: () => void; succeeded: () => void } => 
 };
 
 /**
- * Checks GitHub Releases on start and downloads a found update; it is applied on
+ * Checks GitHub Releases on start and then again (`update-watch.ts`), and downloads a found update; it is applied on
  * the next launch. Dev builds never check: they have no release to compare with.
  * The feed is the `publish` block in `electron-builder.yml`.
  */
@@ -1786,12 +1787,17 @@ const checkForUpdates = async (): Promise<void> => {
             report.failed();
         });
 
-        const result = await autoUpdater.checkForUpdates();
-
-        // The download runs on after the check; awaited so that its failure is caught here too.
-        await result?.downloadPromise;
+        watchForUpdates({
+            failed: (error) => {
+                log(`update check failed: ${String(error)}`);
+                report.failed();
+            },
+            isOnline: () => net.isOnline(),
+            onWake: (listener) => powerMonitor.on("resume", listener),
+            updater: autoUpdater,
+        });
     } catch (error) {
-        log(`update check failed: ${String(error)}`);
+        log(`the updater could not start: ${String(error)}`);
         report.failed();
     }
 };

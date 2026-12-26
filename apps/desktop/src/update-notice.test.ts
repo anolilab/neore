@@ -130,7 +130,16 @@ describe("createUpdateStart", () => {
         expect([fail(), fail(), fail()]).toStrictEqual([false, false, true]);
     });
 
-    it("keeps the first outcome of a start", () => {
+    it("ends the streak when a later look of the same start works", () => {
+        const start = createUpdateStart(file);
+
+        start.failed();
+        expect(existsSync(file)).toBe(true);
+        start.succeeded();
+        expect(existsSync(file)).toBe(false);
+    });
+
+    it("does not count a start on which a look worked", () => {
         const start = createUpdateStart(file);
 
         start.succeeded();
