@@ -262,6 +262,19 @@ describe("organization security settings", () => {
             await t.run(async (ctx: any) => {
                 await ctx.db.patch("session", `s-${OWNER}`, { secondFactorKind: "passkey" });
             });
+            // The sign-in was made with one that is gone.
+            await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24"])).rejects.toMatchObject({ data: { code: "SECOND_FACTOR_NEEDED" } });
+
+            await t.run(async (ctx: any) => {
+                await ctx.db.insert("passkey", {
+                    backedUp: false,
+                    counter: 0,
+                    credentialID: "c",
+                    deviceType: "singleDevice",
+                    publicKey: "k",
+                    userId: OWNER,
+                });
+            });
             await expect(setRanges(at("8.8.8.8"), ["8.8.8.0/24"])).resolves.toStrictEqual({ revision: 1 });
         });
 

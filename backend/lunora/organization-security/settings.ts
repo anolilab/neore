@@ -204,8 +204,11 @@ export const saveRules = internalMutation
         }
 
         // Asked last: whoever is not in the list has that to correct first.
-        // A passkey counts once it has checked the person, which this sign-in shows: one that never does would not let them in later.
-        if (rules.ipRanges !== undefined && ipRanges !== undefined && user?.twoFactorEnabled !== true && signIn.secondFactorKind !== "passkey") {
+        // A passkey counts once it has checked the person, which this sign-in shows (one that never does would not let them in later), and while it is there.
+        const hasPasskey = async (): Promise<boolean> =>
+            signIn.secondFactorKind === "passkey" && (await ctx.db.passkey.findFirst({ consistency: "primary", where: { userId } })) !== null;
+
+        if (rules.ipRanges !== undefined && ipRanges !== undefined && user?.twoFactorEnabled !== true && !(await hasPasskey())) {
             throw new LunoraError(
                 "BAD_REQUEST",
                 "Turn two-factor on first, or sign in with a passkey that checks you: it is your way back in if the list is wrong.",
