@@ -103,6 +103,21 @@ describe("a reflection claim outside the night window", () => {
         expect(row.scheduledJobId).toBeUndefined();
     });
 
+    it("clears the pending job of a suspended account and books none", async () => {
+        await patchState({ scheduledFor: LATE - 1000, scheduledJobId: "job-old" });
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert(
+                    "user",
+                    { _id: USER, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                    { allowExplicitId: true },
+                ),
+        );
+
+        await expect(claim()).resolves.toEqual({ claimed: false, reason: "account_closed" });
+        expect(jobs()).toHaveLength(0);
+    });
+
     it("still clears the pending job when the user is inactive", async () => {
         await patchState({ lastActiveAt: LATE - 2 * 24 * HOUR, scheduledFor: LATE - 1000, scheduledJobId: "job-old" });
 

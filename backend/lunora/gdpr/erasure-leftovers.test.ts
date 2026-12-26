@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- reading one field of an awaited row keeps each assertion on one line */
 /** Rows that name a deleted person although no walk over their own data reaches them. */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

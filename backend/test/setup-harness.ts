@@ -84,6 +84,11 @@ vi.mock(import("../lunora/organization-security/access-worker"), () => {
     };
 });
 
+/** Most suites pair a computer as a caller with no session row. `devices/register-sign-in.test.ts` covers the check itself. */
+vi.mock(import("../lunora/auth/lib/live-sign-in"), () => {
+    return { requireLiveSignIn: async () => {} };
+});
+
 vi.mock(import("../lunora/lib/cross-shard"), () => {
     return {
         callOnShard: (async (reference: { __lunoraRef?: string; kind?: string }, args: Record<string, unknown>) => {

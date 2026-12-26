@@ -18223,6 +18223,10 @@ msgstr "停止模拟登录失败"
 msgid "Failed to submit the review"
 msgstr "提交审核失败"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Failed to turn the schedule back on"
+msgstr "重新开启计划失败"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unarchive chat"
 msgstr "取消归档聊天失败"
@@ -37454,6 +37458,14 @@ msgstr "已开启计划任务建议"
 msgid "Schedule or webhook"
 msgstr "计划任务或 webhook"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule paused: its runs could not start"
+msgstr "计划已暂停：其运行无法启动"
+
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule turned back on"
+msgstr "计划已重新开启"
+
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Scheduled"
 msgstr "计划中"
@@ -39987,6 +39999,10 @@ msgstr "已跳过：等待你的审核"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "已跳过：等待其依赖项"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: your account was suspended"
+msgstr "已跳过：你的账号当时已被停用"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification."
@@ -48202,6 +48218,7 @@ msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "将任意 GitHub 仓库变成远程 MCP 端点"
 
 #: src/features/chat/thread/connector-state-card.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Turn back on"
 msgstr "重新开启"
 

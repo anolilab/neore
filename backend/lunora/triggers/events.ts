@@ -33,6 +33,7 @@ import { patchRow } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { MAX_LENGTH } from "../lib/validators";
 import { notifyQuietly } from "../notifications/notify";
+import { isAccountClosed } from "../organization-security/access-rows";
 import { countCheckingTasks } from "../tasks/watchers";
 import { advanceStreak } from "./failure-streak";
 import { buildEventPayload, checkEvent, checkIntervalMs, cooldownMs, firstCheckAt, watchesSomethingElse } from "./event-sources";
@@ -354,8 +355,8 @@ export const dispatchDueEventTriggers = internalMutation
                 continue;
             }
 
-            // Paused: not checked. Its baseline stays, so the first check after the pause reports the change once.
-            if ((await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId })) !== undefined) {
+            // Paused, or its owner suspended: not checked. Its baseline stays, so the first check afterwards reports the change once.
+            if ((await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId })) !== undefined || (await isAccountClosed(ctx, trigger.userId))) {
                 await ctx.db.patch("triggers", trigger._id, { nextTriggerAt: now + EVENT_CHECK_LEASE_MS });
                 await noteShardDue(ctx, now + EVENT_CHECK_LEASE_MS, trigger.userId);
 

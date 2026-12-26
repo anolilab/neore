@@ -349,7 +349,9 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
         // (`auth/user-delete-guard.ts`). `/delete-anonymous-user` would end the guest's sessions and then meet the refusal (a
         // half-delete and a 500); `/admin/remove-user` would use up a converting guest's one-use allowance. Not
         // `disableDeleteAnonymousUser`: the plugin's cleanup of a converted guest reads that flag too.
-        disabledPaths: ["/delete-anonymous-user", "/admin/remove-user"],
+        // And `/admin/ban-user` and `/admin/update-user` (which can set `banned` too), which nothing calls: they leave an account's
+        // running work and gateway tokens (`auth/admin.ts#banUser` ends them).
+        disabledPaths: ["/delete-anonymous-user", "/admin/ban-user", "/admin/remove-user", "/admin/update-user"],
         // Database adapter is set by the defineAuth runtime
         emailAndPassword: {
             enabled: true,
@@ -360,6 +362,9 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             // reaches an inbox, a password sign-up gets no session until the address is verified. A stage that cannot
             // deliver mail (dev capture, no transport) would lock every sign-up out, so it keeps the link as the check.
             requireEmailVerification: deliversMail(),
+            // A reset ends every sign-in of the account (browser, desktop, phone and extension grants are all `session` rows), as
+            // a password change from the settings does. Someone who held a session before the reset must not keep it.
+            revokeSessionsOnPasswordReset: true,
             sendResetPassword: async ({ url, user }) => {
                 await sendResetPassword({
                     to: user.email,

@@ -196,7 +196,13 @@ pub fn run() -> ExitCode {
         return ExitCode::from(2);
     };
 
-    // Before the runtime and its threads exist: every byte they map counts.
+    // Before the runtime and its threads exist: every byte they map counts. Arenas first, so the
+    // threads that come later share two instead of reserving one each.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: `mallopt` only sets an allocator parameter, and no other thread exists yet.
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 2);
+    }
     apply_rlimits(args.memory_limit, args.cpu_limit_secs, 0);
 
     roxmltree::use_process_wide_namespace_budget();
@@ -265,6 +271,38 @@ pub fn run() -> ExitCode {
         args.format,
         &options,
     ));
+
+    // What the child's own tests read: how many threads and how much address space it used.
+    #[cfg(debug_assertions)]
+    {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let field = |name: &str| {
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix(name))
+                .and_then(|rest| rest.trim_start_matches(':').split_whitespace().next())
+                .unwrap_or("0")
+                .to_owned()
+        };
+
+        // Beside the job's directory, which is gone when the job ends.
+        let job = std::path::Path::new(&args.path).parent();
+        let _ = std::fs::write(
+            job.and_then(|job| {
+                Some(
+                    job.parent()?
+                        .join(format!("{}.status", job.file_name()?.to_str()?)),
+                )
+            })
+            .unwrap_or_default(),
+            format!(
+                "{} {} {}",
+                field("Threads"),
+                field("VmPeak"),
+                std::env::var("TOKIO_WORKER_THREADS").unwrap_or_default()
+            ),
+        );
+    }
 
     match result {
         Ok(mut response) => {

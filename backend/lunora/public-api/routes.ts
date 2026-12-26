@@ -475,6 +475,7 @@ interface BoardTask {
     precheck: PrecheckConfig | null;
     precheckLookedAt: number | null;
     resultSummary: string | null;
+    schedulePausedReason: string | null;
     scope: TaskScope | null;
     skillId: unknown;
     status: string;
@@ -505,6 +506,7 @@ const toPublicTask = (task: BoardTask) => {
         precheck: task.precheck,
         precheckLookedAt: task.precheckLookedAt,
         resultSummary: task.resultSummary,
+        schedulePausedReason: task.schedulePausedReason,
         scope: task.scope,
         skillId: task.skillId as string | null,
         status: task.status,

@@ -1,0 +1,48 @@
+/** A schedule that was paused shows why, and the person can turn it back on where they read it. */
+import type { Id } from "@neore/backend/dataModel";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it, vi } from "vitest";
+
+import TaskSchedulePaused from "./task-schedule-paused";
+
+const resume = vi.hoisted(() => vi.fn(async () => null));
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                tasks: {
+                    functions: {
+                        resumeTaskSchedule: {
+                            mutationOptions: () => {
+                                return { mutationFn: resume };
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+
+it("shows the reason and turns the schedule back on", async () => {
+    render(
+        <QueryClientProvider client={new QueryClient()}>
+            <TaskSchedulePaused reason="The model is gone." taskId={"task_1" as Id<"tasks">} />
+        </QueryClientProvider>,
+    );
+
+    expect(screen.getByText("The model is gone.")).toBeTruthy();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Turn back on" }));
+    await waitFor(() => expect(resume).toHaveBeenCalledWith({ taskId: "task_1" }, expect.anything()));
+});
