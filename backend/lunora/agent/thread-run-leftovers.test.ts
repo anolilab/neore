@@ -6,6 +6,8 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { createSession as createBrowserSession, logAction as logBrowserAction } from "../browser/functions";
+import { createSession as createSandboxSession, logAction as logSandboxAction } from "../sandbox/functions";
 import schema from "../schema";
 import { _deletePageForThreadId } from "./threads";
 
@@ -204,5 +206,108 @@ describe("deleting a chat that ran a browser, a sandbox, skills and knowledge", 
         expect(left["sandboxActions"]).toBe(4);
         expect(left["browserSessions"]).toBe(1);
         expect(await harness.run(async (ctx: any) => (await ctx.db.get("threads", other)) !== null)).toBe(true);
+    });
+});
+
+describe("a run that outlives its chat's deletion", () => {
+    it("writes no log row for a session the delete took", async () => {
+        const doomed = await seed("owner", "doomed");
+        const sessions = await harness.run(async (ctx: any) => {
+            return {
+                browser: (await ctx.db.query("browserSessions").first())._id as string,
+                sandbox: (await ctx.db.query("sandboxSessions").first())._id as string,
+            };
+        });
+
+        await deleteThread(doomed);
+        await harness.run(async (ctx: any) => {
+            await ctx.runMutation(logBrowserAction, {
+                action: "navigate",
+                sessionId: sessions.browser,
+                startedAt: 1,
+                startedWithProviderSessionId: null,
+                success: true,
+                target: "https://example.test/late",
+            });
+            await ctx.runMutation(logSandboxAction, { action: "exec", sessionId: sessions.sandbox, stdout: "late output", success: true });
+        });
+
+        expect(await counts()).toMatchObject({ browserActions: 0, sandboxActions: 0 });
+    });
+
+    it("starts no session in a chat that is gone or being deleted", async () => {
+        const doomed = await seed("owner", "doomed");
+
+        await deleteThread(doomed);
+
+        const attempts = await harness.run(async (ctx: any) => {
+            const refused = async (run: () => Promise<unknown>): Promise<boolean> => {
+                try {
+                    await run();
+
+                    return false;
+                } catch {
+                    return true;
+                }
+            };
+
+            return [
+                await refused(async () => await ctx.runMutation(createBrowserSession, { threadId: doomed, userId: "owner" })),
+                await refused(async () => await ctx.runMutation(createSandboxSession, { threadId: doomed, userId: "owner" })),
+            ];
+        });
+
+        expect(attempts).toStrictEqual([true, true]);
+        expect(await counts()).toMatchObject({ browserSessions: 0, sandboxSessions: 0 });
+    });
+
+    it("starts a session in a live chat", async () => {
+        const live = await seed("owner", "live");
+
+        const created = await harness.run(async (ctx: any) => {
+            return [
+                await ctx.runMutation(createBrowserSession, { threadId: live, userId: "owner" }),
+                await ctx.runMutation(createSandboxSession, { threadId: live, userId: "owner" }),
+            ];
+        });
+
+        expect(created).toHaveLength(2);
+    });
+});
+
+describe("deleting a chat whose sandboxes printed a lot", () => {
+    it("reads a bounded number of log rows in a page, whatever the number of sessions", async () => {
+        const doomed = await harness.run(async (ctx: any) => {
+            const threadId = await ctx.db.insert("threads", { status: "active", title: "noisy", userId: "owner" });
+            const output = "x".repeat(50_000);
+
+            for (let session = 0; session < 4; session += 1) {
+                const sessionId = await ctx.db.insert("sandboxSessions", {
+                    lastActivityAt: 1,
+                    startedAt: 1,
+                    status: "terminated",
+                    threadId,
+                    userId: "owner",
+                });
+
+                for (let index = 0; index < 30; index += 1) {
+                    await ctx.db.insert("sandboxActions", { action: "exec", sessionId, stderr: output, stdout: output, success: 1, timestamp: index });
+                }
+            }
+
+            return threadId as string;
+        });
+
+        // 120 rows of 100 KB: one page takes at most the budget of 40, and the delete goes on over the next pages.
+        await harness.run(async (ctx: any) => await ctx.runMutation(_deletePageForThreadId, { threadId: doomed }));
+
+        const afterFirst = await counts();
+
+        expect(120 - (afterFirst["sandboxActions"] ?? 0)).toBeLessThanOrEqual(40);
+        expect(afterFirst["sandboxActions"]).toBeGreaterThan(0);
+
+        await deleteThread(doomed);
+
+        expect(await counts()).toMatchObject({ sandboxActions: 0, sandboxSessions: 0 });
     });
 });

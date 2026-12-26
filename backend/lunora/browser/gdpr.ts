@@ -11,7 +11,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import { internalAction, internalQuery } from "../_generated/server";
-import { BATCH, type BatchResult, deleteParentsWithChildren, full } from "../gdpr/batch";
+import { BATCH, type BatchResult, deleteParentsWithinBudget, full } from "../gdpr/batch";
 import { withDependency } from "../lib/dependency";
 import { gdprLogger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
@@ -43,17 +43,18 @@ export const deleteBrowserSessionsOfThread = async (ctx: Pick<MutationCtx, "db">
         .withIndex("by_threadId_status", (q) => q.eq("threadId", threadId))
         .take(BATCH);
 
-    const more = await deleteParentsWithChildren(
+    const more = await deleteParentsWithinBudget(
         sessions,
-        async (session) =>
+        async (session, limit) =>
             await ctx.db
                 .query("browserActions")
                 .withIndex("by_sessionId_timestamp", (q) => q.eq("sessionId", session._id))
-                .take(BATCH),
+                .take(limit),
         {
             child: (action) => ctx.db.delete("browserActions", action._id),
             parent: (session) => ctx.db.delete("browserSessions", session._id),
         },
+        BATCH,
     );
 
     return !more;

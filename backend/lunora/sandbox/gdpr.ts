@@ -6,10 +6,13 @@
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
-import { BATCH, type BatchResult, deleteParentsWithChildren, full } from "../gdpr/batch";
+import { BATCH, type BatchResult, deleteParentsWithinBudget, full } from "../gdpr/batch";
 
 /** The states of a session whose computer may still run (`sandbox/functions.ts`); every other one has ended. */
 const LIVE_STATUSES = new Set(["active", "paused", "starting"]);
+
+/** Log rows one page of a chat's delete reads: a row holds up to 100 KB of output, and a transaction reads at most 32 MiB. */
+const SANDBOX_LOG_ROWS_PER_PAGE = 40;
 
 /**
  * Deletes one batch of a deleted thread's sandbox sessions with their command logs (the commands and what they printed). A computer that may
@@ -22,13 +25,13 @@ export const deleteSandboxSessionsOfThread = async (ctx: MutationCtx, threadId: 
         .withIndex("by_threadId_status", (q) => q.eq("threadId", threadId))
         .take(BATCH);
 
-    const more = await deleteParentsWithChildren(
+    const more = await deleteParentsWithinBudget(
         sessions,
-        async (session) =>
+        async (session, limit) =>
             await ctx.db
                 .query("sandboxActions")
                 .withIndex("by_sessionId_timestamp", (q) => q.eq("sessionId", session._id))
-                .take(BATCH),
+                .take(limit),
         {
             child: (action) => ctx.db.delete("sandboxActions", action._id),
             parent: async (session) => {
@@ -39,6 +42,7 @@ export const deleteSandboxSessionsOfThread = async (ctx: MutationCtx, threadId: 
                 await ctx.db.delete("sandboxSessions", session._id);
             },
         },
+        SANDBOX_LOG_ROWS_PER_PAGE,
     );
 
     return !more;
