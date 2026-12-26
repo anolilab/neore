@@ -686,7 +686,7 @@ export const banUser = adminMutation
         // the shard's tick armed, which revokes them should that job be lost; then the replies and the sign-ins.
         await noteShardDueOrRetry(ctx, ctx.now, input.userId);
 
-        // Each is sent whatever happens to the other; one that was not is told, so that the administrator suspends the account again.
+        // Each is sent whatever happens to the other; one that was not is told, so that the administrator can try again.
         const sends = await Promise.allSettled([
             enqueueJob(internal.acp.gateway_token_eligibility.revokeTokensOfClosedAccount, {}, { shardKey: input.userId }),
             enqueueJob(internal.chat.pause_scope.stopSuspendedAccount, { userId: input.userId }, { shardKey: input.userId }),

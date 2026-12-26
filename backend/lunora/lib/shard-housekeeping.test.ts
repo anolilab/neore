@@ -146,6 +146,37 @@ describe("the gateway tokens of a suspended account", () => {
         });
     });
 
+    it.each([
+        ["revoked in the same tick", {}],
+        ["still owed the gateway's answer", { revokedAt: NOW - REDRIVE_AFTER_MS, revokePendingSince: NOW - REDRIVE_AFTER_MS, state: "revoked" }],
+    ])("keep their next wake when %s, ahead of a task due later, on a shard whose due time has passed", async (_when, token) => {
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.acpGatewayTokens.findFirst({});
+
+            await ctx.db.patch("acpGatewayTokens", row._id, token);
+            // Left in place by a dispatch that read an earlier one, as a suspension's is (`noteShardDue` never moves a passed time).
+            await ctx.db.insert("shardActivity", { lastActiveAt: NOW - 1000, nextDueAt: NOW - 1000, shardKey: "user" });
+            await ctx.db.insert("tasks", {
+                attemptCount: 0,
+                createdAt: 0,
+                cronExpression: "0 9 * * *",
+                dependsOn: [],
+                description: "",
+                nextRunAt: NOW + 24 * 60 * 60 * 1000,
+                recurring: true,
+                status: "todo",
+                title: "T",
+                updatedAt: NOW,
+                userId: "user",
+            });
+        });
+        await runInShard("user", async () => await harness.run(async (ctx: any) => await ctx.runMutation(runShardTick, {})));
+
+        await expect(harness.run(async (ctx: any) => await ctx.db.shardActivity.findFirst({ where: { shardKey: "user" } }))).resolves.toMatchObject({
+            nextDueAt: NOW + REDRIVE_AFTER_MS,
+        });
+    });
+
     it("are revoked by its housekeeping", async () => {
         await runInShard("user", async () => await harness.action(async (ctx: any) => await ctx.runAction(runShardHousekeeping, {})));
 

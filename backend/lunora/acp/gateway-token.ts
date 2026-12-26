@@ -471,7 +471,5 @@ export const revokeHostGatewaySession = internalMutation
  */
 export const sweepGatewayRevokes = internalMutation
     .input({})
-    .output(v.object({ queued: v.number() }))
-    .mutation(async ({ ctx }) => {
-        return { queued: await redriveOwedRevokes(ctx, Date.now()) };
-    });
+    .output(v.object({ nextWakeAt: v.optional(v.number()), queued: v.number() }))
+    .mutation(async ({ ctx }) => await redriveOwedRevokes(ctx, Date.now()));

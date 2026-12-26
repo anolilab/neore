@@ -280,9 +280,10 @@ export const pruneLedger = async (ctx: Pick<MutationCtx, "db">, userId: string, 
  * The shard sweep: queues the gateway's refusal again for each token whose revoke the gateway has not acknowledged {@link REDRIVE_AFTER_MS} after
  * it was queued last. The queue gives a job three deliveries, so a gateway that stays down longer would otherwise leave the token usable until
  * its expiry while the unpair reported success. Wakes the shard for the next look while anything is owed, so it ends with the gateway's
- * answer or the token's expiry (an expired token is refused anyway).
+ * answer or the token's expiry (an expired token is refused anyway). `nextWakeAt` is that look, for the tick, whose own re-arming could
+ * otherwise put a later time in its place.
  */
-export const redriveOwedRevokes = async (ctx: Pick<MutationCtx, "db">, now: number): Promise<number> => {
+export const redriveOwedRevokes = async (ctx: Pick<MutationCtx, "db">, now: number): Promise<{ nextWakeAt?: number; queued: number }> => {
     const { page } = await ctx.db.acpGatewayTokens.findMany({
         limit: REDRIVE_PER_SWEEP,
         orderBy: [{ revokePendingSince: "asc" }],
@@ -300,9 +301,11 @@ export const redriveOwedRevokes = async (ctx: Pick<MutationCtx, "db">, now: numb
         where: { expiresAt: { gt: now }, revokePendingSince: { gt: 0 }, state: "revoked" },
     });
 
-    if (owed[0]?.revokePendingSince !== undefined) {
-        await noteOwedRevoke(ctx, owed[0].userId, owed[0].revokePendingSince);
+    if (owed[0]?.revokePendingSince === undefined) {
+        return { queued: page.length };
     }
 
-    return page.length;
+    await noteOwedRevoke(ctx, owed[0].userId, owed[0].revokePendingSince);
+
+    return { nextWakeAt: owed[0].revokePendingSince + REDRIVE_AFTER_MS, queued: page.length };
 };

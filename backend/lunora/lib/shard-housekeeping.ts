@@ -707,9 +707,11 @@ export const runShardTick = internalMutation
             // repo-rule-disable-next-line run-inside-transaction -- a step that fails must roll back alone, not with the tick
             await ctx.runMutation(internal.acp.gateway_token_eligibility.revokeTokensOfClosedAccount, {});
         });
+        // After it, so that what was just revoked is owed here already.
+        let revokesNextWakeAt: number | undefined;
         const revokesSent = await bestEffort("sweepGatewayRevokesOnTick", async () => {
             // repo-rule-disable-next-line run-inside-transaction -- a step that fails must roll back alone, not with the tick
-            await ctx.runMutation(internal.acp.gateway_token.sweepGatewayRevokes, {});
+            ({ nextWakeAt: revokesNextWakeAt } = await ctx.runMutation(internal.acp.gateway_token.sweepGatewayRevokes, {}));
         });
 
         // Guest merges into this shard's account that no job carries on (`lib/account-merge.ts`): each save of a merge's progress arms
@@ -832,6 +834,7 @@ export const runShardTick = internalMutation
             workflowStepAt,
             subscriptionsNextWakeAt,
             checkpointsNextWakeAt,
+            revokesNextWakeAt,
             retentionLater,
             ...stuckChecks.map((row) => row?.stuckCheckAt),
             nextRetryRead?.nextAttemptAt,

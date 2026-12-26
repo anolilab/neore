@@ -305,11 +305,11 @@ describe("a revoke the queue gave up on", () => {
 
         const queued = await run(async (ctx) => await redriveOwedRevokes(ctx, now));
 
-        expect(queued).toBe(1);
+        expect(queued).toEqual({ nextWakeAt: now - 1000 + REDRIVE_AFTER_MS, queued: 1 });
         expect(fakes.jobs).toEqual([{ args: { tokenId: old._id }, ref: REVOKE_JOB }]);
 
         // That job has its own time now: a sweep right after it sends no second one.
-        expect(await action(async (ctx) => await ctx.runMutation(tokens.sweepGatewayRevokes, {}))).toEqual({ queued: 0 });
+        expect(await action(async (ctx) => await ctx.runMutation(tokens.sweepGatewayRevokes, {}))).toMatchObject({ queued: 0 });
     });
 
     it("gets the gateway told when the job runs again, and then is not owed any more", async () => {
