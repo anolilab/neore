@@ -50,7 +50,7 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 
 ## ARMS (`arms.rs#Arms`; each is judged by the eval)
 
-- **Off by default**: an arm is on only when whoever starts the agent names it in `NEORE_AGENT_ARMS`. No person's setting, the model or the folder sets it, and an unknown name ends the start. The names are listed once, in `tests/common/arms.json`; `arms.rs` and the desktop's `ARM_NAMES` each have a test against it.
+- **Off by default**: an arm is on only when whoever starts the agent names it in `NEORE_AGENT_ARMS`. The model, the folder and the person's own variables never set it (`validate_env_var` refuses every `NEORE_` name), and an unknown name ends the start. **One exception, for `s11` alone**: the local window's switch "Start Neore's own agent with steering" (`agent_steering`; off by default, off again by a pairing or an unpair, an enable names `expectPairingEpoch`) makes the starter name it (`acp.rs#first_party_launch`). The names are listed once, in `tests/common/arms.json`; `arms.rs` and the desktop's `ARM_NAMES` each have a test against it.
 - **Tests pin** that the default tool list stays the five above and that a result is exactly what its tool made.
 - **`s4a`** adds `apply_patch` ("The `apply_patch` arm"), `search` and `find_files` ("The `search` and `find_files` tools"), `outline` and `plan` ("The `outline` and `plan` tools").
 - **`search` and `find_files`** (`toolkit/search.rs`, `toolkit/gitignore.rs`) are in-process and bounded: they never open or list a name that looks like a secret, never follow a link, and record no read.

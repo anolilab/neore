@@ -25,6 +25,13 @@ pub use self::gateway::{
     MODEL_ROUTE_GATEWAY, MODEL_ROUTE_NAME,
 };
 
+/// The variable that names the arms of Neore's own agent (`agent::Arms::VARIABLE`; a test pins them equal). A person's own value never
+/// reaches the agent (`validate_env_var` refuses every `NEORE_` name): the starter alone sets it, from a switch in the local window.
+pub const ARMS_VARIABLE: &str = "NEORE_AGENT_ARMS";
+
+/// The arm that lets a message reach a running turn at its next safe point.
+pub const STEERING_ARM: &str = "s11";
+
 /// The longest policy text the agent accepts.
 pub const MAX_POLICY_BYTES: usize = 64 * 1024;
 
