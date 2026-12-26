@@ -55,7 +55,7 @@ const handlersFor = ({
                         revision: 1,
                         signInRule,
                     }),
-                    lunora(functions.getSecurityFeatures, { auditLog: false, domainJoin: true, signInRule: false, sso: true }),
+                    lunora(functions.getSecurityFeatures, { auditLog: false, domainJoin: true, scim: false, signInRule: false, sso: true }),
                     lunora(domains.listDomains, listed),
                 ),
                 sso: [http.get("*/api/auth/organization-sso/get", () => HttpResponse.json({ connection, setup: SETUP }))],

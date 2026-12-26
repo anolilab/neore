@@ -34151,6 +34151,173 @@
       "relations": {},
       "shardMode": "shardBy:userId"
     },
+    "scimTokens": {
+      "commitOrdered": false,
+      "fields": {
+        "connectedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "lastUsedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "tokenHash": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "organizationId": {
+          "fields": [
+            "organizationId"
+          ],
+          "unique": true
+        },
+        "tokenHash": {
+          "fields": [
+            "tokenHash"
+          ],
+          "unique": true
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
+    "scimUsers": {
+      "commitOrdered": false,
+      "fields": {
+        "active": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "address": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "deletedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "displayName": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "domain": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "externalId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "updatedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "userName": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userNameKey": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "address": {
+          "fields": [
+            "address"
+          ],
+          "unique": false
+        },
+        "organizationId_address": {
+          "fields": [
+            "organizationId",
+            "address"
+          ],
+          "unique": true
+        },
+        "organizationId_externalId": {
+          "fields": [
+            "organizationId",
+            "externalId"
+          ],
+          "unique": false
+        },
+        "organizationId_userNameKey": {
+          "fields": [
+            "organizationId",
+            "userNameKey"
+          ],
+          "unique": false
+        },
+        "userId": {
+          "fields": [
+            "userId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
     "sentSecrets": {
       "commitOrdered": false,
       "fields": {

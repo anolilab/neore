@@ -743,6 +743,16 @@ msgstr "{1} 件の評価で {0}"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "入力 {0}、出力 {1}（100 万トークンあたり）"
 
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+#~ msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data."
+#~ msgstr ""
+
 #. placeholder {0}: chosen.name
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} is offline. Open the desktop app on it to continue."
@@ -902,6 +912,12 @@ msgstr "{1} の {0}"
 #: src/features/develop/components/runner-choice.tsx
 msgid "{0} on {1}, in {2}"
 msgstr "{2} の {1} 上の {0}"
+
+#. placeholder {0}: connection.people
+#. placeholder {1}: connection.closed
+#: src/features/organization-security/components/scim-card.tsx
+msgid "{0} people listed, {1} accounts closed. {lastUsed}"
+msgstr ""
 
 #. placeholder {0}: stats.pinned
 #: src/features/settings/components/personalization/memory-settings.tsx
@@ -2011,6 +2027,10 @@ msgstr "{open, plural, other {未解決のスレッド # 件以上。}}"
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "{openCount} open comments"
 msgstr "未解決のコメント {openCount} 件"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} has closed this account"
+msgstr ""
 
 #. placeholder {0}: data.email
 #: src/features/organization-security/components/access-refused-screen.tsx
@@ -3704,6 +3724,10 @@ msgstr "アクセス権を変更"
 msgid "Access changes and suggestions for this project's rule files, kept for 12 months."
 msgstr "このプロジェクトのルールファイルに対するアクセス権の変更と提案です。12か月間保存されます。"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access closed by the company directory"
+msgstr ""
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Access for {name}"
 msgstr "{name} のアクセス権"
@@ -3715,6 +3739,10 @@ msgstr "アクセスキー ID"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Access removed"
 msgstr "アクセス権を削除"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access restored by the company directory"
+msgstr ""
 
 #: src/features/marketing/data/models-data.ts
 msgid "Access to real-time information from X/Twitter data"
@@ -10327,6 +10355,14 @@ msgstr "会話を圧縮しています..."
 msgid "Company"
 msgstr "会社情報"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory connected"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory disconnected"
+msgstr ""
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Company domains"
 msgstr ""
@@ -10756,6 +10792,10 @@ msgstr "{label} に接続すると、ここでレビューが必要なものを�
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Connect a bot you own to a messaging app and message your agent from your phone. Messages from the app have their own pairing and rate-limit checks, then land in the same chat history as your web chats."
 msgstr "お持ちのボットをメッセージングアプリに接続して、スマートフォンからエージェントにメッセージを送れます。アプリからのメッセージには独自のペアリングとレート制限のチェックが行われ、その後ウェブのチャットと同じチャット履歴に保存されます。"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Connect a directory"
+msgstr ""
 
 #: src/features/code/components/git-host-step.tsx
 msgid "Connect a Git host"
@@ -14562,6 +14602,10 @@ msgstr "方向"
 msgid "Directory (tenant) ID — required for single-tenant bots, leave unset for multi-tenant"
 msgstr "ディレクトリ（テナント）ID — シングルテナントのボットでは必須、マルチテナントでは未設定のままにします"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Directory connected"
+msgstr ""
+
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Disable 2FA"
 msgstr "2FA を無効化"
@@ -14635,6 +14679,7 @@ msgid "Discard your team note?"
 msgstr "チームメモを破棄しますか？"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/scim-card.tsx
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Disconnect"
 msgstr "切断"
@@ -14652,6 +14697,10 @@ msgstr "{0} を切断しますか？"
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Disconnect {name}"
 msgstr "{name} を切断"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Disconnect your directory?"
+msgstr ""
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Disconnected account"
@@ -16203,6 +16252,10 @@ msgstr ""
 
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "Enter a code from your authenticator app to disable two-factor authentication"
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Enter a code to change how your directory is connected."
 msgstr ""
 
 #: src/features/organization-security/components/sso-card.tsx
@@ -23642,6 +23695,11 @@ msgstr "最後のフレーム"
 msgid "Last heard from it"
 msgstr "最後に応答があった日時"
 
+#. placeholder {0}: i18n.date(new Date(connection.lastUsedAt), { dateStyle: "medium" })
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Last heard from on {0}."
+msgstr ""
+
 #. placeholder {0}: importStatus.importedConversations
 #. placeholder {1}: PROVIDER_LABELS[importStatus.provider as ImportProvider] ?? importStatus.provider
 #. placeholder {2}: formatDate(importStatus.createdAt, i18n.locale)
@@ -25414,6 +25472,14 @@ msgstr "推論と指示追従が大幅に向上"
 msgid "Make {name} the default repository"
 msgstr "{name} をデフォルトのリポジトリにする"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token"
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token?"
+msgstr ""
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Make a picture for our 2.0 release: one big number on green."
 msgstr "2.0 のリリース用に画像を作って。緑の地に大きな数字をひとつ。"
@@ -26034,6 +26100,10 @@ msgstr "アクティブな組織のメンバーが使用できます。"
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Members sign in to Neore through your company's identity provider, such as Okta, Microsoft Entra or Google Workspace."
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Members stay. Accounts your directory closed can be used again, but are not in your organization. People you remove in your directory from now on keep their access here."
 msgstr ""
 
 #: src/features/organization-security/components/sso-card.tsx
@@ -28020,6 +28090,10 @@ msgstr "新しいテキスト"
 msgid "New this week"
 msgstr "今週の新着"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "New token"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "New Trigger"
 msgstr "新しいトリガー"
@@ -28484,6 +28558,10 @@ msgstr "ペアリングされたデバイスはありません。"
 #: src/features/canvas/components/canvas-version-history.tsx
 msgid "No diff data available for this version"
 msgstr "このバージョンの差分データはありません"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "No directory connected"
+msgstr ""
 
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "No emoji found"
@@ -37262,6 +37340,10 @@ msgstr "スケジューラー"
 msgid "Schedules and webhooks"
 msgstr "スケジュールと Webhook"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "SCIM address (base URL)"
+msgstr ""
+
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/run-detail.tsx
 msgid "Score"
@@ -43805,6 +43887,10 @@ msgstr "ターン終了時点の差分です。これらのファイルへの後
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差分が大きすぎて保持できません。ファイルとその行数を表示しています。"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The directory is disconnected"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The document is valid."
 msgstr "ドキュメントは有効です。"
@@ -45089,6 +45175,10 @@ msgstr "トークンに次の権限がありません: {scopes}。"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "The Token you entered in the server configuration"
 msgstr "サーバー設定で入力した Token"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The token your directory uses now stops working at once. Until you enter the new one there, no change of your directory reaches Neore."
+msgstr ""
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "The tool does not run. The agent is told, and goes on without it."
@@ -47259,9 +47349,17 @@ msgstr "トークンの有効期限: {ends}"
 msgid "Token expired"
 msgstr "トークンの期限切れ"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Token of the company directory renewed"
+msgstr ""
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "選択した期間のモデル別トークン使用量とコストの内訳"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Token. Copy it now: it is shown only once."
+msgstr ""
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
@@ -49284,6 +49382,10 @@ msgstr "ユーザー入力"
 msgid "User Management"
 msgstr "ユーザー管理"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "User provisioning (SCIM)"
+msgstr ""
+
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "User said:"
 msgstr "ユーザーの発言："
@@ -49534,6 +49636,10 @@ msgstr "確認"
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Verify a domain above first. Only people in your organization, or invited to it, can sign in this way."
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Verify a domain above first. Only people with an address of a verified domain can be provisioned."
 msgstr ""
 
 #: src/features/organization-security/components/domain-join-row.tsx
@@ -52161,6 +52267,10 @@ msgstr "この差分に表示されていない行へのコメント"
 msgid "Your comments were written on an earlier version of this change. They are posted against that version, and the lines shown below may have moved."
 msgstr "コメントは、この変更の以前のバージョンに対して書かれています。そのバージョンに対して投稿され、下に表示されている行は移動している可能性があります。"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away."
+msgstr ""
+
 #: src/features/organization-security/components/join-offer-card.tsx
 msgid "Your company is on Neore"
 msgstr ""
@@ -52257,6 +52367,10 @@ msgstr "既定（{inheritedModelName}）"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Your default (off)"
 msgstr "既定（オフ）"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your directory has not called yet."
+msgstr ""
 
 #: src/features/auth/components/settings/account/update-name-card.tsx
 msgid "Your display name for your account"

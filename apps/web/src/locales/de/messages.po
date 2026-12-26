@@ -743,6 +743,16 @@ msgstr "{0} aus {1} Bewertungen"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "{0} Eingabe, {1} Ausgabe pro 1 Mio. Tokens"
 
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+#~ msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data."
+#~ msgstr ""
+
 #. placeholder {0}: chosen.name
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} is offline. Open the desktop app on it to continue."
@@ -902,6 +912,12 @@ msgstr "{0} auf {1}"
 #: src/features/develop/components/runner-choice.tsx
 msgid "{0} on {1}, in {2}"
 msgstr "{0} auf {1}, in {2}"
+
+#. placeholder {0}: connection.people
+#. placeholder {1}: connection.closed
+#: src/features/organization-security/components/scim-card.tsx
+msgid "{0} people listed, {1} accounts closed. {lastUsed}"
+msgstr ""
 
 #. placeholder {0}: stats.pinned
 #: src/features/settings/components/personalization/memory-settings.tsx
@@ -2011,6 +2027,10 @@ msgstr "{open, plural, one {Mindestens # offener Thread.} other {Mindestens # of
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "{openCount} open comments"
 msgstr "{openCount} offene Kommentare"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} has closed this account"
+msgstr ""
 
 #. placeholder {0}: data.email
 #: src/features/organization-security/components/access-refused-screen.tsx
@@ -3704,6 +3724,10 @@ msgstr "Zugriff geändert"
 msgid "Access changes and suggestions for this project's rule files, kept for 12 months."
 msgstr "Zugriffsänderungen und Vorschläge zu den Regeldateien dieses Projekts, 12 Monate aufbewahrt."
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access closed by the company directory"
+msgstr ""
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Access for {name}"
 msgstr "Zugriff für {name}"
@@ -3715,6 +3739,10 @@ msgstr "Zugriffsschlüssel-ID"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Access removed"
 msgstr "Zugriff entfernt"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access restored by the company directory"
+msgstr ""
 
 #: src/features/marketing/data/models-data.ts
 msgid "Access to real-time information from X/Twitter data"
@@ -10327,6 +10355,14 @@ msgstr "Unterhaltung wird komprimiert..."
 msgid "Company"
 msgstr "Unternehmen"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory connected"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory disconnected"
+msgstr ""
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Company domains"
 msgstr ""
@@ -10756,6 +10792,10 @@ msgstr "Verbinde {label}, um hier zu sehen, was dein Review braucht."
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Connect a bot you own to a messaging app and message your agent from your phone. Messages from the app have their own pairing and rate-limit checks, then land in the same chat history as your web chats."
 msgstr "Verbinde einen eigenen Bot mit einer Messaging-App und schreibe deinem Agenten vom Handy aus. Nachrichten aus der App haben eigene Kopplungs- und Ratenlimit-Prüfungen und landen dann im selben Chatverlauf wie deine Web-Chats."
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Connect a directory"
+msgstr ""
 
 #: src/features/code/components/git-host-step.tsx
 msgid "Connect a Git host"
@@ -14562,6 +14602,10 @@ msgstr "Richtung"
 msgid "Directory (tenant) ID — required for single-tenant bots, leave unset for multi-tenant"
 msgstr "Directory (tenant) ID – erforderlich für Single-Tenant-Bots, bei Multi-Tenant leer lassen"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Directory connected"
+msgstr ""
+
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Disable 2FA"
 msgstr "2FA deaktivieren"
@@ -14635,6 +14679,7 @@ msgid "Discard your team note?"
 msgstr "Deine Teamnotiz verwerfen?"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/scim-card.tsx
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Disconnect"
 msgstr "Trennen"
@@ -14652,6 +14697,10 @@ msgstr "{0} trennen?"
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Disconnect {name}"
 msgstr "{name} trennen"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Disconnect your directory?"
+msgstr ""
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Disconnected account"
@@ -16203,6 +16252,10 @@ msgstr ""
 
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "Enter a code from your authenticator app to disable two-factor authentication"
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Enter a code to change how your directory is connected."
 msgstr ""
 
 #: src/features/organization-security/components/sso-card.tsx
@@ -23642,6 +23695,11 @@ msgstr "Letztes Bild"
 msgid "Last heard from it"
 msgstr "Zuletzt von ihm gehört"
 
+#. placeholder {0}: i18n.date(new Date(connection.lastUsedAt), { dateStyle: "medium" })
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Last heard from on {0}."
+msgstr ""
+
 #. placeholder {0}: importStatus.importedConversations
 #. placeholder {1}: PROVIDER_LABELS[importStatus.provider as ImportProvider] ?? importStatus.provider
 #. placeholder {2}: formatDate(importStatus.createdAt, i18n.locale)
@@ -25414,6 +25472,14 @@ msgstr "Deutliche Verbesserungen bei Reasoning und Befolgung von Anweisungen"
 msgid "Make {name} the default repository"
 msgstr "{name} als Standard-Repository festlegen"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token"
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token?"
+msgstr ""
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Make a picture for our 2.0 release: one big number on green."
 msgstr "Mach ein Bild für unser Release 2.0: eine große Zahl auf Grün."
@@ -26034,6 +26100,10 @@ msgstr "Mitglieder deiner aktiven Organisation können ihn nutzen."
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Members sign in to Neore through your company's identity provider, such as Okta, Microsoft Entra or Google Workspace."
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Members stay. Accounts your directory closed can be used again, but are not in your organization. People you remove in your directory from now on keep their access here."
 msgstr ""
 
 #: src/features/organization-security/components/sso-card.tsx
@@ -28020,6 +28090,10 @@ msgstr "Neuer Text"
 msgid "New this week"
 msgstr "Neu diese Woche"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "New token"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "New Trigger"
 msgstr "Neuer Trigger"
@@ -28484,6 +28558,10 @@ msgstr "Keine Geräte gekoppelt."
 #: src/features/canvas/components/canvas-version-history.tsx
 msgid "No diff data available for this version"
 msgstr "Keine Differenzdaten für diese Version verfügbar"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "No directory connected"
+msgstr ""
 
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "No emoji found"
@@ -37262,6 +37340,10 @@ msgstr "Scheduler"
 msgid "Schedules and webhooks"
 msgstr "Zeitpläne und Webhooks"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "SCIM address (base URL)"
+msgstr ""
+
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/run-detail.tsx
 msgid "Score"
@@ -43805,6 +43887,10 @@ msgstr "Der Diff, wie er war, als der Durchgang endete. Spätere Änderungen an 
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "Der Diff ist zu groß, um ihn zu behalten. Die Dateien und ihre Zeilenzahlen werden angezeigt."
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The directory is disconnected"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The document is valid."
 msgstr "Das Dokument ist gültig."
@@ -45089,6 +45175,10 @@ msgstr "Dem Token fehlen diese Berechtigungen: {scopes}."
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "The Token you entered in the server configuration"
 msgstr "Das Token, das du in der Serverkonfiguration eingegeben hast"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The token your directory uses now stops working at once. Until you enter the new one there, no change of your directory reaches Neore."
+msgstr ""
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "The tool does not run. The agent is told, and goes on without it."
@@ -47259,9 +47349,17 @@ msgstr "Token endet am {ends}"
 msgid "Token expired"
 msgstr "Token abgelaufen"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Token of the company directory renewed"
+msgstr ""
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "Token-Nutzung und Kostenaufschlüsselung pro Modell für den gewählten Zeitraum"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Token. Copy it now: it is shown only once."
+msgstr ""
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
@@ -49284,6 +49382,10 @@ msgstr "Nutzereingabe"
 msgid "User Management"
 msgstr "Benutzerverwaltung"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "User provisioning (SCIM)"
+msgstr ""
+
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "User said:"
 msgstr "Nutzer schrieb:"
@@ -49534,6 +49636,10 @@ msgstr "Verifizieren"
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Verify a domain above first. Only people in your organization, or invited to it, can sign in this way."
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Verify a domain above first. Only people with an address of a verified domain can be provisioned."
 msgstr ""
 
 #: src/features/organization-security/components/domain-join-row.tsx
@@ -52161,6 +52267,10 @@ msgstr "Deine Kommentare zu Zeilen, die dieser Diff nicht zeigt"
 msgid "Your comments were written on an earlier version of this change. They are posted against that version, and the lines shown below may have moved."
 msgstr "Deine Kommentare wurden zu einer früheren Version dieser Änderung geschrieben. Sie werden zu dieser Version gepostet, und die unten gezeigten Zeilen haben sich möglicherweise verschoben."
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away."
+msgstr ""
+
 #: src/features/organization-security/components/join-offer-card.tsx
 msgid "Your company is on Neore"
 msgstr ""
@@ -52257,6 +52367,10 @@ msgstr "Dein Standard ({inheritedModelName})"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Your default (off)"
 msgstr "Dein Standard (aus)"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your directory has not called yet."
+msgstr ""
 
 #: src/features/auth/components/settings/account/update-name-card.tsx
 msgid "Your display name for your account"

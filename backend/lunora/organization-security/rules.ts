@@ -54,8 +54,8 @@ export interface CredentialSignIn {
 
 export type SignIn = CredentialSignIn | SessionSignIn;
 
-/** `sso`: sign in through the organization's identity provider. `two_factor`: enter a code. `two_factor_setup`: no second factor is set up yet. */
-export type AccessRefusalReason = "sso" | "two_factor" | "two_factor_setup";
+/** `closed`: the organization's directory closed the account, and nothing the person does opens it. `sso`: sign in through the organization's identity provider. `two_factor`: enter a code. `two_factor_setup`: no second factor is set up yet. */
+export type AccessRefusalReason = "closed" | "sso" | "two_factor" | "two_factor_setup";
 
 export interface AccessRefusal {
     /** For `sso`: a second factor does as well, because the person owns the organization and its provider may be down. */
@@ -71,6 +71,7 @@ export interface AccessRefusal {
 export const ORGANIZATION_ACCESS_REFUSED = "ORGANIZATION_ACCESS_REFUSED";
 
 const REFUSAL_MESSAGES: Record<AccessRefusalReason, (organization: string) => string> = {
+    closed: (organization) => `${organization} has closed this account. Ask its administrator.`,
     sso: (organization) => `${organization} requires its own single sign-on. Sign in with it to continue.`,
     two_factor: (organization) => `${organization} requires two-factor sign-in. Confirm it with a code to continue.`,
     two_factor_setup: (organization) => `${organization} requires two-factor sign-in. Set it up on your account to continue.`,
@@ -79,6 +80,8 @@ const REFUSAL_MESSAGES: Record<AccessRefusalReason, (organization: string) => st
 export const accessRefusalMessage = (refusal: AccessRefusal): string => REFUSAL_MESSAGES[refusal.reason](refusal.organizationName);
 
 export interface JudgedAccount {
+    /** The organization whose directory closed the account (`scim/store.ts`). */
+    closedBy?: { organizationId: string; organizationName: string };
     /** The domain of the person's address, in canonical form. */
     emailDomain?: string;
     /** An administrator of the installation, whose account no organization's provider opens (`auth/organization-sso.ts`). */
@@ -141,6 +144,10 @@ export const judgeSignIn = (rules: ReadonlyArray<OrganizationRules>, signIn: Sig
     // An administrator of the installation acting as the person: their own access, not a sign-in of the member's.
     if (signIn.kind === "session" && signIn.impersonated) {
         return [];
+    }
+
+    if (account.closedBy) {
+        return [{ ...account.closedBy, reason: "closed" }];
     }
 
     return rules.flatMap((organization) => {

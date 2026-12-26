@@ -47,6 +47,17 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
 - SAML answers are bound to the browser that asked by our own `sso_request` cookie: the plugin skips that check.
 - `xml-crypto` must stay on `@xmldom/xmldom` 0.8 (`pnpm-workspace.yaml`): with 0.9 every SAML signature check throws.
 
+## USER PROVISIONING (`scim/`)
+
+- `/scim/v2` (`scim/http.ts`) answers to one token per organization, stored by its hash; everything it does is inside that organization. Wire format in `scim/resource.ts` (pure).
+- A SCIM user is not an account. ACTIVE lets the address join (`auth/domain-join.ts` JOIN_SQL and `auth/domain-membership.ts` read it before the owner's switch). INACTIVE or
+  deleted closes the account behind it, but only a MEMBER's: `scim/store.ts#applyAccess` writes the row, then `auth/account-access.ts` ends the membership and queues the rest.
+- **The row is what keeps an account closed**: the reader refuses it (`closedBy`, reason `closed`) while the organization is there and proves the domain. So a deleted user's row
+  stays, with `deletedAt`. Never an installation administrator's account.
+- Closing takes hold of a member of now, never an installation administrator. The jobs that end credentials, and the pause of everything (`chat/pause-scope.ts#pauseClosedAccount`), ask
+  `access-rows.ts#isClosedByDirectory` first, with every condition of the reader. Nothing of the person's work is deleted: a mistake in the directory has to be undoable.
+- Work that runs without the person asks `access-rows.ts#isAccountClosed` (suspended or closed): `runHeadlessAgent` and `tasks/account.ts` do. A new kind of background run asks it too.
+
 ## AUDIT LOG
 
 - Written only while `organizationSecurity.auditLogSince` is set: an organization that never turned it on keeps nothing. Every kind is in `audit-kinds.ts`, and

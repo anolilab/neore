@@ -37,8 +37,9 @@ const findOffer = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<Off
 
     const { organizationId } = proved;
     const addressDigest = await excludedAddressDigest(user.email);
-    const [rules, member, exclusion, organization] = await Promise.all([
+    const [rules, listed, member, exclusion, organization] = await Promise.all([
         ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId } }),
+        ctx.db.scimUsers.findFirst({ consistency: "primary", where: { address: canonicalEmail(user.email), organizationId } }),
         ctx.db.member.findFirst({ consistency: "primary", where: { organizationId, userId } }),
         ctx.db.organizationExclusions.findFirst({
             consistency: "primary",
@@ -47,11 +48,14 @@ const findOffer = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<Off
         ctx.db.organization.findFirst({ where: { _id: ctx.db.asId("organization", organizationId) } }),
     ]);
 
-    if (rules?.domainJoin !== true || member || exclusion || !organization) {
+    // The organization's directory (`scim/`) decides for whom it names; for anyone else the owner's switch does.
+    const isOpen = listed ? listed.active : rules?.domainJoin === true;
+
+    if (!isOpen || member || exclusion || !organization) {
         return null;
     }
 
-    return { asksMoreOfSignIn: rules.signInRule !== undefined, name: organization.name, organizationId };
+    return { asksMoreOfSignIn: rules?.signInRule !== undefined, name: organization.name, organizationId };
 };
 
 /** The organization whose people the caller belongs to by their address, if it lets them join. Answers its name and nothing else of it. */

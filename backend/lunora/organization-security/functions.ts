@@ -46,7 +46,7 @@ export const getMySignInStanding = authQuery
                     organizationName: v.string(),
                     /** The identity provider to sign in with, for `sso`. */
                     providerId: v.optional(v.string()),
-                    reason: v.union(v.literal("sso"), v.literal("two_factor"), v.literal("two_factor_setup")),
+                    reason: v.union(v.literal("closed"), v.literal("sso"), v.literal("two_factor"), v.literal("two_factor_setup")),
                 }),
             ),
             twoFactorEnabled: v.boolean(),
@@ -115,23 +115,24 @@ export const getOrganizationSecurity = authQuery
 export const getSecurityFeatures = authAction
     .use(rateLimit("organization/security"))
     .input({})
-    .output(v.object({ auditLog: v.boolean(), domainJoin: v.boolean(), signInRule: v.boolean(), sso: v.boolean() }))
+    .output(v.object({ auditLog: v.boolean(), domainJoin: v.boolean(), scim: v.boolean(), signInRule: v.boolean(), sso: v.boolean() }))
     .action(async ({ ctx }) => {
         const organization = ctx.user.activeOrganization;
 
         if (organization?.role !== "owner") {
-            return { auditLog: false, domainJoin: false, signInRule: false, sso: false };
+            return { auditLog: false, domainJoin: false, scim: false, signInRule: false, sso: false };
         }
 
         const caller = { organizationId: organization.id, userId: ctx.user.userId };
-        const [auditLog, domainJoin, signInRule, sso] = await Promise.all([
+        const [auditLog, domainJoin, scim, signInRule, sso] = await Promise.all([
             isSecurityFeatureOn("auditLog", caller),
             isSecurityFeatureOn("domainJoin", caller),
+            isSecurityFeatureOn("scim", caller),
             isSecurityFeatureOn("signInRule", caller),
             isSecurityFeatureOn("sso", caller),
         ]);
 
-        return { auditLog, domainJoin, signInRule, sso };
+        return { auditLog, domainJoin, scim, signInRule, sso };
     });
 
 /** The members who could not pass the sign-in rule today: no authenticator app, passkey or single sign-on on their account. */

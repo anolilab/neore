@@ -402,7 +402,7 @@ export const collectSharingHistory = internalAction.input({ userId: v.string() }
 
 /**
  * What the audit logs of the user's organizations say about them: what, when, and whether they did it. No other person in it. With the
- * two records that name them outside the log: an organization that keeps them out, and an identity provider they connected.
+ * records that name them outside the log: an organization that keeps them out, an identity provider they connected, and what a directory sent.
  */
 export const collectOrganizationAuditEvents = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
     const pagesOf = async (role: "actor" | "subject") =>
@@ -411,6 +411,9 @@ export const collectOrganizationAuditEvents = internalAction.input({ userId: v.s
         );
     const events = [
         ...(await context.runQuery(internal.organization_security.audit_gdpr.listOrganizationRecordsForExport, { userId })),
+        ...(await readAllPages(
+            async (cursor) => await context.runQuery(internal.organization_security.audit_gdpr.listDirectoryRecordsForExport, { cursor, userId }),
+        )),
         ...(await pagesOf("actor")),
         ...(await pagesOf("subject")),
     ];

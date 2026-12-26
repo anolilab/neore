@@ -564,6 +564,12 @@ export const RATE_LIMIT_CONFIGS = {
     "sandbox/execute:free": Ratelimit.fixedWindow(30, HOUR),
     "sandbox/execute:premium": Ratelimit.fixedWindow(200, HOUR),
     "sandbox/execute:public": Ratelimit.fixedWindow(5, HOUR),
+    // User provisioning (`scim/http.ts`). Tokens that are not valid, per client IP. A token is 256 random bits: this only bounds the noise.
+    "scim/attempt:free": Ratelimit.tokenBucket(60, MINUTE, 120),
+    "scim/attempt:premium": Ratelimit.tokenBucket(60, MINUTE, 120),
+    // Per organization. A first sync sends every person of the company in a row.
+    "scim/request:free": Ratelimit.tokenBucket(600, MINUTE, 1200),
+    "scim/request:premium": Ratelimit.tokenBucket(600, MINUTE, 1200),
     // Scraper limits (admin only)
     scraper: Ratelimit.fixedWindow(10, MINUTE),
 

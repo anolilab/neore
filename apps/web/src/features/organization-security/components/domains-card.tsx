@@ -145,7 +145,7 @@ const OwnedDomainsCard = ({
         return <CardReadError className={className} classNames={classNames} onRetry={async () => await refetch()} title={t`Company domains`} />;
     }
 
-    const canAdd = security.features?.sso === true || security.features?.domainJoin === true;
+    const canAdd = security.features !== undefined && (security.features.sso || security.features.domainJoin || security.features.scim);
 
     // A domain that is listed stays in reach when the feature is taken away, so the owner can remove it.
     if (domains === undefined || (domains.length === 0 && !canAdd)) {

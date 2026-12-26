@@ -110,6 +110,40 @@ describe("the access reader", () => {
         await expect(read(CREDENTIAL)).resolves.toStrictEqual({ status: "ok" });
     });
 
+    describe("closed by an organization's directory", () => {
+        const close = () => {
+            database.sqlite.exec(`INSERT INTO "organizationDomains" VALUES ('d1', 'org-1', 'acme.com')`);
+            database.sqlite.exec(`INSERT INTO "scimUsers" VALUES ('c1', 'org-1', 'u1', 'acme.com', 0)`);
+        };
+        const refusal = { refusals: [{ organizationId: "org-1", organizationName: "Acme", reason: "closed" }], status: "refused" };
+
+        it("refuses every sign-in and credential of the account, a second factor or not, and no other account", async () => {
+            close();
+            database.sqlite.exec(`UPDATE "user" SET "twoFactorEnabled" = 1`);
+            database.sqlite.exec(`UPDATE "session" SET "secondFactorKind" = 'totp'`);
+            await expect(read(SESSION)).resolves.toStrictEqual(refusal);
+            await expect(read(CREDENTIAL)).resolves.toStrictEqual(refusal);
+            await expect(read({ kind: "credential", userId: "u2" })).resolves.toStrictEqual({ status: "ok" });
+        });
+
+        it.each([
+            ["the directory lets the person back in", `UPDATE "scimUsers" SET "active" = 1`],
+            ["the organization no longer proves the domain", `DELETE FROM "organizationDomains"`],
+            ["the organization is gone", `DELETE FROM "organization"`],
+            ["the account is an administrator's of the installation", `UPDATE "user" SET "role" = 'admin'`],
+        ])("holds no longer when %s", async (_name, sql) => {
+            close();
+            database.sqlite.exec(sql);
+            await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
+        });
+
+        it("does not stop an administrator who acts as the person", async () => {
+            close();
+            database.sqlite.exec(`UPDATE "session" SET "impersonatedBy" = 'support'`);
+            await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
+        });
+    });
+
     describe("with the organization's own single sign-on", () => {
         const connect = (domains = "acme.com,acme.de") => {
             database.sqlite.prepare(`INSERT INTO "ssoProvider" VALUES ('p1', 'org-1', 'org-sso-1', ?, 1)`).run(domains);

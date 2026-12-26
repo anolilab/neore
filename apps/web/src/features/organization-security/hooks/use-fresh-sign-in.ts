@@ -3,7 +3,12 @@ import { useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
-const isStale = (error: unknown): boolean => (error as { error?: { code?: unknown } } | null)?.error?.code === "FRESH_SIGN_IN_REQUIRED";
+/** Whether the refusal asks for a recent sign-in: better-auth's routes name it in `error.code`, ours in `data.code`. */
+const isStale = (error: unknown): boolean => {
+    const { data, error: answer } = (error ?? {}) as { data?: { code?: unknown }; error?: { code?: unknown } };
+
+    return (answer?.code ?? data?.code) === "FRESH_SIGN_IN_REQUIRED";
+};
 
 /**
  * Runs a change the backend takes only from a recent sign-in. One that is older is asked for a code, and the change goes on after it;

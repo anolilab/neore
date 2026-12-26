@@ -20,7 +20,7 @@ const fixturesFor = ({ members = [], signInRule = null }: { members?: string[]; 
         revision: 1,
         signInRule,
     }),
-    lunora(functions.getSecurityFeatures, { auditLog: false, domainJoin: false, signInRule: true, sso: false }),
+    lunora(functions.getSecurityFeatures, { auditLog: false, domainJoin: false, scim: false, signInRule: true, sso: false }),
     lunora(functions.listMembersWithoutSecondFactor, {
         members: members.map((name) => {
             return { email: `${name.toLowerCase()}@example.com`, name, userId: name };

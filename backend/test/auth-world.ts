@@ -81,7 +81,7 @@ export const createWorld = async () => {
             auditSink: async (event) => {
                 changes.push({ ...event });
             },
-            domainJoinReader: async (domain) => openDomains.get(domain),
+            domainJoinReader: async (address) => openDomains.get(address.slice(address.lastIndexOf("@") + 1).toLowerCase()),
         }),
         // better-auth checks no origins under a test runner, unless told to.
         advanced: { cookiePrefix: "neore", disableOriginCheck: false },

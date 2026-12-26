@@ -50,20 +50,27 @@ describe("the reader of open domains", () => {
 CREATE TABLE "organization" ("id" TEXT PRIMARY KEY);
 CREATE TABLE "organizationDomains" ("id" TEXT PRIMARY KEY, "organizationId" TEXT, "domain" TEXT, "verifiedDomain" TEXT);
 CREATE TABLE "organizationSecurity" ("_id" TEXT PRIMARY KEY, "organizationId" TEXT, "domainJoin" INTEGER);
-INSERT INTO "organization" VALUES ('open'), ('closed'), ('listed');
-INSERT INTO "organizationDomains" VALUES ('1', 'open', 'open.com', 'open.com'), ('2', 'closed', 'closed.com', 'closed.com'), ('3', 'listed', 'listed.com', NULL), ('4', 'gone', 'gone.com', 'gone.com');
+CREATE TABLE "scimUsers" ("_id" TEXT PRIMARY KEY, "organizationId" TEXT, "address" TEXT, "active" INTEGER);
+INSERT INTO "organization" VALUES ('open'), ('closed'), ('listed'), ('bare');
+INSERT INTO "organizationDomains" VALUES ('1', 'open', 'open.com', 'open.com'), ('2', 'closed', 'closed.com', 'closed.com'), ('3', 'listed', 'listed.com', NULL), ('4', 'gone', 'gone.com', 'gone.com'), ('5', 'bare', 'bare.com', 'bare.com');
 INSERT INTO "organizationSecurity" VALUES ('1', 'open', 1), ('2', 'closed', NULL), ('3', 'listed', 1), ('4', 'gone', 1);
+INSERT INTO "scimUsers" VALUES ('1', 'open', 'left@open.com', 0), ('2', 'closed', 'ada@closed.com', 1), ('3', 'bare', 'ada@bare.com', 1), ('4', 'open', 'ada@closed.com', 0);
 `);
         const read = createDomainJoinReader(database);
 
-        await expect(read("open.com")).resolves.toBe("open");
+        await expect(read("ada@open.com")).resolves.toBe("open");
 
-        for (const domain of ["closed.com", "listed.com", "gone.com", "mail.open.com", "OPEN.com"]) {
-            await expect(read(domain)).resolves.toBeUndefined();
+        for (const address of ["x@closed.com", "x@listed.com", "x@gone.com", "x@mail.open.com", "x@bare.com", "open.com"]) {
+            await expect(read(address)).resolves.toBeUndefined();
         }
 
+        // What the organization's directory says of an address comes before the switch, both ways.
+        await expect(read("Left@open.com")).resolves.toBeUndefined();
+        await expect(read("ada@closed.com")).resolves.toBe("closed");
+        await expect(read("ada@bare.com")).resolves.toBe("bare");
+
         database.sqlite.exec(`DROP TABLE "organizationSecurity"`);
-        await expect(read("open.com")).resolves.toBeUndefined();
+        await expect(read("ada@open.com")).resolves.toBeUndefined();
     });
 });
 

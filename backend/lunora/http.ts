@@ -25,6 +25,7 @@ import { httpLogger } from "./lib/logger";
 import { onCallerShard, onRoutedShard, onThreadShard, withBodyLimit } from "./lib/http-shard";
 import type { ServiceFetch } from "./lib/services";
 import { PUBLIC_API_PREFIX } from "./public-api/identity";
+import { createScimRouter, SCIM_PREFIX } from "./scim/http";
 import { createPublicApiRouter, publicApiUploadGate } from "./public-api/router";
 
 type RouteHandler = (context: HttpActionCtx, request: Request) => Promise<Response>;
@@ -398,6 +399,9 @@ app.on(UPLOAD_METHODS, [`${PUBLIC_API_PREFIX}${UPLOAD_PATH}`, `${PUBLIC_API_PREF
 // Public v1 API — API-key authenticated (see `public-api/identity.ts`), with its
 // own error shape, per-key limits and OpenAPI document at /api/v1/openapi.json.
 app.route(PUBLIC_API_PREFIX, createPublicApiRouter());
+
+// User provisioning for organizations: a company's directory, by the organization's own token (`scim/http.ts`).
+app.route(SCIM_PREFIX, createScimRouter() as never);
 
 /**
  * `captchaRequired` mirrors the one condition in `auth.ts` that decides whether

@@ -327,6 +327,12 @@ catalogs:
     samlify:
       specifier: 2.15.1
       version: 2.15.1
+    scim-patch:
+      specifier: 0.9.4
+      version: 0.9.4
+    scim2-parse-filter:
+      specifier: 0.4.0
+      version: 0.4.0
   build:
     '@cloudflare/containers':
       specifier: 0.3.7
@@ -2718,6 +2724,12 @@ importers:
       samlify:
         specifier: catalog:auth
         version: 2.15.1
+      scim-patch:
+        specifier: catalog:auth
+        version: 0.9.4
+      scim2-parse-filter:
+        specifier: catalog:auth
+        version: 0.4.0
       tldts:
         specifier: catalog:security
         version: 7.6.10
@@ -23414,6 +23426,15 @@ packages:
 
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
+
+  scim-patch@0.9.4:
+    resolution: {integrity: sha512-vAVm49SGLlZgjXBihTK2yZJqIeoeij8jOWiS9e0Z40ujwaTqEOunt/Vw66IdCQR2COzy6G933Uv9wG2G+2uU6Q==}
+
+  scim2-parse-filter@0.3.1:
+    resolution: {integrity: sha512-nD+yfOrQUHj8kUURhLhm8EAUmvBwpP/C2cTfFLy6iyOcnKLFt23iew3zBaVBv1N3dgexxGwyMrdH/apSJR4LdQ==}
+
+  scim2-parse-filter@0.4.0:
+    resolution: {integrity: sha512-+0udY4fwcoQbIgMTX87on+wutRxLY8Uyviw9Rmc+OgdFxlc0mCrpjz/kqKN5WlvUXZoLHlaq0deHsw2u08mmDg==}
 
   scroll-into-view-if-needed@3.2.1:
     resolution: {integrity: sha512-dgeJvJhSV9MY6hyhtsivbSxHoZVm+lumsWTObtUdAchJflwOGmKKHNkEpU8pVYMomZ8h/yrfzVQkcPlObQNDWQ==}
@@ -47872,6 +47893,16 @@ snapshots:
   scheduler@0.27.0: {}
 
   scheduler@0.28.0: {}
+
+  scim-patch@0.9.4:
+    dependencies:
+      '@types/node': 26.6.12
+      fast-deep-equal: 3.1.3
+      scim2-parse-filter: 0.3.1
+
+  scim2-parse-filter@0.3.1: {}
+
+  scim2-parse-filter@0.4.0: {}
 
   scroll-into-view-if-needed@3.2.1:
     dependencies:

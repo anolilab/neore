@@ -8,6 +8,7 @@ import { useActiveOrganization } from "@/features/auth/hooks/organization-manage
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import AuditLogCard from "@/features/organization-security/components/audit-log-card";
 import DomainsCard from "@/features/organization-security/components/domains-card";
+import ScimCard from "@/features/organization-security/components/scim-card";
 import SignInRuleCard from "@/features/organization-security/components/sign-in-rule-card";
 import SsoCard from "@/features/organization-security/components/sso-card";
 import SharingHistoryCard from "@/features/sharing-history/components/sharing-history-card";
@@ -57,6 +58,8 @@ const OrganizationSettingsCards = ({ className, classNames }: AuthCardProps) => 
             <DomainsCard classNames={classNames} />
 
             <SsoCard classNames={classNames} />
+
+            <ScimCard classNames={classNames} />
 
             <AuditLogCard classNames={classNames} />
 

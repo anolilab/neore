@@ -8,6 +8,7 @@
  */
 import type { D1DatabaseLike } from "@lunora/d1";
 
+import { isOwnerRole } from "../auth/lib/owner-role";
 import { domainOfEmail } from "./domain-name";
 import type { AccessRefusal, OrganizationRules, SignIn } from "./rules";
 import { INSTALLATION_SSO_METHOD, judgeSignIn, SIGN_IN_RULES } from "./rules";
@@ -49,6 +50,8 @@ interface AccountRow {
     banExpires: number | string | null;
     banned: boolean | number | null;
     banReason: string | null;
+    /** The organization whose directory closed the account: `{ id, name }` as JSON. */
+    closedBy: string | null;
     email: string;
     role: string | null;
     twoFactorEnabled: boolean | number | null;
@@ -78,7 +81,15 @@ interface RulesRow {
 }
 
 export interface Facts {
-    account: { banExpires?: number; banned: boolean; banReason?: string; emailDomain?: string; isInstallationAdmin?: boolean; twoFactorEnabled: boolean };
+    account: {
+        banExpires?: number;
+        banned: boolean;
+        banReason?: string;
+        closedBy?: { organizationId: string; organizationName: string };
+        emailDomain?: string;
+        isInstallationAdmin?: boolean;
+        twoFactorEnabled: boolean;
+    };
     /** Unset for a credential, whose own store checked its lifetime. */
     expiresAt?: number;
     rules: OrganizationRules[];
@@ -88,13 +99,25 @@ export interface Facts {
 /** A stored time: epoch milliseconds, or the ISO text older rows still hold (`auth/lib/convert-auth-dates.ts`). */
 const timeOf = (value: number | string): number => (typeof value === "number" ? value : Date.parse(value));
 
-const ACCOUNT_COLUMNS = `u."banned", u."banExpires", u."banReason", u."email", u."role", u."twoFactorEnabled"`;
+/**
+ * A directory's closed user with this account, while the organization is there and still proves the domain of the address. An administrator of
+ * the installation is no organization's to close.
+ */
+const CLOSED_BY_SQL = `(SELECT json_object('id', o."id", 'name', o."name") FROM "scimUsers" c JOIN "organization" o ON o."id" = c."organizationId" JOIN "organizationDomains" d ON d."organizationId" = c."organizationId" AND d."verifiedDomain" = c."domain" WHERE c."userId" = u."id" AND c."active" = 0 AND u."role" IS NOT 'admin' LIMIT 1) AS "closedBy"`;
+
+const ACCOUNT_COLUMNS = `${CLOSED_BY_SQL}, u."banned", u."banExpires", u."banReason", u."email", u."role", u."twoFactorEnabled"`;
 
 const SESSION_SQL = `SELECT s."expiresAt", s."impersonatedBy", s."signInMethod", s."secondFactorKind", s."ssoOrganizationId", ${ACCOUNT_COLUMNS} FROM "session" s JOIN "user" u ON u."id" = s."userId" WHERE s."id" = ? AND s."userId" = ? LIMIT 1`;
 
 const CREDENTIAL_SQL = `SELECT ${ACCOUNT_COLUMNS}, EXISTS (SELECT 1 FROM "passkey" p WHERE p."userId" = u."id") AS "hasPasskey", EXISTS (SELECT 1 FROM "account" a WHERE a."userId" = u."id" AND a."providerId" = '${INSTALLATION_SSO_METHOD}') AS "hasInstallationSso", (SELECT group_concat(a."providerId") FROM "account" a WHERE a."userId" = u."id" AND a."providerId" LIKE '${SSO_PROVIDER_PREFIX}%') AS "ssoProviderIds" FROM "user" u WHERE u."id" = ? LIMIT 1`;
 
 const RULES_SQL = `SELECT r."organizationId", r."signInRule", o."name" AS "organizationName", m."role", p."providerId" AS "ssoProviderId", p."domain" AS "ssoDomains" FROM "member" m JOIN "organizationSecurity" r ON r."organizationId" = m."organizationId" JOIN "organization" o ON o."id" = m."organizationId" LEFT JOIN "ssoProvider" p ON p."organizationId" = m."organizationId" AND p."domainVerified" = 1 WHERE m."userId" = ?`;
+
+const closedByOf = (stored: string): { organizationId: string; organizationName: string } => {
+    const { id, name } = JSON.parse(stored) as { id: string; name: string };
+
+    return { organizationId: id, organizationName: name };
+};
 
 const accountOf = (row: AccountRow): Facts["account"] => {
     return {
@@ -104,6 +127,7 @@ const accountOf = (row: AccountRow): Facts["account"] => {
         twoFactorEnabled: Boolean(row.twoFactorEnabled),
         ...(row.banExpires !== null && { banExpires: timeOf(row.banExpires) }),
         ...(row.banReason !== null && { banReason: row.banReason }),
+        ...(row.closedBy !== null && { closedBy: closedByOf(row.closedBy) }),
     };
 };
 
@@ -158,7 +182,7 @@ const rulesOf = (row: RulesRow): OrganizationRules => {
     const signInRule = ruleOf(row.signInRule);
 
     return {
-        isOwner: row.role === "owner",
+        isOwner: isOwnerRole(row.role),
         organizationId: row.organizationId,
         organizationName: row.organizationName,
         ...(signInRule !== undefined && { signInRule }),

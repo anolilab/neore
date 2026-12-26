@@ -79,6 +79,10 @@ catalogs:
     "@better-auth/sso": 1.7.31
     better-auth: 1.7.31
     jose: 6.3.1
+    # User provisioning (`backend/lunora/scim`): PATCH of a SCIM resource and the filter language. `@better-auth/scim` needs a database with
+    # transactions, which D1 has not.
+    scim-patch: 0.9.4
+    scim2-parse-filter: 0.4.0
     # What `@better-auth/sso` speaks SAML with: read directly to check a metadata document, and by the tests as an identity provider. Keep it the
     # version the plugin asks for, or two copies are bundled.
     samlify: 2.15.1

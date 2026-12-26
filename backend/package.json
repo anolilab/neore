@@ -178,6 +178,8 @@
         "react": "catalog:react",
         "react-dom": "catalog:react",
         "samlify": "catalog:auth",
+        "scim-patch": "catalog:auth",
+        "scim2-parse-filter": "catalog:auth",
         "tldts": "catalog:security",
         "zod": "catalog:utils"
     },

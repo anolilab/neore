@@ -606,6 +606,9 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     rateLimit: "better-auth rate limiter",
     rateLimits: "rate-limit counters written by every procedure's rate-limit middleware",
     sandboxActions: "no owner column; internal only",
+    scimTokens: "the hash of an organization's provisioning token; read by hash on `/scim/v2`, written by owner-only actions, and never answered",
+    scimUsers:
+        "the people an organization's directory sent; written by `/scim/v2` under the organization's own token, and read for a count by its owner and to decide about the caller's own account",
     shardActivity: "per-shard housekeeping bookkeeping; system only",
     shardPinFences:
         "an erasure's fence on one owner shard: read by the pin write in its own transaction and written only by the erasure's sweep; no client reads it",

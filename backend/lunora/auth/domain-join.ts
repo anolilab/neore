@@ -25,17 +25,24 @@ import { domainOfEmail } from "../organization-security/domain-name";
 import { excludedAddressDigest } from "./lib/excluded-address";
 import { organizationOfProvider, ssoProviderOf } from "./organization-sso";
 
-/** Which organization people with an address of this domain may join, or `undefined`. */
-export type DomainJoinReader = (domain: string) => Promise<string | undefined>;
+/** Which organization a person with this address may join, or `undefined`. */
+export type DomainJoinReader = (address: string) => Promise<string | undefined>;
 
-const JOIN_SQL = `SELECT d."organizationId" FROM "organizationDomains" d JOIN "organizationSecurity" r ON r."organizationId" = d."organizationId" JOIN "organization" o ON o."id" = d."organizationId" WHERE d."verifiedDomain" = ? AND r."domainJoin" = 1 LIMIT 1`;
+/** What the organization's directory (`scim/`) says of the address decides, where it says anything; else the owner's switch for the domain. */
+const JOIN_SQL = `SELECT d."organizationId" FROM "organizationDomains" d JOIN "organization" o ON o."id" = d."organizationId" LEFT JOIN "organizationSecurity" r ON r."organizationId" = d."organizationId" LEFT JOIN "scimUsers" s ON s."organizationId" = d."organizationId" AND s."address" = ? WHERE d."verifiedDomain" = ? AND COALESCE(s."active", r."domainJoin", 0) = 1 LIMIT 1`;
 
 /** Over the Worker's binding: read raw, because neither these hooks nor better-auth's adapter can read `organizationSecurity`. */
 export const createDomainJoinReader =
     (database: Pick<D1DatabaseLike, "prepare">): DomainJoinReader =>
-    async (domain) => {
+    async (address) => {
+        const domain = domainOfEmail(address);
+
+        if (domain === undefined) {
+            return undefined;
+        }
+
         try {
-            const row = await database.prepare(JOIN_SQL).bind(domain).first<{ organizationId: string }>();
+            const row = await database.prepare(JOIN_SQL).bind(canonicalEmail(address), domain).first<{ organizationId: string }>();
 
             return row?.organizationId ?? undefined;
         } catch (error) {
@@ -305,7 +312,7 @@ export const domainJoin = ({ onJoined, read }: DomainJoinOptions = {}) => {
                                     // to the domain, or the person invited, and the invitation needs no second step.
                                     const providerId = ssoProviderOf(ctx);
                                     const byProvider = providerId === undefined ? undefined : await organizationOfProvider(adapter, providerId);
-                                    const byDomain = await read?.(domain);
+                                    const byDomain = await read?.(email);
                                     const organizationId = byProvider ?? byDomain;
 
                                     if (organizationId === undefined) {

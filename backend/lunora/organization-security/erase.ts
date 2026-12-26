@@ -22,7 +22,7 @@ const SWEEP_ERASES = 1;
 const ERASE_PAGE = 10;
 
 /** Tables with rows of an organization that end with it, in the order the sweep reads them. */
-const SWEPT_TABLES = ["organizationSecurity", "organizationDomains", "organizationExclusions", "ssoProvider"] as const;
+const SWEPT_TABLES = ["organizationSecurity", "organizationDomains", "organizationExclusions", "scimTokens", "scimUsers", "ssoProvider"] as const;
 
 /** How long an owner's removal keeps an address out after the person erased their account: nobody can ask for its removal by name any more. */
 const ERASED_EXCLUSION_MS = 365 * 24 * 60 * 60 * 1000;
@@ -66,6 +66,22 @@ const eraseOrganization = async (ctx: MutationCtx, organizationId: string): Prom
     }
 
     if (exclusions.length > 0) {
+        return { hasMore: true };
+    }
+
+    const token = await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { organizationId } });
+
+    if (token) {
+        await ctx.db.delete("scimTokens", token._id);
+    }
+
+    const { page: people } = await ctx.db.scimUsers.findMany({ consistency: "primary", limit: ERASE_PAGE, where: { organizationId } });
+
+    for (const person of people) {
+        await ctx.db.delete("scimUsers", person._id);
+    }
+
+    if (people.length > 0) {
         return { hasMore: true };
     }
 
@@ -133,6 +149,14 @@ const readPage = async (db: MutationCtx["db"], table: (typeof SWEPT_TABLES)[numb
         return await db.organizationExclusions.findMany(page);
     }
 
+    if (table === "scimTokens") {
+        return await db.scimTokens.findMany(page);
+    }
+
+    if (table === "scimUsers") {
+        return await db.scimUsers.findMany(page);
+    }
+
     return table === "ssoProvider" ? await db.ssoProvider.findMany(page) : await db.organizationSecurity.findMany(page);
 };
 
@@ -141,7 +165,14 @@ export const sweepOrphanedOrganizationSecurity = internalMutation
     .input({
         cursor: v.optional(v.string()),
         table: v.optional(
-            v.union(v.literal("organizationSecurity"), v.literal("organizationDomains"), v.literal("organizationExclusions"), v.literal("ssoProvider")),
+            v.union(
+                v.literal("organizationSecurity"),
+                v.literal("organizationDomains"),
+                v.literal("organizationExclusions"),
+                v.literal("scimTokens"),
+                v.literal("scimUsers"),
+                v.literal("ssoProvider"),
+            ),
         ),
     })
     .output(v.null())
@@ -158,6 +189,17 @@ export const sweepOrphanedOrganizationSecurity = internalMutation
 
             for (const row of lapsed) {
                 await ctx.db.delete("organizationExclusions", row._id);
+            }
+        }
+
+        // What a disconnected directory left when its own job never ran: it still keeps accounts closed.
+        if (table === "scimUsers" && organizationIds.length > 0) {
+            const { page: connected } = await ctx.db.scimTokens.findMany({ consistency: "primary", where: { organizationId: { in: organizationIds } } });
+
+            const disconnected = organizationIds.filter((id) => connected.every((token) => token.organizationId !== id));
+
+            for (const organizationId of disconnected) {
+                await enqueueJob(internal.scim.functions.forgetDirectory, { organizationId }, { shardKey: ROOT_SHARD_KEY });
             }
         }
 

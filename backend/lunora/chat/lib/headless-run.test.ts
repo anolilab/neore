@@ -55,13 +55,14 @@ const seen = vi.hoisted(() => {
         failAt: undefined as "generate" | "keys" | "round" | "thread" | undefined,
         filterRules: undefined as Record<string, string[]> | undefined,
         filters: [] as unknown[],
+        /** The owner has left the run's organization. */
+        isClosed: false,
         /** What `getThreadPermissionMode` answers for a sub-agent's lead chat, or that it fails, and the threads it was asked for. */
         leadMode: null as "auto" | "failed" | "full" | "supervised" | null,
         leadModeReads: [] as unknown[],
         /** The arguments each memory read was made with. */
         memoryReads: [] as unknown[][],
         met: [] as boolean[],
-        /** The owner has left the run's organization. */
         notMember: false,
         /** The tool assembly keeps `askUser` (an `ask` request) among the run's tools. */
         offersAskUser: false,
@@ -264,6 +265,10 @@ const fakeCtx = (prefs: typeof PREFS = PREFS) =>
             // The chat is the owner's alone: memory may be read.
             if (reference === "chat_memory_chat:getMemoryChatRefusal") {
                 return null;
+            }
+
+            if (reference === "organization_security_session_proof:isAccountClosedQuery") {
+                return seen.isClosed;
             }
 
             if (reference === "auth_organization_policy:isOrganizationMemberQuery") {
@@ -803,6 +808,7 @@ describe("runHeadlessAgent context sizing for a backup", () => {
 describe("runHeadlessAgent thread tags", () => {
     beforeEach(() => {
         seen.created = [];
+        seen.isClosed = false;
         seen.notMember = false;
     });
 
@@ -892,6 +898,15 @@ describe("runHeadlessAgent thread tags", () => {
 
         expect(preferenceQueries(inOrganization)).toEqual([{ organizationId: "org-a", userId: "owner" }]);
         expect(preferenceQueries(personal)).toEqual([{ userId: "owner" }]);
+    });
+
+    it("runs nothing for a closed account, whatever started it", async () => {
+        const ctx = fakeCtx();
+
+        seen.isClosed = true;
+
+        await expect(run(ctx, {})).rejects.toMatchObject({ kind: "account-closed", name: "AgentRunError" });
+        expect(seen.created).toEqual([]);
     });
 
     it("refuses a run whose owner left its organization, filing no thread under it", async () => {
