@@ -137,7 +137,7 @@ const judgeMint = async (ctx: MutationCtx, args: { deviceId: string; folderId: s
         return refused("erasing");
     }
 
-    // The door's own answer about the account may be a few seconds old (`access-reader.ts`), and the revoke of a suspension runs only once.
+    // The door's own answer about the account may be a few seconds old (`access-reader.ts`): a token given on it could follow a suspension's revoke.
     if (await isAccountClosed(ctx, userId)) {
         return refused("account_closed");
     }

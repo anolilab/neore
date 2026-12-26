@@ -18,11 +18,11 @@ import { internalMutation, type MutationCtx } from "../_generated/server";
 import { getOrganization } from "../auth/lib/better-auth-queries";
 import { enqueueJob } from "../lib/job-queue";
 import { logger } from "../lib/logger";
-import { ROOT_SHARD_KEY } from "../lib/shard-context";
+import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
-import { judgeAccount } from "../organization-security/access-rows";
-import { revokeTokensOfMember } from "./lib/gateway-token";
+import { isAccountClosed, judgeAccount } from "../organization-security/access-rows";
+import { revokeTokensOfMember, revokeTokensOfUser } from "./lib/gateway-token";
 import { hostOrganizationRefusalCode } from "./lib/organization-cap";
 
 const eligibilityLogger = logger.scope("acp-gateway-token");
@@ -55,6 +55,30 @@ export const revokeIneligibleHostTokens = internalMutation
             account.status === "ok";
 
         return { revoked: eligible ? 0 : await revokeTokensOfMember(ctx, args.userId, args.organizationId, Date.now()) };
+    });
+
+/**
+ * On the person's own shard: every live gateway token of a suspended or closed account, revoked. Queued by a suspension (`auth/admin.ts#banUser`)
+ * as a job of its own, so that nothing else the suspension ends can fail and roll it back, and run by the shard's housekeeping, which finds
+ * what that job left when it gave up. Costs one read where the person has no live token.
+ */
+export const revokeTokensOfClosedAccount = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        const userId = currentUserShard();
+
+        if (userId === undefined) {
+            return null;
+        }
+
+        const live = await ctx.db.acpGatewayTokens.findFirst({ where: { expiresAt: { gt: ctx.now }, state: { in: ["active", "pending"] }, userId } });
+
+        if (live && (await isAccountClosed(ctx, userId))) {
+            await revokeTokensOfUser(ctx, userId, ctx.now);
+        }
+
+        return null;
     });
 
 /** On the root shard: queues the check of every member of the organization who has a credit record, a page at a time. */

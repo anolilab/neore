@@ -196,6 +196,7 @@ export const revokeTokensOfSession = async (
     return await revokeAll(ctx, page, now);
 };
 
+/** An expired token is refused anyway, so it is left as it is: the work is bounded by the tokens that are live. */
 const revokeEvery = async (
     ctx: Pick<MutationCtx, "db">,
     whose: { deviceId: Id<"devices"> } | { organizationId?: string; userId: string },
@@ -205,7 +206,10 @@ const revokeEvery = async (
 
     // Each pass revokes what it read, so the next one reads what is left: no cursor over a set that shrinks as it is walked.
     for (;;) {
-        const { page } = await ctx.db.acpGatewayTokens.findMany({ limit: MAX_LIVE_ROWS, where: { ...whose, state: { in: ["active", "pending"] } } });
+        const { page } = await ctx.db.acpGatewayTokens.findMany({
+            limit: MAX_LIVE_ROWS,
+            where: { ...whose, expiresAt: { gt: now }, state: { in: ["active", "pending"] } },
+        });
 
         if (page.length === 0) {
             return revoked;

@@ -84,6 +84,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "sweepCheckpoints", ref: internal.acp.checkpoints.sweepCheckpoints },
     // A revoked gateway token the gateway has not acknowledged, whose queued job gave up (`acp/gateway-token.ts`).
     { name: "sweepGatewayRevokes", ref: internal.acp.gateway_token.sweepGatewayRevokes },
+    // Live gateway tokens of a suspended or closed account, whose own job gave up (`acp/gateway-token-eligibility.ts`).
+    { name: "revokeTokensOfClosedAccount", ref: internal.acp.gateway_token_eligibility.revokeTokensOfClosedAccount },
     { name: "cleanupExpiredPersistentStreams", ref: internal.chat.streaming.persistent.crons.cleanupExpiredStreams },
     { name: "purgeFinishedStreams", ref: internal.chat.streaming.persistent.purge.purgeFinishedStreams },
     { name: "failStaleMediaRows", ref: internal.chat.media_stale.failStaleMediaRows },

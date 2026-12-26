@@ -4,6 +4,8 @@
  * Against the in-memory harness with a fake gateway; minting is `gateway-token.test.ts`.
  */
 /* eslint-disable unicorn/no-await-expression-member -- reads a field off a row just awaited */
+import { DatabaseSync } from "node:sqlite";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -22,6 +24,7 @@ import {
     state,
     teardown,
 } from "../../test/gateway-token-fixtures";
+import { runInShard } from "../lib/shard-context";
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     const fixtures = await import("../../test/gateway-token-fixtures");
@@ -56,7 +59,7 @@ const { applyHostEvents } = await import("./ingest");
 const { deleteSessionsOfThread } = await import("./functions");
 const { deleteSessionRow, endSessionRow } = await import("./lib/sessions");
 const { stopSuspendedAccount } = await import("../chat/pause-scope");
-const { REDRIVE_AFTER_MS, redriveOwedRevokes, SETTLE_WINDOW_MS } = await import("./lib/gateway-token");
+const { REDRIVE_AFTER_MS, redriveOwedRevokes, revokeTokensOfUser, SETTLE_WINDOW_MS } = await import("./lib/gateway-token");
 
 /** What the queue was asked to run, by the key the procedure is registered under. */
 const REVOKE_JOB = "acp_gateway_token:revokeGatewayToken";
@@ -85,12 +88,50 @@ beforeEach(async () => {
 
 afterEach(teardown);
 
+/** The job a suspension queues, and the sweep of the person's shard. */
+const revokeOfClosed = async (userId: string) =>
+    await runInShard(userId, async () => await run(async (ctx) => await ctx.runMutation(eligibility.revokeTokensOfClosedAccount, {})));
+
 describe("a suspended account", () => {
+    it("keeps its tokens revoked when its sign-ins cannot be ended", async () => {
+        const laptop = await pair(state.owner);
+
+        await liveToken(laptop, "s1");
+        await run(async (ctx) => {
+            await ctx.db.insert("session", { createdAt: 1, expiresAt: 9_999_999_999_999, token: "t1", updatedAt: 1, userId: state.owner });
+            await ctx.db.patch("user", state.owner, { banned: true });
+        });
+        await revokeOfClosed(state.owner);
+
+        const { prepare } = DatabaseSync.prototype;
+
+        vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function failingPrepare(this: DatabaseSync, sql: string) {
+            if (sql.startsWith('DELETE FROM "session"')) {
+                throw new Error("D1 is down");
+            }
+
+            return prepare.call(this, sql);
+        });
+
+        await expect(run(async (ctx) => await ctx.runMutation(stopSuspendedAccount, { userId: state.owner }))).rejects.toThrow("D1 is down");
+        await expect(ledgerRowOf("s1")).resolves.toMatchObject({ revokePendingSince: expect.any(Number), state: "revoked" });
+    });
+
+    it("leaves an expired token as it is", async () => {
+        const row = await seedToken(await pair(state.owner), { expiresAt: Date.now() - 1000 });
+
+        await run(async (ctx) => await ctx.db.patch("user", state.owner, { banned: true }));
+        await run(async (ctx) => await revokeTokensOfUser(ctx, state.owner, Date.now()));
+
+        await expect(ledger()).resolves.toMatchObject([{ _id: row._id, state: "active" }]);
+        expect(fakes.jobs).toEqual([]);
+    });
+
     it("has the tokens of all its computers refused at the gateway, and only while it is suspended", async () => {
         const laptop = await pair(state.owner);
         const desktop = await pair(state.owner);
         const elsewhere = await pair(state.other);
-        const suspend = async () => await run(async (ctx) => await ctx.runMutation(stopSuspendedAccount, { userId: state.owner }));
+        const suspend = async () => await revokeOfClosed(state.owner);
         const isLive = async (sessionId: string) => {
             const row = (await ledgerRowOf(sessionId)) as { keyHash: string; state: string };
 

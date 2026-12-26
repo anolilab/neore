@@ -258,14 +258,19 @@ describe("bans and sessions", () => {
         expect(row.banned).toBeUndefined();
     });
 
-    it("writes the ban and its audit entry, and leaves the rest to one job on the banned user's shard", async () => {
+    it("writes the ban and its audit entry, and leaves the rest to two jobs on the banned user's shard, the tokens first", async () => {
         jobsQueueMessages.length = 0;
 
         await as(adminId).mutation(banUser as never, { userId: memberId } as never);
 
         expect(await readUser(memberId)).toMatchObject({ banned: true });
         expect(await auditActions()).toEqual(["user.ban"]);
+        // Active now, so its housekeeping comes by soon, which revokes what a lost job left.
+        await expect(seed(async (db) => await db.shardActivity.findFirst({ where: { shardKey: memberId } }))).resolves.toMatchObject({
+            lastActiveAt: expect.any(Number),
+        });
         expect(jobsQueueMessages.map((message) => message.body)).toEqual([
+            expect.objectContaining({ functionPath: expect.stringContaining("revokeTokensOfClosedAccount"), shardKey: memberId }),
             expect.objectContaining({ args: { userId: memberId }, functionPath: expect.stringContaining("stopSuspendedAccount"), shardKey: memberId }),
         ]);
     });
