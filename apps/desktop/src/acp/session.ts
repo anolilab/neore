@@ -166,6 +166,9 @@ const GUIDED_PROMPT_FAILED = "the agent did not take the prompt";
 
 export type SendResult = { position: number; status: "queued" } | { status: "started" };
 
+/** What became of words sent into a running turn ({@link AgentSession.steer}). */
+export type SteerResult = SendResult | { status: "applied" } | { status: "dropped" } | { status: "lost" };
+
 /** A prompt waiting behind a running turn. `turnId` is set when the backend queued it (`acp_send`). */
 interface QueuedPrompt {
     /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
@@ -470,6 +473,12 @@ export class AgentSession {
 
     private cancelRequested = false;
 
+    /** Counts the messages sent into running turns (`steer`): each carries its own id, which the agent echoes in its answer. */
+    private steerCount = 0;
+
+    /** The agent turned out not to have `neore/steer` (it answered "method not found"): no later message is sent into a turn. */
+    private steerRefused = false;
+
     /** The agent holds account guidance (a prompt of this session carried it, or the history it loads may): what it says or prints from then on may quote it, so no failure of it is reported as the agent worded it. */
     private guidanceSent: boolean;
 
@@ -633,7 +642,7 @@ export class AgentSession {
                 elicitationForm: this.options.questions !== undefined,
                 terminal: this.terminals !== undefined,
             });
-            const reported = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now());
+            const reported = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now(), this.steerAdvertised);
 
             this.report = this.recordsTurns() ? withCheckpointCapabilities(reported) : reported;
             this.mcpServers = (await this.options.connectedServers?.open(this.id, {
@@ -1048,6 +1057,7 @@ export class AgentSession {
             ...this.processControl && { processControl: true as const },
             queued: this.queue.length,
             status: this.status,
+            ...this.steerControl && { steerControl: true as const },
             ...this.waitsForServer && this.status === "busy" && { waitsForServer: true as const },
         };
     }
@@ -1062,6 +1072,97 @@ export class AgentSession {
             && this.agent?.processControl === true
             && this.status !== "ended"
             && this.status !== "starting";
+    }
+
+    /**
+     * Whether the agent takes a message while a turn runs (`neore/steer`): Neore's own agent (the core's flag, never its name or its environment), on
+     * this computer, which said so in its handshake (its `s11` arm is on) and has not since refused the method.
+     */
+    public get steerAdvertised(): boolean {
+        return this.options.firstParty === true
+            && this.options.folderIsRemote !== true
+            && this.agent?.steerControl === true
+            && !this.steerRefused;
+    }
+
+    /** Whether a message sent now reaches a turn the agent is running: the person's turn, its prompt already given to the agent, and not being stopped. */
+    public get steerControl(): boolean {
+        const turn = this.current;
+
+        return this.steerAdvertised
+            && this.status === "busy"
+            && turn !== undefined
+            && turn.own !== true
+            && this.unsent !== turn
+            && this.closing !== turn
+            && !this.cancelRequested;
+    }
+
+    /**
+     * Sends words into the turn that runs. The agent applies them at its next safe point (after every call of its reply has its result), never inside a
+     * tool call, and says what became of them:
+     * - taken: `applied`;
+     * - not taken because the turn could not (it ended, a call limit, too many waiting, nothing ran): they are sent as an ordinary prompt now, so no race loses
+     *   them (`queued` or `started`, as {@link send}); a failed turn's queue is dropped as for any prompt typed behind it;
+     * - not taken because the person pressed Stop: `dropped`, as the rest of the queue is;
+     * - the agent ended, or said nothing readable: `lost`.
+     * A session that cannot be steered (no turn, the turn is the agent's own, not offered) sends them as an ordinary prompt at once. There is no time limit: a tool
+     * can run for minutes, and the answer comes when the agent has decided. `fallback` is what {@link send} is given when the words become a prompt.
+     */
+    public async steer(
+        words: string,
+        fallback: { beforeRun?: () => Promise<void>; onDropped?: () => void; onTurn?: (turnId: string | undefined) => void; turnId?: string } = {},
+    ): Promise<SteerResult> {
+        const asPrompt = (): SendResult => this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
+
+        if (!this.steerControl) {
+            return asPrompt();
+        }
+
+        if (words.trim() === "" || words.length > MAX_PROMPT_LENGTH) {
+            throw new Error("a prompt is 1 to 100000 characters");
+        }
+
+        this.steerCount += 1;
+
+        const steerId = `steer-${String(this.steerCount)}`;
+        const dropsBefore = this.queueDrops;
+        let answer: unknown;
+
+        try {
+            answer = await this.connection.request(METHOD.steer, { sessionId: this.agentSessionId, steerId, text: words });
+        } catch (error) {
+            if (error instanceof RpcError && error.code === METHOD_NOT_FOUND) {
+                this.steerRefused = true;
+
+                return asPrompt();
+            }
+
+            // The pipe closed or the agent ended: nothing says the words were taken, and nothing will answer.
+            if (!(error instanceof RpcError) || this.hasEnded()) {
+                return { status: "lost" };
+            }
+
+            throw new Error(this.options.process.scrub(error.message).slice(0, MAX_PROCESS_ERROR_CHARS), { cause: error });
+        }
+
+        const verdict = isRecord(answer) && answer.steerId === steerId ? answer : undefined;
+
+        if (verdict?.applied === true) {
+            return { status: "applied" };
+        }
+
+        if (verdict?.applied !== false) {
+            return { status: "lost" };
+        }
+
+        // A Stop (or a failed turn) drops what waits behind the turn, and the words with it: also when the agent had already ended the turn and says
+        // only that it ran none, since the person pressed Stop after sending them.
+        if (verdict.reason === "cancelled" || this.queueDrops !== dropsBefore) {
+            return { status: "dropped" };
+        }
+
+        return asPrompt();
     }
 
     /** The session's background processes, as the agent lists them now. */
