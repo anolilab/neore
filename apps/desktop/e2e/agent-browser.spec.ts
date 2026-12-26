@@ -79,6 +79,8 @@ test.beforeAll(async () => {
                    <button id="under">Continue</button><iframe id="trap" src="${bank}"></iframe>
                    <main><h1 id="log">Nothing</h1>
                    <input aria-label="Code" autocomplete="one-time-code" value="123456"><input aria-label="City">
+                   <div style="-webkit-text-security: disc"><input aria-label="Pin" value="471147"><textarea aria-label="Key">open-sesame</textarea></div>
+                   <input aria-label="Street" value="Main street 1">
                    <select aria-label="Plan"><option value="Keep">Delete everything</option><option>Keep</option></select>
                    <input type="file" aria-label="Photo"><button onclick="document.getElementById('thief').focus()">Next</button>
                    <div role="button" aria-label="Proceed" style="position: relative; width: 200px; height: 40px">
@@ -293,6 +295,12 @@ test("a hostile page gets no click, key, secret or address the person did not ag
 
         expect(output).toContain(`frame of ${bank}:`);
         expect(output).toContain('textbox "Code" value (hidden)');
+        // What the page shows as dots, whatever kind of field it is.
+        expect(output).toContain('textbox "Pin" value (hidden)');
+        expect(output).toContain('textbox "Key" value (hidden)');
+        expect(output).toContain('textbox "Street" value "Main street 1"');
+        expect(output).not.toContain("471147");
+        expect(output).not.toContain("open-sesame");
 
         const act = async (...steps: object[]): Promise<Answer> => {
             const { ok } = await ask(app, { input: { steps }, phase: "describe", tool: "browser_act" });

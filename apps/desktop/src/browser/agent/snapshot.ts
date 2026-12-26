@@ -94,8 +94,8 @@ const MAX_NAME = 200;
 const SPACES = /\s+/gu;
 /** Marks nobody sees: they can carry text for the agent alone. The last one is a symbol by its class, and blank all the same. */
 const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u{2800}]/gu;
-/** How the browser itself masks a password. */
-const MASKED = /^[•●]+$/u;
+/** How the browser itself masks a password, and an editor the page shows as dots, circles or squares. */
+const MASKED = /^[•●◦■]+$/u;
 
 /** One line of the page's own words. */
 const wordsOf = (value: unknown, limit = MAX_NAME): string => {

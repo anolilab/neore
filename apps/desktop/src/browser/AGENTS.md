@@ -47,7 +47,7 @@ A web browser docked in the main window. Off until the person switches it on in 
       the element (`REPLACE_TEXT`), which no frame can catch. A key only to an element the person was told
       of and that has the keyboard (`needsElement`, `needKeyboard`). Asking (`describe`) opens, loads and saves nothing.
     - **Redirects** are judged by the address that sent them (`askedOf` in `page-view.ts`), not by the page still on screen.
-    - **What it reads** is the accessibility tree (`snapshot.ts`), without what fields for passwords, codes and cards hold, or anything the
+    - **What it reads** is the accessibility tree (`snapshot.ts`), without what fields for passwords, codes and cards or shown as dots (`HAS_DOTS`) hold, or anything the
       person typed (`hiddenFields`), and without the values in the address. The few scripts of ours are fixed and run in an isolated world. Errors are `DriverError` with our own words; the protocol's can quote the page.
 - **Recordings of what agents do** (`recording/`): off by default, on this computer only, for the person alone (0700, 0600). A picture is painted over
   (`develop.ts`) before anything else holds it: every field that is or was a secret in this document, and all fields once the person worked in the page
