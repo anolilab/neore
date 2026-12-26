@@ -265,14 +265,11 @@ export const ATTACHMENT_DOCUMENT_SUFFIXES: ReadonlyArray<string> = [
     ".epub",
 ];
 
-// What the file picker offers: every type the chat upload accepts, so it offers nothing the server would refuse and hides nothing it takes.
+// What the file picker offers: every type the server's list names, so it offers nothing the server would refuse and hides nothing it takes.
+// The voice note's type is not offered: only a recording in its exact format is taken, and an ordinary `.wav` is not one.
 // The images are `image/*`, whatever the list names. HEIC is not named: with `image/*` alone the iOS photo picker hands over JPEG itself,
 // and macOS lists HEIC photos under `image/*` already. The composer's file picker uses the same list.
-export const ATTACHMENT_ACCEPT = [
-    "image/*",
-    ...[...ATTACHMENT_ALLOWED_TYPES].filter((type) => !type.startsWith("image/")),
-    ...ATTACHMENT_DOCUMENT_SUFFIXES,
-].join(",");
+export const ATTACHMENT_ACCEPT = ["image/*", ...UPLOAD_ALLOWED_MIME.filter((type) => !type.startsWith("image/")), ...ATTACHMENT_DOCUMENT_SUFFIXES].join(",");
 
 /**
  * What the file picker takes in this browser: {@link ATTACHMENT_ACCEPT}, and HEIC by its extension where the browser has no HEIC of its

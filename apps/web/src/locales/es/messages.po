@@ -1488,6 +1488,10 @@ msgstr "{firstLabel} ×{firstCount}"
 msgid "{firstName}, {secondName}"
 msgstr "{firstName}, {secondName}"
 
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+msgid "{formats} — max 5MB"
+msgstr "{formats}: máx. 5 MB"
+
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "{fps} fps"
@@ -18991,8 +18995,8 @@ msgid "File type not supported."
 msgstr "Tipo de archivo no compatible."
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "File type not supported. Supported: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF, EPUB, TXT, MD, CSV, TSV, JSON."
-msgstr "Tipo de archivo no compatible. Compatibles: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF, EPUB, TXT, MD, CSV, TSV, JSON."
+msgid "File type not supported. Supported: {formats}."
+msgstr "Tipo de archivo no compatible. Compatibles: {formats}."
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #~ msgid "File type not supported. Supported: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
@@ -32556,10 +32560,6 @@ msgstr "Documento PDF"
 #: src/features/chat/use-canvas-panel.tsx
 msgid "PDF preview"
 msgstr "Vista previa del PDF"
-
-#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF, EPUB, TXT, MD, CSV, TSV, JSON — max 5MB"
-msgstr "PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF, EPUB, TXT, MD, CSV, TSV, JSON: máx. 5 MB"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #~ msgid "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — max 5MB"

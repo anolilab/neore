@@ -5,6 +5,17 @@ import { contentMatchesType } from "./content-sniff";
 const bytes = (...values: (number | string)[]): Uint8Array =>
     new Uint8Array(values.flatMap((value) => (typeof value === "string" ? [...value].map((character) => character.codePointAt(0) ?? 0) : [value])));
 
+/** The start of an OpenDocument or EPUB file: a zip whose first entry is the stored `mimetype` file holding `type`. */
+const mimetypeZip = (type: string, extraLength = 0): Uint8Array => {
+    const header = new Uint8Array(30);
+
+    header.set([0x50, 0x4b, 3, 4, 20], 0);
+    header[26] = "mimetype".length;
+    header[28] = extraLength;
+
+    return new Uint8Array([...header, ...bytes("mimetype"), ...new Array<number>(extraLength).fill(0), ...bytes(type)]);
+};
+
 const wav = (sampleRate: number, bits: number): Uint8Array => {
     const header = bytes("RIFF", 0, 0, 0, 0, "WAVEfmt ", 16, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, bits / 8, 0, bits, 0, "data", 0, 0, 0, 0);
 
@@ -26,10 +37,12 @@ describe(contentMatchesType, () => {
         ["text/plain", bytes("hello world")],
         ["text/plain", bytes(0xff, 0xfe, "h", 0, "i", 0)],
         ["application/json; charset=utf-8", bytes('{"a":1}')],
-        ["application/vnd.oasis.opendocument.text", bytes("PK", 3, 4, 20)],
-        ["application/vnd.oasis.opendocument.spreadsheet", bytes("PK", 3, 4, 20)],
-        ["application/vnd.oasis.opendocument.presentation", bytes("PK", 3, 4, 20)],
-        ["application/epub+zip", bytes("PK", 3, 4, 20)],
+        ["application/vnd.oasis.opendocument.text", mimetypeZip("application/vnd.oasis.opendocument.text")],
+        ["application/vnd.oasis.opendocument.spreadsheet", mimetypeZip("application/vnd.oasis.opendocument.spreadsheet")],
+        ["application/vnd.oasis.opendocument.presentation", mimetypeZip("application/vnd.oasis.opendocument.presentation")],
+        ["application/epub+zip", mimetypeZip("application/epub+zip")],
+        // An extra field on the entry moves the type along.
+        ["application/epub+zip", mimetypeZip("application/epub+zip", 4)],
         ["application/rtf", bytes(String.raw`{\rtf1\ansi\deff0 hello}`)],
         ["text/csv", bytes("name,age\nAda,36\n")],
         ["text/csv; charset=utf-8", bytes("name,age\n")],
@@ -54,6 +67,13 @@ describe(contentMatchesType, () => {
         ["image/svg+xml", bytes("<svg", 0)],
         ["application/pdf", bytes()],
         ["application/vnd.oasis.opendocument.text", bytes("%PDF-1.7")],
+        // Any other zip is not an OpenDocument or EPUB file, nor is one of the other kind.
+        ["application/vnd.oasis.opendocument.text", bytes("PK", 3, 4, 20)],
+        ["application/epub+zip", bytes("PK", 3, 4, 20)],
+        ["application/vnd.oasis.opendocument.text", mimetypeZip("application/epub+zip")],
+        ["application/epub+zip", mimetypeZip("application/vnd.oasis.opendocument.text")],
+        ["application/vnd.oasis.opendocument.spreadsheet", mimetypeZip("application/vnd.oasis.opendocument.text")],
+        ["application/epub+zip", mimetypeZip("application/epub+zi")],
         ["application/vnd.oasis.opendocument.spreadsheet", bytes(String.raw`{\rtf1`)],
         ["application/vnd.oasis.opendocument.presentation", bytes()],
         ["application/epub+zip", bytes("<html>")],

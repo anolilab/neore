@@ -455,7 +455,8 @@ describe(createLunoraAttachmentAdapter, () => {
             expect(accept).toContain(type.startsWith("image/") ? "image/*" : type);
         }
 
-        expect(accept).toContain("audio/wav");
+        // A voice note is recorded in the app; an ordinary `.wav` is refused by the server, so the picker does not offer one.
+        expect(accept).not.toContain("audio/wav");
         // The server's own note on HEIC: it is not named, `image/*` covers the photo pickers.
         expect(accept).not.toContain("image/heic");
         expect(new Set(accept).size).toBe(accept.length);
@@ -482,13 +483,13 @@ describe(createLunoraAttachmentAdapter, () => {
         ["talk.odp", "application/vnd.oasis.opendocument.presentation"],
         ["note.rtf", "application/rtf"],
         ["book.epub", "application/epub+zip"],
+        // Sent as text: the chat previews a delimited file by its name, and a Windows browser calls a `.csv` Excel.
         ["rows.csv", "text/plain"],
-    ])("attaches %s, whether the browser names its type or not", async (name, type) => {
+    ])("attaches %s as %s, whether the browser names its type or not", async (name, type) => {
         const adapter = createLunoraAttachmentAdapter(client().lunora);
 
-        await expect(adapter.add({ file: new File(["x"], name, { type: "" }) })).resolves.toMatchObject({ contentType: expect.any(String), type: "document" });
-        await expect(adapter.add({ file: new File(["x"], name, { type }) })).resolves.toMatchObject({ type: "document" });
-        expect(ATTACHMENT_ALLOWED_TYPES.has(type)).toBe(true);
+        await expect(adapter.add({ file: new File(["x"], name, { type: "" }) })).resolves.toMatchObject({ contentType: type, type: "document" });
+        await expect(adapter.add({ file: new File(["x"], name, { type }) })).resolves.toMatchObject({ contentType: type, type: "document" });
     });
 
     it("refuses a type it does not attach, as a typed error", async () => {

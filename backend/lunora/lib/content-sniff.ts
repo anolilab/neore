@@ -33,6 +33,26 @@ const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 /** RTF opens with the group `{\rtf`. */
 const RTF = ascii(String.raw`{\rtf`);
 
+const MIMETYPE_ENTRY_NAME = ascii("mimetype");
+
+/** Where the first zip entry's name starts: after its 30-byte local header. */
+const ZIP_FIRST_NAME_OFFSET = 30;
+
+/**
+ * Whether `head` is a zip that opens with the `mimetype` entry, holding `type`. OpenDocument and EPUB both require it first and
+ * uncompressed, so it tells them from any other zip (and from each other): the entry's name follows the 30-byte header, then its
+ * extra field (its length is the 16-bit value at offset 28), then its bytes.
+ */
+const startsWithMimetypeEntry = (head: Uint8Array, type: string): boolean => {
+    if (!startsWith(head, ZIP) || !startsWith(head, MIMETYPE_ENTRY_NAME, ZIP_FIRST_NAME_OFFSET)) {
+        return false;
+    }
+
+    const extraLength = (head[28] ?? 0) | ((head[29] ?? 0) << 8);
+
+    return startsWith(head, ascii(type), ZIP_FIRST_NAME_OFFSET + MIMETYPE_ENTRY_NAME.length + extraLength);
+};
+
 const UTF16_LE = [0xff, 0xfe];
 const UTF16_BE = [0xfe, 0xff];
 
@@ -58,7 +78,9 @@ export const contentMatchesType = (head: Uint8Array, contentType: string): boole
         case "application/epub+zip":
         case "application/vnd.oasis.opendocument.presentation":
         case "application/vnd.oasis.opendocument.spreadsheet":
-        case "application/vnd.oasis.opendocument.text":
+        case "application/vnd.oasis.opendocument.text": {
+            return startsWithMimetypeEntry(head, type);
+        }
         case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
         case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
         case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":

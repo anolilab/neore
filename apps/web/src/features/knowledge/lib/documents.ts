@@ -1,6 +1,7 @@
 import { KNOWLEDGE_DOCUMENT_MIME_TYPES } from "@neore/backend/upload-file-types";
 
 import ownValue from "@/lib/own-value";
+import { uploadAccept, uploadFormatLabels } from "@/lib/upload/upload-accept";
 
 /**
  * Turning local files — a picked folder, or the pages of a Notion export —
@@ -59,17 +60,12 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 
 /**
  * What the knowledge dropzone offers, as the dropzone's `accept`: the server's knowledge document types
- * (`KNOWLEDGE_DOCUMENT_MIME_TYPES`, every one on the upload allowlist) with the extensions this file knows for each.
- * A browser reports a `.md` with no type, so the extension is what lets the file through.
+ * (`KNOWLEDGE_DOCUMENT_MIME_TYPES`, every one on the upload allowlist) with their extensions (`upload-accept.ts`).
  */
-export const KNOWLEDGE_ACCEPT: Record<string, string[]> = Object.fromEntries(
-    KNOWLEDGE_DOCUMENT_MIME_TYPES.map((type) => [
-        type,
-        Object.entries(MIME_BY_EXTENSION)
-            .filter(([, mimeType]) => mimeType === type)
-            .map(([extension]) => `.${extension}`),
-    ]),
-);
+export const KNOWLEDGE_ACCEPT: Record<string, string[]> = uploadAccept(KNOWLEDGE_DOCUMENT_MIME_TYPES);
+
+/** The same formats named to a person: `"CSV, DOC, DOCX, ..."`. */
+export const KNOWLEDGE_FORMATS: string = uploadFormatLabels(KNOWLEDGE_DOCUMENT_MIME_TYPES).join(", ");
 
 /** Read as text and sent as UTF-8; everything else is sent as base64 for the parser. */
 const TEXT_MIME_PREFIXES = ["text/", "application/json", "application/xml", "application/yaml"];

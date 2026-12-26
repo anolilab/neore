@@ -8,6 +8,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { KNOWLEDGE_DOCUMENT_MIME_TYPES } from "../vault/lib/file-constants";
 
 /** Documents one `addDocuments` call takes. */
 export const MAX_DOCUMENTS_PER_BATCH = 25;
@@ -26,21 +27,13 @@ export const MAX_DOCUMENT_CONTENT_CHARS = Math.ceil((MAX_DOCUMENT_BYTES * 4) / 3
 export const MAX_DOCUMENT_NAME = 255;
 export const MAX_RELATIVE_PATH = 1024;
 
-/** What a document may be: text the ingest reads directly, or a format the document parser handles. */
-const ACCEPTED_MIME_TYPES = new Set([
-    "application/epub+zip",
-    "application/json",
-    "application/msword",
-    "application/pdf",
-    "application/rtf",
-    "application/vnd.ms-excel",
-    "application/vnd.ms-powerpoint",
-    "application/vnd.oasis.opendocument.presentation",
-    "application/vnd.oasis.opendocument.spreadsheet",
-    "application/vnd.oasis.opendocument.text",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+/**
+ * What a document may be: text the ingest reads directly, or a format the document parser handles. The upload types come from the one
+ * list (`KNOWLEDGE_DOCUMENT_MIME_TYPES`); XML, YAML and XHTML come in from a folder or an export, which the upload allowlist does not
+ * see, so the dropzone does not offer them.
+ */
+const ACCEPTED_MIME_TYPES: ReadonlySet<string> = new Set<string>([
+    ...KNOWLEDGE_DOCUMENT_MIME_TYPES,
     "application/xhtml+xml",
     "application/xml",
     "application/yaml",

@@ -9,6 +9,7 @@ import {
     documentMimeType,
     encodeDocument,
     KNOWLEDGE_ACCEPT,
+    KNOWLEDGE_FORMATS,
     MAX_DOCUMENT_BYTES,
     MAX_DOCUMENTS_PER_BATCH,
     MAX_REQUEST_BATCH_BYTES,
@@ -173,5 +174,13 @@ describe("KNOWLEDGE_ACCEPT", () => {
 
         expect(offered).toStrictEqual(expect.arrayContaining([".odt", ".ods", ".odp", ".rtf", ".epub", ".csv", ".tsv", ".md", ".docx", ".xlsx"]));
         expect(offered).not.toContain(".zip");
+    });
+
+    it("names, in the label a person reads, the formats it offers", () => {
+        const named = KNOWLEDGE_FORMATS.split(", ");
+
+        for (const extensions of Object.values(KNOWLEDGE_ACCEPT)) {
+            expect(named).toContain(extensions[0]!.slice(1).toUpperCase());
+        }
     });
 });

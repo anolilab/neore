@@ -6,10 +6,13 @@ const TEXT_PREVIEW_SUFFIXES = [".jsonl", ".ndjson", ".mermaid", ".mmd", ".csv", 
 /**
  * Extension to upload type, in order; the first match wins and the browser's
  * own type is ignored. Browsers leave `file.type` empty for some extensions
- * (`.md` on most systems) and name others by a type the chat allowlist does
- * not take (`text/csv`, `text/tab-separated-values`, `application/x-ndjson`, a
- * Mermaid type), so these are sent as a type the allowlist has, sniffed as
- * text, and previewed by file name.
+ * (`.md` on most systems) and name others by a type the chat does not treat as
+ * its own (`application/x-ndjson`, a Mermaid type), so these are sent as a type
+ * the allowlist has, sniffed as text, and previewed by file name. `.csv` and
+ * `.tsv` are sent as `text/plain` as well, though the allowlist now names their
+ * own types: a Windows browser reports a `.csv` as Excel, and the chat previews
+ * them by name. The Office, OpenDocument, RTF and EPUB extensions are named so a
+ * browser that reports no type for them still sends the one the server takes.
  */
 const EXTENSION_TYPES: ReadonlyArray<readonly [extension: string, type: string]> = [
     ...TEXT_PREVIEW_SUFFIXES.map((extension) => [extension, "text/plain"] as const),
