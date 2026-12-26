@@ -123,6 +123,14 @@ build it left running has finished. The chat then shows a line such as
 needs your permission, it asks you as usual, on every device. You can stop it
 like any other reply.
 
+### When the app on your computer stops
+
+If the desktop app quits, crashes or restarts, the coding agents it ran stop with it. The chat stays: the next message you
+send, or **Continue**, goes on in the same chat with the same agent, computer, folder and worktree. The agent loads its saved
+session when it can, and otherwise gets the conversation again. It is told that its last turn was cut off and that background
+work it had started was stopped. Nothing is sent until you send something. The same holds when an agent exits by itself, and when
+it does not stop after you press Stop. A chat you closed on purpose, a removed computer and a deleted chat do not come back.
+
 ### Files an agent names in its reply
 
 A file name in a coding agent's reply is a link when there is something to
@@ -162,6 +170,14 @@ decline them.
 A message you send while the agent starts again waits, and goes out by itself
 once the agent is ready. To take it back, remove it from the queue on the web, or
 press **Cancel** on the phone.
+
+### When an agent goes silent
+
+If a running agent shows no sign of life for about ten minutes, the chat says
+so, with the minutes since its last sign. Neore does not stop it: it may still
+be working. Wait, or press Stop. The line goes when the agent moves again. A
+command that still runs, a question or permission that waits for you, and a
+computer that is offline do not count as silence.
 
 ### Use your connected apps and MCP servers
 

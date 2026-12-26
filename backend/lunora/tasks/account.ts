@@ -35,6 +35,9 @@ export interface TaskAccount {
 
 export const ACCOUNT_CLOSED_MESSAGE = "Your account is closed.";
 
+/** `data.code` of a start refused with {@link ACCOUNT_CLOSED_MESSAGE}: the account may open again, so whoever asked is not blamed for it. */
+export const ACCOUNT_CLOSED_CODE = "ACCOUNT_CLOSED";
+
 export const ANONYMOUS_TASKS_MESSAGE = "Tasks need an account. Sign up to create and run tasks.";
 
 /** The account behind `userId`, or `null` when the user no longer exists. */
@@ -53,29 +56,43 @@ export const loadTaskAccount = async (ctx: QueryCtx, userId: string): Promise<Ta
     };
 };
 
+export const ACCOUNT_GONE_MESSAGE = "Your account no longer exists.";
+
 /** Why `account` may not use tasks, or `undefined` when it may. */
-export const taskAccessProblem = (account: TaskAccount | null): string | undefined => {
+export const taskAccessProblem = (account: TaskAccount | null, anonymousMessage: string = ANONYMOUS_TASKS_MESSAGE): string | undefined => {
     if (!account) {
-        return "Your account no longer exists.";
+        return ACCOUNT_GONE_MESSAGE;
     }
 
     if (account.isClosed) {
         return ACCOUNT_CLOSED_MESSAGE;
     }
 
-    return account.isAnonymous ? ANONYMOUS_TASKS_MESSAGE : undefined;
+    return account.isAnonymous ? anonymousMessage : undefined;
+};
+
+/** The account for work of another kind that runs without the person, or why it may not start: {@link taskAccessProblem} in that kind's words for a guest. */
+export const admitAccount = async (ctx: QueryCtx, userId: string, anonymousMessage: string): Promise<{ account: TaskAccount } | { problem: string }> => {
+    const account = await loadTaskAccount(ctx, userId);
+
+    if (!account) {
+        return { problem: ACCOUNT_GONE_MESSAGE };
+    }
+
+    const problem = taskAccessProblem(account, anonymousMessage);
+
+    return problem === undefined ? { account } : { problem };
 };
 
 /** For the public procedures that create or start a task: FORBIDDEN for an anonymous account. */
 export const requireTaskAccount = async (ctx: QueryCtx, userId: string): Promise<TaskAccount> => {
-    const account = await loadTaskAccount(ctx, userId);
-    const problem = taskAccessProblem(account);
+    const admitted = await admitAccount(ctx, userId, ANONYMOUS_TASKS_MESSAGE);
 
-    if (problem || !account) {
-        throw new LunoraError("FORBIDDEN", problem ?? ANONYMOUS_TASKS_MESSAGE);
+    if ("problem" in admitted) {
+        throw new LunoraError("FORBIDDEN", admitted.problem);
     }
 
-    return account;
+    return admitted.account;
 };
 
 /**

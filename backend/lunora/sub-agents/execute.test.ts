@@ -7,6 +7,8 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { AgentRunError } from "../chat/lib/agent-run";
+import { USER_FACING_ERRORS } from "../chat/lib/user-facing-error";
 import schema from "../schema";
 import { admitSubAgentRun, admitWorkerRun } from "./functions";
 import { WORKER_SYSTEM } from "./logic";
@@ -14,7 +16,7 @@ import { WORKER_SYSTEM } from "./logic";
 const { contexts, probe, registry, runs } = vi.hoisted(() => {
     return {
         contexts: [] as string[][],
-        probe: { on: false, pause: undefined as ((options: Record<string, any>) => Promise<void>) | undefined },
+        probe: { error: undefined as Error | undefined, on: false, pause: undefined as ((options: Record<string, any>) => Promise<void>) | undefined },
         registry: new Map<string, unknown>(),
         runs: [] as Record<string, any>[],
     };
@@ -27,6 +29,10 @@ vi.mock("../chat/lib/headless-run", () => {
     return {
         runHeadlessAgent: async (ctx: any, options: Record<string, any>) => {
             runs.push(options);
+
+            if (probe.error) {
+                throw probe.error;
+            }
 
             const text = `reply ${String(runs.length)}`;
 
@@ -82,6 +88,7 @@ beforeAll(async () => {
 beforeEach(async () => {
     runs.length = 0;
     contexts.length = 0;
+    probe.error = undefined;
     probe.on = false;
     probe.pause = undefined;
     harness = lunoraTest(schema as never);
@@ -167,6 +174,19 @@ describe("a worker's runs", () => {
             error: expect.stringContaining("This worker's model (no-such-model) can no longer run sub-agents"),
             status: "failed",
         });
+    });
+
+    it.each([
+        ["in the run's own words", new AgentRunError("plan-required", "This model needs a Pro plan."), "This model needs a Pro plan."],
+        ["without the details of a removed endpoint", new AgentRunError("custom-endpoint", "Endpoint p1 is gone"), USER_FACING_ERRORS.generic],
+    ])("says why a run was refused, %s", async (_name, error, shown) => {
+        probe.error = error;
+
+        const first = await dispatch({ toolCallId: "call-1" });
+
+        await execute(first._id);
+
+        expect(await harness.run(async (ctx: any) => await ctx.db.get("subAgentRuns", first._id))).toMatchObject({ error: shown, status: "failed" });
     });
 
     it("runs a redelivered job once", async () => {

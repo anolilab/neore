@@ -92,7 +92,7 @@ export const listDeltas = query
         const deltas = await listDeltasHandler(
             ctx,
             args,
-            async (inner) => await liveTextVisibleTo(ctx, access.thread, inner.userId ?? undefined, viewer, Date.now()),
+            async (inner) => await liveTextVisibleTo(ctx, access.thread, inner.userId ?? undefined, viewer, ctx.now),
         );
 
         // The finish part of a step carries what the gateway charged for it: not the reader's to see.
@@ -488,7 +488,7 @@ export const timeoutStream = internalMutation
             return null;
         }
 
-        const remaining = innerStream.state.lastHeartbeat + TIMEOUT_INTERVAL - Date.now();
+        const remaining = innerStream.state.lastHeartbeat + TIMEOUT_INTERVAL - ctx.now;
 
         // It has been heard from since this was set, so it times out that long after the last heartbeat.
         if (remaining > 0) {

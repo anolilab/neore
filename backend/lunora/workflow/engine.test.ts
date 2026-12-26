@@ -703,6 +703,24 @@ describe("stopping and holding", () => {
         expect(harness.scheduler.list().find((job) => job.args.triggerId === "trigger-1")?.args).toMatchObject({ counts: false, status: "failed" });
     });
 
+    it("holds a step of an account a directory closed, for the pause that is on its way, also when it is suspended too", async () => {
+        const id = await start(chain.nodes, chain.edges);
+
+        await harness.run(async (ctx: any) => {
+            const ada = { banned: true, createdAt: 1, email: "ada@acme.com", emailVerified: true, name: "Ada", updatedAt: 1 };
+            const organizationId = await ctx.db.insert("organization", { createdAt: 1, name: "Acme", slug: "acme" });
+            const row = { active: false, address: ada.email, createdAt: 1, domain: "acme.com", organizationId, updatedAt: 1, userId: USER };
+
+            await ctx.db.insert("user", { _id: USER, ...ada }, { allowExplicitId: true });
+            await ctx.db.insert("organizationDomains", { createdAt: 1, domain: "acme.com", organizationId, token: "t", verifiedDomain: "acme.com" });
+            await ctx.db.insert("scimUsers", { ...row, userName: "ada", userNameKey: "ada" });
+        });
+
+        await expect(claim(id, "first")).resolves.toBeNull();
+        await expect(statuses(id)).resolves.toMatchObject({ first: "ready" });
+        await expect(execution(id)).resolves.toMatchObject({ status: "running" });
+    });
+
     it("fails at the next step once its owner has left the organization", async () => {
         members.add(`org-1:${USER}`);
 

@@ -32,7 +32,7 @@ afterEach(() => {
 
 describe("queued mail", () => {
     it("enqueues deliverEmail with the rendered message", async () => {
-        await sendMagicLink({ to: "user@example.com", url: "https://app.test/magic/m1" });
+        await sendMagicLink({ locale: "en", to: "user@example.com", url: "https://app.test/magic/m1" });
 
         expect(jobsQueueMessages).toHaveLength(1);
 

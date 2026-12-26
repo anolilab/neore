@@ -1488,6 +1488,10 @@ msgstr "{firstLabel} ×{firstCount}"
 msgid "{firstName}, {secondName}"
 msgstr "{firstName}, {secondName}"
 
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+msgid "{formats} — max 5MB"
+msgstr "{formats} — maks. 5 MB"
+
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "{fps} fps"
@@ -18991,8 +18995,12 @@ msgid "File type not supported."
 msgstr "Typ pliku nie jest obsługiwany."
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "File type not supported. Supported: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
-msgstr "Nieobsługiwany typ pliku. Obsługiwane: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
+msgid "File type not supported. Supported: {formats}."
+msgstr "Nieobsługiwany typ pliku. Obsługiwane: {formats}."
+
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+#~ msgid "File type not supported. Supported: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
+#~ msgstr "Nieobsługiwany typ pliku. Obsługiwane: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "File upload"
@@ -29427,6 +29435,10 @@ msgstr "Nie znaleziono skrótów"
 msgid "No shortcuts match \"{query}\"."
 msgstr "Żaden skrót nie pasuje do „{query}”."
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "Brak oznak życia od {count} min. Zatrzymanie kończy jego turę."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "Bez umiejętności"
@@ -32554,8 +32566,8 @@ msgid "PDF preview"
 msgstr "Podgląd PDF"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — max 5MB"
-msgstr "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — maks. 5 MB"
+#~ msgid "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — max 5MB"
+#~ msgstr "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — maks. 5 MB"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "PE executable"
@@ -43740,6 +43752,10 @@ msgstr "Pętla agenta jest zawsze włączona, aby zadania były wykonywane syste
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "Agent nie wprowadził zmian w plikach."
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "Agent mógł się zawiesić."
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."

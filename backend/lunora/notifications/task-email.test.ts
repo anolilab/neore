@@ -44,8 +44,13 @@ vi.mock("../env", async (importOriginal) => {
     };
 });
 
-vi.mock("../email/templates/task-outcome", () => {
-    return { default: () => null };
+const { outcomeTemplate } = vi.hoisted(() => {
+    return { outcomeTemplate: vi.fn((_props: { locale: string; title: string | null; url: string }) => null) };
+});
+
+// The real subject, the template itself replaced by a spy on what it is given.
+vi.mock("../email/templates/task-outcome", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../email/templates/task-outcome")>()), default: outcomeTemplate };
 });
 
 // Reassigned to the seeded user's real id: `loadRecipientEmail` reads the user row by `_id`.
@@ -94,13 +99,13 @@ const firstOutbox = async () => {
     return row;
 };
 
-const seedUser = async (taskEmailEnabled = true) => {
+const seedUser = async (taskEmailEnabled = true, appLanguage?: string) => {
     USER = await harness.run(
         async (ctx: any) => await ctx.db.insert("user", { createdAt: 1, email: "a@example.com", emailVerified: true, name: "A", updatedAt: 1 }),
     );
 
     await harness.run(async (ctx: any) => {
-        await ctx.db.insert("userSettings", { taskEmailEnabled, userId: USER });
+        await ctx.db.insert("userSettings", { ...(appLanguage !== undefined && { appLanguage }), taskEmailEnabled, userId: USER });
     });
 
     return USER;
@@ -108,6 +113,7 @@ const seedUser = async (taskEmailEnabled = true) => {
 
 beforeEach(() => {
     queueEmail.mockReset();
+    outcomeTemplate.mockClear();
     USER = "user-a";
     harness = lunoraTest(schema as never);
 });
@@ -157,6 +163,53 @@ describe("sweep", () => {
         expect(queueEmail).toHaveBeenCalledTimes(1);
         expect(queueEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "a@example.com" }));
         expect(await firstOutbox()).toMatchObject({ status: "sent" });
+    });
+
+    it.each([
+        ["de", "Nightly ist fertig"],
+        ["ja", "Nightly が完了しました"],
+        ["zh", "Nightly 已完成"],
+        ["en", "Nightly has finished"],
+    ])("writes the mail in the language stored for the person (%s)", async (language, subject) => {
+        await seedUser(true, language);
+        await write();
+        await runSend();
+
+        expect(outcomeTemplate).toHaveBeenCalledWith({ locale: language, title: "Nightly", url: "https://app.example/tasks/1" });
+        expect(queueEmail).toHaveBeenCalledWith(expect.objectContaining({ subject, to: "a@example.com" }));
+    });
+
+    it.each([undefined, "xx", "../", "de-AT-x-private", "constructor"])("writes it in English when the stored language is %j", async (language) => {
+        await seedUser(true, language);
+        await write();
+        await runSend();
+
+        expect(outcomeTemplate).toHaveBeenCalledWith(expect.objectContaining({ locale: language === "de-AT-x-private" ? "de" : "en" }));
+        expect(queueEmail).toHaveBeenCalledWith(
+            expect.objectContaining({ subject: language === "de-AT-x-private" ? "Nightly ist fertig" : "Nightly has finished" }),
+        );
+    });
+
+    it("keeps the person's title on one line in the subject, as they wrote it otherwise", async () => {
+        await seedUser(true, "de");
+        await write({ title: "Größe\n  Straße" });
+        await runSend();
+
+        expect(queueEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: "Größe Straße ist fertig" }));
+        expect(outcomeTemplate).toHaveBeenCalledWith(expect.objectContaining({ title: "Größe\n  Straße" }));
+    });
+
+    it("words the title of a chat locked after the row was queued in the person's language", async () => {
+        await seedUser(true, "de");
+        await harness.run(async (ctx: any) => {
+            const threadId = await ctx.db.insert("threads", { lockedAt: Date.now(), status: "regular", title: "Salary", userId: USER });
+
+            await notify(ctx, { emailOutcome: true, link: `/chat/${threadId}`, outcome: "success", title: "Salary", type: "task", userId: USER } as never);
+        });
+        await runSend();
+
+        expect(outcomeTemplate).toHaveBeenCalledWith(expect.objectContaining({ locale: "de", title: null }));
+        expect(queueEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: "Gesperrter Chat ist fertig" }));
     });
 
     it("lets only one run claim a row, so overlapping runs cannot both send it", async () => {

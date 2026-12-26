@@ -1488,6 +1488,10 @@ msgstr "{firstLabel} ×{firstCount}"
 msgid "{firstName}, {secondName}"
 msgstr "{firstName}、{secondName}"
 
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+msgid "{formats} — max 5MB"
+msgstr "{formats} — 最大 5MB"
+
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "{fps} fps"
@@ -18991,8 +18995,12 @@ msgid "File type not supported."
 msgstr "このファイル形式はサポートされていません。"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "File type not supported. Supported: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
-msgstr "このファイル形式には対応していません。対応形式：PDF、DOCX、TXT、MD、CSV、JSON、XLS、XLSX。"
+msgid "File type not supported. Supported: {formats}."
+msgstr "このファイル形式には対応していません。対応形式：{formats}。"
+
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+#~ msgid "File type not supported. Supported: PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX."
+#~ msgstr "このファイル形式には対応していません。対応形式：PDF、DOCX、TXT、MD、CSV、JSON、XLS、XLSX。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "File upload"
@@ -29427,6 +29435,10 @@ msgstr "ショートカットが見つかりません"
 msgid "No shortcuts match \"{query}\"."
 msgstr "「{query}」に一致するショートカットはありません。"
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "No sign from it for {count} min. Stop ends its turn."
+msgstr "{count} 分間反応がありません。停止でこのターンを終了します。"
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "No skill"
 msgstr "スキルなし"
@@ -32554,8 +32566,8 @@ msgid "PDF preview"
 msgstr "PDF プレビュー"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — max 5MB"
-msgstr "PDF、DOCX、TXT、MD、CSV、JSON、XLS、XLSX — 最大 5MB"
+#~ msgid "PDF, DOCX, TXT, MD, CSV, JSON, XLS, XLSX — max 5MB"
+#~ msgstr "PDF、DOCX、TXT、MD、CSV、JSON、XLS、XLSX — 最大 5MB"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "PE executable"
@@ -43740,6 +43752,10 @@ msgstr "エージェントループは体系的なタスク実行のため常に
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
 msgstr "エージェントはファイルを変更しませんでした。"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "The agent may be stuck."
+msgstr "エージェントが止まっている可能性があります。"
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "The agent must answer with these fields."

@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HELD } from "./commands";
-import { CONTEXT_CHANGED, CONTEXT_SWITCHED_OFF, EarlySends, HANDOFF_OPEN_WAIT_MS, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
+import { CONTEXT_CHANGED, CONTEXT_SWITCHED_OFF, EarlySends, HANDOFF_OPEN_WAIT_MS, LEFT_BEHIND, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
 import type { SessionStatus } from "./types";
 
 interface Rig {
@@ -18,7 +18,7 @@ interface Rig {
     setStatus: (sessionId: string, status: SessionStatus | undefined) => void;
 }
 
-const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => number; sendFails?: boolean } = {}): Rig => {
+const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => number; isLost?: (sessionId: string) => boolean; sendFails?: boolean } = {}): Rig => {
     const statuses = new Map<string, SessionStatus>();
     const result: Rig = {
         early: undefined as unknown as EarlySends,
@@ -41,6 +41,7 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
             result.finished.push(callId);
         },
         guidanceEpoch: overrides.guidanceEpoch,
+        isLost: overrides.isLost,
         log: () => undefined,
         observer: {
             turnEnded: (_sessionId, turnId, reason, error) => {
@@ -461,5 +462,28 @@ describe("a held message with account guidance, when its session opens", () => {
 
             expect(subject.sent).toEqual([{ context: "GUIDANCE", sessionId: "s1", text: "fix it", turnId: "u1" }]);
         }
+    });
+});
+
+describe("a message for a session an earlier run of the app left behind", () => {
+    it("fails at once with its own reason, not after the wait for a session nobody has heard of", () => {
+        const subject = rig({ isLost: (sessionId) => sessionId === "s1" });
+
+        expect(() => subject.early.submit(message(), call("c1"))).toThrow(LEFT_BEHIND);
+        expect(subject.held).toEqual([]);
+    });
+
+    it("is held as before for a session that is merely unknown, since a send can arrive before its start", () => {
+        const subject = rig({ isLost: () => false });
+
+        expect(subject.early.submit(message(), call("c1"))).toBe(HELD);
+    });
+
+    it("never refuses a session this run has opened, whatever the list says", () => {
+        const subject = rig({ isLost: () => true });
+
+        subject.setStatus("s1", "idle");
+        subject.early.submit(message(), call("c1"));
+        expect(subject.sent).toHaveLength(1);
     });
 });

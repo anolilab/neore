@@ -117,6 +117,9 @@ const withMessages = (messages: ChatMessage[], ...extra: ReturnType<typeof lunor
 
 /** A tool call that waits for the owner: the request, what it will send, and the answers. */
 export const ToolApproval: Story = {
+    // The request is a chunk of its own, and this is the first story of the file. Loaded before the play, so that building it does not
+    // count against the wait for the button.
+    loaders: [async () => await import("@/features/chat/thread/tool-approval")],
     parameters: withMessages([
         userMessage("Check the docs for the billing webhook and summarise the retry rules.", 0),
         reply("I need to read the docs site for that.", 0, [
@@ -422,6 +425,8 @@ const CODING_AGENT_RUN = {
 
 /** A coding agent's finished run in a reply, its log and its diff open: both keep their own colours inside the message's typography. */
 export const CodingAgentRunOpen: Story = {
+    // The run is a chunk of its own, see `ToolApproval`.
+    loaders: [async () => await import("@/features/coding-agents/components/coding-agent-tool-view")],
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Log" }, PAGE_WAIT));
         await userEvent.click(canvas.getByRole("button", { name: "Changes (1 file)" }));

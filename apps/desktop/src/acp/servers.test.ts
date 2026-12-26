@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CONTEXT_CHANGED } from "./early-sends";
+import { CONTEXT_CHANGED, LEFT_BEHIND } from "./early-sends";
 import { declineGate } from "./permission";
 import type { AgentProcess } from "./process";
 import { spawnAgent } from "./process";
@@ -385,6 +385,30 @@ describe("coding agents on a server", () => {
 
         expect(stopped).toEqual([1]);
         await expect.poll(() => runtime.acp.summaries()[0]?.status, { timeout: 8000 }).toBe("ended");
+    });
+
+    it("closes a session a quit left on a server, at the next start, and fails a message for it at once", async () => {
+        const quitting = setup().servers;
+
+        await quitting.get(SERVER).acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-2", threadId: "thread-2" });
+        quitting.killAll();
+        quitting.stop();
+        // The agent's exit is seen after the quit: it is not a close on purpose.
+        await expect.poll(() => quitting.get(SERVER).acp.summaries()[0]?.status, { timeout: 8000 }).toBe("ended");
+        await quitting.persisted();
+
+        const { servers } = setup();
+        const read = await servers.readLeftovers();
+
+        expect(() =>
+            servers.get(SERVER).early.submit({ sessionId: "session-2", text: "go on", turnId: "t1" }, { callId: "c1", expiresAt: Date.now() + 60_000, threadId: "thread-2" }),
+        ).toThrow(LEFT_BEHIND);
+
+        posts = [];
+        await servers.recover(read);
+        await expect.poll(() => posts.length).toBe(1);
+
+        expect(posts.map(({ post }) => post)).toEqual([expect.objectContaining({ close: true, deviceId: SERVER, reason: "app_stopped", sessionId: "session-2" })]);
     });
 
     it("ends what a previous run left running on a server, through that server's own poster", async () => {

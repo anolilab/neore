@@ -67,6 +67,12 @@ const LEGACY_THREAD_NOT_FOUND = "Thread not found";
 export const isThreadRefusal = (error: unknown): boolean =>
     error instanceof ChatError && (THREAD_REFUSAL_CODES.has(error.code ?? "") || (error.status === 404 && error.message === LEGACY_THREAD_NOT_FOUND));
 
+/**
+ * A file of the message is no longer on the server, which deletes an upload no message names after a day. It looks for the files only of a
+ * send it has not saved (`isSavedResend` in `chat/http.ts`), so this answer also says that no earlier try was saved.
+ */
+export const isFileGone = (error: unknown): boolean => error instanceof ChatError && error.status === 404 && error.message === "File not found";
+
 /** The send's first try is still being saved: the same send, sent again shortly, gets its ids. */
 export const isStartInProgress = (error: unknown): boolean => error instanceof ChatError && error.code === START_IN_PROGRESS_CODE;
 

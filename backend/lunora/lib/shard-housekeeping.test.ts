@@ -184,6 +184,62 @@ describe("the gateway tokens of a suspended account", () => {
     });
 });
 
+describe("a coding agent's turn whose computer may go silent", () => {
+    let harness: ReturnType<typeof lunoraTest>;
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+        harness = lunoraTest(schema as never);
+        enqueued.length = 0;
+    });
+
+    afterEach(() => {
+        harness.close();
+        vi.useRealTimers();
+    });
+
+    it("keeps its own wake, ahead of a task due later, on a shard whose due time has passed", async () => {
+        const expiresAt = NOW + 3 * 60 * 1000;
+
+        await harness.run(async (ctx: any) => {
+            const threadId = await ctx.db.insert("threads", { model: "m", status: "running", title: "t", userId: "user" });
+
+            await ctx.db.insert("persistentStreams", {
+                expiresAt,
+                hostState: "running",
+                hostTurnId: "t1",
+                messageId: "m1",
+                producer: "host",
+                runSeq: 1,
+                status: "streaming",
+                streamingConfig: { contentType: "text", model: "host" },
+                threadId,
+                userId: "user",
+            });
+            // Left in place by a dispatch that read an earlier one (`noteShardDue` never moves a passed time).
+            await ctx.db.insert("shardActivity", { lastActiveAt: NOW - 1000, nextDueAt: NOW - 1000, shardKey: "user" });
+            await ctx.db.insert("tasks", {
+                attemptCount: 0,
+                createdAt: 0,
+                cronExpression: "0 9 * * *",
+                dependsOn: [],
+                description: "",
+                nextRunAt: NOW + 24 * 60 * 60 * 1000,
+                recurring: true,
+                status: "todo",
+                title: "T",
+                updatedAt: NOW,
+                userId: "user",
+            });
+        });
+        await runInShard("user", async () => await harness.run(async (ctx: any) => await ctx.runMutation(runShardTick, {})));
+
+        await expect(harness.run(async (ctx: any) => await ctx.db.shardActivity.findFirst({ where: { shardKey: "user" } }))).resolves.toMatchObject({
+            nextDueAt: expiresAt,
+        });
+    });
+});
+
 describe("the dormant-shard rate-limit sweep", () => {
     const DORMANT = NOW - HOUSEKEEPING_HORIZON_MS - 24 * 60 * 60 * 1000;
 

@@ -46,7 +46,7 @@ import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { enqueueJob } from "../lib/job-queue";
 import { withoutUndefined } from "../lib/patch";
-import { ACCOUNT_CLOSED_MESSAGE, chargeRound, loadTaskAccount } from "../tasks/account";
+import { admitAccount, chargeRound } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
 import type { EvalSummary } from "./metrics";
 import { aggregateResults, DEFAULT_TOKEN_BUDGET, MAX_CASES_PER_DATASET, nextCaseBudget, unpricedCaseTokens } from "./metrics";
@@ -248,16 +248,10 @@ export const claimCase = internalMutation
             return null;
         }
 
-        const account = await loadTaskAccount(ctx, run.userId);
+        const admitted = await admitAccount(ctx, run.userId, ANONYMOUS_EVALS_MESSAGE);
 
-        if (account?.isClosed) {
-            await finishRun(ctx, run, "failed", { error: ACCOUNT_CLOSED_MESSAGE });
-
-            return null;
-        }
-
-        if (!account || account.isAnonymous) {
-            await finishRun(ctx, run, "failed", { error: account ? ANONYMOUS_EVALS_MESSAGE : "Your account no longer exists." });
+        if ("problem" in admitted) {
+            await finishRun(ctx, run, "failed", { error: admitted.problem });
 
             return null;
         }
@@ -313,7 +307,7 @@ export const claimCase = internalMutation
             return null;
         }
 
-        if (!(await chargeRound(ctx, run.userId, account))) {
+        if (!(await chargeRound(ctx, run.userId, admitted.account))) {
             await finishRun(ctx, run, "failed", { error: EVAL_DAILY_LIMIT_MESSAGE });
 
             return null;

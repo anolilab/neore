@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LEFT_BEHIND } from "../acp/early-sends";
 import type { LoginLaunch, SshTerminal } from "../terminal/index";
 import { isTrustedUrl } from "../trust.js";
 import type { DeviceIpcOptions } from "./index";
@@ -303,7 +304,7 @@ const makeCore = () => {
         acpPermissionDecline: vi.fn(),
         acpPermissionDeclineRemote: vi.fn(),
         acpPermissions: vi.fn(() => "[]"),
-        acpPrepare: vi.fn((): string =>
+        acpPrepare: vi.fn((_envelope?: string, _signature?: string): string =>
             JSON.stringify({ callId: "c1", command: null, expiresAt: Date.now() + 60_000, refusal: "not approved on this computer" }),
         ),
         acpProjectSettingsAsync: vi.fn(async (_folderId: string) => "[]"),
@@ -3356,16 +3357,17 @@ describe("a start after the account removed this computer while it was off", () 
 
 describe("a restart that finds a running turn and a held message", () => {
     it("ends the running turn and the held message as interrupted, and runs neither", async () => {
-        const posts: { events: { kind: string; reason?: string }[]; threadId?: string; turnId?: string }[] = [];
+        const posts: { close?: boolean; events: { kind: string; reason?: string }[]; threadId?: string; turnId?: string }[] = [];
 
         vi.stubGlobal(
             "fetch",
             vi.fn(async (_url: unknown, init?: { body?: string }) => {
                 const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+                const post = JSON.parse(payload) as (typeof posts)[number];
 
-                posts.push(JSON.parse(payload) as (typeof posts)[number]);
+                posts.push(post);
 
-                return Response.json({ ended: false, next: 0, threadId: "thread-1" });
+                return Response.json({ ended: post.close === true, next: 0, threadId: "thread-1" });
             }),
         );
         // A folder of its own for the instance registered below: the one `beforeEach` registered would read the leftovers too.
@@ -3402,8 +3404,111 @@ describe("a restart that finds a running turn and a held message", () => {
         const record = path.join(fake.userData, "acp-host-turns.json");
 
         await vi.waitFor(() => {
-            expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ turns: [] });
+            expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ sessions: [], turns: [] });
         });
+    });
+});
+
+describe("a restart that finds a session the last run left", () => {
+    let posts: { close?: boolean; events: { kind: string; reason?: string }[]; reason?: string; sessionId?: string; threadId?: string; turnId?: string }[];
+
+    beforeEach(() => {
+        posts = [];
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+                const post = JSON.parse(payload) as (typeof posts)[number];
+
+                posts.push(post);
+
+                return Response.json(post.close === true ? { ended: true, next: 0 } : { ended: false, next: 0, threadId: "thread-1" });
+            }),
+        );
+        // As above: a folder of its own for the instance each test registers.
+        const firstFolder = fake.userData;
+
+        fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+        rmSync(firstFolder, { force: true, recursive: true });
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+        fake.handlers.clear();
+    });
+
+    it("closes the session a quit left, and refuses a message for it at once", async () => {
+        const record = path.join(fake.userData, "acp-host-turns.json");
+
+        writeFileSync(record, JSON.stringify({ sessions: [{ deviceId: "dev1", end: "app_stopped", sessionId: "s1" }], turns: [] }));
+        registerDeviceIpc(options);
+
+        await vi.waitFor(() => {
+            expect(posts).toEqual([expect.objectContaining({ close: true, reason: "app_stopped", sessionId: "s1" })]);
+        });
+
+        const envelope = JSON.stringify({ callId: "c3", threadId: "thread-1", tool: "acp_send" });
+
+        core.acpPrepare.mockReturnValue(
+            JSON.stringify({ callId: "c3", command: { kind: "send", sessionId: "s1", text: "go", turnId: "t3" }, expiresAt: Date.now() + 60_000, refusal: null }),
+        );
+        await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope, signature: ACP_SIGNATURE });
+
+        // Not "accepted", which would hold it for a session that never opens.
+        expect(core.acpSign).toHaveBeenLastCalledWith(envelope, ACP_SIGNATURE, LEFT_BEHIND);
+        await vi.waitFor(() => {
+            expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ sessions: [], turns: [] });
+        });
+    });
+
+    it("opens a new chat's session the app stopped in the start of, gives it its first message, and closes nothing", async () => {
+        const scratch = new Scratch();
+        const actual = await vi.importActual<typeof import("../acp/process")>("../acp/process");
+        const record = path.join(fake.userData, "acp-host-turns.json");
+        const receiptOf = (callId: string, tool: string): unknown[] => [
+            callId,
+            Date.now() + 60_000,
+            null,
+            JSON.stringify({ callId, input: { sessionId: "s5", text: "first", turnId: "t5" }, threadId: "thread-5", tool }),
+            "sig",
+        ];
+        const commands: Record<string, object> = {
+            c5: { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "app", folderPath: scratch.work, kind: "start", sessionId: "s5", threadId: "thread-5" },
+            c6: { kind: "send", sessionId: "s5", text: "first", turnId: "t5" },
+        };
+
+        // The app went down while the agent was starting: the start and the message held for it are not acted on yet, and the turn is on record.
+        writeFileSync(record, JSON.stringify({ sessions: [], turns: [{ sessionId: "s5", threadId: "thread-5", turnId: "t5" }] }));
+        writeFileSync(path.join(fake.userData, "acp-host-receipts.json"), JSON.stringify({ receipts: [receiptOf("c6", "acp_send"), receiptOf("c5", "acp_start")] }));
+        core.acpPrepare.mockImplementation((envelope) => {
+            const { callId } = JSON.parse(String(envelope)) as { callId: string };
+
+            return JSON.stringify({ callId, command: commands[callId], deviceId: "dev1", expiresAt: Date.now() + 60_000, refusal: null, server: null });
+        });
+        core.acpView.mockReturnValue(
+            JSON.stringify({ agents: [], consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: scratch.work }], envNames: [] }),
+        );
+        core.acpSpawnPlanAsync.mockImplementation(async () => JSON.stringify(scratch.plan({}, scratch.work)));
+        spawnAgent.mockImplementationOnce((plan_, key) => actual.spawnAgent(plan_, key));
+
+        try {
+            registerDeviceIpc(options);
+
+            await vi.waitFor(
+                () => {
+                    expect(posts.some((post) => post.turnId === "t5" && post.events.some((event) => event.kind === "turn_end"))).toBe(true);
+                },
+                { timeout: 8000 },
+            );
+
+            const events = posts.flatMap((post) => (post.turnId === "t5" ? post.events : []));
+
+            expect(events.filter((event) => event.kind === "turn_end")).toEqual([expect.objectContaining({ reason: "finished" })]);
+            expect(scratch.methods()).toContain("session/prompt");
+            expect(posts.filter((post) => post.close === true)).toEqual([]);
+            await vi.waitFor(() => {
+                expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ sessions: [{ deviceId: "dev1", end: "app_stopped", sessionId: "s5" }], turns: [] });
+            });
+        } finally {
+            scratch.dispose();
+        }
     });
 });
 

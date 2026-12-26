@@ -14,6 +14,7 @@ import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { callerPlace } from "../auth/session-organization";
@@ -28,6 +29,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import type { SkillAccessSubject } from "../skills/access";
 import { canReadSkill } from "../skills/access";
 import { MAX_ENABLED_SKILLS } from "../skills/constants";
+import { deleteRowsOfTask } from "./gdpr";
 import { isAnnouncedTask } from "./delivery";
 import type { TaskRunDestination, TaskStatus } from "./logic";
 import {
@@ -94,9 +96,6 @@ const BUILT_IN_TOOL_NAMES = (): ReadonlySet<string> => new Set([...listBuiltInTo
 
 /** Runs shown per task in the history panel. */
 const MAX_RUNS_LISTED = 50;
-
-/** Runs removed per task delete; a task with more keeps its oldest rows until the account is deleted. */
-const MAX_RUNS_DELETED = 500;
 
 /** "Run" on a task in one of these is a no-op that reports where it already is. */
 const ALREADY_STARTED: ReadonlySet<TaskStatus> = new Set(["blocked", "queued", "running"]);
@@ -1038,13 +1037,14 @@ export const deleteTask = authMutation
         const task = await requireOwnedTask(ctx, args.taskId, userId);
         const { now } = ctx;
 
-        const runs = await ctx.db
-            .query("taskRuns")
-            .withIndex("by_task_and_startedAt", (q) => q.eq("taskId", task._id))
-            .take(MAX_RUNS_DELETED);
+        // The task goes now, and what it owns in pages: the first here, the rest by a job that schedules itself while rows are left.
+        const done = await deleteRowsOfTask(ctx, task._id);
 
-        await Promise.all(runs.map((run) => ctx.db.delete("taskRuns", run._id)));
         await ctx.db.delete("tasks", task._id);
+
+        if (!done) {
+            await ctx.scheduler.runAfter(0, internal.tasks.gdpr.eraseDeletedTaskRows, { taskId: task._id });
+        }
 
         const remaining = await loadUserTasks(ctx, userId);
         const tasks = remaining.filter((other) => other._id !== task._id);
@@ -1073,7 +1073,7 @@ export const deleteTask = authMutation
             }
         }
 
-        ctx.log.event("tasks.delete_task", { deletedRunCount: runs.length, taskId: task._id });
+        ctx.log.event("tasks.delete_task", { restDeferred: !done, taskId: task._id });
 
         return null;
     });
