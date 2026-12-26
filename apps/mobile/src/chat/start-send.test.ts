@@ -80,8 +80,8 @@ describe(startWithRetries, () => {
         const clock = fakeClock();
 
         await expect(startWithRetries({ attempt: vi.fn<() => Promise<StartedChat>>().mockRejectedValue(STARTING), ...clock })).rejects.toBe(STARTING);
-        // The backend ends a session that did not open after two minutes; the next try after that is told what became of it.
-        expect(clock.now()).toBeGreaterThan(120_000);
+        // A computer has a minute to take the start, and its agent two more to open: the backend ends a session that did not, and a later try is told so.
+        expect(clock.now()).toBeGreaterThan(60_000 + 120_000);
 
         const ended = new ChatError("This session has ended.", { code: "session_ended", isRefusal: true });
         const attempt = vi.fn<() => Promise<StartedChat>>().mockRejectedValueOnce(STARTING).mockRejectedValue(ended);

@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttachmentList } from "@/chat/attachments/attachment-list";
 import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
-import { START_IN_PROGRESS_RETRY_MS, START_IN_PROGRESS_WAIT_MS } from "@/chat/start-send";
+import { SESSION_STARTING_WAIT_MS, START_IN_PROGRESS_RETRY_MS } from "@/chat/start-send";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
 import { incomingShares } from "@/share-in/share-store";
 
@@ -2272,7 +2272,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
 
             answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
             await pause(START_IN_PROGRESS_RETRY_MS);
-            await pause(START_IN_PROGRESS_WAIT_MS);
+            await pause(SESSION_STARTING_WAIT_MS);
 
             expect(posted.map(({ body }) => body)).toStrictEqual([
                 { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
@@ -2294,7 +2294,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
             act(() => {
                 mounted.root?.unmount();
             });
-            await pause(START_IN_PROGRESS_WAIT_MS);
+            await pause(SESSION_STARTING_WAIT_MS);
 
             expect(posted).toHaveLength(1);
             expect(returnedPrompts.list("t1")).toMatchObject([{ clientMessageId: "client-message-id-1", prompt: "Fix the build", threadId: "t1" }]);

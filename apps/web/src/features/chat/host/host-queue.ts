@@ -43,6 +43,9 @@ const ENDED_UNFINISHED: ReadonlySet<string> = new Set(["failed", "interrupted", 
 /** Ended by a stop: one from elsewhere (another tab, a device, the computer) pauses the queue; this composer's own does not. */
 const ENDED_BY_STOP: ReadonlySet<string> = new Set(["cancelled", "stopped"]);
 
+/** Refusals that pass by themselves: the message is held where it is and goes once the move is over, or the session is open. */
+const HOLDS: ReadonlySet<string> = new Set(["moving", "session_starting"]);
+
 const unfinished = (reason: string | undefined): boolean => reason !== undefined && ENDED_UNFINISHED.has(reason);
 
 /** Whether a turn that ended with `reason`, and was not stopped by this composer's own Interrupt, leaves the queue paused. */
@@ -66,8 +69,9 @@ export type HostQueuePhase =
     /**
      * A message is being posted (`itemId` is unset for a direct send). `seenLive` holds the turns seen running since it began;
      * `endedDuring` is set when one of THOSE turns ended, so an older turn's late end is never taken for this send's own.
+     * `wasReleased`: the message went past a paused queue (Send now), which a refusal that only holds it gives back.
      */
-    | { endedDuring: boolean; itemId: string | undefined; kind: "sending"; seenLive: ReadonlyArray<string> }
+    | { endedDuring: boolean; itemId: string | undefined; kind: "sending"; seenLive: ReadonlyArray<string>; wasReleased: boolean }
     /** A turn runs, or a send was accepted and its turn has not shown yet (`streamId` unset): only that turn's end releases the queue. */
     | { kind: "awaiting-turn-end"; streamId: string | undefined }
 
@@ -427,8 +431,12 @@ export const stepHostQueue = (state: HostQueueState, event: HostQueueEvent): Hos
                 }
             }
 
-            // A refused queued message waits at the head for the person: the composer pauses the queue for it, if it is still queued.
-            return { effects: [{ error: event.error, itemId: event.itemId, type: "send-refused" }], state: { ...state, phase: { kind: "idle" } } };
+            // A refused queued message waits at the head for the person: the composer pauses the queue for it, if it is still queued. One that is only held
+            // goes by itself, and past a paused queue when it was sent with Send now.
+            return {
+                effects: [{ error: event.error, itemId: event.itemId, type: "send-refused" }],
+                state: { ...state, phase: { kind: "idle" }, released: phase.wasReleased && HOLDS.has(event.error) ? event.itemId : state.released },
+            };
         }
         case "released": {
             // Only from idle: anything else is a send or a stop in flight, which the message must not overtake.
@@ -441,12 +449,14 @@ export const stepHostQueue = (state: HostQueueState, event: HostQueueEvent): Hos
                 return { effects: [], state };
             }
 
+            const wasReleased = event.itemId !== undefined && event.itemId === state.released;
+
             return {
                 effects: [],
                 state: {
                     ...state,
-                    phase: { endedDuring: false, itemId: event.itemId, kind: "sending", seenLive: [] },
-                    released: event.itemId !== undefined && event.itemId === state.released ? undefined : state.released,
+                    phase: { endedDuring: false, itemId: event.itemId, kind: "sending", seenLive: [], wasReleased },
+                    released: wasReleased ? undefined : state.released,
                 },
             };
         }

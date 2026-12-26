@@ -231,6 +231,12 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: "busy" as const };
     }
 
+    // The chat goes on in a new session after the app stopped (`session-resume.ts`): every earlier prompt was sent to the one that is over, so none can be
+    // changed in the new one. Said now, before a session is opened for it, not on the try after.
+    if (reopens && session.stoppedBy !== undefined && args.fromMessageId !== undefined) {
+        return { outcome: "earlier_session" as const };
+    }
+
     // An edit or a resend goes back to an earlier prompt of the newest session; judged here, before the rate limit and before anything is written.
     const target = args.fromMessageId === undefined ? undefined : await editTargetOf(ctx, thread, session, args.fromMessageId);
 

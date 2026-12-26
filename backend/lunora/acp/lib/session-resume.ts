@@ -11,6 +11,17 @@ type Offer = NonNullable<Device["acpOffers"]>[number];
 
 export type ResumeOutcome = "busy" | "offline" | "outdated" | "session_ended" | "session_starting";
 
+/** What a send answers when the computer refuses the start of the session it reopens: one that is outdated or offline is said to be so. */
+export const START_REFUSALS = {
+    busy: "busy",
+    // A start names no context, so this cannot come back; an agent that cannot be reopened is an ended session.
+    context_unsupported: "session_ended",
+    ineligible: "session_ended",
+    input_too_large: "session_ended",
+    offline: "offline",
+    outdated: "outdated",
+} as const;
+
 /**
  * The chat of a session that opened and was then stopped without a person's wish (`acpSessions.stoppedBy`) goes on in a new session
  * (`session-reopen.ts` has made the guards, and none of them wrote anything). It is the switch to the same agent, so it shares the switch's code
@@ -54,7 +65,7 @@ export const resumeStoppedSession = async (
                 await ctx.db.delete("acpSessions", orphan._id);
             }
 
-            return { outcome: "busy" };
+            return { outcome: START_REFUSALS[error.refusal] };
         }
 
         // A computer whose app was downgraded below the worktree protocol, for a thread that has had a worktree: refused before any row was written.

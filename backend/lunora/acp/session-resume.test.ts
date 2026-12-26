@@ -7,7 +7,8 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { MIN_DEVICE_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { checkRateLimit } from "../lib/rate-limiter";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -304,18 +305,31 @@ describe("a chat whose session was stopped", () => {
         expect(await startCalls()).toHaveLength(0);
     });
 
-    it("keeps the taint of the stopped session on the new one and on every prompt", async () => {
+    // `mcp` is a source no switch adds by itself: only the stopped session's own mark can bring it along.
+    it.each([
+        ["hands the conversation over", {}],
+        ["loads the agent's saved session", { capabilities: CAN_LOAD, nativeSessionId: "native-1" }],
+    ])("keeps the taint of the stopped session, on the start and every prompt, when it %s, and when it is stopped again", async (_case, saved) => {
         const device = await pairedDevice();
-        const threadId = await openThread(device, { taintedBy: ["device"] });
+        const threadId = await openThread(device, { ...saved, taintedBy: ["mcp"] });
 
-        await closeWith(device, threadId, "app_stopped");
-        expect(await sendOutcome(threadId)).toBe("sent");
+        for (let stop = 0; stop < 2; stop += 1) {
+            await closeWith(device, threadId, "app_stopped");
+            await sendOutcome(threadId, `go on ${String(stop)}`);
 
-        const fresh = await newest(threadId);
+            const fresh = await newest(threadId);
 
-        expect(fresh.taintedBy).toEqual(expect.arrayContaining(["device"]));
-        expect(((await startCalls()).at(-1) as Row).taintedBy).toEqual(fresh.taintedBy);
-        expect(((await acpSends()).at(-1) as Row).taintedBy).toEqual(fresh.taintedBy);
+            expect(fresh.taintedBy).toContain("mcp");
+            expect(((await startCalls()).at(-1) as Row).taintedBy).toEqual(fresh.taintedBy);
+
+            await post(device, fresh.hostSessionId, [
+                { ...CLAUDE, kind: "session_open", ...("nativeSessionId" in saved && { ...saved, reattach: { loaded: true } }) },
+            ]);
+            await sendOutcome(threadId, `go on ${String(stop)}`);
+            expect(((await acpSends()).at(-1) as Row).taintedBy).toEqual(fresh.taintedBy);
+        }
+
+        expect(await sessionsOf(threadId)).toHaveLength(3);
     });
 
     it("keeps the thread's worktree: the new start names the same id", async () => {
@@ -378,6 +392,78 @@ describe("a chat whose session was stopped", () => {
 
         expect(await sendOutcome(threadId)).toBe("session_ended");
         expect(await sessionsOf(threadId)).toHaveLength(1);
+    });
+
+    describe("that may not go on now", () => {
+        const refusedAs = async (threadId: string, extra: Row = {}) => {
+            const outcome = await sendOutcome(threadId, "carry on", crypto.randomUUID(), extra);
+
+            // Nothing is left of the try: the stopped session is still the newest, marked, and no start, prompt or divider was written.
+            expect(await sessionsOf(threadId)).toHaveLength(1);
+            expect(await newest(threadId)).toMatchObject({ status: "ended", stoppedBy: "app_stopped" });
+            expect(await startCalls()).toHaveLength(0);
+            expect(await rows("messages", { threadId })).toHaveLength(4);
+
+            return outcome;
+        };
+        const stopped = async () => {
+            const device = await pairedDevice();
+            const threadId = await hostThread(device);
+
+            await closeWith(device, threadId, "app_stopped");
+
+            return { device, threadId };
+        };
+        const patchDevice = async ({ deviceId }: Device, fields: Row) => await run(async (ctx) => await ctx.db.patch("devices", deviceId as never, fields));
+
+        it("is refused once the person withdrew the approval of the agent for the folder", async () => {
+            const { device, threadId } = await stopped();
+
+            await patchDevice(device, { acpOffers: [CODEX] });
+
+            expect(await refusedAs(threadId)).toBe("session_ended");
+        });
+
+        it("is told that the app is outdated, not that the computer is busy", async () => {
+            const { device, threadId } = await stopped();
+
+            await patchDevice(device, { hostProtocol: MIN_DEVICE_PROTOCOL - 1 });
+
+            expect(await refusedAs(threadId)).toBe("outdated");
+        });
+
+        it("is refused when the organization no longer allows an agent", async () => {
+            const { threadId } = await stopped();
+
+            expect(["left_organization", "not_allowed"]).toContain(await refusedAs(threadId, { organizationId: "org-gone" }));
+        });
+
+        it("is refused for a locked chat without a proof of its passcode", async () => {
+            const { threadId } = await stopped();
+
+            await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { lockedAt: Date.now() }));
+
+            expect(await refusedAs(threadId)).toBe("locked");
+        });
+
+        it("spends the budget of starts, and is refused when it is spent", async () => {
+            const { threadId } = await stopped();
+
+            await run(async (ctx) => {
+                for (let index = 0; index < 10; index += 1) {
+                    await checkRateLimit(ctx, "hosts/start:free", { key: ownerId });
+                }
+            });
+
+            expect(await refusedAs(threadId)).toBe("rate_limited");
+        });
+
+        it("says at once that an earlier prompt cannot be changed, and opens nothing for it", async () => {
+            const { threadId } = await stopped();
+            const [prompt] = await rows("messages", { text: "question 1", threadId });
+
+            expect(await refusedAs(threadId, { fromMessageId: (prompt as Row)._id })).toBe("earlier_session");
+        });
     });
 });
 
@@ -450,6 +536,65 @@ describe("a stopped session whose agent can load its saved session", () => {
         expect(sent).toContain("question 0");
         expect(sent).toContain("answer 1");
         expect(sent?.endsWith("carry on")).toBe(true);
+    });
+
+    describe("after a last prompt", () => {
+        const startedFrom = async () => JSON.parse(((await startCalls()).at(-1) as Row).input as string).nativeSessionId as string | undefined;
+        const prompted = async () => {
+            const device = await pairedDevice();
+            const threadId = await openThread(device, { capabilities: CAN_LOAD as never, nativeSessionId: "native-1" });
+
+            expect(await sendOutcome(threadId, "add the tests")).toBe("sent");
+
+            const [stream] = await rows("persistentStreams", { threadId });
+
+            return { device, threadId, turnId: (stream as Row).hostTurnId as string };
+        };
+
+        it("that never reached the agent hands the conversation over, so the next message, or Continue, goes on from that prompt", async () => {
+            const { device, threadId } = await prompted();
+
+            // The computer still counted as online, but its app was gone: the next start closes the session, with the prompt never taken.
+            await closeWith(device, threadId, "app_stopped");
+
+            expect(await sendOutcome(threadId, "Continue where you left off.")).toBe("sent");
+            expect(await startedFrom()).toBeUndefined();
+
+            const sent = (await sendTexts()).at(-1);
+
+            expect(sent).toContain("add the tests");
+            expect(sent?.endsWith("Continue where you left off.")).toBe(true);
+        });
+
+        it("that the computer held when its app stopped is told as one that never reached the agent", async () => {
+            const { device, threadId, turnId } = await prompted();
+            const { hostSessionId } = await newest(threadId);
+
+            await post(device, hostSessionId, [{ kind: "turn_start", text: "add the tests" }], { firstSeq: 0, threadId, turnId });
+            await closeWith(device, threadId, "app_stopped");
+            await sendOutcome(threadId, "go on");
+
+            expect(await startedFrom()).toBeUndefined();
+        });
+
+        it("that the agent was at work on loads its saved session, which holds the prompt", async () => {
+            const { device, threadId, turnId } = await prompted();
+            const { hostSessionId } = await newest(threadId);
+
+            await post(
+                device,
+                hostSessionId,
+                [
+                    { kind: "turn_start", text: "add the tests" },
+                    { kind: "text", text: "Looking" },
+                ],
+                { firstSeq: 0, threadId, turnId },
+            );
+            await closeWith(device, threadId, "app_stopped");
+
+            expect(await sendOutcome(threadId, "go on")).toBe("session_starting");
+            expect(await startedFrom()).toBe("native-1");
+        });
     });
 
     it("does not load a session saved before a context reset", async () => {

@@ -286,7 +286,7 @@ describe("an accepted send that names its turn", () => {
         const running = run([observed("stream-1")], IDLE).state;
         const step = run([{ duplicate: true, itemId: undefined, streamId: "stream-1", type: "accepted" }], {
             ...running,
-            phase: { endedDuring: false, itemId: undefined, kind: "sending", seenLive: [] },
+            phase: { endedDuring: false, itemId: undefined, kind: "sending", seenLive: [], wasReleased: false },
         });
 
         expect(step.state.phase).toEqual({ kind: "awaiting-turn-end", streamId: "stream-1" });
@@ -294,6 +294,26 @@ describe("an accepted send that names its turn", () => {
 });
 
 describe("a refused send", () => {
+    it.each([
+        ["session_starting", true],
+        ["moving", true],
+        ["rate_limited", false],
+    ])("of a message sent with Send now goes past the paused queue again after %s: %s", (error, goes) => {
+        const { state } = run(
+            [
+                { itemId: "a", type: "released" },
+                { itemId: "a", type: "send" },
+                { error, itemId: "a", live: undefined, type: "refused" },
+            ],
+            IDLE,
+        );
+        const whilePaused = { blocked: false, editing: false, paused: true, running: false, starting: false };
+
+        expect(canSendQueueHead(state, { ...whilePaused, headId: "a" })).toBe(goes);
+        // The message behind it was not released.
+        expect(canSendQueueHead(state, { ...whilePaused, headId: "b" })).toBe(false);
+    });
+
     it("reports why, for the composer to pause the queue behind it", () => {
         const step = run(
             [

@@ -11,7 +11,7 @@ import { writableProject } from "../../projects/functions";
 import { forkFallbackTaint, planForkFallback, settleForkFallback } from "./fork-fallback";
 import { reopenDeviceOf, reopenDeviceUsable } from "./sessions";
 import { markReattachFailed } from "./reattach";
-import { resumeStoppedSession } from "./session-resume";
+import { resumeStoppedSession, START_REFUSALS } from "./session-resume";
 import { offerOf, webSessionId } from "./start";
 import { openHostSession } from "./start-session";
 import { WORKTREE_UNAVAILABLE_CODE } from "./worktree";
@@ -135,17 +135,7 @@ export const reopenUnopenedSession = async (
             await ctx.db.delete("acpSessions", opened._id);
         }
 
-        const outcomes = {
-            busy: "busy",
-            // A start names no context, so this cannot come back; an agent that cannot be reopened is an ended session.
-            context_unsupported: "session_ended",
-            ineligible: "session_ended",
-            input_too_large: "session_ended",
-            offline: "offline",
-            outdated: "outdated",
-        } as const;
-
-        return { outcome: outcomes[call.error] };
+        return { outcome: START_REFUSALS[call.error] };
     }
 
     if (isFork) {

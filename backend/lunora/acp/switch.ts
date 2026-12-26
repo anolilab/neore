@@ -70,9 +70,11 @@ import { settlePendingHandoffs, switchClickOf } from "./lib/handoff-work";
 import { isHostRunThread } from "./lib/host-thread";
 import { hostOrganizationOf, hostOrganizationRefusal, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } from "./lib/pending-handoff";
+import { isLastPromptUnreceived } from "./lib/unreceived-prompt";
 import { savedSessionFor } from "./lib/reattach";
 import { STOPPED_NOTICES } from "./lib/stopped-notice";
 import { endSessionRow, sessionOfThread } from "./lib/sessions";
+import type { AcpCallResult } from "../devices/lib/acp-call";
 import { offerOf, startFailureMessage, webSessionId } from "./lib/start";
 import { activeMove, moveHandoffOf, movingError } from "./lib/move-marker";
 import { openHostSession } from "./lib/start-session";
@@ -316,9 +318,10 @@ const nativePlanFor = async (
         return undefined;
     }
 
-    // The agent's session just ended, with nobody else having run since: it has seen everything.
+    // The agent's session just ended, with nobody else having run since: it has seen everything, except a last prompt that never reached it.
     if (sameAgent(current.agent, to)) {
-        return (await receivedItsHandoff(ctx, { agent: to, lastSeen: leaf, sessions: earlier, threadId: thread._id }))
+        return !(await isLastPromptUnreceived(ctx, thread._id, leaf)) &&
+            (await receivedItsHandoff(ctx, { agent: to, lastSeen: leaf, sessions: earlier, threadId: thread._id }))
             ? { catchUp: "", nativeSessionId: saved.nativeSessionId }
             : undefined;
     }
@@ -332,7 +335,11 @@ const nativePlanFor = async (
     const lastSeenId = ctx.db.normalizeId("messages", departure.part.startMessageId);
     const lastSeen = lastSeenId ? await ctx.db.get("messages", lastSeenId) : null;
 
-    if (!lastSeen || !(await receivedItsHandoff(ctx, { agent: to, lastSeen, sessions: earlier, threadId: thread._id }))) {
+    if (
+        !lastSeen ||
+        (await isLastPromptUnreceived(ctx, thread._id, lastSeen)) ||
+        !(await receivedItsHandoff(ctx, { agent: to, lastSeen, sessions: earlier, threadId: thread._id }))
+    ) {
         return undefined;
     }
 
@@ -666,7 +673,11 @@ export interface WriteArgs {
  * The refusal of a start the computer cannot take (a full budget of its calls, an offline or outdated computer, an agent it no longer offers). A class of its
  * own so that a caller which can go on without the start (`acp/move.ts#runMoveSwitch`) catches this and nothing else.
  */
-export class HostStartRefused extends LunoraError {}
+export class HostStartRefused extends LunoraError {
+    public constructor(public readonly refusal: Extract<AcpCallResult, { error: string }>["error"]) {
+        super("BAD_REQUEST", startFailureMessage(refusal));
+    }
+}
 
 /** Throws the refusal an `acp_start` the computer cannot take is, so the transaction's writes are rolled back. */
 const startOn = async (
@@ -710,7 +721,7 @@ const startOn = async (
     );
 
     if ("error" in call) {
-        throw new HostStartRefused("BAD_REQUEST", startFailureMessage(call.error));
+        throw new HostStartRefused(call.error);
     }
 };
 

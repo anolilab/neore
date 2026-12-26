@@ -445,6 +445,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         pendingCursor.current = next.length;
         boxText.current = next;
         setText(next);
+
+        // Held for a session that opens, but not from this box: it was given back, so the person is told to send it again.
+        if (error === "session_starting") {
+            toast.error(messages.session_starting);
+
+            return;
+        }
+
         applyEffect({ error: String(error), itemId: undefined, type: "send-refused" });
     });
 

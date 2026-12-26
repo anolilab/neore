@@ -32,6 +32,7 @@ import {
     hostResultText,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
+import { isUnreceived } from "./unreceived-prompt";
 import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend } from "./withdraw";
 import { recordWorkCheckpoint } from "./work-checkpoint";
 
@@ -182,7 +183,10 @@ const saveHostReply = async (
         await patchThread(ctx.db, threadId, { activeLeafMessageId: promptMessageId });
     }
 
-    const { messages } = await addMessagesHandler(ctx, { failPendingSteps: regenerate, messages: [reply], promptMessageId, threadId, userId: stream.userId });
+    const saved = isUnreceived(stream.hostState, reason)
+        ? { ...reply, providerMetadata: { neore: { ...reply.providerMetadata.neore, unreceived: true } } }
+        : reply;
+    const { messages } = await addMessagesHandler(ctx, { failPendingSteps: regenerate, messages: [saved], promptMessageId, threadId, userId: stream.userId });
 
     return { replyId: messages[0]?._id, text: hostResultText(transcript, true) };
 };

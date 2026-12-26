@@ -624,23 +624,26 @@ describe("the coding-agent composer", () => {
             return release;
         };
 
-        it("comes back into the box that is open again by then, with the reason, and stays when the chat is left once more", async () => {
-            const refuse = await sendAndLeave("rate_limited");
-            const { unmount } = mount(session());
+        it.each(["rate_limited", "session_starting"])(
+            "comes back into the box that is open again by then, with the reason (%s), and stays when the chat is left once more",
+            async (error) => {
+                const refuse = await sendAndLeave(error);
+                const { unmount } = mount(session());
 
-            expect(await boxValue()).toBe("");
-            fireEvent.change(await box(), { target: { value: "and the docs" } });
-            vi.mocked(toast.error).mockClear();
-            refuse();
+                expect(await boxValue()).toBe("");
+                fireEvent.change(await box(), { target: { value: "and the docs" } });
+                vi.mocked(toast.error).mockClear();
+                refuse();
 
-            await waitFor(async () => expect(await boxValue()).toBe("ship it\n\nand the docs"));
-            expect(toast.error).toHaveBeenCalledTimes(1);
+                await waitFor(async () => expect(await boxValue()).toBe("ship it\n\nand the docs"));
+                expect(toast.error).toHaveBeenCalledTimes(1);
 
-            unmount();
-            mount(session());
+                unmount();
+                mount(session());
 
-            expect(await boxValue()).toBe("ship it\n\nand the docs");
-        });
+                expect(await boxValue()).toBe("ship it\n\nand the docs");
+            },
+        );
 
         it("waits for the next box when none is open, which then says why it is there", async () => {
             const refuse = await sendAndLeave("rate_limited");
@@ -876,6 +879,32 @@ describe("the coding-agent composer", () => {
             text: "carry on",
         });
         expect(usePromptQueueStore.getState().queues["thread-1"]?.paused).not.toBe(true);
+    });
+
+    it("sends a message that was held when the page was loaded again, under its id, once the session is open", async () => {
+        const starting = session();
+
+        harness.sendResults = [{ error: "session_starting", ok: false }];
+
+        const { unmount } = mount(session());
+        const user = userEvent.setup();
+
+        await user.type(await screen.findByLabelText("Message to the coding agent"), "carry on");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await screen.findByText("carry on");
+        unmount();
+
+        (starting["acp.functions.getHostSession"] as { status: string }).status = "starting";
+        mount(starting);
+        await screen.findByText("carry on");
+        expect(sendCalls()).toHaveLength(1);
+
+        harness.data = { ...harness.data, ...session() };
+        await harness.client?.invalidateQueries();
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(2));
+        expect(sendCalls()[1]).toEqual(sendCalls()[0]);
+        await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toHaveLength(0));
     });
 
     it("keeps a queued message unpaused and untried when its send is refused because a move began", async () => {
