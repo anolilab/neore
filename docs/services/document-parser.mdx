@@ -53,7 +53,7 @@ apart, so they cannot be left out; other attachments are only a name and a size.
 
 The Worker holds a document in 128 MB, so in practice it reads files of about 8 MB and 600 pages. Reading documents of up to 2 GB
 and 20,000 pages, with progress, cancel and partial results, is being added on Cloudflare Containers: one container per document, read
-in slices of pages, with Tesseract OCR for scans. The parts that exist so far are not connected to the app, so none of this changes what
+in slices of pages, with Tesseract OCR for scans. A scan turned a quarter, a half or three quarters is straightened first, with a small model that ships inside the container (nothing is downloaded while it runs); a slight skew is left to Tesseract. The parts that exist so far are not connected to the app, so none of this changes what
 you can attach today. This page describes the Worker; it will describe the container once chat and knowledge use it.
 
 ## XML limits
