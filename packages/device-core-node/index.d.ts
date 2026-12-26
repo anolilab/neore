@@ -31,6 +31,11 @@ export declare class DeviceCore {
    */
   signTurn(payload: string): string
   /**
+   * Whether this is the backend's signed notice that the device (this computer, or one of its servers) was removed from the account.
+   * False for every doubt: only a notice signed with that device's own secret holds.
+   */
+  removalNoticeHolds(deviceId: string, payload: string, signature: string): boolean
+  /**
    * Signs one request to the backend's device upload route (hex HMAC under the `upload` domain). Refuses a
    * payload that is not an upload request for this paired computer.
    */

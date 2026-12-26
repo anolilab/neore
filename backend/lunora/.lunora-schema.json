@@ -9412,6 +9412,12 @@
           ],
           "unique": false
         },
+        "by_threadId": {
+          "fields": [
+            "threadId"
+          ],
+          "unique": false
+        },
         "by_user_and_createdAt": {
           "fields": [
             "userId",
@@ -11164,6 +11170,12 @@
           "fields": [
             "documentId",
             "version"
+          ],
+          "unique": false
+        },
+        "by_userId": {
+          "fields": [
+            "userId"
           ],
           "unique": false
         }
@@ -17422,6 +17434,12 @@
         }
       },
       "indexes": {
+        "by_maskOwner": {
+          "fields": [
+            "maskOwner"
+          ],
+          "unique": false
+        },
         "by_threadId_order_stepOrder": {
           "fields": [
             "threadId",
@@ -17434,6 +17452,12 @@
           "fields": [
             "threadId",
             "parentMessageId"
+          ],
+          "unique": false
+        },
+        "by_userId": {
+          "fields": [
+            "userId"
           ],
           "unique": false
         },
@@ -40129,6 +40153,12 @@
     "threadInvites": {
       "commitOrdered": false,
       "fields": {
+        "acceptedAs": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "acceptedAt": {
           "kind": "number",
           "nullable": false,
@@ -40245,6 +40275,12 @@
         }
       },
       "indexes": {
+        "by_accepted_as": {
+          "fields": [
+            "acceptedAs"
+          ],
+          "unique": false
+        },
         "by_accepted_by": {
           "fields": [
             "acceptedBy"
@@ -43174,6 +43210,12 @@
             }
           }
         },
+        "startedBy": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "status": {
           "kind": "union",
           "nullable": false,
@@ -43226,6 +43268,12 @@
         "by_approvalId": {
           "fields": [
             "approvalId"
+          ],
+          "unique": false
+        },
+        "by_startedBy": {
+          "fields": [
+            "startedBy"
           ],
           "unique": false
         },

@@ -4,6 +4,11 @@
  * questions (`ingest.ts`) and the gateway token's mint and revoke (`gateway-token.ts`) all go through it; what each does with the answer is its own.
  */
 
+import { readCapped } from "./capped-body";
+
+/** An answer here is a few short fields, at most the notice of a removal: one past this is not the backend's. */
+const MAX_ANSWER_BYTES = 16 * 1024;
+
 export interface SignedPostOptions {
     fetch?: typeof fetch;
     /** `DeviceCore.signTurn`. */
@@ -22,3 +27,14 @@ export const postSigned = async (options: SignedPostOptions, url: URL, payload: 
         redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
     });
+
+/** The fields of an answer. None for one that cannot be read, is too large or is no JSON object (a proxy's error page): its status alone says something then. */
+export const answerFields = async (response: Response): Promise<Record<string, unknown>> => {
+    try {
+        const body: unknown = JSON.parse(await readCapped(response, MAX_ANSWER_BYTES));
+
+        return isRecord(body) ? body : {};
+    } catch {
+        return {};
+    }
+};

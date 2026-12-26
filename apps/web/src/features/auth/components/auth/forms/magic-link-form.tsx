@@ -14,10 +14,10 @@ import { useEffect } from "react";
 import * as z from "zod";
 
 import useCaptcha from "@/features/auth/hooks/use-captcha";
+import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { authCallbackURL, resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
-import emailSchema from "@/features/auth/validators/email-schema";
 
 import Captcha from "../../captcha/captcha";
 import type { AuthFormClassNames } from "../auth-form";
@@ -40,6 +40,7 @@ const MagicLinkForm = ({
     setIsSubmitting,
 }: MagicLinkFormProperties) => {
     const { t } = useLingui();
+    const emailSchema = useEmailSchema();
     const isHydrated = useIsHydrated();
     const { captchaRef, getCaptchaHeaders, resetCaptcha } = useCaptcha();
 
@@ -89,15 +90,7 @@ const MagicLinkForm = ({
             }
         },
         validators: {
-            onChange: ({ value }: { value: { email: string } }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return result.error.flatten().fieldErrors;
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 

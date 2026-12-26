@@ -14,8 +14,8 @@ import * as z from "zod";
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
 import { useActiveOrganization } from "@/features/auth/hooks/organization-management";
 import { useSession } from "@/features/auth/hooks/session-user-management";
+import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
-import emailSchema from "@/features/auth/validators/email-schema";
 
 import { getLocalizedError } from "../../lib/utilities";
 
@@ -26,6 +26,7 @@ export interface InviteMemberDialogProperties extends ComponentProps<typeof Dial
 const InviteMemberDialog = ({ classNames, onOpenChange, ...properties }: InviteMemberDialogProperties) => {
     const { authClient, organization, toast } = useAuth();
     const { t } = useLingui();
+    const emailSchema = useEmailSchema();
 
     const { data: activeOrganization, refetch: refetchActiveOrganization } = useActiveOrganization(authClient);
     const { data: sessionData } = useSession(authClient);

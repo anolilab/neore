@@ -2,96 +2,66 @@ import type { GatewayModel } from "@neore/ai/models";
 
 import { findModelById } from "@/components/model-picker/utilities";
 import type { PendingSettings } from "@/features/chat/core/stores/model-store";
+import { EFFORT_MAX, EFFORT_MIN, supportsReasoningEffort } from "@/features/chat/model-settings/reasoning-effort-steps";
 
-export interface ValidationResult {
-    errors: {
-        enabledFeatures?: string[];
-        model?: string;
-        reasoningEffort?: string;
-    };
-    isValid: boolean;
-}
+/** One reason the chosen model cannot take what the prompt sets; `promptSettingsMessage` words it. */
+export type PromptSettingsProblem =
+    | { feature: string; kind: "featureUnsupported"; model: string }
+    | { kind: "effortOutOfRange" }
+    | { kind: "effortUnsupported"; model: string }
+    | { kind: "modelUnavailable"; model: string };
 
-/**
- * Validate prompt settings against available models.
- */
 /** Capabilities the model exposes but the user never picks directly. */
 const NON_SELECTABLE_FEATURES = new Set(["effort_control", "fast", "reasoning"]);
 
+/** What is wrong with a prompt's settings for the models available now, the model itself first. Empty when they fit. */
 const validatePromptSettings = (
     modelId: string | undefined,
     reasoningEffort: number | undefined,
     enabledFeatures: string[] | undefined,
     availableModels: GatewayModel[],
-): ValidationResult => {
+): PromptSettingsProblem[] => {
     // If no model is specified, settings are valid (optional)
     if (!modelId) {
-        return {
-            errors: {},
-            isValid: true,
-        };
+        return [];
     }
-
-    const errors: ValidationResult["errors"] = {};
 
     // Find the model in available models
     const model = findModelById(availableModels, modelId);
 
     if (!model) {
-        errors.model = `Model '${modelId}' is no longer available. Please select a different model.`;
-
-        return {
-            errors,
-            isValid: false,
-        };
+        return [{ kind: "modelUnavailable", model: modelId }];
     }
 
     // A retired id keeps what was saved with it: its replacement's capabilities say nothing about what the old model took,
     // and the editor hides a control the replacement lacks, so the prompt could never be corrected. Picking a model replaces
     // the id, and the settings are checked against it from then on.
     if (model.id !== modelId) {
-        return { errors, isValid: true };
+        return [];
     }
+
+    const problems: PromptSettingsProblem[] = [];
+    const modelName = model.name ?? model.id;
 
     // Validate reasoning effort if specified
     if (reasoningEffort !== undefined) {
-        const supportsReasoningEffort = model.filterCapabilities?.includes("effort_control") || model.filterCapabilities?.includes("reasoning");
-        const maxReasoningEffort = supportsReasoningEffort ? 4 : 3;
-
-        if (!supportsReasoningEffort) {
-            errors.reasoningEffort = `Model '${model.name ?? model.id}' does not support reasoning effort.`;
-        } else if (reasoningEffort > maxReasoningEffort) {
-            errors.reasoningEffort = `Model '${model.name ?? model.id}' does not support reasoning effort level ${reasoningEffort}. Maximum supported: ${maxReasoningEffort}`;
-        } else if (reasoningEffort < 0 || reasoningEffort > 4) {
-            errors.reasoningEffort = `Reasoning effort must be between 0 and 4.`;
+        if (!supportsReasoningEffort(availableModels, modelId)) {
+            problems.push({ kind: "effortUnsupported", model: modelName });
+        } else if (reasoningEffort < EFFORT_MIN || reasoningEffort > EFFORT_MAX) {
+            problems.push({ kind: "effortOutOfRange" });
         }
     }
 
-    // Validate enabled features if specified
-    if (enabledFeatures && enabledFeatures.length > 0) {
-        const unsupportedFeatures: string[] = [];
-        const availableFeatures = new Set<string>(model.filterCapabilities);
+    const features = enabledFeatures ?? [];
+    const availableFeatures = new Set<string>(model.filterCapabilities);
 
-        for (const feature of enabledFeatures) {
-            // Skip "fast" and "effort_control" as they're not user-selectable features
-            if (NON_SELECTABLE_FEATURES.has(feature)) {
-                continue;
-            }
-
-            if (!availableFeatures.has(feature)) {
-                unsupportedFeatures.push(feature);
-            }
-        }
-
-        if (unsupportedFeatures.length > 0) {
-            errors.enabledFeatures = unsupportedFeatures.map((feature) => `Model '${model.name ?? model.id}' does not support feature '${feature}'.`);
+    for (const feature of features) {
+        if (!NON_SELECTABLE_FEATURES.has(feature) && !availableFeatures.has(feature)) {
+            problems.push({ feature, kind: "featureUnsupported", model: modelName });
         }
     }
 
-    return {
-        errors,
-        isValid: Object.keys(errors).length === 0,
-    };
+    return problems;
 };
 
 export default validatePromptSettings;

@@ -89,6 +89,7 @@ beforeEach(() => {
     trace = [];
     failOn = undefined;
     rounds.clear();
+    sleeps.length = 0;
     answer = () => {
         return { cursor: null, hasMore: false, owners: [] };
     };
@@ -155,6 +156,33 @@ describe("account deletion workflow: order", () => {
         );
 
         expect(new Set(messages)).toStrictEqual(new Set(["Some chats could not be deleted"]));
+    });
+
+    it("comes back for a chat where a reply it stopped is still saving, before the invites that lead there go, and not without end", async () => {
+        const pass = "agent_deleted_authors:pseudonymiseAuthorOnOwnerShards";
+        let settlingRounds = 3;
+
+        answer = (ref) => {
+            const isSettling = ref === pass && settlingRounds > 0;
+
+            if (ref === pass) {
+                settlingRounds -= 1;
+            }
+
+            return { cursor: null, hasMore: false, isSettling, owners: [] };
+        };
+        await execute();
+
+        // The first pass, and three at the end: the last finds nothing settling.
+        expect(runs().filter((entry) => entry.ref === pass)).toHaveLength(4);
+        expect(indexOfStep("pseudonymise-chat-author-final-2")).toBeLessThan(indexOfStep("delete-user-thread-invites"));
+        expect(completionIndex()).toBeGreaterThan(-1);
+
+        trace = [];
+        settlingRounds = Infinity;
+
+        await expect(execute()).rejects.toThrow("still settling");
+        expect(completionIndex()).toBe(-1);
     });
 
     it("completes when only the first walk failed: the last one starts over and says whether a chat is left", async () => {
@@ -312,6 +340,11 @@ describe("account deletion workflow: order", () => {
         before("delete-user-threads-final-0", "delete-user-grant-revisions-final");
         before("delete-user-threads-final-0", "delete-user-embeddings-final");
         before("delete-auth-records", "delete-user-thread-invites");
+        // Their messages in other people's chats: once their access is gone, again when no reply of theirs can still settle, and both times while
+        // the invites still lead there.
+        before("delete-user-thread-metadata", "pseudonymise-chat-author");
+        before("delete-user-thread-metadata-final", "pseudonymise-chat-author-final-0");
+        before("pseudonymise-chat-author-final-0", "delete-user-thread-invites");
         // The invites that lead to other owners' shards stay until those were swept, and nothing is written there once the grants are gone.
         before("delete-user-pages", "erase-page-traces-on-owner-shards");
         before("kill-user-sandboxes", "delete-user-thread-cascade");

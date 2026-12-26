@@ -23,6 +23,7 @@ import type { PermissionGate } from "./permission";
 import type { QuestionGate } from "./question";
 import type { QuotaPool, QuotaSource } from "./quota";
 import type { RemoteAgents } from "./remote-process";
+import type { RemovedDevices } from "./removed-devices";
 import type { AcpView, SpawnPlan } from "./types";
 
 /** What the runtime needs to know of a server, read from the core when asked (the person edits it in the local window). */
@@ -43,6 +44,7 @@ export interface ServerAgentsOptions {
         acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string;
         /** Checks the server's host binary for Neore's own agent; it runs ssh, so it is awaited before the (synchronous) start. */
         hostAgentCheckAsync: (deviceId: string, agentKey: string, folder: string) => Promise<string>;
+        removalNoticeHolds: (deviceId: string, payload: string, signature: string) => boolean;
         signTurn: (payload: string) => string;
     };
     fetch?: typeof fetch;
@@ -53,15 +55,21 @@ export interface ServerAgentsOptions {
     gatewayUrl?: string;
     /** The epoch of the consent for account guidance of a server, as it stands now (what a held message is judged against as its session opens). */
     guidanceEpoch?: (deviceId: string) => number;
+    /** Whether the account removed the computer itself, and its servers with it. */
+    isComputerRemoved: () => boolean;
     log?: (message: string) => void;
     onChange: () => void;
     /** Told what an agent on a server says is used of its account's plan (`quota.ts`). */
     onQuota?: (source: QuotaSource, pools: QuotaPool[]) => void;
+    /** The account removed a server, and its agents are being stopped. */
+    onRemoved?: () => void;
     /** A session of Neore's own agent is open on a server, with the id of the record the agent saves there. */
     onSavedSession?: (deviceId: string, nativeSessionId: string) => void;
     /** Where the form questions of agents on a server are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
     remote: RemoteAgents;
+    /** The devices the account removed on the web, kept over a restart. */
+    removed: RemovedDevices;
     /** The paired servers. */
     servers: () => ServerRecord[];
     /** Resolves once every withdrawn send's receipt is out of the command log, and rejects while one still is not (`commands.ts`). */
@@ -208,6 +216,11 @@ export class ServerAgents {
         return removal;
     }
 
+    /** Whether the account removed this server while the person still has it here: by itself, or with the computer that holds it. */
+    public isRemoved(deviceId: string): boolean {
+        return this.options.removed.has(deviceId) || this.options.isComputerRemoved();
+    }
+
     /** Ends and forgets every server with a runtime: the computer is being unpaired. */
     public async removeAll(): Promise<void> {
         await Promise.all(Array.from(this.runtimes.keys(), async (deviceId) => this.remove(deviceId)));
@@ -328,7 +341,7 @@ export class ServerAgents {
             // runtime is dropped, and a log that cannot be written keeps the server, so nothing is left on disk for a server that is gone.
             await runtime.early.withdrawContext(SERVER_REMOVED);
             await this.options.settleRevocations?.();
-            await runtime.acp.closeUnapproved({ agents: [], consents: [] });
+            await runtime.acp.closeAll();
 
             const deadline = Date.now() + REMOVAL_FLUSH_MS;
 
@@ -359,6 +372,17 @@ export class ServerAgents {
         this.runtimes.delete(deviceId);
     }
 
+    /** The account removed this server (`HostPoster.noteRemoval`): its agents end at once. The server stays in the list until the person removes it here. */
+    private async endRemoved(deviceId: string): Promise<void> {
+        this.options.onRemoved?.();
+
+        try {
+            await this.runtimes.get(deviceId)?.acp.closeAll();
+        } catch (error) {
+            this.options.log?.(`[acp-host] an agent of a removed server could not be ended: ${(error as Error).message}`);
+        }
+    }
+
     private record(deviceId: string): ServerRecord {
         const server = this.options.servers().find((candidate) => candidate.deviceId === deviceId);
 
@@ -380,6 +404,13 @@ export class ServerAgents {
             endpoint: new URL("hosts/ingest", options.backendOrigin()),
             fetch: options.fetch,
             log: options.log,
+            removal: {
+                holds: (id, payload, signature) => options.core.removalNoticeHolds(id, payload, signature),
+                onRemoved: (id) => {
+                    void this.endRemoved(id);
+                },
+                removed: options.removed,
+            },
             // No `media`: the folder is on the server, and the files a reply names are read from this computer's disk.
             sessionOver: async (sessionId) => await this.runtimes.get(deviceId)?.acp.closeIdle(sessionId),
             sign: (payload) => options.core.signTurn(payload),
@@ -415,6 +446,7 @@ export class ServerAgents {
 
                 return consent === undefined ? undefined : { folderId: consent.folderId, folderLabel: consent.folderLabel };
             },
+            isRemoved: () => this.isRemoved(deviceId),
             log: options.log,
             observer: poster,
             onChange: options.onChange,

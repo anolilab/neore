@@ -4,7 +4,7 @@
  * orchestrator's mutation, and the writes are the owner's.
  */
 import type { MutationCtx } from "../_generated/server";
-import { deleteOneByOne } from "../gdpr/batch";
+import { BATCH, type BatchResult, deleteOneByOne, full } from "../gdpr/batch";
 
 /**
  * The user's prompts, their version history, the per-thread variable values and
@@ -34,4 +34,16 @@ export const erasePromptsForUser = async (ctx: MutationCtx, userId: string): Pro
     await deleteOneByOne(prompts, (row) => ctx.db.delete("prompts", row._id));
     await deleteOneByOne(threadVariables, (row) => ctx.db.delete("threadVariables", row._id));
     await deleteOneByOne(userDefaults, (row) => ctx.db.delete("userVariableDefaults", row._id));
+};
+
+/** One batch of the variable values the person typed into prompts, in whichever chats this shard holds. */
+export const eraseThreadVariablesForUser = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<BatchResult> => {
+    const rows = await ctx.db
+        .query("threadVariables")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(BATCH);
+
+    await deleteOneByOne(rows, (row) => ctx.db.delete("threadVariables", row._id));
+
+    return { hasMore: full(rows) };
 };

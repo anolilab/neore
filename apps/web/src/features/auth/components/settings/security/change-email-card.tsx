@@ -14,15 +14,16 @@ import type { SettingsCardProperties } from "@/components/settings/settings-card
 import SettingsCard from "@/components/settings/settings-card";
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import useCredentialChangeBlock from "@/features/auth/hooks/use-credential-change-block";
+import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { outboundDestination } from "@/features/auth/lib/sign-in-redirect";
-import emailSchema from "@/features/auth/validators/email-schema";
 
 import SettingsFieldRow, { hideCardHeader } from "../settings-field-row";
 
 const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardProperties) => {
     const { authClient, emailVerification, toast } = useAuth();
     const { t } = useLingui();
+    const emailSchema = useEmailSchema();
     const credentialBlock = useCredentialChangeBlock();
     const location = useLocation();
 
@@ -77,15 +78,7 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return { email: result.error.issues[0]?.message };
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 

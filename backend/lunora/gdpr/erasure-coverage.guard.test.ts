@@ -338,9 +338,7 @@ const THREAD_KEPT: Record<string, string> = {
 };
 
 /** Keyed by a chat and kept after it is deleted until the account is erased: not decided whether the chat's deletion should take them. */
-const THREAD_PENDING: Record<string, string> = {
-    codingAgentRuns: "a coding agent's runs for the chat",
-};
+const THREAD_PENDING: Record<string, string> = {};
 
 describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_TIMEOUT_MS }, () => {
     const columns = schemaColumns();

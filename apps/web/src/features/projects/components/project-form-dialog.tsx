@@ -72,17 +72,6 @@ interface FormValues {
     title: string;
 }
 
-const formSchema = z.object({
-    color: z.string().optional(),
-    context: z.string().optional(),
-    defaultEnabledFeatures: z.array(z.string()).default([]),
-    defaultModel: z.string().optional(),
-    defaultReasoningEffort: z.number().optional(),
-    description: z.string().optional(),
-    icon: z.string().optional(),
-    title: z.string().min(1, "Title is required"),
-});
-
 const getDefaultValues = (editingProject?: ProjectFormDialogProps["editingProject"]): FormValues => {
     return {
         color: editingProject?.color,
@@ -148,6 +137,20 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
 
         onClose();
     };
+
+    const formSchema = z.object({
+        color: z.string().optional(),
+        context: z.string(),
+        defaultEnabledFeatures: z.array(z.string()),
+        defaultModel: z.string().optional(),
+        defaultReasoningEffort: z.number().optional(),
+        description: z.string(),
+        icon: z.string().optional(),
+        title: z
+            .string()
+            .trim()
+            .min(1, t`Title is required`),
+    });
 
     const form = useAppForm({
         defaultValues: getDefaultValues(editingProject),
@@ -217,24 +220,7 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return z.treeifyError(result.error);
-                }
-
-                return undefined;
-            },
-            onSubmit: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return z.treeifyError(result.error);
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 
