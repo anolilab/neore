@@ -30,7 +30,7 @@ const harness = vi.hoisted(() => {
     return {
         calls: [] as [string, unknown][],
         /** What the next sends answer, in order; an empty list answers ok. */
-        sendResults: [] as ({ error: string; ok: false } | { ok: true })[],
+        sendResults: [] as ({ error: string; ok: false } | { callId?: string; ok: true; steered?: true })[],
         /** When set, a send waits for it before it answers. */
         gate: undefined as Promise<void> | undefined,
         data: {} as Record<string, unknown>,
