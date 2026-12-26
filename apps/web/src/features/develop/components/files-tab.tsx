@@ -5,7 +5,7 @@ import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { areViewedMarksKeptHere, isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { ReviewThread, ViewedState } from "@neore/backend/source-control/types";
-import { countViewed } from "@neore/client-runtime";
+import { countViewed, parseDiffLines } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Skeleton } from "@neore/ui/components/skeleton";
@@ -13,6 +13,8 @@ import cn from "@neore/ui/utils/cn";
 import { ChevronRight } from "lucide-react";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+
+import { handleReviewKey } from "@/features/keyboard/lib/review-keys";
 
 import { useDiffViewStore } from "../lib/diff-view-store";
 import { viewedStatesOf } from "../lib/review";
@@ -99,6 +101,9 @@ const withBase = (comment: DraftCommentEntry, saved: { base: string; baseSha: st
 
 /** A row's identity in the list: a rename is its own row. */
 const fileKeyOf = (file: FileEntry): string => `${file.previousPath ?? ""}→${file.path}`;
+
+/** How many changes a file's diff draws. */
+const hunksOf = (file: FileEntry | undefined): number => parseDiffLines(file?.patch ?? "").filter((line) => line.kind === "hunk").length;
 
 /** One empty list for every row without review items, so an empty row's props stay the same between renders. Never mutated. */
 const NONE: never[] = [];
@@ -342,6 +347,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
     return (
         <li
             className="border-border/50 border-b last:border-b-0"
+            data-review-file=""
             onBlur={() => {
                 // Not at once: a row that goes while the press that left it is still down moves the next one from under the pointer.
                 // Focus that is in the row by then (it moved within it, or another window took it) means the reviewer has not left.
@@ -359,9 +365,10 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                     aria-controls={panelId}
                     aria-expanded={open}
                     className={cn(
-                        "hover:bg-foreground/5 focus-visible:ring-ring/60 flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset",
+                        "hover:bg-foreground/5 focus-visible:ring-ring/60 flex min-w-0 flex-1 scroll-mt-4 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset",
                         open && "bg-surface-row-active",
                     )}
+                    data-review-file-target=""
                     onClick={() => (open ? close() : setOpen(true))}
                     ref={toggle}
                     type="button"
@@ -386,6 +393,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                     <div className="border-border/50 flex shrink-0 items-center gap-2 self-stretch border-l px-4">
                         <Checkbox
                             checked={review.viewed === "viewed"}
+                            data-review-viewed=""
                             disabled={review.viewedPending || !comparisonCurrent}
                             id={checkboxId}
                             onCheckedChange={(checked) => {
@@ -404,7 +412,14 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                     </div>
                 )}
             </div>
-            <div className={cn(open && "border-border/50 border-t bg-[var(--surface-code)]")} hidden={!open} id={panelId}>
+            {/* Takes the focus of a click on a line, so the review keys go on from there. */}
+            <div
+                className={cn("outline-none", open && "border-border/50 border-t bg-[var(--surface-code)]")}
+                data-review-panel=""
+                hidden={!open}
+                id={panelId}
+                tabIndex={-1}
+            >
                 {mounted && showDiff && patch !== null && reviewable && (
                     <ReviewDiff
                         address={context.address}
@@ -537,6 +552,8 @@ const FilesTabContent = ({
     const loadedThreads = useMemo(() => (threads.data?.pages ?? []).flatMap((page) => (page.status === "ok" ? page.threads : [])), [threads.data]);
     const loadedDraftComments = draft.data?.comments ?? NONE;
     const listRoot = useRef<HTMLDivElement>(null);
+    const keysId = useId();
+    const pressed = useRef<Element | null>(null);
     const focusList = useCallback(() => {
         listRoot.current?.focus();
     }, []);
@@ -838,27 +855,50 @@ const FilesTabContent = ({
                     {viewedError}
                 </p>
             )}
-            <ul className="surface-raised overflow-hidden rounded-xl empty:hidden">
-                {shown.map((file) => {
-                    const key = fileKeyOf(file);
+            <div
+                onKeyDown={(event) =>
+                    handleReviewKey(event, {
+                        count: shown.length,
+                        hidesViewed: hideViewed,
+                        hunksOf: (index) => (showDiff ? hunksOf(shown[index]) : 0),
+                        pressed: pressed.current,
+                        ...(viewedEnabled && { isViewed: (index) => viewedStates.get(shown[index]?.path ?? "") === "viewed" }),
+                    })
+                }
+                onMouseDown={(event) => {
+                    pressed.current = event.target as Element;
+                }}
+                role="presentation"
+            >
+                <div aria-describedby={keysId} aria-label={t`Changed files`} role="group">
+                    <p className="sr-only" id={keysId}>
+                        {viewedEnabled
+                            ? t`Press J or K for the next or previous change, N or P for the next or previous file, V to mark a file as viewed, U for the next file not viewed.`
+                            : t`Press J or K for the next or previous change, N or P for the next or previous file.`}
+                    </p>
+                    <ul className="surface-raised overflow-hidden rounded-xl empty:hidden">
+                        {shown.map((file) => {
+                            const key = fileKeyOf(file);
 
-                    return (
-                        <FileRow
-                            context={context}
-                            draftComments={draftGroups.byFile.get(key) ?? NONE}
-                            file={file}
-                            focus={focus ?? null}
-                            key={key}
-                            locked={draft.data?.submitting === true}
-                            onToggleViewed={onToggleViewed}
-                            showDiff={showDiff}
-                            threads={threadGroups.byFile.get(key) ?? NONE}
-                            viewed={viewedStates.get(file.path)}
-                            viewedPending={viewedPending.has(file.path)}
-                        />
-                    );
-                })}
-            </ul>
+                            return (
+                                <FileRow
+                                    context={context}
+                                    draftComments={draftGroups.byFile.get(key) ?? NONE}
+                                    file={file}
+                                    focus={focus ?? null}
+                                    key={key}
+                                    locked={draft.data?.submitting === true}
+                                    onToggleViewed={onToggleViewed}
+                                    showDiff={showDiff}
+                                    threads={threadGroups.byFile.get(key) ?? NONE}
+                                    viewed={viewedStates.get(file.path)}
+                                    viewedPending={viewedPending.has(file.path)}
+                                />
+                            );
+                        })}
+                    </ul>
+                </div>
+            </div>
             {!loading && (strayThreads.length > 0 || strayDrafts.length > 0) && (
                 <section aria-label={t`Other conversations`} className="space-y-2">
                     <p className="text-muted-foreground font-mono text-xs">{t`Conversations and pending comments on files this list does not show`}</p>
