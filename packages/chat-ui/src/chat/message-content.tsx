@@ -11,6 +11,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@neore/ui/components/ai-elements/reasoning";
 import { Source, Sources, SourcesContent, SourcesTrigger } from "@neore/ui/components/ai-elements/sources";
 import AnimatedTiles from "@neore/ui/components/animated-tiles";
@@ -219,13 +220,20 @@ const makeDefaultToolCall = (
         const [isExpanded, setIsExpanded] = useState(false);
         const rawToolName = part.type.replace("tool-", "");
         const mcpInfo = resolveMcpToolName(part);
-        const displayName = mcpInfo ? mcpInfo.toolName : rawToolName;
+        // A server whose person deleted their account has no name any more, and its tool may have lost its own.
+        const isNameRemoved = mcpInfo?.toolName === REMOVED_SERVER_TOOL_NAME;
+        const displayName = isNameRemoved ? t`Tool` : (mcpInfo?.toolName ?? rawToolName);
+        const removedServerChip = isNameRemoved ? undefined : t`Tool`;
+        const serverChip = mcpInfo?.serverRemoved ? removedServerChip : mcpInfo?.serverName;
         const isError = part.state === "output-error";
         const isLoading = part.state === "input-streaming" || part.state === "input-available";
         const hasOutput = part.state === "output-available" || isError;
 
         // By real names first; the runtime-name key only matches unlabelled (older) parts.
-        const meta = toolMeta && mcpInfo ? (toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(rawToolName)) : undefined;
+        const meta =
+            toolMeta && mcpInfo && !mcpInfo.serverRemoved
+                ? (toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(rawToolName))
+                : undefined;
         const hasMcpApp = !!meta && !!McpApp && hasOutput;
         // On the error tint the muted grey is too faint to read; the labels take the card's red there instead.
         const detailLabelClass = cn("font-mono text-xs", !isError && "text-muted-foreground");
@@ -240,9 +248,7 @@ const makeDefaultToolCall = (
                 >
                     {isExpanded ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronRight aria-hidden="true" className="size-4" />}
                     <span className="font-mono">{displayName}</span>
-                    {mcpInfo && (
-                        <span className="surface-well text-muted-foreground rounded-full px-1.5 py-0.5 font-mono text-[10px]">{mcpInfo.serverName}</span>
-                    )}
+                    {serverChip && <span className="surface-well text-muted-foreground rounded-full px-1.5 py-0.5 font-mono text-[10px]">{serverChip}</span>}
                     {isLoading && <span className="ml-2 animate-pulse text-xs opacity-80 dark:opacity-100">{t`Running...`}</span>}
                     {isError && <AlertCircle aria-hidden="true" className="text-destructive ml-2 size-4" />}
                 </button>
@@ -899,7 +905,11 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
             const mcpInfo = resolveMcpToolName(part);
             // Same lookup as DefaultToolCall: an MCP App call keeps its live view under the header.
             const hasMcpApp =
-                !!McpApp && !!toolMeta && !!mcpInfo && !!(toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(name));
+                !!McpApp &&
+                !!toolMeta &&
+                !!mcpInfo &&
+                !mcpInfo.serverRemoved &&
+                !!(toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(name));
 
             return (
                 !hasMcpApp &&

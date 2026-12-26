@@ -264,7 +264,7 @@ const DeviceToolCall: FC<{ part: ToolPart }> = ({ part }) => {
     const { data: live } = useQuery(crpc.devices.functions.getDeviceCallByToolCall.queryOptions(inFlight ? { toolCallId: part.toolCallId } : skipToken));
     const names = resolveDeviceToolName(part);
     const toolName = names?.toolName ?? part.type.replace("tool-", "");
-    const device = names?.deviceName ?? live?.deviceName ?? t`your computer`;
+    const device = names?.deviceRemoved ? t`Tool` : (names?.deviceName ?? live?.deviceName ?? t`your computer`);
     const display = deviceCallDisplay(part, live);
     const isWaiting = isDeviceCallWaiting(display);
     const isFailed = FAILED.has(display);

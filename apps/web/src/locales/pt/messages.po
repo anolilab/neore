@@ -48233,6 +48233,15 @@ msgstr "Muitas tentativas incorretas. Tente novamente em {0} min."
 msgid "Too many wrong codes. Try again in 15 minutes."
 msgstr "Muitos códigos incorretos. Tente novamente em 15 minutos."
 
+#: ../../packages/chat-ui/src/chat/message-content.tsx
+#: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/thread/tool-approval.tsx
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Tool"
+msgstr "Ferramenta"
+
 #: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
 msgid "Tool call failed"
 msgstr "A chamada da ferramenta falhou"

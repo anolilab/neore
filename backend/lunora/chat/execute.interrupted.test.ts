@@ -787,7 +787,7 @@ describe("the beat and the tool marks", () => {
         expect(toolsInFlight).toBeUndefined();
 
         await patchStream({ status: "done" });
-        await expect(mark()).rejects.toThrow();
+        await expect(mark()).rejects.toMatchObject({ code: "CONFLICT", message: "The stream is no longer live" });
     });
 
     it("beatRun moves the beat of a live, unpaused stream", async () => {
@@ -816,7 +816,7 @@ describe("the beat and the tool marks", () => {
         expect(none.toolsInFlight).toBeUndefined();
 
         await patchStream({ status: "done" });
-        await expect(mark(1)).rejects.toThrow();
+        await expect(mark(1)).rejects.toMatchObject({ code: "CONFLICT", message: "The stream is no longer live" });
     });
 });
 

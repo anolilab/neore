@@ -296,7 +296,7 @@ describe("answerSecretRequest", () => {
 
         await expect(
             harness.withIdentity({ userId: OWNER } as never).mutation(answerSecretRequest as never, { approvalId: "sec-2", threadId, value: SECRET } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.expectedUrl") });
         expect(await rows("requestedSecrets")).toHaveLength(0);
         expect(await runStatuses()).toStrictEqual(["pending", "pending"]);
     });

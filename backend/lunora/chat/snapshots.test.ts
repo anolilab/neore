@@ -138,18 +138,18 @@ describe("making a snapshot", () => {
     });
 
     it.each([
-        ["locked", { lockedAt: NOW }],
-        ["trashed", { deleted: true, deletedAt: NOW }],
-        ["temporary", { isTemporary: true }],
-        ["host-run", { runner: "host" }],
-    ])("is refused on a %s chat", async (_label, patch) => {
+        ["locked", { lockedAt: NOW }, { code: "FORBIDDEN", message: "Admin access required to share a snapshot of this chat" }],
+        ["trashed", { deleted: true, deletedAt: NOW }, { code: "BAD_REQUEST", message: "This chat cannot be shared." }],
+        ["temporary", { isTemporary: true }, { code: "BAD_REQUEST", message: "This chat cannot be shared." }],
+        ["host-run", { runner: "host" }, { code: "BAD_REQUEST", message: "A coding-agent thread runs on your computer and cannot be shared as a snapshot." }],
+    ])("is refused on a %s chat", async (_label, patch, refusal) => {
         await seedChat();
         // Reviewed while the chat was still shareable, so only the state check can refuse the create.
         const { digest } = await draftOf();
 
         await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, patch));
 
-        await expect(as(OWNER).query(snapshots.previewSnapshot as never, { includeToolDetails: false, threadId } as never)).rejects.toBeDefined();
+        await expect(as(OWNER).query(snapshots.previewSnapshot as never, { includeToolDetails: false, threadId } as never)).rejects.toMatchObject(refusal);
         await expect(
             as(OWNER).mutation(snapshots.createSnapshot as never, { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never),
         ).rejects.not.toMatchObject({ code: "CONFLICT" });
@@ -380,7 +380,7 @@ describe("expiry, revocation and the one answer", () => {
         );
 
         // A refused create writes no link and no row.
-        await expect(create({}, STRANGER)).rejects.toBeDefined();
+        await expect(create({}, STRANGER)).rejects.toMatchObject({ code: "FORBIDDEN", message: "Admin access required to share a snapshot of this chat" });
         expect(await rows("sharingEvents")).toHaveLength(0);
 
         const made = await create({}, ADMIN);

@@ -9,6 +9,8 @@ import type { MutationCtx } from "../_generated/server";
 import { clearAwaitingInput } from "../agent/table-writes";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { dropGuestLinkRoutes } from "./lib/guest-link-store";
+import { withoutSnapshotServerNames } from "./lib/removed-server-labels";
+import { SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot";
 import { deleteSnapshotRows, SNAPSHOT_REMOVAL_BATCH, SNAPSHOT_REMOVAL_DELETES } from "./lib/snapshot-store";
 import { BATCH, type BatchResult, deleteParentsWithChildren } from "../gdpr/batch";
 
@@ -165,6 +167,32 @@ export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string):
     }
 
     return { hasMore: slots.page.length >= SNAPSHOT_REMOVAL_DELETES };
+};
+
+/**
+ * The links of a chat keep the runtime names their rows had when they were frozen: those of a deleted person's own MCP servers go from
+ * them too. The live links only, at most one read and one write each.
+ */
+export const removeServerNamesFromSnapshots = async (
+    ctx: MutationCtx,
+    threadId: Id<"threads">,
+    removed: { failedNames: ReadonlyArray<string>; serverNames: ReadonlyArray<string>; toolNames: ReadonlyArray<string> },
+): Promise<void> => {
+    // The cap a chat holds, and the one link a rollout can add above it. A write counts twice: 34 statements at the most.
+    const { page } = await ctx.db.chatSnapshots.findMany({
+        consistency: "primary",
+        limit: SNAPSHOT_MAX_PER_THREAD + 1,
+        where: { expiresAt: { gt: ctx.now }, threadId },
+    });
+
+    for (const link of page) {
+        const body = await ctx.db.chatSnapshotBodies.findFirst({ consistency: "primary", where: { _id: link.bodyId } });
+        const messages = body && withoutSnapshotServerNames(body.messages, removed);
+
+        if (body && messages) {
+            await ctx.db.patch("chatSnapshotBodies", body._id, { messages });
+        }
+    }
 };
 
 /**
