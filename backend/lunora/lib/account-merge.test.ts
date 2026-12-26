@@ -3062,7 +3062,10 @@ describe("reassignGlobalRows", () => {
             }
 
             const { chats, pages } = await harness.run(async (context: any) => {
-                return { chats: (await context.db.threadInvites.findMany({})).page, pages: (await context.db.pageInvites.findMany({})).page };
+                const { page: threadInvites } = await context.db.threadInvites.findMany({});
+                const { page: pageInvites } = await context.db.pageInvites.findMany({});
+
+                return { chats: threadInvites, pages: pageInvites };
             });
             const byToken = Object.fromEntries(chats.map((row: any) => [row.inviteToken, [row.acceptedBy, row.acceptedAs, row.ownerId]]));
 

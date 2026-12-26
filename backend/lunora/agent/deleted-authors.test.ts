@@ -120,6 +120,7 @@ describe("a deleted person's messages in somebody else's chat", () => {
             retrievedMemories: [{ memoryId: "memory-of-writer", score: 1 }],
             typedText: "I wrote this",
         });
+
         await say(OWNER, "mine", { order: 2 });
         await say(OTHER, "another's", { order: 3, typedText: "another's" });
         await say(undefined, "an old row", { order: 4 });
@@ -377,8 +378,8 @@ describe("the account erasure", () => {
 
         const invites = await run(async (ctx) => (await ctx.db.threadInvites.findMany({})).page);
 
-        // Their id alone, and no address.
-        expect(invites).toMatchObject([{ acceptedBy: WRITER, invitedEmail: "", ownerId: OWNER }]);
+        // Who joined whose chat, with no address and no link.
+        expect(invites).toMatchObject([{ acceptedBy: WRITER, invitedEmail: "", inviteToken: "", ownerId: OWNER }]);
 
         const copy = await run(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "Copy", userId: OWNER }));
 

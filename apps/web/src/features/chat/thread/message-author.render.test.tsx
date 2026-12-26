@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UIMessage } from "@/lib/agent";
 
-import { MessageRunByLine, RunByText, UserMessageLead, useQuotedAuthor } from "./message-author";
+import { MessageRunByLine, RunByText, useQuotedAuthor, UserMessageLead } from "./message-author";
 
 const OWNER = "user-owner";
 const WRITER = "user-writer";

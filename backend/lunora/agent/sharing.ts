@@ -497,10 +497,10 @@ export const revokeThreadGrantsPage = async (ctx: Pick<MutationCtx, "db" | "now"
 
     for (const invite of ended) {
         if (purge) {
-            // One somebody joined by keeps their id and nothing else of theirs: the owner may have copied the chat, and only this leads their
+            // One somebody joined by stays, without its address and its token: the owner may have copied the chat, and only this leads their
             // erasure to the copy (`deleted-authors.ts`).
             await (typeof invite.acceptedBy === "string" && invite.acceptedBy !== invite.ownerId
-                ? ctx.db.patch("threadInvites", invite._id, { invitedEmail: "" })
+                ? ctx.db.patch("threadInvites", invite._id, { invitedEmail: "", inviteToken: "" })
                 : ctx.db.delete("threadInvites", invite._id));
         } else {
             await ctx.db.patchIf("threadInvites", invite._id, { patch: { status: "revoked" }, where: { status: "pending" } });
