@@ -12,6 +12,7 @@ import { readFeatureFlag } from "../lib/feature-flag";
 export const SECURITY_FEATURE_FLAGS = {
     auditLog: "organization-audit-log",
     signInRule: "organization-sign-in-rule",
+    sso: "organization-sso",
 } as const;
 
 export type SecurityFeature = keyof typeof SECURITY_FEATURE_FLAGS;

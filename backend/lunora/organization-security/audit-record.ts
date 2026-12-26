@@ -34,7 +34,7 @@ export interface AuditEvent {
 }
 
 /** One lower-case word or a few joined by `_`, `.`, `+`, `:` or `,`. Text a person typed does not pass, short of a single plain word. */
-const FIXED_WORD = /^[a-z0-9][\w+,.:-]{0,120}$/iu;
+const FIXED_WORD = /^[a-z0-9][\w+,.:-]{0,252}$/iu;
 
 export const isFixedWord = (value: string): boolean => FIXED_WORD.test(value);
 

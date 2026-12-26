@@ -1,27 +1,21 @@
 import { useLingui } from "@lingui/react/macro";
-import { api } from "@neore/backend/api";
-import { Button } from "@neore/ui/components/button";
 import { CardContent } from "@neore/ui/components/card";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Switch } from "@neore/ui/components/switch";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import { useId } from "react";
 
 import type { SettingsCardProperties } from "@/components/settings/settings-card";
 import SettingsCard from "@/components/settings/settings-card";
-import { useOpenSettings } from "@/components/settings/settings-link";
 import SettingsRow from "@/components/settings/settings-row";
-import { useAction, useCRPC } from "@/lib/lunora/crpc";
-import { showError } from "@/lib/toast";
+import { useCRPC } from "@/lib/lunora/crpc";
 
 import { useOwnedOrganizationSecurity } from "../hooks/use-organization-security";
-import ConfirmSecondFactorDialog from "./confirm-second-factor-dialog";
+import { useSignInRule } from "../hooks/use-sign-in-rule";
+import OwnSignInFirst from "./own-sign-in-first";
 
 /** How many members without a second factor are named before the rest become a number. */
 const NAMED_MEMBERS = 5;
-
-const isLockOut = (error: unknown): boolean => (error as { data?: { code?: unknown } } | null)?.data?.code === "WOULD_LOCK_OUT";
 
 /**
  * Whether every member must sign in with a second factor or single sign-on. The owner sees who could not sign in before turning
@@ -30,8 +24,6 @@ const isLockOut = (error: unknown): boolean => (error as { data?: { code?: unkno
 const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
     const { t } = useLingui();
     const crpc = useCRPC();
-    const openSettings = useOpenSettings();
-    const queryClient = useQueryClient();
     const switchId = useId();
     const security = useOwnedOrganizationSecurity();
     const isRequired = security !== undefined && security.rules.signInRule !== null;
@@ -39,37 +31,13 @@ const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
     const isShown = isRequired || security?.features?.signInRule === true;
     const memberOptions = crpc.organization_security.functions.listMembersWithoutSecondFactor.queryOptions({}, { live: false });
     const { data: readiness } = useQuery({ ...memberOptions, enabled: isShown });
-    const setRule = useAction(api.organization_security.functions.setSignInRule);
-    const [isSaving, setIsSaving] = useState(false);
-    const [asks, setAsks] = useState<"code" | "confirm" | "setup">();
+    const { asks, isSaving, save, setAsks } = useSignInRule(security);
 
     if (!security || !isShown) {
         return null;
     }
 
-    const save = async (signInRule: "strong" | null) => {
-        setIsSaving(true);
-
-        try {
-            await setRule({ expectedRevision: security.rules.revision, organizationId: security.organizationId, signInRule });
-            setAsks(undefined);
-            toast.success(signInRule === null ? t`Two-factor sign-in is no longer required` : t`Every member now needs two-factor sign-in`);
-        } catch (error) {
-            if (isLockOut(error)) {
-                const standing = await queryClient
-                    .fetchQuery(crpc.organization_security.functions.getMySignInStanding.queryOptions({}, { live: false }))
-                    .catch(() => undefined);
-
-                setAsks(standing?.twoFactorEnabled === false ? "setup" : "code");
-            } else {
-                setAsks(undefined);
-                showError(error as Error);
-            }
-        } finally {
-            setIsSaving(false);
-            security.refresh();
-        }
-    };
+    const requireIt = async () => await save("strong", t`Every member now needs two-factor sign-in`);
 
     const missing = readiness?.members ?? [];
     const named = missing
@@ -96,7 +64,7 @@ const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
                                 if (checked) {
                                     setAsks("confirm");
                                 } else {
-                                    void save(null);
+                                    void save(null, t`Two-factor sign-in is no longer required`);
                                 }
                             }}
                         />
@@ -122,25 +90,12 @@ const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
                         : t`${missing.length} of ${readiness?.total ?? 0} members have no second factor. They are asked to set one up right away, and their API keys and paired computers stop until they do.`
                 }
                 loading={isSaving}
-                onConfirm={async () => {
-                    await save("strong");
-                }}
+                onConfirm={requireIt}
                 onOpenChange={(open) => setAsks(open ? "confirm" : undefined)}
                 open={asks === "confirm"}
                 title={t`Require two-factor sign-in?`}
             />
-            <ConfirmSecondFactorDialog
-                description={t`Enter a code first, so this rule does not lock you out yourself.`}
-                onConfirmed={async () => await save("strong")}
-                onOpenChange={(open) => setAsks(open ? "code" : undefined)}
-                open={asks === "code"}
-            />
-            {asks === "setup" && (
-                <div className="flex flex-wrap items-center gap-3 px-4 pb-4" role="alert">
-                    <p className="text-destructive text-sm">{t`Your own account has no second factor, so this would lock you out. Set it up first.`}</p>
-                    <Button onClick={() => openSettings("auth-security")} size="sm" variant="outline">{t`Open security settings`}</Button>
-                </div>
-            )}
+            <OwnSignInFirst asks={asks} onAsk={setAsks} onConfirmed={requireIt} />
         </SettingsCard>
     );
 };

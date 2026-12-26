@@ -13,7 +13,7 @@ const { functions } = api.organization_security;
 
 const fixturesFor = ({ members = [], signInRule = null }: { members?: string[]; signInRule?: "strong" | null }): LunoraFixture[] => [
     lunora(functions.getOrganizationSecurity, { auditLogSince: null, canEdit: true, organizationId: ORGANIZATION.id, revision: 1, signInRule }),
-    lunora(functions.getSecurityFeatures, { auditLog: false, signInRule: true }),
+    lunora(functions.getSecurityFeatures, { auditLog: false, signInRule: true, sso: false }),
     lunora(functions.listMembersWithoutSecondFactor, {
         members: members.map((name) => {
             return { email: `${name.toLowerCase()}@example.com`, name, userId: name };

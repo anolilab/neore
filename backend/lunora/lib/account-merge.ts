@@ -352,6 +352,7 @@ export const GLOBAL_USER_TABLES_NOT_REASSIGNED: Readonly<Record<string, string>>
     pushDevices:
         "tied to the guest's session, which ends with the guest: the notifications module drops them, and the phone registers again under the new sign-in",
     session: "better-auth's own; the guest's sessions end with the guest",
+    ssoProvider: "a guest cannot connect an identity provider (`auth/organization-sso.ts`)",
     teamMember: "a guest joins no team",
     threadFollows:
         "moved by the follows module's own step (`reassignThreadFollowsPage`, a page per mutation): a row per person and thread is unique, so where the new account already follows a thread, its row wins and the guest's is dropped",

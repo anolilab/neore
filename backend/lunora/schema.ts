@@ -2951,6 +2951,27 @@ export const schema = defineSchema({
         .index("organizationId_and_at", ["organizationId", "at"])
         .index("subjectId_and_at", ["subjectId", "at"]),
 
+    /**
+     * The domains an organization says are its own (`organization-security/domains.ts`), proved by a DNS record. Also read through
+     * better-auth's adapter (`auth/organization-sso.ts`), so its columns are part of that plugin's schema.
+     */
+    organizationDomains: defineTable({
+        createdAt: v.number(),
+        domain: v.string(),
+        organizationId: v.string(),
+        /** When the daily check first found a proved domain's record gone; unset again once it is back (`organization-security/domain-recheck.ts`). */
+        proofMissingSince: v.optional(v.number()),
+        /** The random part of the DNS record that proves it. */
+        token: v.string(),
+        verifiedAt: v.optional(v.number()),
+        /** `domain` again once it is proved. Unique, so a domain is one organization's at a time, while anybody may list it. */
+        verifiedDomain: v.optional(v.string()),
+    })
+        .externallyManaged()
+        .global()
+        .index("organizationId", ["organizationId"])
+        .index("verifiedDomain", ["verifiedDomain"], { unique: true }),
+
     organizationPolicies: defineTable({
         // The policy as canonical JSON text, written only after `auth/lib/organization-policy.ts`
         // accepted it. Text, not a typed object, so the parser stays the one place that knows its shape.
@@ -2989,8 +3010,8 @@ export const schema = defineSchema({
         organizationId: v.string(),
         // Moves on every write, so a screen never overwrites a change it did not see.
         revision: v.number(),
-        /** `strong`: a second factor or single sign-on. */
-        signInRule: v.optional(v.literal("strong")),
+        /** `strong`: a second factor or single sign-on. `sso`: the organization's own identity provider. */
+        signInRule: v.optional(v.union(v.literal("strong"), v.literal("sso"))),
         updatedAt: v.number(),
     })
         .global()
@@ -4333,6 +4354,8 @@ export const schema = defineSchema({
         /** `totp` or `passkey`. */
         secondFactorKind: v.optional(v.string()),
         signInMethod: v.optional(v.string()),
+        /** The organization whose own identity provider made this sign-in. */
+        ssoOrganizationId: v.optional(v.string()),
         token: v.string(),
         updatedAt: v.number(),
         userAgent: v.optional(v.string()),
@@ -4682,6 +4705,28 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_user_and_host", ["userId", "origin", "basePath"]),
+
+    /**
+     * An organization's identity provider (`@better-auth/sso`, `auth/organization-sso.ts`), one each. better-auth's columns: the two
+     * configurations are JSON text, encrypted because they hold the client secret.
+     */
+    ssoProvider: defineTable({
+        /** The organization's proved domains, comma-separated: kept by `organization-security/domain-store.ts`. */
+        domain: v.string(),
+        domainVerified: v.optional(v.boolean()),
+        issuer: v.string(),
+        oidcConfig: v.optional(v.string()),
+        organizationId: v.optional(v.string()),
+        providerId: v.string(),
+        samlConfig: v.optional(v.string()),
+        /** The owner who connected it. */
+        userId: v.string(),
+    })
+        .externallyManaged()
+        .global()
+        .index("organizationId", ["organizationId"], { unique: true })
+        .index("providerId", ["providerId"], { unique: true })
+        .index("userId", ["userId"]),
 
     /**
      * Where a collaborator's saved send claims live: the chat owner's shard. A collaborator's send is claimed on the owner's shard

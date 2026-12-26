@@ -18813,6 +18813,70 @@
       "relations": {},
       "shardMode": "global:d1"
     },
+    "organizationDomains": {
+      "commitOrdered": false,
+      "fields": {
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "domain": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "proofMissingSince": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "token": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "verifiedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "verifiedDomain": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "organizationId": {
+          "fields": [
+            "organizationId"
+          ],
+          "unique": false
+        },
+        "verifiedDomain": {
+          "fields": [
+            "verifiedDomain"
+          ],
+          "unique": true
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
     "organizationPolicies": {
       "commitOrdered": false,
       "fields": {
@@ -18915,11 +18979,26 @@
           "unique": false
         },
         "signInRule": {
-          "kind": "literal",
+          "kind": "union",
           "nullable": false,
           "optional": true,
           "unique": false,
-          "literal": "\"strong\""
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"sso\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"strong\""
+            }
+          ]
         },
         "updatedAt": {
           "kind": "number",
@@ -34172,6 +34251,12 @@
           "optional": true,
           "unique": false
         },
+        "ssoOrganizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "token": {
           "kind": "string",
           "nullable": false,
@@ -35773,6 +35858,82 @@
       "memory": false,
       "relations": {},
       "shardMode": "shardBy:userId"
+    },
+    "ssoProvider": {
+      "commitOrdered": false,
+      "fields": {
+        "domain": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "domainVerified": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "issuer": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "oidcConfig": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "providerId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "samlConfig": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "organizationId": {
+          "fields": [
+            "organizationId"
+          ],
+          "unique": true
+        },
+        "providerId": {
+          "fields": [
+            "providerId"
+          ],
+          "unique": true
+        },
+        "userId": {
+          "fields": [
+            "userId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
     },
     "startClaimRoutes": {
       "commitOrdered": false,

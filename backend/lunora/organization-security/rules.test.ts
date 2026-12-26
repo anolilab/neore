@@ -53,6 +53,55 @@ describe(judgeSignIn, () => {
         expect(judgeSignIn([STRONG], { ...bare, hasInstallationSso: true }, { twoFactorEnabled: false })).toStrictEqual([]);
     });
 
+    describe("the organization's own single sign-on", () => {
+        const sso = { domains: ["acme.com"], providerId: "org-sso-1" };
+        const SSO: OrganizationRules = { ...STRONG, signInRule: "sso", sso };
+        const covered = { emailDomain: "acme.com", twoFactorEnabled: true };
+        const through = session({ signInMethod: "sso", ssoOrganizationId: "org-1" });
+        const withCode = session({ secondFactorKind: "totp", signInMethod: "password" });
+
+        it("is what a covered member needs, whatever else they proved", () => {
+            expect(judgeSignIn([SSO], through, covered)).toStrictEqual([]);
+
+            for (const signIn of [withCode, session({ secondFactorKind: "passkey" }), session({ signInMethod: "oidc" }), session()]) {
+                expect(judgeSignIn([SSO], signIn, covered)).toStrictEqual([
+                    { organizationId: "org-1", organizationName: "Acme", providerId: "org-sso-1", reason: "sso" },
+                ]);
+            }
+        });
+
+        it("passes `strong` of its own organization and of no other", () => {
+            expect(judgeSignIn([{ ...STRONG, sso }], through, covered)).toStrictEqual([]);
+            expect(judgeSignIn([{ ...STRONG, organizationId: "org-3" }], through, covered)).toStrictEqual([
+                { organizationId: "org-3", organizationName: "Acme", reason: "two_factor" },
+            ]);
+        });
+
+        it("counts no more once the provider is gone, or signs the address in no longer", () => {
+            for (const rules of [STRONG, { ...STRONG, signInRule: "sso" } as OrganizationRules, { ...SSO, sso: { ...sso, domains: ["acme.de"] } }]) {
+                expect(judgeSignIn([rules], through, covered)).toMatchObject([{ reason: "two_factor" }]);
+                expect(judgeSignIn([rules], session({ ...through, secondFactorKind: "totp" } as never), covered)).toStrictEqual([]);
+            }
+        });
+
+        it("leaves an owner the second factor as a way in, and no one else", () => {
+            expect(judgeSignIn([{ ...SSO, isOwner: true }], withCode, covered)).toStrictEqual([]);
+            expect(judgeSignIn([{ ...SSO, isOwner: true }], session(), covered)).toMatchObject([{ acceptsSecondFactor: true, reason: "sso" }]);
+        });
+
+        it("asks a second factor of whom it cannot sign in: another address, or no working provider", () => {
+            for (const [rules, account] of [
+                [SSO, { emailDomain: "contractor.dev", twoFactorEnabled: true }],
+                [SSO, { ...covered, isInstallationAdmin: true }],
+                [SSO, { emailDomain: "mail.acme.com", twoFactorEnabled: true }],
+                [{ ...STRONG, signInRule: "sso" } as OrganizationRules, covered],
+            ] as const) {
+                expect(judgeSignIn([rules], withCode, account)).toStrictEqual([]);
+                expect(judgeSignIn([rules], session(), account)).toMatchObject([{ reason: "two_factor" }]);
+            }
+        });
+    });
+
     it("names every organization that refuses, and says so in its message", () => {
         const refusals = judgeSignIn([STRONG, OPEN, { ...STRONG, organizationId: "org-3", organizationName: "Beta" }], session(), { twoFactorEnabled: true });
 

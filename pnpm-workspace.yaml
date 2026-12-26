@@ -69,15 +69,19 @@ catalogs:
     motion: 15.0.3
   auth:
     # `@lunora/auth` (alpha.292) lists the `@better-auth/*` plugins as OPTIONAL peers at `>=1.7.16`, so the app installs
-    # the ones it uses (api-key, passkey) itself. Their peers pin better-call 1.4.6 / `@better-auth/utils` 0.5.1 /
+    # the ones it uses (api-key, passkey, sso) itself. Their peers pin better-call 1.4.6 / `@better-auth/utils` 0.5.1 /
     # `@better-fetch/fetch` 1.3.3: taking 1.7.6 here split api-key and passkey into two copies each. Keep both at or
     # below the `@better-auth/core` override, and move them with it. A plugin neore starts using (mcp, scim,
-    # oauth-provider, cimd, sso) is added here and to `backend/package.json`.
+    # oauth-provider, cimd) is added here and to `backend/package.json`.
     "@better-auth/api-key": 1.7.31
     "@better-auth/core": 1.7.31
     "@better-auth/passkey": 1.7.31
+    "@better-auth/sso": 1.7.31
     better-auth: 1.7.31
     jose: 6.3.1
+    # What `@better-auth/sso` speaks SAML with: read directly to check a metadata document, and by the tests as an identity provider. Keep it the
+    # version the plugin asks for, or two copies are bundled.
+    samlify: 2.15.1
   build:
     # The base class of a container-backed Durable Object (`services/document-jobs`). Exact, as Alchemy 2.0.0-beta.81 is.
     "@cloudflare/containers": 0.3.7
@@ -617,6 +621,9 @@ overrides:
   # a second rule for the 0.9 line never got a look in. An upper bound at the
   # patched version is what actually forces the re-resolve.
   "@xmldom/xmldom@<0.9.12": ">=0.9.12"
+  # `xml-crypto` 6 checks the signatures of SAML answers and calls its parser without a MIME type, which 0.9 refuses: every SAML
+  # sign-in would fail. 0.8.15 carries the same security fixes as 0.9.12.
+  "xml-crypto>@xmldom/xmldom": "0.8.15"
   # GHSA-3g3m-2fjr-6pw4, GHSA-c6wh-w8c3-cv3g and GHSA-qxr8-q827-836c are fixed only in glob 14. The consumers
   # (@expo/config, @bacons/apple-targets and workbox-build at build or prebuild time, e2b in its template builder)
   # call `glob`/`glob.sync`/`globSync` with options 14 keeps.

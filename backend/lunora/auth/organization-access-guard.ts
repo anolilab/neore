@@ -17,6 +17,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import type { AccessReader } from "../organization-security/access-reader";
 import { accessRefusalMessage, INSTALLATION_SSO_METHOD, ORGANIZATION_ACCESS_REFUSED } from "../organization-security/rules";
 import type { SecondFactorKind } from "../organization-security/rules";
+import { organizationOfProvider, SSO_OIDC_CALLBACK_PATH, SSO_SAML_CALLBACK_PATH, ssoProviderOf } from "./organization-sso";
 
 /** Setting up two-factor without a password asks for a sign-in this recent: a session left open somewhere cannot do it. */
 export const PASSWORDLESS_SETUP_WINDOW_MS = 15 * 60 * 1000;
@@ -35,6 +36,7 @@ export const SESSION_PROOF_FIELDS = {
     secondFactorAt: { input: false, required: false, type: "number" },
     secondFactorKind: { input: false, required: false, type: "string" },
     signInMethod: { input: false, required: false, type: "string" },
+    ssoOrganizationId: { input: false, required: false, type: "string" },
 } as const;
 
 export interface SessionProof {
@@ -42,6 +44,8 @@ export interface SessionProof {
     secondFactorAt?: number;
     secondFactorKind?: SecondFactorKind;
     signInMethod?: string;
+    /** The organization whose own identity provider made the sign-in. */
+    ssoOrganizationId?: string;
 }
 
 const SECOND_FACTOR_PATHS: ReadonlySet<string> = new Set(["/two-factor/verify-backup-code", "/two-factor/verify-otp", "/two-factor/verify-totp"]);
@@ -61,6 +65,8 @@ const METHOD_BY_PATH: Readonly<Record<string, string>> = {
     "/two-factor/verify-totp": "password",
     "/verify-email": "email_link",
     [PASSKEY_SIGN_IN_PATH]: "passkey",
+    [SSO_OIDC_CALLBACK_PATH]: "sso",
+    [SSO_SAML_CALLBACK_PATH]: "sso",
 };
 
 /** The method of a sign-in route, by better-auth's own path for it; `undefined` for a route that signs nobody in. */
@@ -77,13 +83,14 @@ const proofOf = (session: Record<string, unknown> | undefined): SessionProof => 
         return {};
     }
 
-    const { authenticatedAt, secondFactorAt, secondFactorKind, signInMethod } = session;
+    const { authenticatedAt, secondFactorAt, secondFactorKind, signInMethod, ssoOrganizationId } = session;
 
     return {
         ...(typeof authenticatedAt === "number" && { authenticatedAt }),
         ...(typeof secondFactorAt === "number" && { secondFactorAt }),
         ...((secondFactorKind === "passkey" || secondFactorKind === "totp") && { secondFactorKind }),
         ...(typeof signInMethod === "string" && { signInMethod }),
+        ...(typeof ssoOrganizationId === "string" && { ssoOrganizationId }),
     };
 };
 
@@ -94,9 +101,16 @@ const proofOf = (session: Record<string, unknown> | undefined): SessionProof => 
  */
 export const proofForNewSession = (
     data: Record<string, unknown>,
-    context: { currentSession?: Record<string, unknown>; now: number; passkeyCheckedPerson: boolean; path?: string; providerId?: unknown },
+    context: {
+        currentSession?: Record<string, unknown>;
+        now: number;
+        passkeyCheckedPerson: boolean;
+        path?: string;
+        providerId?: unknown;
+        ssoOrganizationId?: string;
+    },
 ): SessionProof => {
-    const { currentSession, now, passkeyCheckedPerson, path, providerId } = context;
+    const { currentSession, now, passkeyCheckedPerson, path, providerId, ssoOrganizationId } = context;
     const carried = proofOf(data);
     const secondFactor: SessionProof = path !== undefined && SECOND_FACTOR_PATHS.has(path) ? { secondFactorAt: now, secondFactorKind: "totp" } : {};
 
@@ -118,6 +132,7 @@ export const proofForNewSession = (
         authenticatedAt: now,
         signInMethod,
         ...secondFactor,
+        ...(signInMethod === "sso" && ssoOrganizationId !== undefined && { ssoOrganizationId }),
         ...(path === PASSKEY_SIGN_IN_PATH && passkeyCheckedPerson && { secondFactorAt: now, secondFactorKind: "passkey" as const }),
     };
 };
@@ -149,6 +164,8 @@ const OPEN_PATHS: ReadonlyArray<string> = [
     "/sign-in/",
     "/sign-out",
     "/sign-up/",
+    "/sso/callback/",
+    "/sso/saml2/sp/acs/",
     // The token itself opens nothing: the Worker judges the session it names on every use (`src/server.ts`).
     "/token",
     "/two-factor/enable",
@@ -412,12 +429,14 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                         session: {
                             create: {
                                 before: async (session, ctx) => {
+                                    const ssoProviderId = ssoProviderOf(ctx);
                                     const proof = proofForNewSession(session as Record<string, unknown>, {
                                         currentSession: ctx?.context.session?.session as Record<string, unknown> | undefined,
                                         now: Date.now(),
                                         passkeyCheckedPerson: ctx?.request !== undefined && checkedByPasskey.has(ctx.request),
                                         path: ctx?.path,
                                         providerId: (ctx?.params as { id?: unknown } | undefined)?.id,
+                                        ...(ctx && ssoProviderId && { ssoOrganizationId: await organizationOfProvider(ctx.context.adapter, ssoProviderId) }),
                                     });
 
                                     return { data: { ...session, ...proof } };

@@ -94,7 +94,7 @@ describe("organization security settings", () => {
     };
 
     const as = (userId: string, claims?: object) => t.withIdentity({ userId, ...(claims ?? { sessionId: `s-${userId}` }) } as never);
-    const save = async (userId: string, input: Partial<{ expectedRevision: number; signInRule: "strong" | null }> = {}, claims?: object) =>
+    const save = async (userId: string, input: Partial<{ expectedRevision: number; signInRule: "sso" | "strong" | null }> = {}, claims?: object) =>
         await as(userId, claims).action(setSignInRule as never, { expectedRevision: 0, organizationId: ORG, signInRule: "strong", ...input } as never);
 
     beforeEach(async () => {
@@ -166,8 +166,43 @@ describe("organization security settings", () => {
         flag.on = on;
 
         await expect(save(OWNER, { expectedRevision: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
-        await expect(as(OWNER).action(getSecurityFeatures as never, {} as never)).resolves.toStrictEqual({ auditLog: false, signInRule: false });
+        await expect(as(OWNER).action(getSecurityFeatures as never, {} as never)).resolves.toStrictEqual({ auditLog: false, signInRule: false, sso: false });
         await expect(save(OWNER, { expectedRevision: 1, signInRule: null })).resolves.toStrictEqual({ revision: 2 });
+    });
+
+    describe("the organization's own single sign-on as the rule", () => {
+        const connect = async (fields: object = {}) =>
+            await t.run(async (ctx: any) => {
+                await ctx.db.insert("ssoProvider", {
+                    domain: "example.com",
+                    domainVerified: true,
+                    issuer: "https://idp.example.com",
+                    organizationId: ORG,
+                    providerId: "org-sso-1",
+                    userId: OWNER,
+                    ...fields,
+                });
+            });
+
+        it("needs a working provider", async () => {
+            await expect(save(OWNER, { signInRule: "sso" })).rejects.toMatchObject({ code: "BAD_REQUEST", data: { code: "SSO_NOT_SET_UP" } });
+
+            await connect({ domainVerified: false });
+            await expect(save(OWNER, { signInRule: "sso" })).rejects.toMatchObject({ data: { code: "SSO_NOT_SET_UP" } });
+        });
+
+        it("is taken from an owner with a second factor or signed in through it, and from no other sign-in", async () => {
+            await connect();
+            await expect(save(OWNER, { signInRule: "sso" })).resolves.toStrictEqual({ revision: 1 });
+
+            await seedSession(t, "through", OWNER, { signInMethod: "sso", ssoOrganizationId: ORG });
+            await expect(save(OWNER, { expectedRevision: 1, signInRule: "sso" }, { sessionId: "through" })).resolves.toStrictEqual({ revision: 2 });
+
+            await seedSession(t, "weak", OWNER, { signInMethod: "sso", ssoOrganizationId: "org-other" });
+            await expect(save(OWNER, { expectedRevision: 2, signInRule: "sso" }, { sessionId: "weak" })).rejects.toMatchObject({
+                data: { code: "WOULD_LOCK_OUT" },
+            });
+        });
     });
 
     it("tells the owner who could not sign in, and no one else", async () => {

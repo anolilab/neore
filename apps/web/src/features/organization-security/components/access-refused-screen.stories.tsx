@@ -43,6 +43,21 @@ export const EnterCode: Story = {
     },
 };
 
+/** The organization wants its own single sign-on: one button to it. */
+export const SingleSignOn: Story = {
+    parameters: handlersFor(
+        lunora(getMySignInStanding, {
+            email: "ada@example.com",
+            hasPassword: true,
+            refusals: [{ organizationId: ORGANIZATION.id, organizationName: ORGANIZATION.name, providerId: "org-sso-acme", reason: "sso" }],
+            twoFactorEnabled: true,
+        }),
+    ),
+    play: async ({ canvasElement }) => {
+        await within(canvasElement).findByRole("button", { name: "Continue to sign-in" }, WAIT);
+    },
+};
+
 /** No second factor yet, on an account with a password. */
 export const SetUp: Story = {
     parameters: handlersFor(refused("two_factor_setup")),

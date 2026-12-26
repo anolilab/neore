@@ -259,7 +259,7 @@ An organization's owner can have archived chats of the organization deleted afte
 An organization's owner can ask every member to sign in with a second factor: Settings → Organization → **Require two-factor sign-in**.
 If you do not see it, the feature is not available for your organization yet.
 
-- **What counts**: a code from an authenticator app, a passkey that checks your face, finger or PIN, or single sign-on. A magic link, an
+- **What counts**: a code from an authenticator app, a passkey that checks your face, finger or PIN, or [single sign-on](#company-domains-and-single-sign-on). A magic link, an
   emailed code, or a Google, GitHub or Microsoft account alone does not, so you are asked for a code after it.
 - **Who it covers**: every member, for their whole account, on the web, in the apps and with API keys and paired computers. It starts at once,
   also for members who are already signed in.
@@ -271,6 +271,38 @@ If you do not see it, the feature is not available for your organization yet.
 - **Before you turn it on**, you see which members have no second factor yet. Your own sign-in must meet the rule first, so you cannot lock
   yourself out. Keep your backup codes: if an organization's only owner loses the authenticator app and the backup codes, support has to reset the rule.
 - A member cannot turn two-factor off while an organization requires it.
+
+### Company Domains and Single Sign-On
+
+An organization's owner can let members sign in through the company's own identity provider, such as Okta, Microsoft Entra or Google Workspace.
+Both settings are in Settings → Organization. If you do not see them, the feature is not available for your organization yet.
+
+**1. Verify a domain.** Add your domain under **Company domains**. Neore shows a TXT record to add to the domain's DNS; add it and choose **Check now**.
+A domain belongs to one organization at a time, and `acme.com` does not include `mail.acme.com`: add that one too if people use it.
+Leave the record in place. Neore looks for it every day; if it is gone, the owners get an email, and after a week the domain is no longer verified.
+
+**2. Connect the provider.** Under **Single sign-on**, choose **Set up**:
+
+- **OpenID Connect**: enter the redirect address Neore shows at your provider, then the issuer address, client ID and client secret here.
+- **SAML**: enter the ACS address and the entity ID Neore shows at your provider, then paste its metadata document here. The provider has to sign its assertions and
+  send the person's email address. Sign-ins start from Neore, not from the provider's app list.
+
+**3. Sign in.** Members choose **Sign in with your company** on the sign-in page and enter their work email.
+
+- Your provider signs in addresses of your verified domains only, and only people who are in the organization.
+- Someone who already has a Neore account accepts the organization's invitation first, signed in the way they are used to.
+- It does not create accounts on its own: someone without one needs an invitation to Neore and an open invitation to the organization.
+- Removing someone from the organization ends this way in for them, even while your provider still knows them. The other way around, disabling someone
+  at your provider stops new sign-ins, but ends no session and no API key: remove them from the organization as well.
+- Connect a provider that your organization runs, or a tenant of its own. On an issuer that strangers share, anybody could claim one of your addresses.
+- Changing the connection asks for a sign-in or a two-factor code from the last 15 minutes, in the browser or the desktop app.
+
+**Require it.** Turn on **Require single sign-on** and members with an address of a verified domain can sign in no other way. It starts at once.
+
+- Members with another address, such as contractors, need two-factor sign-in instead.
+- An owner can still sign in with two-factor, so an outage of your provider does not lock the organization out. Set two-factor up before you need it.
+- API keys and paired computers of a member work once the member has signed in this way.
+- If you remove the connection or the last verified domain while it is required, every member needs two-factor sign-in instead.
 
 ### Organization Settings
 

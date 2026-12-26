@@ -5,12 +5,13 @@ import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { scheduleOrganizationHostTokenCheck } from "../acp/gateway-token-eligibility";
 import { getMemberByOrganizationAndUser, getOrganization } from "../auth/lib/better-auth-queries";
-import { signInStanding } from "../auth/lib/sign-in-standing";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { MAX_LENGTH } from "../lib/validators";
 import type { AuditEvent } from "./audit-record";
 import { insertAuditEvent } from "./audit-record";
-import type { OrganizationRules, SessionSignIn } from "./rules";
+import { domainOfEmail } from "./domain-name";
+import { requireOwnSession } from "./own-session";
+import type { OrganizationRules } from "./rules";
 import { judgeSignIn } from "./rules";
 
 const conflict = () => new LunoraError("CONFLICT", "The organization's security settings changed since you opened them. Reload to see the change.");
@@ -18,21 +19,8 @@ const conflict = () => new LunoraError("CONFLICT", "The organization's security 
 /** `BAD_REQUEST` with this in `data.code`: the caller's own sign-in would not pass the rule they are about to set. */
 export const WOULD_LOCK_OUT = "WOULD_LOCK_OUT";
 
-/** The owner's own web session, from the primary. An app's grant or a session another person opened is not one. */
-const requireOwnSession = async (ctx: MutationCtx, sessionId: string | null, userId: string): Promise<SessionSignIn> => {
-    const session = sessionId === null ? null : await ctx.db.session.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("session", sessionId) } });
-
-    if (!session || signInStanding(session, { now: ctx.now, userId, viaGrant: false }) !== "own" || session.clientGrant === "mobile") {
-        throw new LunoraError("FORBIDDEN", "Open Neore in your browser to change the organization's security settings");
-    }
-
-    return {
-        impersonated: false,
-        kind: "session",
-        ...((session.secondFactorKind === "passkey" || session.secondFactorKind === "totp") && { secondFactorKind: session.secondFactorKind }),
-        ...(session.signInMethod && { signInMethod: session.signInMethod }),
-    };
-};
+/** `BAD_REQUEST` with this in `data.code`: `sso` was asked for with no working identity provider. */
+export const SSO_NOT_SET_UP = "SSO_NOT_SET_UP";
 
 /** On keeps the start it has: turning the log on again after a pause starts a new one. */
 const nextAuditLogSince = (wanted: boolean | undefined, current: number | undefined, now: number): number | undefined => {
@@ -82,17 +70,18 @@ export const saveRules = internalMutation
     .input({
         expectedRevision: v.number(),
         organizationId: v.string().max(MAX_LENGTH.id),
-        rules: v.object({ auditLog: v.optional(v.boolean()), signInRule: v.optional(v.union(v.literal("strong"), v.null())) }),
+        rules: v.object({ auditLog: v.optional(v.boolean()), signInRule: v.optional(v.union(v.literal("strong"), v.literal("sso"), v.null())) }),
         sessionId: v.union(v.string().max(MAX_LENGTH.id), v.null()),
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.object({ revision: v.number() }))
     .mutation(async ({ args, ctx }) => {
         const { expectedRevision, organizationId, rules, sessionId, userId } = args;
-        const [member, organization, row] = await Promise.all([
+        const [member, organization, row, provider] = await Promise.all([
             getMemberByOrganizationAndUser(ctx, organizationId, userId, "primary"),
             getOrganization(ctx, organizationId),
             ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId } }),
+            ctx.db.ssoProvider.findFirst({ consistency: "primary", where: { domainVerified: true, organizationId } }),
         ]);
 
         if (member?.role !== "owner" || !organization) {
@@ -105,8 +94,18 @@ export const saveRules = internalMutation
             throw conflict();
         }
 
+        if (rules.signInRule === "sso" && !provider) {
+            throw new LunoraError("BAD_REQUEST", "Connect your identity provider first", { data: { code: SSO_NOT_SET_UP } });
+        }
+
         const signInRule = rules.signInRule === undefined ? row?.signInRule : (rules.signInRule ?? undefined);
-        const next: OrganizationRules = { organizationId, organizationName: organization.name, ...(signInRule && { signInRule }) };
+        const next: OrganizationRules = {
+            isOwner: true,
+            organizationId,
+            organizationName: organization.name,
+            ...(signInRule && { signInRule }),
+            ...(provider && { sso: { domains: provider.domain.split(","), providerId: provider.providerId } }),
+        };
         const user = await ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", userId) } });
 
         // A guest's account ends when they sign up, and what a log says of them would not follow (`lib/account-merge.ts`).
@@ -114,7 +113,13 @@ export const saveRules = internalMutation
             throw new LunoraError("FORBIDDEN", "Create an account to change the organization's security settings");
         }
 
-        if (judgeSignIn([next], signIn, { twoFactorEnabled: user?.twoFactorEnabled === true }).length > 0) {
+        if (
+            judgeSignIn([next], signIn, {
+                emailDomain: domainOfEmail(user?.email ?? ""),
+                isInstallationAdmin: user?.role === "admin",
+                twoFactorEnabled: user?.twoFactorEnabled === true,
+            }).length > 0
+        ) {
             throw new LunoraError("BAD_REQUEST", "Your own sign-in does not meet this rule yet, so it would lock you out. Confirm two-factor first.", {
                 data: { code: WOULD_LOCK_OUT },
             });

@@ -15,6 +15,7 @@ import { authLogger } from "../lib/logger";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import type { AuditKind } from "../organization-security/audit-kinds";
 import { AUDIT_SUPPORT_ACTOR } from "../organization-security/audit-kinds";
+import { SSO_PROVIDER_PREFIX } from "../organization-security/sso-provider";
 import { signInMethodOf } from "./organization-access-guard";
 
 type AuditDatabase = Pick<D1DatabaseLike, "prepare">;
@@ -340,7 +341,15 @@ export const organizationAudit = (sink?: AuditSink) => {
                                     const userId = text(account.userId);
 
                                     if (sink && userId !== undefined) {
-                                        await sink({ accountId: userId, actorId: userId, kind: "account.linked", to: text(account.providerId) });
+                                        const providerId = text(account.providerId);
+
+                                        // An organization's provider has a made-up id, which would say nothing in the log.
+                                        await sink({
+                                            accountId: userId,
+                                            actorId: userId,
+                                            kind: "account.linked",
+                                            to: providerId?.startsWith(SSO_PROVIDER_PREFIX) ? "sso" : providerId,
+                                        });
                                     }
                                 },
                             },

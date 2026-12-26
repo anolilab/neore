@@ -49,6 +49,7 @@ import { Route as AuthSignInRouteImport } from './routes/auth/sign-in'
 import { Route as AuthSignOutRouteImport } from './routes/auth/sign-out'
 import { Route as AuthSignUpRouteImport } from './routes/auth/sign-up'
 import { Route as AuthSignedOutRouteImport } from './routes/auth/signed-out'
+import { Route as AuthSsoRouteImport } from './routes/auth/sso'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
@@ -285,6 +286,11 @@ const AuthSignUpRoute = AuthSignUpRouteImport.update({
 const AuthSignedOutRoute = AuthSignedOutRouteImport.update({
   id: '/signed-out',
   path: '/signed-out',
+  getParentRoute: () => AuthRouteRoute,
+} as any)
+const AuthSsoRoute = AuthSsoRouteImport.update({
+  id: '/sso',
+  path: '/sso',
   getParentRoute: () => AuthRouteRoute,
 } as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
@@ -527,6 +533,7 @@ export interface FileRoutesByFullPath {
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
   '/auth/signed-out': typeof AuthSignedOutRoute
+  '/auth/sso': typeof AuthSsoRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
@@ -600,6 +607,7 @@ export interface FileRoutesByTo {
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
   '/auth/signed-out': typeof AuthSignedOutRoute
+  '/auth/sso': typeof AuthSsoRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
@@ -681,6 +689,7 @@ export interface FileRoutesById {
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
   '/auth/signed-out': typeof AuthSignedOutRoute
+  '/auth/sso': typeof AuthSsoRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
@@ -763,6 +772,7 @@ export interface FileRouteTypes {
     | '/auth/sign-out'
     | '/auth/sign-up'
     | '/auth/signed-out'
+    | '/auth/sso'
     | '/docs/$'
     | '/oauth/client.json'
     | '/page-manifest/$pageId'
@@ -836,6 +846,7 @@ export interface FileRouteTypes {
     | '/auth/sign-out'
     | '/auth/sign-up'
     | '/auth/signed-out'
+    | '/auth/sso'
     | '/docs/$'
     | '/oauth/client.json'
     | '/page-manifest/$pageId'
@@ -916,6 +927,7 @@ export interface FileRouteTypes {
     | '/auth/sign-out'
     | '/auth/sign-up'
     | '/auth/signed-out'
+    | '/auth/sso'
     | '/docs/$'
     | '/oauth/client.json'
     | '/page-manifest/$pageId'
@@ -1274,6 +1286,13 @@ declare module '@tanstack/react-router' {
       path: '/signed-out'
       fullPath: '/auth/signed-out'
       preLoaderRoute: typeof AuthSignedOutRouteImport
+      parentRoute: typeof AuthRouteRoute
+    }
+    '/auth/sso': {
+      id: '/auth/sso'
+      path: '/sso'
+      fullPath: '/auth/sso'
+      preLoaderRoute: typeof AuthSsoRouteImport
       parentRoute: typeof AuthRouteRoute
     }
     '/dashboard/': {
@@ -1635,6 +1654,7 @@ interface AuthRouteRouteChildren {
   AuthSignOutRoute: typeof AuthSignOutRoute
   AuthSignUpRoute: typeof AuthSignUpRoute
   AuthSignedOutRoute: typeof AuthSignedOutRoute
+  AuthSsoRoute: typeof AuthSsoRoute
   AuthTwoFactorOtpRoute: typeof AuthTwoFactorOtpRoute
   AuthTwoFactorIndexRoute: typeof AuthTwoFactorIndexRoute
   AuthAcceptInvitationInvitationIdIndexRoute: typeof AuthAcceptInvitationInvitationIdIndexRoute
@@ -1652,6 +1672,7 @@ const AuthRouteRouteChildren: AuthRouteRouteChildren = {
   AuthSignOutRoute: AuthSignOutRoute,
   AuthSignUpRoute: AuthSignUpRoute,
   AuthSignedOutRoute: AuthSignedOutRoute,
+  AuthSsoRoute: AuthSsoRoute,
   AuthTwoFactorOtpRoute: AuthTwoFactorOtpRoute,
   AuthTwoFactorIndexRoute: AuthTwoFactorIndexRoute,
   AuthAcceptInvitationInvitationIdIndexRoute:

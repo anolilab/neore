@@ -169,7 +169,7 @@ describe("the organization audit log", () => {
             expect(await rows()).toMatchObject([{ actorId: OWNER, subjectId: "deleted-user" }]);
         });
 
-        it.each(["My secret project", "nk_abc def", "Zoë", "", "=1+1", "a".repeat(200), "line\nbreak"])("keeps no text a person typed (%j)", async (text) => {
+        it.each(["My secret project", "nk_abc def", "Zoë", "", "=1+1", "a".repeat(254), "line\nbreak"])("keeps no text a person typed (%j)", async (text) => {
             await turnOn();
             await run(async (ctx) => await recordAuditEvent(ctx, ORG, { actorId: OWNER, from: text, kind: "policy.changed", to: text }));
 

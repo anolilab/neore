@@ -32,3 +32,21 @@ minutes on the same row better-auth's own lockout uses, and clears the count on 
 
 An organization can require two-factor of someone who only ever used Google or a magic link, so `twoFactor({ allowPasswordless: true })` lets them set it up. What the
 password would have proved is asked another way: a sign-in within 15 minutes to turn it on, a confirmed code in this session to turn it off or read new backup codes.
+
+## Single sign-on: what the identity provider is trusted with
+
+An identity provider asserts whatever address its administrator types. Better Auth's plugin lets any organization admin register one for any domain and joins people by
+that domain, so its management routes are not served. Ours take the domains from the organization's proved list and nothing else from the caller.
+
+Whoever controls a domain's DNS can in the end receive its mail and use a magic link. The one who runs the identity provider is not always that person, and no mail tells the account's holder. So an
+account that was there before opens only for a member, which its holder became by accepting: an invitation an owner sent alone opens nothing. It is judged where the rows are written, not in the callback,
+so a route the plugin adds later is held to it as well.
+
+The issuer's endpoints are looked up once, while connecting, and stored. The plugin accepts only issuers the operator listed as trusted origins, which cannot work for owners' own
+providers, so `discover` runs its lookup with another test: https and a public host for every address the document names. The plugin tests the host again before each request.
+
+## Why `sso` falls back to a second factor
+
+A rule nobody can pass locks an organization out. A provider that was removed, a domain that was taken back and a contractor with another address all end there, so each is asked for the
+next strongest thing instead of being refused for good: what `strong` asks, a second factor or the installation's own single sign-on. Owners keep the second factor as a way in while the provider works, too: an outage or a wrong certificate would otherwise shut
+out the only people who can fix it.

@@ -572,6 +572,8 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     organization: "better-auth organizations; org-scoped",
     organizationAuditEvents:
         "an organization's audit log; written past RLS by `organization-security/audit-record.ts`, read only by the procedures of `audit-log.ts`, which prove the owner role",
+    organizationDomains:
+        "the domains an organization proved; read and written only by the procedures of `organization-security/domains.ts`, which prove the owner role, and by better-auth's adapter",
     organizationPolicies: "an organization's policy document; the owner writes and any member reads, both decided by the caller's active-organization role",
     organizationPolicyCreations:
         "the exclusive admission for an organization's first policy row; internal to `setOrganizationPolicy`, no client reads or writes it",
@@ -613,6 +615,7 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     skillHistory: "`userId` is the EDITOR (an org admin edits another member's skill); read under the skill's rule",
     skillRatings: "public ratings of public skills, aggregated across users",
     skillStats: "per-skill counters with no owner, bumped by any user of a public skill",
+    ssoProvider: "better-auth's own table: an organization's identity provider, its configuration encrypted; reached through its adapter by owner-only routes",
     startClaimRoutes:
         "the owner shards that hold an erased collaborator's saved send claims: written by the claim's writer, read only by the erasure sweep (internal); no client reads it",
     streamDeltas: "no owner column; read by `streamId` only after the parent `streamingMessages` row passed its policy",
