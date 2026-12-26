@@ -229,6 +229,21 @@ The organization settings show who shared a chat, stopped sharing it or changed 
 The organization's owner can also see the events of the whole organization; an invite to one person is not part of that list. A chat's own
 history is under **Sharing history** in its share menu. Events are kept for 12 months.
 
+### Audit Log
+
+An organization's owner can keep an audit log: Settings → Organization → **Keep an audit log**. If you do not see it, the feature is not available
+for your organization yet. It is off until an owner turns it on, and records nothing from before.
+
+- **What it records**: sign-ins of members and how they were proved, two-factor, passkeys, passwords, API keys and paired computers being added or
+  removed, members and invitations, teams, and changes to the organization, its policy, its security rules and its plan. It also records when Neore support
+  acts as a member, and when the log itself is turned on, off or exported.
+- **What it never holds**: anything from a chat or a file, a key, a password, or the new value of a setting. It says which setting changed, not to what.
+- **Who can read it**: owners only. You can filter by kind and person, and export everything as CSV or JSON.
+- **How long**: 12 months for each event. Turning the log off stops new events; earlier ones stay until their 12 months are over.
+- If a member deletes their account, their events stay, without their name.
+
+Sharing of chats has its own list, [Sharing History](#sharing-history).
+
 ### Delete Old Archived Chats
 
 An organization's owner can have archived chats of the organization deleted after 30, 90 or 365 days: Settings → Organization → **Delete old archived chats**. It is off by default, and deleted chats cannot be recovered.

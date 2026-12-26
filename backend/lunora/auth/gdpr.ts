@@ -13,6 +13,7 @@ import { schedulePrune } from "../agent/org-share-jobs";
 import { BATCH, deleteOneByOne, full, type BatchResult } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { scheduleNotePrune } from "../project-notes/sweep";
+import { recordAuditEvent } from "../organization-security/audit-record";
 
 /** Every session of the user (`session.userId` is indexed). */
 export const deleteSessionsOf = async (ctx: MutationCtx, userId: string): Promise<void> => {
@@ -114,6 +115,8 @@ export const deleteIdentityRows = async (ctx: MutationCtx, rows: IdentityRows): 
     const organizationIds = new Set(rows.members.map((row) => row.organizationId));
 
     for (const organizationId of organizationIds) {
+        // Written without the account's id: the member rows are gone, and the log's own erasure (`audit-gdpr.ts`) need not find this one.
+        await recordAuditEvent(ctx, organizationId, { actorId: DELETED_USER_MARKER, kind: "member.left", to: "account_deleted" });
         await schedulePrune(ctx, organizationId);
         await scheduleNotePrune(ctx, organizationId);
     }

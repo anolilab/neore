@@ -302,6 +302,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.sharing_history.retention.sweepExpiredSharingEvents,
         schedule: { hourUTC: 5, kind: "daily", minuteUTC: 10 },
     },
+    // Audit-log rows past their 12 months (`organization-security/audit-gdpr.ts`); a daily pass in pages.
+    {
+        name: "sweepExpiredAuditEvents",
+        ref: internal.organization_security.audit_gdpr.sweepExpiredAuditEvents,
+        schedule: { hourUTC: 5, kind: "daily", minuteUTC: 25 },
+    },
     // Erasing markers of the admin cleanup whose user is gone, left by a release that failed every retry (`lib/account-moves-sweep.ts`).
     {
         name: "sweepOrphanedEraseMarkers",

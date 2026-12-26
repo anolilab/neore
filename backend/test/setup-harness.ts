@@ -40,6 +40,7 @@ vi.mock(import("@lunora/testing"), async (importOriginal) => {
  */
 vi.mock(import("../lunora/organization-security/access-worker"), () => {
     return {
+        auditAccountEvent: async () => {},
         credentialAccess: async () => {
             return { status: "ok" as const };
         },

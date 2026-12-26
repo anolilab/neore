@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { useOpenSettings } from "@/components/settings/settings-link";
 import { useActiveOrganization } from "@/features/auth/hooks/organization-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import AuditLogCard from "@/features/organization-security/components/audit-log-card";
 import SignInRuleCard from "@/features/organization-security/components/sign-in-rule-card";
 import SharingHistoryCard from "@/features/sharing-history/components/sharing-history-card";
 
@@ -50,6 +51,8 @@ const OrganizationSettingsCards = ({ className, classNames }: AuthCardProps) => 
             <OrganizationRetentionCard classNames={classNames} />
 
             <SignInRuleCard classNames={classNames} />
+
+            <AuditLogCard classNames={classNames} />
 
             <SharingHistoryCard classNames={classNames} />
 

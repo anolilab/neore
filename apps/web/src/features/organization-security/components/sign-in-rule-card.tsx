@@ -12,12 +12,10 @@ import type { SettingsCardProperties } from "@/components/settings/settings-card
 import SettingsCard from "@/components/settings/settings-card";
 import { useOpenSettings } from "@/components/settings/settings-link";
 import SettingsRow from "@/components/settings/settings-row";
-import { useActiveOrganization } from "@/features/auth/hooks/organization-management";
-import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
-import { useSecurityFeatures } from "../hooks/use-security-features";
+import { useOwnedOrganizationSecurity } from "../hooks/use-organization-security";
 import ConfirmSecondFactorDialog from "./confirm-second-factor-dialog";
 
 /** How many members without a second factor are named before the rest become a number. */
@@ -30,28 +28,22 @@ const isLockOut = (error: unknown): boolean => (error as { data?: { code?: unkno
  * it on; an owner whose own sign-in would not pass is asked for a code first, so nobody shuts themselves out.
  */
 const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
-    const { authClient } = useAuth();
     const { t } = useLingui();
     const crpc = useCRPC();
     const openSettings = useOpenSettings();
     const queryClient = useQueryClient();
     const switchId = useId();
-    const { data: organization } = useActiveOrganization(authClient);
-    const options = crpc.organization_security.functions.getOrganizationSecurity.queryOptions({}, { live: false });
-    const { data } = useQuery(options);
-    // The answer names the organization it was read in: one for another says nothing about this one.
-    const isOwn = data !== undefined && organization !== undefined && organization !== null && data.organizationId === organization.id;
-    const isOwner = isOwn && data.canEdit;
-    const features = useSecurityFeatures(isOwner ? organization.id : undefined);
-    const isRequired = isOwn && data.signInRule !== null;
-    const isShown = isOwner && (isRequired || features?.signInRule === true);
+    const security = useOwnedOrganizationSecurity();
+    const isRequired = security !== undefined && security.rules.signInRule !== null;
+    // A rule that is on keeps its switch when the feature is taken away, so the owner can end it.
+    const isShown = isRequired || security?.features?.signInRule === true;
     const memberOptions = crpc.organization_security.functions.listMembersWithoutSecondFactor.queryOptions({}, { live: false });
     const { data: readiness } = useQuery({ ...memberOptions, enabled: isShown });
     const setRule = useAction(api.organization_security.functions.setSignInRule);
     const [isSaving, setIsSaving] = useState(false);
     const [asks, setAsks] = useState<"code" | "confirm" | "setup">();
 
-    if (!isShown) {
+    if (!security || !isShown) {
         return null;
     }
 
@@ -59,7 +51,7 @@ const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
         setIsSaving(true);
 
         try {
-            await setRule({ expectedRevision: data.revision, organizationId: organization.id, signInRule });
+            await setRule({ expectedRevision: security.rules.revision, organizationId: security.organizationId, signInRule });
             setAsks(undefined);
             toast.success(signInRule === null ? t`Two-factor sign-in is no longer required` : t`Every member now needs two-factor sign-in`);
         } catch (error) {
@@ -75,7 +67,7 @@ const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
             }
         } finally {
             setIsSaving(false);
-            void queryClient.invalidateQueries({ queryKey: options.queryKey });
+            security.refresh();
         }
     };
 

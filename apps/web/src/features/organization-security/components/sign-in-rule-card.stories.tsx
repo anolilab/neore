@@ -12,8 +12,8 @@ import SignInRuleCard from "./sign-in-rule-card";
 const { functions } = api.organization_security;
 
 const fixturesFor = ({ members = [], signInRule = null }: { members?: string[]; signInRule?: "strong" | null }): LunoraFixture[] => [
-    lunora(functions.getOrganizationSecurity, { canEdit: true, organizationId: ORGANIZATION.id, revision: 1, signInRule }),
-    lunora(functions.getSecurityFeatures, { signInRule: true }),
+    lunora(functions.getOrganizationSecurity, { auditLogSince: null, canEdit: true, organizationId: ORGANIZATION.id, revision: 1, signInRule }),
+    lunora(functions.getSecurityFeatures, { auditLog: false, signInRule: true }),
     lunora(functions.listMembersWithoutSecondFactor, {
         members: members.map((name) => {
             return { email: `${name.toLowerCase()}@example.com`, name, userId: name };

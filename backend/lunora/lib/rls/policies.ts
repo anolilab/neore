@@ -570,6 +570,8 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     memberCredits: "org billing rows managed by org and platform admins",
     nodeExecutions: "no owner column; internal only",
     organization: "better-auth organizations; org-scoped",
+    organizationAuditEvents:
+        "an organization's audit log; written past RLS by `organization-security/audit-record.ts`, read only by the procedures of `audit-log.ts`, which prove the owner role",
     organizationPolicies: "an organization's policy document; the owner writes and any member reads, both decided by the caller's active-organization role",
     organizationPolicyCreations:
         "the exclusive admission for an organization's first policy row; internal to `setOrganizationPolicy`, no client reads or writes it",

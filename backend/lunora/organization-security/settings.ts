@@ -8,6 +8,8 @@ import { getMemberByOrganizationAndUser, getOrganization } from "../auth/lib/bet
 import { signInStanding } from "../auth/lib/sign-in-standing";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { MAX_LENGTH } from "../lib/validators";
+import type { AuditEvent } from "./audit-record";
+import { insertAuditEvent } from "./audit-record";
 import type { OrganizationRules, SessionSignIn } from "./rules";
 import { judgeSignIn } from "./rules";
 
@@ -32,11 +34,55 @@ const requireOwnSession = async (ctx: MutationCtx, sessionId: string | null, use
     };
 };
 
+/** On keeps the start it has: turning the log on again after a pause starts a new one. */
+const nextAuditLogSince = (wanted: boolean | undefined, current: number | undefined, now: number): number | undefined => {
+    if (wanted === undefined) {
+        return current;
+    }
+
+    return wanted ? (current ?? now) : undefined;
+};
+
+interface Recorded {
+    auditLogSince?: number;
+    signInRule?: string;
+}
+
+/** What a save changed, in the log that was on before it or is on after it: turning the log off is its own last entry. Never throws. */
+const recordChanges = async (
+    ctx: MutationCtx,
+    organizationId: string,
+    actorId: string,
+    { after, before }: { after: Recorded; before: Recorded },
+): Promise<void> => {
+    if (after.auditLogSince === undefined && before.auditLogSince === undefined) {
+        return;
+    }
+
+    const events: AuditEvent[] = [];
+
+    if ((after.auditLogSince === undefined) !== (before.auditLogSince === undefined)) {
+        events.push({ actorId, kind: after.auditLogSince === undefined ? "audit_log.turned_off" : "audit_log.turned_on" });
+    }
+
+    if (after.signInRule !== before.signInRule) {
+        events.push({ actorId, from: before.signInRule ?? "none", kind: "security.sign_in_rule_changed", to: after.signInRule ?? "none" });
+    }
+
+    for (const event of events) {
+        try {
+            await insertAuditEvent(ctx, organizationId, event);
+        } catch (error) {
+            ctx.log.error("audit.event_write_failed", { error, kind: event.kind, organizationId });
+        }
+    }
+};
+
 export const saveRules = internalMutation
     .input({
         expectedRevision: v.number(),
         organizationId: v.string().max(MAX_LENGTH.id),
-        rules: v.object({ signInRule: v.optional(v.union(v.literal("strong"), v.null())) }),
+        rules: v.object({ auditLog: v.optional(v.boolean()), signInRule: v.optional(v.union(v.literal("strong"), v.null())) }),
         sessionId: v.union(v.string().max(MAX_LENGTH.id), v.null()),
         userId: v.string().max(MAX_LENGTH.id),
     })
@@ -63,18 +109,24 @@ export const saveRules = internalMutation
         const next: OrganizationRules = { organizationId, organizationName: organization.name, ...(signInRule && { signInRule }) };
         const user = await ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", userId) } });
 
+        // A guest's account ends when they sign up, and what a log says of them would not follow (`lib/account-merge.ts`).
+        if (user?.isAnonymous === true) {
+            throw new LunoraError("FORBIDDEN", "Create an account to change the organization's security settings");
+        }
+
         if (judgeSignIn([next], signIn, { twoFactorEnabled: user?.twoFactorEnabled === true }).length > 0) {
             throw new LunoraError("BAD_REQUEST", "Your own sign-in does not meet this rule yet, so it would lock you out. Confirm two-factor first.", {
                 data: { code: WOULD_LOCK_OUT },
             });
         }
 
+        const auditLogSince = nextAuditLogSince(rules.auditLog, row?.auditLogSince, ctx.now);
         const revision = expectedRevision + 1;
 
         if (row) {
             const { applied } = await ctx.db.patchIf("organizationSecurity", row._id, {
                 // `null` removes the column: clearing a rule leaves nothing stored.
-                patch: { revision, signInRule: signInRule ?? (null as never), updatedAt: ctx.now },
+                patch: { auditLogSince: auditLogSince ?? (null as never), revision, signInRule: signInRule ?? (null as never), updatedAt: ctx.now },
                 where: { revision: row.revision },
             });
 
@@ -83,12 +135,23 @@ export const saveRules = internalMutation
             }
         } else {
             try {
-                await ctx.db.insert("organizationSecurity", { organizationId, revision, ...(signInRule && { signInRule }), updatedAt: ctx.now });
+                await ctx.db.insert("organizationSecurity", {
+                    organizationId,
+                    revision,
+                    updatedAt: ctx.now,
+                    ...(auditLogSince !== undefined && { auditLogSince }),
+                    ...(signInRule && { signInRule }),
+                });
             } catch (error) {
                 // Another owner's first save won the unique key.
                 throw isUniqueViolation(error) ? conflict() : error;
             }
         }
+
+        await recordChanges(ctx, organizationId, userId, {
+            after: { auditLogSince, signInRule },
+            before: { auditLogSince: row?.auditLogSince, signInRule: row?.signInRule },
+        });
 
         // A computer's gateway token outlives the sign-in that got it: those of members the rule shuts out end now.
         await scheduleOrganizationHostTokenCheck(ctx, organizationId);

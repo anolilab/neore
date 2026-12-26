@@ -10,6 +10,7 @@ import { ORGANIZATION_SECURITY_FEATURES } from "../env";
 import { readFeatureFlag } from "../lib/feature-flag";
 
 export const SECURITY_FEATURE_FLAGS = {
+    auditLog: "organization-audit-log",
     signInRule: "organization-sign-in-rule",
 } as const;
 

@@ -53,6 +53,7 @@ import { isAppVersion } from "./lib/app-version";
 import { recordJobResult, serversToKeep, stopJobOfCall } from "./lib/jobs";
 import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./internal";
 import { noteShardActivity } from "../lib/shard-housekeeping";
+import { recordAccountAuditEvent } from "../organization-security/audit-record";
 import { readLoadWarnings } from "./lib/load";
 import { isOwnBrowser, ownBrowserTools } from "./lib/extension";
 import { announceNewDevice, assertMayPair, assertRoomForDevice, insertDevice } from "./lib/register";
@@ -372,6 +373,12 @@ export const revokeDevice = authMutation
             }
 
             await ctx.db.delete("devices", revoked._id);
+            await recordAccountAuditEvent(
+                ctx,
+                userId,
+                { actorId: userId, itemId: revoked._id as string, kind: "computer.removed" },
+                `removed:${revoked._id as string}`,
+            );
         }
 
         ctx.log.event("devices.revoke_device", { hosts: hosts.length, revoked: true });

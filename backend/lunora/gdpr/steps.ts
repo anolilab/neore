@@ -400,6 +400,17 @@ export const collectSharingHistory = internalAction.input({ userId: v.string() }
     return [...asActor, ...asSubject].toSorted((left, right) => left.at - right.at);
 });
 
+/** What the audit logs of the user's organizations say about them: what, when, and whether they did it. No other person in it. */
+export const collectOrganizationAuditEvents = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
+    const pagesOf = async (role: "actor" | "subject") =>
+        await readAllPages(
+            async (cursor) => await context.runQuery(internal.organization_security.audit_gdpr.listAuditEventsForExport, { cursor, role, userId }),
+        );
+    const events = [...(await pagesOf("actor")), ...(await pagesOf("subject"))];
+
+    return events.toSorted((left, right) => left.at - right.at);
+});
+
 export const collectConversations = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
     // OPTIMIZED: Use paginated approach to handle large datasets safely
     // Process threads in batches to prevent memory exhaustion and timeouts
@@ -1078,6 +1089,8 @@ export const generateExportFile = internalAction
         // Notifications and push subscriptions (`notifications/gdpr.ts`). Optional
         // for the same in-flight-replay reason as `threadTags`.
         notifications: v.optional(v.any()),
+        // The audit logs of the user's organizations (`collectOrganizationAuditEvents`). Optional for the same in-flight-replay reason.
+        organizationAuditEvents: v.optional(v.any()),
         // Pages, their comments and grants (`pages/gdpr.ts`). Optional for the
         // same in-flight-replay reason as `threadTags`.
         pages: v.optional(v.any()),
@@ -1454,6 +1467,7 @@ export const generateExportFile = internalAction
             mcpEvents: args.mcpEvents ?? { events: [] },
             memories: args.memories ?? { digests: [], memories: [] },
             notifications: args.notifications ?? { notifications: [], pushSubscriptions: [] },
+            organizationAuditEvents: args.organizationAuditEvents ?? [],
             orgShares: { shares: orgShares.section.follows, truncated: orgShares.section.truncated },
             pages: args.pages ?? { comments: [], favorites: [], grants: [], pages: [] },
             plugins,

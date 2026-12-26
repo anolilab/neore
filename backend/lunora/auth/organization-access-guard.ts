@@ -63,7 +63,8 @@ const METHOD_BY_PATH: Readonly<Record<string, string>> = {
     [PASSKEY_SIGN_IN_PATH]: "passkey",
 };
 
-const methodOf = (path: string | undefined, providerId: unknown): string | undefined => {
+/** The method of a sign-in route, by better-auth's own path for it; `undefined` for a route that signs nobody in. */
+export const signInMethodOf = (path: string | undefined, providerId: unknown): string | undefined => {
     if (path === "/callback/:id") {
         return providerId === INSTALLATION_SSO_METHOD ? INSTALLATION_SSO_METHOD : "social";
     }
@@ -107,7 +108,7 @@ export const proofForNewSession = (
         return { ...carried, ...secondFactor };
     }
 
-    const signInMethod = methodOf(path, providerId);
+    const signInMethod = signInMethodOf(path, providerId);
 
     if (signInMethod === undefined) {
         return currentSession !== undefined && currentSession.userId === data.userId ? proofOf(currentSession) : {};
@@ -260,7 +261,7 @@ const countStepUpAttempt = async (adapter: GuardAdapter, row: TwoFactorRow, now:
 
 export interface AccessGuardOptions {
     /** Tells the account's address that two-factor was turned on or off. Whoever did it may not be the person it belongs to. */
-    onTwoFactorChanged?: (change: { email: string; enabled: boolean }) => Promise<void>;
+    onTwoFactorChanged?: (change: { email: string; enabled: boolean; userId: string }) => Promise<void>;
     /** The Worker's reader (`organization-security/access-reader.ts`). Without it (options built with no database, in tests) sessions still record their proof and nothing is refused. */
     read?: AccessReader;
 }
@@ -300,17 +301,17 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                         await ctx.context.internalAdapter.updateSession(session.session.token, { secondFactorAt: Date.now(), secondFactorKind: "totp" });
 
                         if (isSetup) {
-                            await onTwoFactorChanged?.({ email: String(session.user.email), enabled: true });
+                            await onTwoFactorChanged?.({ email: String(session.user.email), enabled: true, userId: session.user.id });
                         }
                     }),
                     matcher: (ctx) => SECOND_FACTOR_PATHS.has(ctx.path ?? ""),
                 },
                 {
                     handler: createAuthMiddleware(async (ctx) => {
-                        const email = ctx.context.session?.user.email;
+                        const user = ctx.context.session?.user;
 
-                        if (email && !(ctx.context.returned instanceof APIError)) {
-                            await onTwoFactorChanged?.({ email, enabled: false });
+                        if (user && !(ctx.context.returned instanceof APIError)) {
+                            await onTwoFactorChanged?.({ email: user.email, enabled: false, userId: user.id });
                         }
                     }),
                     matcher: (ctx) => ctx.path === "/two-factor/disable",
