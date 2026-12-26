@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDate, formatDateTime, formatNumber, formatTime } from "./locale-format";
+import { formatDate, formatDateTime, formatFixed, formatNumber, formatTime } from "./locale-format";
 
 // 2026-10-02 14:05:09 UTC, formatted in UTC so the result does not depend on the runner's zone.
 const AT = Date.UTC(2026, 9, 2, 14, 5, 9);
@@ -44,5 +44,16 @@ describe(formatNumber, () => {
         expect(formatNumber(1_234_567.891, "de")).toBe("1.234.567,891");
         expect(formatNumber(1_234_567.891, "ja")).toBe("1,234,567.891");
         expect(formatNumber(1234.5, "de", { minimumFractionDigits: 2 })).toBe("1.234,50");
+    });
+});
+
+describe(formatFixed, () => {
+    it("keeps the number of decimals of toFixed, with the locale's decimal separator", () => {
+        expect(formatFixed(1.5, "en", 2)).toBe("1.50");
+        expect(formatFixed(1.5, "de", 2)).toBe("1,50");
+        expect(formatFixed(0.125, "fr", 1)).toBe("0,1");
+        expect(formatFixed(2, "de", 0)).toBe("2");
+        // Rounds as toFixed does (2.55 is a little under), not as Intl does, so no figure on a page changes.
+        expect(formatFixed(2.55, "en", 1)).toBe("2.5");
     });
 });

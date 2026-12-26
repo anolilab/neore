@@ -143,6 +143,21 @@ const cases = {
         bad: [[{ "backend/lunora/lib/rate-limiter.ts": `const LIMITS = {\n    "a/b:free": 1,\n};` }]],
         good: [[{ "backend/lunora/lib/rate-limiter.ts": `const LIMITS = {\n    "a/b:free": 1,\n    "a/b:premium": 2,\n    "admin/c": 3,\n};` }]],
     },
+    "number-shown-with-to-fixed": {
+        bad: [
+            `const a = <span>{Math.abs(change).toFixed(2)}%</span>;`,
+            `const a = <span>{t\`\${speed.toFixed(1)} tokens/s\`}</span>;`,
+            `const a = <span>{units === "metric" ? \`\${(meters / 1000).toFixed(1)} km\` : "-"}</span>;`,
+            `const a = <span>{values.map((value) => value.toFixed(2))}</span>;`,
+        ],
+        good: [
+            `const a = <span>{formatFixed(change, i18n.locale, 2)}%</span>;`,
+            `const a = <span>{(share * 100).toFixed(0)}%</span>;`,
+            `const a = <rect rx={size.toFixed(2)} strokeWidth={size.toFixed(1)} width={size.toFixed(2)} x1={size.toFixed(2)} />; const label = value.toFixed(2);`,
+            `const a = <button onClick={() => copy(value.toFixed(2))} />;`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "pipe-to-quiet-grep": {
         bad: [
             `run: |\n    if git diff --name-only "$BASE" | grep -qE '\\.rs$'; then echo rust; fi`,

@@ -28,6 +28,7 @@ import type { ToolProgressState } from "@neore/chat-ui/utils/tool-progress";
 import { applyToolProgress, NO_TOOL_PROGRESS, toolProgressOfBody } from "@neore/chat-ui/utils/tool-progress";
 import { Message, MessageContent as MessageContentWrapper } from "@neore/ui/components/ai-elements/message";
 import cn from "@neore/ui/utils/cn";
+import { formatFixed } from "@neore/ui/utils/locale-format";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC, RefObject } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -530,7 +531,7 @@ interface StreamingMetricsBarProps {
  * re-renders only this bar, not the reply's markdown.
  */
 const StreamingMetricsBar: FC<StreamingMetricsBarProps> = ({ firstTokenTimeRef, isReconnecting, isStreaming, startTimeRef, textRef }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     // Computed in an effect/interval to keep the render path pure.
     const [metrics, setMetrics] = useState<Metrics>({ approxTokenCount: 0, elapsedMs: 0, tokPerSec: null, ttftMs: null });
 
@@ -577,7 +578,7 @@ const StreamingMetricsBar: FC<StreamingMetricsBarProps> = ({ firstTokenTimeRef, 
     if (isStreaming && ttftMs !== null) {
         return (
             <div className="text-muted-foreground mt-1 flex items-center gap-2 text-xs">
-                {tokPerSec !== null && <span>{t`${tokPerSec.toFixed(1)} tokens/s`}</span>}
+                {tokPerSec !== null && <span>{t`${formatFixed(tokPerSec, i18n.locale, 1)} tokens/s`}</span>}
                 {approxTokenCount > 0 && <span>{t`~${approxTokenCount} tokens`}</span>}
                 <span>{t`First token ${formatDuration(ttftMs)}`}</span>
             </div>
