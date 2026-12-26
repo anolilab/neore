@@ -564,6 +564,13 @@ export const RATE_LIMIT_CONFIGS = {
     "sandbox/execute:free": Ratelimit.fixedWindow(30, HOUR),
     "sandbox/execute:premium": Ratelimit.fixedWindow(200, HOUR),
     "sandbox/execute:public": Ratelimit.fixedWindow(5, HOUR),
+    // User provisioning (`scim/http.ts`). Per client IP, charged before the token is looked up. A directory calls from a few addresses, often
+    // shared by many companies, so the ceiling is high: a token is 256 random bits, and this only bounds the lookups.
+    "scim/attempt:free": Ratelimit.tokenBucket(3000, MINUTE, 3000),
+    "scim/attempt:premium": Ratelimit.tokenBucket(3000, MINUTE, 3000),
+    // Per organization. A first sync sends every person of the company in a row.
+    "scim/request:free": Ratelimit.tokenBucket(600, MINUTE, 1200),
+    "scim/request:premium": Ratelimit.tokenBucket(600, MINUTE, 1200),
     // Scraper limits (admin only)
     scraper: Ratelimit.fixedWindow(10, MINUTE),
 

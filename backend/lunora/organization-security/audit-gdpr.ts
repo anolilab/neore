@@ -7,6 +7,7 @@
  *
  * Budget: each call stays inside the Worker's 50 D1 statements.
  */
+import { canonicalEmail } from "@lunora/auth";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -155,13 +156,21 @@ export const listOrganizationRecordsForExport = internalQuery
         v.array(
             v.object({
                 at: v.optional(v.number()),
-                kind: v.union(v.literal("member.kept_out"), v.literal("sso.connected")),
+                kind: v.union(v.literal("member.kept_out"), v.literal("scim.listed"), v.literal("sso.connected")),
                 organizationId: v.string(),
                 role: v.union(v.literal("actor"), v.literal("subject")),
+                /** What the organization's directory sent about them. */
+                sent: v.optional(v.object({ active: v.boolean(), address: v.string(), displayName: v.optional(v.string()), userName: v.string() })),
             }),
         ),
     )
     .query(async ({ args: { userId }, ctx }) => {
+        const user = await ctx.db.user.findFirst({ where: { _id: ctx.db.asId("user", userId) } });
+        const { page: listed } = await ctx.db.scimUsers.findMany({
+            consistency: "primary",
+            limit: EXPORT_PAGE,
+            where: user ? { OR: [{ userId }, { address: canonicalEmail(user.email) }] } : { userId },
+        });
         const [exclusions, providers] = await Promise.all([
             ctx.db.organizationExclusions.findMany({ consistency: "primary", limit: EXPORT_PAGE, where: { userId } }),
             ctx.db.ssoProvider.findMany({ consistency: "primary", limit: EXPORT_PAGE, where: { userId } }),
@@ -170,6 +179,20 @@ export const listOrganizationRecordsForExport = internalQuery
         return [
             ...exclusions.page.map((row) => {
                 return { at: row.createdAt, kind: "member.kept_out" as const, organizationId: row.organizationId, role: "subject" as const };
+            }),
+            ...listed.map((row) => {
+                return {
+                    at: row.createdAt,
+                    kind: "scim.listed" as const,
+                    organizationId: row.organizationId,
+                    role: "subject" as const,
+                    sent: {
+                        active: row.active,
+                        address: row.address,
+                        userName: row.userName,
+                        ...(row.displayName !== undefined && { displayName: row.displayName }),
+                    },
+                };
             }),
             ...providers.page.map((row) => {
                 return { kind: "sso.connected" as const, organizationId: row.organizationId ?? "", role: "actor" as const };

@@ -6,7 +6,7 @@
  */
 import type { ScimPatchOperation, ScimResource } from "scim-patch";
 import { patchBodyValidation, scimPatch } from "scim-patch";
-import * as z from "zod";
+import { union, boolean, string, object, array } from "zod";
 
 import { isAddress } from "./address";
 
@@ -54,19 +54,18 @@ export interface ScimUserRow extends ScimUserInput {
 }
 
 /** Directories also send `"True"` and `"False"` (Microsoft Entra does, in a PATCH). */
-const activeSchema = z.union([z.boolean(), z.string().transform((value) => value.toLowerCase() !== "false")]);
+const activeSchema = union([boolean(), string().transform((value) => value.toLowerCase() !== "false")]);
 
-const text = (max: number) => z.string().trim().max(max);
+const text = (max: number) => string().trim().max(max);
 
-const userSchema = z.object({
+const userSchema = object({
     active: activeSchema.nullish(),
     displayName: text(200).nullish(),
-    emails: z
-        .array(z.object({ primary: z.union([z.boolean(), z.string()]).nullish(), value: text(320).nullish() }))
+    emails: array(object({ primary: union([boolean(), string()]).nullish(), value: text(320).nullish() }))
         .max(20)
         .nullish(),
     externalId: text(200).nullish(),
-    name: z.object({ familyName: text(100).nullish(), formatted: text(200).nullish(), givenName: text(100).nullish() }).nullish(),
+    name: object({ familyName: text(100).nullish(), formatted: text(200).nullish(), givenName: text(100).nullish() }).nullish(),
     userName: text(320).min(1),
 });
 
@@ -160,7 +159,9 @@ export const serviceProviderConfig = (baseUrl: string): object => {
     const no = { supported: false };
 
     return {
-        authenticationSchemes: [{ description: "The token from the organization's settings, as a bearer token", name: "Bearer token", primary: true, type: "oauthbearertoken" }],
+        authenticationSchemes: [
+            { description: "The token from the organization's settings, as a bearer token", name: "Bearer token", primary: true, type: "oauthbearertoken" },
+        ],
         bulk: { ...no, maxOperations: 0, maxPayloadSize: 0 },
         changePassword: no,
         etag: no,
@@ -195,7 +196,9 @@ export const userSchemaDocument = (baseUrl: string): object => {
             attribute("externalId", "string", { caseExact: true }),
             attribute("active", "boolean"),
             attribute("emails", "complex", { multiValued: true, subAttributes: [attribute("value", "string"), attribute("primary", "boolean")] }),
-            attribute("name", "complex", { subAttributes: [attribute("formatted", "string"), attribute("givenName", "string"), attribute("familyName", "string")] }),
+            attribute("name", "complex", {
+                subAttributes: [attribute("formatted", "string"), attribute("givenName", "string"), attribute("familyName", "string")],
+            }),
         ],
         id: USER_SCHEMA,
         meta: { location: `${baseUrl}/Schemas/${USER_SCHEMA}`, resourceType: "Schema" },

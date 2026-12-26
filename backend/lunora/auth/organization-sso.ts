@@ -24,6 +24,7 @@ import { authLogger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
 import { domainOfEmail } from "../organization-security/domain-name";
 import { excludedAddressDigest } from "./lib/excluded-address";
+import { FRESH_SIGN_IN_REQUIRED, isRecentProof } from "../organization-security/own-session";
 import { SSO_PROVIDER_PREFIX } from "../organization-security/sso-provider";
 
 /** better-auth's own paths for the two ways an identity provider answers. */
@@ -37,11 +38,6 @@ export const SSO_ACCEPT_INVITATION = "SSO_ACCEPT_INVITATION";
 export const SSO_JOIN_FIRST = "SSO_JOIN_FIRST";
 export const SSO_ADMIN_ACCOUNT = "SSO_ADMIN_ACCOUNT";
 export const SSO_EMAIL_UNVERIFIED = "SSO_EMAIL_UNVERIFIED";
-
-/** Changing the provider needs a sign-in or a code this recent: whoever sets it decides who signs in as every linked member. */
-const FRESH_PROOF_WINDOW_MS = 15 * 60 * 1000;
-
-export const FRESH_SIGN_IN_REQUIRED = "FRESH_SIGN_IN_REQUIRED";
 
 /**
  * The browser a SAML sign-in was started in, as its `RelayState`. The plugin does not check it, because its own cookie is not sent with
@@ -91,8 +87,8 @@ export const organizationOfProvider = async (adapter: unknown, providerId: strin
     return provider?.organizationId ?? undefined;
 };
 
-/** The organization that lets people with an address of this domain join (`domain-join.ts`). */
-type DomainJoin = (domain: string) => Promise<string | undefined>;
+/** The organization that lets a person with this address join (`domain-join.ts`). */
+type DomainJoin = (address: string) => Promise<string | undefined>;
 
 interface SsoPerson {
     email: string;
@@ -132,7 +128,7 @@ const judgeSsoUser = async (adapter: SsoAdapter, providerId: string, person: Sso
     }
 
     const isOpenToDomain =
-        (await joins?.(emailDomain)) === organizationId &&
+        (await joins?.(person.email)) === organizationId &&
         (await adapter.findOne({
             model: "organizationExclusions",
             where: [...where, { field: "addressDigest", value: await excludedAddressDigest(person.email) }],
@@ -368,7 +364,7 @@ const requireOwner = async (ctx: EndpointContext, organizationId: string, { isCh
             throw refuse("FORBIDDEN", "Open Neore in your browser to change single sign-on.");
         }
 
-        if (Date.now() - Math.max(current.authenticatedAt ?? 0, current.secondFactorAt ?? 0) > FRESH_PROOF_WINDOW_MS) {
+        if (!isRecentProof(current, Date.now())) {
             throw refuse(FRESH_SIGN_IN_REQUIRED, "Confirm that it is you first.");
         }
     }

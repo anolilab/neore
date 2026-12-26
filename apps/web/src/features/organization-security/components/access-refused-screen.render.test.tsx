@@ -198,6 +198,18 @@ describe("the screen of a refused sign-in", () => {
         expect(screen.queryByLabelText("Code from your authenticator app")).toBeNull();
     });
 
+    it("tells a person whose company closed the account so, with nothing but the way out", async () => {
+        const user = userEvent.setup();
+
+        state.standing.current = refused("closed", { twoFactorEnabled: true });
+        renderScreen();
+
+        await screen.findByText("Acme has closed this account");
+        expect(screen.getAllByRole("button").map((button) => button.textContent)).toStrictEqual(["Sign out"]);
+        await user.click(screen.getByRole("button", { name: "Sign out" }));
+        expect(state.navigate).toHaveBeenCalledWith("/auth/sign-out");
+    });
+
     it("lets an owner use a code instead, for when the provider is down", async () => {
         const user = userEvent.setup();
         const refusal = { acceptsSecondFactor: true, organizationId: "org-1", organizationName: "Acme", providerId: "org-sso-org-1", reason: "sso" };

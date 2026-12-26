@@ -171,6 +171,7 @@ describe("organization security settings", () => {
         await expect(as(OWNER).action(getSecurityFeatures as never, {} as never)).resolves.toStrictEqual({
             auditLog: false,
             domainJoin: false,
+            scim: false,
             signInRule: false,
             sso: false,
         });

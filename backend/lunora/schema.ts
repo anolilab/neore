@@ -4334,6 +4334,46 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_origin", ["userId", "origin"]),
 
+    /** The token an organization's directory calls `/scim/v2` with (`scim/`), one each, by its hash alone. */
+    scimTokens: defineTable({
+        createdAt: v.number(),
+        lastUsedAt: v.optional(v.number()),
+        organizationId: v.string(),
+        tokenHash: v.string(),
+    })
+        .global()
+        .index("organizationId", ["organizationId"], { unique: true })
+        .index("tokenHash", ["tokenHash"], { unique: true }),
+
+    /**
+     * The people an organization's directory sent (`scim/store.ts`). An active one may join; one that is not active keeps the account in
+     * `userId` closed (`organization-security/access-reader.ts`), so a deleted one stays, with `deletedAt`.
+     */
+    scimUsers: defineTable({
+        active: v.boolean(),
+        /** Their address, in the form accounts are compared in. */
+        address: v.string(),
+        createdAt: v.number(),
+        deletedAt: v.optional(v.number()),
+        displayName: v.optional(v.string()),
+        /** The domain of `address`: a closed account is closed only while the organization still proves it. */
+        domain: v.string(),
+        externalId: v.optional(v.string()),
+        organizationId: v.string(),
+        updatedAt: v.number(),
+        /** The account whose access was closed: a member's, bound when it was. */
+        userId: v.optional(v.string()),
+        userName: v.string(),
+        /** `userName` in lower case: a directory's names differ in more than case. */
+        userNameKey: v.string(),
+    })
+        .global()
+        .index("organizationId_address", ["organizationId", "address"], { unique: true })
+        .index("organizationId_userNameKey", ["organizationId", "userNameKey"])
+        .index("organizationId_externalId", ["organizationId", "externalId"])
+        .index("address", ["address"])
+        .index("userId", ["userId"]),
+
     /**
      * A secret the agent handed to the person with `sendSecret`, read out of a sandbox file. `encryptedValue` is ciphertext
      * (`lib/encryption.ts`, `sent-secrets`) and leaves the row when the person deletes it; the housekeeping sweep deletes the row

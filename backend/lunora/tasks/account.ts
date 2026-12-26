@@ -22,11 +22,14 @@ import { LunoraError } from "lunorash/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { readRunPlanOf } from "../auth/lib/plan";
+import { isAccountClosed } from "../organization-security/access-rows";
 import { createRatelimit, getUserTier, type RateLimitKey } from "../lib/rate-limiter";
 
 export interface TaskAccount {
     isAdmin: boolean;
     isAnonymous: boolean;
+    /** Suspended, or closed by an organization's directory: nothing runs for it. */
+    isClosed: boolean;
     tier: "free" | "premium";
 }
 
@@ -43,6 +46,7 @@ export const loadTaskAccount = async (ctx: QueryCtx, userId: string): Promise<Ta
     return {
         isAdmin: user.role === "admin",
         isAnonymous: user.isAnonymous === true,
+        isClosed: await isAccountClosed(ctx, userId),
         tier: getUserTier({ plan: await readRunPlanOf(ctx, user) }) === "premium" ? "premium" : "free",
     };
 };
@@ -51,6 +55,10 @@ export const loadTaskAccount = async (ctx: QueryCtx, userId: string): Promise<Ta
 export const taskAccessProblem = (account: TaskAccount | null): string | undefined => {
     if (!account) {
         return "Your account no longer exists.";
+    }
+
+    if (account.isClosed) {
+        return "Your account is closed.";
     }
 
     return account.isAnonymous ? ANONYMOUS_TASKS_MESSAGE : undefined;

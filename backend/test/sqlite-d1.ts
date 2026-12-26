@@ -47,6 +47,8 @@ CREATE TABLE "organizationSecurity" ("_id" TEXT PRIMARY KEY, "organizationId" TE
 CREATE TABLE "passkey" ("id" TEXT PRIMARY KEY, "userId" TEXT);
 CREATE TABLE "account" ("id" TEXT PRIMARY KEY, "userId" TEXT, "providerId" TEXT);
 CREATE TABLE "ssoProvider" ("id" TEXT PRIMARY KEY, "organizationId" TEXT, "providerId" TEXT, "domain" TEXT, "domainVerified" INTEGER);
+CREATE TABLE "organizationDomains" ("id" TEXT PRIMARY KEY, "organizationId" TEXT, "verifiedDomain" TEXT);
+CREATE TABLE "scimUsers" ("_id" TEXT PRIMARY KEY, "organizationId" TEXT, "userId" TEXT, "domain" TEXT, "active" INTEGER);
 INSERT INTO "user" ("id", "email") VALUES ('u1', 'ada@acme.com'), ('u2', 'eve@acme.com');
 INSERT INTO "organization" VALUES ('org-1', 'Acme');
 `;

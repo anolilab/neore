@@ -743,6 +743,11 @@ msgstr "{0}（{1} 个评分）"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "每百万 token：输入 {0}，输出 {1}"
 
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data."
+msgstr ""
+
 #. placeholder {0}: chosen.name
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} is offline. Open the desktop app on it to continue."
@@ -902,6 +907,12 @@ msgstr "{1} 上的 {0}"
 #: src/features/develop/components/runner-choice.tsx
 msgid "{0} on {1}, in {2}"
 msgstr "{0}，位于 {1}，目录 {2}"
+
+#. placeholder {0}: connection.people
+#. placeholder {1}: connection.closed
+#: src/features/organization-security/components/scim-card.tsx
+msgid "{0} people listed, {1} accounts closed. {lastUsed}"
+msgstr ""
 
 #. placeholder {0}: stats.pinned
 #: src/features/settings/components/personalization/memory-settings.tsx
@@ -2011,6 +2022,10 @@ msgstr "{open, plural, other {至少 # 个未解决的讨论。}}"
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "{openCount} open comments"
 msgstr "{openCount} 条未解决的评论"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} has closed this account"
+msgstr ""
 
 #. placeholder {0}: data.email
 #: src/features/organization-security/components/access-refused-screen.tsx
@@ -3704,6 +3719,10 @@ msgstr "访问权限已更改"
 msgid "Access changes and suggestions for this project's rule files, kept for 12 months."
 msgstr "此项目规则文件的访问权限变更和建议，保留 12 个月。"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access closed by the company directory"
+msgstr ""
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Access for {name}"
 msgstr "{name} 的访问权限"
@@ -3715,6 +3734,10 @@ msgstr "访问密钥 ID"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Access removed"
 msgstr "访问权限已移除"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Access restored by the company directory"
+msgstr ""
 
 #: src/features/marketing/data/models-data.ts
 msgid "Access to real-time information from X/Twitter data"
@@ -10327,6 +10350,14 @@ msgstr "正在压缩对话..."
 msgid "Company"
 msgstr "公司"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory connected"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Company directory disconnected"
+msgstr ""
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Company domains"
 msgstr ""
@@ -10756,6 +10787,10 @@ msgstr "连接 {label}，即可在此查看需要你审查的内容。"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Connect a bot you own to a messaging app and message your agent from your phone. Messages from the app have their own pairing and rate-limit checks, then land in the same chat history as your web chats."
 msgstr "将你自己的机器人连接到消息应用，即可在手机上给智能体发消息。来自应用的消息有各自的配对和频率限制检查，随后进入与网页聊天相同的聊天记录。"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Connect a directory"
+msgstr ""
 
 #: src/features/code/components/git-host-step.tsx
 msgid "Connect a Git host"
@@ -14562,6 +14597,10 @@ msgstr "方向"
 msgid "Directory (tenant) ID — required for single-tenant bots, leave unset for multi-tenant"
 msgstr "目录（租户）ID——单租户机器人必填，多租户请留空"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Directory connected"
+msgstr ""
+
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Disable 2FA"
 msgstr "停用双重验证"
@@ -14635,6 +14674,7 @@ msgid "Discard your team note?"
 msgstr "要放弃你的团队笔记吗？"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/organization-security/components/scim-card.tsx
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Disconnect"
 msgstr "断开连接"
@@ -14652,6 +14692,10 @@ msgstr "断开 {0}？"
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Disconnect {name}"
 msgstr "断开 {name}"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Disconnect your directory?"
+msgstr ""
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Disconnected account"
@@ -16203,6 +16247,10 @@ msgstr ""
 
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "Enter a code from your authenticator app to disable two-factor authentication"
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Enter a code to change how your directory is connected."
 msgstr ""
 
 #: src/features/organization-security/components/sso-card.tsx
@@ -23642,6 +23690,11 @@ msgstr "最后一帧"
 msgid "Last heard from it"
 msgstr "最近一次收到消息"
 
+#. placeholder {0}: i18n.date(new Date(connection.lastUsedAt), { dateStyle: "medium" })
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Last heard from on {0}."
+msgstr ""
+
 #. placeholder {0}: importStatus.importedConversations
 #. placeholder {1}: PROVIDER_LABELS[importStatus.provider as ImportProvider] ?? importStatus.provider
 #. placeholder {2}: formatDate(importStatus.createdAt, i18n.locale)
@@ -25414,6 +25467,14 @@ msgstr "推理和指令遵循能力大幅提升"
 msgid "Make {name} the default repository"
 msgstr "将 {name} 设为默认仓库"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token"
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Make a new token?"
+msgstr ""
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Make a picture for our 2.0 release: one big number on green."
 msgstr "为我们的 2.0 版本做一张图片：绿色背景上一个大数字。"
@@ -26034,6 +26095,10 @@ msgstr "你当前组织的成员可以使用它。"
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Members sign in to Neore through your company's identity provider, such as Okta, Microsoft Entra or Google Workspace."
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Members stay. Accounts your directory closed can be used again, but are not in your organization. People you remove in your directory from now on keep their access here."
 msgstr ""
 
 #: src/features/organization-security/components/sso-card.tsx
@@ -28020,6 +28085,10 @@ msgstr "新文本"
 msgid "New this week"
 msgstr "本周新增"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "New token"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "New Trigger"
 msgstr "新建触发器"
@@ -28484,6 +28553,10 @@ msgstr "没有已配对的设备。"
 #: src/features/canvas/components/canvas-version-history.tsx
 msgid "No diff data available for this version"
 msgstr "此版本没有可用的差异数据"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "No directory connected"
+msgstr ""
 
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "No emoji found"
@@ -37262,6 +37335,10 @@ msgstr "调度器"
 msgid "Schedules and webhooks"
 msgstr "计划任务和 webhook"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "SCIM address (base URL)"
+msgstr ""
+
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/run-detail.tsx
 msgid "Score"
@@ -43805,6 +43882,10 @@ msgstr "本轮结束时的差异。之后对这些文件的编辑不包含在内
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差异过大，无法保留。这里显示文件及其行数。"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The directory is disconnected"
+msgstr ""
+
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The document is valid."
 msgstr "文档有效。"
@@ -45089,6 +45170,10 @@ msgstr "该令牌缺少以下权限：{scopes}。"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "The Token you entered in the server configuration"
 msgstr "你在服务器配置中输入的 Token"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "The token your directory uses now stops working at once. Until you enter the new one there, no change of your directory reaches Neore."
+msgstr ""
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "The tool does not run. The agent is told, and goes on without it."
@@ -47259,9 +47344,17 @@ msgstr "令牌于 {ends} 到期"
 msgid "Token expired"
 msgstr "令牌已过期"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Token of the company directory renewed"
+msgstr ""
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "所选期间内每个模型的 token 用量和成本明细"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Token. Copy it now: it is shown only once."
+msgstr ""
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
@@ -49284,6 +49377,10 @@ msgstr "用户输入"
 msgid "User Management"
 msgstr "用户管理"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "User provisioning (SCIM)"
+msgstr ""
+
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "User said:"
 msgstr "用户说："
@@ -49534,6 +49631,10 @@ msgstr "验证"
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Verify a domain above first. Only people in your organization, or invited to it, can sign in this way."
+msgstr ""
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Verify a domain above first. Only people with an address of a verified domain can be provisioned."
 msgstr ""
 
 #: src/features/organization-security/components/domain-join-row.tsx
@@ -52161,6 +52262,10 @@ msgstr "你在此差异未显示的行上的评论"
 msgid "Your comments were written on an earlier version of this change. They are posted against that version, and the lines shown below may have moved."
 msgstr "你的评论是针对此变更的较早版本撰写的。它们会发布到该版本上，下方显示的行可能已移动。"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away."
+msgstr ""
+
 #: src/features/organization-security/components/join-offer-card.tsx
 msgid "Your company is on Neore"
 msgstr ""
@@ -52257,6 +52362,10 @@ msgstr "你的默认设置（{inheritedModelName}）"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Your default (off)"
 msgstr "你的默认设置（关闭）"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your directory has not called yet."
+msgstr ""
 
 #: src/features/auth/components/settings/account/update-name-card.tsx
 msgid "Your display name for your account"

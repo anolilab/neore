@@ -7,6 +7,8 @@
  * Every delete uses the row's own typed `_id`: a cast to `Id<TableName>` would
  * make the advisor read it as a write to every table.
  */
+import { canonicalEmail } from "@lunora/auth";
+
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { schedulePrune } from "../agent/org-share-jobs";
@@ -76,22 +78,50 @@ export const readIdentityRows = async (ctx: MutationCtx, { userEmail, userId }: 
     const id = userId as Id<"user">;
     const email = userEmail.trim().toLowerCase();
 
-    const [twoFactors, passkeys, deviceCodes, members, memberCredits, teamMembers, apiKeys, invitations, signUpInvitations, ssoProviders, exclusions] =
-        await Promise.all([
-            ctx.db.twoFactor.findMany({ limit: BATCH, where: { userId: id } }).then((result) => result.page),
-            ctx.db.passkey.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-            ctx.db.deviceCode.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-            ctx.db.member.findMany({ limit: BATCH, where: { userId: id } }).then((result) => result.page),
-            ctx.db.memberCredits.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-            ctx.db.teamMember.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-            ctx.db.apikey.findMany({ limit: BATCH, where: { referenceId: userId } }).then((result) => result.page),
-            email ? ctx.db.invitation.findMany({ limit: BATCH, where: { email } }).then((result) => result.page) : Promise.resolve([]),
-            email ? ctx.db.signUpInvitation.findMany({ limit: BATCH, where: { email } }).then((result) => result.page) : Promise.resolve([]),
-            ctx.db.ssoProvider.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-            ctx.db.organizationExclusions.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-        ]);
+    const [
+        twoFactors,
+        passkeys,
+        deviceCodes,
+        members,
+        memberCredits,
+        teamMembers,
+        apiKeys,
+        invitations,
+        signUpInvitations,
+        ssoProviders,
+        exclusions,
+        directoryUsers,
+    ] = await Promise.all([
+        ctx.db.twoFactor.findMany({ limit: BATCH, where: { userId: id } }).then((result) => result.page),
+        ctx.db.passkey.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+        ctx.db.deviceCode.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+        ctx.db.member.findMany({ limit: BATCH, where: { userId: id } }).then((result) => result.page),
+        ctx.db.memberCredits.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+        ctx.db.teamMember.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+        ctx.db.apikey.findMany({ limit: BATCH, where: { referenceId: userId } }).then((result) => result.page),
+        email ? ctx.db.invitation.findMany({ limit: BATCH, where: { email } }).then((result) => result.page) : Promise.resolve([]),
+        email ? ctx.db.signUpInvitation.findMany({ limit: BATCH, where: { email } }).then((result) => result.page) : Promise.resolve([]),
+        ctx.db.ssoProvider.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+        ctx.db.organizationExclusions.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+        ctx.db.scimUsers
+            .findMany({ limit: BATCH, where: email ? { OR: [{ userId }, { address: canonicalEmail(email) }] } : { userId } })
+            .then((result) => result.page),
+    ]);
 
-    return { apiKeys, deviceCodes, exclusions, invitations, memberCredits, members, passkeys, signUpInvitations, ssoProviders, teamMembers, twoFactors };
+    return {
+        apiKeys,
+        deviceCodes,
+        directoryUsers,
+        exclusions,
+        invitations,
+        memberCredits,
+        members,
+        passkeys,
+        signUpInvitations,
+        ssoProviders,
+        teamMembers,
+        twoFactors,
+    };
 };
 
 export type IdentityRows = Awaited<ReturnType<typeof readIdentityRows>>;
@@ -142,6 +172,11 @@ export const deleteIdentityRows = async (ctx: MutationCtx, rows: IdentityRows): 
 
     for (const row of rows.signUpInvitations) {
         await ctx.db.delete("signUpInvitation", row._id);
+    }
+
+    // The directory's record of the person, with their name and address. The directory may send them again: it is the company's own.
+    for (const row of rows.directoryUsers) {
+        await ctx.db.delete("scimUsers", row._id);
     }
 
     for (const row of rows.exclusions) {

@@ -317,6 +317,29 @@ With a [verified domain](#company-domains-and-single-sign-on), an owner can turn
   alias you set up for them is another address to Neore.
 - If the domain is no longer verified, nobody new can join. Members stay.
 
+### User Provisioning (SCIM)
+
+Your company directory (Okta, Microsoft Entra, or any other that speaks SCIM 2.0) can tell Neore who works for you. An owner connects it in Settings → Organization →
+**User provisioning (SCIM)**; it needs a [verified domain](#company-domains-and-single-sign-on). If you do not see it, the feature is not available for your organization yet.
+
+1. Choose **Connect a directory** and copy the SCIM address and the token. The token is shown once. A new one ends the old one at once.
+2. Enter both in your directory's provisioning settings. Use the person's email address as the user name, or send it as their primary email.
+3. Assign the people who should use Neore.
+
+**People your directory lists** can join without an invitation: a new account is created at their first sign-in, and someone who has one finds your organization in
+Settings → Organizations. Neore creates no account before they come, and only addresses of your verified domains count.
+
+**When your directory deactivates or removes someone**, and they are a member:
+
+- Their membership ends, and their account is closed: every sign-in on the web, in the desktop app, on the phone and in the browser extension, every API key and every paired
+  computer stops working right away. A window that is open already shows nothing new within 15 minutes.
+- Nothing runs for them any more either: no scheduled task, trigger, bot reply or agent.
+- They cannot sign in again, whatever way they use, until your directory lists them as active. Then they are a member again (always as a member, not an admin), and sign in anew.
+- An account that never joined your organization is not touched, even if its address is of your domain.
+
+An account stays closed only while you prove the domain and the directory is connected. After you disconnect it, people it had closed out can use their accounts again,
+outside your organization. The only owner of an organization cannot be closed out: make someone else an owner first. Groups are not used.
+
 ### Organization Settings
 
 **Settings Available:**

@@ -117,6 +117,18 @@ const AccessRefusedScreen = () => {
     }
 
     const { acceptsSecondFactor, organizationId, organizationName, providerId, reason } = refusal;
+
+    // Closed by the company's directory: nothing here opens it, and there is no membership to leave.
+    if (reason === "closed") {
+        return (
+            <PlainPage>
+                <PlainMessage action={<Button onClick={signOut}>{t`Sign out`}</Button>} title={t`${organizationName} has closed this account`}>
+                    {t`${data.email} is no longer in the company directory of ${organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data.`}
+                </PlainMessage>
+            </PlainPage>
+        );
+    }
+
     // What to do about a second factor: a code, or setting one up first. Nothing, where only the provider will do.
     const forOwner = data.twoFactorEnabled ? "two_factor" : "two_factor_setup";
     const forSso = acceptsSecondFactor ? forOwner : undefined;

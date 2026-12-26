@@ -50,3 +50,16 @@ providers, so `discover` runs its lookup with another test: https and a public h
 A rule nobody can pass locks an organization out. A provider that was removed, a domain that was taken back and a contractor with another address all end there, so each is asked for the
 next strongest thing instead of being refused for good: what `strong` asks, a second factor or the installation's own single sign-on. Owners keep the second factor as a way in while the provider works, too: an outage or a wrong certificate would otherwise shut
 out the only people who can fix it.
+
+## Why provisioning creates no accounts
+
+A directory that could create a Neore account for any address of its domain could also bind an existing personal account to the organization, and with it to the organization's sign-in
+rules. So a listed person only MAY join: the account and the membership begin with their own sign-in. Closing works the other way: it takes hold of an account only once that
+account was a member, which its holder decided.
+
+`@better-auth/scim` refuses a database without transactions, which D1 is, and creates users directly. The routes here are ours; `scim-patch` applies a PATCH and `scim2-parse-filter` reads filters.
+
+## Why a closed account is refused by a row
+
+Sessions, keys and computers live in three places (D1, and the person's own shard), and ending them takes several jobs. The access check reads the directory's row on every request, so
+the account is refused from the moment the row is written, whatever the jobs have done by then, and a sign-in made afterwards is refused as well.

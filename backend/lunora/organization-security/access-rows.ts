@@ -9,6 +9,47 @@ import { domainOfEmail } from "./domain-name";
 import type { OrganizationRules } from "./rules";
 import { INSTALLATION_SSO_METHOD } from "./rules";
 
+/** The organization whose directory closed the account (`scim/store.ts`): the same rows, and the same conditions, as the Worker's reader asks. */
+const readClosedBy = async (
+    ctx: Pick<QueryCtx, "db">,
+    user: { _id: unknown; role?: string },
+): Promise<{ organizationId: string; organizationName: string } | undefined> => {
+    const { page: closed } =
+        user.role === "admin"
+            ? { page: [] }
+            : await ctx.db.scimUsers.findMany({ consistency: "primary", limit: 5, where: { active: false, userId: user._id as string } });
+
+    for (const { domain, organizationId } of closed) {
+        const [proved, organization] = await Promise.all([
+            ctx.db.organizationDomains.findFirst({ consistency: "primary", where: { organizationId, verifiedDomain: domain } }),
+            ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", organizationId) } }),
+        ]);
+
+        if (proved && organization) {
+            return { organizationId, organizationName: organization.name };
+        }
+    }
+
+    return undefined;
+};
+
+/**
+ * Whether the account may do nothing at all any more: suspended, or closed by an organization's directory. For work that runs without the
+ * person (a schedule, a trigger, a run that goes on by itself). A sign-in rule is not asked: nobody signs in for that work.
+ */
+export const isAccountClosed = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string): Promise<boolean> => {
+    const user = await ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", userId) } });
+
+    // Gone is another matter, which whoever asks has its own words for.
+    if (!user) {
+        return false;
+    }
+
+    const isSuspended = user.banned === true && (user.banExpires === undefined || user.banExpires >= ctx.now);
+
+    return isSuspended || (await readClosedBy(ctx, user)) !== undefined;
+};
+
 export const judgeAccount = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string): Promise<AccessVerdict> => {
     const user = await ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", userId) } });
 
@@ -43,6 +84,8 @@ export const judgeAccount = async (ctx: Pick<QueryCtx, "db" | "now">, userId: st
         }
     }
 
+    const closedBy = await readClosedBy(ctx, user);
+
     // Most accounts are in no organization with a rule: what they could prove is read only when it is asked.
     const [passkey, accounts] =
         rules.length === 0
@@ -57,6 +100,7 @@ export const judgeAccount = async (ctx: Pick<QueryCtx, "db" | "now">, userId: st
         {
             account: {
                 banned: user.banned === true,
+                ...(closedBy && { closedBy }),
                 emailDomain: domainOfEmail(user.email),
                 isInstallationAdmin: user.role === "admin",
                 twoFactorEnabled: user.twoFactorEnabled === true,
