@@ -66,6 +66,7 @@ import { createDictation } from "./dictation/index.js";
 import type { DroppedFile } from "./dropped-files.js";
 import { queueDroppedFiles, readDroppedFiles } from "./dropped-files.js";
 import { surviveGpuCrashes } from "./gpu-crashes.js";
+import { reportLoadFailure } from "./load-failure.js";
 import { loginItemMenuState } from "./login-item.js";
 import { createMenuDelivery } from "./menu-delivery.js";
 import { createShellNotifier } from "./notifier.js";
@@ -93,6 +94,7 @@ import {
     UPDATE_FAILURES_FILE,
     writePendingUpdate,
 } from "./update-notice.js";
+import { watchForUpdates } from "./update-watch.js";
 import { createDebouncer, DEFAULT_SIZE, readWindowState, restorableState, SAVE_DEBOUNCE_MS, WINDOW_STATE_FILE, writeWindowState } from "./window-state.js";
 
 interface ShellState {
@@ -302,13 +304,13 @@ const startBrowserSignIn = (): void => {
     const { pending, url } = beginSignIn(origin);
 
     state.signInFlow = pending;
-    openInBrowser(url.href);
+    void openInBrowser(url.href);
 };
 
 /** The system browser gets web links only: never `file:`, a custom scheme or anything else. */
 const openWebLinkExternally = (url: URL | undefined): void => {
     if (url?.protocol === "http:" || url?.protocol === "https:") {
-        openInBrowser(url.href);
+        void openInBrowser(url.href);
     }
 };
 
@@ -322,7 +324,7 @@ const openWebLink = (url: URL | undefined): void => {
 /** The right-click menu's one non-web link: `mailto:` goes to the system's mail app, only from a menu click, never from a page. */
 const openMailLinkExternally = (url: URL | undefined): void => {
     if (url?.protocol === "mailto:") {
-        openInBrowser(url.href);
+        void openInBrowser(url.href);
     }
 };
 
@@ -512,7 +514,7 @@ const followSiteTheme = async (contents: WebContents, siteDocument: number, scri
         }
 
         saveSiteTheme(dark);
-        followSiteTheme(contents, siteDocument, pageThemeChangeScript(dark));
+        void followSiteTheme(contents, siteDocument, pageThemeChangeScript(dark));
     } catch (error) {
         // A navigation or a closed window ends the pending watch this way: only a live document's failure is news.
         if (isCurrentSiteDocument(contents, siteDocument)) {
@@ -719,7 +721,12 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
             { ...params, canOpenLinks },
             {
                 addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
-                copyText: (text) => clipboard.writeText(text),
+                copyText: (text) => {
+                    // eslint-disable-next-line unicorn/prefer-await -- the menu does not wait for it
+                    clipboard.writeText(text).catch((error: unknown) => {
+                        log(`could not copy to the clipboard: ${String(error)}`);
+                    });
+                },
                 openLink: openWebLinkExternally,
                 ...(state.browser?.enabled() === true && { openLinkInPanel: openWebLink }),
                 openMail: openMailLinkExternally,
@@ -784,7 +791,7 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
         }
 
         log(`the page failed to load (${errorCode} ${description})`);
-        recover(recoveryPageUrl("unreachable", newChatUrl(origin).href, `${description} (${errorCode})`));
+        void recover(recoveryPageUrl("unreachable", newChatUrl(origin).href, `${description} (${errorCode})`));
     });
     contents.on("render-process-gone", (_event, details: { reason: string }) => {
         if (!shouldRecoverFromRendererGone(details.reason)) {
@@ -792,7 +799,7 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
         }
 
         log(`the page process ended (${details.reason})`);
-        recover(recoveryPageUrl("crashed", newChatUrl(origin).href, details.reason));
+        void recover(recoveryPageUrl("crashed", newChatUrl(origin).href, details.reason));
     });
 
     contents.on("did-finish-load", () => {
@@ -808,10 +815,10 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
         }
 
         if (process.platform === "darwin") {
-            contents.executeJavaScript(TITLE_BAR_SCRIPT);
+            reportLoadFailure(contents.executeJavaScript(TITLE_BAR_SCRIPT), "the title bar script", log);
         }
 
-        followSiteTheme(contents, nextSiteDocument(contents));
+        void followSiteTheme(contents, nextSiteDocument(contents));
     });
 };
 
@@ -849,7 +856,7 @@ const openSiteWindow = (url: URL): BrowserWindow => {
     });
 
     guardSiteWindow(win, showWhenReady(win, { focusOnReveal: true }));
-    win.loadURL(url.href);
+    reportLoadFailure(win.loadURL(url.href), "the page", log);
 
     return win;
 };
@@ -944,7 +951,7 @@ const openArtifactWindow = (url: URL): void => {
     contents.on("will-redirect", (event) => event.preventDefault());
     contents.on("will-attach-webview", (event) => event.preventDefault());
     showWhenReady(win, { focusOnReveal: true });
-    win.loadURL(url.href);
+    reportLoadFailure(win.loadURL(url.href), "the page", log);
 };
 
 const createMainWindow = (): BrowserWindow => {
@@ -1025,7 +1032,7 @@ const createMainWindow = (): BrowserWindow => {
         state.mainWindow = undefined;
     });
 
-    win.loadURL(newChatUrl(origin).href);
+    reportLoadFailure(win.loadURL(newChatUrl(origin).href), "the new chat page", log);
     state.mainWindow = win;
 
     return win;
@@ -1178,7 +1185,7 @@ const handleDeepLink = (raw: string): void => {
     if (action.kind === "compose") {
         handOffDraft(action.text);
     } else if (action.kind === "open") {
-        state.mainWindow.loadURL(action.url.href);
+        reportLoadFailure(state.mainWindow.loadURL(action.url.href), "the page", log);
         focusMain();
     } else {
         focusMain();
@@ -1272,7 +1279,7 @@ const createQuickComposer = (): BrowserWindow => {
         }
     };
 
-    load();
+    void load();
     state.composer = win;
     shellProbe.quickComposer = true;
 
@@ -1361,7 +1368,7 @@ const buildTrayMenu = (): Menu => {
         { click: () => state.dictation?.openSettings(), label: "Dictation settings…" },
         {
             click: () => {
-                openTerminalFromTray();
+                void openTerminalFromTray();
             },
             enabled: state.terminals?.availability.available === true,
             label: "Terminal…",
@@ -1679,7 +1686,7 @@ const registerIpc = (): void => {
         // An agent's sign-in link, after the person clicked Open. Only `https`, and a failure is logged without the link.
         openLink: (url) => {
             if (URL.parse(url)?.protocol === "https:") {
-                openSignInLink(url);
+                void openSignInLink(url);
             }
         },
         power: powerMonitor,
@@ -1751,7 +1758,7 @@ const createUpdateReport = (): { failed: () => void; succeeded: () => void } => 
 };
 
 /**
- * Checks GitHub Releases on start and downloads a found update; it is applied on
+ * Checks GitHub Releases on start and then again (`update-watch.ts`), and downloads a found update; it is applied on
  * the next launch. Dev builds never check: they have no release to compare with.
  * The feed is the `publish` block in `electron-builder.yml`.
  */
@@ -1780,12 +1787,17 @@ const checkForUpdates = async (): Promise<void> => {
             report.failed();
         });
 
-        const result = await autoUpdater.checkForUpdates();
-
-        // The download runs on after the check; awaited so that its failure is caught here too.
-        await result?.downloadPromise;
+        watchForUpdates({
+            failed: (error) => {
+                log(`update check failed: ${String(error)}`);
+                report.failed();
+            },
+            isOnline: () => net.isOnline(),
+            onWake: (listener) => powerMonitor.on("resume", listener),
+            updater: autoUpdater,
+        });
     } catch (error) {
-        log(`update check failed: ${String(error)}`);
+        log(`the updater could not start: ${String(error)}`);
         report.failed();
     }
 };
@@ -1871,7 +1883,7 @@ const start = (): void => {
     // Never holds a shutdown up. Windows does not emit `before-quit` for one at all.
     powerMonitor.on("shutdown", () => quitGuard.systemShutdown());
     quitOnSignals(quitGuard, process, process.platform);
-    checkForUpdates();
+    void checkForUpdates();
 
     // Windows and Linux pass a deep link on the command line at first launch.
     for (const argument of process.argv) {

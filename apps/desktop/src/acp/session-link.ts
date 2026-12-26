@@ -105,7 +105,7 @@ export class SessionLink {
         this.closeAttempts += 1;
         this.closeTimer = setTimeout(() => {
             this.closeTimer = undefined;
-            this.announceClose();
+            void this.announceClose();
         }, jitteredBackoff(this.closeAttempts, this.poster.random));
     }
 
@@ -116,7 +116,7 @@ export class SessionLink {
         }
 
         this.threadId = undefined;
-        this.open();
+        void this.open();
     }
 
     /** Posts `session_open` until the backend answers with the thread. */
@@ -191,7 +191,7 @@ export class SessionLink {
         this.attempts += 1;
         this.timer = setTimeout(() => {
             this.timer = undefined;
-            this.open();
+            void this.open();
         }, jitteredBackoff(this.attempts, this.poster.random));
     }
 }

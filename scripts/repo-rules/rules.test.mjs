@@ -121,6 +121,19 @@ const cases = {
         good: [`await user.click(screen.getByRole("button"));`, `fireEvent.scroll(list);`, `fireEvent.drop(zone, { dataTransfer });`],
         path: "apps/web/src/a.render.test.tsx",
     },
+    "form-validator-returns-result": {
+        bad: [
+            `useAppForm({ validators: { onChange: ({ value }) => formSchema.safeParse(value) } });`,
+            `useAppForm({ validators: { onSubmitAsync: async ({ value }) => { return await formSchema.safeParseAsync(value); } } });`,
+            `useAppForm({ validators: { onChange: () => { return { data: {}, success: true }; } } });`,
+        ],
+        good: [
+            `useAppForm({ validators: { onChange: formSchema } });`,
+            `useAppForm({ validators: { onChange: ({ value }) => { const result = formSchema.safeParse(value); return result.success ? undefined : result.error.issues[0]?.message; } } });`,
+            `useAppForm({ validators: { onChange: ({ value }) => { const bad = value.tags.filter((tag) => { return tagSchema.safeParse(tag); }); return bad[0]; } } });`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "host-matched-as-text": {
         bad: [`if (/^http:\\/\\/localhost/u.test(url)) {}`, `const LOCAL = /127\\.0\\.0\\.1/u; LOCAL.test(url);`, `url.startsWith("http://localhost");`],
         good: [`new URL(url).hostname === "localhost";`, `/^localhost$/u.test(host);`, `test("localhost", () => {});`],

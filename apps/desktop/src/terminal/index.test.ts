@@ -64,7 +64,7 @@ vi.mock("electron", async () => {
             isDestroyed: () => false,
             isMinimized: () => false,
             // The page the window loads is the frame's URL, as in Electron.
-            loadFile: (file: string) => {
+            loadFile: async (file: string) => {
                 contents.mainFrame.url = urlOf(file);
             },
             on: (event: string, listener: () => void) => listeners.set(event, listener),
@@ -86,7 +86,7 @@ vi.mock("electron", async () => {
         BrowserWindow,
         clipboard: {
             readText: () => fake.clipboardText,
-            writeText: (text: string) => {
+            writeText: async (text: string) => {
                 fake.copied.push(text);
             },
         },
@@ -670,7 +670,7 @@ describe.each([
     it("still validates the text once allowed", async () => {
         await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
 
-        expect(() => programCopy(42 as unknown as string)).toThrow("invalid");
+        await expect(programCopy(42 as unknown as string)).rejects.toThrow("invalid");
     });
 
     it("is revoked when the shell ends, so a new shell must be allowed again", async () => {

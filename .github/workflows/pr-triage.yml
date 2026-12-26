@@ -1,0 +1,293 @@
+# https://help.github.com/en/categories/automating-your-workflow-with-github-actions
+
+name: "PR triage"
+
+# The pull request bots, in one job instead of one runner each: the title check
+# (Conventional Commits), the size label (`size:XS` … `size:XXL`), the path labels
+# from `labeler-config.yml`, and the AlloAllo welcome and merge thanks. They were
+# `semantic-pull-request.yml`, `pr-size.yml`, `labeler.yml` and `allo-allo.yaml`.
+#
+# The job keeps the name `Semantic Pull Request`, the check the `main` ruleset
+# requires. Only the title check fails it: the labelling and comment steps run
+# whatever the title check says, may fail without failing the job, and each has a
+# short timeout so a slow API cannot run the job out of time.
+#
+# SECURITY: `pull_request_target` runs with the base repository's token. Nothing here
+# checks out or runs the pull request's code: every step reads the event payload or
+# calls the API, and event values reach scripts through `env`, never inline.
+on: # yamllint disable-line rule:truthy
+    pull_request_target:
+        types:
+            - "opened"
+            - "reopened"
+            - "edited"
+            - "synchronize"
+            - "ready_for_review"
+            - "closed"
+    issues:
+        types:
+            - "opened"
+    # So the required check reports in the merge queue; the job is skipped there, and a
+    # skipped required check counts as passed.
+    merge_group: # yamllint disable-line rule:empty-values
+
+concurrency:
+    group: "${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}"
+    cancel-in-progress: true
+
+permissions: {}
+
+env:
+    ISSUE_WELCOME: >
+        It looks like this is your first issue. Welcome! 👋
+        One of the project maintainers will be with you as soon as possible. We
+        appreciate your patience. To safeguard the health of the project, please
+        take a moment to read our [code of conduct](../blob/main/.github/CODE_OF_CONDUCT.md).
+    PR_WELCOME: >
+        It looks like this is your first pull request. 🎉
+        Thank you for your contribution! One of the project maintainers will triage
+        and assign the pull request for review. We appreciate your patience. To
+        safeguard the health of the project, please take a moment to read our
+        [code of conduct](../blob/main/.github/CODE_OF_CONDUCT.md).
+
+jobs:
+    pull-request:
+        name: "Semantic Pull Request"
+        # A closed pull request needs only the merge thanks: only when it merged into main, and never for organization
+        # members (the agents' pull requests come from the owner's account) or bots, as CLA and Vouch skip them.
+        if: "github.repository == 'anolilab/neore' && github.event_name == 'pull_request_target' && (github.event.action != 'closed' || (github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.user.type != 'Bot' && github.event.pull_request.author_association != 'OWNER' && github.event.pull_request.author_association != 'MEMBER'))"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 10
+        permissions:
+            contents: "read"
+            issues: "write" # to create the size labels and comment
+            pull-requests: "write" # to read the files, label and comment
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            - name: "Validate PR title"
+              id: "lint_pr_title"
+              if: "github.event.action != 'closed'"
+              uses: "amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5" # v6.1.4
+              env:
+                  GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+              with:
+                  types: |
+                      build
+                      chore
+                      ci
+                      docs
+                      feat
+                      fix
+                      perf
+                      infra
+                      refactor
+                      revert
+                      test
+
+            - name: "Explain the title format"
+              if: "always() && steps.lint_pr_title.outputs.error_message != null"
+              continue-on-error: true
+              timeout-minutes: 2
+              uses: "marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe" # v4.0.2
+              with:
+                  header: "pr-title-lint-error"
+                  message: |
+                      Hey there and thank you for opening this pull request! 👋🏼
+
+                      We require pull request titles to follow the [Conventional Commits specification](https://www.conventionalcommits.org/en/v1.0.0/) and it looks like your proposed title needs to be adjusted.
+
+                      Details:
+
+                      ```
+                      ${{ steps.lint_pr_title.outputs.error_message }}
+                      ```
+
+            # Replaces a previous error comment once the title is fixed.
+            - name: "Thank for the title"
+              if: "steps.lint_pr_title.outcome == 'success'"
+              continue-on-error: true
+              timeout-minutes: 2
+              uses: "marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe" # v4.0.2
+              with:
+                  header: "pr-title-lint-error"
+                  message: |
+                      Thank you for following the naming conventions! 🙏
+
+            # Tests never count (a test-only pull request counts its tests), nor do the paths
+            # in IGNORE_PATHS: lockfiles, dist, coverage, generated code and the catalogs.
+            - name: "Sync the size label"
+              if: "!cancelled() && github.event.action != 'closed'"
+              continue-on-error: true
+              timeout-minutes: 2
+              uses: "actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3" # v9.0.0
+              env:
+                  IGNORE_PATHS: |
+                      (^|/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock)$
+                      (^|/)(dist|coverage)/
+                      (^|/)_generated/
+                      \.po$
+              with:
+                  script: |
+                      const sizes = [
+                          { name: "size:XS", color: "0e8a16", below: 10 },
+                          { name: "size:S", color: "5ebd3e", below: 30 },
+                          { name: "size:M", color: "fbca04", below: 100 },
+                          { name: "size:L", color: "fe7d37", below: 500 },
+                          { name: "size:XL", color: "d93f0b", below: 1000 },
+                          { name: "size:XXL", color: "b60205", below: Infinity },
+                      ];
+                      const ignored = (process.env.IGNORE_PATHS ?? "")
+                          .split("\n")
+                          .map((line) => line.trim())
+                          .filter(Boolean)
+                          .map((pattern) => new RegExp(pattern));
+                      const isTest = (path) =>
+                          /(^|\/)(__tests__|tests?|e2e)\//.test(path) ||
+                          /\.(test|spec|browser|integration)\./.test(path) ||
+                          /(^|\/)test_[^/]*\.py$/.test(path) ||
+                          /_test\.(py|go)$/.test(path);
+
+                      const { owner, repo } = context.repo;
+                      const issue_number = context.payload.pull_request.number;
+                      const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: issue_number, per_page: 100 });
+
+                      let code = 0;
+                      let tests = 0;
+
+                      for (const file of files) {
+                          if (ignored.some((pattern) => pattern.test(file.filename))) continue;
+                          if (isTest(file.filename)) tests += file.changes;
+                          else code += file.changes;
+                      }
+
+                      const lines = code === 0 ? tests : code;
+                      const next = sizes.find((size) => lines < size.below).name;
+
+                      for (const { name, color } of sizes) {
+                          try {
+                              await github.rest.issues.createLabel({ owner, repo, name, color, description: "Size of the change, tests and generated files excluded." });
+                          } catch (error) {
+                              // 422: the label already exists.
+                              if (error.status !== 422) throw error;
+                          }
+                      }
+
+                      const { data: current } = await github.rest.issues.listLabelsOnIssue({ owner, repo, issue_number, per_page: 100 });
+
+                      for (const { name } of current) {
+                          if (name !== next && sizes.some((size) => size.name === name)) {
+                              await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
+                          }
+                      }
+
+                      if (!current.some((label) => label.name === next)) {
+                          await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [next] });
+                      }
+
+                      core.info(`PR #${issue_number}: ${code} code lines, ${tests} test lines -> ${next}`);
+
+            - name: "Label by changed paths"
+              if: "!cancelled() && github.event.action != 'closed'"
+              continue-on-error: true
+              timeout-minutes: 2
+              uses: "actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13" # v7.0.0
+              with:
+                  repo-token: "${{ secrets.GITHUB_TOKEN }}"
+                  configuration-path: "labeler-config.yml"
+
+            - name: "Welcome a first pull request"
+              if: "!cancelled() && github.event.action == 'opened' && github.event.pull_request.base.ref == 'main'"
+              continue-on-error: true
+              timeout-minutes: 2
+              uses: "actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d" # v3.1.0
+              with:
+                  repo_token: "${{ secrets.GITHUB_TOKEN }}"
+                  # first-interaction requires both messages on either event.
+                  issue_message: "${{ env.ISSUE_WELCOME }}"
+                  pr_message: "${{ env.PR_WELCOME }}"
+
+            - name: "Thank the author for the merge"
+              if: "github.event.action == 'closed'"
+              continue-on-error: true
+              timeout-minutes: 2
+              uses: "actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3" # v9.0.0
+              env:
+                  AUTHOR: "${{ github.event.pull_request.user.login }}"
+                  ONBOARDING_LEAD: "prisis"
+              with:
+                  script: |
+                      const author = process.env.AUTHOR;
+                      const mention = process.env.ONBOARDING_LEAD;
+                      const { owner, repo } = context.repo;
+                      const { data } = await github.rest.search.issuesAndPullRequests({
+                          q: `repo:${owner}/${repo} type:pr state:closed author:${author}`,
+                      });
+                      const count = data.items.filter((pr) => pr.pull_request.merged_at).length;
+                      const emojis = ["🎉", "🚀", "💪", "🌟", "🏆", "🎊", "🔥", "👏", "🌈", "🚂"];
+                      const emoji = emojis[Math.floor(Math.random() * emojis.length)];
+
+                      const messages = {
+                          1:
+                              `${emoji} **Fantastic work @${author}!** Your very first PR to ${repo} has been merged! 🎉🥳\n\n` +
+                              `You've just taken your first step into open-source, and we couldn't be happier to have you onboard. 🙌\n` +
+                              `If you're feeling adventurous, why not dive into another issue and keep contributing? The community would love to see more from you! 🚀\n\n` +
+                              `For any support, feel free to reach out to the developer onboarding lead: @${mention}. Happy coding! 👩‍💻👨‍💻`,
+                          2:
+                              `${emoji} **Well done @${author}!** Two PRs merged already! 🎉🥳\n\n` +
+                              `With your second PR, you're on a roll, and your contributions are already making a difference. 🌟\n` +
+                              `Looking forward to seeing even more contributions from you. The developer onboarding lead: @${mention} is here if you need any help! Keep up the great work! 🚀`,
+                          3:
+                              `${emoji} **You're on fire, @${author}!** Three PRs merged and counting! 🔥🎉\n\n` +
+                              `Your consistent contributions are truly impressive. You're becoming a valued member of our community! 💖\n` +
+                              `Have you considered taking on some more challenging issues? We'd love to see what you can do! 💪\n\n` +
+                              `Remember, @${mention} is always here to support you. Keep blazing that trail! 🚀`,
+                          5:
+                              `${emoji} **High five, @${author}!** You've hit the incredible milestone of 5 merged PRs! 🖐️✨\n\n` +
+                              `Your dedication to ${repo} is outstanding. You're not just contributing code; you're shaping the future of this project! 🌠\n` +
+                              `We'd love to hear your thoughts on the project. Any ideas for new features or improvements? 🤔\n\n` +
+                              `@${mention} and the whole team applaud your efforts. You're a superstar! 🌟`,
+                          10:
+                              `${emoji} **Double digits, @${author}!** 10 merged PRs is a massive achievement! 🏆🎊\n\n` +
+                              `Your impact on ${repo} is undeniable. You've become a pillar of our community! 🏛️\n` +
+                              `We'd be thrilled to have you take on a mentorship role for newer contributors. Interested? 🧑‍🏫\n\n` +
+                              `@${mention} and everyone here are in awe of your contributions. You're an open source hero! 🦸‍♀️🦸‍♂️`,
+                      };
+                      const body =
+                          messages[count] ??
+                          (count > 25
+                              ? `${emoji} **Incredible, @${author}!** 🎯🎊\n\n` +
+                                `Your ongoing commitment to ${repo} is truly remarkable. You're a driving force in our community! 🚀\n` +
+                                `Your contributions are helping to shape the future of this project. What exciting features or improvements do you envision next? 🔮\n\n` +
+                                `@${mention} and the entire team are grateful for your dedication. You're an inspiration to us all! 💫`
+                              : `${emoji} **Great job, @${author}!** You've merged your ${count}th PR! 🎊\n\n` +
+                                `Your contributions to ${repo} are making a real difference. Keep up the fantastic work! 💪\n` +
+                                `Remember, every PR counts and helps improve the project. What will you tackle next? 🤔\n\n` +
+                                `@${mention} is here if you need any guidance. Onward and upward! 🚀`);
+
+                      await github.rest.issues.createComment({ owner, repo, issue_number: context.payload.pull_request.number, body });
+
+    issue:
+        name: "Welcome"
+        if: "github.repository == 'anolilab/neore' && github.event_name == 'issues'"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 5
+        permissions:
+            issues: "write" # to comment
+            pull-requests: "read" # the action lists the author's pull requests too
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            - name: "Welcome a first issue"
+              uses: "actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d" # v3.1.0
+              with:
+                  repo_token: "${{ secrets.GITHUB_TOKEN }}"
+                  # first-interaction requires both messages on either event.
+                  issue_message: "${{ env.ISSUE_WELCOME }}"
+                  pr_message: "${{ env.PR_WELCOME }}"

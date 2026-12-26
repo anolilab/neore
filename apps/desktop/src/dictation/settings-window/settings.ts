@@ -95,7 +95,7 @@ const buildRow = (model: ModelView): void => {
     radio.value = model.id;
     radio.setAttribute("aria-describedby", `note-${model.id} state-${model.id}`);
     radio.addEventListener("change", () => {
-        change({ model: model.id });
+        void change({ model: model.id });
     });
     name.textContent = `${model.label} (${model.megabytes} MB)${model.isDefault ? " · recommended" : ""}`;
     label.append(radio, name);
@@ -108,13 +108,13 @@ const buildRow = (model: ModelView): void => {
     download.textContent = `Download ${model.label} (${model.megabytes} MB)`;
     download.addEventListener("click", () => {
         show(`Downloading ${model.label}…`);
-        run(() => api.download(model.id));
+        void run(() => api.download(model.id));
     });
     remove.type = "button";
     remove.textContent = "Delete";
     remove.setAttribute("aria-label", `Delete ${model.label} from this computer`);
     remove.addEventListener("click", () => {
-        run(() => api.remove(model.id));
+        void run(() => api.remove(model.id));
     });
     actions.className = "actions";
     actions.append(download, remove);
@@ -167,19 +167,18 @@ const render = (view: SettingsView): void => {
 };
 
 enabled.addEventListener("change", () => {
-    change({ enabled: enabled.checked });
+    void change({ enabled: enabled.checked });
 });
 language.addEventListener("change", () => {
-    change({ language: language.value as SettingsView["language"] });
+    void change({ language: language.value as SettingsView["language"] });
 });
 
 api.onChanged((message) => {
-    run(() => api.get());
+    void run(() => api.get());
 
     if (message !== undefined) {
         show(message);
     }
 });
 
-// eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
-run(() => api.get());
+void run(() => api.get());

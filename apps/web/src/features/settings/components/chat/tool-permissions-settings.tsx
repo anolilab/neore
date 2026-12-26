@@ -144,6 +144,8 @@ interface ToolGroupProps {
 
 const ToolGroup: FC<ToolGroupProps> = ({ description, error, grants, isSaving, onChange, overrides, title, tools }) => {
     const { t } = useLingui();
+    // By name, as Ask is kept and ends them: an allow can have been given under another address, or for a server of the same name.
+    const granted = new Set(Object.keys(grants).map((key) => mcpNameKey(key)));
 
     return (
         <SettingsCard description={description} title={title}>
@@ -155,7 +157,7 @@ const ToolGroup: FC<ToolGroupProps> = ({ description, error, grants, isSaving, o
             {!error && tools.length === 0 && <p className="text-muted-foreground py-3 text-sm">{t`No tools.`}</p>}
             {tools.map((tool) => (
                 <ToolRow
-                    hasGrant={grants[tool.key] !== undefined}
+                    hasGrant={granted.has(mcpNameKey(tool.key))}
                     isSaving={isSaving}
                     key={tool.key}
                     onChange={onChange}
@@ -343,11 +345,14 @@ const ToolPermissionsSettings: FC = () => {
     const managed = useEffectiveSetting();
     const settingsOptions = crpc.chat.tool_permissions.getToolPermissionSettings.queryOptions({});
     const { data: settings, isLoading } = useQuery(settingsOptions);
+    const { data: preferences, isPending: isPreferencesPending } = useQuery(crpc.auth.functions.getAIUserPreferences.queryOptions({}));
 
     const listMcpTools = useAction(api.chat.tool_permissions.listMcpToolPermissions);
-    const { data: mcpData, isLoading: isMcpLoading } = useQuery({
+    const { data: mcpData, isPending: isMcpPending } = useQuery({
+        enabled: !isPreferencesPending,
         queryFn: () => listMcpTools({}),
-        queryKey: ["tool-permissions-mcp"],
+        // A tool's key holds its server's name and address, so a list from before an edit of the servers names other tools than a run uses.
+        queryKey: ["tool-permissions-mcp", preferences?.mcpServers?.map(({ enabled, name, url }) => [name, url, enabled])],
         retry: 1,
         staleTime: 5 * 60 * 1000,
     });
@@ -486,12 +491,12 @@ const ToolPermissionsSettings: FC = () => {
                 <section aria-label={t`MCP tools`} className="space-y-8">
                     <Heading className="px-1 text-base font-semibold" fallbackLevel={3}>{t`MCP tools`}</Heading>
                     <HeadingSection>
-                        {isMcpLoading && (
+                        {isMcpPending && (
                             <p className="text-muted-foreground px-1 text-sm" role="status">
                                 {t`Connecting to your MCP servers...`}
                             </p>
                         )}
-                        {!isMcpLoading && (mcpData?.servers.length ?? 0) === 0 && (
+                        {!isMcpPending && (mcpData?.servers.length ?? 0) === 0 && (
                             <p className="text-muted-foreground px-1 text-sm">{t`No enabled MCP servers.`}</p>
                         )}
                         {mcpData?.servers.map((server) => (

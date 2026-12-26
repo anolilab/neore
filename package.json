@@ -66,7 +66,7 @@
         "lint:oxlint": "oxlint",
         "lint:oxlint:fix": "oxlint --fix",
         "lint:oxlint:sync": "node scripts/sync-oxlint-rules.mjs",
-        "lint:oxlint:types": "oxlint --config .oxlintrc.type-aware.json --type-aware backend services/llm-gateway",
+        "lint:oxlint:types": "oxlint --config .oxlintrc.type-aware.json --type-aware apps/desktop apps/web backend services/llm-gateway",
         "lint:repo-rules": "node --test scripts/repo-rules/rules.test.mjs && node scripts/repo-rules/check.mjs",
         "lint:secrets": "vis secrets",
         "lint:staged": "vis staged --verbose --concurrent false --debug",

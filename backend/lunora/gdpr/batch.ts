@@ -62,7 +62,7 @@ export const deleteParentsWithChildren = async <P extends Row, C extends Row>(
 };
 
 /**
- * {@link deleteParentsWithChildren} for parents whose children are large: one budget of child rows is spent across the whole call, so a call
+ * As {@link deleteParentsWithChildren}, for parents whose children are large: one budget of child rows is spent across the whole call, so a call
  * reads at most `budget` children whatever the number of parents. `childrenOf` is asked for no more than the budget that is left; a parent is
  * deleted only once its children came back short of that, and the call ends when the budget is spent. `true` while anything may remain.
  */

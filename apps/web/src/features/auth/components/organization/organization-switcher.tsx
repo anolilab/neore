@@ -81,7 +81,7 @@ const OrganizationSwitcher: FC<OrganizationSwitcherProps> = ({ className, hidePe
     // Auto-select first organization when hidePersonal is true and none is active
     useEffect(() => {
         if (hidePersonal && !activeOrganization && !isPending && organizations && organizations.length > 0) {
-            switchOrganization(organizations[0]?.id ?? null);
+            void switchOrganization(organizations[0]?.id ?? null);
         }
     }, [hidePersonal, activeOrganization, isPending, organizations, switchOrganization]);
 

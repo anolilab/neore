@@ -182,7 +182,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                         onSubmit={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            form.handleSubmit();
+                            void form.handleSubmit();
                         }}
                     >
                         {organization?.logo && (
@@ -197,7 +197,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                                 const file = e.target.files?.item(0);
 
                                                 if (file) {
-                                                    handleLogoChange(file);
+                                                    void handleLogoChange(file);
                                                 }
 
                                                 e.target.value = "";

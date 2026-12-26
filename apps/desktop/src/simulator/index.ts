@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import type { IpcMainInvokeEvent } from "electron";
 import { app, BrowserWindow, ipcMain, nativeImage, session } from "electron";
 
+import { reportLoadFailure } from "../load-failure.js";
 import { isOwnFrame } from "../trust.js";
 import { AdbServer } from "./adb-server.js";
 import type { SimulatorQuestion } from "./agent-simulators.js";
@@ -190,7 +191,7 @@ export const createSimulatorPanel = (options: SimulatorPanelOptions): SimulatorP
             state.select = undefined;
             sizes.clear();
         });
-        win.loadFile(PAGE);
+        reportLoadFailure(win.loadFile(PAGE), "the simulator window");
         state.win = win;
     };
 

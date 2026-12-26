@@ -64,7 +64,7 @@ import HostOptions from "./host-options";
 import type { PendingRequest, PermissionAnswer } from "./host-permission-card";
 import PermissionRequestCard from "./host-permission-card";
 import HostQuestions from "./host-questions";
-import type { HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
+import type { HostHold, HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
 import {
     canEditQueued,
     canInterruptAndSend,
@@ -118,8 +118,8 @@ const BEFORE_REPEAT_CHECK: ReadonlySet<string> = new Set(["malformed", "not_auth
  */
 const WAIT_DEADLINE_MS = 5000;
 
-/** How long a refusal for a move holds the queue before the session is read again. */
-const MOVING_HOLD_MS = 2500;
+/** How long a refusal that passes by itself holds the queue before the session is read again. */
+const HOLD_MS = 2500;
 
 /** Whether a send under the queued message's id may have been taken (`QueuedPrompt.tried`). */
 const isTried = (threadId: string, id: string): boolean =>
@@ -309,6 +309,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const queue = usePromptQueueStore(selectThreadQueue(threadId));
     const enqueue = usePromptQueueStore((state) => state.enqueue);
     const remove = usePromptQueueStore((state) => state.remove);
+    const setHeld = usePromptQueueStore((state) => state.setHeld);
     const setPaused = usePromptQueueStore((state) => state.setPaused);
     const edit = usePromptQueueStore((state) => state.edit);
     const enqueueNext = usePromptQueueStore((state) => state.enqueueNext);
@@ -326,18 +327,18 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const steerOnSend = userSettings.data?.hostFollowUpSteer === true;
     // The reason the head was refused, kept beside the paused queue after the toast has gone.
     const [queueError, setQueueError] = useState<string | undefined>(undefined);
-    // Set when a send is refused because a move began; the session's marker normally shows next, and this bridges the gap so the head is not sent
-    // again at once. It lets go after a short wait.
-    const [movingHold, setMovingHold] = useState(false);
-    const movingHoldTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const holdForMove = () => {
-        setMovingHold(true);
-        clearTimeout(movingHoldTimer.current);
-        movingHoldTimer.current = setTimeout(setMovingHold, MOVING_HOLD_MS, false);
+    // Set when a send came too early: a move began, or the agent is opening its session. The session read normally shows it next, and this bridges the gap so
+    // the head is not sent again at once. It lets go after a short wait.
+    const [hold, setHold] = useState<HostHold | undefined>(undefined);
+    const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const holdBriefly = (reason: HostHold) => {
+        setHold(reason);
+        clearTimeout(holdTimer.current);
+        holdTimer.current = setTimeout(setHold, HOLD_MS, undefined);
         void refetchSession();
     };
 
-    useEffect(() => () => clearTimeout(movingHoldTimer.current), []);
+    useEffect(() => () => clearTimeout(holdTimer.current), []);
 
     // Not before Lunora confirms the session: the optimistic chat layout (`OptimisticAuthGate`) paints before that.
     const { isAuthenticated } = useLunoraAuth();
@@ -363,6 +364,21 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         const queued = usePromptQueueStore.getState().queues[threadId]?.items.length ?? 0;
 
         switch (effect.type) {
+            case "held": {
+                // The message stays where it is, unpaused and untried, and goes once the move is over, or the session its own send may have opened is ready.
+                holdBriefly(effect.error);
+
+                if (effect.itemId !== undefined) {
+                    setHeld(threadId, [effect.itemId], true);
+                }
+
+                // An agent that opens is told above the box; a chat that began to move is news to who just sent.
+                if (effect.error === "moving") {
+                    toast.info(messages.moving);
+                }
+
+                break;
+            }
             case "pause": {
                 // With nothing queued there is nothing to hold, and a pause would hold the next message the person queues.
                 if (queued > 0) {
@@ -378,14 +394,6 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             case "send-refused": {
                 const message = messages[effect.error as keyof typeof messages] ?? messages.unreachable;
 
-                // A move took the chat first: the message stays where it is, unpaused and untried, and goes once the move is over.
-                if (effect.error === "moving") {
-                    holdForMove();
-                    toast.info(message);
-
-                    return;
-                }
-
                 // A refusal of a message that is no longer queued (another composer delivered it, or the person removed it) is not
                 // this queue's to report.
                 if (effect.itemId !== undefined) {
@@ -393,6 +401,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         return;
                     }
 
+                    setHeld(threadId, [effect.itemId], false);
                     setPaused(threadId, true);
                     setQueueError(message);
                 }
@@ -437,6 +446,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         pendingCursor.current = next.length;
         boxText.current = next;
         setText(next);
+
         applyEffect({ error: String(error), itemId: undefined, type: "send-refused" });
     });
 
@@ -472,9 +482,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // A read that answered with no session is a chat that is not this person's (a participant's: `getHostSession` answers only its owner), never a
     // session that is still being made, since the row is written with the thread.
     const unavailable = sessionFresh && session === null;
-    // A chat whose newest session ended before its agent opened (a fork, a switch or a start that failed) still takes a message: the backend opens a
-    // fresh session in the chat for it (`canReopen`, the condition `acp/send.ts` reopens on; a backend from before it says `canResumeFork`).
-    // Any other ended session takes none.
+    // An ended session takes no message, except one the backend reopens the chat from with the next message (`canReopen`, the condition `acp/send.ts`
+    // reopens on, `acp/lib/sessions.ts#isReopenMarked`; a backend from before it says `canResumeFork`).
     const reopens = status === "ended" && (session?.canReopen ?? session?.canResumeFork) === true;
     const blocked = unavailable || (status === "ended" && !reopens);
     // Why the box is shut, in words: the agent is signed out on that computer (told to the owner only; a locked chat gets no flow, only a pointer to
@@ -513,11 +522,12 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // A start that failed because the agent is signed out also reopens: the box stays open, and the sign-in text says why it did not start.
     const blockedText = unavailable ? t`The agent is not available.` : (startFailureText ?? t`This session has ended. Start a new one from the desktop app.`);
 
-    const starting = status === "starting";
+    // The session opens, or a send was just answered so and the read has not shown it yet: a message typed now queues behind the one that is held.
+    const starting = status === "starting" || hold === "session_starting";
     // A move to its own worktree is under way (the session's marker), or a send was just refused for it and the marker has not shown yet:
     // the box keeps its text, nothing is sent or queued, and a queued message waits at the head without a pause or a try.
     const moveMarker = moveMarkerOf(session);
-    const moving = isMoving(moveMarker) || movingHold;
+    const moving = isMoving(moveMarker) || hold === "moving";
     const overLimit = composed.length > MAX_HOST_PROMPT_CHARS;
     const limitNote = overLimit || refusedPaste;
     const usage = session?.agentState?.usage;
@@ -590,6 +600,61 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
     }, [phase]);
 
+    /**
+     * The text of `draft` left the box, for the agent or for the queue. The box is cleared only if the person has not typed since: a draft typed meanwhile is not
+     * the one that left. A fix prompt added meanwhile (the header's chip, `prefills`) did not leave either, but the text before it did: that text goes, so it is
+     * not sent twice, and the prompts stay. If the draft was also edited, what is left is the sent message: only the prompts stay. Whether anything left the box.
+     */
+    const clearSentDraft = (draft: string | undefined, prefills: ReadonlyArray<string> = []): boolean => {
+        const now = boxText.current;
+
+        if (draft === undefined || (now !== draft && prefills.length === 0)) {
+            return false;
+        }
+
+        const sent = draft.trimEnd();
+        let rest = "";
+
+        if (now !== draft) {
+            rest = now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n");
+        }
+
+        // An unchanged box gets no text effect to place the caret, so none waits for a later edit.
+        pendingCursor.current = rest === "" || rest === now ? undefined : rest.length;
+        boxText.current = rest;
+        setText(rest);
+
+        return true;
+    };
+
+    /** A typed message goes from the box to the queue. `id` is the id of a direct send of it, which is spent: the queued message keeps it. */
+    const moveToQueue = (
+        prompt: string,
+        from: {
+            draft: string | undefined;
+            heldAt?: number;
+            id: string | undefined;
+            prefills?: ReadonlyArray<string>;
+            sentQuotes: ReadonlyArray<string>;
+            tried?: boolean;
+        },
+    ) => {
+        if (from.id !== undefined) {
+            settleDirectSend(threadId, from.id);
+        }
+
+        enqueue(threadId, {
+            attachments: [],
+            ...(from.heldAt !== undefined && { heldAt: from.heldAt }),
+            id: from.id,
+            text: prompt,
+            ...(from.tried === true && { tried: true }),
+        });
+        clearSentDraft(from.draft, from.prefills);
+        // The quotes are in the queued text now, so they leave the chips whatever was typed meanwhile.
+        dropQuotes(from.sentQuotes);
+    };
+
     // `draft` is the editable text a direct send came from, as it was when the send began: a success clears the box only if
     // the person has not typed since. `sentQuotes` are the ids of the quote chips the prompt carries: they go with the text.
     const send = async (prompt: string, queuedId?: string, draft?: string, sentQuotes: ReadonlyArray<string> = []) => {
@@ -640,27 +705,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             setQueueError(undefined);
             dispatch({ duplicate: result.duplicate, itemId: queuedId, streamId: result.streamId, type: "accepted" });
 
-            // Only a textarea send has a draft; Continue sends a fixed prompt and leaves the box alone. A draft typed while the
-            // send was pending is not the one sent: the box and any refusal stay as they are. A fix prompt added meanwhile
-            // (the header's chip) was not sent either, but the sent text before it was: that text goes, so it is not sent twice,
-            // and the prompts stay. If the draft was also edited, what is left is the sent message: only the prompts stay.
-            if (queuedId === undefined && draft !== undefined && (boxText.current === draft || prefills.length > 0)) {
-                const now = boxText.current;
-                const sent = draft.trimEnd();
-                let rest = "";
-
-                if (now !== draft) {
-                    rest = now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n");
-                }
-
-                // An unchanged box gets no text effect to place the caret, so none waits for a later edit.
-                pendingCursor.current = rest === "" || rest === now ? undefined : rest.length;
-                boxText.current = rest;
-                setText(rest);
-
-                if (refusals.current === refusalsBefore) {
-                    setRefusedPaste(false);
-                }
+            // Only a textarea send has a draft; Continue sends a fixed prompt and leaves the box alone. A refusal of a paste since the send began stays.
+            if (queuedId === undefined && clearSentDraft(draft, prefills) && refusals.current === refusalsBefore) {
+                setRefusedPaste(false);
             }
 
             return;
@@ -691,6 +738,12 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
+        // A send that reopened the chat's session is answered "starting" (`acp/lib/session-resume.ts`): the message waits in the queue like one typed while any
+        // session opens, so it goes once the session is open without another press.
+        if (result.error === "session_starting" && queuedId === undefined) {
+            moveToQueue(prompt, { draft, heldAt: Date.now(), id: requestId, prefills, sentQuotes });
+        }
+
         dispatch({ error: result.error, itemId: queuedId, live: liveNow, type: "refused" });
     };
 
@@ -713,6 +766,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 blocked: now.blocked,
                 editing: now.editing === candidate,
                 headId: candidate,
+                held: current.items[0]?.heldAt !== undefined,
                 paused: current.paused,
                 // A stream read that still shows a turn whose end the session has reported holds nothing back.
                 running: isTurnLive(machineRef.current, now.liveStreamId),
@@ -773,19 +827,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             // backend already took is recognised as the same message. The id is handed over once; a later submission is new.
             const retry = directSendOf(threadId, prompt);
 
-            if (retry !== undefined) {
-                settleDirectSend(threadId, retry.id);
-            }
-
-            enqueue(threadId, { attachments: [], id: retry?.id, text: prompt, ...(retry?.mayBeTaken === true && { tried: true }) });
-
-            if (draft !== undefined && boxText.current === draft) {
-                boxText.current = "";
-                setText("");
-            }
-
-            // The quotes are in the queued text now, so they leave the chips whatever was typed meanwhile.
-            dropQuotes(sentQuotes);
+            moveToQueue(prompt, { draft, id: retry?.id, sentQuotes, tried: retry?.mayBeTaken });
 
             return;
         }
@@ -931,6 +973,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     /** Stop keeps what is queued behind the reply: the queue pauses first, so nothing starts once the reply is stopped. */
     const stop = () => {
+        setHeld(
+            threadId,
+            queue.items.map((item) => item.id),
+            false,
+        );
         dispatch({ type: "stopped" });
         cancel.mutate({ threadId: id });
     };
@@ -1256,7 +1303,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     return (
         <div className={cn("not-prose relative flex w-full flex-col gap-2", className)}>
             <DiffCommentsDraft takesFocus threadId={threadId} />
-            {status === "starting" && (
+            {starting && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
                     <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
                     {t`Starting the agent on your computer. A message you send now goes out once it is up.`}
@@ -1396,7 +1443,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                                             <span className="min-w-0 truncate">{item.text}</span>
                                         )}
                                         <span className="flex shrink-0 gap-1">
-                                            {index === 0 && queue.paused && (
+                                            {index === 0 && queue.paused && item.heldAt === undefined && (
                                                 <Button
                                                     disabled={blocked || sending}
                                                     onClick={() => {

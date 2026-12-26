@@ -1,5 +1,5 @@
 /** Rules for the React code of the web app and the packages it renders with. */
-import { contains, isCall, isFunction, memberName, unwrap } from "./ast.mjs";
+import { calleeName, contains, isCall, isFunction, keyName, memberName, unwrap } from "./ast.mjs";
 import { walk } from "./engine.mjs";
 import { isSource } from "./general-rules.mjs";
 
@@ -197,4 +197,50 @@ export const liveRegionMountedWithItsMessage = {
     id: "live-region-mounted-with-its-message",
     message:
         'A live region that appears together with its first message is not announced. Keep it mounted and put the message inside it: <p role="status">{message}</p>.',
+};
+
+/** What a function returns: the body of `() => value`, or the values of its own `return` statements. */
+const returnedValues = (fn) => {
+    if (fn.body.type !== "BlockStatement") {
+        return [unwrap(fn.body)];
+    }
+
+    const found = [];
+
+    walk(fn.body, (node, parents) => {
+        if (node.type === "ReturnStatement" && !parents.some((entry) => isFunction(entry))) {
+            found.push(unwrap(node.argument));
+        }
+    });
+
+    return found;
+};
+
+/** A form takes anything a validator returns, except nothing, as an error: a `{ success }` result blocks it for good. */
+export const formValidatorReturnsResult = {
+    enter: (node, _parents, file) => {
+        if (keyName(node) !== "validators" || node.value.type !== "ObjectExpression") {
+            return;
+        }
+
+        for (const entry of node.value.properties) {
+            const validator = unwrap(entry.value);
+
+            if (
+                isFunction(validator) &&
+                returnedValues(validator).some(
+                    (value) =>
+                        (isCall(value) && /^safeParse(?:Async)?$/u.test(calleeName(value) ?? "")) ||
+                        (value?.type === "ObjectExpression" && value.properties.some((field) => keyName(field) === "success")),
+                )
+            ) {
+                file.report(entry);
+            }
+        }
+    },
+    files: isSource,
+    id: "form-validator-returns-result",
+    message:
+        "A form reads whatever a validator returns as an error, so a `safeParse` result blocks it even when the input is good. Pass the schema itself (`onChange: formSchema`): it also puts each message at its field.",
+    needs: "validators",
 };

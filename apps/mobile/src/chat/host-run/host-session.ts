@@ -25,7 +25,7 @@ export const watchHostSession = (client: HostSessionClient, threadId: string, on
 export const isHostChat = async (client: HostSessionClient, threadId: string): Promise<boolean> =>
     await client.query(api.acp.functions.getHostSession, { threadId }) !== null;
 
-/** An ended session takes no message, except one whose agent never opened: the server opens a fresh session for the next message. */
+/** An ended session takes no message, except one the server lets the chat go on from (its start failed, or its app stopped): the next message opens a fresh one. */
 export const isSessionClosed = (session: HostSession): boolean => session.status === "ended" && session.canReopen !== true;
 
 /**

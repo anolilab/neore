@@ -110,8 +110,14 @@ describe(failedSendMessage, () => {
     it("does not say a stopped send may have been sent unless a try went out", () => {
         const aborted = new Error("Aborted");
 
-        expect(failedSendMessage(aborted, "before-request", true)).toBe(STOPPED_BEFORE_SENDING_MESSAGE);
-        expect(failedSendMessage(aborted, "requested", true)).toBe(`The send was stopped. ${MAY_HAVE_BEEN_SENT_NOTICE}`);
+        expect(failedSendMessage(aborted, "before-request", { isAborted: true })).toBe(STOPPED_BEFORE_SENDING_MESSAGE);
+        expect(failedSendMessage(aborted, "requested", { isAborted: true })).toBe(`The send was stopped. ${MAY_HAVE_BEEN_SENT_NOTICE}`);
+        // Stopped while it waited for the agent to open: every try so far was refused, so nothing was taken.
+        const opening = new ChatError("Still opening.", { code: "session_starting", isRefusal: true });
+
+        expect(failedSendMessage(opening, "requested", { isAborted: true })).toBe(STOPPED_BEFORE_SENDING_MESSAGE);
+        // The try before that one got no answer: it may have been taken, and the two are not told as one "was not sent" and one "may have been".
+        expect(failedSendMessage(opening, "requested", { hasEarlierTry: true, isAborted: true })).toBe(`The send was stopped. ${MAY_HAVE_BEEN_SENT_NOTICE}`);
     });
 
     it("does not call a send still being saved a failure", () => {

@@ -91,7 +91,7 @@ const AdminShardFootprintRow = () => {
 
     // Re-measures the page that failed; the measured pages before it are kept.
     const retryPage = () => {
-        page.refetch();
+        void page.refetch();
     };
 
     // Drops the measured pages, the cursor and every cached page of this census, so the first page is measured afresh

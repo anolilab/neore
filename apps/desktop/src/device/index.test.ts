@@ -31,7 +31,7 @@ type IpcEvent = { sender: WebContents; senderFrame: Frame | null };
 const fake = vi.hoisted(() => {
     return {
         appListeners: new Map<string, (() => void)[]>(),
-        clipboardWrite: vi.fn(),
+        clipboardWrite: vi.fn(async (_text: string) => {}),
         coreEmit: undefined as undefined | ((json: string) => void),
         coreImpl: undefined as undefined | Record<string, ReturnType<typeof vi.fn>>,
         coreThrows: false,
@@ -394,7 +394,7 @@ const makeCore = () => {
         promptCurrent: vi.fn(() => null),
         promptSecret: vi.fn(),
         promptTouchId: vi.fn(async () => JSON.stringify({ again: false, answered: true, text: null })),
-        reapIdleServers: vi.fn(),
+        reapIdleServers: vi.fn(async () => false),
         runningShellJobs: vi.fn(() => 0),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
         settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
@@ -998,11 +998,11 @@ describe("copy diagnostics", () => {
         expect(text).toContain("Shell sandbox: landlock");
     });
 
-    it("writes the diagnostics of this computer when no server is named, and refuses an unknown server", () => {
-        invoke(LOCAL_CHANNEL.copyDiagnostics, localEvent());
+    it("writes the diagnostics of this computer when no server is named, and refuses an unknown server", async () => {
+        await invoke(LOCAL_CHANNEL.copyDiagnostics, localEvent());
 
         expect(String(fake.clipboardWrite.mock.calls[0]?.[0])).toContain("Neore diagnostics: this computer");
-        expect(() => invoke(LOCAL_CHANNEL.copyDiagnostics, localEvent(), "nope")).toThrow("That server is not on this computer.");
+        await expect(invoke(LOCAL_CHANNEL.copyDiagnostics, localEvent(), "nope")).rejects.toThrow("That server is not on this computer.");
         expect(fake.clipboardWrite).toHaveBeenCalledTimes(1);
     });
 
@@ -3245,6 +3245,45 @@ describe("registry channels (the device window)", () => {
         expect(dialogOptions.detail).toContain("0.10.0");
         expect(dialogOptions.detail).toMatch(DOWNLOAD_LINE);
         expect(JSON.parse(String(core.acpInstall.mock.calls[0]?.[0]))).toMatchObject({ key: "amp-acp", sha256: SHA, version: "0.10.0" });
+    });
+
+    it("have the window read the cleanup card again after an install and after a new approval", async () => {
+        const worktree = { branch: "neore/0a1b2c3d", containerDev: "1", containerIno: "2", createdAt: 1, folderId: "f1", id: "0a1b2c3d", path: "/code/repo.neore-worktrees/0a1b2c3d", threadId: "t1" };
+        const viewWith = (consents: object[]): string => JSON.stringify({ agents: [], consents, envNames: [], worktrees: [worktree] });
+        const approved = viewWith([{ agentKey: "amp-acp", folderId: "f1", folderLabel: "repo", folderPath: "/code/repo" }]);
+        const card = (): unknown => invoke(LOCAL_CHANNEL.acpWorktreeCleanup, localEvent());
+
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "desk-1", platform: "macos" }));
+        registryFetch.mockImplementation(async (input: URL | string) => {
+            if (String(input) === REGISTRY_URL) {
+                return registryBody();
+            }
+
+            return String(input).endsWith("hosts/worktree-state") ? Response.json({ answers: [{ id: worktree.id, state: "unknown" }] }) : new Response("archive bytes");
+        });
+        await Promise.all(startCleanups);
+        core.acpView.mockReturnValue(approved);
+        await invoke(LOCAL_CHANNEL.acpWorktreeRunCleanup, localEvent(), Date.UTC(2027, 0, 5));
+        expect(card()).toMatchObject({ unlinked: [{ id: worktree.id }] });
+
+        await invoke(LOCAL_CHANNEL.acpRegistrySearch, localEvent(), "");
+        core.acpView.mockReturnValue(viewWith([]));
+        deviceWindow().webContents.send.mockClear();
+        await invoke(LOCAL_CHANNEL.acpRegistryInstall, localEvent(), "amp-acp", "0.10.0");
+
+        expect(deviceWindow().webContents.send).toHaveBeenCalledWith(LOCAL_EVENT.acp, undefined);
+        expect(card()).toMatchObject({ unlinked: [] });
+
+        core.acpUpdate.mockImplementationOnce(() => {
+            core.acpView.mockReturnValue(approved);
+
+            return approved;
+        });
+        deviceWindow().webContents.send.mockClear();
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "amp-acp", folder: "/code/repo", op: "grant" });
+
+        expect(deviceWindow().webContents.send).toHaveBeenCalledWith(LOCAL_EVENT.acp, undefined);
+        expect(card()).toMatchObject({ unlinked: [{ id: worktree.id }] });
     });
 
     it("install nothing on a no, for a version the registry does not list, or before a search", async () => {

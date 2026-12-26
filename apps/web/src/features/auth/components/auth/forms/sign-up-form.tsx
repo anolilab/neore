@@ -395,7 +395,7 @@ const SignUpForm = ({
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
                 suppressHydrationWarning
             >
@@ -409,7 +409,7 @@ const SignUpForm = ({
                                 const file = e.target.files?.item(0);
 
                                 if (file) {
-                                    handleAvatarChange(file);
+                                    void handleAvatarChange(file);
                                 }
 
                                 e.target.value = "";
