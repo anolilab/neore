@@ -63,13 +63,13 @@ export const remaining = (plan, pilot, agent) => {
     return Math.max(0, Math.round((share - spentBy(pilot, agent)) * 10_000) / 10_000);
 };
 
+/** The weight of a list of tasks: the sum of the weight of each one's track (the first letter of its id). */
+export const weightOf = (plan, ids) => ids.reduce((sum, id) => sum + (plan.trackWeights?.[id[0]] ?? 1), 0);
+
 /**
  * The first-stage gate: what stage one cost, scaled to the pilot's runs by the weight of their tracks for each agent, must project under the ceiling in all and under each agent's share.
  * Returns `{ ok, lines, projectedUsd }`.
  */
-/** The weight of a list of tasks: the sum of the weight of each one's track (the first letter of its id). */
-export const weightOf = (plan, ids) => ids.reduce((sum, id) => sum + (plan.trackWeights?.[id[0]] ?? 1), 0);
-
 export const gate = (plan, pilot) => {
     const lines = [];
     let projected = 0;

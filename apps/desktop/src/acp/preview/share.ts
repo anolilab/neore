@@ -75,9 +75,9 @@ interface Share {
     connectedAt?: number;
     /** Proves to this computer that another one is the person's, for this share. Absent when the backend gave none. */
     directKey?: Uint8Array;
-    /** Where the person's other computers reach it without the relay. */
-    /** Those that did, each served over a connection of its own. */
+    /** The person's other computers that reached it that way (`listener`), each served over a connection of its own. */
     guests: Set<Tunnel>;
+    /** Where the person's other computers reach it without the relay. */
     listener?: DirectListener;
     misses: number;
     name: string;
