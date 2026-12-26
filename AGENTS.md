@@ -18,6 +18,7 @@ Neore Chat v2 — AI chat app: React + TypeScript frontend, a **Lunora** backend
 ├── packages/
 │   ├── ai/                 # MODEL_REGISTRY, prompts, design presets, tool defs
 │   ├── chat-ui/            # Chat primitives (composer, thread) — no backend/auth/router imports
+│   ├── client-address/     # The caller's IP address, signed, from the Workers that stand before the backend
 │   ├── client-runtime/     # Framework-free client runtime shared by web and mobile
 │   ├── device-core/        # Rust core of device execution, `neore-host`
 │   ├── device-core-node/   # N-API addon around device-core for the Electron shell
@@ -84,7 +85,8 @@ the files from the root down to their working directory, so **read the file for 
 | Project team notes: shared notes and decisions, levels per member, their erasure   | `backend/lunora/project-notes/AGENTS.md`                |
 | Workflows: the durable engine, step kinds, limits, typed inputs and results       | `backend/lunora/workflow/AGENTS.md`                     |
 | Host-run threads, coding agents on a paired computer                                | `backend/lunora/acp/AGENTS.md`                          |
-| Messenger, memory, knowledge, usage, triggers, evals, sub-agents, pages, notifications, connectors, coding agents, chat import, source control, public API, devices, vault, projects (rule files), skills (learned procedures), sharing history, content proposals | `backend/lunora/<folder>/AGENTS.md`   |
+| Messenger, memory, knowledge, usage, triggers, evals, sub-agents, pages, notifications, connectors, coding agents, chat import, source control, public API, devices, vault, projects (rule files), skills (learned procedures), sharing history, shared items (what a person shares now), content proposals | `backend/lunora/<folder>/AGENTS.md`   |
+| Organization security: the sign-in rule and the one access check every request passes | `backend/lunora/organization-security/AGENTS.md`          |
 | AI model registry, prompt optimizer, multi-reference images                         | `packages/ai/AGENTS.md`                                 |
 | LLM gateway, video render queue, FAL media                                          | `services/llm-gateway/AGENTS.md`                        |
 | Web app, frontend lessons, accessibility                                            | `apps/web/AGENTS.md`, `apps/web/src/AGENTS.md`           |

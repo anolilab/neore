@@ -18,6 +18,7 @@ import { claimLease, releaseClaim } from "../lib/claim-once";
 import { patchBetterAuthRow } from "../lib/better-auth-dates";
 import { adminMutation, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { getMemberByOrganizationAndUser, getOrganization, getUser } from "./lib/better-auth-queries";
+import { isOwnerRole } from "./lib/owner-role";
 import { getUserEffectiveSettings } from "./lib/settings-resolver";
 import { resolveUserPlan } from "./lib/plan";
 import { computeGatewayCredits, vBillingMode } from "./lib/gateway-credits";
@@ -26,6 +27,8 @@ import { creemTierPatch } from "../billing/plans";
 import { authLogger } from "../lib/logger";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
+import { AUDIT_SUPPORT_ACTOR, AUDIT_SYSTEM_ACTOR } from "../organization-security/audit-kinds";
+import { recordAuditEvent } from "../organization-security/audit-record";
 
 /** Valid billing tiers. */
 type BillingTier = "free" | "pro" | "enterprise";
@@ -51,11 +54,6 @@ const DEFAULT_ALLOWED_MODELS: Record<BillingTier, string[]> = {
     free: ["gemini-1.5-flash", "claude-3-haiku-20240307"],
     pro: ["gemini-1.5-flash", "gemini-1.5-pro", "claude-3-haiku-20240307", "claude-3-5-sonnet-20241022", "gpt-4o-mini"],
 };
-
-/**
- * Better Auth can store several organization roles comma-joined ("admin,owner"); a member is an owner when one of them is `owner`.
- */
-const isOwnerRole = (role: string | null | undefined): boolean => !!role && role.split(",").some((part) => part.trim() === "owner");
 
 /**
  * Get billing information for the active organization.
@@ -228,6 +226,13 @@ export const updateBillingSettings = authMutation
             await patchBetterAuthRow(context.db, "organization", org, withoutUndefined(updates));
         }
 
+        await recordAuditEvent(context, orgId, {
+            actorId: context.user.userId,
+            kind: "billing.settings_changed",
+            to: Object.keys(updates).join(","),
+            viaSupport: Boolean(context.user.impersonatedBy),
+        });
+
         context.log.event("billing.update_billing_settings", {
             organizationId: orgId,
             updatedAllowedModels: args.allowedModels !== undefined,
@@ -261,6 +266,15 @@ export const setOrganizationBillingTier = adminMutation
 
         if (Object.keys(updates).length > 0) {
             await patchBetterAuthRow(context.db, "organization", org, updates);
+        }
+
+        if (args.baseTier !== undefined && args.baseTier !== org.baseTier) {
+            await recordAuditEvent(context, args.organizationId, {
+                actorId: AUDIT_SUPPORT_ACTOR,
+                from: org.baseTier ?? "free",
+                kind: "billing.plan_changed",
+                to: args.baseTier,
+            });
         }
 
         context.log.event("billing.set_organization_billing_tier", {
@@ -305,6 +319,15 @@ export const applyCreemSubscription = internalMutation
                 await patchBetterAuthRow(context.db, "user", row as Doc<"user">, patch);
             } else {
                 await patchBetterAuthRow(context.db, "organization", row as Doc<"organization">, patch);
+
+                if (row.baseTier !== update.baseTier) {
+                    await recordAuditEvent(context, referenceId, {
+                        actorId: AUDIT_SYSTEM_ACTOR,
+                        from: row.baseTier ?? "free",
+                        kind: "billing.plan_changed",
+                        to: update.baseTier,
+                    });
+                }
             }
         }
 

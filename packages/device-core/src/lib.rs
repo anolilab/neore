@@ -29,6 +29,7 @@ pub mod acp_install_npm;
 pub mod acp_install_uv;
 #[cfg(feature = "keychain")]
 pub mod acp_move;
+mod acp_options;
 pub mod acp_permission;
 pub mod acp_question;
 #[cfg(feature = "keychain")]
@@ -113,6 +114,8 @@ pub mod sudo_wire;
 #[doc(hidden)]
 pub mod test_dir;
 pub(crate) mod thread_hardening;
+#[cfg(all(unix, feature = "keychain"))]
+pub mod touch_id;
 pub mod winconfine;
 pub mod winpath;
 #[cfg(windows)]

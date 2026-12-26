@@ -5,9 +5,10 @@
     "targets": {
         "lint:all": {
             "description": "every project's ESLint, oxlint, the format check and the dedupe check, in parallel (`pnpm lint`)",
-            "dependsOn": [{ "projects": "*", "target": "lint:eslint" }, "lint:oxlint", "lint:oxfmt", "lint:dedupe"]
+            "dependsOn": [{ "projects": "*", "target": "lint:eslint" }, "lint:oxlint", "lint:oxlint:types", "lint:oxfmt", "lint:dedupe"]
         },
         "lint:oxlint": { "cache": false },
+        "lint:oxlint:types": { "cache": false },
         "lint:oxfmt": { "cache": false },
         "lint:dedupe": { "cache": false },
 

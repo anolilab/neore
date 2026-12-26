@@ -30,6 +30,11 @@ import { isUploadId } from "../lib/chat-upload-staging";
 import { inSystemShard, systemRunners } from "../lib/http-shard";
 import { threadShardFor } from "../lib/thread-shard";
 import { MAX_LENGTH } from "../lib/validators";
+import type { AccessVerdict } from "../organization-security/access-reader";
+import { AccessUnavailableError } from "../organization-security/access-reader";
+import { credentialAccess } from "../organization-security/access-worker";
+import { addressOfRequest } from "../organization-security/request-address";
+import { refusalOf } from "../organization-security/refused-caller";
 import { readHandoffFlag } from "./lib/handoff-flag";
 import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
 import { vHostEvent } from "./validators";
@@ -212,6 +217,8 @@ interface Post {
     close: boolean;
     events: Infer<typeof vHostEvent>[];
     firstSeq: number | undefined;
+    /** The post starts a turn the agent began itself, between two prompts. */
+    ownTurn: boolean;
     sessionId: string;
     threadId: string | undefined;
     turnId: string | undefined;
@@ -234,6 +241,7 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         (payload.close !== undefined && typeof payload.close !== "boolean") ||
         (payload.check !== undefined && typeof payload.check !== "boolean") ||
         (payload.carriesHandoff !== undefined && typeof payload.carriesHandoff !== "boolean") ||
+        (payload.ownTurn !== undefined && typeof payload.ownTurn !== "boolean") ||
         !Array.isArray(payload.events) ||
         payload.events.length > MAX_EVENTS_PER_POST
     ) {
@@ -271,6 +279,7 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         close: payload.close === true,
         events,
         firstSeq,
+        ownTurn: payload.ownTurn === true,
         sessionId: payload.sessionId,
         threadId,
         turnId,
@@ -357,6 +366,7 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
     const result = await context.runMutation(internal.acp.ingest.applyHostEvents, {
         ...(hasUploads && { budgetSpent: true }),
         ...(post.carriesHandoff && { carriesHandoff: true }),
+        ...(post.ownTurn && { ownTurn: true }),
         deviceId,
         events: await resolveMedia(context, ownerId, post),
         sessionId: post.sessionId,
@@ -457,6 +467,28 @@ export const readDevicePost = async (context: HttpActionCtx, request: Request, m
     return ownerId === null ? unauthorized() : { body, claimed, deviceId, ownerId, payload, signature };
 };
 
+/**
+ * The 403 for a computer whose owner may not use the account now (an organization's rule, a suspension), asked once the signature is known
+ * good. A 403, never the 401 above: the computer reads that one as "unpaired" and forgets its secret, and this may be over in a minute.
+ */
+export const deviceAccessRefusal = async (ownerId: string, request: Request): Promise<Response | null> => {
+    let verdict: AccessVerdict;
+
+    try {
+        verdict = await credentialAccess(ownerId, await addressOfRequest(request));
+    } catch (error) {
+        if (error instanceof AccessUnavailableError) {
+            return json({ error: "unavailable" }, error.status);
+        }
+
+        throw error;
+    }
+
+    const refusal = refusalOf(verdict);
+
+    return refusal && json({ error: "access_refused", message: refusal.message }, 403);
+};
+
 /** A signed post of a paired computer, as far as every route that takes one checks it. */
 export type VerifiedDevicePost = Pick<DevicePost, "claimed" | "deviceId" | "ownerId" | "payload">;
 
@@ -482,7 +514,11 @@ export const verifyDevicePost = async (
     // before the signature is known good: a fixed query that returns the owner or null, never data.
     const verified = await verify(ownerId, { deviceId, now: Date.now(), payload, signature });
 
-    return verified?.userId === ownerId ? { claimed, deviceId, ownerId, payload } : unauthorized();
+    if (verified?.userId !== ownerId) {
+        return unauthorized();
+    }
+
+    return (await deviceAccessRefusal(ownerId, request)) ?? { claimed, deviceId, ownerId, payload };
 };
 
 export const hostIngestHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
@@ -691,6 +727,12 @@ export const hostWorktreeStateHttpAction = async (context: HttpActionCtx, reques
 
     if (verified?.userId !== ownerId) {
         return unauthorized();
+    }
+
+    const refused = await deviceAccessRefusal(ownerId, request);
+
+    if (refused) {
+        return refused;
     }
 
     // A signed question is a sign-in too: the desktop asks at launch, before any heartbeat, so the first one a device without a heartbeat makes sets `lastSeenAt`.

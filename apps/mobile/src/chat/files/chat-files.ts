@@ -5,6 +5,8 @@ export interface ChatFile {
     held?: "blocked" | "checking";
     /** Whether it is shown as a picture in the chat: any other file is a card. */
     isImage: boolean;
+    /** A recording the person sent (`voice-note.tsx`): played in the chat. */
+    isVoiceNote?: true;
     mediaType: string;
     name: string;
     /** The signed address the server gave with the message. It ends after some hours, so it is never saved on the phone. */
@@ -14,8 +16,12 @@ export interface ChatFile {
 /** What the phone can draw itself. HEIC is left out: Android shows none. */
 const IMAGE_TYPES: ReadonlySet<string> = new Set(["image/gif", "image/jpeg", "image/png", "image/webp"]);
 
+/** The one format a voice note has (`VOICE_NOTE_MIME_TYPE` in the backend). */
+const VOICE_NOTE_TYPE = "audio/wav";
+
 const EXTENSIONS: Readonly<Record<string, string>> = {
     "application/pdf": "pdf",
+    "audio/wav": "wav",
     "image/gif": "gif",
     "image/jpeg": "jpg",
     "image/png": "png",
@@ -119,17 +125,20 @@ const originOf = (url: string): string | undefined => {
 
 /**
  * The files among a message's parts. A picture is drawn only from our own storage (`storageUrl`'s origin): one that lies elsewhere would
- * tell that place who reads the chat and when, so it is a card and is fetched only when the person asks for it.
+ * tell that place who reads the chat and when, so it is a card and is fetched only when the person asks for it. A recording in a person's
+ * own message (`role`) is a voice note.
  */
-export const filesOf = (parts: ReadonlyArray<unknown>, storageUrl: string): ChatFile[] => {
+export const filesOf = (parts: ReadonlyArray<unknown>, storageUrl: string, role?: string): ChatFile[] => {
     const storage = originOf(storageUrl);
 
     return parts.filter((part) => isFilePart(part)).map(({ filename, mediaType, nsfwStatus, url }) => {
         const type = typeof mediaType === "string" ? mediaType.toLowerCase() : "application/octet-stream";
+        const isOurs = storage !== undefined && originOf(url) === storage;
 
         return {
             ...(nsfwStatus === "blocked" || nsfwStatus === "checking") && { held: nsfwStatus },
-            isImage: IMAGE_TYPES.has(type) && storage !== undefined && originOf(url) === storage,
+            isImage: IMAGE_TYPES.has(type) && isOurs,
+            ...role === "user" && type === VOICE_NOTE_TYPE && isOurs && { isVoiceNote: true as const },
             mediaType: type,
             name: safeFileName(typeof filename === "string" ? filename : undefined, type),
             url,

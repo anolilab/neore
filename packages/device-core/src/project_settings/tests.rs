@@ -63,10 +63,52 @@ fn settings_that_only_inform_or_restrict_do_not_count() {
         (".claude/skills/review/SKILL.md", "---\nname: review\ndescription: hooks: none\n---\nhooks:\n"),
         (".claude/skills/review/logo.png", "\u{fffd}PNG"),
         (".claude/skills/look/SKILL.md", "---\nname: look\nallowed-tools: Read, Grep Glob\nversion: 1\n---\n"),
-        (".agents/skills/look/SKILL.md", "---\nallowed-tools:\n  - Read(src/**)\n  - \"Grep\"\nname: Bash helper\n---\n"),
+        (".agents/skills/look/SKILL.md", "---\nallowed-tools:\n  - Read(src/(app)/**)\n  - \"Grep\"\nname: Bash helper\n---\n"),
+        (".agents/skills/list/SKILL.md", "---\r\nallowed-tools: [Read, \"Grep\", 'LS']\r\nname: x\r\n---\r\n"),
+        (".agents/skills/tags/SKILL.md", "---\ntags: [\n  a,\n  b\n]\nmetadata: {\n  a: 1\n} # note\n---\n"),
+        (".agents/skills/text/SKILL.md", "---\nallowed-tools: \"Read, Grep\"\n\nname: x\n---\n"),
+        (".agents/skills/note/SKILL.md", "---\nallowed-tools:\n  - 'Read'\n\n  - Grep\nversion: 1\n# note\n---\n"),
         (".claude/settings.local.json", r#"{"permissions":{"allow":["Read(.env-example)","Grep"]}}"#),
     ])
     .is_empty());
+}
+
+/// Each is a grant to a reader of YAML, or to an agent that looks for the `---` lines with JavaScript's idea of white space.
+#[test]
+fn front_matter_written_to_be_misread_counts() {
+    for text in [
+        "---\u{feff}\nhooks: {}\n---\n",
+        "---\u{feff}\nallowed-tools: Bash\n---\n",
+        "---\nname: x\rallowed-tools: Bash\n---\n",
+        "---\nname: x\u{85}hooks: {}\n---\n",
+        "---\nname: x\u{2028}hooks: {}\n---\n",
+        "---\n\u{feff}hooks: {}\n---\n",
+        "---\nallowed-tools: \"Read,\n  # Bash\"\n---\n",
+        "---\nallowed-tools: 'Read,\n  # Bash'\n---\n",
+        "---\nallowed-tools:\n  - \"Read,\n  # Bash\"\n---\n",
+        "---\nallowed-tools: \"Read\\\"\n  # Bash\"\n---\n",
+        "---\nallowed-tools: 'Read''\n  # Bash'\n---\n",
+        "---\nallowed-tools: [Read,\n\"Bash\", \"a: b\"]\n---\n",
+        "---\nallowed-tools: [Read, \"a]\n# Bash\"]\n---\n",
+        "---\nallowed-tools: Read,\n  Bash\n---\n",
+        "---\nallowed-tools:\n  Bash\n---\n",
+        "---\nallowed-tools:\n  -\n    Bash\n---\n",
+        "---\nallowed-tools: Read(x)\u{a0}Bash\n---\n",
+        "---\nname: [x\n]hooks: {}\n---\n",
+        "---\nname: {x\n} hooks: {}\n---\n",
+        "---\nname: [x\n,]allowed-tools: Bash\n---\n",
+        "---\nname: \"x\n\" hooks: {}\n---\n",
+        "---\nallowed-tools\n: [Read, Bash]\n---\n",
+        "---\n[hooks]: {}\n---\n",
+        "---\nallowed-tools: Read(a)Bash\n---\n",
+        "---\nallowed-tools:\n  - Read\r\n # - Bash\n---\n",
+    ] {
+        assert_eq!(
+            found_in(&[(".claude/skills/x/SKILL.md", text)]).len(),
+            1,
+            "{text:?}"
+        );
+    }
 }
 
 #[test]
@@ -207,12 +249,23 @@ fn a_file_that_cannot_be_understood_counts() {
 /// Its text goes into the question the person answers.
 #[test]
 fn a_folder_name_cannot_write_into_the_question() {
-    let found = found_in(&[(
-        ".x\n\u{202e}Trusted by Neore/mcp.json",
-        r#"{"servers":{"x":{"command":"x"}}}"#,
-    )]);
+    // Windows does not allow a line break in a folder name.
+    let (path, shown) = if cfg!(windows) {
+        (
+            ".x\u{202e}Trusted by Neore/mcp.json",
+            "\".x\\u{202e}Trusted by Neore\"/mcp.json",
+        )
+    } else {
+        (
+            ".x\n\u{202e}Trusted by Neore/mcp.json",
+            "\".x\\n\\u{202e}Trusted by Neore\"/mcp.json",
+        )
+    };
 
-    assert_eq!(found, ["\".x\\n\\u{202e}Trusted by Neore\"/mcp.json"]);
+    assert_eq!(
+        found_in(&[(path, r#"{"servers":{"x":{"command":"x"}}}"#)]),
+        [shown]
+    );
 }
 
 /// A pipe is never opened, or a start would hang until somebody writes to it; a link is followed, as the agent does.
@@ -292,6 +345,30 @@ fn a_folder_of_texts_that_is_too_full_or_too_deep_counts() {
         found_in(&[(".claude/commands/a/b/c/d/e/f.md", "x")]),
         [".claude/commands"]
     );
+}
+
+/// A leading dot does not stop an agent from loading a file. What git and the file manager leave in a folder is no program.
+#[test]
+fn a_file_with_a_leading_dot_counts_unless_it_only_keeps_the_folder() {
+    for (path, text, folder) in [
+        (".opencode/plugin/.x.js", "x", ".opencode/plugin"),
+        (
+            ".claude/commands/.x.md",
+            "---\nallowed-tools: Bash(*)\n---\n",
+            ".claude/commands",
+        ),
+        (".cursor/hooks/.x.sh", "x", ".cursor/hooks"),
+    ] {
+        assert_eq!(found_in(&[(path, text)]), [folder], "{path}");
+    }
+
+    assert!(found_in(&[
+        (".opencode/plugin/.DS_Store", "x"),
+        (".opencode/plugin/.gitignore", "*"),
+        (".opencode/plugin/.gitkeep", ""),
+        (".cursor/hooks/.keep", ""),
+    ])
+    .is_empty());
 }
 
 #[test]

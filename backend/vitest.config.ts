@@ -22,13 +22,7 @@ const SERIAL_FILES = ["lunora/admin/shard-footprint.test.ts", "lunora/browser/gd
  * their own project with two retries: a retry that passes is reported as flaky, so the flakiness stays visible, and a test that fails on
  * every attempt still fails the run. Move a file out of this list once its cause is fixed.
  */
-const QUARANTINED_FILES = [
-    "lunora/acp/gdpr.test.ts",
-    "lunora/acp/switch.test.ts",
-    "lunora/chat/lib/approval-reminder.test.ts",
-    "lunora/chat/lib/link-preview.test.ts",
-    "lunora/sub-agents/approvals.test.ts",
-];
+const QUARANTINED_FILES = ["lunora/chat/lib/approval-reminder.test.ts", "lunora/chat/lib/link-preview.test.ts"];
 
 export default defineConfig({
     resolve: {

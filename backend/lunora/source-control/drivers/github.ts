@@ -56,6 +56,7 @@ import type {
     ViewedState,
 } from "../types";
 import { DESCRIPTION_CHANGED_REASON } from "../types";
+import { cutText } from "../../lib/cut-text";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
 import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, newestNoteAt, postComment, readUpload } from "./github-comments";
 import { githubFileReader } from "./github-files";
@@ -384,7 +385,7 @@ const getPullRequest = async (request: HostRequest, ref: PullRequestRef): Promis
         authorLogin: pull.user?.login ?? "ghost",
         baseBranch: pull.base.ref,
         ...(pull.base.sha !== undefined && { baseSha: pull.base.sha }),
-        body: body.slice(0, BODY_MAX_CHARS),
+        body: cutText(body, BODY_MAX_CHARS),
         bodyTruncated: body.length > BODY_MAX_CHARS,
         changedFiles: pull.changed_files,
         commitCount: pull.commits,
@@ -883,7 +884,7 @@ const listReviews = async (request: HostRequest, ref: PullRequestRef, options?: 
                 ...(review.data.author_association !== undefined && { authorAssociation: review.data.author_association }),
                 ...(review.data.user?.id !== undefined && { authorId: String(review.data.user.id) }),
                 authorLogin: review.data.user?.login ?? "",
-                body: (review.data.body ?? "").slice(0, REVIEW_BODY_MAX_CHARS),
+                body: cutText(review.data.body ?? "", REVIEW_BODY_MAX_CHARS),
                 ...(review.data.commit_id && { commitSha: review.data.commit_id }),
                 id: String(review.data.id),
                 state,
@@ -1096,6 +1097,17 @@ const commitStatusSchema = z.object({
 });
 
 const statusSchema = z.object({ context: z.string(), state: z.string(), target_url: z.string().nullable().optional() });
+
+const finishedRunSchema = z.object({ completed_at: z.string() });
+const finishedStatusSchema = z.object({ state: z.enum(["error", "failure", "success"]), updated_at: z.string() });
+
+/** When the newest check run or commit status finished; 0 when none did. */
+const newestFinishOf = (runs: ReadonlyArray<unknown>, statuses: ReadonlyArray<unknown>): number => {
+    const finishedRuns = runs.map((run) => finishedRunSchema.safeParse(run).data?.completed_at);
+    const finishedStatuses = statuses.map((status) => finishedStatusSchema.safeParse(status).data?.updated_at);
+
+    return Math.max(0, ...[...finishedRuns, ...finishedStatuses].map((at) => toMs(at)));
+};
 
 const CONCLUSIONS: Record<string, CheckState> = {
     action_required: "failure",
@@ -1394,6 +1406,7 @@ const listChecks = async (request: HostRequest, ref: PullRequestRef, headSha: st
     }
 
     const required = await requiredChecksOf(request, ref);
+    const finishedAt = newestFinishOf(runs.check_runs, statuses.statuses);
     const checks: CheckRun[] = [
         ...runs.check_runs.flatMap((value) => {
             const run = checkRunSchema.safeParse(value);
@@ -1428,7 +1441,12 @@ const listChecks = async (request: HostRequest, ref: PullRequestRef, headSha: st
         }),
     ];
 
-    return { checks, required, total: runs.total_count + (statuses.total_count ?? statuses.statuses.length) };
+    return {
+        checks,
+        ...(finishedAt > 0 && { finishedAt }),
+        required,
+        total: runs.total_count + (statuses.total_count ?? statuses.statuses.length),
+    };
 };
 
 const runAppSchema = z.object({ app: z.object({ slug: z.string() }).nullable().optional() });

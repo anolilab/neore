@@ -416,7 +416,7 @@ describe("pull request / thread links in GDPR flows", () => {
         expect(links[0]).toMatchObject({ kind: "opened", repository: "o/r", title: "mine" });
     });
 
-    it("exports each link's stored pull-request state and when it was read", async () => {
+    it("exports each link's stored pull-request state, when it was read, and what a snooze saw of it, without the poller's own marks", async () => {
         await harness.run(async (ctx: any) => {
             const threadId = await ctx.db.insert("threads", { createdBy: A, mode: "text", status: "active", title: "mine", updatedAt: 1, userId: A });
 
@@ -425,6 +425,8 @@ describe("pull request / thread links in GDPR flows", () => {
                 kind: "opened",
                 number: 1,
                 repository: "o/r",
+                snooze: { headSha: "sha-1", lease: "lease-1", nextReadAt: 9, readAt: 8, since: 7 },
+                snoozeActive: true,
                 state: "closed",
                 stateCheckedAt: 500,
                 threadId,
@@ -436,7 +438,7 @@ describe("pull request / thread links in GDPR flows", () => {
 
         const { links } = await harness.run(async (ctx: any) => await ctx.runQuery(collectPullRequestThreadsForExport as never, { userId: A } as never));
 
-        expect(links).toStrictEqual([expect.objectContaining({ state: "closed", stateCheckedAt: 500 })]);
+        expect(links).toStrictEqual([expect.objectContaining({ snooze: { headSha: "sha-1", since: 7 }, state: "closed", stateCheckedAt: 500 })]);
     });
 
     it("exports a recorded watch read failure", async () => {

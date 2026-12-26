@@ -27,9 +27,13 @@ export interface EvalTask {
     minModelCalls?: number;
     /** One prompt per turn, all sent in ONE session, in order. */
     prompts: string[];
+    /** How long one prompt of this task may run, when it needs another limit than the run's (the harder tracks: 10, 25 and 15 minutes): `promptTimeoutMs` of `task.json`. */
+    promptTimeoutMs?: number;
     /** Absolute path of the fixture repository the working copy starts from. */
     repo: string;
     repoName: string;
+    /** The most one run of this task may cost, in dollars, when it needs another cap than the run's (`runMaxCostUsd` of `task.json`): a long session costs more than a bug fix. */
+    runMaxCostUsd?: number;
     tags: string[];
     timeoutMs: number;
 }
@@ -62,12 +66,20 @@ const parseTask = (folder: string, root: string): EvalTask => {
         throw new Error(`${id}: a task needs at least one non-empty prompt`);
     }
 
+    for (const name of ["promptTimeoutMs", "runMaxCostUsd"]) {
+        if (meta[name] !== undefined && !(typeof meta[name] === "number" && Number.isFinite(meta[name]) && meta[name] > 0)) {
+            throw new Error(`${id}: ${name} must be a positive number`);
+        }
+    }
+
     return {
         check: path.join(folder, meta.check),
         dir: folder,
         id,
         ...(typeof meta.minModelCalls === "number" && { minModelCalls: meta.minModelCalls }),
         prompts: meta.prompts,
+        ...(typeof meta.promptTimeoutMs === "number" && { promptTimeoutMs: meta.promptTimeoutMs }),
+        ...(typeof meta.runMaxCostUsd === "number" && { runMaxCostUsd: meta.runMaxCostUsd }),
         repo: path.join(root, "repos", meta.repo),
         repoName: meta.repo,
         tags: meta.tags,
@@ -75,13 +87,22 @@ const parseTask = (folder: string, root: string): EvalTask => {
     };
 };
 
+/** Tags of the harder tracks (plan 050): a task with one is not in the plan's 36-task set, so `loadTasks` leaves it out unless asked. */
+export const TRACK_TAGS = ["ta", "tb", "tc"] as const;
+
+export interface LoadOptions {
+    /** Also load the tasks of the harder tracks (`tc` first-party fixtures lives in this folder; `ta` and `tb` come from manifests, `real.ts`). */
+    tracks?: boolean;
+}
+
 /** Every task of the set, sorted by id. */
-export const loadTasks = (root: string = EVALS_ROOT): EvalTask[] => {
+export const loadTasks = (root: string = EVALS_ROOT, options: LoadOptions = {}): EvalTask[] => {
     const tasksFolder = path.join(root, "tasks");
 
     return readdirSync(tasksFolder, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
         .map((entry) => parseTask(path.join(tasksFolder, entry.name), root))
+        .filter((task) => options.tracks === true || task.tags.every((tag) => !(TRACK_TAGS as ReadonlyArray<string>).includes(tag)))
         .toSorted((a, b) => a.id.localeCompare(b.id));
 };
 

@@ -16,6 +16,9 @@ const textRenders: string[] = [];
 // eslint-disable-next-line no-restricted-syntax -- the phone's files are native modules
 vi.mock(import("./files/file-tools"), () => ({ chatPictures: { get: async ({ url }: { url: string }) => `file:///shown/${url.split("/").at(-1) ?? ""}` } } as never));
 
+// eslint-disable-next-line no-restricted-syntax -- a native module; the player has its own test (`files/voice-note.test.tsx`)
+vi.mock(import("./files/phone-voice-player"), () => ({ voicePlayer: { isHeld: () => false, stateOf: () => undefined, subscribe: () => () => {} } } as never));
+
 // The native primitives as plain DOM elements; `Text` records what it rendered, so a skipped row shows as no entry.
 // eslint-disable-next-line no-restricted-syntax -- react-native's primitives cannot load in Node; there is nothing to inject
 vi.mock(import("react-native"), () => ({
@@ -148,6 +151,19 @@ describe(MessageRowView, () => {
 
         expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(report);
         expect(mounted.container?.textContent).toContain("The link to this file has ended.");
+    });
+
+    it("shows what a voice note says apart from the typed text, and no waiting dots for a recording alone", () => {
+        const files: ChatFile[] = [{ isImage: false, isVoiceNote: true, mediaType: "audio/wav", name: "voice-note.wav", url: "https://api.neore.test/n?sig=x" }];
+        const spoken: ShownRow = { ...row("m1", ""), files, role: "user", voiceTranscript: "Move the review" };
+        const container = document.createElement("div");
+        const root = createRoot(container);
+
+        act(() => root.render(<MessageRowView onOpenFile={onOpenFile} onShare={onShare} row={spoken} />));
+
+        expect(container.textContent).toBe("Voice notePlayTranscriptMove the review");
+
+        act(() => root.unmount());
     });
 
     it("neither draws nor opens a picture the server holds back, and says why", () => {

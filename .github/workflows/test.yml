@@ -484,6 +484,72 @@ jobs:
                   grep --quiet '"slices":2' /tmp/smoke.ndjson
                   grep --quiet '"type":"done"' /tmp/smoke.ndjson
 
+    rust-native-ocr:
+        name: "Document parser OCR tests"
+        if: "needs.files-changed.outputs.document-parser == 'true'"
+        needs: "files-changed"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 45
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: "Install Rust (stable)"
+              uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
+              with:
+                  toolchain: "stable"
+
+            - name: "Cache Rust build"
+              uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
+              with:
+                  workspaces: "services/document-parser -> target"
+                  shared-key: "document-parser-native-ocr"
+
+            # The OCR build compiles Tesseract from source (cmake, libclang); the tests read real scans and
+            # skip without Tesseract and its English and German data. The slicing tests need qpdf.
+            - name: "Install Tesseract and the build tools"
+              shell: "bash"
+              run: "sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake clang libclang-dev qpdf tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu libtesseract-dev libleptonica-dev"
+
+            # The page-orientation model xberg loads from the Hugging Face cache. The same pin and SHA-256 as
+            # `services/document-parser/Dockerfile` (a test compares them); the tests fail, not skip, without it
+            # when `CI` is set.
+            - name: "Cache the page-orientation model"
+              uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9" # v6.1.0
+              with:
+                  path: "${{ runner.temp }}/hf"
+                  key: "orientation-model-6b742aebce6f0f7f71f747931ac7becfc7c96c51641e14943b291eeb334e7947"
+
+            - name: "Fetch the page-orientation model"
+              shell: "bash"
+              env:
+                  REV: "bc5ec866cf0e798e667808dfa51b0ba8ad0dafc8"
+                  SHA: "6b742aebce6f0f7f71f747931ac7becfc7c96c51641e14943b291eeb334e7947"
+              run: |
+                  set -euo pipefail
+                  dir="$RUNNER_TEMP/hf/hub/models--xberg-io--paddleocr-onnx-models/snapshots/$REV/v2/classifiers"
+                  file="$dir/PP-LCNet_x1_0_doc_ori.onnx"
+                  mkdir -p "$dir"
+                  if ! echo "$SHA  $file" | sha256sum --check --strict - >/dev/null 2>&1; then
+                      curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --output "$file" \
+                          "https://huggingface.co/xberg-io/paddleocr-onnx-models/resolve/$REV/v2/classifiers/PP-LCNet_x1_0_doc_ori.onnx"
+                  fi
+                  echo "$SHA  $file" | sha256sum --check --strict -
+                  echo "HF_HOME=$RUNNER_TEMP/hf" >> "$GITHUB_ENV"
+                  echo "HF_HUB_OFFLINE=1" >> "$GITHUB_ENV"
+
+            - name: "OCR tests (native, ocr)"
+              shell: "bash"
+              working-directory: "services/document-parser"
+              run: "cargo test --locked --no-default-features --features native,ocr --lib"
+
     e2e:
         name: "E2E (chromium, shard ${{ matrix.shard }}/3)"
         # Only what the browser suite exercises, and split three ways: one worker ran all
@@ -1491,6 +1557,7 @@ jobs:
                 "storybook",
                 "rust-worker",
                 "rust-native",
+                "rust-native-ocr",
                 "e2e",
                 "device-core",
                 "device-core-windows-confinement",

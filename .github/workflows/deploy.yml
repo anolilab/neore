@@ -278,7 +278,7 @@ jobs:
             # build), then the backend's codegen (it needs the packages). Those ran after
             # the group and added ~4 minutes; inside the web branch they finish about when
             # the Rust build does. Codegen peaks at ~3.7 GB, so it must not overlap the web
-            # build's 4 GB heap on this 7 GB runner: in this order it never does.
+            # build's ~7 GB on this 16 GB runner: in this order it never does.
             #
             # The packages are built here rather than carried between jobs as an artifact.
             # `upload-artifact` strips the least common ancestor of the matched
@@ -298,14 +298,11 @@ jobs:
             - parallel:
                   - name: "Build the web app, ship its source maps, generate the backend"
                     env:
-                        # Node sizes the default old-space from available RAM: this is
-                        # the standard runner (2-core/7GB), where Node picked
-                        # ~2080MB — the build died there with "Ineffective mark-compacts
-                        # near heap limit". It succeeds on a workstation whose default
-                        # is 4144MB, so match that rather than guess upward; the peak
-                        # is driven by the sourcemaps for the large code-split chunks
-                        # (univer-sheet-editor ~5.5MB, vendor-diagrams ~2.8MB).
-                        NODE_OPTIONS: "--max-old-space-size=4096"
+                        # Vite runs out of memory at 4096 (measured 2026-12-26: "Ineffective
+                        # mark-compacts near heap limit", exit 134, here and on a workstation).
+                        # With 8192 the build takes ~7 GB in all, on this 16 GB runner; the peak
+                        # is driven by the source maps of the large code-split chunks.
+                        NODE_OPTIONS: "--max-old-space-size=8192"
                         VITE_DEBUG: "false"
                         # These three are REQUIRED by apps/web/src/lib/env.ts as
                         # `string().url()`. `emptyStringAsUndefined` is on, so an unset
@@ -567,6 +564,8 @@ jobs:
                   OIDC_CLIENT_ID: "${{ secrets.OIDC_CLIENT_ID }}"
                   OIDC_CLIENT_SECRET: "${{ secrets.OIDC_CLIENT_SECRET }}"
                   OIDC_BUTTON_LABEL: "${{ secrets.OIDC_BUTTON_LABEL }}"
+                  # Organization security features open to every organization without a feature flag; unset opens none.
+                  ORGANIZATION_SECURITY_FEATURES: "${{ vars.ORGANIZATION_SECURITY_FEATURES }}"
                   # Web Push — optional; push is off unless BOTH keys are set.
                   # Generate a P-256 pair once (e.g. `npx web-push
                   # generate-vapid-keys`); SUBJECT is a mailto: or https: URL.

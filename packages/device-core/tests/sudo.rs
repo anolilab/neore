@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
-use device_core::sudo::{Answer, Broker, Programs, Question};
+use device_core::sudo::{Answer, Broker, Programs, Question, Settled, Source};
 use device_core::sudo_client::{SESSION_ENV, SOCKET_ENV};
 use device_core::test_dir::TestDir;
 use zeroize::Zeroizing;
@@ -59,7 +59,9 @@ struct Fixture {
     asked: Arc<Mutex<Vec<Question>>>,
     broker: Option<Broker>,
     dir: TestDir,
-    recorded: Arc<Mutex<Vec<(String, bool)>>>,
+    recorded: Arc<Mutex<Vec<(String, Source)>>>,
+    /// What was said of each password that was judged.
+    settled: Arc<Mutex<Vec<(String, bool)>>>,
 }
 
 fn fixture(name: &str, typed: &[Typed]) -> Fixture {
@@ -85,6 +87,14 @@ fn fixture_with(
         Arc::new(Mutex::new(Vec::new())),
     );
     let (asking, recording) = (Arc::clone(&asked), Arc::clone(&recorded));
+    let judged = Arc::new(Mutex::new(Vec::new()));
+    let settled: Option<Settled> = Some({
+        let judged = Arc::clone(&judged);
+
+        Arc::new(move |password: &str, accepted| {
+            judged.lock().unwrap().push((password.to_owned(), accepted));
+        })
+    });
     let broker = Broker::start_with(
         dir.path(),
         Programs {
@@ -97,15 +107,17 @@ fn fixture_with(
 
             asking.lock().unwrap().push(question);
             typed.map(|(password, keep)| Answer {
+                by_finger: password.starts_with("finger:"),
                 keep,
-                password: Zeroizing::new(password.to_owned()),
+                password: Zeroizing::new(password.trim_start_matches("finger:").to_owned()),
+                settled: settled.clone(),
             })
         }),
-        Arc::new(move |question, asked| {
+        Arc::new(move |question, source| {
             recording
                 .lock()
                 .unwrap()
-                .push((question.command.clone(), asked));
+                .push((question.command.clone(), source));
         }),
     )
     .unwrap();
@@ -115,6 +127,7 @@ fn fixture_with(
         broker: Some(broker),
         dir,
         recorded,
+        settled: judged,
     }
 }
 
@@ -237,7 +250,7 @@ fn runs_the_command_as_a_terminal_would_and_shows_it_first() {
     assert!(!question.refused);
     assert_eq!(
         *fixture.recorded.lock().unwrap(),
-        [(question.command, true)]
+        [(question.command, Source::Typed)]
     );
 }
 
@@ -343,13 +356,13 @@ fn asks_each_time_unless_the_person_lets_the_chat_keep_it() {
             .lock()
             .unwrap()
             .iter()
-            .map(|(command, asked)| (command.as_str(), *asked))
+            .map(|(command, source)| (command.as_str(), *source))
             .collect::<Vec<_>>(),
         [
-            ("sudo echo 1", true),
-            ("sudo echo 2", true),
-            ("sudo echo 3", false),
-            ("sudo echo 4", false)
+            ("sudo echo 1", Source::Typed),
+            ("sudo echo 2", Source::Typed),
+            ("sudo echo 3", Source::Kept),
+            ("sudo echo 4", Source::Kept)
         ]
     );
 
@@ -663,6 +676,48 @@ fn shows_a_command_whole_or_does_not_ask() {
     assert_eq!(fixture.asked().len(), 1);
 }
 
+/// What the app does with a password it saves (`engine/sudo_touch_id.rs`) hangs on this: it is told what `sudo` said, and nothing for
+/// a password that was only used again.
+#[test]
+fn tells_what_sudo_said_of_each_password() {
+    let fixture = fixture(
+        "sudo-settled",
+        &[Some(("finger:old", false)), Some(("finger:right", true))],
+    );
+    let env = fixture.agent();
+
+    assert_eq!(
+        text(&run(&env, "sudo echo 1; sudo echo 2").stdout),
+        "1\n2\n"
+    );
+    assert_eq!(
+        *fixture.settled.lock().unwrap(),
+        [("old".to_owned(), false), ("right".to_owned(), true)]
+    );
+    assert_eq!(
+        *fixture.recorded.lock().unwrap(),
+        [
+            ("sudo echo 1".to_owned(), Source::Finger),
+            ("sudo echo 2".to_owned(), Source::Kept)
+        ]
+    );
+
+    // The person changed their password meanwhile: what the chat keeps is refused, and that is told too, also where `sudo` takes one
+    // try only.
+    let sudo = fixture.state().join("sudo");
+    let changed = fs::read_to_string(&sudo)
+        .unwrap()
+        .replace("= 'right'", "= 'new'")
+        .replace("in 1 2 3", "in 1");
+
+    fs::write(&sudo, changed).unwrap();
+    run(&env, "sudo echo 3");
+    assert_eq!(
+        fixture.settled.lock().unwrap().last(),
+        Some(&("right".to_owned(), false))
+    );
+}
+
 /// The installed `sudo`, which only CI can ask: it needs a user whose password is known.
 #[test]
 #[ignore = "asks the installed sudo: .github/scripts/sudo-prompt-test.sh runs it in CI"]
@@ -684,6 +739,8 @@ fn the_real_sudo_takes_the_password_and_runs_the_command() {
             };
 
             Some(Answer {
+                by_finger: false,
+                settled: None,
                 // Wrong once, then right and not kept, then kept.
                 keep: count != 2,
                 password: Zeroizing::new(if count == 1 {

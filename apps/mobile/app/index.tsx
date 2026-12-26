@@ -1,5 +1,6 @@
 import { api } from "@neore/backend/api";
-import { snoozeUntil } from "@neore/client-runtime";
+import type { SnoozeEnd } from "@neore/client-runtime";
+import { snoozeColumnsOf, snoozeUntil } from "@neore/client-runtime";
 import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
@@ -13,7 +14,8 @@ import { fill } from "@/chat/collections/text";
 import type { CollectionChange } from "@/chat/collections/use-collection-controls";
 import { useCollectionControls } from "@/chat/collections/use-collection-controls";
 import { useExpiring } from "@/chat/collections/use-expiring";
-import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
+import { forgetDeletedChats, forgetGoneChats, forgetUnlistedGoneChats } from "@/chat/gone-chats";
+import { lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import type { ListChanges } from "@/chat/list-changes";
 import { withListChanges, withRowsBack } from "@/chat/list-changes";
@@ -36,7 +38,7 @@ import { isListed, markRemoved, splitRemoved } from "@/chat/thread-removals";
 import { keepListed, NO_SELECTION, selectAll, toggleSelected, without } from "@/chat/thread-selection";
 import type { BarAction } from "@/chat/thread-selection-bar";
 import { ThreadSelectionBar } from "@/chat/thread-selection-bar";
-import { snoozedWords, threadText } from "@/chat/thread-text";
+import { snoozeLineOf, threadText, wakeWords } from "@/chat/thread-text";
 import { UnsavedChatRow } from "@/chat/unsaved-chat-row";
 import { useSnoozeClock } from "@/chat/use-snooze-clock";
 import { computersText } from "@/computers/text";
@@ -133,6 +135,8 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
                     ...thread.pullRequestEventAt !== undefined && thread.pullRequestEventAt !== null && { pullRequestEventAt: thread.pullRequestEventAt },
                 },
                 ...thread.snoozedUntil !== undefined && thread.snoozedUntil !== null && { snoozedUntil: thread.snoozedUntil },
+                ...thread.snoozePullRequestSince !== undefined && thread.snoozePullRequestSince !== null && { snoozePullRequestSince: thread.snoozePullRequestSince },
+                ...thread.snoozeWake !== undefined && thread.snoozeWake !== null && { snoozeWake: thread.snoozeWake },
             };
             /* eslint-enable no-underscore-dangle */
         }),
@@ -228,6 +232,16 @@ const ThreadList = () => {
     // Moves on with every first-page read: a page still coming from before it belongs to a list that is gone.
     const listRead = useRef(0);
 
+    /** Chats that are deleted leave the list, and a read that began before does not bring them back. */
+    const dropRows = useCallback((ids: ReadonlyArray<string>) => {
+        if (ids.length === 0) {
+            return;
+        }
+
+        markRemoved(removedAt.current, ids);
+        setThreads((current) => current.filter((thread) => !ids.includes(thread.id)));
+    }, []);
+
     useEffect(() => {
         if (status !== "signed-in") {
             return undefined;
@@ -318,6 +332,17 @@ const ThreadList = () => {
                     setIsDone(result.page.isDone);
                     reportRead("succeeded");
 
+                    // A chat deleted elsewhere is missing from the list, which proves it only for a list read to its end: the server is asked.
+                    settleQuietly(async () =>
+                        dropRows(
+                            await forgetUnlistedGoneChats(
+                                getClient(),
+                                { cache, userId },
+                                result.page.rows.map((thread) => thread.id),
+                            ),
+                        ),
+                    );
+
                     // Last, so the list paints without it: until it answers, no chat has settled.
                     const inputs = await settleRead;
 
@@ -345,7 +370,7 @@ const ThreadList = () => {
         return () => {
             isCancelled = true;
         };
-    }, [cache, hasToken, refreshTick, reportRead, rereadTick, setReadAt, status]);
+    }, [cache, dropRows, hasToken, refreshTick, reportRead, rereadTick, setReadAt, status, userId]);
 
     // The list is in front on launch, so this is where the last chat reopens: once per launch. A chat opened from a link
     // claims the launch first (see the chat screen), so the list does not reopen one after it.
@@ -518,35 +543,12 @@ const ThreadList = () => {
         settleQuietly(cache?.saveThreads(saved));
     };
 
-    // Nothing of a deleted chat stays to reopen. A cache that cannot forget is pruned by the next complete list read.
-    const forgetDeleted = async (ids: ReadonlyArray<string>) => {
-        await withCatch(
-            async () => {
-                // Refused first: a cache write that fails must not leave the deleted chat's prompts to reopen.
-                for (const id of ids) {
-                    returnedPrompts.forget(id, undefined, { isGone: true });
-                }
-
-                await cache?.forgetThreads(ids);
-            },
-            () => undefined,
-        );
-
-        if (userId) {
-            await withCatch(
-                async () => {
-                    await Promise.all(ids.map((threadId) => forgetLastThread({ threadId, userId })));
-                },
-                () => undefined,
-            );
-        }
-    };
-
-    const settleSnooze = (ids: ReadonlyArray<string>, snoozedUntil: number | undefined) => {
+    const settleSnooze = (ids: ReadonlyArray<string>, until: SnoozeEnd | undefined) => {
         const at = Date.now();
+        const snooze = { ...snoozeColumnsOf(until, at), snoozeWake: undefined };
 
         for (const id of ids) {
-            changes.current.set(id, { at, patch: { ...changes.current.get(id)?.patch, snoozedUntil } });
+            changes.current.set(id, { at, patch: { ...changes.current.get(id)?.patch, ...snooze } });
         }
 
         setThreads((current) => withListChanges(current, changes.current));
@@ -596,10 +598,13 @@ const ThreadList = () => {
 
         if (action.kind === "snooze" || action.kind === "unsnooze") {
             settleSnooze(done, action.kind === "snooze" ? action.until : undefined);
-        }
+        } else if (action.kind === "delete") {
+            if (done.length > 0) {
+                await forgetDeletedChats({ cache, userId }, done);
+            }
 
-        if (action.kind === "delete" && done.length > 0) {
-            await forgetDeleted(done);
+            // A chat it could not delete may be gone already, deleted elsewhere: then it leaves this phone as well.
+            settleQuietly(async () => dropRows(await forgetGoneChats(getClient(), { cache, userId }, result.failed)));
         }
 
         // Which chats a short delete left is not known: the server's list is read again.
@@ -779,13 +784,14 @@ const ThreadList = () => {
                 ? (
                 <ThreadSelectionBar
                     addToCollectionLabel={controls.text.addToCollection}
-                    count={selection.size}
+                    client={getClient}
                     disabled={manageChats.disabled || isActing}
                     onAction={onBarAction}
                     onAddToCollection={controls.openPicker}
                     onCancel={cancelSelection}
                     onSelectAll={selectEvery}
                     reason={manageChats.reason}
+                    threadIds={selection}
                 />
                 )
                 : null}
@@ -886,7 +892,8 @@ const ThreadList = () => {
                 >
                     {isCommandWaiting(thread, readAt) ? <Text style={{ fontSize: 12, fontWeight: "600" }}>{controls.text.stateNeedsYou}</Text> : null}
                     {statusLine(thread, statuses.get(thread.id), isOffline, isLive)}
-                    {isSnoozed && thread.snoozedUntil !== undefined ? <Text style={{ fontSize: 12 }}>{snoozedWords(thread.snoozedUntil, words)}</Text> : null}
+                    {isSnoozed ? <Text style={{ fontSize: 12 }}>{snoozeLineOf(thread, words)}</Text> : null}
+                    {!isSnoozed && thread.snoozeWake ? <Text style={{ fontSize: 12, fontWeight: "600" }}>{wakeWords(thread.snoozeWake, words)}</Text> : null}
                 </ThreadListRow>
                 </SwipeRow>
                 );
@@ -896,12 +903,14 @@ const ThreadList = () => {
             {sheet
                 ? (
                 <ThreadActionSheet
+                    client={getClient}
                     isArchived={false}
                     isSnoozed={false}
                     onAction={(action) => runAction(action, [sheet.thread.id])}
                     onClose={() => setSheet(undefined)}
                     onOpen={(kind) => setSheet({ ...sheet, kind })}
                     sheet={sheet.kind}
+                    threadId={sheet.thread.id}
                     title={sheet.thread.title}
                 />
                 )

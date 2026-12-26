@@ -15,6 +15,34 @@
             "envNames": ["H2H_PROXY", "H2H_STATE", "H2H_TMPROOT"]
         },
         {
+            "id": "claude-code-closed",
+            "label": "Claude Code (claude-agent-acp 0.119.2, in a container on the closed task network)",
+            "command": "__LAUNCHER__",
+            "args": ["claude", "--net", "h2h-task"],
+            "envNames": ["H2H_PROXY", "H2H_STATE", "H2H_TMPROOT"]
+        },
+        {
+            "id": "claude-code-closed-w200k",
+            "label": "Claude Code, window declared at 200,000 tokens (closed task network)",
+            "command": "__LAUNCHER__",
+            "args": ["claude", "--net", "h2h-task", "--window", "200000"],
+            "envNames": ["H2H_PROXY", "H2H_STATE", "H2H_TMPROOT"]
+        },
+        {
+            "id": "opencode-closed",
+            "label": "opencode 2.6.7, in a container on the closed task network",
+            "command": "__LAUNCHER__",
+            "args": ["opencode", "--net", "h2h-task"],
+            "envNames": ["H2H_PROXY", "H2H_STATE", "H2H_TMPROOT"]
+        },
+        {
+            "id": "opencode-closed-w200k",
+            "label": "opencode 2.6.7, window declared at 200,000 tokens (closed task network)",
+            "command": "__LAUNCHER__",
+            "args": ["opencode", "--net", "h2h-task", "--window", "200000"],
+            "envNames": ["H2H_PROXY", "H2H_STATE", "H2H_TMPROOT"]
+        },
+        {
             "id": "neore",
             "kind": "first-party",
             "label": "Neore agent, no arms",

@@ -8,6 +8,8 @@ import useUpstreamSteps from "../../hooks/use-upstream-steps";
 import CompactSelect from "./compact-select";
 
 const NOTHING = "";
+/** A value in the message, because a message reads braces of its own as a placeholder to fill and does not compile. */
+const FIELD_EXAMPLE = "{{step.title}}";
 
 /** A text that may hold the results of earlier steps. Picking a step puts its `{{placeholder}}` where the cursor is. */
 const PlaceholderField = ({
@@ -71,7 +73,7 @@ const PlaceholderField = ({
             )}
             <p className="text-muted-foreground text-xs">
                 <Trans>
-                    A field of a result: <code>{"{{step.title}}"}</code>
+                    A field of a result: <code>{FIELD_EXAMPLE}</code>
                 </Trans>
             </p>
         </div>

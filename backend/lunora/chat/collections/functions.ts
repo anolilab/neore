@@ -21,8 +21,9 @@ import { authMutation, rateLimit } from "../../lib/crpc";
 import { patchRow } from "../../lib/patch";
 import { isThreadLocked } from "../../lib/thread-lock";
 import { MAX_LENGTH } from "../../lib/validators";
+import { snoozeUntilPullRequestChange } from "../../source-control/pr-snooze";
 import { wakeLeaseHeld } from "../../source-control/pr-watch-wake-lease";
-import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog } from "../lib/thread-state-logic";
+import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog, UNTIL_PULL_REQUEST_CHANGE } from "../lib/thread-state-logic";
 import type { ArchiveSkipCode, CollectionColor, CollectionRefusalCode } from "./logic";
 import {
     admitWithinCap,
@@ -350,14 +351,21 @@ export const setThreadsCollection = authMutation
         return { applied, refused };
     });
 
+/**
+ * Snoozes every chat of a collection that is in the list. `UNTIL_PULL_REQUEST_CHANGE` is decided per chat: one with no open pull request
+ * is left as it is, and `withoutPullRequest` counts those.
+ */
 export const snoozeCollectionThreads = authMutation
     .use(rateLimit("chat/update"))
     .input({
         chosenAt: v.optional(v.number().check((value) => Number.isFinite(value), { message: "Invalid choice time" })),
         collectionId: v.id("threadCollections"),
-        until: v.number().check((value) => Number.isFinite(value), { message: "Invalid snooze time" }),
+        until: v.union(
+            v.number().check((value) => Number.isFinite(value), { message: "Invalid snooze time" }),
+            v.literal("pullRequestChange"),
+        ),
     })
-    .output(v.object({ snoozed: v.array(v.string()) }))
+    .output(v.object({ snoozed: v.array(v.string()), withoutPullRequest: v.number() }))
     .mutation(async ({ args: { chosenAt, collectionId, until }, ctx: context }) => {
         refuseImpersonation(context);
 
@@ -365,13 +373,14 @@ export const snoozeCollectionThreads = authMutation
 
         await requireOwnedCollection(context, collectionId, userId);
 
-        if (!isSnoozeInRange(until, context.now)) {
+        if (until !== UNTIL_PULL_REQUEST_CHANGE && !isSnoozeInRange(until, context.now)) {
             throw new LunoraError("BAD_REQUEST", "A snooze must end in the future, within a year");
         }
 
         // One stamp for the whole call, so a member's later wake (a failure, a question) is newer than this choice.
         const stamp = snoozeChoiceStamp(chosenAt, context.now);
         const snoozed: string[] = [];
+        let withoutPullRequest = 0;
         const members = await readMembers(context, userId, collectionId);
 
         for (const member of members) {
@@ -380,14 +389,25 @@ export const snoozeCollectionThreads = authMutation
                 continue;
             }
 
-            if (await setThreadSnooze(context.db, member, until, stamp)) {
+            if (until === UNTIL_PULL_REQUEST_CHANGE) {
+                const outcome = await snoozeUntilPullRequestChange(context, member, stamp);
+
+                if (outcome === "applied") {
+                    snoozed.push(member._id);
+                } else if (outcome === "no_open_pull_request") {
+                    withoutPullRequest += 1;
+                }
+            } else if (await setThreadSnooze(context.db, member, until, stamp)) {
                 snoozed.push(member._id);
             }
         }
 
-        context.log.event("chat.snooze_collection", { snoozed: snoozed.length, ...snoozeLengthLog(until, context.now) });
+        context.log.event("chat.snooze_collection", {
+            snoozed: snoozed.length,
+            ...(until === UNTIL_PULL_REQUEST_CHANGE ? { withoutPullRequest } : snoozeLengthLog(until, context.now)),
+        });
 
-        return { snoozed };
+        return { snoozed, withoutPullRequest };
     });
 
 /** Brings back every snoozed chat of a collection, an "until I wake them" snooze included. A newer choice on a chat wins (`setThreadSnooze`). */

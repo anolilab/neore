@@ -51,6 +51,9 @@ import { meetsThreadPermission, redactThreadForPublicViewer, resolveThreadReadAc
 import { type ThreadDoc, vPaginationResult, vThreadCreateFields, vThreadDoc as vThreadDocument, vThreadPatchFields, vThreadStatus } from "./validators";
 import { systemDb } from "../lib/rls/scope";
 import { readPasscodeRow } from "./thread-passcode";
+import { deleteDocumentsOfThread } from "./thread-documents";
+import { deleteDecksOfThread } from "../chat/slides/thread-decks";
+import { deleteVariablesOfThread } from "../prompts/thread-variables";
 import { clearAwaitingInput, patchThread } from "./table-writes";
 import { deleteMcpEventsOfThread, hasMcpEventsOfThread } from "../public-api/events-log";
 import { runAfterOnShard, runAfterWithRetry } from "../lib/shard-scheduler";
@@ -115,6 +118,8 @@ const OWNER_STATE_KEYS = [
     "pullRequestEventAt",
     "snoozeChosenAt",
     "snoozedUntil",
+    "snoozePullRequestSince",
+    "snoozeWake",
 ] as const;
 
 export const threadForViewer = (thread: Doc<"threads">, viewerId: string | undefined): ThreadDoc => {
@@ -906,6 +911,18 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             return { cursor: CONTINUED, isDone: false };
         }
 
+        // Its canvas documents, slide decks and the variable values typed into its prompts: what the person made in it, one batch of each
+        // per call as the rows above.
+        const work = [
+            await deleteDocumentsOfThread(context, args.threadId),
+            await deleteDecksOfThread(context, args.threadId),
+            await deleteVariablesOfThread(context, args.threadId),
+        ];
+
+        if (work.includes(false)) {
+            return { cursor: CONTINUED, isDone: false };
+        }
+
         const thread = await context.db.get("threads", args.threadId);
 
         if (thread) {
@@ -1347,7 +1364,7 @@ export const readThreadRelationship = async (
     ctx: Pick<QueryContext, "db">,
     userId: string | null | undefined,
     threadId: Id<"threads">,
-    unlockProof?: string | null,
+    unlockProof: string | null | undefined,
 ) => {
     if (!userId) {
         return null;
@@ -1702,7 +1719,7 @@ export const checkThreadAccessBatch = internalQuery
  */
 export const checkThreadAccessBatchHandler = async (
     context: QueryContext,
-    args: { primary?: boolean; requiredPermission?: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string },
+    args: { primary?: boolean; requiredPermission?: ThreadPermission; threadId: Id<"threads">; unlockProof: string | null | undefined; userId: string },
 ) => {
     // `primary`: for a caller about to write on the strength of the grant (a snapshot link), so a withdrawn grant a replica still holds is not access.
     const access = await resolveThreadReadAccess(context, args.threadId, args.userId, args.unlockProof, { primary: args.primary === true });

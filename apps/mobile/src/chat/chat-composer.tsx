@@ -86,7 +86,7 @@ export const ChatComposer = ({ attach, client, control, draft, hasFiles = false,
     const words = secretText();
     const attachMenu = useAttachMenu(attach, control.reason);
     // The words land in the draft, after anything typed meanwhile; they are never sent on their own.
-    const voice = useDictation({ onText: secrets.hear });
+    const voice = useDictation({ chatKey: savedDraft?.key, onText: secrets.hear });
     // A hardware keyboard's Enter sends and its Shift+Enter keeps the newline; the on-screen Return key is still a newline.
     // Android reports the submit before the field inserts the newline; the order on iOS is not known.
     const [hardwareEnter] = useState(() => createHardwareEnter({ canNewlineComeFirst: Platform.OS !== "android" }));

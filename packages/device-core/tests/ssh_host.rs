@@ -749,8 +749,9 @@ fn a_port_of_the_server_is_brought_here_over_the_open_connection_and_taken_back(
     close_forward(&target, &paths, local, remote);
     assert!(std::net::TcpStream::connect(("127.0.0.1", local)).is_err());
 
-    // `page` is gone with its thread: ssh takes the connection here all the same, and we say that nothing answers.
-    assert!(open_forward(&target, &paths, remote)
+    // A port with nothing behind it: ssh takes the connection here all the same, and we say that nothing answers. Port 1, since the
+    // system can give the one `page` just freed to another test.
+    assert!(open_forward(&target, &paths, 1)
         .unwrap_err()
         .contains("nothing answers"));
     finish(&connection, &target, &paths);

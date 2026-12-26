@@ -31,6 +31,7 @@ import { exceedsFreePlanCap, FAL_IMAGE, MODEL_LOOKUP, REFERENCE_MEDIA_CAPS, reso
 import { getFollowupSuggestionsPrompt, getThreadTitlePrompt } from "@neore/ai/prompts";
 import { buildCinemaPrompt } from "@neore/ai/prompts/cinema";
 import { markAiGeneratedImage, sniffImageMediaType, withPngOutput } from "@neore/ai/provenance";
+import { stripHiddenText } from "@neore/ai/utils";
 import {
     buildIteratePrompt,
     buildSystemOptimizerPrompt,
@@ -863,7 +864,7 @@ export const createThreadWithInitialMessage = internalMutation
  */
 export const gateThreadActionHandler = async (
     context: Pick<QueryContext, "db">,
-    args: { allowOrganization?: boolean; level: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string },
+    args: { allowOrganization?: boolean; level: ThreadPermission; threadId: Id<"threads">; unlockProof: string | null | undefined; userId: string },
 ): Promise<{ activeAgent?: AgentRef; botId?: Id<"bots">; hostRun?: boolean; isWorker?: boolean; outcome: ThreadGateOutcome; ownerId?: string }> => {
     const outcome = await threadGateOutcome(context, args);
 
@@ -906,7 +907,7 @@ export const gateThreadAction = internalQuery
             ownerId: v.optional(v.string()),
         }),
     )
-    .query(async ({ args, ctx: context }) => await gateThreadActionHandler(context, args));
+    .query(async ({ args, ctx: context }) => await gateThreadActionHandler(context, { ...args, unlockProof: args.unlockProof }));
 
 /**
  * Whether `userId`, who is not the thread's owner, would send past a request the owner has open that only they can answer (see
@@ -2957,7 +2958,7 @@ export const getChildThreads = authQuery
             }),
         ),
     )
-    .query(async ({ args: input, ctx }) => readChildThreads(ctx, { ...input, userId: ctx.user.userId }));
+    .query(async ({ args: input, ctx }) => readChildThreads(ctx, { ...input, unlockProof: input.unlockProof, userId: ctx.user.userId }));
 
 export const deleteThreadRelationship = internalMutation
     .input({
@@ -3095,7 +3096,14 @@ export const deleteThreads = authMutation
     .input({
         threadIds: v.array(v.string().max(MAX_LENGTH.id)),
     })
-    .output(v.object({ deletedCount: v.number(), success: v.boolean() }))
+    .output(
+        v.object({
+            deletedCount: v.number(),
+            /** The chats that are deleted or on their way out: a device drops its copies of exactly these. */
+            deletedIds: v.array(v.string()),
+            success: v.boolean(),
+        }),
+    )
     .mutation(async ({ args, ctx: context }) => {
         refuseImpersonation(context.user.impersonatedBy, "Chats cannot be deleted");
 
@@ -3103,7 +3111,7 @@ export const deleteThreads = authMutation
         const threadIds = [...new Set(args.threadIds)];
 
         if (threadIds.length === 0) {
-            return { deletedCount: 0, success: true };
+            return { deletedCount: 0, deletedIds: [], success: true };
         }
 
         const { userId } = context.user;
@@ -3118,7 +3126,7 @@ export const deleteThreads = authMutation
         );
 
         // One chat is deleted here and the rest get a job each: a shared, public chat alone takes half of the 50 `.global()` statements a call has.
-        let deletedCount = 0;
+        const deletedIds: string[] = [];
 
         for (const thread of threads) {
             // A suggestion for this chat is being sent to a model: the chat is left out of this batch, as a single delete waits for it
@@ -3127,17 +3135,17 @@ export const deleteThreads = authMutation
                 continue;
             }
 
-            if (deletedCount > 0) {
+            if (deletedIds.length > 0) {
                 await runAfterWithRetry(context.scheduler, 0, internal.chat.functions.deleteThreadOfOwner, { threadId: thread._id, userId }, CLEANUP_RETRY);
-                deletedCount += 1;
+                deletedIds.push(thread._id);
             } else if (await deleteThreadInBatch(context, thread, userId)) {
-                deletedCount += 1;
+                deletedIds.push(thread._id);
             }
         }
 
-        context.log.event("chat.delete_threads", { deletedCount, requested: threadIds.length });
+        context.log.event("chat.delete_threads", { deletedCount: deletedIds.length, requested: threadIds.length });
 
-        return { deletedCount, success: true };
+        return { deletedCount: deletedIds.length, deletedIds, success: true };
     });
 
 export const getAllThreadRelationships = authQuery.input({}).query(async ({ ctx: context }) => {
@@ -4101,7 +4109,8 @@ const runOptimizer = async (
 
     const { object } = await thread.generateObject(
         {
-            prompt: `${systemPrompt}\n\n${userPrompt}`,
+            // The person's text, which can carry characters a model reads and a person does not see (`@neore/ai/utils`).
+            prompt: `${systemPrompt}\n\n${stripHiddenText(userPrompt).text}`,
             schema: z.object({ improvedPrompt: z.string() }).strict(),
         },
         {
@@ -4353,12 +4362,11 @@ export const branchThread = authAction
         // A branch keeps the mode its source thread STORES (never one inferred from a comparison parent): a stricter mode must not
         // drop to the defaults. Only the owner branches, so the owner's `full` stays the owner's.
         try {
-            if (parentThread.permissionMode) {
-                await context.runMutation(internal.chat.thread_state.copyThreadPermissionMode, {
-                    mode: parentThread.permissionMode,
-                    threadId: newThreadId,
-                });
-            }
+            await context.runMutation(internal.chat.thread_state.copyThreadPermissionMode, {
+                ...(parentThread.permissionMode && { mode: parentThread.permissionMode }),
+                sourceThreadId: threadId as Id<"threads">,
+                threadId: newThreadId,
+            });
         } catch (error) {
             // Nothing has been copied into the branch yet: without this it would stay as an empty chat the user never asked for.
             await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: newThreadId as Id<"threads"> });
@@ -6201,7 +6209,7 @@ export const stopRun = authMutation
 
         // No message: a thread the caller cannot write is not found, as a missing one is. From the primary, so a revoked grant
         // that a replica still holds cannot stop a run.
-        throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId, userId }));
+        throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId, unlockProof: undefined, userId }));
 
         const stopped = await keepOwnerRunCode(
             async () =>
@@ -8910,19 +8918,14 @@ export const listMCPToolsMeta = authAction
 
         const { createMCPClient } = await import("@ai-sdk/mcp");
         const { assertSafeMcpUrl, headersToRecord } = await import("./lib/mcp-tools");
+        const { mcpTransport } = await import("./lib/mcp-transport");
 
         const serverResults = await Promise.allSettled(
             servers.map(async (config) => {
                 assertSafeMcpUrl(config.url);
 
                 const headers = headersToRecord(config.headers);
-                const client = await createMCPClient({
-                    transport: {
-                        type: config.protocol,
-                        url: config.url,
-                        ...(headers && { headers }),
-                    },
-                });
+                const client = await createMCPClient({ transport: mcpTransport(config, headers) });
 
                 try {
                     const { tools } = await client.listTools();

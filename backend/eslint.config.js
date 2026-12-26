@@ -781,13 +781,61 @@ export default createConfig(
             "jsdoc/lines-before-block": "off",
 
             /**
-             * `Reflect.get(target, property, receiver)` inside a `Proxy` get
-             * trap is the standard forwarding form — `target[property]` changes
-             * the `this` an accessor sees, and needs a cast that trips another
-             * rule. This is the DB stream reader; proxy semantics are not
-             * something to alter for a syntax preference.
+             * The shared config's `no-restricted-syntax` list, less the two entries below. It was switched off
+             * for every file; each entry that has nothing to say here stays on.
+             *
+             * - `Reflect.get` ("returns `any`, access the property directly"): `Reflect.get(target, property,
+             *   receiver)` inside a `Proxy` get trap is the standard forwarding form, because `target[property]`
+             *   changes the `this` an accessor sees and needs a cast that trips another rule. The DB stream reader
+             *   (`lib/streams.ts`), the scheduler and R2 facades and the D1 timing wrapper all forward that way. The
+             *   rest read a key of an `unknown` value, where there is no property check to skip.
+             * - `vi.mock`/`vi.doMock` ("inject the dependency instead"): about 1,900 calls in the test files, the
+             *   suite's established way to replace a module. Moving them to injection is a change to every one of
+             *   those suites, not a lint fix.
+             *
+             * Keep in step with the entries in `@anolilab/eslint-config` (`no-restricted-syntax` in its style rules).
              */
-            "no-restricted-syntax": "off",
+            "no-restricted-syntax": [
+                "error",
+                {
+                    message:
+                        "for..in loops iterate over the entire prototype chain, which is virtually never what you want. Use Object.{keys,values,entries}, and iterate over the resulting array.",
+                    selector: "ForInStatement",
+                },
+                {
+                    message: "Labels are a form of GOTO; using them makes code confusing and hard to maintain and understand.",
+                    selector: "LabeledStatement",
+                },
+                {
+                    message: "`with` is disallowed in strict mode because it makes code impossible to predict and optimize.",
+                    selector: "WithStatement",
+                },
+                {
+                    message: "`useMemo` with an empty dependency array can't provide a stable reference, use `useRef` instead.",
+                    selector: "CallExpression[callee.name=useMemo][arguments.1.type=ArrayExpression][arguments.1.elements.length=0]",
+                },
+                {
+                    message: "Use `.key` instead of `.keyCode`",
+                    selector: "MemberExpression > .property[type=Identifier][name=keyCode]",
+                },
+                {
+                    message: "Do not use full-width tilde. Use wave dash instead.",
+                    selector: ":matches(Literal[value=/～/],TemplateElement[value.raw=/～/])",
+                },
+                {
+                    message: "Use `.toString()` instead of template literal if you want to convert a value to string.",
+                    selector: 'TemplateLiteral[quasis.0.value.raw=""][quasis.1.tail=true][quasis.1.value.raw=""]',
+                },
+                {
+                    message:
+                        "Spreading `{}` makes the property optional in a way the type no longer records. Make the field optional, or build both objects explicitly.",
+                    selector: "ObjectExpression > SpreadElement > ConditionalExpression > ObjectExpression[properties.length=0]",
+                },
+                {
+                    message: "An alias for `unknown` only hides that the value was never parsed. Give the alias the parsed type.",
+                    selector: "TSTypeAliasDeclaration > TSUnknownKeyword",
+                },
+            ],
         },
     },
     {

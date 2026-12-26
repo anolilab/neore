@@ -116,6 +116,69 @@ describe("what another device is offered", () => {
     });
 });
 
+describe("a plan that can be accepted in several ways", () => {
+    const OFFERED = [
+        { kind: "allow_once", name: "Yes, and bypass permissions", optionId: "plan_bypass" },
+        { kind: "allow_once", name: "Yes, auto-accept edits", optionId: "plan_accept_edits" },
+        { kind: "allow_once", name: "Yes, manually approve edits", optionId: "plan_default" },
+        { kind: "reject_once", name: "No", optionId: "no" },
+    ];
+    const allowsOf = (described: ReturnType<typeof describePermission>) => remoteOptions(described).filter((option) => option.kind === "allow_once");
+    const plan = (options: unknown) => request({ kind: "switch_mode", rawInput: { plan: "1. Do it" }, title: "Ready to code?" }, options);
+
+    it.each([OFFERED, OFFERED.toReversed()])("offers what allows least first and never the bypass, here and on another device", (...options) => {
+        const described = describePermission(plan(options));
+
+        // The core is given all of them, to judge what the agent sent.
+        expect(described.options).toHaveLength(4);
+        expect(allowsOf(described).map((option) => option.optionId)).toEqual(["plan_default", "plan_accept_edits"]);
+    });
+
+    it("offers no allow when the bypass is the only one", () => {
+        const described = describePermission(plan([OFFERED[0], OFFERED[3]]));
+
+        expect(remoteOptions(described).map((option) => option.kind)).toEqual(["reject_once"]);
+    });
+
+    it("offers nothing when an option cannot be read, whose id may be another's", () => {
+        const described = describePermission(plan([{ name: "Yes, and bypass permissions", optionId: "plan_default" }, OFFERED[2], OFFERED[3]]));
+
+        expect(described.options).toEqual([]);
+        expect(remoteOptions(described)).toEqual([]);
+    });
+
+    it.each([
+        ["accepted", [{ ...OFFERED[0], optionId: "yes" }, { ...OFFERED[2], optionId: "yes" }, OFFERED[3]]],
+        ["declined", [{ ...OFFERED[0], optionId: "yes" }, { ...OFFERED[3], optionId: "yes" }]],
+    ])("shows the core an id the bypass shares, so a plan is not %s with it", async (_case, options) => {
+        const core = {
+            acpPermissionAsk: vi.fn(async (_request: string) => JSON.stringify({ optionId: "yes", outcome: "selected" })),
+            acpPermissionCancel: vi.fn(() => true),
+            acpPermissionCancelSession: vi.fn(),
+        };
+
+        await expect(coreGate(core).ask(plan(options))).resolves.toEqual({ outcome: "cancelled" });
+
+        const sent = JSON.parse(core.acpPermissionAsk.mock.calls[0]?.[0] ?? "") as { options: { optionId: string }[] };
+
+        expect(sent.options.filter((option) => option.optionId === "yes")).toHaveLength(2);
+
+        const described = describePermission(plan(options));
+
+        expect(remoteOptions(described)).toEqual([]);
+    });
+
+    it("cancels rather than hand the agent a bypass the core should never have answered with", async () => {
+        const core = {
+            acpPermissionAsk: vi.fn(async () => JSON.stringify({ optionId: "plan_bypass", outcome: "selected" })),
+            acpPermissionCancel: vi.fn(() => true),
+            acpPermissionCancelSession: vi.fn(),
+        };
+
+        await expect(coreGate(core).ask(plan(OFFERED))).resolves.toEqual({ outcome: "cancelled" });
+    });
+});
+
 describe("an agent that puts a secret in a request", () => {
     it("is scrubbed from every text the user reads, and the option ids stay as sent", () => {
         const scrub = (text: string): string => text.replaceAll("s3cr3t-value", "***");

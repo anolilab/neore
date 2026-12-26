@@ -388,7 +388,18 @@ fn qpdf(config: &Config) -> tokio::process::Command {
 fn clean_env(command: &mut tokio::process::Command) {
     command.env_clear();
 
-    for key in ["PATH", "TESSDATA_PREFIX", "OMP_THREAD_LIMIT"] {
+    for key in [
+        "PATH",
+        "TESSDATA_PREFIX",
+        "OMP_THREAD_LIMIT",
+        "DOC_PARSER_OCR_LANGUAGES",
+        // Where the page-orientation model is (`orientation.rs`), and that it is not fetched.
+        "HF_HOME",
+        "HF_HUB_CACHE",
+        "HUGGINGFACE_HUB_CACHE",
+        "HF_HUB_OFFLINE",
+        "HUGGINGFACE_HUB_OFFLINE",
+    ] {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);
         }
@@ -594,6 +605,12 @@ async fn run_child(config: &Config, args: &ChildArgs) -> Result<ChildOutput, Err
     let mut command = tokio::process::Command::new(&config.child_exe);
 
     clean_env(&mut command);
+
+    // Whatever a reader writes to a temporary file (xberg's OCR does) goes into the job's own
+    // directory, which is deleted with the job, and not into the instance's `/tmp`.
+    if let Some(dir) = Path::new(&args.path).parent() {
+        command.env("TMPDIR", dir);
+    }
 
     let mut child = command
         .arg("--extract-slice")

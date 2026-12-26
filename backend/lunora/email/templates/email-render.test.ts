@@ -22,10 +22,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import AccountDeletionConfirmed from "./account-deletion-confirmed";
 import DataExportReady from "./data-export-ready";
+import DomainProofMissing from "./domain-proof-missing";
 import MagicLink from "./magic-link";
 import OrganizationInvite from "./organization-invite";
 import ResetPassword from "./reset-password";
 import TaskOutcome from "./task-outcome";
+import TwoFactorChanged from "./two-factor-changed";
 import VerifyEmail from "./verify-email";
 import VerifyOTP from "./verify-otp";
 
@@ -48,6 +50,10 @@ const CASES: [string, any, Record<string, unknown>][] = [
         },
     ],
     ["account-deletion-confirmed", AccountDeletionConfirmed, {}],
+    ["two-factor-turned-on", TwoFactorChanged, { enabled: true }],
+    ["two-factor-turned-off", TwoFactorChanged, { enabled: false }],
+    ["domain-proof-missing", DomainProofMissing, { domain: "acme.com", isLapsed: false, lapsesOn: "2026-12-31" }],
+    ["domain-proof-lapsed", DomainProofMissing, { domain: "acme.com", isLapsed: true, lapsesOn: "2026-12-31" }],
     ["task-outcome", TaskOutcome, { title: "Compare three laptops", url: "https://ex.test/t" }],
     ["data-export-ready", DataExportReady, { downloadUrl: "https://ex.test/d", expiresAt: "2026-12-31" }],
 ];

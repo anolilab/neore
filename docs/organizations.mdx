@@ -229,6 +229,21 @@ The organization settings show who shared a chat, stopped sharing it or changed 
 The organization's owner can also see the events of the whole organization; an invite to one person is not part of that list. A chat's own
 history is under **Sharing history** in its share menu. Events are kept for 12 months.
 
+### Audit Log
+
+An organization's owner can keep an audit log: Settings → Organization → **Keep an audit log**. If you do not see it, the feature is not available
+for your organization yet. It is off until an owner turns it on, and records nothing from before.
+
+- **What it records**: sign-ins of members and how they were proved, two-factor, passkeys, passwords, API keys and paired computers being added or
+  removed, members and invitations, teams, and changes to the organization, its policy, its security rules and its plan. It also records when Neore support
+  acts as a member, and when the log itself is turned on, off or exported.
+- **What it never holds**: anything from a chat or a file, a key, a password, or the new value of a setting. It says which setting changed, not to what.
+- **Who can read it**: owners only. You can filter by kind and person, and export everything as CSV or JSON.
+- **How long**: 12 months for each event. Turning the log off stops new events; earlier ones stay until their 12 months are over.
+- If a member deletes their account, their events stay, without their name.
+
+Sharing of chats has its own list, [Sharing History](#sharing-history).
+
 ### Delete Old Archived Chats
 
 An organization's owner can have archived chats of the organization deleted after 30, 90 or 365 days: Settings → Organization → **Delete old archived chats**. It is off by default, and deleted chats cannot be recovered.
@@ -238,6 +253,121 @@ An organization's owner can have archived chats of the organization deleted afte
 - Before you turn it on, you see how many chats would be deleted now. You never see whose they are or what they are called.
 - Each member gets a notice a week before their chats are deleted, and can keep single chats. The rules in [Settings](/settings) for what is never deleted apply here too.
 - Turning it off stops deletions already announced.
+
+### Require Two-Factor Sign-In
+
+An organization's owner can ask every member to sign in with a second factor: Settings → Organization → **Require two-factor sign-in**.
+If you do not see it, the feature is not available for your organization yet.
+
+- **What counts**: a code from an authenticator app, a passkey that checks your face, finger or PIN, or [single sign-on](#company-domains-and-single-sign-on). A magic link, an
+  emailed code, or a Google, GitHub or Microsoft account alone does not, so you are asked for a code after it.
+- **Who it covers**: every member, for their whole account, on the web, in the apps and with API keys and paired computers. It starts at once,
+  also for members who are already signed in.
+- **What a member sees**: one page that asks for a code, or helps them set up an authenticator app. They can also leave the organization
+  there. Nothing else opens until the sign-in is accepted.
+- **API keys, paired computers and messenger bots** work while their owner has a second factor on their account, and stop when they do not.
+- **Scheduled tasks and triggers** a member set up earlier keep running: nobody signs in for them.
+- Neore sends an email when two-factor is turned on or off, so a member notices a change someone else made.
+- **Before you turn it on**, you see which members have no second factor yet. Your own sign-in must meet the rule first, so you cannot lock
+  yourself out. Keep your backup codes: if an organization's only owner loses the authenticator app and the backup codes, support has to reset the rule.
+- A member cannot turn two-factor off while an organization requires it.
+
+### Company Domains and Single Sign-On
+
+An organization's owner can let members sign in through the company's own identity provider, such as Okta, Microsoft Entra or Google Workspace.
+Both settings are in Settings → Organization. If you do not see them, the feature is not available for your organization yet.
+
+**1. Verify a domain.** Add your domain under **Company domains**. Neore shows a TXT record to add to the domain's DNS; add it and choose **Check now**.
+A domain belongs to one organization at a time, and `acme.com` does not include `mail.acme.com`: add that one too if people use it.
+Leave the record in place. Neore looks for it every day; if it is gone, the owners get an email, and after a week the domain is no longer verified.
+
+**2. Connect the provider.** Under **Single sign-on**, choose **Set up**:
+
+- **OpenID Connect**: enter the redirect address Neore shows at your provider, then the issuer address, client ID and client secret here.
+- **SAML**: enter the ACS address and the entity ID Neore shows at your provider, then paste its metadata document here. The provider has to sign its assertions and
+  send the person's email address. Sign-ins start from Neore, not from the provider's app list.
+
+**3. Sign in.** Members choose **Sign in with your company** on the sign-in page and enter their work email.
+
+- Your provider signs in addresses of your verified domains only, and only people who are in the organization.
+- Someone who already has a Neore account accepts the organization's invitation first, signed in the way they are used to.
+- It creates accounts only for people who hold an invitation to Neore and one to the organization, unless you [let people with a company address join](#let-people-join-with-their-company-address).
+- Removing someone from the organization ends this way in for them, even while your provider still knows them. The other way around, disabling someone
+  at your provider stops new sign-ins, but ends no session and no API key: remove them from the organization as well.
+- Connect a provider that your organization runs, or a tenant of its own. On an issuer that strangers share, anybody could claim one of your addresses.
+- Changing the connection asks for a sign-in or a two-factor code from the last 15 minutes, in the browser or the desktop app.
+
+**Require it.** Turn on **Require single sign-on** and members with an address of a verified domain can sign in no other way. It starts at once.
+
+- Members with another address, such as contractors, need two-factor sign-in instead.
+- An owner can still sign in with two-factor, so an outage of your provider does not lock the organization out. Set two-factor up before you need it.
+- API keys and paired computers of a member work once the member has signed in this way.
+- If you remove the connection or the last verified domain while it is required, every member needs two-factor sign-in instead.
+
+### Let People Join With Their Company Address
+
+With a [verified domain](#company-domains-and-single-sign-on), an owner can turn on **Let people with a company address join** (Settings → Organization →
+**Company domains**). It is off until an owner turns it on, and Neore stays invitation-only for everyone else.
+
+- **Someone without a Neore account** signs in with a link or a code sent to their company address, or with your single sign-on. Their account is created, and they are a member
+  from the start. A sign-up with a password still needs an invitation, because it proves no address.
+- **Someone with an account** finds your organization in Settings → Organizations and joins it there. Nobody is added to an organization without their own doing.
+- They join as a member, never as an admin. The limit of 100 members holds, and on a paid plan each new member is a seat.
+- Whoever you remove from the organization cannot come back this way, not with a new account either. Invite them if they should. Close their mailbox too: an
+  alias you set up for them is another address to Neore.
+- If the domain is no longer verified, nobody new can join. Members stay.
+
+### Session Length and Allowed Addresses
+
+An owner can limit how long a sign-in lasts and where members work from: Settings → Organization → **Session length and network**. If you do not see it, the feature
+is not available for your organization yet. Both apply to a member's whole account.
+
+**Sign in again after**: from 8 hours to 30 days after signing in, a member has to sign in again, on every device and in every app, however much they used it. It
+starts with the next click: whoever signed in longer ago is asked right away. API keys, paired computers and work that is running go on.
+
+**Allowed IP addresses**: a list of public addresses or ranges, such as `203.0.113.0/24` or `2001:db8:1::/48`. From anywhere else Neore opens nothing, also with an API key or
+from a paired computer. The phone app and the browser extension sign the member out there.
+
+- You can save a list only from an address that is in it. **Add this address** adds the one you are at. Use the address your network has on the internet, not a private one such
+  as `192.168.0.1`.
+- **If the list is wrong**, an owner can still get in from anywhere for an hour with a two-factor code, or by signing in with a passkey that checks them. So before you save
+  a list, turn two-factor on, or sign in with such a passkey. While the list is set, you cannot remove the last
+  one. If you lose your device, our support can reset the rules.
+- From outside, a member can leave the organization only with a two-factor code. One without two-factor asks an owner to remove them.
+- What goes on: a reply that is already being written, a view that is already open (up to 15 minutes), model calls of a coding agent that is running (up to 8 hours), scheduled tasks, and
+  messages from a connected messenger.
+
+### User Provisioning (SCIM)
+
+Your company directory (Okta, Microsoft Entra, or any other that speaks SCIM 2.0) can tell Neore who works for you. An owner connects it in Settings → Organization →
+**User provisioning (SCIM)**; it needs a [verified domain](#company-domains-and-single-sign-on). If you do not see it, the feature is not available for your organization yet.
+
+1. Choose **Connect a directory** and copy the SCIM address and the token. The token is shown once. A new one ends the old one at once.
+2. Enter both in your directory's provisioning settings. Use the email address the person signs in to Neore with as the user
+   name. A user name that is an email address always counts; only when it is none, Neore takes the primary email instead.
+3. Assign the people who should use Neore.
+
+**People your directory lists** can join without an invitation: a new account is created at their first sign-in, and someone who has one finds your organization in
+Settings → Organizations. Neore creates no account before they come, and only addresses of your verified domains count.
+
+**When your directory deactivates or removes someone**, and they are a member:
+
+- Their membership ends, and their account is closed: every sign-in on the web, in the desktop app, on the phone and in the browser extension, every API key and every paired
+  computer stops working within seconds. A window that is open already shows nothing new within 15 minutes.
+- Nothing new runs for them. A reply that is being written is held, or stopped where it cannot be held (a group chat, a coding agent), and scheduled tasks, triggers and
+  workflows are paused. A picture or video that is being made is finished.
+- They cannot sign in again, whatever way they use, until your directory lists them as active. Then they are a member again and sign in anew. They come back as a
+  member, not an admin, without their teams, and pair their computers and make their API keys anew. What was paused waits for them to resume it.
+- What they shared by a public link stays until they or our support end it.
+- An account that never joined your organization, or left it, is not touched, even if its address is of your domain. Nor is the account of an administrator of this Neore
+  installation: they stay a member until an owner removes them.
+- If your organization has 100 members when someone is activated again, Neore refuses the change and tells your directory so. Make room and send it again.
+
+An account stays closed only while you prove the domain and the directory is connected. After you disconnect it, people it had closed out can use their accounts again,
+outside your organization. The only owner of an organization cannot be closed out: make someone else an owner first. Groups are not used. Make a new token when
+someone who knew the old one leaves.
+
+A person whose account is closed can still ask [our support](/privacy) for a copy of their personal data, or to delete it.
 
 ### Organization Settings
 

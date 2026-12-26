@@ -44,6 +44,27 @@ export const sendResetPassword = async ({ to, url }: { to: string; url: string }
     await queueEmail({ react: createElement(ResetPasswordEmail, { url }), subject: "Reset your password", to });
 };
 
+/** Tells an account's address that two-factor sign-in was turned on or off, in case someone else did it. */
+export const sendTwoFactorChanged = async ({ enabled, to }: { enabled: boolean; to: string }) => {
+    const { default: TwoFactorChangedEmail } = await import("./templates/two-factor-changed");
+
+    await queueEmail({
+        react: createElement(TwoFactorChangedEmail, { enabled }),
+        subject: enabled ? "Two-factor sign-in was turned on" : "Two-factor sign-in was turned off",
+        to,
+    });
+};
+
+export const sendDomainProofMissing = async ({ domain, isLapsed, lapsesAt, to }: { domain: string; isLapsed: boolean; lapsesAt: number; to: string }) => {
+    const { default: DomainProofMissingEmail } = await import("./templates/domain-proof-missing");
+
+    await queueEmail({
+        react: createElement(DomainProofMissingEmail, { domain, isLapsed, lapsesOn: new Date(lapsesAt).toISOString().slice(0, 10) }),
+        subject: isLapsed ? `${domain} is no longer verified` : `The DNS record of ${domain} is missing`,
+        to,
+    });
+};
+
 export const sendOrganizationInvite = async ({
     acceptUrl,
     inviterEmail,

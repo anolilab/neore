@@ -141,6 +141,7 @@ import {
     readSigned,
     readSignInMethodId,
     readSshAlias,
+    readTouchIdAnswer,
     readWorktreeId,
 } from "./validate";
 
@@ -185,6 +186,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         importer?: AcpImporter;
         installer?: AgentInstaller;
         local?: BrowserWindowInstance;
+        /** The browser panel being signed out for a pairing that ended: what is to be said of it, nothing when all went. */
+        panelCleared?: Promise<string | undefined>;
         /** The pairing the agents in the browser panel and the simulators belong to. */
         panelEpoch?: number;
         registry?: AgentRegistry;
@@ -462,15 +465,33 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
-    /** Another pairing is in force, or none: the agents of the account before have no more business in the browser panel or the simulators. */
-    const endAgentsOfOldPairing = (): void => {
+    /** Empties the browser panel's profiles. Answers what the person has to be told, and never throws: the pairing is over whatever comes of it. */
+    const clearPanel = async (): Promise<string | undefined> => {
+        try {
+            await options.browser?.forgetPairing(requireTransport().status().deviceId ?? null);
+
+            return undefined;
+        } catch (error) {
+            return (error as Error).message;
+        }
+    };
+
+    /**
+     * Another pairing is in force, or none: the agents of the account before have no more business in the browser panel or the simulators, and what its
+     * browser is signed in to does not stay for the next account. `false` when the pairing is still the one they belong to.
+     */
+    const endAgentsOfOldPairing = (): boolean => {
         const epoch = state.core?.pairingEpoch();
 
-        if (epoch !== state.panelEpoch) {
-            state.panelEpoch = epoch;
-            options.browser?.forgetAgents();
-            options.simulators?.forgetAgents();
+        if (epoch === state.panelEpoch) {
+            return false;
         }
+
+        state.panelEpoch = epoch;
+        state.panelCleared = clearPanel();
+        options.simulators?.forgetAgents();
+
+        return true;
     };
 
     const onEvent = (event: CoreEvent): void => {
@@ -637,6 +658,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Register the handlers anyway: they reject with the reason, and the shell keeps running.
         state.coreError = error;
         console.error("[neore-desktop] device execution unavailable", error);
+    }
+
+    if (state.core !== undefined) {
+        options.browser?.ownedBy(requireTransport().status().deviceId ?? null);
     }
 
     // The run before may have left revokes owed (a quit, an offline end): they are read now and sent as soon as the computer is paired.
@@ -1588,6 +1613,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             if (paired) {
                 // The pairing switched sign-in from other devices off: a sign-in one of them started and that still waits is ended.
                 state.signIn?.cancelRemote();
+                endAgentsOfOldPairing();
 
                 // A pairing resets the consent for account guidance, for this computer and for the servers it keeps: what was held under
                 // the last one is not handed over. The pairing is made; a revocation that could not be written is reported, not undone.
@@ -1619,6 +1645,20 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 state.host?.paired();
                 state.gateway?.kick();
+
+                // Last: everything else of the account before has ended by now, however long the browser takes.
+                const panelNote = await state.panelCleared;
+
+                if (panelNote !== undefined) {
+                    const shown = dialog.showMessageBox({
+                        detail: panelNote,
+                        message: "This computer is paired, but the browser panel was not signed out",
+                        type: "error",
+                    });
+
+                    // eslint-disable-next-line unicorn/prefer-await -- the pairing is made: nobody waits for the person to close it
+                    shown.catch(() => {});
+                }
             }
 
             return paired;
@@ -1881,10 +1921,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     // The passphrase has a channel of its own: it is not an answer, and nothing on the way logs it.
-    local(LOCAL_CHANNEL.promptSecret, (id, secret, keep) => {
-        const checked = readSecretAnswer(id, secret, keep);
+    local(LOCAL_CHANNEL.promptSecret, (id, secret, keep, save) => {
+        const checked = readSecretAnswer(id, secret, keep, save);
 
-        requireTransport().promptSecret(checked.id, checked.secret, checked.keep);
+        requireTransport().promptSecret(checked.id, checked.secret, checked.keep, checked.save);
+    });
+
+    local(LOCAL_CHANNEL.promptTouchId, async (id, keep) => {
+        const checked = readTouchIdAnswer(id, keep);
+
+        return await requireTransport().promptTouchId(checked.id, checked.keep);
     });
 
     local(LOCAL_CHANNEL.hostConnect, async (deviceId) => requireTransport().hostConnect(readDeviceId(deviceId), true));
@@ -2016,6 +2062,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return error instanceof Error ? new Error(`${error.message} ${said}`, { cause: error }) : error;
     };
 
+    /** What else the person has to be told of an unpair that happened and then failed: sign-ins that are still in the browser panel. */
+    const withPanelNote = async (failure: unknown, unpaired: boolean): Promise<unknown> => {
+        const note = unpaired ? await state.panelCleared : undefined;
+
+        return note !== undefined && failure instanceof Error ? new Error(`${failure.message} ${note}`, { cause: failure }) : failure;
+    };
+
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);
         const { acpContext, folderFeatures, host, unpair } = JSON.parse(json) as {
@@ -2031,6 +2084,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             let keptOnServers: KeptServer[] = [];
             let unpaired = false;
             let releaseServers = (): void => {};
+            let takeBackPanel = (): void => {};
             // What the update answers, and what the cleanup after it has to say: said once the servers are released, outside the handling of a failure.
             let current: SettingsView;
             let notes: string[];
@@ -2069,12 +2123,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     // What this computer shares was for the account's devices: ended while the core can still sign that it is.
                     state.acp?.unshareAll();
                     requireSavedSessions().beginUnpair();
+                    takeBackPanel = options.browser?.owePairing() ?? takeBackPanel;
                 }
 
                 // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
                 const view = requireTransport().settingsUpdate(json);
 
                 unpaired = unpair === true;
+
+                // The core knows of no pairing that ended, so nothing is owed.
+                if (unpaired && !endAgentsOfOldPairing()) {
+                    takeBackPanel();
+                }
 
                 // Nobody may finish a sign-in another device started once the person turned that off (or an unpair did).
                 if (view.acpRemoteSignIn !== true) {
@@ -2123,10 +2183,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 current = requireTransport().settingsGet();
 
                 // What the unpair could not clean up: the checkpoint copies, and the saved agent sessions (`finishSavedUnpair`).
-                notes = [takeCheckpointNote(), ...unpair === true ? await finishSavedUnpair(keptOnServers) : []].filter((note) => note !== undefined);
+                notes = [takeCheckpointNote(), ...unpair === true ? [await state.panelCleared, ...await finishSavedUnpair(keptOnServers)] : []].filter((note) => note !== undefined);
             } catch (error) {
+                if (!unpaired) {
+                    takeBackPanel();
+                }
+
                 // Whatever failed after the marker, this computer's saved sessions have an owner: deleted if the unpair happened, listed again if not.
-                throw await savedUnpairFailed(error, unpaired, keptOnServers);
+                throw await withPanelNote(await savedUnpairFailed(error, unpaired, keptOnServers), unpaired);
             } finally {
                 releaseServers();
 
@@ -2701,7 +2765,7 @@ const promptSummary = ({ body }: Prompt): string => {
 
 export interface DeviceIpcOptions {
     /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
-    browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetAgents" | "importCookies" | "importSources" | "profiles" | "recordings" | "setEnabled">;
+    browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetPairing" | "importCookies" | "importSources" | "owePairing" | "ownedBy" | "profiles" | "recordings" | "setEnabled">;
     /** Whether this computer and the person's others connect directly for a shared preview. */
     directPreviews?: DirectSetting;
     /** Replaces `fetch` for the registry and its downloads; tests only. */

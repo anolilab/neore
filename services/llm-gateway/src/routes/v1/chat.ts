@@ -15,6 +15,7 @@
  */
 import type { JSONObject } from "@ai-sdk/provider";
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { clientAddressKey, edgeAddressOf, withClientAddress } from "@neore/client-address";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
@@ -172,11 +173,11 @@ const forwardToBackend = async (c: Context<HonoEnv>, backendPath: string, rateLi
     const headersTimer = setTimeout(() => headersAbort.abort(), 30_000);
     const backendResponse = await fetch(targetUrl, {
         body: rawBody,
-        headers: {
-            Authorization: authHeader,
-            "Content-Type": "application/json",
-            ...sigHeaders,
-        },
+        // The backend sees this Worker, not the person: an organization's address rule needs theirs.
+        headers: await withClientAddress(
+            { Authorization: authHeader, "Content-Type": "application/json", ...sigHeaders },
+            { address: edgeAddressOf(c.req.raw.headers), key: await clientAddressKey(signingSecret), method: "POST", url: targetUrl },
+        ),
         method: "POST",
         signal: headersAbort.signal,
     }).finally(() => clearTimeout(headersTimer));

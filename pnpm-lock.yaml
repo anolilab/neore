@@ -315,12 +315,27 @@ catalogs:
     '@better-auth/passkey':
       specifier: 1.7.31
       version: 1.7.31
+    '@better-auth/sso':
+      specifier: 1.7.31
+      version: 1.7.31
     better-auth:
       specifier: 1.7.31
       version: 1.7.31
+    ipaddr.js:
+      specifier: 2.5.0
+      version: 2.5.0
     jose:
       specifier: 6.3.1
       version: 6.3.1
+    samlify:
+      specifier: 2.15.1
+      version: 2.15.1
+    scim-patch:
+      specifier: 0.9.4
+      version: 0.9.4
+    scim2-parse-filter:
+      specifier: 0.4.0
+      version: 0.4.0
   build:
     '@cloudflare/containers':
       specifier: 0.3.7
@@ -1368,6 +1383,7 @@ overrides:
   '@hono/node-server@<1.19.10': '>=1.19.10'
   '@hono/node-server@<2.1.6': '>=2.1.6'
   '@xmldom/xmldom@<0.9.12': '>=0.9.12'
+  xml-crypto>@xmldom/xmldom: 0.8.15
   glob@>=9.0.0 <14.0.6: ^14.0.6
   minimatch@>=7.0.0 <11.0.8: ^11.0.8
   eslint-plugin-import-x: ^4.20.4
@@ -1413,6 +1429,7 @@ patchedDependencies:
   '@expo/plist@0.10.3': fb220eeab1e5424250af6083b371f46aa7813fbe12369e33e379375032182703
   eslint-plugin-react-compiler@19.1.0-rc.2: 641a3bf353ef313425a214672dd4a1791370b33d7bf3adbb1b25253fcfe5512f
   expo-sharing@58.0.25: e14a61c9be939e89e488fb470a1597ce5223be61b424f30612e585958b51cd68
+  prosemirror-view@1.44.4: dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337
   react-native-external-keyboard@2.0.2: 01dd2c5830b16f2b3277d3dd6816ac1d484725b1bc5ced6944dbabd0c5cb2dbe
 
 importers:
@@ -2069,7 +2086,7 @@ importers:
         version: 1.0.0-alpha.348(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@lunora/notify':
         specifier: catalog:lunora
-        version: 1.0.0-alpha.128(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)
+        version: 1.0.0-alpha.128(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)
       '@lunora/react':
         specifier: catalog:lunora
         version: 1.0.0-alpha.327(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(@lunora/values@1.0.0-alpha.102)(@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2085,6 +2102,9 @@ importers:
       '@neore/chat-ui':
         specifier: workspace:*
         version: link:../../packages/chat-ui
+      '@neore/client-address':
+        specifier: workspace:*
+        version: link:../../packages/client-address
       '@neore/client-runtime':
         specifier: workspace:*
         version: link:../../packages/client-runtime
@@ -2614,12 +2634,15 @@ importers:
       '@better-auth/passkey':
         specifier: catalog:auth
         version: 1.7.31(606e1f399dd311a0b41c48ce05df6e00)
+      '@better-auth/sso':
+        specifier: catalog:auth
+        version: 1.7.31(9262d256d3b15d782a05be338616ad87)
       '@e2b/code-interpreter':
         specifier: catalog:ai
         version: 2.9.1
       '@lunora/auth':
         specifier: catalog:lunora
-        version: 1.0.0-alpha.301(b138536ac4a69763006d95ab8d1136e3)
+        version: 1.0.0-alpha.301(0a1bf45bbe4bd26cdc488690614d91a9)
       '@lunora/bindings':
         specifier: catalog:lunora
         version: 1.0.0-alpha.159
@@ -2631,10 +2654,10 @@ importers:
         version: 1.0.0-alpha.107(@openfeature/core@1.12.0)
       '@lunora/mail':
         specifier: catalog:lunora
-        version: 1.0.0-alpha.148(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.0.0-alpha.148(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@lunora/notify':
         specifier: catalog:lunora
-        version: 1.0.0-alpha.128(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)
+        version: 1.0.0-alpha.128(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)
       '@lunora/payment':
         specifier: catalog:lunora
         version: 1.0.0-alpha.292(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(creem@2.5.0(@cfworker/json-schema@4.1.9)(supports-color@10.2.2))(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
@@ -2659,6 +2682,9 @@ importers:
       '@neore/ai':
         specifier: workspace:*
         version: link:../packages/ai
+      '@neore/client-address':
+        specifier: workspace:*
+        version: link:../packages/client-address
       '@neore/preview-wire':
         specifier: workspace:*
         version: link:../packages/preview-wire
@@ -2689,6 +2715,9 @@ importers:
       hono:
         specifier: 5.0.5
         version: 5.0.5
+      ipaddr.js:
+        specifier: catalog:auth
+        version: 2.5.0
       jose:
         specifier: catalog:auth
         version: 6.3.1
@@ -2697,13 +2726,22 @@ importers:
         version: 3.15.0
       lunorash:
         specifier: catalog:lunora
-        version: 1.0.0-alpha.486(8c0710c5fd2f6daeb76d0ea44b6ff2dd)
+        version: 1.0.0-alpha.486(a12a0cd4e98157ffc7409becb576c315)
       react:
         specifier: catalog:react
         version: 19.3.1
       react-dom:
         specifier: catalog:react
         version: 19.3.1(react@19.3.1)
+      samlify:
+        specifier: catalog:auth
+        version: 2.15.1
+      scim-patch:
+        specifier: catalog:auth
+        version: 0.9.4
+      scim2-parse-filter:
+        specifier: catalog:auth
+        version: 0.4.0
       tldts:
         specifier: catalog:security
         version: 7.6.10
@@ -2722,16 +2760,16 @@ importers:
         version: 5.20261217.1
       '@lunora/cli':
         specifier: catalog:lunora
-        version: 1.0.0-alpha.568(00f30ee4438e63a4afbbb7bcd7947ab9)
+        version: 1.0.0-alpha.568(1bdbc534ab71004dc72115e4bf403e83)
       '@lunora/seed':
         specifier: catalog:lunora
-        version: 1.0.0-alpha.289(@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(@lunora/testing@1.0.0-alpha.356(e31b4cd3d15056183473f12f22dca396))(@lunora/values@1.0.0-alpha.102)
+        version: 1.0.0-alpha.289(@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(@lunora/testing@1.0.0-alpha.356(55987775b19a88dc2df5d2a19d3cab9d))(@lunora/values@1.0.0-alpha.102)
       '@lunora/studio':
         specifier: catalog:lunora
-        version: 1.0.0-alpha.415(bd5794ec203d7f61814f63f31128dbc4)
+        version: 1.0.0-alpha.415(8980f5be951f9eb936b66c951a4c41c3)
       '@lunora/testing':
         specifier: catalog:lunora
-        version: 1.0.0-alpha.356(e31b4cd3d15056183473f12f22dca396)
+        version: 1.0.0-alpha.356(55987775b19a88dc2df5d2a19d3cab9d)
       '@types/node':
         specifier: catalog:types
         version: 26.6.12
@@ -2926,6 +2964,18 @@ importers:
       storybook:
         specifier: catalog:storybook
         version: 11.0.7(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1)
+      typescript:
+        specifier: catalog:tsc
+        version: 6.0.3
+      vitest:
+        specifier: catalog:test
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.1.0(@napi-rs/canvas@1.2.1)(@noble/hashes@2.5.1))(msw@3.0.13(@types/node@26.6.12)(graphql@16.11.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/client-address:
+    devDependencies:
+      '@types/node':
+        specifier: catalog:types
+        version: 26.6.12
       typescript:
         specifier: catalog:tsc
         version: 6.0.3
@@ -3322,7 +3372,7 @@ importers:
         version: 4.27.7(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       reactjs-tiptap-editor:
         specifier: catalog:tiptap
-        version: 1.0.46(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(immer@11.2.15)(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
+        version: 1.0.46(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(immer@11.2.15)(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
       read-excel-file:
         specifier: catalog:canvas-spreadsheet
         version: 9.3.31
@@ -3630,6 +3680,9 @@ importers:
       '@neore/ai':
         specifier: workspace:*
         version: link:../../packages/ai
+      '@neore/client-address':
+        specifier: workspace:*
+        version: link:../../packages/client-address
       '@openrouter/ai-sdk-provider':
         specifier: catalog:ai
         version: 3.1.0(ai@7.0.139(zod@4.6.7))(zod@4.6.7)
@@ -4177,6 +4230,9 @@ packages:
 
   '@astrojs/compiler@4.0.0':
     resolution: {integrity: sha512-eouss7G8ygdZqHuke033VMcVw5HTZUu+PXd/h06DGDUg/jt5btPYPqh66ENWw/mU78rBrf/oeC4oqoBwMtDMNA==}
+
+  '@authenio/xml-encryption@6.0.2':
+    resolution: {integrity: sha512-/jv5qO935fH4Ma+fxh5rJLRYZvUM57fd/I74IiSoR8cFm+sgjszXFEEn1PkqZhhBD4MVkH2YT+/UDY+pnW0S0Q==}
 
   '@aws-sdk/checksums@3.1003.0':
     resolution: {integrity: sha512-W8qHobioYECJiH7Z6VvkFhkvpFKvN0Uup4MMYvSdWypZvHyd2bmeRwjpI/UWPHOUbYgU6RzoW39pr5YTkloj5Q==}
@@ -5067,6 +5123,15 @@ packages:
         optional: true
       prisma:
         optional: true
+
+  '@better-auth/sso@1.7.31':
+    resolution: {integrity: sha512-QmVnxWg7zi9uYXWC7L1KkUOy2XQOPcMR3rZWSzKv/c7p8wi7rxudq29zRkDsiOd1aQpvtCK+e3+o5oGKns/HMw==}
+    peerDependencies:
+      '@better-auth/core': ^1.7.31
+      '@better-auth/utils': ^0.4.2 || ^0.5.0
+      '@better-fetch/fetch': 1.3.3
+      better-auth: ^1.7.31
+      better-call: ~1.4.5
 
   '@better-auth/telemetry@1.7.31':
     resolution: {integrity: sha512-FF3sZjJpBwfU7WQTHpfuvFLALz1Z3H6jvH+heqkwXWQQ8EoLDxJ6Xcw1hyeOkQ4skhvTfqWAMq34CZOQqG0WRQ==}
@@ -8851,6 +8916,9 @@ packages:
   '@noble/hashes@2.5.1':
     resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
     engines: {node: '>= 20.19.0'}
+
+  '@nodable/entities@3.1.0':
+    resolution: {integrity: sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==}
 
   '@node-rs/xxhash-android-arm-eabi@1.7.8':
     resolution: {integrity: sha512-dOwbmnDzULc5uRgbIvcrxDa7vGdk51GQVREcY98DdxTBd0lomRg/gqAR9ny/S533cD5QTRSvrK+q8KEJMqoG4w==}
@@ -15666,6 +15734,14 @@ packages:
     resolution: {integrity: sha512-y5ArHvQ7BVule/+L9yE2nYMhceiJhgsqo58lOfnisQ7bg+Kjfmkgr7JBuVFiTkl+ErdShpp829QstZQyLugl8g==}
     engines: {node: '>=20'}
 
+  '@xmldom/is-dom-node@1.0.1':
+    resolution: {integrity: sha512-CJDxIgE5I0FH+ttq/Fxy6nRpxP70+e2O048EPe85J2use3XKdatVM7dDVvFNjQudd9B49NPoZ+8PG49zj4Er8Q==}
+    engines: {node: '>= 16'}
+
+  '@xmldom/xmldom@0.8.15':
+    resolution: {integrity: sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA==}
+    engines: {node: '>=10.0.0'}
+
   '@xmldom/xmldom@0.9.12':
     resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
     engines: {node: '>=14.6'}
@@ -16025,6 +16101,9 @@ packages:
   anymatch@3.1.3:
     resolution: {integrity: sha512-KMReFUr0B4t+D+OBkjR3KYqvocp2XaSzO55UcB6mgQMd3KbcE+mWTyvVV7D/zsdEbNnV6acZUutkiHQXvTr1Rw==}
     engines: {node: '>= 8'}
+
+  anynum@1.0.1:
+    resolution: {integrity: sha512-N6//FLET/tXYNM/F6ABca1oH6fWB+KlTt909Le28WMDBk8oaT4vY17DCrwg2MvmuqUKt3Ni4N5dGJ/EoBgcO6A==}
 
   app-builder-lib@26.18.0:
     resolution: {integrity: sha512-lx+KkuCSZHcbECf4R3IAcC9VOFk0+cMUwljO63s5y8yqS1Lw0sRGmjPaWsPwP3zv3ohZYbMhUvjXeiQXXZhJXA==}
@@ -18933,6 +19012,13 @@ packages:
   fast-wrap-ansi@0.2.4:
     resolution: {integrity: sha512-JOeD2reFcbgF7Qz7OXH6wZ+BQUGGJYvMBjYl6wGJHhAe2sLahOawXXMYdoV37pGZnjp/RY5d5XFijOgO20CWMw==}
 
+  fast-xml-builder@1.3.4:
+    resolution: {integrity: sha512-BKUAe8H4sxOXpBILAojILqaAyQnqHvBRajhRAO+in9Qojq/4Moq4X3r8e29XcU+0rbyohDkflx7K4QZHtB9gpg==}
+
+  fast-xml-parser@5.12.2:
+    resolution: {integrity: sha512-41m7UgssYJpDLS/25I6IS+4ESRp3Qc4MJUKhTKM/nRw9mBvSvu+/VkwAFW7rSrpMNF9ZrEZC3zcZMf7wsgd65Q==}
+    hasBin: true
+
   fastdom@1.0.12:
     resolution: {integrity: sha512-LB+xjSTEbjHE1cWsxu+tN2Xqr1kpi+V9aADI7sVM5ZMaXyYGPHULQMzpJMYqOTULK/73pUkWVzzObFRBkPr+hg==}
 
@@ -19981,6 +20067,10 @@ packages:
     resolution: {integrity: sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g==}
     engines: {node: '>= 0.10'}
 
+  ipaddr.js@2.5.0:
+    resolution: {integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==}
+    engines: {node: '>= 10'}
+
   is-absolute@1.0.0:
     resolution: {integrity: sha512-dOWoqflvcydARa360Gvv18DZ/gRuHKi2NU/wU5X1ZFzdYfH29nkiNZsF3mp4OJ3H4yo9Mx8A/uAGNzpzPN3yBA==}
     engines: {node: '>=0.10.0'}
@@ -20226,6 +20316,9 @@ packages:
   is-unicode-supported@2.1.0:
     resolution: {integrity: sha512-mE00Gnza5EEB3Ds0HfMyllZzbBrmLOX3vfWoj9A9PEnTfratQ/BcaJOuMhnkhjXvb2+FkY3VuHqtAGpTPmglFQ==}
     engines: {node: '>=18'}
+
+  is-unsafe@2.0.4:
+    resolution: {integrity: sha512-H9vAIRrT2wGRwuNu3aj9L7RbsMfNT5tFa0UdnXs+hEedXa6Ai8WiXlqdeRsp6KMrH111S+NwyBlYEwDpSgXhlQ==}
 
   is-url@1.2.4:
     resolution: {integrity: sha512-ITvGim8FhRiYe4IQ5uHSkj7pVaPDrCTkNd3yq3cV7iZAcJdHTUMPMEHcqSOy9xZ9qFenQCvi+2wjH9a1nXqHww==}
@@ -22019,6 +22112,10 @@ packages:
     resolution: {integrity: sha512-ak9Qy5Q7jYb2Wwcey5Fpvg2KoAc/ZIhLSLOSBmRmygPsGwkVVt0fZa0qrtMz+m6tJTAHfZQ8FnmB4MG4LWy7/w==}
     engines: {node: '>=8'}
 
+  path-expression-matcher@1.6.2:
+    resolution: {integrity: sha512-enSlaiat05iasnzmgNxRj8reFdj3puY2QpNgP1aPIaVfT6nn9ICuPoFlKHk8EN22HcwewshO+mN2DGbkCEOtqQ==}
+    engines: {node: '>=14.0.0'}
+
   path-is-absolute@1.0.1:
     resolution: {integrity: sha512-AVbw3UJ2e9bq64vSaS9Am0fje1Pa8pbGqTTsmXfaIiMpnr5DlDhfJOuLj9Sf95ZPVDAUerDfEk88MPmPe7UCQg==}
     engines: {node: '>=0.10.0'}
@@ -23315,6 +23412,9 @@ packages:
   safer-buffer@2.1.2:
     resolution: {integrity: sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==}
 
+  samlify@2.15.1:
+    resolution: {integrity: sha512-peZitMO2cAnf0pY45H0yw0Drqmby7U91yRovH3AH8TdwYCNRnmidVORXIjcK+21cBk3Mjl8EVz8Nvuw/v20rAw==}
+
   sandbox-cli-detector@0.2.0:
     resolution: {integrity: sha512-4lyHX0ZU0AZKwjgZ1InxZAa3PNpyEb8rOQ+Zss1ReYmhNzW0Q+h1zE5nvniXN0HaAWZaZE1zgVNEirb0R7LmNg==}
     engines: {node: '>=18.18'}
@@ -23357,6 +23457,15 @@ packages:
 
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
+
+  scim-patch@0.9.4:
+    resolution: {integrity: sha512-vAVm49SGLlZgjXBihTK2yZJqIeoeij8jOWiS9e0Z40ujwaTqEOunt/Vw66IdCQR2COzy6G933Uv9wG2G+2uU6Q==}
+
+  scim2-parse-filter@0.3.1:
+    resolution: {integrity: sha512-nD+yfOrQUHj8kUURhLhm8EAUmvBwpP/C2cTfFLy6iyOcnKLFt23iew3zBaVBv1N3dgexxGwyMrdH/apSJR4LdQ==}
+
+  scim2-parse-filter@0.4.0:
+    resolution: {integrity: sha512-+0udY4fwcoQbIgMTX87on+wutRxLY8Uyviw9Rmc+OgdFxlc0mCrpjz/kqKN5WlvUXZoLHlaq0deHsw2u08mmDg==}
 
   scroll-into-view-if-needed@3.2.1:
     resolution: {integrity: sha512-dgeJvJhSV9MY6hyhtsivbSxHoZVm+lumsWTObtUdAchJflwOGmKKHNkEpU8pVYMomZ8h/yrfzVQkcPlObQNDWQ==}
@@ -23890,6 +23999,9 @@ packages:
   strip-json-comments@5.1.0:
     resolution: {integrity: sha512-ErcwpJBYr8EfX/Br7JauOIGXoRE92w0hVtuS9j92UFgbATxA+WRSIZksSUDzEeItfWB/0QCEprTZT55RSINUHQ==}
     engines: {node: '>=22'}
+
+  strnum@2.5.1:
+    resolution: {integrity: sha512-UM4nTLWzQiDBseVxUGxN0wJzIk0UU89Qi7pKXz9qISo+lhviJikTuikBsK/oFRlpvYHvSdz0TVoLyQ+sEpYwxA==}
 
   strtok3@10.10.1:
     resolution: {integrity: sha512-uuXU2KlNtsS0DzVX2XrWkinJexA8aKUORvf4h1sbejC8YB572RgXo5iwo3hK/io/dEp77eR2101wHZF3Tm2z9A==}
@@ -25137,13 +25249,27 @@ packages:
     engines: {node: '>=0.8'}
     hasBin: true
 
+  xml-crypto@6.4.0:
+    resolution: {integrity: sha512-d21ModhBO/+QWWAmOjyDeQJuHNmsR/HtOxyBchiTbKfGNKuHYwQNd+SlLhwyyrwoAGLp4Qc6BQ7nAtnM47dHSQ==}
+    engines: {node: '>=16'}
+
+  xml-escape@1.1.0:
+    resolution: {integrity: sha512-B/T4sDK8Z6aUh/qNr7mjKAwwncIljFuUP+DO/D5hloYFj+90O88z8Wf7oSucZTHxBAsC1/CTP4rtx/x1Uf72Mg==}
+
   xml-name-validator@5.0.0:
     resolution: {integrity: sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==}
     engines: {node: '>=18'}
 
+  xml-naming@0.3.1:
+    resolution: {integrity: sha512-EJ9yNAfjrIz2z7chbVlj4CD3HkPxXNPD6U6LzhKEfIFlRmEHtl7CN6C0qdPGL4hplTuj2wePPgIZN8aklE/2Og==}
+    engines: {node: '>=16.0.0'}
+
   xml2js@0.6.0:
     resolution: {integrity: sha512-eLTh0kA8uHceqesPqSE+VvO1CDDJWMwlQfB6LuN6T8w6MaDJ8Txm8P7s5cHD0miF0V+GGTZrDQfxPZQVsur33w==}
     engines: {node: '>=4.0.0'}
+
+  xml@1.0.1:
+    resolution: {integrity: sha512-huCv9IH9Tcf95zuYCsQraZtWnJvBtLVE0QHMOs8bWyZAFZNDcYjsPq1nEx8jKA9y+Beo9v+7OBPRisQTjinQMw==}
 
   xmlbuilder2@4.1.0:
     resolution: {integrity: sha512-WnISm7eVpHIEssC9zcuY95mFCReeYARaT3Y0kvhyWaJXtTQzcQaOoCQeM4egqabkAPMWnxyCtiidMIaZubBLzQ==}
@@ -25167,6 +25293,14 @@ packages:
 
   xmlchars@2.2.0:
     resolution: {integrity: sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==}
+
+  xpath@0.0.33:
+    resolution: {integrity: sha512-NNXnzrkDrAzalLhIUc01jO2mOzXGXh1JwPgkihcLLzw98c0WgYDmmjSh1Kl3wzaxSVWMuA+fe0WTWOBDWCBmNA==}
+    engines: {node: '>=0.6.0'}
+
+  xpath@0.0.35:
+    resolution: {integrity: sha512-8O+m2N04SwLpGw/1Grz2HD8ejnWDV7M1dMPgKKuOjhYh5W9H4pel/+06kInohIdpS2FeSbL4i8ID8c4tpxwq9Q==}
+    engines: {node: '>=0.6.0'}
 
   y-protocols@1.0.7:
     resolution: {integrity: sha512-YSVsLoXxO67J6eE/nV4AtFtT3QEotZf5sK5BHxFBXso7VDUT3Tx07IfA6hsu5Q5OmBdMkQVmFZ9QOA7fikWvnw==}
@@ -25821,6 +25955,11 @@ snapshots:
       zod: 4.6.7
 
   '@astrojs/compiler@4.0.0': {}
+
+  '@authenio/xml-encryption@6.0.2':
+    dependencies:
+      '@xmldom/xmldom': 0.9.12
+      escape-html: 1.0.3
 
   '@aws-sdk/checksums@3.1003.0':
     dependencies:
@@ -27012,6 +27151,20 @@ snapshots:
     dependencies:
       '@better-auth/core': 1.7.31(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)
       '@better-auth/utils': 0.5.3
+
+  '@better-auth/sso@1.7.31(9262d256d3b15d782a05be338616ad87)':
+    dependencies:
+      '@better-auth/core': 1.7.31(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)
+      '@better-auth/utils': 0.5.3
+      '@better-fetch/fetch': 1.3.3
+      '@xmldom/xmldom': 0.9.12
+      better-auth: 1.7.31(@opentelemetry/api@1.9.1)(@tanstack/react-start@1.170.1(@types/react@19.3.4)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@5.2.0)(supports-color@10.2.2)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
+      better-call: 1.4.6(zod@4.6.7)
+      fast-xml-parser: 5.12.2
+      jose: 6.3.1
+      samlify: 2.15.1
+      tldts: 7.6.10
+      zod: 4.6.7
 
   '@better-auth/telemetry@1.7.31(@better-auth/core@1.7.31(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5))(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)':
     dependencies:
@@ -29935,13 +30088,13 @@ snapshots:
       - valibot
       - zod
 
-  '@lunora/agent@0.1.0-alpha.3(@ai-sdk/provider-utils@5.0.59(zod@4.6.7))(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(ai@7.0.139(zod@4.6.7))(asn1js@3.1.0)(dayjs@1.11.23)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)':
+  '@lunora/agent@0.1.0-alpha.3(@ai-sdk/provider-utils@5.0.59(zod@4.6.7))(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(ai@7.0.139(zod@4.6.7))(asn1js@3.1.0)(dayjs@1.11.23)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider-utils': 5.0.59(zod@4.6.7)
       '@cfworker/json-schema': 4.1.9
       '@lunora/ai': 0.1.0-alpha.3(@ai-sdk/provider-utils@5.0.59(zod@4.6.7))(ai@7.0.139(zod@4.6.7))(zod@4.6.7)
       '@lunora/errors': 1.0.0-alpha.120
-      '@lunora/mail': 1.0.0-alpha.148(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@lunora/mail': 1.0.0-alpha.148(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@lunora/platform': 1.0.0-alpha.102
       '@lunora/server': 1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/values': 1.0.0-alpha.102
@@ -30036,7 +30189,7 @@ snapshots:
     transitivePeerDependencies:
       - zod
 
-  '@lunora/auth@1.0.0-alpha.301(b138536ac4a69763006d95ab8d1136e3)':
+  '@lunora/auth@1.0.0-alpha.301(0a1bf45bbe4bd26cdc488690614d91a9)':
     dependencies:
       '@better-auth/core': 1.7.31(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)
       '@lunora/errors': 1.0.0-alpha.120
@@ -30051,6 +30204,7 @@ snapshots:
     optionalDependencies:
       '@better-auth/api-key': 1.7.31(128bd586a1813d08c4f6b764988a9d7f)
       '@better-auth/passkey': 1.7.31(606e1f399dd311a0b41c48ce05df6e00)
+      '@better-auth/sso': 1.7.31(9262d256d3b15d782a05be338616ad87)
     transitivePeerDependencies:
       - compromise
 
@@ -30059,19 +30213,19 @@ snapshots:
       '@lunora/errors': 1.0.0-alpha.120
       '@lunora/platform': 1.0.0-alpha.102
 
-  '@lunora/cli@1.0.0-alpha.568(00f30ee4438e63a4afbbb7bcd7947ab9)':
+  '@lunora/cli@1.0.0-alpha.568(1bdbc534ab71004dc72115e4bf403e83)':
     dependencies:
       '@bomb.sh/tab': 0.0.24(cac@7.1.1)(commander@15.1.0)
       '@lunora/advisor': 1.0.0-alpha.312(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/bindings': 1.0.0-alpha.159
-      '@lunora/codegen': 1.0.0-alpha.510(fd0830fe173d43ea44e9a4a13167f82d)
-      '@lunora/config': 1.0.0-alpha.512(3e1d32f1214b0407a01e48d4c7500bc1)
+      '@lunora/codegen': 1.0.0-alpha.510(be2ada909556a71e7e1b9599a767d084)
+      '@lunora/config': 1.0.0-alpha.512(a28c2e0be0f4f852abeb9899a8a4c483)
       '@lunora/container': 0.1.0-alpha.1
       '@lunora/d1': 1.0.0-alpha.253(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/errors': 1.0.0-alpha.120
       '@lunora/mcp': 1.0.0-alpha.312(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1))(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/runtime': 1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c)
-      '@lunora/seed': 1.0.0-alpha.289(@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(@lunora/testing@1.0.0-alpha.356(e31b4cd3d15056183473f12f22dca396))(@lunora/values@1.0.0-alpha.102)
+      '@lunora/seed': 1.0.0-alpha.289(@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(@lunora/testing@1.0.0-alpha.356(55987775b19a88dc2df5d2a19d3cab9d))(@lunora/values@1.0.0-alpha.102)
       '@lunora/wire': 1.0.0-alpha.10
       '@visulima/cerebro': 4.0.3(@bomb.sh/tab@0.0.24(cac@7.1.1)(commander@15.1.0))(@visulima/find-cache-dir@4.0.0)(@visulima/pail@6.0.1(@opentelemetry/api@1.9.1)(@visulima/redact@5.0.0)(express@5.3.0(supports-color@10.2.2))(hono@5.0.5))(github-slugger@2.0.0)
       '@visulima/error': 6.1.1(ai@7.0.139(zod@4.6.7))
@@ -30223,7 +30377,7 @@ snapshots:
       - svelte
       - vue
 
-  '@lunora/codegen@1.0.0-alpha.510(fd0830fe173d43ea44e9a4a13167f82d)':
+  '@lunora/codegen@1.0.0-alpha.510(be2ada909556a71e7e1b9599a767d084)':
     dependencies:
       '@lunora/advisor': 1.0.0-alpha.312(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/container': 0.1.0-alpha.1
@@ -30240,7 +30394,7 @@ snapshots:
       quicktype-core: 26.0.0
       ts-morph: 28.0.0
     optionalDependencies:
-      '@lunora/auth': 1.0.0-alpha.301(b138536ac4a69763006d95ab8d1136e3)
+      '@lunora/auth': 1.0.0-alpha.301(0a1bf45bbe4bd26cdc488690614d91a9)
       '@lunora/d1': 1.0.0-alpha.253(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
     transitivePeerDependencies:
       - '@aws-sdk/client-rds-data'
@@ -30300,12 +30454,12 @@ snapshots:
       - valibot
       - zod
 
-  '@lunora/config@1.0.0-alpha.512(3e1d32f1214b0407a01e48d4c7500bc1)':
+  '@lunora/config@1.0.0-alpha.512(a28c2e0be0f4f852abeb9899a8a4c483)':
     dependencies:
-      '@lunora/codegen': 1.0.0-alpha.510(fd0830fe173d43ea44e9a4a13167f82d)
+      '@lunora/codegen': 1.0.0-alpha.510(be2ada909556a71e7e1b9599a767d084)
       '@lunora/container': 0.1.0-alpha.1
       '@lunora/errors': 1.0.0-alpha.120
-      '@lunora/seed': 1.0.0-alpha.289(@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(@lunora/testing@1.0.0-alpha.356(e31b4cd3d15056183473f12f22dca396))(@lunora/values@1.0.0-alpha.102)
+      '@lunora/seed': 1.0.0-alpha.289(@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(@lunora/testing@1.0.0-alpha.356(55987775b19a88dc2df5d2a19d3cab9d))(@lunora/values@1.0.0-alpha.102)
       '@lunora/wire': 1.0.0-alpha.10
       '@visulima/colorize': 3.0.0
       '@visulima/find-ai-runner': 1.0.2
@@ -30319,7 +30473,7 @@ snapshots:
       jsonc-parser: 3.3.1
       ts-morph: 28.0.0
     optionalDependencies:
-      '@lunora/studio': 1.0.0-alpha.415(bd5794ec203d7f61814f63f31128dbc4)
+      '@lunora/studio': 1.0.0-alpha.415(8980f5be951f9eb936b66c951a4c41c3)
     transitivePeerDependencies:
       - '@aws-sdk/client-rds-data'
       - '@aws/aurora-dsql-node-postgres-connector'
@@ -30525,12 +30679,12 @@ snapshots:
     transitivePeerDependencies:
       - '@openfeature/core'
 
-  '@lunora/mail@1.0.0-alpha.148(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@lunora/mail@1.0.0-alpha.148(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@lunora/errors': 1.0.0-alpha.120
       '@lunora/wire': 1.0.0-alpha.10
       '@react-email/render': 2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@visulima/email': 4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)
+      '@visulima/email': 4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)
       postal-mime: 4.2.2
     optionalDependencies:
       react: 19.3.1
@@ -30629,10 +30783,10 @@ snapshots:
       - vue
       - zod
 
-  '@lunora/notify@1.0.0-alpha.128(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)':
+  '@lunora/notify@1.0.0-alpha.128(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)':
     dependencies:
       '@lunora/errors': 1.0.0-alpha.120
-      '@visulima/notification': 2.0.5(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)
+      '@visulima/notification': 2.0.5(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)
     transitivePeerDependencies:
       - '@aws-sdk/client-sqs'
       - '@opentelemetry/api'
@@ -30906,14 +31060,14 @@ snapshots:
     optionalDependencies:
       '@lunora/runtime': 1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c)
 
-  '@lunora/seed@1.0.0-alpha.289(@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(@lunora/testing@1.0.0-alpha.356(e31b4cd3d15056183473f12f22dca396))(@lunora/values@1.0.0-alpha.102)':
+  '@lunora/seed@1.0.0-alpha.289(@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(@lunora/testing@1.0.0-alpha.356(55987775b19a88dc2df5d2a19d3cab9d))(@lunora/values@1.0.0-alpha.102)':
     dependencies:
       '@faker-js/faker': 10.5.0
       '@lunora/errors': 1.0.0-alpha.120
       '@lunora/server': 1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/values': 1.0.0-alpha.102
     optionalDependencies:
-      '@lunora/testing': 1.0.0-alpha.356(e31b4cd3d15056183473f12f22dca396)
+      '@lunora/testing': 1.0.0-alpha.356(55987775b19a88dc2df5d2a19d3cab9d)
 
   '@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)':
     dependencies:
@@ -31140,7 +31294,7 @@ snapshots:
       - uploadthing
       - zod
 
-  '@lunora/studio@1.0.0-alpha.415(bd5794ec203d7f61814f63f31128dbc4)':
+  '@lunora/studio@1.0.0-alpha.415(8980f5be951f9eb936b66c951a4c41c3)':
     dependencies:
       '@base-ui/react': 1.10.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@hugeicons/core-free-icons': 4.5.1
@@ -31151,7 +31305,7 @@ snapshots:
       '@lunora/bindings': 1.0.0-alpha.159
       '@lunora/client': 1.0.0-alpha.348(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@tanstack/react-query@5.101.4(react@19.3.1))(react@19.3.1)
       '@lunora/errors': 1.0.0-alpha.120
-      '@lunora/mail': 1.0.0-alpha.148(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@lunora/mail': 1.0.0-alpha.148(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@lunora/react': 1.0.0-alpha.327(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@lunora/server@1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7))(@lunora/values@1.0.0-alpha.102)(@tanstack/react-query@5.101.4(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@lunora/runtime': 1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c)
       '@lunora/wire': 1.0.0-alpha.10
@@ -31243,22 +31397,22 @@ snapshots:
       - vue
       - zod
 
-  '@lunora/testing@1.0.0-alpha.356(e31b4cd3d15056183473f12f22dca396)':
+  '@lunora/testing@1.0.0-alpha.356(55987775b19a88dc2df5d2a19d3cab9d)':
     dependencies:
       '@ai-sdk/provider-utils': 5.0.59(zod@4.6.7)
-      '@lunora/agent': 0.1.0-alpha.3(@ai-sdk/provider-utils@5.0.59(zod@4.6.7))(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(ai@7.0.139(zod@4.6.7))(asn1js@3.1.0)(dayjs@1.11.23)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
+      '@lunora/agent': 0.1.0-alpha.3(@ai-sdk/provider-utils@5.0.59(zod@4.6.7))(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(ai@7.0.139(zod@4.6.7))(asn1js@3.1.0)(dayjs@1.11.23)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/bindings': 1.0.0-alpha.159
       '@lunora/d1': 1.0.0-alpha.253(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/errors': 1.0.0-alpha.120
-      '@lunora/mail': 1.0.0-alpha.148(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@lunora/notify': 1.0.0-alpha.128(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)
+      '@lunora/mail': 1.0.0-alpha.148(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@lunora/notify': 1.0.0-alpha.128(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)
       '@lunora/platform': 1.0.0-alpha.102
       '@lunora/queue': 1.0.0-alpha.155
       '@lunora/scheduler': 1.0.0-alpha.184(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))
       '@lunora/server': 1.0.0-alpha.332(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/shard-engine': 1.0.0-alpha.261(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/wire': 1.0.0-alpha.10
-      '@visulima/notification': 2.0.5(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)
+      '@visulima/notification': 2.0.5(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)
       ai: 7.0.139(zod@4.6.7)
     optionalDependencies:
       '@playwright/test': 1.66.1
@@ -32106,6 +32260,8 @@ snapshots:
   '@noble/hashes@1.8.2': {}
 
   '@noble/hashes@2.5.1': {}
+
+  '@nodable/entities@3.1.0': {}
 
   '@node-rs/xxhash-android-arm-eabi@1.7.8':
     optional: true
@@ -35815,17 +35971,17 @@ snapshots:
     dependencies:
       '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
 
-  '@tiptap/extension-collaboration-caret@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))':
+  '@tiptap/extension-collaboration-caret@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))':
     dependencies:
       '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
       '@tiptap/pm': 3.35.3
-      '@tiptap/y-tiptap': 3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
+      '@tiptap/y-tiptap': 3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
 
-  '@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)':
+  '@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)':
     dependencies:
       '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
       '@tiptap/pm': 3.35.3
-      '@tiptap/y-tiptap': 3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
+      '@tiptap/y-tiptap': 3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       yjs: 13.6.33
 
   '@tiptap/extension-color@3.35.3(@tiptap/extension-text-style@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3)))':
@@ -35842,9 +35998,9 @@ snapshots:
     dependencies:
       '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
 
-  '@tiptap/extension-drag-handle-react@3.35.3(@tiptap/extension-drag-handle@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)))(@tiptap/pm@3.35.3)(@tiptap/react@3.35.3(@floating-ui/dom@1.8.1)(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@tiptap/extension-drag-handle-react@3.35.3(9958e5066625b347b155c2b1c35cdef6)':
     dependencies:
-      '@tiptap/extension-drag-handle': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
+      '@tiptap/extension-drag-handle': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
       '@tiptap/pm': 3.35.3
       '@tiptap/react': 3.35.3(@floating-ui/dom@1.8.1)(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
@@ -35852,14 +36008,14 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  '@tiptap/extension-drag-handle@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))':
+  '@tiptap/extension-drag-handle@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))':
     dependencies:
       '@floating-ui/dom': 1.8.1
       '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
-      '@tiptap/extension-collaboration': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)
+      '@tiptap/extension-collaboration': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)
       '@tiptap/extension-node-range': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
       '@tiptap/pm': 3.35.3
-      '@tiptap/y-tiptap': 3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
+      '@tiptap/y-tiptap': 3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
 
   '@tiptap/extension-dropcursor@3.35.3(@tiptap/extensions@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))':
     dependencies:
@@ -36043,7 +36199,7 @@ snapshots:
       prosemirror-state: 1.4.4
       prosemirror-tables: 1.8.5
       prosemirror-transform: 1.13.0
-      prosemirror-view: 1.44.4
+      prosemirror-view: 1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337)
 
   '@tiptap/react@3.35.3(@floating-ui/dom@1.8.1)(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -36095,13 +36251,13 @@ snapshots:
       '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
       '@tiptap/pm': 3.35.3
 
-  '@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)':
+  '@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)':
     dependencies:
       lib0: 0.2.121
       prosemirror-model: 1.25.13
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.13.0
-      prosemirror-view: 1.44.4
+      prosemirror-view: 1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337)
       y-protocols: 1.0.7(yjs@13.6.33)
       yjs: 13.6.33
 
@@ -37278,7 +37434,7 @@ snapshots:
       '@visulima/free-email-domains': 2.0.0
       lru-cache: 11.5.3
 
-  '@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)':
+  '@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)':
     dependencies:
       html-to-text: 10.0.1
       ical-generator: 11.1.3(@types/node@26.6.12)(dayjs@1.11.23)(moment@2.31.0)
@@ -37288,6 +37444,7 @@ snapshots:
       '@opentelemetry/api': 1.9.1
       '@react-email/render': 2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       asn1js: 3.1.0
+      fast-xml-parser: 5.12.2
       handlebars: 4.7.10
       pkijs: 3.4.3
     transitivePeerDependencies:
@@ -37357,10 +37514,10 @@ snapshots:
 
   '@visulima/iso-locale@1.0.1': {}
 
-  '@visulima/notification@2.0.5(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)':
+  '@visulima/notification@2.0.5(@opentelemetry/api@1.9.1)(@visulima/email@4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3))(handlebars@4.7.10)':
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
-      '@visulima/email': 4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)
+      '@visulima/email': 4.2.3(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(asn1js@3.1.0)(dayjs@1.11.23)(fast-xml-parser@5.12.2)(handlebars@4.7.10)(moment@2.31.0)(pkijs@3.4.3)
       handlebars: 4.7.10
 
   '@visulima/package@6.0.1(jsonc-parser@3.3.1)(smol-toml@1.9.1)':
@@ -38193,6 +38350,10 @@ snapshots:
     dependencies:
       system-architecture: 1.0.0
 
+  '@xmldom/is-dom-node@1.0.1': {}
+
+  '@xmldom/xmldom@0.8.15': {}
+
   '@xmldom/xmldom@0.9.12': {}
 
   '@xn-sakina/rml-darwin-arm64@2.9.0':
@@ -38477,6 +38638,8 @@ snapshots:
     dependencies:
       normalize-path: 3.0.0
       picomatch: 2.3.2
+
+  anynum@1.0.1: {}
 
   app-builder-lib@26.18.0(dmg-builder@26.18.0(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
@@ -42024,6 +42187,20 @@ snapshots:
     dependencies:
       fast-string-width: 3.0.2
 
+  fast-xml-builder@1.3.4:
+    dependencies:
+      path-expression-matcher: 1.6.2
+      xml-naming: 0.3.1
+
+  fast-xml-parser@5.12.2:
+    dependencies:
+      '@nodable/entities': 3.1.0
+      fast-xml-builder: 1.3.4
+      is-unsafe: 2.0.4
+      path-expression-matcher: 1.6.2
+      strnum: 2.5.1
+      xml-naming: 0.3.1
+
   fastdom@1.0.12:
     dependencies:
       strictdom: 1.0.1
@@ -43155,6 +43332,8 @@ snapshots:
 
   ipaddr.js@1.9.1: {}
 
+  ipaddr.js@2.5.0: {}
+
   is-absolute@1.0.0:
     dependencies:
       is-relative: 1.0.0
@@ -43363,6 +43542,8 @@ snapshots:
   is-unicode-supported@1.3.0: {}
 
   is-unicode-supported@2.1.0: {}
+
+  is-unsafe@2.0.4: {}
 
   is-url@1.2.4: {}
 
@@ -43902,9 +44083,9 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  lunorash@1.0.0-alpha.486(8c0710c5fd2f6daeb76d0ea44b6ff2dd):
+  lunorash@1.0.0-alpha.486(a12a0cd4e98157ffc7409becb576c315):
     dependencies:
-      '@lunora/cli': 1.0.0-alpha.568(00f30ee4438e63a4afbbb7bcd7947ab9)
+      '@lunora/cli': 1.0.0-alpha.568(1bdbc534ab71004dc72115e4bf403e83)
       '@lunora/client': 1.0.0-alpha.348(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@lunora/do': 1.0.0-alpha.352(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.17.4)(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.19(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)
       '@lunora/errors': 1.0.0-alpha.120
@@ -46018,6 +46199,8 @@ snapshots:
 
   path-exists@4.0.0: {}
 
+  path-expression-matcher@1.6.2: {}
+
   path-is-absolute@1.0.1: {}
 
   path-key@3.1.1: {}
@@ -46343,20 +46526,20 @@ snapshots:
     dependencies:
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.13.0
-      prosemirror-view: 1.44.4
+      prosemirror-view: 1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337)
 
   prosemirror-gapcursor@1.4.1:
     dependencies:
       prosemirror-keymap: 1.2.3
       prosemirror-model: 1.25.13
       prosemirror-state: 1.4.4
-      prosemirror-view: 1.44.4
+      prosemirror-view: 1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337)
 
   prosemirror-history@1.5.3:
     dependencies:
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.13.0
-      prosemirror-view: 1.44.4
+      prosemirror-view: 1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337)
       rope-sequence: 1.3.4
 
   prosemirror-inputrules@1.7.0:
@@ -46383,7 +46566,7 @@ snapshots:
     dependencies:
       prosemirror-model: 1.25.13
       prosemirror-transform: 1.13.0
-      prosemirror-view: 1.44.4
+      prosemirror-view: 1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337)
 
   prosemirror-tables@1.8.5:
     dependencies:
@@ -46391,13 +46574,13 @@ snapshots:
       prosemirror-model: 1.25.13
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.13.0
-      prosemirror-view: 1.44.4
+      prosemirror-view: 1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337)
 
   prosemirror-transform@1.13.0:
     dependencies:
       prosemirror-model: 1.25.13
 
-  prosemirror-view@1.44.4:
+  prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337):
     dependencies:
       prosemirror-model: 1.25.13
       prosemirror-state: 1.4.4
@@ -46917,7 +47100,7 @@ snapshots:
       alien-signals: 3.2.1
       react: 19.3.1
 
-  reactjs-tiptap-editor@1.0.46(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(immer@11.2.15)(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3):
+  reactjs-tiptap-editor@1.0.46(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(immer@11.2.15)(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3):
     dependencies:
       '@excalidraw/excalidraw': 0.18.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(immer@11.2.15)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@floating-ui/dom': 1.8.1
@@ -46941,12 +47124,12 @@ snapshots:
       '@tiptap/extension-bullet-list': 3.35.3(@tiptap/extension-list@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
       '@tiptap/extension-code': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
       '@tiptap/extension-code-block': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
-      '@tiptap/extension-collaboration': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)
-      '@tiptap/extension-collaboration-caret': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
+      '@tiptap/extension-collaboration': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)
+      '@tiptap/extension-collaboration-caret': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
       '@tiptap/extension-details': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-text-style@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3)))(@tiptap/pm@3.35.3)
       '@tiptap/extension-document': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
-      '@tiptap/extension-drag-handle': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
-      '@tiptap/extension-drag-handle-react': 3.35.3(@tiptap/extension-drag-handle@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)))(@tiptap/pm@3.35.3)(@tiptap/react@3.35.3(@floating-ui/dom@1.8.1)(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tiptap/extension-drag-handle': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
+      '@tiptap/extension-drag-handle-react': 3.35.3(9958e5066625b347b155c2b1c35cdef6)
       '@tiptap/extension-emoji': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/suggestion@3.35.3(@floating-ui/dom@1.8.1)(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
       '@tiptap/extension-hard-break': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
       '@tiptap/extension-heading': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
@@ -46977,7 +47160,7 @@ snapshots:
       '@tiptap/pm': 3.35.3
       '@tiptap/react': 3.35.3(@floating-ui/dom@1.8.1)(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tiptap/suggestion': 3.35.3(@floating-ui/dom@1.8.1)(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
-      '@tiptap/y-tiptap': 3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
+      '@tiptap/y-tiptap': 3.3.3(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.4(patch_hash=dae7e7afd41bcb1335c34f419ea2e0908d99670a5fa6f166fdaedf59bea07337))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       class-variance-authority: 0.7.1
       cn: 0.2.6
       deep-equal: 2.2.3
@@ -47694,6 +47877,15 @@ snapshots:
 
   safer-buffer@2.1.2: {}
 
+  samlify@2.15.1:
+    dependencies:
+      '@authenio/xml-encryption': 6.0.2
+      '@xmldom/xmldom': 0.9.12
+      xml: 1.0.1
+      xml-crypto: 6.4.0
+      xml-escape: 1.1.0
+      xpath: 0.0.35
+
   sandbox-cli-detector@0.2.0: {}
 
   sanitize-filename@1.6.5:
@@ -47734,6 +47926,16 @@ snapshots:
   scheduler@0.27.0: {}
 
   scheduler@0.28.0: {}
+
+  scim-patch@0.9.4:
+    dependencies:
+      '@types/node': 26.6.12
+      fast-deep-equal: 3.1.3
+      scim2-parse-filter: 0.3.1
+
+  scim2-parse-filter@0.3.1: {}
+
+  scim2-parse-filter@0.4.0: {}
 
   scroll-into-view-if-needed@3.2.1:
     dependencies:
@@ -48428,6 +48630,10 @@ snapshots:
   strip-json-comments@3.1.1: {}
 
   strip-json-comments@5.1.0: {}
+
+  strnum@2.5.1:
+    dependencies:
+      anynum: 1.0.1
 
   strtok3@10.10.1:
     dependencies:
@@ -49720,12 +49926,24 @@ snapshots:
 
   xlsx@https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz: {}
 
+  xml-crypto@6.4.0:
+    dependencies:
+      '@xmldom/is-dom-node': 1.0.1
+      '@xmldom/xmldom': 0.8.15
+      xpath: 0.0.33
+
+  xml-escape@1.1.0: {}
+
   xml-name-validator@5.0.0: {}
+
+  xml-naming@0.3.1: {}
 
   xml2js@0.6.0:
     dependencies:
       sax: 2.0.0
       xmlbuilder: 11.0.1
+
+  xml@1.0.1: {}
 
   xmlbuilder2@4.1.0:
     dependencies:
@@ -49744,6 +49962,10 @@ snapshots:
   xmlbuilder@15.1.1: {}
 
   xmlchars@2.2.0: {}
+
+  xpath@0.0.33: {}
+
+  xpath@0.0.35: {}
 
   y-protocols@1.0.7(yjs@13.6.33):
     dependencies:

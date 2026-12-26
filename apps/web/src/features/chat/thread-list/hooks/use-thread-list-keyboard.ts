@@ -85,7 +85,8 @@ const useThreadListKeyboard = ({
             return;
         }
 
-        const target = event.target as HTMLElement | null;
+        // The document itself is the target when nothing has focus.
+        const target = event.target instanceof HTMLElement ? event.target : null;
         const activeElement = document.activeElement as HTMLElement | null;
 
         // Helper to check if an element is an input - be very thorough

@@ -4,6 +4,7 @@
  * Variable values are typed here and never read back: the core returns names only.
  */
 import type { CapabilityReport } from "@neore/ai/capabilities";
+import { allowSays } from "@neore/ai/utils/permission-options";
 
 import type { HooksView } from "../../acp/hooks/types";
 import type { PortRow } from "../../acp/preview/controller";
@@ -1118,8 +1119,10 @@ const requestLine = (request: PermissionView): HTMLElement => {
     unsaid.className = "warning";
     unsaid.textContent = "The agent did not send everything about this request, or it was too long to show whole. Allow it only if you know what it does.";
 
+    const says = allowSays(request.options, { command: request.command ?? undefined, kind: request.toolKind, plan: request.plan ?? undefined });
+
     for (const option of request.options) {
-        const label = request.options.length > 1 ? `Allow once: ${option.name}` : "Allow once";
+        const label = says !== undefined || request.options.length > 1 ? `Allow once: ${option.name}` : "Allow once";
 
         actions.append(button(label, `${label}: ${request.tool}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionAnswer(request.id, option.optionId))));
     }
@@ -1130,7 +1133,14 @@ const requestLine = (request: PermissionView): HTMLElement => {
         unsaid.textContent = "The plan was too long to show whole, so it cannot be allowed. Ask the agent for a shorter one.";
     }
 
-    box.append(line, ...(request.detailsComplete ? [] : [unsaid]), ...(request.plan === null ? [] : [planBlock(request.plan)]), details, actions);
+    // The core leaves out an option that ends the agent's permission checks (`acp_options.rs`).
+    const isBypassOnly = request.detailsComplete && request.options.length === 0;
+
+    if (isBypassOnly) {
+        unsaid.textContent = "This agent offers no safe way to allow this once, so it can only be denied.";
+    }
+
+    box.append(line, ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(request.plan === null ? [] : [planBlock(request.plan)]), details, actions);
 
     return box;
 };
@@ -1223,6 +1233,9 @@ const sessionStatusText = ({ status, waitsForServer }: Pick<SessionSummary, "sta
 const stoppedText = (reason: string, resetAt: number | undefined): string =>
     `Stopped: ${reason.replaceAll("_", " ")}${resetAt === undefined || reason !== "usage_limit" ? "" : `, resets ${new Date(resetAt).toLocaleString()}`}`;
 
+/** What a turn begins with: the person's words, or none when the agent began it itself. */
+const openerText = ({ own, user }: SessionSnapshot["turns"][number]): string => (own === true ? "The agent continued on its own" : `You: ${user}`);
+
 const renderTranscript = (snapshot: SessionSnapshot): void => {
     const box = $("acp-transcript");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
@@ -1232,7 +1245,7 @@ const renderTranscript = (snapshot: SessionSnapshot): void => {
         const user = document.createElement("p");
 
         user.className = "user";
-        user.textContent = `You: ${turn.user}`;
+        user.textContent = openerText(turn);
         nodes.push(user);
 
         if (turn.thought !== "") {

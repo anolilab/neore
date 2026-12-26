@@ -40,7 +40,7 @@ vi.mock("../lib/job-queue", () => {
     };
 });
 
-const { getPauseState, setBotPaused, setEverythingPaused } = await import("./pause-scope");
+const { getPauseState, pauseClosedAccount, setBotPaused, setEverythingPaused } = await import("./pause-scope");
 const { claimRound } = await import("../tasks/internal");
 
 let OWNER: string;
@@ -285,5 +285,67 @@ describe("who else a pause of a bot reaches", () => {
             harness.run(async (ctx: any) => await ctx.runMutation(claimRound, { cycle: "c1", origin: "manual", round: 0, taskId })),
         ).resolves.toBeNull();
         await expect(harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId as never))).resolves.toMatchObject({ status: "queued" });
+    });
+});
+
+describe("an account an organization's directory closed", () => {
+    beforeEach(async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("organization", { _id: "org-1", createdAt: 1, name: "Acme", slug: "acme" }, { allowExplicitId: true });
+            await ctx.db.insert("organizationDomains", { createdAt: 1, domain: "acme.com", organizationId: "org-1", token: "t", verifiedDomain: "acme.com" });
+            await ctx.db.insert("scimUsers", {
+                active: false,
+                address: "o@acme.com",
+                createdAt: 1,
+                domain: "acme.com",
+                organizationId: "org-1",
+                updatedAt: 1,
+                userId: OWNER,
+                userName: "o",
+                userNameKey: "o",
+            });
+        });
+    });
+
+    it("holds the replies that can be held, and stops the others", async () => {
+        const group = await insert("threads", {
+            groupChat: { mode: "supervisor", participants: [{ addedAt: 1, skillId: "s1" }] },
+            status: "running",
+            title: "Group",
+            userId: OWNER,
+        });
+        const held = await stream(plainThread);
+
+        await stream(group);
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(pauseClosedAccount, { userId: OWNER }));
+
+        await expect(streamRow(held)).resolves.toMatchObject({ pauseScoped: true, status: "streaming" });
+        expect(enqueued).toStrictEqual([{ messageId: "prompt", onlyNamed: true, threadId: group }]);
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("threads", group as never))).resolves.toMatchObject({
+            groupChat: { stopRequestedAt: expect.any(Number) },
+        });
+    });
+
+    it("keeps a queued task for when the person is back, also before the pause has been set", async () => {
+        const taskId = await insert("tasks", {
+            activeCycle: "c1",
+            attemptCount: 0,
+            createdAt: 0,
+            dependsOn: [],
+            description: "",
+            status: "queued",
+            title: "T",
+            updatedAt: Date.now(),
+            userId: OWNER,
+        });
+
+        await expect(
+            harness.run(async (ctx: any) => await ctx.runMutation(claimRound, { cycle: "c1", origin: "manual", round: 0, taskId })),
+        ).resolves.toBeNull();
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId as never))).resolves.toMatchObject({
+            activeCycle: "c1",
+            status: "queued",
+        });
     });
 });

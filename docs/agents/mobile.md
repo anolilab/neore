@@ -73,8 +73,8 @@ to `apps/mobile` unless they start with a top-level folder.
 
 - **Collections** (`src/chat/collections/`) — a person's own chats filed under a name, from `getThreadListData`'s `threadCollections`
   and `collectedThreads` (a member can sit past the page). The saved copy holds each chat's `collectionId`, `awaitingInput`,
-  `lastReplyAt`, `lastViewedAt`, `snoozedUntil`, `inputNeededUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
-  an older read refused by its stamp); schemas 3 and 4 add the columns to a saved file and keep its chats. A chat renders once, inside
+  `lastReplyAt`, `lastViewedAt`, `snoozedUntil`, `snoozePullRequestSince`, `inputNeededUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
+  an older read refused by its stamp); schemas 3, 4 and 5 add the columns to a saved file and keep its chats. A chat renders once, inside
   its section; one whose collection is unknown renders plain. The header's state (`collectionStatusOf` from client-runtime over
   `memberStateOf`) is shown only after a live read, never from the saved copy, and reads each root alone (no descendants are
   loaded). Every collection write is one `onlineOnly: true` call (charged once), offered only while `canWrite`; "Archive all"
@@ -117,6 +117,18 @@ to `apps/mobile` unless they start with a top-level folder.
   uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A photo is made
   ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
 
+## VOICE NOTES
+
+- **Voice notes** (`src/chat/files/voice-player.ts`, `voice-note.tsx`) — played, not recorded, on the phone: the app always sends to one model, and that one hears no
+  recordings. The phone has ONE player, outside the chat's list, so a note plays on when its message is scrolled away; another note, a dictation, leaving the chat, a refused
+  chat, a sign-out and the background end it (a paused player too: the phone can start one again by itself, aloud if headphones were pulled out). A press fetches the recording into a folder of our own (`chatRecordings`: at most 8, gone with the pictures), and Play after a failure fetches it again.
+  Each play sets the audio mode first: iOS mutes a player while the ringer is off unless `playsInSilentMode` is said, and a dictation changes the mode. A dictation frees
+  the player before it opens the microphone (`quiet` in `createDictationRouter`), waits 150 ms if there was one (iOS switches the session off 100 ms after it falls silent), and
+  Play stays off until the phase is `idle` or `failed` again, not until the release: a tap records on hands-free, and the phone's recognizer listens on for a moment. A note that does not start within 5 s counts as failed: while a call
+  holds the phone's sound, a native `play()` does nothing and says nothing. What the note says is a marked text part
+  (`isVoiceTranscript` in chat-ui): `voiceTranscriptOf` shows it below the player and `displayTextOf` leaves it out, while a saved row holds it in its text.
+  None of this has run on a phone yet: check the ringer switch, a dictation right after a note, headphones pulled out, the volume after an on-device dictation, VoiceOver and TalkBack.
+
 ## VOICE INPUT
 
 - **Voice input paths** (`src/voice/`) — the cloud by default; "Transcribe on this device" (secure store, read on every
@@ -129,8 +141,16 @@ to `apps/mobile` unless they start with a top-level folder.
 - **A press** (`dictation.ts`) — held, it records until the release; released within `TAP_MS` of the recording's start, or before the microphone was ready
   (the permission prompt takes the finger off), it records on hands-free, and the next press or Done ends it. A hardware Enter ends it too and sends nothing.
 - **A cloud recording** (`use-voice-input.ts`) — up to 10 minutes. `getVoiceAllowance` is asked beside its start: a refusal stops it at once, and what is left of
-  the day becomes its limit. Its length is the recorder's own (`getStatus`, read every 250 ms), not a timer's: expo-audio pauses the recorder when the system takes the
-  microphone or the app goes to the background, and resumes it. The screen is kept on (`expo-keep-awake`), since a locked screen is the background.
+  the day becomes its limit. Its length is the recorder's own (`getStatus`, read every 250 ms), not a timer's.
+- **Leaving the app during one** — it goes on: `enableBackgroundRecording` in `app.json` (iOS `UIBackgroundModes: audio`, Android a microphone foreground service with a
+  notification) plus `RECORDS_ON` in EVERY `setAudioModeAsync` call, or the Android recorder never lets go of its service. Four things follow. Android runs no JavaScript timer in the
+  background, so the limit is the recorder's own (`record({ forDuration })`; a new one needs a pause first) and its end is heard by its event, not by the 250 ms watch. An ended recorder has no
+  length, so it is worked out from when it was last seen. Nothing is sent from the background (`untilInFront`), and a send that leaving cut off goes out once more. After a call iOS
+  resumes only when the system says so: `resume` does it on the return. With an app lock that asks every time, leaving ends the recording; the phone's own recognizer always ends (it hears only
+  for the app in front). A finished recording waits under `<cache>/kept-recordings`, named by chat and length (`kept-recordings.ts`), so a chat offers it again after the system ended the
+  app; one cut off mid-recording cannot be read (its index is written at the end) and is lost.
+  Needs a NEW NATIVE BUILD: the runtime version is the native fingerprint, so an update cannot bring it. Google Play asks for a declaration of the microphone foreground service,
+  and Apple's review for the reason of the audio background mode. The notification's words ("Recording audio", "Stop") are expo-audio's own, in English. None of this has run on a phone yet.
 - **Its way to the server** (`send-recording.ts`) — `POST /voice/transcribe` through the native uploader, straight from the file: an RPC body ends at 1 MiB, about three
   minutes. The answer is a 200 that begins with spaces (the uploader gives up after 60 silent seconds), so a failure can be in its body. The file is deleted when its
   text is in the draft, on Discard, when the chat is left, and, after a crash, at the next recording. The RPC `transcribeClip` stays on the server for older builds.

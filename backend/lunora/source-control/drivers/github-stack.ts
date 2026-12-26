@@ -16,6 +16,7 @@ import { HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
 import { parse, readJson } from "../response";
 import type { BackgroundMerge, MergeMethod, MergeRequest, PullRequestStack, StackMember } from "../types";
+import { cutText } from "../../lib/cut-text";
 
 /** Members one stack read takes: a stack longer than this is refused as unreadable, never cut. */
 export const STACK_MAX_MEMBERS = 100;
@@ -177,7 +178,7 @@ const backgroundOf = (body: z.infer<typeof backgroundSchema>): BackgroundMerge =
             return { state: "enqueued" };
         }
         case "failed": {
-            return { reason: body.details?.message?.slice(0, REASON_MAX_CHARS) ?? null, state: "failed" };
+            return { reason: body.details?.message === undefined ? null : cutText(body.details.message, REASON_MAX_CHARS), state: "failed" };
         }
         case "merged": {
             return { sha: body.details?.sha ?? null, state: "merged" };

@@ -12,6 +12,7 @@ import { ISSUE_ME, ISSUE_NOBODY, ISSUE_NUMBER_MAX, ISSUE_TEXT_MAX_CHARS } from "
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
 import type { CursorPage } from "../types";
+import { cutText } from "../../lib/cut-text";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
 
 const ISSUE_PAGE_SIZE = 30;
@@ -190,7 +191,7 @@ const toComments = (comments: z.infer<typeof commentsSchema>): CursorPage<IssueC
 
             return {
                 authorLogin: loginOf(comment.author),
-                body: body.slice(0, COMMENT_MAX_CHARS),
+                body: cutText(body, COMMENT_MAX_CHARS),
                 bodyTruncated: body.length > COMMENT_MAX_CHARS,
                 createdAt: toMs(comment.createdAt),
                 hidden: comment.isMinimized,
@@ -308,7 +309,7 @@ const getIssue = async (request: HostRequest, ref: IssueRef): Promise<{ comments
         comments: toComments(issue.comments),
         detail: {
             ...toSummary(issue, issue.repository.nameWithOwner),
-            body: issue.body.slice(0, BODY_MAX_CHARS),
+            body: cutText(issue.body, BODY_MAX_CHARS),
             bodyTruncated: issue.body.length > BODY_MAX_CHARS,
             milestone: issue.milestone?.title ?? null,
             pullRequests: present(issue.closedByPullRequestsReferences?.nodes).map((pull) => {

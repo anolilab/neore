@@ -418,6 +418,20 @@ describe("what a question can be worded with", () => {
         }
     });
 
+    it("tells two choices from one whose words hold a comma", () => {
+        document.body.innerHTML =
+            '<form><select multiple aria-label="To"><option selected value="a">Ada</option><option selected value="b">Bo</option></select><button>Send</button></form>';
+
+        expect(
+            doTo("Send", click, () => {
+                const [first, second] = document.querySelectorAll("option");
+
+                first!.value = "a,1:Bo:b";
+                second!.selected = false;
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
+    });
+
     it("takes no heading from the row before", () => {
         document.body.innerHTML =
             "<div><div><h3>Mail from Ada</h3><button>Archive</button></div><div><p>Mail from Bank</p><button>Archive</button></div></div>";

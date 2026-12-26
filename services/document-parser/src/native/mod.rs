@@ -14,7 +14,15 @@
 //! The README's "Native server" section is the reference for the API and the limits.
 
 mod child;
+pub(crate) mod email;
+#[cfg(test)]
+mod formats_tests;
+mod inputs;
 mod job;
+#[cfg(all(test, feature = "ocr"))]
+mod ocr_tests;
+#[cfg(feature = "ocr")]
+mod orientation;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -51,6 +59,20 @@ use super::{
 };
 
 pub use child::run as run_extract_slice;
+
+/// A body refused before xberg read it (`inputs::check`).
+#[derive(Debug)]
+pub struct InputRefusal {
+    pub(crate) status: u16,
+    pub(crate) reason: &'static str,
+    pub(crate) error: &'static str,
+    pub(crate) details: String,
+}
+
+/// The type to read `body` as, or the refusal (see `inputs`).
+pub(crate) fn check_input(body: &[u8], mime: &str) -> Result<String, ExtractFailure> {
+    inputs::check(body, mime).map(|checked| checked.mime)
+}
 
 const MIB: u64 = 1024 * 1024;
 const GIB: u64 = 1024 * MIB;
@@ -136,7 +158,7 @@ impl Config {
             port: env_or("PORT", 8080),
             jobs_dir: PathBuf::from(env_or("DOC_PARSER_JOBS_DIR", "/tmp/jobs".to_owned())),
             slice_pages: env_or("DOC_PARSER_SLICE_PAGES", 200).max(1),
-            ocr_slice_pages: env_or("DOC_PARSER_OCR_SLICE_PAGES", 25).max(1),
+            ocr_slice_pages: env_or("DOC_PARSER_OCR_SLICE_PAGES", 10).max(1),
             slice_timeout: Duration::from_secs(env_or("DOC_PARSER_SLICE_TIMEOUT_SECS", 120)),
             job_timeout: Duration::from_secs(env_or("DOC_PARSER_JOB_TIMEOUT_SECS", 2 * 60 * 60)),
             ping_interval: Duration::from_secs(env_or("DOC_PARSER_PING_SECS", 5).max(1)),
@@ -1013,6 +1035,16 @@ fn prepare_jobs_dir(path: &std::path::Path) -> std::io::Result<()> {
 
 async fn serve() -> std::io::Result<()> {
     let config = Arc::new(Config::from_env());
+
+    // A missing model would leave turned pages unstraightened without a word, so it stops the server here.
+    #[cfg(feature = "ocr")]
+    {
+        orientation::check(|name| std::env::var(name).ok()).map_err(std::io::Error::other)?;
+        orientation::probe(|name| std::env::var(name).ok())
+            .await
+            .map_err(std::io::Error::other)?;
+    }
+
     let state = AppState {
         config: config.clone(),
         running: Arc::default(),

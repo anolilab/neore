@@ -145,7 +145,7 @@ const chatHeld = async (ctx: Pick<QueryCtx, "db">, { requestedAt, threadId, user
         return thread.userId === userId && !lockedAfterCreation(thread, requestedAt);
     }
 
-    return (await threadGateOutcome(ctx, { level: "read", threadId: threadId as Id<"threads">, userId })) === "ok";
+    return (await threadGateOutcome(ctx, { level: "read", threadId: threadId as Id<"threads">, unlockProof: undefined, userId })) === "ok";
 };
 
 /**

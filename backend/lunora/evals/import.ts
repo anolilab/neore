@@ -295,7 +295,7 @@ export const parseCsvCases = (text: string, maxCases: number): ImportResult => {
 
     const columns = header.cells.map((cell) => normalizeHeader(cell));
     const errors: ImportError[] = [];
-    const unknown = columns.filter((column) => !(column in TEXT_COLUMNS) && !CHECK_KINDS.includes(column as CheckKind));
+    const unknown = columns.filter((column) => !Object.hasOwn(TEXT_COLUMNS, column) && !CHECK_KINDS.includes(column as CheckKind));
 
     if (unknown.length > 0) {
         pushError(errors, {

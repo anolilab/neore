@@ -144,6 +144,35 @@ describe("the agent and the owner's sidebar", () => {
         expect(await arrange([{ chatIds: [a], collectionId, move: "file" }])).toMatchObject({ moved: 1 });
     });
 
+    it("snoozes until a pull request changes, and leaves a chat with none to wait for", async () => {
+        const linked = await chat("Linked");
+        const plain = await chat("Plain");
+
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("pullRequestThreads", {
+                    createdAt: 1,
+                    kind: "linked",
+                    number: 7,
+                    repository: "octo/hello",
+                    threadId: linked,
+                    title: "Fix",
+                    url: "https://github.com/octo/hello/pull/7",
+                    userId: OWNER,
+                }),
+        );
+
+        expect(await arrange([{ chatIds: [linked, plain], move: "snooze", untilPullRequestChange: true }])).toMatchObject({
+            moved: 1,
+            refused: [{ chatId: plain, reason: "no_open_pull_request" }],
+        });
+
+        const { chats } = await list();
+
+        expect(chats.find(({ id }) => id === linked)).toMatchObject({ snoozed: "until_pull_request_changes" });
+        expect(await arrange([{ chatIds: [linked], move: "pin", untilPullRequestChange: true }])).toMatchObject({ status: "refused" });
+    });
+
     it("leaves what it may not move, says why, and makes the other moves", async () => {
         const mine = await chat("Mine");
         const running = await chat("Running", { status: "running" });

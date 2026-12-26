@@ -6,6 +6,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { addMessagesHandler } from "../../agent/messages";
+import { isOwnTurnRow } from "../../agent/own-turn-shape";
 import { patchThread } from "../../agent/table-writes";
 import { endHostStream, isLiveStream } from "../../chat/streaming/persistent/host";
 import { createAcpCancelCall } from "../../devices/lib/acp-call";
@@ -260,8 +261,12 @@ export const endHostTurn = async (
         return false;
     }
 
-    // A pull request's guide written by this turn is finished, or failed, by how the turn ended.
-    await settleHostGuide(ctx, stream, end.reason);
+    // A pull request's guide written by this turn is finished, or failed, by how the turn ended. A turn the agent began itself wrote none.
+    const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
+
+    if (!opener || !isOwnTurnRow(opener)) {
+        await settleHostGuide(ctx, stream, end.reason);
+    }
 
     // Another host turn still live on the thread keeps the shared session busy: stopping one of two overlapping turns is not the
     // session's end.

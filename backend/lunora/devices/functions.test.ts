@@ -1968,7 +1968,7 @@ describe("the new-device alert", () => {
         const stranger = await insertUser();
         const { deviceId } = await register(owner);
 
-        await expect(as(stranger).mutation(functions.announcePairedDevice as never, { deviceId } as never)).rejects.toThrow();
+        await expect(as(stranger).mutation(functions.announcePairedDevice as never, { deviceId } as never)).rejects.toThrow(NOT_FOUND_ERROR);
         expect(await alertsOf(owner)).toHaveLength(0);
     });
 
@@ -2446,7 +2446,7 @@ describe("background commands", () => {
                         }),
                     } as never,
                 ),
-            ).rejects.toThrow();
+            ).rejects.toThrow("Too many servers");
         });
 
         it.each([

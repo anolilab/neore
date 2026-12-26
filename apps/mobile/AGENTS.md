@@ -5,7 +5,8 @@
 - **Mobile offline cache** (`src/offline/`; read [the reference](../../docs/agents/mobile.md#offline-cache) before a change) — a read-only copy, bound to one
   account and emptied at sign-out BEFORE the server is asked. No outbox: offline, `write-gate.ts` disables every write control. Any Lunora `.mutation(` call
   must pass `onlineOnly: true` (`reconnect.test.ts` scans for it). Locked chats are never cached, and a chat the server refuses is forgotten. A row absent
-  from a read proves no deletion, except in a COMPLETE first-page list read. A read stamps its rows with the moment it STARTED. `canWrite` stays false after
+  from a read proves no deletion, except in a COMPLETE first-page list read: after every list read, and when an open chat is no longer shown, the phone asks
+  about what it has saved and was not listed (`chat/gone-chats.ts`, `getGoneChats`) and forgets what is deleted, locked or in the trash. A read stamps its rows with the moment it STARTED. `canWrite` stays false after
   a reconnect until a request has answered. The file lives in the cache directory, which no backup copies. Bump `SCHEMA_VERSION` with any `SCHEMA` change.
 - **Collections** (`src/chat/collections/`, [reference](../../docs/agents/mobile.md#collections)) — a person's own chats filed under a name. A chat renders
   once, inside its section. The header's state shows only after a live read, never from the saved copy. Every collection write is one `onlineOnly: true` call;
@@ -56,7 +57,7 @@
   (`getCachedFollowupSuggestions`; nothing here calls a model), above the box while it has been empty since the suggestion came. A tap, or a space alone in the
   empty box, puts it in the draft with `draftFrom: "suggestion"` (`DraftStore.fill`), never sends it. Cloud chats only.
 - **Files in a chat** (`src/chat/files/`) — a message's file parts are shown below its text: a picture is drawn only from our own storage's origin, any other
-  file is a card, and one the server holds back (`nsfwStatus`) is neither drawn nor opened. All of it lies under `<cache>/chat-files` and goes at sign-out
+  file is a card (a person's own `audio/wav` is a voice note, played by the one `voice-player.ts`, its transcript apart), and one the server holds back (`nsfwStatus`) is neither drawn nor opened. All of it lies under `<cache>/chat-files` and goes at sign-out
   (`emptyDevice`): a picture is drawn from a file there (`pictures.ts`), never by its address, since the image loader's own cache cannot be emptied. They also go with a
   chat the server refuses: whatever forgets a chat's saved copy goes through `withChatFiles`. A press hands the file to the system's sheet, one at a time, and
   none after the chat was left. The signed address lives on the live row only: a saved row keeps the label `[Attachment]`. An agent chose the name: `safeFileName` it.
@@ -82,6 +83,7 @@
 - **Voice input paths** (`src/voice/`, [reference](../../docs/agents/mobile.md#voice-input)) — the cloud by default, or the phone's own recognizer. There is NO
   fallback between them: a press that cannot be served shows a message and records nothing. The recognizer is one per app (`createRecognizerLock`). Hold, or
   tap for hands-free, up to `MAX_DICTATION_SECONDS`. A cloud recording that did not get through is KEPT (`failed`) until it is sent again or discarded.
+  It goes on when the app is left (native build; `RECORDS_ON` in EVERY `setAudioModeAsync`), and no timer or send may be relied on out there.
 - **Push registration** (`src/notifications/`; read [the reference](../../docs/agents/mobile.md) before a change) — the Expo push token is registered on
   sign-in, a CHANGED token and return to the front; the system prompt shows only after a sent message. The token is never logged; sign-out closes the
   gate, then releases the token before the grant is revoked. A push carries a generic alert and ids only. A host permission's Approve reads the pending
@@ -100,7 +102,7 @@
   Archiving is our "settle"; the list offers Undo for 10 s. An action elsewhere reaches the list through `threadChanges`. Neither a snooze nor
   a restore moves the chat's stamp, so what was done here is kept over a read that began before it (`list-changes.ts`) and saved, never re-read: a first page
   need not hold the chat. Actions run one after another (`inTurn`). Snoozed chats in no
-  collection sit in one fold, closed at first. A snooze with no end holds `SNOOZE_NO_END`: word it with `snoozedWords`, never print it as a date.
+  collection sit in one fold, closed at first. A snooze with no end, and one that waits for a pull request, hold a time that is never printed: `snoozeLineOf`.
 - **Secrets in the message box** (`src/chat/secrets/`) — a secret that arrives by paste, share or dictation is taken out of the draft: its value stays in memory for
   that box alone (gone with the text, the chat or the account), a token stands in its place, and a send with one undecided opens the review first. Every send goes
   through `useComposerSecrets().send`; what arrives behind the review waits. A decision counts until the box is empty: dropped earlier, the review loops. Detector:

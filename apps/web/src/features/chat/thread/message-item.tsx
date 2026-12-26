@@ -10,6 +10,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AgentSwitchPart } from "@neore/backend/agent/agent-switch-validators";
 import type { ContextResetPart } from "@neore/backend/agent/context-reset-shape";
+import type { OwnTurnPart } from "@neore/backend/agent/own-turn-shape";
 import { editableTextOf } from "@neore/backend/attached-parts";
 import type { Id } from "@neore/backend/dataModel";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
@@ -54,7 +55,6 @@ import { MessageSpeakerLabel } from "@/features/chat/group/speaker-label";
 import MessageTranslation from "@/features/chat/translation/message-translation";
 import TranslateAction from "@/features/chat/translation/translate-action";
 import SaveEvalCaseAction from "@/features/evals/components/save-eval-case-action";
-import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import type { UIMessage } from "@/lib/agent";
 import { trackEvent } from "@/lib/analytics";
@@ -67,7 +67,6 @@ import ConnectorStateCard from "./connector-state-card";
 import ContextResetDivider from "./context-reset-divider";
 import CopyPromptLinkAction from "./copy-prompt-link-action";
 import ForkBranchDialog from "./fork-branch-dialog";
-import formatMessageTime from "./format-message-time";
 import GenerationModelMenu from "./generation-model-menu";
 import HostChangesOfThread from "./host-changes-of-thread";
 import HostQuestionsRecord from "./host-questions-record";
@@ -77,6 +76,8 @@ import MessageBranchSwitcher from "./message-branch-switcher";
 import MessageContent from "./message-content";
 import MessageCostBadge from "./message-cost-badge";
 import MessageModelBadge from "./message-model-badge";
+import MessageTimestamp from "./message-timestamp";
+import OwnTurnDivider from "./own-turn-divider";
 import ReadAloudAction from "./read-aloud-action";
 import RestoreToInputAction from "./restore-to-input-action";
 import UsageLimitNote from "./usage-limit-note";
@@ -263,29 +264,6 @@ const DefaultSystemMessage: FC<SystemMessageRendererProps> = ({ children }) => (
         <MessageContentWrapper>{children}</MessageContentWrapper>
     </Message>
 );
-
-/** Seeded and local rows can lack a creation time, and formatting NaN throws during render. */
-const hasCreationTime = (message: UIMessage): boolean => Number.isFinite(message._creationTime) && message._creationTime > 0;
-
-/** The creation time, when Show Timestamps is on. Its own component, so a row without the action bar (a system message) shows it too. */
-const MessageTimestamp: FC<{ message: UIMessage }> = ({ message }) => {
-    const { i18n } = useLingui();
-    const showTimestamps = useUIStateStore((state) => state.preferences.showTimestamps);
-
-    if (!showTimestamps || !hasCreationTime(message)) {
-        return null;
-    }
-
-    return (
-        <time
-            className="text-muted-foreground ml-1 text-xs tabular-nums"
-            dateTime={new Date(message._creationTime).toISOString()}
-            title={new Date(message._creationTime).toLocaleString(i18n.locale)}
-        >
-            {formatMessageTime(message._creationTime, i18n.locale)}
-        </time>
-    );
-};
 
 /**
  * Default Action Bar - Full featured with image/video/voice generation
@@ -491,7 +469,7 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
                     </>
                 )}
 
-                <MessageTimestamp message={message} />
+                <MessageTimestamp createdAt={message._creationTime} />
             </MessageActions>
 
             {isAssistant && <ForkBranchDialog onCancel={() => setIsForkDialogOpen(false)} onCreate={handleCreateBranch} open={isForkDialogOpen} />}
@@ -660,10 +638,20 @@ const MessageItem: FC<MessageItemProps> = memo(
                 );
             }
 
+            const ownTurn = message.parts.find((part) => part.type === "data-ownTurn");
+
+            if (ownTurn && "data" in ownTurn) {
+                return (
+                    <div {...containerProps}>
+                        <OwnTurnDivider part={ownTurn.data as OwnTurnPart} />
+                    </div>
+                );
+            }
+
             return (
                 <div {...containerProps}>
                     <SystemMessage>{content}</SystemMessage>
-                    <MessageTimestamp message={message} />
+                    <MessageTimestamp createdAt={message._creationTime} />
                 </div>
             );
         }

@@ -239,6 +239,8 @@ const projectThread = (
         | "orgSharedWith"
         | "snoozeChosenAt"
         | "snoozedUntil"
+        | "snoozePullRequestSince"
+        | "snoozeWake"
         | "summary"
         | "tagIds"
         | "tags"
@@ -272,6 +274,10 @@ const projectThread = (
         // When the owner last chose a snooze, or the thread last woke from one.
         snoozeChosenAt: thread.snoozeChosenAt,
         snoozedUntil: thread.snoozedUntil,
+        // When the owner snoozed the thread until its pull request changes. Unset for any other snooze.
+        snoozePullRequestSince: thread.snoozePullRequestSince,
+        // Why such a snooze ended, until the owner looked.
+        snoozeWake: thread.snoozeWake,
         summary: thread.summary,
         tags: thread.tags,
         title: thread.title,
@@ -392,6 +398,27 @@ export const collectSharingHistory = internalAction.input({ userId: v.string() }
     );
 
     return [...asActor, ...asSubject].toSorted((left, right) => left.at - right.at);
+});
+
+/**
+ * What the audit logs of the user's organizations say about them: what, when, and whether they did it. No other person in it. With the
+ * records that name them outside the log: an organization that keeps them out, an identity provider they connected, and what a directory sent.
+ */
+export const collectOrganizationAuditEvents = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
+    const pagesOf = async (role: "actor" | "subject") =>
+        await readAllPages(
+            async (cursor) => await context.runQuery(internal.organization_security.audit_gdpr.listAuditEventsForExport, { cursor, role, userId }),
+        );
+    const events = [
+        ...(await context.runQuery(internal.organization_security.audit_gdpr.listOrganizationRecordsForExport, { userId })),
+        ...(await readAllPages(
+            async (cursor) => await context.runQuery(internal.organization_security.audit_gdpr.listDirectoryRecordsForExport, { cursor, userId }),
+        )),
+        ...(await pagesOf("actor")),
+        ...(await pagesOf("subject")),
+    ];
+
+    return events.toSorted((left, right) => (left.at ?? 0) - (right.at ?? 0));
 });
 
 export const collectConversations = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
@@ -1072,6 +1099,8 @@ export const generateExportFile = internalAction
         // Notifications and push subscriptions (`notifications/gdpr.ts`). Optional
         // for the same in-flight-replay reason as `threadTags`.
         notifications: v.optional(v.any()),
+        // The audit logs of the user's organizations (`collectOrganizationAuditEvents`). Optional for the same in-flight-replay reason.
+        organizationAuditEvents: v.optional(v.any()),
         // Pages, their comments and grants (`pages/gdpr.ts`). Optional for the
         // same in-flight-replay reason as `threadTags`.
         pages: v.optional(v.any()),
@@ -1448,6 +1477,7 @@ export const generateExportFile = internalAction
             mcpEvents: args.mcpEvents ?? { events: [] },
             memories: args.memories ?? { digests: [], memories: [] },
             notifications: args.notifications ?? { notifications: [], pushSubscriptions: [] },
+            organizationAuditEvents: args.organizationAuditEvents ?? [],
             orgShares: { shares: orgShares.section.follows, truncated: orgShares.section.truncated },
             pages: args.pages ?? { comments: [], favorites: [], grants: [], pages: [] },
             plugins,

@@ -55,10 +55,14 @@ const seen = vi.hoisted(() => {
         failAt: undefined as "generate" | "keys" | "round" | "thread" | undefined,
         filterRules: undefined as Record<string, string[]> | undefined,
         filters: [] as unknown[],
+        /** The owner has left the run's organization. */
+        isClosed: false,
+        /** What `getThreadPermissionMode` answers for a sub-agent's lead chat, or that it fails, and the threads it was asked for. */
+        leadMode: null as "auto" | "failed" | "full" | "supervised" | null,
+        leadModeReads: [] as unknown[],
         /** The arguments each memory read was made with. */
         memoryReads: [] as unknown[][],
         met: [] as boolean[],
-        /** The owner has left the run's organization. */
         notMember: false,
         /** The tool assembly keeps `askUser` (an `ask` request) among the run's tools. */
         offersAskUser: false,
@@ -244,6 +248,16 @@ const fakeCtx = (prefs: typeof PREFS = PREFS) =>
                 return seen.botMode;
             }
 
+            if (reference === "chat_tool_permissions:getThreadPermissionMode") {
+                seen.leadModeReads.push(args);
+
+                if (seen.leadMode === "failed") {
+                    throw new Error("thread unavailable");
+                }
+
+                return { ceiling: null, mode: seen.leadMode };
+            }
+
             if (reference === "auth_functions:getAgentModulePreferencesQuery") {
                 return { modelFilterRules: seen.filterRules };
             }
@@ -251,6 +265,10 @@ const fakeCtx = (prefs: typeof PREFS = PREFS) =>
             // The chat is the owner's alone: memory may be read.
             if (reference === "chat_memory_chat:getMemoryChatRefusal") {
                 return null;
+            }
+
+            if (reference === "organization_security_session_proof:isAccountClosedQuery") {
+                return seen.isClosed;
             }
 
             if (reference === "auth_organization_policy:isOrganizationMemberQuery") {
@@ -790,6 +808,7 @@ describe("runHeadlessAgent context sizing for a backup", () => {
 describe("runHeadlessAgent thread tags", () => {
     beforeEach(() => {
         seen.created = [];
+        seen.isClosed = false;
         seen.notMember = false;
     });
 
@@ -879,6 +898,15 @@ describe("runHeadlessAgent thread tags", () => {
 
         expect(preferenceQueries(inOrganization)).toEqual([{ organizationId: "org-a", userId: "owner" }]);
         expect(preferenceQueries(personal)).toEqual([{ userId: "owner" }]);
+    });
+
+    it("runs nothing for a closed account, whatever started it", async () => {
+        const ctx = fakeCtx();
+
+        seen.isClosed = true;
+
+        await expect(run(ctx, {})).rejects.toMatchObject({ kind: "account-closed", name: "AgentRunError" });
+        expect(seen.created).toEqual([]);
     });
 
     it("refuses a run whose owner left its organization, filing no thread under it", async () => {
@@ -1094,6 +1122,72 @@ describe("runHeadlessAgent tool allowlist", () => {
         expect(seen.buildOptions[0]).toMatchObject({ headless: true, unattendedMode: "supervised" });
         expect(ctx.runMutation.mock.calls.find(([reference]) => reference === "chat_thread_state:copyThreadPermissionMode")?.[1]).toMatchObject({
             mode: "supervised",
+        });
+    });
+
+    describe("a sub-agent of a chat", () => {
+        const NOT_AVAILABLE = "the tools that need an approval are not available";
+        const child = async (leadMode: typeof seen.leadMode, options: Partial<Parameters<typeof runHeadlessAgent>[1]> = {}) => {
+            seen.leadMode = leadMode;
+            seen.leadModeReads = [];
+            await run({ leadThreadId: "lead-1", system: "SUB-AGENT RULES", ...options });
+
+            return { options: seen.buildOptions.at(-1), system: seen.system.at(-1) };
+        };
+
+        it("asks as that chat does when it is supervised, and when its mode cannot be read", async () => {
+            for (const mode of ["supervised", "failed"] as const) {
+                const { options } = await child(mode, { organizationId: "org-1" });
+
+                expect(options).toMatchObject({ headless: true, unattendedMode: "supervised" });
+                expect(seen.leadModeReads).toStrictEqual([{ organizationId: "org-1", threadId: "lead-1", userId: "owner" }]);
+            }
+        });
+
+        it("takes no wider mode from it, and keeps its bot's stricter one", async () => {
+            const wide = await child("full");
+
+            expect(wide.options).not.toHaveProperty("unattendedMode");
+
+            seen.botMode = "supervised";
+
+            const strict = await child("full");
+
+            expect(strict.options).toMatchObject({ unattendedMode: "supervised" });
+        });
+
+        it("is asked about each delegation under a supervised chat, and keeps the consent it was started with under any other", async () => {
+            const approvedTools = ["delegateToSubAgent"];
+            const supervised = await child("supervised", { approvedTools });
+
+            expect(supervised.options).not.toHaveProperty("headlessApproved");
+
+            // A supervised bot in a chat its owner set to auto: the chat is not supervised.
+            seen.botMode = "supervised";
+
+            const auto = await child("auto", { approvedTools });
+
+            expect(auto.options).toMatchObject({ headlessApproved: approvedTools, unattendedMode: "supervised" });
+            expect(auto.system).not.toContain(NOT_AVAILABLE);
+        });
+
+        it("is told what it lacks only where its tools were removed", async () => {
+            const worker = await child("supervised");
+            const pausing = await child("supervised", { pauseForApproval: { subAgentRunId: "run-1" as never } });
+            const auto = await child(null);
+
+            expect(worker.system).toContain(NOT_AVAILABLE);
+            expect(pausing.system).not.toContain(NOT_AVAILABLE);
+            expect(auto.system).not.toContain(NOT_AVAILABLE);
+        });
+
+        it("reads no such mode for a run that is nobody's sub-agent", async () => {
+            seen.leadMode = "supervised";
+            seen.leadModeReads = [];
+            await run({});
+
+            expect(seen.leadModeReads).toStrictEqual([]);
+            expect(seen.buildOptions.at(-1)).not.toHaveProperty("unattendedMode");
         });
     });
 

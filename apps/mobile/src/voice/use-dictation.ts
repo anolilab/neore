@@ -3,7 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 
 import { appLock, useAppLock } from "../app-lock/phone-lock";
+import { voicePlayer } from "../chat/files/phone-voice-player";
+import { subscribeToAppState } from "../chat/use-app-active";
+import { withFinally } from "../lib/guarded";
 import { settleQuietly } from "../offline/quietly";
+import { isInBackground } from "./app-front";
 import type { DictationPath } from "./dictation";
 import { createDictationRouter } from "./dictation";
 import { readOnDeviceDictation } from "./dictation-setting";
@@ -103,10 +107,14 @@ export type Dictation = ReturnType<typeof useDictation>;
  * Hold or tap to dictate into the draft, by the path "Transcribe on this device" names: the cloud by default, the phone's
  * own recognizer when it is on. A press on the on-device path that cannot be served shows why; it never goes to the cloud.
  */
-export const useDictation = ({ onText }: { onText: (text: string) => void }) => {
-    const cloud = useVoiceInput({ onText });
+export const useDictation = ({ chatKey, onText }: { chatKey?: string; onText: (text: string) => void }) => {
+    const cloud = useVoiceInput({ chatKey, onText });
     const onDevice = useOnDeviceVoiceInput({ onText });
     const engines = useRef({ cloud, "on-device": onDevice });
+    // Names this message box to the player of voice notes, which it silences.
+    const [press] = useState(() => Symbol("dictation"));
+    // The presses still on their way to a recording. A new object each time, so one that was refused counts even when it begins and ends in one render.
+    const [starts, setStarts] = useState({ running: 0 });
     const [path, setPath] = useState<DictationPath>("cloud");
     const [error, setError] = useState<string | undefined>(undefined);
     const [isHandsFree, setIsHandsFree] = useState(false);
@@ -119,11 +127,17 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
             onError: setError,
             onHandsFree: setIsHandsFree,
             onPath: setPath,
+            quiet: async () => await voicePlayer.silence(press),
             readOnDevice: readOnDeviceDictation,
         }),
     );
     const active = engines.current[path];
-    const isLocked = useAppLock().status === "locked";
+    const { phase } = active;
+    const { setting: lock, status: lockStatus } = useAppLock();
+    const isLocked = lockStatus === "locked";
+    // A cloud recording goes on behind other apps. The phone's recognizer listens for the app in front only, and a lock that asks every
+    // time ends any recording as the app leaves.
+    const willGoOnAway = path === "cloud" && !(lock?.isOn === true && lock.delay === 0);
 
     // The microphone does not run on behind the app's lock, where nobody sees it: what was said until then is kept.
     useEffect(() => {
@@ -132,15 +146,49 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
         }
     }, [isLocked, router]);
 
+    // The phone's own recognizer hears nothing behind another app: what was said until then goes into the message.
+    useEffect(
+        () =>
+            subscribeToAppState(() => {
+                if (isInBackground() && engines.current["on-device"].isRecording()) {
+                    settleQuietly(engines.current["on-device"].finish());
+                }
+            }),
+        [],
+    );
+
+    // Not at the release: a tap records on after it, and the phone's own recognizer listens on for a moment. A recording that waits to be
+    // sent again is over.
+    useEffect(() => {
+        if (starts.running === 0 && (phase === "idle" || phase === "failed")) {
+            voicePlayer.allow(press);
+        }
+    }, [phase, press, starts]);
+
+    // The screen can go while the microphone is on.
+    useEffect(() => () => voicePlayer.allow(press), [press]);
+
+    const start = async (): Promise<void> => {
+        setStarts(({ running }) => {
+            return { running: running + 1 };
+        });
+        await withFinally(router.start, () => {
+            setStarts(({ running }) => {
+                return { running: running - 1 };
+            });
+        });
+    };
+
     return {
         discard: router.discard,
         error: error ?? active.error,
         finish: router.finish,
         isHandsFree,
-        phase: active.phase,
+        phase,
         progress: active.progress,
         release: router.release,
         retry: active.retry,
-        start: router.start,
+        start,
+        willGoOnAway,
     };
 };

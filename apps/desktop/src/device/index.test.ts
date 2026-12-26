@@ -393,6 +393,7 @@ const makeCore = () => {
         promptAnswer: vi.fn(),
         promptCurrent: vi.fn(() => null),
         promptSecret: vi.fn(),
+        promptTouchId: vi.fn(async () => JSON.stringify({ again: false, answered: true, text: null })),
         reapIdleServers: vi.fn(),
         runningShellJobs: vi.fn(() => 0),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
@@ -441,6 +442,16 @@ afterEach(() => {
     // A state file still being replaced (written, synced, renamed) can put its temporary file back into the folder being removed.
     rmSync(fake.userData, { force: true, maxRetries: 5, recursive: true, retryDelay: 20 });
 });
+
+const rejectionOf = async (work: unknown): Promise<string> => {
+    try {
+        await (work as Promise<unknown>);
+
+        return "";
+    } catch (error) {
+        return (error as Error).message;
+    }
+};
 
 const OLDER_HOST = /build-box.*older than this app/su;
 const KEPT_ON_BOTH =
@@ -2003,15 +2014,6 @@ describe("coding agents on a server", () => {
         };
         const unpairAt = (): number => (core.settingsUpdate.mock.calls as unknown[][]).findIndex(([update]) => String(update).includes("unpair"));
         const order = (mock: { mock: { invocationCallOrder: number[] } }, at = 0): number => mock.mock.invocationCallOrder[at] ?? 0;
-        const rejectionOf = async (work: unknown): Promise<string> => {
-            try {
-                await (work as Promise<unknown>);
-
-                return "";
-            } catch (error) {
-                return (error as Error).message;
-            }
-        };
 
         /**
          * Another instance of the module over a list the test wrote: the one the outer setup made has already read an empty file. A server
@@ -2314,6 +2316,111 @@ describe("coding agents on a server", () => {
         });
     });
 
+    describe("the browser panel's sign-ins", () => {
+        const PANEL_NOTE = "The browser panel's sign-ins could not all be deleted.";
+
+        const openWithPanel = () => {
+            const takeBack = vi.fn();
+            const browser = { forgetPairing: vi.fn(async (_pairedAs: string | null) => {}), owePairing: vi.fn(() => takeBack), ownedBy: vi.fn(), recordings: { watch: vi.fn() } };
+            const pairing = { epoch: 0 };
+
+            core.pairingEpoch.mockImplementation(() => pairing.epoch);
+            registerDeviceIpc({ ...options, browser: browser as never });
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+            const unpaired = (): string => {
+                pairing.epoch += 1;
+
+                return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+            };
+
+            return { browser, pairing, takeBack, unpaired };
+        };
+
+        it("are written down as owed directly before an unpair and gone before it answers", async () => {
+            const { browser, takeBack, unpaired } = openWithPanel();
+            let isOwedBefore = false;
+            let isGone = false;
+
+            browser.forgetPairing.mockImplementation(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 5);
+                });
+                isGone = true;
+            });
+            core.settingsUpdate.mockImplementationOnce(() => {
+                isOwedBefore = browser.owePairing.mock.calls.length === 1;
+
+                return unpaired();
+            });
+
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+            expect(isOwedBefore).toBe(true);
+            expect(isGone).toBe(true);
+            expect(takeBack).not.toHaveBeenCalled();
+
+            // The core's own word of the same change does it no second time.
+            fake.coreEmit?.(JSON.stringify({ type: "changed" }));
+
+            expect(browser.forgetPairing).toHaveBeenCalledTimes(1);
+        });
+
+        it("are looked at when the app starts: a pairing made just before it ended may have left them", () => {
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: "you", deviceId: "desk-2", platform: "macos" }));
+
+            const { browser } = openWithPanel();
+
+            expect(browser.ownedBy).toHaveBeenCalledExactlyOnceWith("desk-2");
+        });
+
+        it("that stay are said on an unpair, also when something else failed after it", async () => {
+            const { browser, unpaired } = openWithPanel();
+
+            browser.forgetPairing.mockRejectedValue(new Error(PANEL_NOTE));
+            core.settingsUpdate.mockImplementationOnce(unpaired);
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true })).rejects.toThrow(PANEL_NOTE);
+
+            core.settingsUpdate.mockImplementationOnce(unpaired);
+            core.acpView.mockImplementationOnce(() => {
+                throw new Error("the view is gone");
+            });
+
+            const said = await rejectionOf(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }));
+
+            expect(said).toContain("the view is gone");
+            expect(said).toContain(PANEL_NOTE);
+        });
+
+        it("stay when the unpair did not happen", async () => {
+            const { browser, takeBack } = openWithPanel();
+
+            core.settingsUpdate.mockImplementationOnce(() => {
+                throw new Error("refused");
+            });
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true })).rejects.toThrow("refused");
+            expect(takeBack).toHaveBeenCalledTimes(1);
+            expect(browser.forgetPairing).not.toHaveBeenCalled();
+        });
+
+        it("are gone with a new pairing, and a failure is shown to the person", async () => {
+            const { browser, pairing } = openWithPanel();
+
+            browser.forgetPairing.mockRejectedValue(new Error(PANEL_NOTE));
+            core.pair.mockImplementationOnce(async () => {
+                pairing.epoch += 1;
+
+                return true;
+            });
+
+            await expect(invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "you", deviceId: "desk-2", secret: "a".repeat(64) })).resolves.toBe(true);
+            expect(browser.forgetPairing).toHaveBeenCalledTimes(1);
+            expect(dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({ detail: PANEL_NOTE, type: "error" }));
+        });
+    });
+
     it("ends every server's sessions before the computer is unpaired, and only then", async () => {
         await startOnServer();
 
@@ -2413,18 +2520,42 @@ describe("passphrases", () => {
 
         invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2");
 
-        expect(core.promptSecret).toHaveBeenCalledWith(4, "hunter2", false);
+        expect(core.promptSecret).toHaveBeenCalledWith(4, "hunter2", false, false);
 
         // Only a plain `true` lets a password be used again.
         invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", "yes");
 
-        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", false);
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", false, false);
 
         invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", true);
 
-        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", true);
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", true, false);
+
+        // Nor is it saved for Touch ID on anything but a plain `true`.
+        invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", false, 1);
+
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", false, false);
+
+        invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", false, true);
+
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", false, true);
         // It is not a plain answer: the ordinary channel refuses it.
         expect(() => invoke(LOCAL_CHANNEL.promptAnswer, localEvent(), 4, "hunter2")).toThrow("device: answer is invalid");
+    });
+
+    it("ask for a finger only from the device window, and pass on what the core says", async () => {
+        // Not even the site, which only relays: an agent's page must not bring the sensor up.
+        await expect(async () => await invoke(LOCAL_CHANNEL.promptTouchId, siteEvent(), 4)).rejects.toThrow("device: not the device window");
+        await expect(async () => await invoke(LOCAL_CHANNEL.promptTouchId, foreignEvent(), 4)).rejects.toThrow("device: not the device window");
+        await expect(async () => await invoke(LOCAL_CHANNEL.promptTouchId, localEvent(), "4")).rejects.toThrow("device: prompt id is invalid");
+        expect(core.promptTouchId).not.toHaveBeenCalled();
+
+        await expect(invoke(LOCAL_CHANNEL.promptTouchId, localEvent(), 4, "yes")).resolves.toEqual({ again: false, answered: true, text: null });
+        expect(core.promptTouchId).toHaveBeenLastCalledWith(4, false);
+
+        await invoke(LOCAL_CHANNEL.promptTouchId, localEvent(), 4, true);
+
+        expect(core.promptTouchId).toHaveBeenLastCalledWith(4, true);
     });
 
     it("refuse a malformed secret without ever putting it in the error", () => {
@@ -2461,7 +2592,7 @@ describe("passphrases", () => {
     it("names the agent in the notice for a sudo question, not its command", () => {
         fake.coreEmit?.(
             JSON.stringify({
-                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", edits: false, folder: "/work", kind: "sudo", program: null, refused: false }, expiresAt: 1, id: 5 },
+                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", edits: false, folder: "/work", kind: "sudo", program: null, refused: false, touchId: null }, expiresAt: 1, id: 5 },
                 type: "prompt",
             }),
         );

@@ -111,6 +111,11 @@ describe("deploy env bindings", () => {
         expect(alchemyScript).toContain("REQUIRED_ENV_KEYS.map");
     });
 
+    // Without it the backend cannot tell where the people behind the web Worker are, and an organization's address rule refuses them all.
+    it("gives the web Worker the key it signs visitors' addresses with, never the secret it comes from", () => {
+        expect(bindingLines).toContain('CLIENT_ADDRESS_KEY: secret(await clientAddressKey(requireEnv("LLM_GATEWAY_SIGNING_SECRET"))),');
+    });
+
     it.each(REQUIRED_ENV_KEYS)("passes %s to the deploy step", (key) => {
         if (key in DERIVED_OR_ALIASED) {
             return;

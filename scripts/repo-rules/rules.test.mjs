@@ -35,6 +35,19 @@ const cases = {
         ],
         path: "packages/a/src/b.ts",
     },
+    "date-now-in-transaction": {
+        bad: [
+            `export const touch = internalMutation.mutation(async ({ ctx }) => { await ctx.db.patch("a", id, { updatedAt: Date.now() }); });`,
+            `export const read = authQuery.query(async ({ ctx }) => ctx.db.a.findMany({ where: { expiresAt: { gt: new Date().getTime() } } }));`,
+            `const settle = async (ctx: MutationCtx) => { await ctx.db.patch("a", id, { leaseUntil: Date.now() + LEASE_MS }); };`,
+        ],
+        good: [
+            `export const touch = internalMutation.mutation(async ({ ctx }) => { await ctx.db.patch("a", id, { updatedAt: ctx.now }); });`,
+            `export const run = internalAction.action(async ({ ctx }) => { const started = Date.now(); await ctx.runMutation(internal.a.b, { started }); });`,
+            `const stamp = () => Date.now();`,
+        ],
+        path: "backend/lunora/a/b.ts",
+    },
     "desktop-fetch-follows-redirects": {
         bad: [`await fetch(url, { body, method: "PATCH" });`, `await fetch(url);`],
         good: [`await fetch(url, { body, redirect: "error" });`, `await fetch(url, init);`],
@@ -64,6 +77,20 @@ const cases = {
             `internalAction.action(async ({ ctx }) => { for (;;) { await ctx.runMutation(internal.a.b, {}); } });`,
         ],
         path: "backend/lunora/a/b.ts",
+    },
+    "enter-without-composition-check": {
+        bad: [
+            `const a = <Input onKeyDown={(e) => { if (e.key === "Enter") { save(); } }} />;`,
+            `const onEnter = (e) => { if (e.key !== "Enter") { return; } add(); }; const a = <input onKeyDown={onEnter} />;`,
+            `const a = <Textarea onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()} />;`,
+        ],
+        good: [
+            `const a = <Input onKeyDown={(e) => { if (e.key === "Enter" && !isImeKey(e.nativeEvent)) { save(); } }} />;`,
+            `const a = <Input onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { save(); } }} />;`,
+            `const a = <Input onKeyDown={(e) => { if (e.key === "ArrowDown") { next(); } }} />;`,
+            `const a = <button onKeyDown={(e) => { if (e.key === "Enter") { open(); } }} />;`,
+        ],
+        path: "apps/web/src/a.tsx",
     },
     "error-without-status": {
         bad: [`throw new LunoraError("INVALID_ARGUMENT", "Unknown tool");`],
@@ -99,14 +126,66 @@ const cases = {
         good: [`new URL(url).hostname === "localhost";`, `/^localhost$/u.test(host);`, `test("localhost", () => {});`],
         path: "packages/a/src/b.ts",
     },
+    "leading-important-modifier": {
+        bad: [
+            `const a = <Handle className="!bg-muted-foreground !h-3" />;`,
+            `const a = <p className={cn("flex", open && "hover:!opacity-100")} />;`,
+            `const a = <p className="data-[variant=destructive]:*:[svg]:!text-destructive" />;`,
+        ],
+        good: [
+            `const a = <Handle className="bg-muted-foreground! h-3!" />;`,
+            `const a = <p className="hover:opacity-100! [&>div:first-child]:rounded!" />;`,
+            `const a = <p className="[&[data-x!=y]]:hidden" />; const b = !open && "a";`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
+    "live-region-mounted-with-its-message": {
+        bad: [
+            `const a = <div>{failed && <p role="status">Could not load.</p>}</div>;`,
+            `const a = <div>{ready && stale && <p aria-live="polite">Out of date.</p>}</div>;`,
+            `const a = <div>{failed ? <p role="status">Could not load.</p> : null}</div>;`,
+        ],
+        good: [
+            `const a = <p role="status">{failed ? "Could not load." : null}</p>;`,
+            `const a = <div>{failed && <p role="alert">Could not load.</p>}</div>;`,
+            `const a = <div role="status">{failed && <p>Could not load.</p>}</div>;`,
+            `const a = <div aria-live="polite">{failed && <p role="status">Could not load.</p>}</div>;`,
+            `const a = <div>{failed && <p aria-live="off">Quiet.</p>}</div>;`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "long-agents-md-item": {
         bad: [`# Chat\n\n- ${"a long story, ".repeat(120)}\n- short`],
         good: [`# Chat\n\n- short\n\n\`\`\`\n${"x".repeat(3000)}\n\`\`\`\n\n| a |\n| ${"y".repeat(2000)} |`],
         path: "backend/lunora/chat/AGENTS.md",
     },
+    "loose-timestamp-bound": {
+        bad: [
+            `expect(row.deletingAt).toBeGreaterThan(0);`,
+            `expect(stream?.beatAt).toBeGreaterThanOrEqual(1);`,
+            `expect(body.issuedAt).toBeGreaterThanOrEqual(before);`,
+        ],
+        good: [`expect(row.deletingAt).toBe(NOW);`, `expect(result.recheckInMs).toBeGreaterThan(0);`, `expect(rows.length).toBeGreaterThan(0);`],
+        path: "backend/lunora/a/b.test.ts",
+    },
     "missing-rate-limit-tier": {
         bad: [[{ "backend/lunora/lib/rate-limiter.ts": `const LIMITS = {\n    "a/b:free": 1,\n};` }]],
         good: [[{ "backend/lunora/lib/rate-limiter.ts": `const LIMITS = {\n    "a/b:free": 1,\n    "a/b:premium": 2,\n    "admin/c": 3,\n};` }]],
+    },
+    "number-shown-with-to-fixed": {
+        bad: [
+            `const a = <span>{Math.abs(change).toFixed(2)}%</span>;`,
+            `const a = <span>{t\`\${speed.toFixed(1)} tokens/s\`}</span>;`,
+            `const a = <span>{units === "metric" ? \`\${(meters / 1000).toFixed(1)} km\` : "-"}</span>;`,
+            `const a = <span>{values.map((value) => value.toFixed(2))}</span>;`,
+        ],
+        good: [
+            `const a = <span>{formatFixed(change, i18n.locale, 2)}%</span>;`,
+            `const a = <span>{(share * 100).toFixed(0)}%</span>;`,
+            `const a = <rect rx={size.toFixed(2)} strokeWidth={size.toFixed(1)} width={size.toFixed(2)} x1={size.toFixed(2)} />; const label = value.toFixed(2);`,
+            `const a = <button onClick={() => copy(value.toFixed(2))} />;`,
+        ],
+        path: "apps/web/src/a.tsx",
     },
     "pipe-to-quiet-grep": {
         bad: [
@@ -149,6 +228,35 @@ const cases = {
         good: ["fn run(child: Child) { let output = wait_within(child, PATIENCE)?; }\n#[cfg(test)]\nmod tests { fn t(c: Child) { c.wait_with_output(); } }"],
         path: "packages/device-core/src/ssh.rs",
     },
+    "slice-splits-surrogate-pair": {
+        bad: [
+            `const title = row.title.slice(0, MAX_TITLE_CHARS);`,
+            `const body = issue.body.substring(0, BODY_MAX_CHARS);`,
+            `const label = typeof value === "string" ? value.slice(0, SECRET_LABEL_MAX) : "";`,
+        ],
+        good: [
+            `const title = cutText(row.title, MAX_TITLE_CHARS);`,
+            `const first = rows.slice(0, MAX_PREVIEW_ROWS);`,
+            `const ids = threadIds.slice(0, MAX_NAME_CHARS_PER_PAGE);`,
+            `const head = digest.slice(0, 8);`,
+            `const names = detail.labels.slice(0, LABELS_MAX).map((label) => label.name);`,
+        ],
+        path: "backend/lunora/a/b.ts",
+    },
+    "small-icon-button-without-coarse-area": {
+        bad: [
+            `const a = <Button aria-label="Edit" onClick={edit} size="icon-sm" variant="ghost" />;`,
+            `const a = <Button className="size-6 shrink-0" size="icon-xs" />;`,
+            `const a = <Button className={cn("opacity-0", open && "bg-accent")} size="icon-sm" />;`,
+        ],
+        good: [
+            `const a = <Button className="pointer-coarse:size-11" size="icon-sm" />;`,
+            `const a = <Button className={cn("any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11", open && "bg-accent")} size="icon-xs" />;`,
+            `const a = <Button className={TOUCH_TARGET} size="icon-sm" />;`,
+            `const a = <Button size="icon" />; const b = <button size="icon-sm" />;`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "test-accepts-any-rejection": {
         bad: [`await expect(run()).rejects.toThrow();`, `const result = await run().then(() => "ok", () => "refused");`],
         good: [
@@ -157,6 +265,14 @@ const cases = {
             `await run().then(() => "ok", (error) => error.code);`,
         ],
         path: "packages/a/src/b.test.ts",
+    },
+    "test-timeout-override": {
+        bad: [
+            `it("reads a large chat", async () => { await run(); }, 30_000);`,
+            `it("reads a large chat", { timeout: 60_000 }, async () => { await run(); });`,
+        ],
+        good: [`it("reads a large chat", async () => { await run(); });`, `describe("a", () => { it("b", () => {}); });`],
+        path: "backend/lunora/a/b.test.ts",
     },
     "unlisted-claim-scope": {
         bad: [
@@ -185,6 +301,30 @@ const cases = {
             `q.output(v.object({ token: v.string() }));`,
         ],
         path: "backend/lunora/a/b.ts",
+    },
+    "unpinned-base-image": {
+        bad: [`FROM node:22-slim\nRUN true\n`, `FROM --platform=linux/amd64 rust:1-bookworm AS build\nFROM debian:bookworm-slim\n`],
+        good: [`FROM node:22-slim@sha256:0123456789abcdef AS base\nFROM base AS app\nFROM scratch\n`, `ARG IMAGE\nFROM \${IMAGE}\n`],
+        path: "services/a/Dockerfile",
+    },
+    "unpinned-pip-install": {
+        bad: [`jobs:\n  x:\n    steps:\n      - run: pip install ruff\n`, `run: python3 -m pip install --quiet psutil ziglang\n`],
+        good: [`run: pip install ruff==0.8.4\n`, `run: python3 -m pip install --require-hashes -r requirements.txt\n`, `run: pip install .\n`],
+        path: ".github/workflows/a.yml",
+    },
+    "unrestored-stub": {
+        bad: [
+            `it("a", () => { vi.useFakeTimers(); run(); vi.useRealTimers(); });`,
+            `it("a", () => { URL.createObjectURL = () => "blob:a"; run(); });`,
+            `it("a", () => { globalThis.fetch = mock; run(); });`,
+        ],
+        good: [
+            `afterEach(() => { vi.useRealTimers(); }); it("a", () => { vi.useFakeTimers(); run(); });`,
+            `it("a", () => { vi.useFakeTimers(); try { run(); } finally { vi.useRealTimers(); } });`,
+            `const original = URL.createObjectURL; URL.createObjectURL = () => "blob:a"; afterEach(() => { URL.createObjectURL = original; });`,
+            `afterEach(() => { vi.unstubAllGlobals(); }); it("a", () => { vi.stubGlobal("fetch", mock); });`,
+        ],
+        path: "backend/lunora/a/b.test.ts",
     },
     "unserialized-settings-switch": {
         bad: ["const a = <Switch onCheckedChange={(on) => updateUserSettings.mutate({ on })} />;"],

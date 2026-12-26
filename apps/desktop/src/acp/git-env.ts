@@ -13,6 +13,27 @@ export const gitEnvironment = (base: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
     return { ...Object.fromEntries(kept), GIT_ASKPASS: "", GIT_LFS_SKIP_SMUDGE: "1", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", SSH_ASKPASS: "" };
 };
 
+/** Lists the names of every setting git reads, which `withoutConfigHooks` finds the hooks in. */
+const SETTING_NAMES = ["config", "--null", "--list", "--name-only"];
+const HOOK_COMMAND = /^(hook\..+)\.command$/su;
+
+/**
+ * `env` with every hook a config names (`hook.<name>.command`, git 2.54 and later) switched off by its name. `core.hooksPath=` does not reach these, and
+ * git 2.54 ignores the switch of a whole event (`hook.<event>.enabled`). They go in as variables, not as `-c`, which ends a name at its first `=`.
+ * `list` runs git in the folder the step will run in, with `env`, and gives what it printed; it must throw when git fails, so no step runs with unknown hooks.
+ */
+export const withoutConfigHooks = async (env: NodeJS.ProcessEnv, list: (args: ReadonlyArray<string>) => Promise<string>): Promise<NodeJS.ProcessEnv> => {
+    const settings = await list(SETTING_NAMES);
+    const hooks = new Set(settings.split("\0").flatMap((name) => HOOK_COMMAND.exec(name)?.[1] ?? []));
+    const before = Number(env.GIT_CONFIG_COUNT ?? 0);
+    const switches = [...hooks].flatMap((hook, index) => [
+        [`GIT_CONFIG_KEY_${String(before + index)}`, `${hook}.enabled`],
+        [`GIT_CONFIG_VALUE_${String(before + index)}`, "false"],
+    ]);
+
+    return hooks.size === 0 ? env : { ...env, ...Object.fromEntries(switches), GIT_CONFIG_COUNT: String(before + hooks.size) };
+};
+
 /** The settings a repository may hold: what git itself writes, and nothing that names a program or moves where git writes or pushes. */
 const PLAIN_KEYS: ReadonlyArray<RegExp> = [
     /^core\.(?:autocrlf|bare|eol|filemode|ignorecase|logallrefupdates|longpaths|precomposeunicode|repositoryformatversion|safecrlf|symlinks|untrackedcache)$/u,

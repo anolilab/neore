@@ -47,6 +47,8 @@ import { appendTexts, createChunkBatcher } from "@/chat/chunk-batcher";
 import type { ChatFile } from "@/chat/files/chat-files";
 import { filesOf, isFilePart } from "@/chat/files/chat-files";
 import { forgetChatFiles, openThreadFile } from "@/chat/files/file-tools";
+import { voicePlayer } from "@/chat/files/phone-voice-player";
+import { forgetGoneChats } from "@/chat/gone-chats";
 import { HostPermissionList } from "@/chat/host-permissions/host-permissions-list";
 import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
@@ -59,7 +61,7 @@ import type { HostSessionState } from "@/chat/host-run/use-host-session";
 import { useHostSession } from "@/chat/host-run/use-host-session";
 import { forgetLastThread, rememberLastThread } from "@/chat/last-thread-store";
 import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
-import { displayTextOf, shareTextOf } from "@/chat/message-parts";
+import { displayTextOf, shareTextOf, voiceTranscriptOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
 import { messageTextOf, returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
@@ -182,7 +184,8 @@ const toRow = (
     threadId: string,
     syncedAt: number,
 ): Row => {
-    const files = filesOf(message.parts, loadConfig().lunoraUrl);
+    const files = filesOf(message.parts, loadConfig().lunoraUrl, message.role);
+    const voiceTranscript = voiceTranscriptOf(message.parts);
 
     return {
         createdAt: message._creationTime,
@@ -197,6 +200,7 @@ const toRow = (
         text: withFailure(displayTextOf(message.parts, isFilePart), message),
         threadId,
         updatedAt: message._creationTime,
+        ...voiceTranscript !== undefined && { voiceTranscript },
     };
 };
 /* eslint-enable no-underscore-dangle */
@@ -765,6 +769,7 @@ const Chat = () => {
 
             return () => {
                 isFocusedRef.current = false;
+                voicePlayer.close();
             };
         }, []),
     );
@@ -1408,6 +1413,12 @@ const Chat = () => {
     // The composer's press passes an event, so it gets its own wrapper: only a returned prompt's Resend sends one.
     const sendComposed = () => sendWithAttachments({ adding, announce: announceWhenShown, attachments, draft, isBlocked: isSendBlocked, send });
 
+    // Deleted (or locked) elsewhere while it is open: the server is asked, since a sign-in that lapsed reads the same here. What it says is
+    // gone leaves the phone, and the refusal that records clears this screen.
+    const forgetIfGone = (goneId: string) => {
+        settleQuietly(forgetGoneChats(getClient(), { cache, userId: accountId }, [goneId]));
+    };
+
     // A chat put away from its title is done with: back to the list, and the next launch does not reopen it.
     const leavePutAway = () => {
         settleQuietly(accountId && threadId ? forgetLastThread({ threadId, userId: accountId }) : undefined);
@@ -1426,6 +1437,7 @@ const Chat = () => {
                 accountId={accountId}
                 canWrite={!manageControl.disabled}
                 client={getClient}
+                onGone={forgetIfGone}
                 onPutAway={leavePutAway}
                 threadId={readableThreadId}
             />

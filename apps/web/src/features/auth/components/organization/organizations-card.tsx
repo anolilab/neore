@@ -10,6 +10,7 @@ import type { SettingsCardProperties } from "@/components/settings/settings-card
 import SettingsCard from "@/components/settings/settings-card";
 import { useListOrganizations } from "@/features/auth/hooks/organization-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import JoinOfferCard from "@/features/organization-security/components/join-offer-card";
 
 import CreateOrganizationDialog from "./create-organization-dialog";
 import OrganizationCell from "./organization-cell";
@@ -29,6 +30,8 @@ const OrganizationsCard = ({ className, classNames, ...properties }: SettingsCar
     return (
         <div className={cn("flex w-full flex-col gap-4 md:gap-6", className)}>
             <UserInvitationsCard classNames={classNames} />
+
+            <JoinOfferCard classNames={classNames} />
 
             <SettingsCard
                 action={() => {

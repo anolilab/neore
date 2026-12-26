@@ -13,9 +13,10 @@ import { policyOrganizationOf, readRunPolicy } from "../auth/lib/run-settings";
 import { MODE_ABOVE_CEILING_CODE, maxThreadModeOf, modeAboveCeilingMessage, refusesModeSave } from "../auth/lib/thread-mode-ceiling";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { throwBadRequest } from "../lib/error-helpers";
-import { COMPARISON_COLUMN_MODE_CODE } from "./lib/thread-permission-mode";
-import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog } from "./lib/thread-state-logic";
-import { effectiveModeOfThread, isComparisonColumn } from "./tool-permissions";
+import { snoozeUntilPullRequestChange } from "../source-control/pr-snooze";
+import { COMPARISON_COLUMN_MODE_CODE, SUPERVISED_BY_LEAD_CODE } from "./lib/thread-permission-mode";
+import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog, UNTIL_PULL_REQUEST_CHANGE } from "./lib/thread-state-logic";
+import { effectiveModeOfThread, isComparisonColumn, isHeldByLead } from "./tool-permissions";
 
 /** Marks the thread's latest reply as seen. A no-op unless a reply is newer than the last view. */
 export const markThreadViewed = authMutation
@@ -46,18 +47,22 @@ export const markThreadUnread = authMutation
     });
 
 /**
- * Hides the thread from the owner's active list until `until`, or until they wake it (`SNOOZE_NO_END`). `chosenAt` orders the choice (`snoozeChoiceStamp`). A choice older
- * than the thread's newest one, or than a wake, is dropped before the range check (a stale queued write is not an error) and returns
- * `applied: false`.
+ * Hides the thread from the owner's active list until `until`, until they wake it (`SNOOZE_NO_END`), or until a pull request linked to it
+ * changes (`UNTIL_PULL_REQUEST_CHANGE`, refused with `reason: "no_open_pull_request"` when it has no open one). `chosenAt` orders the
+ * choice (`snoozeChoiceStamp`). A choice older than the thread's newest one, or than a wake, is dropped before the range check (a stale
+ * queued write is not an error) and returns `applied: false`.
  */
 export const snoozeThread = authMutation
     .use(rateLimit("chat/update"))
     .input({
         chosenAt: v.optional(v.number().check((value) => Number.isFinite(value), { message: "Invalid choice time" })),
         threadId: v.id("threads"),
-        until: v.number().check((value) => Number.isFinite(value), { message: "Invalid snooze time" }),
+        until: v.union(
+            v.number().check((value) => Number.isFinite(value), { message: "Invalid snooze time" }),
+            v.literal("pullRequestChange"),
+        ),
     })
-    .output(v.object({ applied: v.boolean() }))
+    .output(v.object({ applied: v.boolean(), reason: v.optional(v.literal("no_open_pull_request")) }))
     .mutation(async ({ args: { chosenAt, threadId, until }, ctx: context }) => {
         const thread = await requireOwnedThreadIgnoringLock(context, threadId, context.user.userId);
         const stamp = snoozeChoiceStamp(chosenAt, context.now);
@@ -66,6 +71,14 @@ export const snoozeThread = authMutation
             context.log.event("chat.snooze_dropped", { reason: "stale" });
 
             return { applied: false };
+        }
+
+        if (until === UNTIL_PULL_REQUEST_CHANGE) {
+            const outcome = await snoozeUntilPullRequestChange(context, thread, stamp);
+
+            context.log.event("chat.snooze_until_pull_request", { outcome });
+
+            return outcome === "no_open_pull_request" ? { applied: false, reason: outcome } : { applied: outcome === "applied" };
         }
 
         if (!isSnoozeInRange(until, context.now)) {
@@ -99,10 +112,12 @@ export const unsnoozeThread = authMutation
 /**
  * Carries a mode onto a thread the owner just made from one of their own (a branch), or from their bot (`bots.permissionMode`).
  * Internal: the caller has checked the owner of the source thread or bot, so this writes without a second check. A thread made from a host thread has no mode and is not sent here.
+ * `sourceThreadId`: a copy of a sub-agent's chat that its lead holds at `supervised` starts supervised, whatever the chat stores.
  */
 export const copyThreadPermissionMode = internalMutation
     .input({
-        mode: v.union(v.literal("supervised"), v.literal("auto"), v.literal("full")),
+        mode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
+        sourceThreadId: v.optional(v.id("threads")),
         threadId: v.string(),
     })
     .output(v.null())
@@ -110,8 +125,11 @@ export const copyThreadPermissionMode = internalMutation
         const threadId = ctx.db.normalizeId("threads", args.threadId);
         const thread = threadId ? await ctx.db.threads.findFirst({ where: { _id: threadId } }) : null;
 
-        if (thread && thread.permissionMode !== args.mode) {
-            await patchThread(ctx.db, thread._id, { permissionMode: args.mode });
+        const held = args.sourceThreadId !== undefined && thread?.userId !== undefined && (await isHeldByLead(ctx, args.sourceThreadId, thread.userId));
+        const mode = held ? ("supervised" as const) : args.mode;
+
+        if (thread && mode !== undefined && thread.permissionMode !== mode) {
+            await patchThread(ctx.db, thread._id, { permissionMode: mode });
         }
 
         return null;
@@ -145,6 +163,13 @@ export const setThreadPermissionMode = authMutation
             // Typed, so the client tells this refusal (nothing changed) from a save that failed.
             throw new LunoraError("BAD_REQUEST", "A comparison column takes its comparison's mode: change the mode on the comparison", {
                 data: { code: COMPARISON_COLUMN_MODE_CODE },
+            });
+        }
+
+        // Before the check for a repeat: a wider mode stored earlier does not apply either, and the person is told. Lowering it goes through.
+        if (mode !== "supervised" && !(thread.permissionMode === "full" && mode === "auto") && (await isHeldByLead(context, thread._id, context.user.userId))) {
+            throw new LunoraError("BAD_REQUEST", "The chat that started this one is supervised, so this one is too: change the mode there", {
+                data: { code: SUPERVISED_BY_LEAD_CODE },
             });
         }
 

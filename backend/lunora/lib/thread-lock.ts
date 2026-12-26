@@ -170,17 +170,27 @@ const LOCKED_STUB_KEYS = [
     // Metadata, no content: whether it runs on a computer, for the owner's "Runs on" filter.
     "runner",
     "snoozedUntil",
+    "snoozePullRequestSince",
     "status",
     "updatedAt",
 ] as const;
 
-export type LockedThreadStub = Partial<Record<(typeof LOCKED_STUB_KEYS)[number], unknown>> & { _creationTime: number; _id: string; status: string };
+export type LockedThreadStub = Partial<Record<"snoozeWake" | (typeof LOCKED_STUB_KEYS)[number], unknown>> & {
+    _creationTime: number;
+    _id: string;
+    status: string;
+};
 
 export const isThreadLocked = (thread: { lockedAt?: number | null }): boolean => thread.lockedAt !== undefined && thread.lockedAt !== null;
 
 /** The list view of a locked thread: metadata only, no content. */
 export const toLockedThreadStub = <
-    T extends Partial<Record<(typeof LOCKED_STUB_KEYS)[number], unknown>> & { _creationTime: number; _id: string; status: string },
+    T extends Partial<Record<(typeof LOCKED_STUB_KEYS)[number], unknown>> & {
+        _creationTime: number;
+        _id: string;
+        snoozeWake?: { at: number; reason: string } | null;
+        status: string;
+    },
 >(
     thread: T,
 ): LockedThreadStub => {
@@ -190,6 +200,11 @@ export const toLockedThreadStub = <
         if (thread[key] !== undefined && thread[key] !== null) {
             stub[key] = thread[key];
         }
+    }
+
+    // What ended its snooze, without the pull request's address: that says what the chat is about.
+    if (thread.snoozeWake) {
+        stub["snoozeWake"] = { at: thread.snoozeWake.at, reason: thread.snoozeWake.reason };
     }
 
     return stub as LockedThreadStub;

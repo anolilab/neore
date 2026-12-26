@@ -74,6 +74,7 @@ import type { ToolRunConfig } from "./tool-run-config";
 import { getMaxSteps } from "./auto-continue";
 import { gatewayFetch } from "../../lib/services";
 import getAgent from "./get-agent";
+import { readLeadMode } from "./lead-mode";
 import { LastModelRequest, type ModelRequest } from "./last-model-request";
 import { closeMCPClients } from "./mcp-tools";
 import { modelSupportsTools, type SearchMode } from "./tool-builder";
@@ -183,6 +184,11 @@ export interface HeadlessRunOptions {
     keepLastRequest?: boolean;
     /** Leave an existing thread's status as it is, instead of marking it active when the run ends. */
     keepThreadStatus?: boolean;
+    /**
+     * A sub-agent's run: the chat it answers to (the one that started it; a worker's own, which leads there). While that chat or one above
+     * it is supervised, so is this run: its tools ask, and are removed where nobody can answer.
+     */
+    leadThreadId?: string;
     /**
      * `false`: memories are still read into the prompt, and no extraction job is scheduled, nor is the steers' extraction
      * after a pause. Without it the run's own prompt still stores nothing (`extractMemories` fails closed without a
@@ -355,6 +361,9 @@ const withoutHiddenText = (options: HeadlessRunOptions): HeadlessRunOptions => {
     };
 };
 
+const SUPERVISED_WITHOUT_ASKING =
+    "The user approves tool calls in the chat that started you, and nobody can approve one here, so the tools that need an approval are not available. If the task needs one, say which and stop there: do not work around it.";
+
 /**
  * A headless run's end in the owner's Events log, keyed by its own reply key. A log write that fails is logged, never the run's failure.
  */
@@ -373,6 +382,11 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
     }
 
     const { prompt, skill, userId } = options;
+
+    // And its owner's access: a suspended account, or one an organization's directory closed, does nothing any more, by itself either.
+    if (await ctx.runQuery(internal.organization_security.session_proof.isAccountClosedQuery, { userId })) {
+        throw new AgentRunError("account-closed", "This account is closed, so nothing runs for it.");
+    }
 
     // A run outlives its owner's membership (a scheduled trigger, a task, a sub-agent). Refused here, before any thread is
     // filed under an organization the owner can no longer open, or any tool is built under its cap. The kind tells a
@@ -417,6 +431,10 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                       return "supervised" as const;
                   })
             : null;
+    const leadMode = buildsTools ? await readLeadMode(ctx, { organizationId: options.organizationId, threadId: options.leadThreadId, userId }) : null;
+    const unattendedMode = leadMode ?? botMode;
+    // Its tools that ask were removed, not kept to ask with: the model is told, so it reports what it lacked instead of working around it.
+    const lacksAskedTools = leadMode === "supervised" && options.pauseForApproval === undefined;
     const toolResult = buildsTools
         ? await buildAgentTools(ctx, {
               // The same bot whose mode applies: its tool selection narrows the run like a chat with it.
@@ -429,7 +447,8 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               ...(options.toolProjectId !== undefined && { projectId: options.toolProjectId }),
               // A task's sub-agent has no project of its own: the task's narrows it (`chat/lib/project-tool-choice.ts`).
               ...(options.chainSource !== undefined && { chainSource: options.chainSource, chainTaskRunId: options.chainTaskRunId }),
-              ...(options.approvedTools && { headlessApproved: options.approvedTools }),
+              // The consent for the call that started this run does not carry down from a supervised chat: there, each delegation is asked about.
+              ...(options.approvedTools && leadMode === null && { headlessApproved: options.approvedTools }),
               ...(options.pauseForApproval && { headlessCanAsk: true }),
               // A question only in a chain the owner's own chat turn started (`chainMayAskQuestions`), at any depth.
               ...(options.pauseForApproval && chainMayAskQuestions(options.chainSource, options.origin) && { headlessMayQuestion: true }),
@@ -437,7 +456,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               organizationId: options.organizationId,
               searchMode: (skill?.config?.searchMode as SearchMode | undefined) ?? DEFAULT_HEADLESS_SEARCH_MODE,
               skillTools: headlessSkillTools(skill?.config, options.additionalTools, options.withheldTools),
-              ...(botMode && { unattendedMode: botMode }),
+              ...(unattendedMode && { unattendedMode }),
               userId,
           })
         : {
@@ -539,7 +558,9 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         const canAsk = options.pauseForApproval !== undefined && Object.hasOwn(runTools, ASK_USER_TOOL_NAME);
         const baseSystem = canAsk && options.systemWhenAsking !== undefined ? options.systemWhenAsking : options.system;
         const runSystem = (instructions.length === 0 && options.projectInstructions?.systemWithoutInstructions) || baseSystem;
-        const extraParts = [runSystem, renderInstructionList(instructions), memoryContext].filter((part): part is string => !!part);
+        const extraParts = [runSystem, lacksAskedTools ? SUPERVISED_WITHOUT_ASKING : undefined, renderInstructionList(instructions), memoryContext].filter(
+            (part): part is string => !!part,
+        );
         // Without extra parts the agent falls back to its own instructions.
         const system = extraParts.length > 0 ? [agent.options.instructions, ...extraParts].filter(Boolean).join("\n\n") : undefined;
         const shouldAutoContinue = options.maxSteps === undefined;

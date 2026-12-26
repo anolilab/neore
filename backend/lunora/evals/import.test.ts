@@ -63,6 +63,13 @@ describe("CSV import", () => {
         expect(!result.ok && result.errors.map((error) => error.message).join(" ")).toMatch(UNKNOWN_COLUMNS_RE);
     });
 
+    it("takes a header named like an inherited object member for an unknown column", () => {
+        const result = parseCaseImport("csv", "input,constructor,toString\nq,a,b", 10);
+
+        expect(result.ok).toBe(false);
+        expect(!result.ok && result.errors.map((error) => error.message).join(" ")).toContain("Unknown columns: constructor, tostring");
+    });
+
     it("is all-or-nothing and reports every bad row by line", () => {
         const result = parseCaseImport("csv", "input,regex\nok,\n,\nfine,(", 10);
 

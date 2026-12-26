@@ -5,6 +5,7 @@ import type { ShownRow } from "./chunk-batcher";
 import type { ChatFile } from "./files/chat-files";
 import { MessageFiles } from "./files/message-files";
 import type { OpenOutcome } from "./files/open-file";
+import { VoiceTranscript } from "./files/voice-note";
 import { HostQuestionsRecord } from "./host-questions/host-questions-record";
 import { shareableMessageText, shareLabel } from "./share-message";
 
@@ -19,6 +20,15 @@ interface MessageRowProps {
  * (`appendTexts`), so every other row skips its render. `onShare` and `onOpenFile` must be stable for that to hold.
  */
 export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProps) => {
+    // A divider of the chat, such as where a coding agent went on by itself: a line across it, from nobody.
+    if (row.role === "system" && row.text !== "") {
+        return (
+            <View style={{ alignSelf: "center", padding: 12 }}>
+                <Text style={{ fontSize: 12, opacity: 0.6, textAlign: "center" }}>{row.text}</Text>
+            </View>
+        );
+    }
+
     // Only a finished message can be shared: one still streaming, or one that failed, is not the whole text.
     const isFinished = row.status === "success" || row.finished === true;
     const shareText = isFinished ? shareableMessageText({ text: row.shareText }) : undefined;
@@ -30,6 +40,7 @@ export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProp
         <View style={{ alignSelf: row.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: 12 }}>
             {hasOnlyParts ? null : <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>}
             {row.files === undefined ? null : <MessageFiles files={row.files} onOpen={onOpenFile} threadId={row.threadId} />}
+            {row.voiceTranscript === undefined ? null : <VoiceTranscript text={row.voiceTranscript} />}
             {row.hostQuestions === undefined ? null : <HostQuestionsRecord questions={row.hostQuestions} />}
             {shareText !== undefined && (
                 <Pressable

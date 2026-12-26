@@ -10,6 +10,7 @@
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { fingerprint } from "../lib/fingerprint";
+import { cutText } from "../lib/cut-text";
 import { isHostCapabilityAvailable } from "./capabilities";
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
 import type { HostDriver } from "./driver";
@@ -554,7 +555,7 @@ export const replyForAgent = async (
     const { driver, readToken } = await dependencies.hostOf(picked.ref);
 
     return await writeToHost(driver, await readToken(), async (request) => {
-        const reply = await driver.replyToThread(request, picked.ref, commentId, body.slice(0, AGENT_REPLY_MAX_CHARS));
+        const reply = await driver.replyToThread(request, picked.ref, commentId, cutText(body, AGENT_REPLY_MAX_CHARS));
 
         return { commentId: reply.id };
     });

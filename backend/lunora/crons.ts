@@ -302,6 +302,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.sharing_history.retention.sweepExpiredSharingEvents,
         schedule: { hourUTC: 5, kind: "daily", minuteUTC: 10 },
     },
+    // Audit-log rows past their 12 months (`organization-security/audit-gdpr.ts`); a daily pass in pages.
+    {
+        name: "sweepExpiredAuditEvents",
+        ref: internal.organization_security.audit_gdpr.sweepExpiredAuditEvents,
+        schedule: { hourUTC: 5, kind: "daily", minuteUTC: 25 },
+    },
     // Erasing markers of the admin cleanup whose user is gone, left by a release that failed every retry (`lib/account-moves-sweep.ts`).
     {
         name: "sweepOrphanedEraseMarkers",
@@ -325,6 +331,18 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         name: "sweepOrphanedOrganizationPolicies",
         ref: internal.auth.organization_policy_erase.sweepOrphanedOrganizationPolicies,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 15 },
+    },
+    // Whether proved company domains still carry their DNS record (`organization-security/domain-recheck.ts`).
+    {
+        name: "recheckOrganizationDomains",
+        ref: internal.organization_security.domain_recheck.startDomainRecheck,
+        schedule: { hourUTC: 6, kind: "daily", minuteUTC: 5 },
+    },
+    // The security settings of an organization that is gone, for a removal the queue never delivered (`organization-security/erase.ts`).
+    {
+        name: "sweepOrphanedOrganizationSecurity",
+        ref: internal.organization_security.erase.sweepOrphanedOrganizationSecurity,
+        schedule: { hourUTC: 4, kind: "daily", minuteUTC: 25 },
     },
     // Organization shares of a chat whose organization is gone or whose owner left, for a removal the queue never delivered (`agent/org-share-jobs.ts`).
     {

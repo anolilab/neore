@@ -35,6 +35,10 @@ export const useAction = <F extends FunctionReference>(reference: F): ((args: Ar
 
 /**
  * `useLunoraActionOptions(ref)` — TanStack mutation options that invoke a Lunora action.
+ *
+ * `networkMode: "always"`: an action is never queued for a reconnect. TanStack's default parks a call made while offline and
+ * runs it once the network is back, so a rename, revert or compaction that looked refused would happen later on its own. A
+ * mutation's `retry` already defaults to 0.
  */
 export const useLunoraActionOptions = <F extends FunctionReference>(reference: F): UseMutationOptions<ReturnOf<F>, Error, ArgsOf<F>> => {
     const client = useLunora();
@@ -43,6 +47,7 @@ export const useLunoraActionOptions = <F extends FunctionReference>(reference: F
         return {
             mutationFn: async (args: ArgsOf<F>) => (await runLunoraAction(client, reference, args)) as ReturnOf<F>,
             mutationKey: lunoraMutationKey((reference as { __lunoraRef?: string }).__lunoraRef),
+            networkMode: "always",
         };
     }, [client, reference]);
 };

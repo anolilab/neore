@@ -139,8 +139,8 @@ const RunPage = ({ runId, workflowId }: { runId: string; workflowId: string }) =
                 <h1 className="text-[15px] font-semibold">
                     <Trans>Workflow run</Trans>
                 </h1>
-                <span className={`flex items-center gap-1.5 text-sm ${view.color}`} role="status">
-                    {view.icon}
+                <span className="flex items-center gap-1.5 text-sm" role="status">
+                    <span className={view.color}>{view.icon}</span>
                     {i18n._(view.label)}
                 </span>
                 <span className="text-muted-foreground text-xs">
@@ -179,8 +179,8 @@ const RunPage = ({ runId, workflowId }: { runId: string; workflowId: string }) =
                             <Trans>Started from an earlier run</Trans>
                         </Link>
                     )}
-                    {run.inputs !== undefined && Object.keys(run.inputs).length > 0 && <ValueView label={t`Inputs`} value={run.inputs} />}
-                    {run.status === "completed" && run.result !== undefined && <ValueView label={t`Result of the run`} value={run.result} />}
+                    {run.inputs !== undefined && Object.keys(run.inputs).length > 0 && <ValueView heading="h2" label={t`Inputs`} value={run.inputs} />}
+                    {run.status === "completed" && run.result !== undefined && <ValueView heading="h2" label={t`Result of the run`} value={run.result} />}
                     <section aria-label={t`Steps`}>
                         <h2 className="text-sm font-semibold">
                             <Trans>Steps</Trans>

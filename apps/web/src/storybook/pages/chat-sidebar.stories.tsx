@@ -363,6 +363,41 @@ export const SnoozeMenu: Story = {
     },
 };
 
+/** A chat with an open pull request can wait for it to change. One that did came back by itself, and its row says what happened. */
+export const SnoozeUntilPullRequestChanges: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({
+                        relationships: SIDEBAR_RELATIONSHIPS,
+                        threads: SIDEBAR_THREADS.map((row) =>
+                            row._id === THREAD_IDS.older
+                                ? { ...row, snoozeWake: { at: ago(HOUR), number: 128, reason: "checks_failed", repository: "acme/site" } }
+                                : row,
+                        ),
+                    }),
+                    lunora(api.source_control.pr_thread_attach.countsForThreads, [{ count: 1, open: 1, threadId: THREAD_IDS.project }]),
+                ),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await expect(await root.findByText("#128: checks failed", undefined, PAGE_WAIT)).toBeInTheDocument();
+        await root.findByLabelText("Linked pull requests: 1", undefined, PAGE_WAIT);
+
+        const trigger = await root.findByRole("button", { name: "Snooze chat: Pricing page copy" }, PAGE_WAIT);
+
+        trigger.focus();
+        await userEvent.keyboard("{Enter}");
+        await expect(await within(document.body).findByRole("menuitem", { name: "Snooze until its pull request changes" }, PAGE_WAIT)).toBeInTheDocument();
+    },
+};
+
 /** Control held after the key left of 1: the recent chats, the one a release would open marked. */
 export const RecentChatSwitcher: Story = {
     play: async ({ canvasElement }) => {

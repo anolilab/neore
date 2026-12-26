@@ -19,6 +19,10 @@ const harnesses = vi.hoisted(() => {
     return { latest: undefined as undefined | { run: (callback: (ctx: never) => Promise<unknown>) => Promise<unknown> } };
 });
 
+const order = vi.hoisted(() => {
+    return { MAX_WAITS: 500, waitsLeft: 0 };
+});
+
 vi.mock(import("@lunora/testing"), async (importOriginal) => {
     const original = await importOriginal();
 
@@ -28,9 +32,55 @@ vi.mock(import("@lunora/testing"), async (importOriginal) => {
             const harness = original.lunoraTest(...arguments_);
 
             harnesses.latest = harness as never;
+            order.waitsLeft = order.MAX_WAITS;
 
             return harness;
         }) as typeof original.lunoraTest,
+    };
+});
+
+/**
+ * **Rows keep the order they were written in.** Rows written in the same millisecond are ordered by their id, which is random, so a test
+ * that reads two of them back failed now and then. Here each id waits for a millisecond of its own, and a row is stamped right after its
+ * id is made. While a test holds the clock, and past the first `MAX_WAITS` rows of a harness (a large fixture), only the ids go up: the
+ * first eight digits count, the rest stays random. Production gives no such order: code that needs one between rows of a single
+ * transaction must write it, and no test here would notice it missing.
+ */
+const randomId = crypto.randomUUID.bind(crypto);
+const elapsed = performance.now.bind(performance);
+const LONGEST_WAIT_MS = 1.5;
+let idsGiven = 0;
+let lastIdAt = 0;
+
+Object.defineProperty(crypto, "randomUUID", {
+    configurable: true,
+    value: () => {
+        const giveUpAt = elapsed() + LONGEST_WAIT_MS;
+
+        while (order.waitsLeft > 0 && Date.now() === lastIdAt && elapsed() < giveUpAt);
+
+        order.waitsLeft -= 1;
+        lastIdAt = Date.now();
+        idsGiven += 1;
+
+        return `${idsGiven.toString(16).padStart(8, "0")}${randomId().slice(8)}`;
+    },
+    writable: true,
+});
+
+/**
+ * The Worker's access reader asks D1 for a caller's session and organization rules; an HTTP action under test has no D1 binding, so
+ * every caller passes here. `organization-security/access-reader.test.ts` covers the reader itself, over a real SQLite.
+ */
+vi.mock(import("../lunora/organization-security/access-worker"), () => {
+    return {
+        auditAccountEvent: async () => {},
+        credentialAccess: async () => {
+            return { status: "ok" as const };
+        },
+        sessionAccess: async () => {
+            return { status: "ok" as const };
+        },
     };
 });
 

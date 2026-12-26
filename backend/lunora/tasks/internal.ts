@@ -40,6 +40,7 @@ import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-read";
 import { canReadSkill } from "../skills/access";
 import { MAX_LENGTH } from "../lib/validators";
+import { isClosedByDirectory } from "../organization-security/access-rows";
 import { vSkillConfig } from "../skills/validators";
 import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
 import { committedCheck, isLookUnderWay, queueTaskLook, quotingThread, RELEASED_CHECK, skipPatch } from "./check-state";
@@ -59,7 +60,9 @@ import {
     pickFairRecurrences,
     isPassingFallback,
     pickRunThread,
+    waitEndsAt,
     recurrenceSkipReason,
+    shouldRecurNow,
     firstStuckCheckAt,
     nextStuckCheckAt,
     STUCK_CHECK_STATUSES,
@@ -119,6 +122,25 @@ export const queueCycle = async (ctx: MutationCtx, task: Doc<"tasks">, origin: T
     await enqueueJob(internal.tasks.execute.runTaskRound, { cycle, origin, round: 0, taskId: task._id });
 };
 
+/**
+ * The next start of a task that waits after each run (`waitAfterRunMinutes`), counted from `now`, the moment its run ended. Every write
+ * that ends a run spreads this; a task on a clock schedule gets nothing, as its slot is already set. Also wakes the shard for it.
+ *
+ * A wait whose end nobody armed is not lost: the sweep never leaves such a task without a `nextRunAt` (`checkDueTasks`). Only a stopped
+ * one has none, and it stays stopped.
+ */
+export const nextWait = async (ctx: MutationCtx, task: Doc<"tasks">, now: number): Promise<{ nextRunAt?: number }> => {
+    if (task.waitAfterRunMinutes === undefined || task.nextRunAt === undefined) {
+        return {};
+    }
+
+    const nextRunAt = waitEndsAt(task.waitAfterRunMinutes, now);
+
+    await noteShardDue(ctx, nextRunAt, task.userId);
+
+    return { nextRunAt };
+};
+
 /** Whether a pause holds the task: everything of its owner's, or the bot of the chat it would continue. */
 export const isTaskPaused = async (ctx: Pick<QueryCtx, "db">, task: Doc<"tasks">): Promise<boolean> => {
     if ((await pauseScopeOf(ctx, { userId: task.userId })) !== undefined) {
@@ -132,7 +154,8 @@ export const isTaskPaused = async (ctx: Pick<QueryCtx, "db">, task: Doc<"tasks">
 
 /**
  * A pause ended: queued tasks whose round waited are queued again (`claimRound` ignores a repeat), and blocked tasks whose
- * dependencies finished meanwhile start. Skipped schedule slots stay skipped.
+ * dependencies finished meanwhile start. Skipped schedule slots stay skipped, but a task that waits after each run and whose wait ended
+ * during the pause starts now: it has no later slot of its own.
  */
 export const releaseHeldTasks = async (ctx: MutationCtx, userId: string): Promise<void> => {
     const tasks = await loadUserTasks(ctx, userId);
@@ -156,6 +179,16 @@ export const releaseHeldTasks = async (ctx: MutationCtx, userId: string): Promis
             }
         } else if (task.status === "blocked" && task.dependsOn.length > 0 && task.dependsOn.every((id) => statusById.get(id) === "done")) {
             await queueCycle(ctx, task, "dependency", ctx.now);
+        } else if (
+            task.waitAfterRunMinutes !== undefined &&
+            task.nextRunAt !== undefined &&
+            shouldRecurNow(task.status) &&
+            task.lastSkipReason === "paused" &&
+            // Newer than the last run's end, so it is this pause's skip and not one left from an earlier one.
+            (task.lastSkippedAt ?? 0) > task.updatedAt
+        ) {
+            await patchById(ctx.db, "tasks", task._id, { nextRunAt: ctx.now });
+            await noteShardDue(ctx, ctx.now, task.userId);
         }
     }
 };
@@ -395,7 +428,10 @@ const failedTaskPatch = (lastError: string, now: number) => {
  * removes `nextRunAt` too, for a refusal no later round can get past; the schedule itself is kept.
  */
 const refuseRound = async (ctx: MutationCtx, task: Doc<"tasks">, lastError: string, stopsRecurrence = false): Promise<void> => {
-    await patchById(ctx.db, "tasks", task._id, { ...failedTaskPatch(lastError, Date.now()), ...(stopsRecurrence && { nextRunAt: undefined }) });
+    await patchById(ctx.db, "tasks", task._id, {
+        ...failedTaskPatch(lastError, Date.now()),
+        ...(stopsRecurrence ? { nextRunAt: undefined } : await nextWait(ctx, task, Date.now())),
+    });
     await noteShardDue(ctx, firstStuckCheckAt(Date.now()), task.userId);
 };
 
@@ -491,6 +527,11 @@ export const claimRound = internalMutation
 
         const account = await loadTaskAccount(ctx, task.userId);
         const problem = taskAccessProblem(account);
+
+        // Closed by an organization's directory: the pause of everything is on its way (`chat/pause-scope.ts`), and holds this round like the others.
+        if (account?.isClosed && (await isClosedByDirectory(ctx, task.userId))) {
+            return null;
+        }
 
         if (problem || !account) {
             await refuseRound(ctx, task, problem ?? "Your account no longer exists.");
@@ -935,7 +976,7 @@ export const completeRound = internalMutation
                 ...failedTaskPatch(error, now),
                 ...keptThread,
                 // Removing `nextRunAt` takes the task out of the due-recurrence index; its schedule is kept, so it shows what ran.
-                ...(outcome.stopsRecurrence === true && { nextRunAt: undefined }),
+                ...(outcome.stopsRecurrence === true ? { nextRunAt: undefined } : await nextWait(ctx, task, now)),
             });
             await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
             await notifyTaskRound(ctx, task, run, "failure", error, args.threadId ?? run.threadId);
@@ -975,6 +1016,7 @@ export const completeRound = internalMutation
         if (next === "needs_review") {
             await patchById(ctx.db, "tasks", task._id, {
                 ...keptThread,
+                ...(await nextWait(ctx, task, now)),
                 activeCycle: undefined,
                 resultSummary: summarise(finalAnswer),
                 status: "needs_review",
@@ -990,6 +1032,7 @@ export const completeRound = internalMutation
         await patchById(ctx.db, "tasks", task._id, {
             ...committedCheck(task, now),
             ...keptThread,
+            ...(await nextWait(ctx, task, now)),
             activeCycle: undefined,
             lastError: undefined,
             resultSummary: summarise(finalAnswer),
@@ -1101,7 +1144,7 @@ export const checkDueTasks = internalMutation
                 }
             }
 
-            await patchById(ctx.db, "tasks", task._id, failedTaskPatch(message, now));
+            await patchById(ctx.db, "tasks", task._id, { ...failedTaskPatch(message, now), ...(await nextWait(ctx, task, now)) });
             await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
             // The inbox keeps the trace: a recurring task's catch-up may start in this same sweep, which clears
             // `lastError`, and a round that never started has no run row to show it.
@@ -1136,7 +1179,8 @@ export const checkDueTasks = internalMutation
         const due = pickFairRecurrences(
             await ctx.db
                 .query("tasks")
-                .withIndex("by_recurring_and_nextRunAt", (q) => q.eq("recurring", true).lte("nextRunAt", now))
+                // `gt(0)` leaves out a task whose schedule was stopped: an unset `nextRunAt` sorts first and would use up its owner's share.
+                .withIndex("by_recurring_and_nextRunAt", (q) => q.eq("recurring", true).gt("nextRunAt", 0).lte("nextRunAt", now))
                 .take(SWEEP_SCAN),
             MAX_RECURRENCES_PER_USER_PER_SWEEP,
             SWEEP_BATCH,
@@ -1145,13 +1189,23 @@ export const checkDueTasks = internalMutation
         const statusesByUser = new Map<string, Map<string, TaskStatus>>();
 
         for (const dueTask of due) {
-            if (dueTask.nextRunAt === undefined || !dueTask.cronExpression) {
+            if (dueTask.nextRunAt === undefined || (!dueTask.cronExpression && dueTask.waitAfterRunMinutes === undefined)) {
                 continue;
             }
 
             let task = dueTask;
             const paused = await isTaskPaused(ctx, task);
             const stale = paused ? undefined : staleRoundMessage(task, now);
+
+            if (dueTask.waitAfterRunMinutes !== undefined && (stale !== undefined || task.status === "queued" || task.status === "running")) {
+                // No slot passed: the wait starts when the run ends, and a dead round ends here. Until then this only moves the next look,
+                // so a run whose end was never written still leaves the task with a time to come back to.
+                await (stale === undefined
+                    ? patchById(ctx.db, "tasks", task._id, { nextRunAt: waitEndsAt(dueTask.waitAfterRunMinutes, now) })
+                    : failStaleTask(task, stale));
+
+                continue;
+            }
 
             // A dead round the bounded batch above did not reach: failed here, so its slot is the catch-up
             // rather than a slot skipped as "still running".
@@ -1165,14 +1219,18 @@ export const checkDueTasks = internalMutation
             // this one run. `updatedAt` is left alone, including on a skip: only a task that
             // really starts changes, and the stale-round check above reads `updatedAt` as the
             // run's last sign of life.
-            const { next: nextRunAt, timezone } = await zoneAfterSlot(ctx, dueTask, nextRecurrenceAt(dueTask.cronExpression, now, dueTask.timezone), now);
+            const { cronExpression, nextRunAt: dueSlot, waitAfterRunMinutes } = dueTask;
+            const { next: nextRunAt, timezone } = cronExpression
+                ? await zoneAfterSlot(ctx, dueTask, nextRecurrenceAt(cronExpression, now, dueTask.timezone), now)
+                : { next: waitEndsAt(waitAfterRunMinutes ?? 0, now) };
             const advance = withoutUndefined({ nextRunAt, timezone });
             // The skip a slot this sweep cannot run leaves on the task: the latest real slot, or nothing when the
             // schedule had no real slot to skip. Bounded work, so a skipped task never holds up the rest of the batch.
-            const { cronExpression, nextRunAt: dueSlot } = dueTask;
-            const slotAt = () => latestSlotAtOrBefore(cronExpression, dueSlot, now, dueTask.createdAt, dueTask.timezone);
+            // The end of a wait is a real slot by itself.
+            const slotAt = () => (cronExpression ? latestSlotAtOrBefore(cronExpression, dueSlot, now, dueTask.createdAt, dueTask.timezone) : dueSlot);
             const skipRecord = (reason: TaskSkipReason) => skipPatch(slotAt(), reason);
-            // A slot that falls in a pause is recorded like any other skip and never run later.
+            // A slot that falls in a pause is recorded like any other skip and never run later; a wait that ends in one starts with
+            // the pause's end (`releaseHeldTasks`).
             const skipped = paused ? "paused" : recurrenceSkipReason(task.status);
 
             if (skipped) {

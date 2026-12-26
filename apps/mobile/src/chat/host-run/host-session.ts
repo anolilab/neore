@@ -28,6 +28,22 @@ export const isHostChat = async (client: HostSessionClient, threadId: string): P
 /** An ended session takes no message, except one whose agent never opened: the server opens a fresh session for the next message. */
 export const isSessionClosed = (session: HostSession): boolean => session.status === "ended" && session.canReopen !== true;
 
+/**
+ * Why the agent of an ended session never started, when only somebody at the computer can mend it: it is signed out there, or the project's own
+ * agent settings are not trusted. The next message starts it once that is done, so this alone never blocks one.
+ */
+export const startFailureOf = (session: HostSession): "projectUntrusted" | "signedOut" | undefined => {
+    if (session.status !== "ended") {
+        return undefined;
+    }
+
+    if (session.projectUntrusted === true) {
+        return "projectUntrusted";
+    }
+
+    return session.signedOut === undefined ? undefined : "signedOut";
+};
+
 /** Whether the chat is on its way into a worktree of its own: its session is about to end, and the next one takes the messages. */
 export const isMoving = (session: HostSession): boolean => session.move !== undefined && session.move.state !== "failed";
 

@@ -18,6 +18,7 @@ import { authMutation, authQuery, internalQuery, rateLimit } from "../lib/crpc";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
+import { recordAuditEvent } from "../organization-security/audit-record";
 import { getMemberByOrganizationAndUser, getOrganization } from "./lib/better-auth-queries";
 import { assertOwnOrganizationId } from "./lib/organization-helpers";
 import { type ArchivedRetentionDays, parseOrganizationPolicy, parseOrganizationPolicyForSave, serializeOrganizationPolicy } from "./lib/organization-policy";
@@ -102,6 +103,23 @@ const storedArchivedDays = (document: string | undefined): ArchivedRetentionDays
     const parsed = parseOrganizationPolicy(document);
 
     return parsed.ok ? parsed.policy.retention?.archivedDays : "unreadable";
+};
+
+/** The names of the policy's top-level fields a save changed, for the audit log: never their values. */
+const changedPolicyFields = (before: string | undefined, after: string): string => {
+    const fieldsOf = (document: string | undefined): Map<string, string> => {
+        try {
+            return new Map(Object.entries(JSON.parse(document ?? "{}") as object).map(([field, value]) => [field, JSON.stringify(value)]));
+        } catch {
+            return new Map();
+        }
+    };
+    const [old, current] = [fieldsOf(before), fieldsOf(after)];
+
+    return [...new Set([...old.keys(), ...current.keys()])]
+        .filter((field) => old.get(field) !== current.get(field))
+        .toSorted((left, right) => left.localeCompare(right))
+        .join(",");
 };
 
 /**
@@ -241,6 +259,13 @@ export const setOrganizationPolicy = authMutation
 
         // A cap lowered from `auto` ends the organization's members' gateway tokens (`acp/gateway-token-eligibility.ts`).
         await scheduleOrganizationHostTokenCheck(context, organizationId);
+
+        await recordAuditEvent(context, organizationId, {
+            actorId: context.user.userId,
+            kind: "policy.changed",
+            to: changedPolicyFields(existing?.document, row.document),
+            viaSupport: Boolean(context.user.impersonatedBy),
+        });
 
         context.log.event("organization.set_policy", { organizationId, revision });
 

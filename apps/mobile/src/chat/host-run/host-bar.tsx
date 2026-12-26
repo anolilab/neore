@@ -4,7 +4,7 @@ import { fill } from "@/chat/collections/text";
 import { formatMoment } from "@/offline/labels";
 
 import type { HostSession } from "./host-session";
-import { canContinue } from "./host-session";
+import { canContinue, isSessionClosed, startFailureOf } from "./host-session";
 import type { HostRunText } from "./text";
 
 const statusWords = (session: HostSession, isStale: boolean, text: HostRunText): string => {
@@ -26,11 +26,15 @@ interface HostBarProps {
     text: HostRunText;
 }
 
-const Bar = ({ isContinueDisabled, isStale, onContinue, session, text }: HostBarProps & { session: HostSession }) => (
+/** `startFailure`: why the agent never started, in a chat that still takes a message. One that does not says so at the message box. */
+type BarProps = HostBarProps & { session: HostSession; startFailure: ReturnType<typeof startFailureOf> };
+
+const Bar = ({ isContinueDisabled, isStale, onContinue, session, startFailure, text }: BarProps) => (
     <View style={{ gap: 4, paddingHorizontal: 12, paddingTop: 8 }}>
         <Text numberOfLines={2} style={{ fontSize: 12 }}>
             {[session.agentLabel, session.folderLabel, session.worktree?.branch, statusWords(session, isStale, text)].filter(Boolean).join(" · ")}
         </Text>
+        {startFailure === undefined ? null : <Text style={{ fontSize: 12 }}>{text[startFailure]}</Text>}
         {canContinue(session)
             ? (
             <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -56,5 +60,5 @@ export const HostBar = ({ session, ...props }: HostBarProps) => {
         return null;
     }
 
-    return <Bar {...props} session={session} />;
+    return <Bar {...props} session={session} startFailure={isSessionClosed(session) ? undefined : startFailureOf(session)} />;
 };

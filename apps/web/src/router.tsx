@@ -12,6 +12,8 @@ import DefaultLoading from "@/components/default-loading";
 import GlobalErrorBoundaryProvider from "@/components/error-boundaries/global-error-boundary-provider";
 import ErrorComponent from "@/components/error-component";
 import NotFound from "@/components/not-found";
+import { withAccessRefusedMark } from "@/features/organization-security/lib/access-refused";
+import { getBackendFetch } from "@/lib/auth/backend-fetch";
 import { createIdentityProbeFetch } from "@/lib/auth/shared-session";
 import env from "@/lib/env";
 import { deLocalizeUrl, localizeUrl } from "@/lib/intl/client";
@@ -59,8 +61,10 @@ export const getRouter = (): ReturnType<typeof createTanstackRouter> => {
     // session read better-auth's client makes on the app origin
     // (`lib/auth/shared-session.ts`), so a page load reads the session once,
     // not three times. `undefined` on the server, where nothing may be shared.
+    // Both ways to the backend tell when an organization refuses the sign-in (`access-refused.ts`).
+    const backendFetch = withAccessRefusedMark(getBackendFetch());
     const lunora = new LunoraClient({
-        fetch: createIdentityProbeFetch(fetch.bind(globalThis)),
+        fetch: createIdentityProbeFetch(backendFetch),
         url: env.VITE_LUNORA_URL,
     });
 
@@ -70,7 +74,9 @@ export const getRouter = (): ReturnType<typeof createTanstackRouter> => {
     // server, where each query fetches once and is dehydrated).
     // The socket authenticates with a single-use ticket minted per connect,
     // never the JWT (see `lib/lunora/ws-ticket.ts`).
-    connectLiveQueries(lunora, queryClient, createWsTicketMinter(env.VITE_LUNORA_URL), { dev: import.meta.env.DEV });
+    connectLiveQueries(lunora, queryClient, createWsTicketMinter(env.VITE_LUNORA_URL, backendFetch), {
+        dev: import.meta.env.DEV,
+    });
 
     const router = createTanstackRouter({
         context: {

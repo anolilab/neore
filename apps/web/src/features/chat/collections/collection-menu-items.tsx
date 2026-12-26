@@ -17,6 +17,7 @@ import { useThreadTagColorLabels } from "@/features/chat/tags/thread-tag-color-p
 import { THREAD_TAG_DOT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
 import { THREAD_TAG_COLORS } from "@/features/chat/tags/thread-tag-logic";
 import type { CollectionSummary } from "@/features/chat/thread-list/types";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { showError } from "@/lib/toast";
 
 import { useCollectionDialogStore } from "./collection-dialog-store";
@@ -33,6 +34,7 @@ interface CollectionMenuItemsProps {
 /** What a collection's header menu holds. Mounted only while the menu is open, so a list of headers opens no mutation each. */
 const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, hasSnoozed, shown }) => {
     const { t } = useLingui();
+    const { requestNouns } = useRequestWords();
     const actions = useCollectionActions();
     const open = useCollectionDialogStore((state) => state.open);
     const colorLabels = useThreadTagColorLabels();
@@ -87,6 +89,8 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, hasSnoo
                     <DropdownMenuItem onClick={() => snooze("tomorrow")}>{t`Snooze until tomorrow 09:00`}</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => snooze("nextWeek")}>{t`Snooze until next week`}</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => snooze("untilWoken")}>{t`Snooze until I wake them`}</DropdownMenuItem>
+                    {/* Decided chat by chat on the server: one with no open pull request stays, and the answer counts those. */}
+                    <DropdownMenuItem onClick={() => snooze("pullRequestChange")}>{t`Snooze until their ${requestNouns} change`}</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "snooze" })}>{t`Snooze until…`}</DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>

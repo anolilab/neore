@@ -774,7 +774,8 @@ describe("what a root keeps", () => {
 });
 
 describe("a path the writer would refuse", () => {
-    it("is never a row of a plan, so the rest of the plan still signs and restores", async () => {
+    // Such a file cannot be made on macOS, whose longest path is 1024 bytes. By platform, so CI never skips it.
+    it.skipIf(process.platform === "darwin")("is never a row of a plan, so the rest of the plan still signs and restores", async () => {
         const made = world();
         const long = `${Array.from({ length: 6 }, (_part, index) => String(index).repeat(190)).join("/")}/x.txt`;
 

@@ -240,7 +240,7 @@ describe("the shared gate outcome", () => {
                 userId: STRANGER,
             });
 
-            return await gateThreadActionHandler(context, { level: "write", threadId: shared, userId: STRANGER });
+            return await gateThreadActionHandler(context, { level: "write", threadId: shared, unlockProof: undefined, userId: STRANGER });
         });
 
         expect(answer).toMatchObject({ outcome: "ok", ownerId: OWNER });
@@ -467,7 +467,7 @@ describe("branching a locked chat", () => {
         const forkProof = minted.proof;
 
         const refused = await harness.run(
-            async (context: any) => await threadGateOutcome(context, { level: "read", threadId: forkId as never, userId: OWNER }),
+            async (context: any) => await threadGateOutcome(context, { level: "read", threadId: forkId as never, unlockProof: undefined, userId: OWNER }),
         );
         const opened = await harness.run(
             async (context: any) => await threadGateOutcome(context, { level: "read", threadId: forkId as never, unlockProof: forkProof, userId: OWNER }),
@@ -819,6 +819,30 @@ describe("variables, access and invites of a locked chat", () => {
 });
 
 describe("branching a chat under a permission mode", () => {
+    it("starts supervised from a sub-agent's chat whose lead is supervised, whatever that chat stores", async () => {
+        const source = await harness.run(
+            async (context: any) =>
+                await context.db.insert("threads", { model: "gpt-4o", permissionMode: "auto", status: "active", title: "Source", userId: OWNER }),
+        );
+
+        await harness.run(async (ctx: any) => {
+            const leadId = await ctx.db.insert("threads", { permissionMode: "supervised", status: "active", title: "Lead", userId: OWNER });
+
+            await ctx.db.insert("threadRelationships", {
+                branchPoint: 0,
+                branchType: "subagent",
+                createdAt: 1,
+                parentThreadId: leadId,
+                threadId: source,
+                userId: OWNER,
+            });
+        });
+        const branchId = (await as(OWNER).action(branchThread as never, { threadId: source } as never)) as string;
+        const branch = await harness.run(async (context: any) => await context.db.get("threads", branchId));
+
+        expect(branch).toMatchObject({ permissionMode: "supervised" });
+    });
+
     it("removes the new thread when its mode cannot be copied, rather than leaving an empty chat behind", async () => {
         const source = await harness.run(
             async (context: any) =>

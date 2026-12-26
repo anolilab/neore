@@ -204,19 +204,6 @@ export class BrowserPanel {
         return this.find(id)?.page;
     }
 
-    /** Closes the tabs agents work in: their account is no longer this computer's. */
-    public closeAgentTabs(): void {
-        // A copy: closing a tab takes it out of the list.
-        const tabs = [...this.tabs];
-
-        for (const tab of tabs) {
-            // Not only those marked as an agent's now: a page opened from one is signed in with the same logins.
-            if (tab.profile !== PERSON_PROFILE) {
-                this.closeTab(tab.id);
-            }
-        }
-    }
-
     /** What an agent does in its tab now. */
     public markAgent(id: string, mark: AgentMark): void {
         const tab = this.find(id);

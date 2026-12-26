@@ -45,11 +45,15 @@ A file inside another file is not read: not a spreadsheet embedded in a
 presentation, a PDF attachment, or a Word document in a ZIP archive. An archive
 gives its list of files and the text of its plain-text entries.
 
+One exception: an email that has another email attached (`message/rfc822`) has the attached message's
+text bodies in its own text. The email reader joins them into the body before anything can tell them
+apart, so they cannot be left out; other attachments are only a name and a size.
+
 ## Large documents (not live yet)
 
 The Worker holds a document in 128 MB, so in practice it reads files of about 8 MB and 600 pages. Reading documents of up to 2 GB
 and 20,000 pages, with progress, cancel and partial results, is being added on Cloudflare Containers: one container per document, read
-in slices of pages, with Tesseract OCR for scans. The parts that exist so far are not connected to the app, so none of this changes what
+in slices of pages, with Tesseract OCR for scans. A scan turned a quarter, a half or three quarters is straightened first, with a small model that ships inside the container (nothing is downloaded while it runs); a slight skew is left to Tesseract. The parts that exist so far are not connected to the app, so none of this changes what
 you can attach today. This page describes the Worker; it will describe the container once chat and knowledge use it.
 
 ## XML limits

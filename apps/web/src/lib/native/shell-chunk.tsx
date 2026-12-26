@@ -39,6 +39,31 @@ const WaitForOnline = ({ reload }: Reload): null => {
     return null;
 };
 
+// The chunk's own props travel in one, so none of them can collide with `reload`.
+type ChunkProps<P> = Reload & { props: P };
+
+/** One chunk for every mount of it: it loads once, and a reload from one mount serves the next. */
+interface SharedChunk<P> {
+    get: () => ComponentType<ChunkProps<P>>;
+    /** Starts a new load and returns its component. */
+    renew: () => ComponentType<ChunkProps<P>>;
+}
+
+/**
+ * At module level, with what it shares handed in: the React Compiler moves a callback that uses only a variable of an
+ * enclosing factory out of that factory, where the variable is not defined.
+ */
+const ShellChunk = <P extends object>({ props, shared }: { props: P; shared: SharedChunk<P> }): JSX.Element => {
+    const [Chunk, setChunk] = useState(() => shared.get());
+    const reload = useCallback((): void => {
+        const next = shared.renew();
+
+        setChunk(() => next);
+    }, [shared]);
+
+    return <Chunk props={props} reload={reload} />;
+};
+
 /**
  * `lazy()` for a shell chunk: a failed load is retried, and a chunk that never loads renders nothing, so the app runs
  * without it rather than falling to the root error boundary. No error boundary needed: the factory never rejects.
@@ -50,33 +75,27 @@ export const lazyShellChunk = <P extends object = object>(
     retries?: number,
     baseDelay?: number,
 ): ComponentType<P> => {
-    // The chunk's own props travel in one, so none of them can collide with `reload`.
-    type ChunkProps = Reload & { props: P };
-
-    const attempt = (): ComponentType<ChunkProps> =>
+    const attempt = (): ComponentType<ChunkProps<P>> =>
         lazy(
-            async (): Promise<{ default: ComponentType<ChunkProps> }> =>
+            async (): Promise<{ default: ComponentType<ChunkProps<P>> }> =>
                 await retryChunk(load, retries, baseDelay)
                     // The loaded chunk never sees `reload`: it is only for `WaitForOnline`.
                     .then(({ default: Loaded }) => {
-                        return { default: ({ props }: ChunkProps): JSX.Element => <Loaded {...props} /> };
+                        return { default: ({ props }: ChunkProps<P>): JSX.Element => <Loaded {...props} /> };
                     })
                     .catch(() => {
                         return { default: WaitForOnline };
                     }),
         );
-    // Shared by every mount, so a chunk loads once, and a reload from one mount serves the next.
     let current = attempt();
-
-    const ShellChunk = (props: P): JSX.Element => {
-        const [Chunk, setChunk] = useState(() => current);
-        const reload = useCallback((): void => {
+    const shared: SharedChunk<P> = {
+        get: () => current,
+        renew: () => {
             current = attempt();
-            setChunk(() => current);
-        }, []);
 
-        return <Chunk props={props} reload={reload} />;
+            return current;
+        },
     };
 
-    return ShellChunk;
+    return (props: P): JSX.Element => <ShellChunk props={props} shared={shared} />;
 };

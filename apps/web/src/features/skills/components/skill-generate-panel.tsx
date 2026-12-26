@@ -8,6 +8,7 @@ import { Textarea } from "@neore/ui/components/textarea";
 import { Loader2, Sparkles } from "lucide-react";
 import { useId, useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
 import { useAction } from "@/lib/lunora/crpc";
 
 import type { SkillVariable } from "../lib/skill-form";
@@ -87,7 +88,7 @@ const SkillGeneratePanel = ({ onDraft }: SkillGeneratePanelProps) => {
                 onKeyDown={(event) => {
                     // The panel lives inside the skill <form>; Ctrl/Cmd+Enter generates
                     // rather than submitting the half-filled skill.
-                    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) {
+                    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || isImeKey(event.nativeEvent)) {
                         return;
                     }
 

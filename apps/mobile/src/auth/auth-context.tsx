@@ -23,6 +23,8 @@ import { getOfflineCache } from "../offline/database";
 import { settleQuietly } from "../offline/quietly";
 import { unsavedText } from "../pull-requests/unsaved-text";
 import { travelZone } from "../time-zone/travel-store";
+import { clearKeptRecordings } from "../voice/kept-recordings";
+import { onAccessRefused, setSignedOutNotice } from "./access-refusal";
 import { AuthContext } from "./auth-state";
 import { fetchAccessToken, readStoredUser, revokeSessionToken, takeStoredGrant } from "./grant";
 import { secureGrantStore } from "./secure-store";
@@ -44,10 +46,10 @@ const forgetAccountTraces = async (): Promise<void> => {
 
 const nextTick = (tick: number): number => tick + 1;
 
-/** What the phone keeps of a person's chats: the offline copy, the pictures they showed, and the last file handed to another app. */
+/** What the phone keeps of a person's chats: the offline copy, the pictures they showed, the last file handed to another app, and recordings not in a message yet. */
 const emptyDevice = async (): Promise<void> => {
-    const [cache, files] = await Promise.allSettled([getOfflineCache().clear(), clearChatFiles()]);
-    const failure = [cache, files].find((result) => result.status === "rejected");
+    const results = await Promise.allSettled([getOfflineCache().clear(), clearChatFiles(), clearKeptRecordings()]);
+    const failure = results.find((result) => result.status === "rejected");
 
     if (failure) {
         throw failure.reason;
@@ -111,7 +113,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             let jwt: string | null;
 
             try {
-                jwt = await fetchAccessToken({ fetch, lunoraUrl: config.lunoraUrl, store: secureGrantStore });
+                jwt = await fetchAccessToken({ fetch, lunoraUrl: config.lunoraUrl, onRefusedByOrganization: setSignedOutNotice, store: secureGrantStore });
             } catch {
                 // The grant is still stored: try again. Meanwhile a person who is known on this device is signed in, so
                 // that a launch with no connection opens on the saved chats instead of waiting for a token it cannot get.
@@ -155,6 +157,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             }
 
             setTokenSerial(nextTick);
+            setSignedOutNotice(undefined);
             dispatch({ type: "token", user: storedUser });
             timer = setTimeout(setRefreshTick, tokenRefreshDelayMs(jwt) ?? FALLBACK_REFRESH_MS, nextTick);
         };
@@ -179,6 +182,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             clearTimeout(timer);
         };
     }, [client, config.lunoraUrl, epoch, refreshTick]);
+
+    // Asked again at once when an organization refuses a call: the answer ends the session and says why.
+    useEffect(() => onAccessRefused(() => setRefreshTick(nextTick)), []);
 
     const signIn = useCallback(async () => {
         // Ends every mint out, and reopens the epoch a sign-out closed.

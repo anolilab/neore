@@ -272,12 +272,12 @@ const SignedOutChat: FC = () => {
             <div className="flex h-dvh w-full">
                 <SignedOutRail />
                 <Sidebar
-                    className="left-(--rail-width) [--sidebar-offset:var(--rail-width)] [&>div]:flex-row"
+                    className="start-(--rail-width) [--sidebar-offset:var(--rail-width)] [&>div]:flex-row"
                     collapsible="offcanvas"
                     name="left"
                     variant="inset"
                 >
-                    <div className="bg-sidebar relative z-10 flex w-(--sidebar-width) flex-col rounded-l-xl">
+                    <div className="bg-sidebar relative z-10 flex w-(--sidebar-width) flex-col rounded-s-xl">
                         <SidebarContent>
                             {/* `HierarchicalThreadList`'s empty state, worded for a visitor who has no threads to load. */}
                             <div className="flex h-full flex-col items-center justify-center gap-2 text-center">

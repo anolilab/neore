@@ -32,7 +32,7 @@ import { inSystemShard, systemRunners } from "../lib/http-shard";
 import { isUploadId } from "../lib/chat-upload-staging";
 import { isUploadBucket, refusal, serveUserUpload } from "../lib/upload-route";
 import { MAX_LENGTH } from "../lib/validators";
-import { deviceOwner, floodAllowed, readCappedBytes } from "./http";
+import { deviceAccessRefusal, deviceOwner, floodAllowed, readCappedBytes } from "./http";
 import {
     HOST_MEDIA_MAX_BYTES,
     HOST_MEDIA_MIME_TYPES,
@@ -231,6 +231,12 @@ export const hostUploadHttpAction = async (context: HttpActionCtx, request: Requ
 
     if (verified?.userId !== ownerId) {
         return unauthorized();
+    }
+
+    const refused = await deviceAccessRefusal(ownerId, request);
+
+    if (refused) {
+        return refused;
     }
 
     // A signed upload is a sign-in too, like a signed turn post: the first one a device without a heartbeat makes sets `lastSeenAt`.

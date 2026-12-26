@@ -16,6 +16,7 @@ import { Route as AuthLayoutRoute } from "@/routes/auth/route";
 import { Route as SignInRoute } from "@/routes/auth/sign-in";
 import { Route as SignUpRoute } from "@/routes/auth/sign-up";
 import { Route as SignedOutRoute } from "@/routes/auth/signed-out";
+import { Route as SsoRoute } from "@/routes/auth/sso";
 import { Route as TwoFactorRoute } from "@/routes/auth/two-factor/index";
 import { DEVICE_CODE, deviceCodeHandlers, INVITATION_ID, invitationHandlers, signInMethodsHandlers } from "@/storybook/fixtures/auth-pages";
 import { lunoraHandlers } from "@/storybook/lunora";
@@ -73,6 +74,31 @@ export const SignInError: Story = {
         await userEvent.tab();
 
         await expect(await canvas.findByText("Invalid email format or aliasing not allowed", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** An organization here has its own identity provider: one more way in, to the page that finds it by address. */
+export const SignInWithCompany: Story = {
+    args: at({ path: "sign-in", route: SignInRoute }, "/auth/sign-in"),
+    parameters: { msw: { handlers: { authMethods: signInMethodsHandlers({ organizationSso: true }) } } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("button", { name: "Sign in with your company" }, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** The page that takes the work address. */
+export const SingleSignOn: Story = {
+    args: at({ path: "sso", route: SsoRoute }, "/auth/sso"),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByLabelText("Work email", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** Back from the provider without a sign-in: the reason in our words. */
+export const SingleSignOnRefused: Story = {
+    args: at({ path: "sso", route: SsoRoute }, "/auth/sso?error=SSO_NOT_A_MEMBER"),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("You are not in this organization. Ask one of its owners to invite you.", undefined, PAGE_WAIT)).toBeVisible();
     },
 };
 

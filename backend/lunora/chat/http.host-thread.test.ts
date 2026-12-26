@@ -174,7 +174,10 @@ describe("runChatStart on a host-run thread", () => {
         const host = await insertThread({ runner: "host" });
         const cloud = await insertThread();
         const gate = async (threadId: string) =>
-            await harness.run(async (ctx: any) => await gateThreadActionHandler(ctx, { level: "write", threadId: threadId as never, userId: "owner" }));
+            await harness.run(
+                async (ctx: any) =>
+                    await gateThreadActionHandler(ctx, { level: "write", threadId: threadId as never, unlockProof: undefined, userId: "owner" }),
+            );
 
         await expect(gate(host)).resolves.toMatchObject({ hostRun: true, outcome: "ok" });
         await expect(gate(cloud)).resolves.not.toHaveProperty("hostRun");

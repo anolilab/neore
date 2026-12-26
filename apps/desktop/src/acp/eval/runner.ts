@@ -19,7 +19,7 @@ import { performance } from "node:perf_hooks";
 import type { SessionObserver } from "../host-events";
 import { isWithin } from "../path-inside";
 import type { PermissionGate, PermissionOutcome, PermissionRequest } from "../permission";
-import { offeredOptions } from "../permission";
+import { answerableTo, describePermission } from "../permission";
 import type { AgentProcess, Spawner } from "../process";
 import { spawnAgent } from "../process";
 import { AgentSession, turnFailureCode } from "../session";
@@ -120,6 +120,8 @@ export interface RunRecord {
     costCapped?: true;
     /** The agent's cost with the arm's cache correction applied (`EvalArm.cacheCorrection`); the budget reads it before `costUsd`. */
     costExactUsd?: number;
+    /** The cost is not the agent's own report: a run that timed out reported none, and it was read from the metering proxy's log (`EvalConfig.recoverCost`). */
+    costFromProxy?: true;
     /** Dollars, as the agent reported (cumulative for the session); `undefined` when it reported none or not in dollars. */
     costUsd?: number;
     /** The check's tail when it failed, or what went wrong before the check could run. */
@@ -132,6 +134,8 @@ export interface RunRecord {
     prompts: number;
     refusals: number;
     run: number;
+    /** When the run's agent was started, in milliseconds since the epoch (set for a run that went through a session). */
+    startedAt?: number;
     success: boolean;
     taskId: string;
     timedOut: boolean;
@@ -170,6 +174,14 @@ export interface EvalConfig {
     onRecord?: (record: RunRecord, done: number, total: number) => void;
     /** How long one prompt may take before it is cancelled and the run counts as failed. */
     promptTimeoutMs?: number;
+
+    /**
+     * The cost of a run that timed out and reported none, read from somewhere else (the metering proxy's log): `from` and `to` are the run's start and end in
+     * milliseconds since the epoch. Undefined when there is no line for the run: that is a cost gap and stops the eval, as a missing cost does.
+     */
+    recoverCost?: (run: { arm: string; from: number; taskId: string; to: number; workdirName: string }) => number | undefined;
+    /** How long to wait after a timed-out run's session is closed before reading its cost (`recoverCost`): the proxy counts a request when its answer or its client ends. */
+    recoverSettleMs?: number;
     /** How a run's working copy is removed; a test replaces it with one that fails. The default removes it, with a few retries. */
     removeFolder?: (folder: string) => void;
     /** A run whose agent reports no cost stops the eval. On for a live run: S0 records the cost of every run. */
@@ -243,7 +255,7 @@ export const evalGate = (workdir: string): PermissionGate & { counts: { approval
 
     return {
         ask: async (request: PermissionRequest): Promise<PermissionOutcome> => {
-            const options = offeredOptions(request.params);
+            const options = answerableTo(describePermission(request));
             const outside = pathsNamedBy(request.params).some((target) => !isWithin(root, canonicalOf(path.resolve(root, target))));
             const choice = options.find((option) => option.kind === (outside ? "reject_once" : "allow_once"));
 
@@ -271,6 +283,7 @@ interface TurnEnd {
 /** An observer that counts what the run needs and wakes the waiter when a turn (or the session) ends. */
 const recorder = () => {
     const tools = new Set<string>();
+    const ownTurns = new Set<string>();
     const state = { cache: { creation: 0, read: 0 } as CacheTokens, capped: false, cost: undefined as number | undefined, costApproximate: false, peak: 0, tokens: 0 };
     let waiter: ((end: TurnEnd) => void) | undefined;
     let spendWatcher: (() => void) | undefined;
@@ -281,6 +294,9 @@ const recorder = () => {
         current?.(end);
     };
     const observer: SessionObserver = {
+        ownTurnStarted: (_sessionId, turnId) => {
+            ownTurns.add(turnId);
+        },
         permissionRequested: () => {},
         permissionResolved: () => {},
         sessionEnded: () => {
@@ -307,8 +323,11 @@ const recorder = () => {
         tool: (_sessionId, turnId, tool) => {
             tools.add(`${turnId}:${tool.id}`);
         },
-        turnEnded: (_sessionId, _turnId, reason, error) => {
-            wake({ ...(error !== undefined && { error }), reason });
+        turnEnded: (_sessionId, turnId, reason, error) => {
+            // Only a prompt's end is waited for: a turn the agent began itself says nothing of the prompt that took it over.
+            if (!ownTurns.has(turnId)) {
+                wake({ ...(error !== undefined && { error }), reason });
+            }
         },
         turnStarted: () => {},
     };
@@ -556,6 +575,7 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
         const gate = evalGate(workdir);
         const seen = recorder();
         const started = performance.now();
+        const startedAt = Date.now();
 
         const agent = (config.spawner ?? spawnAgent)(spawned.plan, arm.id);
 
@@ -577,7 +597,9 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
             await session.setOption("effort", arm.effort);
         }
 
-        const { runMaxCostUsd } = config;
+        // The stricter of the run's cap and the task's: a task can ask for a lower cap, never a higher one than the person who started the eval allowed.
+        const caps = [task.runMaxCostUsd, config.runMaxCostUsd].filter((cap): cap is number => cap !== undefined);
+        const runMaxCostUsd = caps.length === 0 ? undefined : Math.min(...caps);
         const live = session;
         const guardCost = (): void => {
             const spent = spentOf(seen, arm);
@@ -611,9 +633,11 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
             guardCost();
         });
 
-        const played = await playPrompts(session, seen, task, config.promptTimeoutMs ?? 600_000);
+        const played = await playPrompts(session, seen, task, task.promptTimeoutMs ?? config.promptTimeoutMs ?? 600_000);
 
         record = { ...record, ...played, ...measured(seen, arm, gate, played.prompts, started) };
+
+        record = { ...record, startedAt };
     } catch (error) {
         record = { ...record, error: error instanceof Error ? error.message : String(error) };
     } finally {
@@ -650,6 +674,18 @@ export const runOnce = async (task: EvalTask, arm: EvalArm, run: number, config:
     try {
         workdir = prepareWorkdir(task);
         record = await play(task, arm, run, config, workdir, record);
+
+        // A run that reached the prompt limit is a failed run; its cost is what the proxy metered, and it is never a stop of its own. Read after the agent's session is
+        // closed and a moment later, so that the request it was in the middle of has been counted, and by the run's own working copy.
+        if (record.timedOut && record.costUsd === undefined && config.recoverCost !== undefined) {
+            await sleepFor(config.recoverSettleMs ?? 1500).done;
+
+            const recovered = config.recoverCost({ arm: arm.id, from: record.startedAt ?? Date.now(), taskId: task.id, to: Date.now(), workdirName: path.basename(workdir) });
+
+            if (recovered !== undefined) {
+                record = { ...record, costFromProxy: true, costUsd: recovered };
+            }
+        }
 
         if (record.error === undefined && !record.timedOut) {
             record = { ...record, ...judged(task, workdir) };

@@ -464,7 +464,6 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
     });
 });
 
-/** Create a new trigger */
 /** A prompt field without hidden characters; one that was only those is refused rather than stored empty. */
 export const cleanPromptField = <T extends string | undefined>(value: T, label: string): T => {
     if (value === undefined) {
@@ -1648,6 +1647,16 @@ const giveBackClaim = async (
     }
 };
 
+/** The scope recording that an execution was admitted and charged, so a retry of its admission does not charge it again. */
+export const TRIGGER_ADMISSION_SCOPE = "trigger-admission";
+
+/** The answers of an admission that removed its execution row. Each is recorded with the removal, so a retry repeats the answer. */
+const ADMISSION_SKIPS = {
+    disabled: { skipped: "disabled" as const },
+    duplicate: { skipped: "duplicate" as const },
+    filtered: { filtered: "Already evaluated against the filters." },
+};
+
 /**
  * Charges one run before the paid call. A trigger draws on the same daily
  * task-run quota and model allowlist as a task round (`tasks/internal.ts`), so a
@@ -1660,16 +1669,6 @@ const giveBackClaim = async (
  * delivery that no longer matches is recorded as filtered (replacing the running
  * row `executionId` names), is never charged, and answers `{ filtered }`.
  */
-/** The scope recording that an execution was admitted and charged, so a retry of its admission does not charge it again. */
-export const TRIGGER_ADMISSION_SCOPE = "trigger-admission";
-
-/** The answers of an admission that removed its execution row. Each is recorded with the removal, so a retry repeats the answer. */
-const ADMISSION_SKIPS = {
-    disabled: { skipped: "disabled" as const },
-    duplicate: { skipped: "duplicate" as const },
-    filtered: { filtered: "Already evaluated against the filters." },
-};
-
 export const admitTriggerRun = internalMutation
     .input({
         // The webhook delivery's replay claim. A delivery refused here gives it back, as the handler does for one
@@ -1953,13 +1952,6 @@ export const pruneExpiredRunPrompts = internalMutation
         return null;
     });
 
-/**
- * Closes an execution and tells the owner. A run is counted toward the trigger's failure
- * streak once, on the `running` to settled transition of its own execution row: a
- * redelivered call finds it already settled. `userFixable` marks a failure only the owner
- * can cure, and `permanent` one no later run can cure, which pauses the trigger at once;
- * any other failure leaves the streak where it was.
- */
 /** The end of a workflow run the trigger started: it counts toward the trigger's failure streak as an agent's run does. */
 export const settleWorkflowRun = internalMutation
     .input({
@@ -1992,6 +1984,13 @@ export const settleWorkflowRun = internalMutation
         return null;
     });
 
+/**
+ * Closes an execution and tells the owner. A run is counted toward the trigger's failure
+ * streak once, on the `running` to settled transition of its own execution row: a
+ * redelivered call finds it already settled. `userFixable` marks a failure only the owner
+ * can cure, and `permanent` one no later run can cure, which pauses the trigger at once;
+ * any other failure leaves the streak where it was.
+ */
 export const updateExecution = internalMutation
     .input({
         error: v.optional(v.string()),

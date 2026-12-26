@@ -21,7 +21,7 @@ const USER: ExtensionGrantUser = { email: "ada@example.test", id: "user-1", imag
  */
 const createStore = (users: ExtensionGrantUser[] = [USER]) => {
     const codes = new Map<string, { expiresAt: Date; value: string }>();
-    const sessions = new Map<string, { clientGrant?: string; expiresAt: Date; id: string; userId: string }>();
+    const sessions = new Map<string, { clientGrant?: string; expiresAt: Date; id: string; proof?: object; userId: string }>();
     const signed: Record<string, unknown>[] = [];
     let sessionCount = 0;
 
@@ -38,7 +38,13 @@ const createStore = (users: ExtensionGrantUser[] = [USER]) => {
 
             const session = { expiresAt: new Date(Date.now() + 7 * 86_400_000), token: `session-${sessionCount}` };
 
-            sessions.set(session.token, { clientGrant: meta.clientGrant, expiresAt: session.expiresAt, id: `sid-${String(sessionCount)}`, userId });
+            sessions.set(session.token, {
+                clientGrant: meta.clientGrant,
+                expiresAt: session.expiresAt,
+                id: `sid-${String(sessionCount)}`,
+                proof: meta.proof,
+                userId,
+            });
 
             return session;
         },
@@ -241,6 +247,19 @@ describe("exchangeExtensionCode", () => {
     });
 });
 
+describe("the proof an app's session inherits", () => {
+    it.each([
+        ["the approving sign-in's own", { authenticatedAt: 5, secondFactorAt: 6, secondFactorKind: "totp" as const, signInMethod: "magic_link" }],
+        ["none, when the approving session proved nothing", undefined],
+    ])("is %s", async (_name, proof) => {
+        const { sessions, store } = createStore();
+        const { code } = await authorize(store, { session: { ...(proof && { proof }) } });
+        const { token } = await exchangeExtensionCode(store, { code, codeVerifier: VERIFIER, redirectUri: REDIRECT_URI });
+
+        expect(sessions.get(token)?.proof).toStrictEqual(proof ?? {});
+    });
+});
+
 describe("mintExtensionAccessToken", () => {
     const signIn = async () => {
         const context = createStore();
@@ -258,6 +277,39 @@ describe("mintExtensionAccessToken", () => {
         // `gsid`, never `sid`: the sign-in it stands for reaches procedures as `grantSessionId`, not `sessionId`.
         expect(signed[0]).toMatchObject({ aud: ORIGIN, email: USER.email, gsid: "sid-1", iat: 5000, iss: ORIGIN, sub: USER.id });
         expect(signed[0]).not.toHaveProperty("sid");
+    });
+
+    it("refuses a session an organization's rule refuses, with a reason the app can tell from a suspension", async () => {
+        const { signed, store, token } = await signIn();
+        const refusals = [{ organizationId: "org-1", organizationName: "Acme", reason: "two_factor" as const }];
+
+        await expect(
+            mintExtensionAccessToken(store, {
+                access: async () => {
+                    return { refusals, status: "refused" };
+                },
+                origin: ORIGIN,
+                token,
+            }),
+        ).rejects.toMatchObject({
+            code: "access_denied",
+            message: expect.stringContaining("Acme"),
+            reason: "organization_rule",
+            status: 403,
+        });
+        expect(signed).toHaveLength(0);
+
+        await expect(
+            mintExtensionAccessToken(store, {
+                access: async () => {
+                    return { status: "ok" };
+                },
+                origin: ORIGIN,
+                token,
+            }),
+        ).resolves.toMatchObject({
+            token: "jwt-1",
+        });
     });
 
     it("rejects an unknown, expired or revoked session", async () => {

@@ -13,6 +13,7 @@ import { FileQuestion, History, Loader2, MessageSquare, MessageSquarePlus, Share
 import type { FC } from "react";
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showWarning } from "@/lib/toast";
 
@@ -529,7 +530,7 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                         onBlur={commitTitle}
                         onChange={(event) => setTitle(event.target.value)}
                         onKeyDown={(event) => {
-                            if (event.key === "Enter") {
+                            if (event.key === "Enter" && !isImeKey(event.nativeEvent)) {
                                 event.currentTarget.blur();
                             }
                         }}

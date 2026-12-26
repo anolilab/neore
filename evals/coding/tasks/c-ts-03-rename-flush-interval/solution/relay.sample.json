@@ -1,0 +1,14 @@
+{
+  "destinations": [
+    { "name": "console", "kind": "console" },
+    { "name": "errors", "kind": "file", "path": "errors.log", "flushEveryMs": 500 },
+    { "name": "scratch", "kind": "memory" }
+  ],
+  "rules": [
+    { "to": ["scratch"] },
+    { "when": "level>=error", "to": ["errors", "console"], "template": "{ts} {level} {msg} ({host|\"no host\"})" },
+    { "when": "msg~\"timed out\" host!=a1", "to": ["console"] }
+  ],
+  "maxLineLength": 4096,
+  "flushEveryMs": 1000
+}

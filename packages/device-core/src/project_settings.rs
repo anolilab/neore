@@ -235,6 +235,8 @@ const TEXT_FOLDERS: &[&str] = &[
     ".claude/skills",
 ];
 const TEXT_KEYS: &[&str] = &["hooks", "mcpServers", "permissionMode"];
+/// Characters that end a line, or are nothing at all, for one reader of a text and not for another.
+const HIDDEN_BREAKS: [char; 5] = ['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}'];
 /// Tools that only look at things. A skill or a rule that allows no others in advance does not count: they are common, and run nothing.
 const LOOKING_TOOLS: &[&str] = &["Glob", "Grep", "LS", "NotebookRead", "Read", "TodoWrite"];
 
@@ -463,6 +465,9 @@ fn counts(path: &Path, runs: impl Fn(&str) -> bool) -> bool {
     }
 }
 
+/// What git and the file manager leave in a folder. Any other file with a leading dot counts: an agent can load it like the rest.
+const NO_PROGRAM: &[&str] = &[".DS_Store", ".gitignore", ".gitkeep", ".keep"];
+
 /// Whether any file below `folder` counts. A folder that is too deep, too full or cannot be listed does.
 fn walk(
     folder: &Path,
@@ -494,7 +499,12 @@ fn walk(
             if depth + 1 >= MAX_DEPTH || walk(&path, depth + 1, seen, file_counts) {
                 return true;
             }
-        } else if !entry.file_name().to_string_lossy().starts_with('.') && file_counts(&path) {
+        } else if !entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| NO_PROGRAM.contains(&name))
+            && file_counts(&path)
+        {
             return true;
         }
     }
@@ -513,11 +523,13 @@ fn is_nothing(value: &Value) -> bool {
     }
 }
 
-/// Whether a rule or a tool's name (`Read`, `Read(src/**)`) is about looking at things alone.
+/// Whether a rule or a tool's name (`Read`, `Read(src/**)`) is about looking at things alone. Nothing may follow the brackets: `Read(a)Bash` names two.
 fn only_looks(rule: &str) -> bool {
-    let name = rule.split('(').next().unwrap_or_default();
+    let (name, is_whole) = rule
+        .split_once('(')
+        .map_or((rule, true), |(name, rest)| (name, rest.ends_with(')')));
 
-    LOOKING_TOOLS.contains(&name.trim())
+    is_whole && LOOKING_TOOLS.contains(&name.trim())
 }
 
 /// Permission rules that only forbid, ask or let the agent look. Any other `allow` lets something run that nobody here was asked about.
@@ -567,20 +579,31 @@ fn toml_runs(text: &str) -> bool {
 /// Whether the front matter of a skill, a command or an agent (between two `---` lines at the top) has a key that runs something, or allows it
 /// in advance.
 fn text_runs(text: &str) -> bool {
+    // The mark at the start of a file is white space to an agent written in JavaScript, wherever it stands.
+    let blank = |c: char| c.is_whitespace() || c == '\u{feff}';
     let mut lines = text.trim_start_matches('\u{feff}').lines();
 
-    if lines.next().is_none_or(|line| line.trim_end() != "---") {
+    if lines
+        .next()
+        .is_none_or(|line| line.trim_end_matches(blank) != "---")
+    {
         return false;
     }
 
     let matter: Vec<&str> = lines.take_while(|line| line.trim_end() != "---").collect();
 
+    // What ends a line for some readers of YAML and not here would hide the key behind it.
+    if matter.iter().any(|line| line.contains(HIDDEN_BREAKS)) {
+        return true;
+    }
+
     matter.iter().enumerate().any(|(index, line)| {
         let line = line.trim_start();
-        let key = line.trim_start_matches(['"', '\'']);
+        let key = line.trim_start_matches(|c: char| c == '"' || c == '\'' || c.is_whitespace());
 
-        // Other ways YAML has to write a key (`{hooks: …}`, `? hooks`, `!!str hooks`, `<<: *base`, `"ho\u006fks"`) are not taken apart: they count.
-        line.starts_with(['{', '?', '!', '&', '*'])
+        // Other ways YAML has to write a key (`{hooks: …}`, `[hooks]: …`, `? hooks`, `!!str hooks`, `<<: *base`, `"ho\u006fks"`) are not taken apart: they count.
+        line.starts_with(['{', '[', '?', '!', '&', '*', ':'])
+            || goes_on_after_closing(line)
             || line.starts_with("<<")
             || (line.starts_with('"') && line.contains('\\'))
             || TEXT_KEYS.iter().any(|name| key.starts_with(name))
@@ -588,20 +611,57 @@ fn text_runs(text: &str) -> bool {
     })
 }
 
-/// Whether an `allowed-tools` entry names a tool that does more than look. Its value is on the line and on every line below it up to the next key
-/// at the start of a line, comments left out; between commas or spaces.
+/// Whether a line that closes a list or a map has more behind it. Some readers of YAML take a key there: `name: [x`, then `]hooks: …`.
+fn goes_on_after_closing(line: &str) -> bool {
+    let rest = line.trim_start_matches(|c: char| matches!(c, '}' | ']' | ',') || c.is_whitespace());
+
+    rest.len() < line.len() && !rest.is_empty() && !rest.starts_with('#')
+}
+
+/// Whether an `allowed-tools` entry names a tool that does more than look. Two ways to write it are read: the whole value on its own line, and a
+/// list below it with one entry a line. Any other (a text or a list in brackets that goes on below, a block of text, a comment in between, which not every reader
+/// takes for one) is not taken apart: it counts.
 fn allows_more(line: &str, below: &[&str]) -> bool {
     let value = line.split_once(':').map_or("", |(_, value)| value);
 
-    std::iter::once(value)
-        .chain(below.iter().copied().take_while(|line| !is_next_key(line)))
-        .map(str::trim_start)
-        .filter(|line| !line.starts_with('#'))
-        .flat_map(|line| {
-            line.trim_start_matches("- ")
-                .split([',', ' ', '\t', '[', ']', '"', '\''])
-        })
-        .any(|tool| !tool.is_empty() && !only_looks(tool))
+    names_more(value)
+        || below
+            .iter()
+            .take_while(|line| !is_next_key(line))
+            .map(|line| line.trim())
+            .filter(|line| !line.is_empty())
+            .any(|line| line.strip_prefix("- ").is_none_or(names_more))
+}
+
+/// Whether one line's worth of tools (`Read, Grep`, `"Read"`, `[Read, "Grep"]`) names one that does more than look, or does not end on that line.
+fn names_more(value: &str) -> bool {
+    let value = value.trim();
+    let entries = match value.strip_prefix('[') {
+        Some(rest) => match rest.strip_suffix(']') {
+            Some(entries) => entries,
+            None => return true,
+        },
+        None => value,
+    };
+    // A text in quotes may hold several, so it is taken whole outside a list.
+    let texts: Vec<&str> = if value.starts_with('[') {
+        entries.split(',').collect()
+    } else {
+        vec![entries]
+    };
+
+    texts.into_iter().any(|text| {
+        let text = text.trim();
+        let bare = ['"', '\'']
+            .into_iter()
+            .find_map(|quote| text.strip_prefix(quote)?.strip_suffix(quote))
+            .unwrap_or(text);
+
+        bare.contains(['"', '\'', '\\', '[', ']'])
+            || bare
+                .split(|c: char| c == ',' || c.is_whitespace())
+                .any(|tool| !tool.is_empty() && !only_looks(tool))
+    })
 }
 
 /// Whether a line of front matter begins another key (`name: x`, `name:`), and not a part of the value above it.

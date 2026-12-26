@@ -887,6 +887,18 @@ impl DeviceState {
             crate::login_path::extend_path(&mut env.0, &cwd, crate::login_path::login_path());
         }
 
+        // The person's switch, and never on the list of what every agent gets (`agent_env.rs`): with it each command an agent runs can log in
+        // with every key loaded in the person's ssh agent. Neore's own agent runs its commands in a sandbox that has none. One they set wins.
+        if settings.acp_ssh_agent
+            && !own
+            && folder.is_some()
+            && !env.0.contains_key("SSH_AUTH_SOCK")
+        {
+            if let Some(socket) = crate::login_path::agent_socket() {
+                env.0.insert("SSH_AUTH_SOCK".to_owned(), socket);
+            }
+        }
+
         // Not for Neore's own agent, whose commands run in a sandbox that no `sudo` works in, nor for a version probe.
         if !own && folder.is_some() {
             self.sudo_environment(&mut env.0, &agent.label);

@@ -1,0 +1,200 @@
+/** Rules for the React code of the web app and the packages it renders with. */
+import { contains, isCall, isFunction, memberName, unwrap } from "./ast.mjs";
+import { walk } from "./engine.mjs";
+import { isSource } from "./general-rules.mjs";
+
+const WEB_COMPONENT = /^apps\/web\/src\/.*\.tsx$/u;
+const WEB_OR_PACKAGE_COMPONENT = /^(?:apps\/web\/src|packages\/(?:chat-ui|ui)\/src)\/.*\.tsx$/u;
+// Stories and storybook fixtures are not the product's own markup.
+const NOT_PRODUCT = /(?:^|\/)(?:storybook|stories|e2e)\/|\.stories\./u;
+
+const inWeb = (pattern) => (path) => isSource(path) && pattern.test(path) && !NOT_PRODUCT.test(path);
+
+/** The attribute of an opening JSX element, by name. */
+const attribute = (opening, name) => opening.attributes.find((entry) => entry.type === "JSXAttribute" && entry.name.name === name);
+
+/** The text of `name="text"` or `name={"text"}`. */
+const attributeText = (opening, name) => {
+    const { value } = attribute(opening, name) ?? {};
+
+    return value?.type === "Literal" ? value.value : value?.expression?.value;
+};
+
+/** Every string a `className` is built from, however it is wrapped in `cn(…)`, ternaries or templates. */
+const classNames = (attribute) => {
+    const found = [];
+
+    walk(attribute.value, (node) => {
+        if (node.type === "Literal" && typeof node.value === "string") {
+            found.push(node.value);
+        } else if (node.type === "TemplateElement") {
+            found.push(node.value.cooked ?? "");
+        }
+    });
+
+    return found.join(" ");
+};
+
+/** Tailwind 4 writes the important modifier last: `bg-muted!`, not `!bg-muted`. */
+export const leadingImportantModifier = {
+    enter: (node, _parents, file) => {
+        if (node.type !== "JSXAttribute" || node.name.name !== "className") {
+            return;
+        }
+
+        // A `!` right after the variants and before the class name; the `!=` of an attribute selector is not one.
+        if (
+            classNames(node)
+                .split(/\s+/u)
+                .some((token) => /^(?:[^\s!]*:)?![a-z-]/u.test(token))
+        ) {
+            file.report(node);
+        }
+    },
+    files: inWeb(WEB_OR_PACKAGE_COMPONENT),
+    id: "leading-important-modifier",
+    message: "Tailwind 4 writes the important modifier at the end: `bg-muted!`, not `!bg-muted`.",
+};
+
+const NOT_TEXT_ATTRIBUTE = /^(?:cx|cy|d|height|points|r|rx|ry|strokeDasharray|strokeDashoffset|strokeWidth|style|transform|viewBox|width|x|x1|x2|y|y1|y2)$/u;
+
+/** `toFixed` writes a decimal point whatever the reader's language is. */
+export const numberShownWithToFixed = {
+    enter: (node, parents, file) => {
+        if (!isCall(node) || memberName(unwrap(node.callee)) !== "toFixed") {
+            return;
+        }
+
+        // `toFixed(0)` has no decimal separator to get wrong.
+        const [digits] = node.arguments;
+
+        if (digits?.type === "Literal" && digits.value === 0) {
+            return;
+        }
+
+        const reversed = [...parents].reverse();
+        // The callback of a `.map(…)` in the markup returns what is shown; any other function (an event handler) does not.
+        const container = reversed.find(
+            (entry, index) =>
+                entry.type === "JSXExpressionContainer" ||
+                (isFunction(entry) && !(isCall(reversed[index + 1]) && memberName(reversed[index + 1].callee) === "map")),
+        );
+
+        // Only what is written into the markup; a number kept in a variable is judged where it is shown.
+        if (
+            container?.type !== "JSXExpressionContainer" ||
+            reversed.some((entry) => entry.type === "JSXAttribute" && NOT_TEXT_ATTRIBUTE.test(entry.name.name))
+        ) {
+            return;
+        }
+
+        file.report(node);
+    },
+    files: inWeb(WEB_COMPONENT),
+    id: "number-shown-with-to-fixed",
+    message:
+        "toFixed writes a decimal point whatever the reader's language is (1.5, never 1,5). Use `formatFixed(value, i18n.locale, digits)` or `formatNumber` from `@neore/ui/utils/locale-format`.",
+    needs: "toFixed",
+};
+
+const COMPOSING = /isComposing|isImeKey|\b229\b/u;
+
+/** A key handler on a text field that acts on Enter commits half-typed Japanese or Chinese text. */
+export const enterWithoutCompositionCheck = {
+    check: (file) => {
+        const handlers = new Map();
+
+        walk(file.program, (node) => {
+            if (node.type === "VariableDeclarator" && node.id.type === "Identifier") {
+                const init = unwrap(node.init);
+                const handler = isFunction(init) ? init : isCall(init) && isFunction(init.arguments[0]) ? init.arguments[0] : undefined;
+
+                if (handler) {
+                    handlers.set(node.id.name, handler);
+                }
+            } else if (node.type === "FunctionDeclaration" && node.id) {
+                handlers.set(node.id.name, node);
+            }
+        });
+
+        walk(file.program, (node) => {
+            if (node.type !== "JSXOpeningElement" || !/^(?:input|textarea|Input|Textarea|\w*(?:Input|Textarea))$/u.test(node.name.name ?? "")) {
+                return;
+            }
+
+            const entry = attribute(node, "onKeyDown");
+            const expression = entry?.value?.type === "JSXExpressionContainer" ? unwrap(entry.value.expression) : undefined;
+            const handler = isFunction(expression) ? expression : handlers.get(expression?.name);
+
+            if (handler && /["']Enter["']/u.test(file.textOf(handler)) && !COMPOSING.test(file.textOf(handler))) {
+                file.report(entry);
+            }
+        });
+    },
+    files: inWeb(WEB_COMPONENT),
+    id: "enter-without-composition-check",
+    message:
+        "While a person types Japanese or Chinese, Enter confirms the candidate and must not also submit. Return first when `event.nativeEvent.isComposing` is true.",
+};
+
+/** A `Button` of size `icon-sm` (24 px) or `icon-xs` (20 px) has to make up the 44 px a finger needs. */
+export const smallIconButtonWithoutCoarseArea = {
+    enter: (node, _parents, file) => {
+        if (node.type !== "JSXOpeningElement" || node.name.name !== "Button") {
+            return;
+        }
+
+        const size = attributeText(node, "size");
+        const className = attribute(node, "className");
+
+        if (size !== "icon-sm" && size !== "icon-xs") {
+            return;
+        }
+
+        // A class list kept in a constant (`TOUCH_TARGET`) is not read; it is judged where it is written.
+        const kept = className && contains(className.value, (inner) => inner.type === "Identifier" && /^[A-Z][A-Z0-9_]*$/u.test(inner.name));
+
+        if (!kept && !/(?:pointer-coarse|max-sm):(?:min-h|size)-11/u.test(className ? classNames(className) : "")) {
+            file.report(node);
+        }
+    },
+    files: inWeb(WEB_COMPONENT),
+    id: "small-icon-button-without-coarse-area",
+    message:
+        "An icon-sm or icon-xs button is 20 to 24 px. Add `pointer-coarse:size-11` (or `pointer-coarse:min-h-11 pointer-coarse:min-w-11`) so a finger can hit it.",
+};
+
+const NOTHING = (node) => (node?.type === "Literal" && node.value === null) || (node?.type === "Identifier" && node.name === "undefined");
+
+const isLive = (opening) => {
+    const live = attributeText(opening, "aria-live");
+
+    return attributeText(opening, "role") === "status" || (live !== undefined && live !== "off");
+};
+
+/** A live region that is added to the page together with its first message is not announced. */
+export const liveRegionMountedWithItsMessage = {
+    enter: (node, parents, file) => {
+        // `role="alert"` is announced when it appears; `role="status"` and `aria-live` are not.
+        if (node.type !== "JSXElement" || !isLive(node.openingElement)) {
+            return;
+        }
+
+        const parent = parents.at(-1);
+        const shown =
+            parent?.type === "LogicalExpression" && parent.operator === "&&" && parent.right === node
+                ? parents.slice(0, -1).findLast((entry) => entry.type !== "LogicalExpression")?.type === "JSXExpressionContainer"
+                : parents.at(-2)?.type === "JSXExpressionContainer" &&
+                  parent?.type === "ConditionalExpression" &&
+                  NOTHING(parent.consequent === node ? parent.alternate : parent.consequent);
+
+        // Inside a region that is mounted already, the message is added to it and announced.
+        if (shown && !parents.some((entry) => entry.type === "JSXElement" && isLive(entry.openingElement))) {
+            file.report(node);
+        }
+    },
+    files: inWeb(WEB_OR_PACKAGE_COMPONENT),
+    id: "live-region-mounted-with-its-message",
+    message:
+        'A live region that appears together with its first message is not announced. Keep it mounted and put the message inside it: <p role="status">{message}</p>.',
+};

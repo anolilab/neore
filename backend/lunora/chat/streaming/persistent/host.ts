@@ -41,6 +41,8 @@ export const createHostStream = async (
         hostState: HostState;
         /** An admin acting as the person began the turn. */
         impersonated?: boolean;
+        /** Nobody asked for the turn, so a chat put away stays away (a request that waits for the person brings it back). */
+        keepArchived?: boolean;
         messageId: string;
         regenerate?: boolean;
         threadId: Id<"threads">;
@@ -49,7 +51,7 @@ export const createHostStream = async (
     },
     now: number,
 ): Promise<Id<"persistentStreams">> => {
-    const { carriesHandoff, carriesRestoreNotice, context, hostState, impersonated, messageId, regenerate, threadId, turnId, userId } = stream;
+    const { carriesHandoff, carriesRestoreNotice, context, hostState, impersonated, keepArchived, messageId, regenerate, threadId, turnId, userId } = stream;
     const expiresAt = now + HOST_STREAM_IDLE_MS;
     const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
     const streamId = await ctx.db.insert("persistentStreams", {
@@ -71,7 +73,7 @@ export const createHostStream = async (
     });
 
     await noteShardDue(ctx, expiresAt);
-    await patchThread(ctx.db, threadId, { status: "running", updatedAt: now });
+    await patchThread(ctx.db, threadId, { status: "running", updatedAt: now }, { keepArchived });
     // Every host turn begins here. What the session held is about the turn before; only this turn's own end writes the next.
     await dropWorkCheckpoint(ctx, await sessionOfThread(ctx, threadId));
 
