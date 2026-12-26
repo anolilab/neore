@@ -1199,9 +1199,40 @@ export const deleteStoredObjectsJob = internalAction
         return null;
     });
 
+/*
+ * ROW WRITE RULES. One `chatFiles` row is shared by hash across uploads, so a Worker-parser read and a document job (`agent/extraction-jobs.ts`), or
+ * two parser reads, can write the same row. WHO MAY WRITE is decided by `extractionJobId` alone, never by `extractionStatus`: a parser read is handed
+ * `null` or `abandoned:<id>` by its start (never a live id) and every parser write is conditional on that value; a job's writes, a Stop and an
+ * abandon are conditional on a live id, so they never match what a parser read holds. Where two parser reads overlap, the status
+ * is left as on origin/main: the last write wins.
+ *
+ *   States of a row:  (1) never had a job id        (2) job running: live id, `processing`      (3) completed by a job: live id, `completed`
+ *                     (4) `abandoned:<id>`, any status (the parser has it)   (5) cancelled: live id, `failed`, `cancelled`   (6) failed (live id, `failed` or `pending`)
+ *   X = the job id the caller's gate saw (absent: the gate threw). I = what the start left on the row, which the parser's own writes are conditional on.
+ *
+ *   writer                   | (1)                 | (2)                              | (3)       | (4)                    | (5), (6)                     |
+ *   -------------------------|---------------------|----------------------------------|-----------|------------------------|------------------------------|
+ *   parser start             | applies (as main)   | X = id: abandons the job, applies | refused   | applies if X is absent | applies if X = id or absent; |
+ *   (markExtractionProcessing)|                    | X absent or other: refused       |           | or = the marker        | the row is given up (4)      |
+ *   parser success / failure | applies, whatever   | dropped                          | dropped   | applies if I = marker  | dropped                      |
+ *   (saveExtractedText,      | the status (as main)|                                  |           |                        |                              |
+ *   markExtractionFailed)    |                     |                                  |           |                        |                              |
+ *   job start                | applies             | skips (the job stays)            | skips     | applies unless         | applies; the old job is      |
+ *   (startDocumentJob)       | unless `completed`  |                                  |           | `completed` (else skip)| told to stop                 |
+ *   job progress, done,      | dropped: orphan     | applies if the id matches        | orphan    | orphan                 | orphan (its output goes)     |
+ *   failed (queue, check)    |                     |                                  |           |                        |                              |
+ *   cancel (Stop)            | refused             | applies if the id matches        | refused   | refused                | refused                      |
+ *   abandon (the submit      | not applicable      | applies if the id matches; the   | the caller reads nothing: the row is another's, or gone  |
+ *   failed)                  |                     | caller then reads with the parser| (a Stop, a delete, a job that finished)                  |
+ *   scheduled check          | stops the chain     | settles the row, purges on a     | stops     | stops                  | stops                        |
+ *                            |                     | failure; reschedules itself      |           |                        |                              |
+ *
+ * One difference from origin/main for state (1): a row being deleted (`discardingAt`) is not marked `processing` (nothing reads it, and the read's
+ * own save is dropped there as on main).
+ */
 export const markExtractionProcessing = internalMutation
     .input({
-        /** The job id the caller's gate saw on the row (`null`: none). Absent: whatever the row has now, which a live job there is abandoned for. */
+        /** The job id the caller's gate saw on the row (`null`: none). Absent: the gate threw, and a row a job is reading or has read is left alone. */
         expectedJobId: v.optional(v.union(v.null(), v.string())),
         fileId: v.id("chatFiles"),
     })
@@ -1220,6 +1251,15 @@ export const markExtractionProcessing = internalMutation
             return { jobId: named, ok: false };
         }
 
+        // A job's text is the job's: a row it completed is never read again, and a row it is reading is only taken over by a caller that saw that job
+        // (its binding or secret is gone). A gate that threw saw nothing, so it abandons nothing.
+        if (
+            hasLiveDocumentJob(file) &&
+            (file.extractionStatus === "completed" || (args.expectedJobId === undefined && file.extractionStatus === "processing"))
+        ) {
+            return { jobId: named, ok: false };
+        }
+
         // A retry starts from a clean row: the last failure's wording goes while it reads again. The Worker parser is reading it now, so a job the row
         // still names (it failed or was stopped, this is the retry on the other path, or its binding or secret is gone) is given up: the row stops
         // naming it, its progress goes, and a run that may still be going is told to stop. Left as it was, the chip would offer to stop a read that is
@@ -1233,7 +1273,9 @@ export const markExtractionProcessing = internalMutation
                 extractionStatus: "processing",
                 ...(job !== undefined && { extractionJobId: jobId, extractionProgress: null }),
             } as never,
-            where: { discardingAt: null, extractionJobId: named },
+            // On a row with a job, the status read as well: a Stop or a finish that lands between the read and the write wins. A row with no job (or a
+            // given-up one) is written whatever its status, as on origin/main.
+            where: { discardingAt: null, extractionJobId: named, ...(job !== undefined && { extractionStatus: file.extractionStatus ?? null }) },
         });
 
         if (applied && job !== undefined) {
@@ -1282,7 +1324,9 @@ export const saveExtractedText = internalMutation
                 extractionReason: null,
                 extractionStatus: "completed",
             } as never,
-            where: { discardingAt: null, extractionJobId: args.ifJobId, extractionStatus: "processing" },
+            // The job id alone, not the status: another read of the parser may have set `failed` (a timeout) while this one was reading, and this text
+            // still stands, as on origin/main.
+            where: { discardingAt: null, extractionJobId: args.ifJobId },
         });
 
         if (!applied) {
@@ -1317,9 +1361,16 @@ export const markExtractionFailed = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
+
+        if (!file) {
+            return null;
+        }
+
+        // The job id alone, not the status: as on origin/main, a failure of one read marks the row failed after another read's text was saved.
         await ctx.db.patchIf("chatFiles", args.fileId, {
             patch: { extractionError: args.error, extractionReason: args.reason, extractionStatus: "failed" } as never,
-            where: { extractionJobId: args.ifJobId, extractionStatus: "processing" },
+            where: { extractionJobId: args.ifJobId },
         });
 
         return null;

@@ -18,6 +18,9 @@
  * What a job writes (`extracted/<fileId>/<jobId>/`) is nobody's once the row stops naming the job, or the row is gone. Three things empty it, none
  * of them a cron: a cancel ({@link cancelDocumentJob}, retried by the scheduler until the Worker answers), the consumer when a message names an
  * orphan job, and the file's erasure (`agent/files.ts#discardFileRow`). Every one of them spares the text key the row still names.
+ *
+ * Who may write the row, state by state, is the table "ROW WRITE RULES" above `markExtractionProcessing` in `agent/files.ts`: ownership is the job id the
+ * row names, never its status, so a row that never had a job is written by the parser exactly as it was before this file existed.
  */
 import { v } from "lunorash/server";
 
@@ -98,8 +101,11 @@ const claimKeyOf = (fileId: string, jobId: string): string => `${fileId}:${jobId
 const canCallWorker = (ctx: ActionContext): boolean => DOCUMENT_JOBS_SECRET !== "" && isServiceBound(ctx, "documentJobs");
 
 /**
- * Records object deletes (a key ending in `/` is a prefix) and schedules them, in the writing mutation's own transaction: a delete that fails is taken
- * up again by the sweep (`agent/files.ts#retryObjectDeletes`), which nothing in a scheduled check would do.
+ * Records object deletes (a key ending in `/` is a prefix) and schedules them, in the writing mutation: a delete that fails is taken up again by the
+ * sweep (`agent/files.ts#retryObjectDeletes`). The record is NOT in the same transaction as the write of the row that comes before it (`chatFiles` and
+ * `chatFileObjectDeletes` are both `.global()`, which share none): when it throws, the row's write stands. A queue message is then delivered again and
+ * empties the output as an orphan's; the scheduled check purges it itself ({@link failJobFromCheck}). It is not recorded BEFORE the write: a write
+ * that then lost would have a job that still runs emptied.
  */
 const recordObjectDeletes = async (ctx: Pick<MutationCtx, "db" | "now" | "scheduler">, keys: string[]): Promise<void> => {
     const deleteIds: Id<"chatFileObjectDeletes">[] = [];
@@ -225,14 +231,16 @@ export const startDocumentJob = internalMutation
  */
 export const abandonDocumentJob = internalMutation
     .input({ fileId: v.id("chatFiles"), jobId: v.string() })
-    .output(v.null())
+    .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
-        await ctx.db.patchIf("chatFiles", args.fileId, {
+        // Only a row still `processing` under this job: a Stop that came while the call was in flight, a delete, or a finish is not undone, and the
+        // caller then reads nothing.
+        const { applied } = await ctx.db.patchIf("chatFiles", args.fileId, {
             patch: { extractionJobId: abandonedMarkerOf(args.jobId), extractionProgress: null } as never,
-            where: { discardingAt: null, extractionJobId: args.jobId },
+            where: { discardingAt: null, extractionJobId: args.jobId, extractionStatus: "processing" },
         });
 
-        return null;
+        return applied;
     });
 
 /**
@@ -253,7 +261,7 @@ const moves = (progress: { pagesDone: number; pagesTotal: number } | undefined, 
     progress === undefined || message.pagesDone > progress.pagesDone || (progress.pagesTotal === 0 && message.pagesTotal > 0);
 
 /**
- * Applies one message of the Worker to the row, in one transaction. Dropped when the row is no longer `processing` or the message is a progress
+ * Applies one message of the Worker to the row, in one mutation (the row is written conditionally, so it is one write; the delete records that follow it are not in its transaction). Dropped when the row is no longer `processing` or the message is a progress
  * that does not go forward; an `orphan` when the row is gone or being deleted, names another job, or already failed this one. A `done` takes the
  * lease on the assembly and answers `assemble`; a lease held by another delivery answers `held`, and the next check settles it.
  * `heartbeat`: the check's own progress, which refreshes the row's sign of life even when no page was added.
@@ -425,6 +433,33 @@ const failJob = async (ctx: ActionContext, message: { fileId: Id<"chatFiles">; j
     await ctx.runMutation(internal.agent.extraction_jobs.applyExtractionMessage, { ...message, pagesDone: 0, pagesTotal: 0, type: "failed" });
 };
 
+/**
+ * Fails the row as {@link failJob} does, for the scheduled check, which then empties the job's output when the row no longer waits for it. The failure and the record of
+ * the delete are two writes to two `.global()` tables, which share no transaction: when the second throws, the first stands. On the queue a redelivery
+ * finds the row failed and empties the output as an orphan's; a check that throws is not repeated (the next one finds the row settled and stops), so
+ * the purge is made here, from the state the row is in AFTER the attempt, thrown or not. It is never made while the row still waits for the job: a
+ * failure that lost to another write (a finish, say) leaves a live job's output alone.
+ */
+const failJobFromCheck = async (ctx: ActionContext, message: { fileId: Id<"chatFiles">; jobId: string; reason: string }): Promise<void> => {
+    let failure: unknown;
+
+    try {
+        await failJob(ctx, message);
+    } catch (error) {
+        failure = error;
+    }
+
+    const waiting = await ctx.runQuery(internal.agent.extraction_jobs.documentJobLiveness, { fileId: message.fileId, jobId: message.jobId });
+
+    if (waiting === null && isSafeJobPath(message.fileId, message.jobId)) {
+        await purgeJobOutput(ctx, message.fileId, jobOutputPrefix(message.fileId, message.jobId));
+    }
+
+    if (failure !== undefined) {
+        throw failure;
+    }
+};
+
 /** Reads `done`'s output from R2 and settles the row. The lease is taken by {@link applyExtractionMessage}; it is given back if this throws, so a retry takes it. */
 const assembleAndFinish = async (ctx: ActionContext, args: { claimedAt: number; fileId: Id<"chatFiles">; jobId: string }): Promise<void> => {
     try {
@@ -516,7 +551,7 @@ const settleFromStatus = async (
     }
 
     if (state === "failed" || state === "cancelled") {
-        await failJob(ctx, { fileId: message.fileId, jobId: message.jobId, reason: reason ?? state });
+        await failJobFromCheck(ctx, { fileId: message.fileId, jobId: message.jobId, reason: reason ?? state });
 
         return;
     }
@@ -546,7 +581,7 @@ export const reconcileDocumentJob = internalAction
         const now = Date.now();
 
         if (now - live.startedAt > JOB_MAX_AGE_MS) {
-            await failJob(ctx, { fileId: args.fileId, jobId: args.jobId, reason: "job_timeout" });
+            await failJobFromCheck(ctx, { fileId: args.fileId, jobId: args.jobId, reason: "job_timeout" });
 
             return null;
         }
@@ -560,7 +595,7 @@ export const reconcileDocumentJob = internalAction
                 if (answer.ok) {
                     await settleFromStatus(ctx, message, answer.status);
                 } else if (answer.kind === "not_found") {
-                    await failJob(ctx, { fileId: args.fileId, jobId: args.jobId, reason: "container_failed" });
+                    await failJobFromCheck(ctx, { fileId: args.fileId, jobId: args.jobId, reason: "container_failed" });
                 }
             }
         } catch (error) {
@@ -669,17 +704,25 @@ export const submitDocumentJob = async (ctx: ActionContext, args: SubmitArgs): P
         console.error(
             `The document-jobs Worker did not take file ${args.fileId} (${answer.kind}${answer.status === undefined ? "" : `, ${String(answer.status)}`}); reading it with the parser`,
         );
-        await ctx.runMutation(internal.agent.extraction_jobs.abandonDocumentJob, { fileId: args.fileId, jobId });
+        const abandoned = await ctx.runMutation(internal.agent.extraction_jobs.abandonDocumentJob, { fileId: args.fileId, jobId });
+
         // It may have taken the job and lost the answer: stop it and empty what it wrote, with the scheduler's retries.
         await ctx.runMutation(internal.agent.extraction_jobs.requestDocumentJobCancel, { fileId: args.fileId, jobId, purge: "job" });
 
-        return { handled: false, seenJobId: abandonedMarkerOf(jobId) };
+        // The row was no longer waiting for the job (a Stop came while the call was in flight, the file is going, or something finished it): the
+        // parser reads nothing.
+        return abandoned ? { handled: false, seenJobId: abandonedMarkerOf(jobId) } : { handled: true };
     }
 
     // The file may have been deleted, or the row given another job, while the call was in flight: a cancel that came first found no job to stop (the
-    // Worker counts an unknown job as stopped) and the job was created after it. Stop it now.
-    if ((await ctx.runQuery(internal.agent.extraction_jobs.documentJobLiveness, { fileId: args.fileId, jobId })) === null) {
-        await ctx.runMutation(internal.agent.extraction_jobs.requestDocumentJobCancel, { fileId: args.fileId, jobId, purge: "job" });
+    // Worker counts an unknown job as stopped) and the job was created after it. Stop it now. This check never turns an accepted job into a read of
+    // the parser: when it throws, the row keeps the job, and the next scheduled check settles it.
+    try {
+        if ((await ctx.runQuery(internal.agent.extraction_jobs.documentJobLiveness, { fileId: args.fileId, jobId })) === null) {
+            await ctx.runMutation(internal.agent.extraction_jobs.requestDocumentJobCancel, { fileId: args.fileId, jobId, purge: "job" });
+        }
+    } catch (error) {
+        console.error(`Checking that file ${args.fileId} still waits for its accepted job ${jobId} failed:`, error);
     }
 
     return { handled: true };

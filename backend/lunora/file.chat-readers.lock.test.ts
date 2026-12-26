@@ -330,6 +330,29 @@ describe("a file a document job is reading", () => {
         await expect(as(OWNER).mutation(cancelChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(false);
     });
 
+    it("stops only a row a job is reading (row write rules): never a row with no job, one a job completed or failed, or one already stopped", async () => {
+        const stop = async () => await as(OWNER).mutation(cancelChatFileExtraction as never, { fileId: openFileId } as never);
+
+        // (1) no job id, the parser's read
+        await run(async (ctx) => await ctx.db.patch("chatFiles", openFileId, { extractionStatus: "processing" }));
+        await expect(stop()).resolves.toBe(false);
+
+        // (3) completed by a job
+        await jobOn(openFileId, { extractedText: "the text", extractionStatus: "completed" });
+        await expect(stop()).resolves.toBe(false);
+        expect(await fileRow(openFileId)).toMatchObject({ extractedText: "the text", extractionStatus: "completed" });
+
+        // (6) failed by a job
+        await jobOn(openFileId, { extractionReason: "unreadable", extractionStatus: "failed" });
+        await expect(stop()).resolves.toBe(false);
+        expect(await fileRow(openFileId)).toMatchObject({ extractionReason: "unreadable", extractionStatus: "failed" });
+
+        // (5) already stopped
+        await jobOn(openFileId, { extractionReason: "cancelled", extractionStatus: "failed" });
+        await expect(stop()).resolves.toBe(false);
+        expect(cancelJobs()).toHaveLength(0);
+    });
+
     it("stops the read: the row fails as cancelled, in the wording the chip shows, and the Worker is told once", async () => {
         await jobOn(openFileId);
 
