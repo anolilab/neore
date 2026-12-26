@@ -7,7 +7,7 @@ import { inflateRawSync } from "node:zlib";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
-import { setSchemaValidator, IdentityProvider as saml_IdentityProvider, SamlLib, ServiceProvider } from "samlify";
+import { IdentityProvider as saml_IdentityProvider, SamlLib, ServiceProvider } from "samlify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { selfSigned } from "../../test/self-signed";
@@ -546,8 +546,6 @@ describe("an organization's single sign-on", { timeout: 30_000 }, () => {
         /** An identity provider with a key pair and a certificate of its own. */
         const createIdentityProvider = () => {
             const { certificate, privateKey } = selfSigned();
-
-            setSchemaValidator({ validate: async () => "ok" });
 
             return saml_IdentityProvider({
                 entityID: ENTITY,
