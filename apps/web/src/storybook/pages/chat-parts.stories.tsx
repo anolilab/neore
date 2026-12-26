@@ -276,6 +276,69 @@ export const ToolCalls: Story = {
     ]),
 };
 
+const CODING_AGENT_RUN = {
+    _id: "coding_run_1",
+    agent: "claude_code",
+    baseBranch: "main",
+    canOpenPr: false,
+    createdAt: ago(HOUR),
+    diff: [
+        "diff --git a/src/title.ts b/src/title.ts",
+        "--- a/src/title.ts",
+        "+++ b/src/title.ts",
+        "@@ -1,3 +1,3 @@",
+        " // Names a chat.",
+        "-const size = text.length;",
+        "+const size = [...text].length;",
+        " save(size);",
+        "",
+    ].join("\n"),
+    diffTruncated: false,
+    error: null,
+    log: "Reading src/title.ts\nAll tests pass",
+    prPending: false,
+    prompt: "Count the characters of a title, not its code units.",
+    prUrl: null,
+    repoUrl: "https://github.com/octo/hello.git",
+    setupApprovalNeeded: null,
+    setupFix: null,
+    setupFixAllowed: false,
+    setupFixRunId: null,
+    setupFixRunIds: [],
+    status: "succeeded",
+    summary: "Titles count characters now.",
+} as unknown as ReturnOf<typeof api.coding_agents.functions.getRunByToolCall>;
+
+/** A coding agent's finished run in a reply, its log and its diff open: both keep their own colours inside the message's typography. */
+export const CodingAgentRunOpen: Story = {
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Log" }, PAGE_WAIT));
+        await userEvent.click(canvas.getByRole("button", { name: "Changes (1 file)" }));
+        await expect(await canvas.findByRole("log", { name: "Coding agent log" })).toBeVisible();
+
+        const hunk = await canvas.findByText("@@ -1,3 +1,3 @@");
+
+        // Clear of the message box: the contrast check skips text that something covers.
+        hunk.scrollIntoView({ block: "center" });
+        await expect(canvas.getByText("diff --git a/src/title.ts b/src/title.ts")).toBeVisible();
+    },
+    parameters: withMessages(
+        [
+            userMessage("Fix how titles are counted.", 0),
+            reply("I handed this to the coding agent.", 0, [
+                {
+                    input: { prompt: "Count the characters of a title, not its code units." },
+                    output: { runId: "coding_run_1" },
+                    state: "output-available",
+                    toolCallId: "call_coding",
+                    type: "tool-delegateToCodingAgent",
+                },
+            ]),
+        ],
+        lunora(api.coding_agents.functions.getRunByToolCall, CODING_AGENT_RUN),
+    ),
+};
+
 const TEAMMATE = "user_free";
 
 /** The chat's people list as the owner reads it: one teammate with write access. Names only matter here; the address stays out of the page. */
