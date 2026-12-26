@@ -16,6 +16,10 @@
                 "{projectRoot}/lunora.config.ts",
                 "{projectRoot}/package.json",
                 "{projectRoot}/wrangler.jsonc",
+                "{projectRoot}/tsconfig.json",
+                "{workspaceRoot}/tsconfig.base.json",
+                "{workspaceRoot}/packages/client-address/src/**/*.ts",
+                "{workspaceRoot}/packages/preview-wire/src/**/*.ts",
                 "{workspaceRoot}/pnpm-lock.yaml"
             ],
             "outputs": ["{projectRoot}/lunora/_generated/**"],

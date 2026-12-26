@@ -25,7 +25,7 @@ The rules for working in `backend/`. Each section's detail and reasoning are in
 ## Codegen
 
 ```bash
-cd backend && pnpm codegen     # lunora codegen, then backend/scripts/check-generated.mjs
+pnpm codegen:backend           # from the root: vis-cached, shared by all worktrees. `pnpm codegen` in backend/ always reruns
 ```
 
 - Never edit `_generated/`; fix non-compiling output in a `.d.ts`, our source, or upstream.
