@@ -79,7 +79,7 @@ export const fitVariables = (
         const name = fitText(variable.name, VARIABLE_NAME_BYTES);
         const value = fitText(variable.value, Math.max(256, share));
 
-        truncated = truncated || name.cut || value.cut;
+        truncated ||= name.cut || value.cut;
 
         return { name: name.text, value: value.text };
     });
@@ -115,7 +115,7 @@ export const capRecordsToFile = (read: Partial<Record<RecordSection, StoredRecor
 
         const rows: unknown[] = [];
         let sectionBytes = 0;
-        let cut = stored.cut;
+        let { cut } = stored;
 
         for (const row of stored.rows) {
             const bytes = recordRowFileBytes(row);

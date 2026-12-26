@@ -33,7 +33,7 @@ describe("fitText", () => {
     });
 
     it("counts the escapes JSON writes: control characters take six bytes each", () => {
-        const { cut, text } = fitText("\u0001".repeat(5000), 1000);
+        const { cut, text } = fitText("\u{1}".repeat(5000), 1000);
 
         expect(cut).toBe(true);
         expect(jsonBytes(text)).toBeLessThanOrEqual(1000);

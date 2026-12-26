@@ -93,15 +93,18 @@ describe("generateExportFile and the records", () => {
     });
 
     it("writes an empty block when no section was stored, as an export queued before the records had no such argument", async () => {
-        expect((await exportWith({})).records).toStrictEqual({});
-        expect((await exportWith({}, { recordSections: [] })).records).toStrictEqual({});
+        const without = await exportWith({});
+        const empty = await exportWith({}, { recordSections: [] });
+
+        expect(without.records).toStrictEqual({});
+        expect(empty.records).toStrictEqual({});
     });
 
     it("leaves out a section name this build does not know, and reads only what it was told is stored", async () => {
         const file = await exportWith(
             {
-                [recordsExportKey(PREFIX, "threadVariables")]: { cut: false, rows: [{ threadId: "chat-1" }] },
                 [`${PREFIX}records-apikey.json`]: { cut: false, rows: [{ key: "A-KEY-THAT-MUST-NOT-APPEAR" }] },
+                [recordsExportKey(PREFIX, "threadVariables")]: { cut: false, rows: [{ threadId: "chat-1" }] },
             },
             { recordSections: ["apikey", "threadVariables"] },
         );

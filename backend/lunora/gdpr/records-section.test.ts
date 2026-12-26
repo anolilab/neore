@@ -88,7 +88,11 @@ describe("the system prompt presets section", () => {
 
         expect(30).toBeGreaterThan(RECORD_PAGE_ROWS * 4);
         expect(cut).toBe(false);
-        expect(rows.map((row) => row["name"]).toSorted()).toStrictEqual(Array.from({ length: 30 }, (_unused, index) => `preset-${String(index)}`).toSorted());
+        const byText = (a: string, b: string): number => a.localeCompare(b);
+
+        expect(rows.map((row) => String(row["name"])).toSorted(byText)).toStrictEqual(
+            Array.from({ length: 30 }, (_unused, index) => `preset-${String(index)}`).toSorted(byText),
+        );
         expect(objects.get(keyOf("systemPromptPresets"))).not.toContain("OTHER-PERSON-SENTINEL");
     });
 
