@@ -254,13 +254,15 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
     };
 
     return (
-        <section
+        // A group, not a landmark: every review can have one.
+        <div
             aria-label={t`Changes since this review`}
             className={cn(
                 "not-prose @container mx-auto w-full max-w-(--thread-max-width) pb-[calc(var(--density-message-gap)+2rem)]",
                 // It belongs to the message above: it takes back the gap that message leaves for the next one (the last leaves none).
                 !isLast && "-mt-(--density-message-gap)",
             )}
+            role="group"
         >
             <div className="surface-raised overflow-hidden rounded-xl text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
@@ -322,7 +324,7 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                     </DialogPanel>
                 </DialogContent>
             </Dialog>
-        </section>
+        </div>
     );
 };
 

@@ -183,10 +183,10 @@ describe("thread relationships", () => {
 
         await expect(
             as(STRANGER).mutation(procedureAt("chat_functions", "createThreadRelationshipPublic"), { parentThreadId: victim, threadId: mine } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
         await expect(
             as(STRANGER).mutation(procedureAt("chat_functions", "createThreadRelationshipPublic"), { parentThreadId: mine, threadId: victim } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
 
         // A branch or side chat link is the server's record of a copy, which the past-chat search trusts: no caller writes one.
         await expect(
@@ -195,7 +195,7 @@ describe("thread relationships", () => {
                 parentThreadId: mine,
                 threadId: mineToo,
             } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.branchType") });
 
         // A request naming no type is stored as a comparison, never as the internal mutation's default `branch`.
         await as(STRANGER).mutation(procedureAt("chat_functions", "createThreadRelationshipPublic"), { parentThreadId: mine, threadId: mineToo } as never);
@@ -264,8 +264,14 @@ describe("thread sharing", () => {
     it("getThreadInvites (bearer tokens) is admin-only: a read grantee and a public-thread stranger are refused", async () => {
         const threadId = await seedShared();
 
-        await expect(as(GRANTEE).query(procedureAt("chat_sharing", "getThreadInvites"), { threadId } as never)).rejects.toThrow();
-        await expect(as(STRANGER).query(procedureAt("chat_sharing", "getThreadInvites"), { threadId } as never)).rejects.toThrow();
+        await expect(as(GRANTEE).query(procedureAt("chat_sharing", "getThreadInvites"), { threadId } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "Access denied to this thread",
+        });
+        await expect(as(STRANGER).query(procedureAt("chat_sharing", "getThreadInvites"), { threadId } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "Access denied to this thread",
+        });
         expect(await as(OWNER).query(procedureAt("chat_sharing", "getThreadInvites"), { threadId } as never)).toHaveLength(1);
     });
 
@@ -325,11 +331,22 @@ describe("slides", () => {
     it("a stranger can neither read nor change another user's deck; the owner can", async () => {
         const { presentationId, slideId, threadId } = await seedDeck();
 
-        await expect(as(STRANGER).query(procedureAt("chat_slides_functions", "getPresentation"), { presentationId } as never)).rejects.toThrow();
-        await expect(as(STRANGER).query(procedureAt("chat_slides_functions", "getPresentationSlides"), { presentationId } as never)).rejects.toThrow();
+        await expect(as(STRANGER).query(procedureAt("chat_slides_functions", "getPresentation"), { presentationId } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Presentation not found",
+        });
+        await expect(as(STRANGER).query(procedureAt("chat_slides_functions", "getPresentationSlides"), { presentationId } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Presentation not found",
+        });
         expect(await as(STRANGER).query(procedureAt("chat_slides_functions", "getGeneratingPresentation"), { threadId } as never)).toBeNull();
-        await expect(as(STRANGER).mutation(procedureAt("chat_slides_functions", "updateSlide"), { htmlContent: "pwned", slideId } as never)).rejects.toThrow();
-        await expect(as(STRANGER).mutation(procedureAt("chat_slides_functions", "deletePresentation"), { presentationId } as never)).rejects.toThrow();
+        await expect(
+            as(STRANGER).mutation(procedureAt("chat_slides_functions", "updateSlide"), { htmlContent: "pwned", slideId } as never),
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Slide not found" });
+        await expect(as(STRANGER).mutation(procedureAt("chat_slides_functions", "deletePresentation"), { presentationId } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Presentation not found",
+        });
 
         expect(await as(OWNER).query(procedureAt("chat_slides_functions", "getPresentation"), { presentationId } as never)).toMatchObject({ userId: OWNER });
         expect(await as(OWNER).query(procedureAt("chat_slides_functions", "getPresentationSlides"), { presentationId } as never)).toHaveLength(1);
@@ -351,7 +368,7 @@ describe("chat import", () => {
                 totalConversations: 1,
                 uploadId: `../${OWNER}/V1StGXR8_Z5jdHi6B-myT`,
             } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Upload not found" });
 
         const { jobId } = (await as(STRANGER).mutation(procedureAt("chat_import_functions", "startImportJob"), {
             provider: "chatgpt",
@@ -393,10 +410,10 @@ describe("projects and organizations", () => {
     it("createProject and createWorkflow refuse an organization that is not the caller's active one", async () => {
         await expect(
             as(STRANGER).mutation(procedureAt("projects_functions", "createProject"), { organizationId: OTHER_ORG, title: "planted" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "You do not have access to this organization" });
         await expect(
             as(STRANGER).mutation(procedureAt("workflow_functions", "createWorkflow"), { organizationId: OTHER_ORG, title: "planted" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "You do not have access to this organization" });
 
         await expect(
             as(OWNER).mutation(procedureAt("projects_functions", "createProject"), { organizationId: ACTIVE_ORG[OWNER], title: "mine" } as never),
@@ -413,7 +430,7 @@ describe("projects and organizations", () => {
                 moveThreadsToProjectId: victimProject,
                 projectId: ownProject,
             } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Project not found" });
         expect(await run(async (context) => await context.db.get("projects", ownProject))).not.toBeNull();
     });
 });
@@ -427,10 +444,10 @@ describe("thread-scoped rows keyed by an argument thread id", () => {
                 threadId: victim,
                 variables: [{ name: "x", value: "planted" }],
             } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
         await expect(
             as(STRANGER).mutation(procedureAt("prompts_functions", "updateThreadVariable"), { name: "x", threadId: victim, value: "planted" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
 
         await as(OWNER).mutation(procedureAt("prompts_functions", "setThreadVariables"), {
             threadId: victim,
@@ -482,10 +499,10 @@ describe("thread-scoped rows keyed by an argument thread id", () => {
 
         await expect(
             as(STRANGER).mutation(procedureAt("knowledge_functions", "attachToThread"), { knowledgeFileId: strangerFile, threadId: victim } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
         await expect(
             as(STRANGER).mutation(procedureAt("knowledge_functions", "detachFromThread"), { knowledgeFileId: ownerFile, threadId: victim } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
         await expect(as(STRANGER).query(procedureAt("knowledge_functions", "getThreadKnowledge"), { threadId: victim } as never)).rejects.toThrow(
             expect.objectContaining({ code: "NOT_FOUND" }),
         );
@@ -503,7 +520,7 @@ describe("thread-scoped rows keyed by an argument thread id", () => {
         ]);
         await expect(
             as(GRANTEE).mutation(procedureAt("knowledge_functions", "detachFromThread"), { knowledgeFileId: ownerFile, threadId: victim } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
     });
 });
 
@@ -552,7 +569,10 @@ describe("streams", () => {
     it("getStreamBody and getActiveStreamForThread refuse a stranger on a private thread", async () => {
         const { streamId, threadId } = await seedStream({});
 
-        await expect(as(STRANGER).query(procedureAt("chat_streaming", "getStreamBody"), { streamId } as never)).rejects.toThrow();
+        await expect(as(STRANGER).query(procedureAt("chat_streaming", "getStreamBody"), { streamId } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Stream not found",
+        });
         expect(await as(STRANGER).query(procedureAt("chat_streaming", "getActiveStreamForThread"), { threadId } as never)).toBeNull();
 
         expect(await as(OWNER).query(procedureAt("chat_streaming", "getActiveStreamForThread"), { threadId } as never)).toEqual({ streamId });
@@ -760,8 +780,14 @@ describe("vault files are private to their owner", () => {
     it("an org member gets nothing of another member's file; the owner and a chat grantee do", async () => {
         const { fileId } = await seedFile();
 
-        await expect(as(STRANGER).query(procedureAt("vault_functions", "getAttachment"), { attachmentId: fileId } as never)).rejects.toThrow();
-        await expect(as(STRANGER).query(procedureAt("vault_functions", "getStorageUrl"), { key: "owner-file" } as never)).rejects.toThrow();
+        await expect(as(STRANGER).query(procedureAt("vault_functions", "getAttachment"), { attachmentId: fileId } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "Not authorized to access this file",
+        });
+        await expect(as(STRANGER).query(procedureAt("vault_functions", "getStorageUrl"), { key: "owner-file" } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "Not authorized to access this file",
+        });
         expect(await as(STRANGER).query(procedureAt("vault_functions", "findAttachmentByKey"), { key: "owner-file" } as never)).toBeNull();
         expect(await as(STRANGER).query(procedureAt("vault_functions", "getAttachmentsForUser"), {} as never)).toEqual([]);
         expect(await as(STRANGER).query(procedureAt("vault_functions", "getAttachmentsForOrganization"), {} as never)).toEqual([]);
@@ -876,7 +902,10 @@ describe("remaining low findings", () => {
 
         await as(OWNER).mutation(procedureAt("pages_sharing", "removePageGrant"), { pageId, targetUserId: GRANTEE } as never);
 
-        await expect(as(STRANGER).action(procedureAt("pages_sharing", "acceptPageInvite"), { token: granteeInvite } as never)).rejects.toThrow();
+        await expect(as(STRANGER).action(procedureAt("pages_sharing", "acceptPageInvite"), { token: granteeInvite } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "This invite is not valid",
+        });
 
         // An invite from someone who still holds admin works.
         await expect(
@@ -1159,7 +1188,7 @@ describe("assistant reply edits run through row-level security", () => {
 
         await expect(
             as(STRANGER).mutation(procedureAt("agent_branches", "editAssistantReply"), { messageId: replyId, text: "hijack", threadId } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
 
         await as(OWNER).mutation(procedureAt("agent_branches", "editAssistantReply"), { messageId: replyId, text: "new", threadId } as never);
 
