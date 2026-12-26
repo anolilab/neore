@@ -20,7 +20,12 @@ const canonicalHost = (value: string): string | undefined => {
 
     const { hostname } = new URL(`http://${host}`);
 
-    return HOST.test(hostname) ? hostname : undefined;
+    // The URL parser also folds look-alikes (`ａｃｍｅ.com`) into plain letters. A name that is not written as it reads is nobody's address,
+    // label by label: only an international one (`xn--`) is read in another form than it was written.
+    const written = host.toLowerCase().split(".");
+    const isAsWritten = hostname.split(".").every((label, index) => label === written[index] || label.startsWith("xn--"));
+
+    return HOST.test(hostname) && isAsWritten ? hostname : undefined;
 };
 
 /**

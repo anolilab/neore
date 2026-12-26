@@ -9,8 +9,8 @@ const DomainProofMissingEmail = ({ domain, isLapsed, lapsesOn }: { domain: strin
         <BaseEmail previewText={title} title={title}>
             <Text style={styles.text}>
                 {isLapsed
-                    ? `The DNS record that proves ${domain} is your organization's has been missing for a week. People with an address of ${domain} can no longer use your organization's single sign-on.`
-                    : `Neore can no longer find the DNS record that proves ${domain} is your organization's. If it is not back by ${lapsesOn}, people with an address of ${domain} can no longer use your organization's single sign-on.`}
+                    ? `The DNS record that proves ${domain} is your organization's has been missing for a week. People with an address of ${domain} can no longer use your organization's single sign-on or join it without an invitation.`
+                    : `Neore can no longer find the DNS record that proves ${domain} is your organization's. If it is not back by ${lapsesOn}, people with an address of ${domain} can no longer use your organization's single sign-on or join it without an invitation.`}
             </Text>
             <Text style={styles.quiet}>
                 The record to add is in Settings, under Organization, in Company domains. If the domain is no longer yours, remove it there.

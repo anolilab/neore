@@ -47,8 +47,15 @@ const handlersFor = ({
             handlers: {
                 lunora: lunoraHandlers(
                     ...userFixtures(),
-                    lunora(functions.getOrganizationSecurity, { auditLogSince: null, canEdit: true, organizationId: ORGANIZATION.id, revision: 1, signInRule }),
-                    lunora(functions.getSecurityFeatures, { auditLog: false, signInRule: false, sso: true }),
+                    lunora(functions.getOrganizationSecurity, {
+                        auditLogSince: null,
+                        canEdit: true,
+                        domainJoin: false,
+                        organizationId: ORGANIZATION.id,
+                        revision: 1,
+                        signInRule,
+                    }),
+                    lunora(functions.getSecurityFeatures, { auditLog: false, domainJoin: true, signInRule: false, sso: true }),
                     lunora(domains.listDomains, listed),
                 ),
                 sso: [http.get("*/api/auth/organization-sso/get", () => HttpResponse.json({ connection, setup: SETUP }))],

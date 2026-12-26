@@ -110,6 +110,8 @@ describe(normalizeDomain, () => {
         "acme .com",
         "victim.com,b.attacker.com",
         "acme_.com",
+        "ａｃｍｅ.com",
+        "ａcme.рф",
     ])("refuses %s", (value) => {
         expect(normalizeDomain(value)).toBeUndefined();
     });
@@ -451,6 +453,31 @@ describe("an organization's domains", () => {
             await expect(rowsOf("organizationDomains")).resolves.toStrictEqual([]);
             await expect(rowsOf("ssoProvider")).resolves.toStrictEqual([]);
             await expect(rowsOf("account")).resolves.toMatchObject([{ providerId: "google" }]);
+        });
+
+        it("keeps an erased person's removal for a year", async () => {
+            const year = 365 * 24 * 60 * 60 * 1000;
+
+            await t.run(async (ctx: any) => {
+                for (const [addressDigest, age, userId] of [
+                    ["old-erased", year + 1000, undefined],
+                    ["old", year + 1000, ADMIN],
+                    ["new-erased", year - 60_000, undefined],
+                ] as const) {
+                    await ctx.db.insert("organizationExclusions", {
+                        addressDigest,
+                        createdAt: Date.now() - age,
+                        organizationId: ORG,
+                        ...(userId && { userId }),
+                    });
+                }
+
+                await ctx.runMutation(sweepOrphanedOrganizationSecurity, { table: "organizationExclusions" });
+            });
+
+            const rows = await rowsOf("organizationExclusions");
+
+            expect(new Set(rows.map((row: { addressDigest: string }) => row.addressDigest))).toStrictEqual(new Set(["new-erased", "old"]));
         });
 
         it("is swept once the organization is gone, and never before", async () => {

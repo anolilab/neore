@@ -574,6 +574,8 @@ export const UNPOLICED_TABLES: Record<string, string> = {
         "an organization's audit log; written past RLS by `organization-security/audit-record.ts`, read only by the procedures of `audit-log.ts`, which prove the owner role",
     organizationDomains:
         "the domains an organization proved; read and written only by the procedures of `organization-security/domains.ts`, which prove the owner role, and by better-auth's adapter",
+    organizationExclusions:
+        "whom an owner removed; written by better-auth's member routes, read only to decide whether the caller may join by their address, and never answered to anyone",
     organizationPolicies: "an organization's policy document; the owner writes and any member reads, both decided by the caller's active-organization role",
     organizationPolicyCreations:
         "the exclusive admission for an organization's first policy row; internal to `setOrganizationPolicy`, no client reads or writes it",

@@ -24,6 +24,7 @@ import { useOwnedOrganizationSecurity } from "../hooks/use-organization-security
 import { organizationSsoKey } from "../hooks/use-organization-sso";
 import CardReadError from "./card-read-error";
 import CopyField from "./copy-field";
+import DomainJoinRow from "./domain-join-row";
 
 type Domain = ReturnOf<typeof api.organization_security.domains.listDomains>[number];
 
@@ -106,7 +107,7 @@ const DomainRow = ({ domain, onChanged, organizationId }: { domain: Domain; onCh
                 confirmLabel={t`Remove`}
                 description={
                     domain.isVerified
-                        ? t`Your identity provider no longer signs in people with an address of ${domain.domain}. You can verify the domain again later.`
+                        ? t`People with an address of ${domain.domain} can no longer use your single sign-on or join without an invitation. Members stay. You can verify the domain again later.`
                         : t`The record you added to its DNS will no longer be accepted.`
                 }
                 destructive
@@ -144,7 +145,7 @@ const OwnedDomainsCard = ({
         return <CardReadError className={className} classNames={classNames} onRetry={async () => await refetch()} title={t`Company domains`} />;
     }
 
-    const canAdd = security.features?.sso === true;
+    const canAdd = security.features?.sso === true || security.features?.domainJoin === true;
 
     // A domain that is listed stays in reach when the feature is taken away, so the owner can remove it.
     if (domains === undefined || (domains.length === 0 && !canAdd)) {
@@ -175,10 +176,13 @@ const OwnedDomainsCard = ({
         <SettingsCard
             className={className}
             classNames={classNames}
-            description={t`Prove that a domain is your organization's. Single sign-on works for addresses of verified domains only.`}
+            description={t`Prove that a domain is your organization's. Only people with an address of a verified domain can use single sign-on, or join without an invitation.`}
             title={t`Company domains`}
         >
             <CardContent>
+                {(security.features?.domainJoin === true || security.rules.domainJoin) && (
+                    <DomainJoinRow domains={domains.filter((domain) => domain.isVerified).map((domain) => domain.domain)} security={security} />
+                )}
                 {domains.map((domain) => (
                     <DomainRow domain={domain} key={domain.id} onChanged={refresh} organizationId={security.organizationId} />
                 ))}

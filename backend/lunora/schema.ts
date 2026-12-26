@@ -2972,6 +2972,23 @@ export const schema = defineSchema({
         .index("organizationId", ["organizationId"])
         .index("verifiedDomain", ["verifiedDomain"], { unique: true }),
 
+    /**
+     * People an owner removed from an organization: their address is still of its domain, so without this row they could join again by
+     * themselves (`auth/domain-join.ts`). An invitation they accept takes it away.
+     */
+    organizationExclusions: defineTable({
+        /** Who, by a keyed digest of their address (`auth/lib/excluded-address.ts`): it also finds them with a new account. */
+        addressDigest: v.string(),
+        createdAt: v.number(),
+        organizationId: v.string(),
+        /** Their account, until it is erased. The row then lapses 12 months after the removal (`organization-security/erase.ts`). */
+        userId: v.optional(v.string()),
+    })
+        .externallyManaged()
+        .global()
+        .index("organizationId_addressDigest", ["organizationId", "addressDigest"], { unique: true })
+        .index("userId", ["userId"]),
+
     organizationPolicies: defineTable({
         // The policy as canonical JSON text, written only after `auth/lib/organization-policy.ts`
         // accepted it. Text, not a typed object, so the parser stays the one place that knows its shape.
@@ -3007,6 +3024,8 @@ export const schema = defineSchema({
     organizationSecurity: defineTable({
         /** When the owner turned the audit log on; unset keeps none (`organizationAuditEvents`). */
         auditLogSince: v.optional(v.number()),
+        /** People with an address of a proved domain may join by themselves (`auth/domain-join.ts`). */
+        domainJoin: v.optional(v.boolean()),
         organizationId: v.string(),
         // Moves on every write, so a screen never overwrites a change it did not see.
         revision: v.number(),

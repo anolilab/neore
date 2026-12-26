@@ -147,3 +147,32 @@ export const listAuditEventsForExport = internalQuery
             }),
         };
     });
+
+/** The other rows of an organization that name the person, in the shape of its log. A person is in few organizations: one page is all. */
+export const listOrganizationRecordsForExport = internalQuery
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.array(
+            v.object({
+                at: v.optional(v.number()),
+                kind: v.union(v.literal("member.kept_out"), v.literal("sso.connected")),
+                organizationId: v.string(),
+                role: v.union(v.literal("actor"), v.literal("subject")),
+            }),
+        ),
+    )
+    .query(async ({ args: { userId }, ctx }) => {
+        const [exclusions, providers] = await Promise.all([
+            ctx.db.organizationExclusions.findMany({ consistency: "primary", limit: EXPORT_PAGE, where: { userId } }),
+            ctx.db.ssoProvider.findMany({ consistency: "primary", limit: EXPORT_PAGE, where: { userId } }),
+        ]);
+
+        return [
+            ...exclusions.page.map((row) => {
+                return { at: row.createdAt, kind: "member.kept_out" as const, organizationId: row.organizationId, role: "subject" as const };
+            }),
+            ...providers.page.map((row) => {
+                return { kind: "sso.connected" as const, organizationId: row.organizationId ?? "", role: "actor" as const };
+            }),
+        ];
+    });

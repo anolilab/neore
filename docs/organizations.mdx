@@ -291,7 +291,7 @@ Leave the record in place. Neore looks for it every day; if it is gone, the owne
 
 - Your provider signs in addresses of your verified domains only, and only people who are in the organization.
 - Someone who already has a Neore account accepts the organization's invitation first, signed in the way they are used to.
-- It does not create accounts on its own: someone without one needs an invitation to Neore and an open invitation to the organization.
+- It creates accounts only for people who hold an invitation to Neore and one to the organization, unless you [let people with a company address join](#let-people-join-with-their-company-address).
 - Removing someone from the organization ends this way in for them, even while your provider still knows them. The other way around, disabling someone
   at your provider stops new sign-ins, but ends no session and no API key: remove them from the organization as well.
 - Connect a provider that your organization runs, or a tenant of its own. On an issuer that strangers share, anybody could claim one of your addresses.
@@ -303,6 +303,19 @@ Leave the record in place. Neore looks for it every day; if it is gone, the owne
 - An owner can still sign in with two-factor, so an outage of your provider does not lock the organization out. Set two-factor up before you need it.
 - API keys and paired computers of a member work once the member has signed in this way.
 - If you remove the connection or the last verified domain while it is required, every member needs two-factor sign-in instead.
+
+### Let People Join With Their Company Address
+
+With a [verified domain](#company-domains-and-single-sign-on), an owner can turn on **Let people with a company address join** (Settings → Organization →
+**Company domains**). It is off until an owner turns it on, and Neore stays invitation-only for everyone else.
+
+- **Someone without a Neore account** signs in with a link or a code sent to their company address, or with your single sign-on. Their account is created, and they are a member
+  from the start. A sign-up with a password still needs an invitation, because it proves no address.
+- **Someone with an account** finds your organization in Settings → Organizations and joins it there. Nobody is added to an organization without their own doing.
+- They join as a member, never as an admin. The limit of 100 members holds, and on a paid plan each new member is a seat.
+- Whoever you remove from the organization cannot come back this way, not with a new account either. Invite them if they should. Close their mailbox too: an
+  alias you set up for them is another address to Neore.
+- If the domain is no longer verified, nobody new can join. Members stay.
 
 ### Organization Settings
 

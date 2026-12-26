@@ -33,6 +33,8 @@ import { cliDeviceAuth } from "./auth/cli-device-auth";
 import { guestConversion } from "./auth/guest-conversion";
 import type { AuditSink } from "./auth/organization-audit";
 import { createAuditSink, organizationAudit } from "./auth/organization-audit";
+import type { DomainJoinReader } from "./auth/domain-join";
+import { createDomainJoinReader, domainJoin } from "./auth/domain-join";
 import { organizationSso } from "./auth/organization-sso";
 import { organizationAccessGuard, rememberPasskeyVerification, SESSION_PROOF_FIELDS } from "./auth/organization-access-guard";
 import type { AccessReader } from "./organization-security/access-reader";
@@ -222,6 +224,8 @@ interface AuthOptionHooks {
     accessReader?: AccessReader;
     /** Where the audit log of a person's organizations hears of better-auth's own routes (`auth/organization-audit.ts`). */
     auditSink?: AuditSink;
+    /** Which organization people with an address of a domain may join (`auth/domain-join.ts`). Unset: none. */
+    domainJoinReader?: DomainJoinReader;
     /** A headless machine pairing itself by code (`auth/cli-device-auth.ts`); both run on the account's shard. */
     hostPairing?: HostPairingOptions;
     /** An anonymous user converted to a real account (a NEW user). See `lib/account-merge.ts`. */
@@ -466,7 +470,16 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 onChanged: async ({ actorId, kind, organizationId, protocol }) => {
                     await hooks.auditSink?.({ accountId: actorId, actorId, kind, organizationId, ...(protocol && { to: protocol }) });
                 },
+                ...(hooks.domainJoinReader && { joins: hooks.domainJoinReader }),
                 siteUrl: SITE_URL,
+            }),
+            // Joining by a proved company address (`auth/domain-join.ts`). After the provider above, which vouches for its addresses, and before the gate it opens.
+            domainJoin({
+                onJoined: async ({ organizationId, role, userId }) => {
+                    await queueSeatSync(organizationId);
+                    await hooks.auditSink?.({ accountId: userId, actorId: userId, kind: "member.joined", organizationId, to: role });
+                },
+                ...(hooks.domainJoinReader && { read: hooks.domainJoinReader }),
             }),
             // `GET /sign-in-methods`, the verified-email rule for OAuth first
             // sign-in and the guest refusal under the invite gate, and no passkeys for guests.
@@ -772,6 +785,7 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
         ...buildAuthOptions({
             accessReader: accessReaderFor(env.DB as unknown as Parameters<typeof accessReaderFor>[0]),
             auditSink: createAuditSink(env.DB as unknown as Parameters<typeof createAuditSink>[0]),
+            domainJoinReader: createDomainJoinReader(env.DB as unknown as Parameters<typeof createDomainJoinReader>[0]),
             // A machine that pairs itself by code is registered on its owner's shard. BOTH steps carry
             // `{ shardKey: userId }`: a revocation (`devicePairingRevocations`) only stops a registration that
             // runs on the same shard as the revoke.

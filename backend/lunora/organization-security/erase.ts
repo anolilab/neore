@@ -22,7 +22,10 @@ const SWEEP_ERASES = 1;
 const ERASE_PAGE = 10;
 
 /** Tables with rows of an organization that end with it, in the order the sweep reads them. */
-const SWEPT_TABLES = ["organizationSecurity", "organizationDomains", "ssoProvider"] as const;
+const SWEPT_TABLES = ["organizationSecurity", "organizationDomains", "organizationExclusions", "ssoProvider"] as const;
+
+/** How long an owner's removal keeps an address out after the person erased their account: nobody can ask for its removal by name any more. */
+const ERASED_EXCLUSION_MS = 365 * 24 * 60 * 60 * 1000;
 
 /**
  * Removes an organization's rules, domains and identity provider, with the sign-ins linked to it, one step a call: `hasMore` asks for the
@@ -52,7 +55,17 @@ const eraseOrganization = async (ctx: MutationCtx, organizationId: string): Prom
         await ctx.db.delete("organizationDomains", domain._id);
     }
 
-    if (domains.length === ERASE_PAGE) {
+    if (domains.length > 0) {
+        return { hasMore: true };
+    }
+
+    const { page: exclusions } = await ctx.db.organizationExclusions.findMany({ consistency: "primary", limit: ERASE_PAGE, where: { organizationId } });
+
+    for (const exclusion of exclusions) {
+        await ctx.db.delete("organizationExclusions", exclusion._id);
+    }
+
+    if (exclusions.length > 0) {
         return { hasMore: true };
     }
 
@@ -116,6 +129,10 @@ const readPage = async (db: MutationCtx["db"], table: (typeof SWEPT_TABLES)[numb
         return await db.organizationDomains.findMany(page);
     }
 
+    if (table === "organizationExclusions") {
+        return await db.organizationExclusions.findMany(page);
+    }
+
     return table === "ssoProvider" ? await db.ssoProvider.findMany(page) : await db.organizationSecurity.findMany(page);
 };
 
@@ -123,13 +140,27 @@ const readPage = async (db: MutationCtx["db"], table: (typeof SWEPT_TABLES)[numb
 export const sweepOrphanedOrganizationSecurity = internalMutation
     .input({
         cursor: v.optional(v.string()),
-        table: v.optional(v.union(v.literal("organizationSecurity"), v.literal("organizationDomains"), v.literal("ssoProvider"))),
+        table: v.optional(
+            v.union(v.literal("organizationSecurity"), v.literal("organizationDomains"), v.literal("organizationExclusions"), v.literal("ssoProvider")),
+        ),
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const table = args.table ?? SWEPT_TABLES[0];
         const page = await readPage(ctx.db, table, args.cursor);
         const organizationIds = [...new Set(page.page.flatMap((row) => (row.organizationId === undefined ? [] : [row.organizationId])))];
+
+        if (table === "organizationExclusions") {
+            const { page: lapsed } = await ctx.db.organizationExclusions.findMany({
+                limit: ERASE_PAGE,
+                where: { createdAt: { lt: ctx.now - ERASED_EXCLUSION_MS }, userId: { isNull: true } },
+            });
+
+            for (const row of lapsed) {
+                await ctx.db.delete("organizationExclusions", row._id);
+            }
+        }
+
         const gone = await goneOrganizations(ctx.db, organizationIds);
         const now = gone.slice(0, SWEEP_ERASES);
         let hasMore = gone.length > now.length;

@@ -76,7 +76,8 @@ export const addDomain = authAction
 
         const caller = await callerOf(ctx, args.organizationId);
 
-        if (!(await isSecurityFeatureOn("sso", caller))) {
+        // Either of the two features that need a proved domain.
+        if (!(await isSecurityFeatureOn("sso", caller)) && !(await isSecurityFeatureOn("domainJoin", caller))) {
             throw new LunoraError("FORBIDDEN", "This feature is not available for your organization");
         }
 

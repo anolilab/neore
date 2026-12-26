@@ -400,15 +400,22 @@ export const collectSharingHistory = internalAction.input({ userId: v.string() }
     return [...asActor, ...asSubject].toSorted((left, right) => left.at - right.at);
 });
 
-/** What the audit logs of the user's organizations say about them: what, when, and whether they did it. No other person in it. */
+/**
+ * What the audit logs of the user's organizations say about them: what, when, and whether they did it. No other person in it. With the
+ * two records that name them outside the log: an organization that keeps them out, and an identity provider they connected.
+ */
 export const collectOrganizationAuditEvents = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
     const pagesOf = async (role: "actor" | "subject") =>
         await readAllPages(
             async (cursor) => await context.runQuery(internal.organization_security.audit_gdpr.listAuditEventsForExport, { cursor, role, userId }),
         );
-    const events = [...(await pagesOf("actor")), ...(await pagesOf("subject"))];
+    const events = [
+        ...(await context.runQuery(internal.organization_security.audit_gdpr.listOrganizationRecordsForExport, { userId })),
+        ...(await pagesOf("actor")),
+        ...(await pagesOf("subject")),
+    ];
 
-    return events.toSorted((left, right) => left.at - right.at);
+    return events.toSorted((left, right) => (left.at ?? 0) - (right.at ?? 0));
 });
 
 export const collectConversations = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {

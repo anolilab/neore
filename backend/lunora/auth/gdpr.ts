@@ -76,20 +76,22 @@ export const readIdentityRows = async (ctx: MutationCtx, { userEmail, userId }: 
     const id = userId as Id<"user">;
     const email = userEmail.trim().toLowerCase();
 
-    const [twoFactors, passkeys, deviceCodes, members, memberCredits, teamMembers, apiKeys, invitations, signUpInvitations, ssoProviders] = await Promise.all([
-        ctx.db.twoFactor.findMany({ limit: BATCH, where: { userId: id } }).then((result) => result.page),
-        ctx.db.passkey.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-        ctx.db.deviceCode.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-        ctx.db.member.findMany({ limit: BATCH, where: { userId: id } }).then((result) => result.page),
-        ctx.db.memberCredits.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-        ctx.db.teamMember.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-        ctx.db.apikey.findMany({ limit: BATCH, where: { referenceId: userId } }).then((result) => result.page),
-        email ? ctx.db.invitation.findMany({ limit: BATCH, where: { email } }).then((result) => result.page) : Promise.resolve([]),
-        email ? ctx.db.signUpInvitation.findMany({ limit: BATCH, where: { email } }).then((result) => result.page) : Promise.resolve([]),
-        ctx.db.ssoProvider.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
-    ]);
+    const [twoFactors, passkeys, deviceCodes, members, memberCredits, teamMembers, apiKeys, invitations, signUpInvitations, ssoProviders, exclusions] =
+        await Promise.all([
+            ctx.db.twoFactor.findMany({ limit: BATCH, where: { userId: id } }).then((result) => result.page),
+            ctx.db.passkey.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+            ctx.db.deviceCode.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+            ctx.db.member.findMany({ limit: BATCH, where: { userId: id } }).then((result) => result.page),
+            ctx.db.memberCredits.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+            ctx.db.teamMember.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+            ctx.db.apikey.findMany({ limit: BATCH, where: { referenceId: userId } }).then((result) => result.page),
+            email ? ctx.db.invitation.findMany({ limit: BATCH, where: { email } }).then((result) => result.page) : Promise.resolve([]),
+            email ? ctx.db.signUpInvitation.findMany({ limit: BATCH, where: { email } }).then((result) => result.page) : Promise.resolve([]),
+            ctx.db.ssoProvider.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+            ctx.db.organizationExclusions.findMany({ limit: BATCH, where: { userId } }).then((result) => result.page),
+        ]);
 
-    return { apiKeys, deviceCodes, invitations, memberCredits, members, passkeys, signUpInvitations, ssoProviders, teamMembers, twoFactors };
+    return { apiKeys, deviceCodes, exclusions, invitations, memberCredits, members, passkeys, signUpInvitations, ssoProviders, teamMembers, twoFactors };
 };
 
 export type IdentityRows = Awaited<ReturnType<typeof readIdentityRows>>;
@@ -140,6 +142,11 @@ export const deleteIdentityRows = async (ctx: MutationCtx, rows: IdentityRows): 
 
     for (const row of rows.signUpInvitations) {
         await ctx.db.delete("signUpInvitation", row._id);
+    }
+
+    for (const row of rows.exclusions) {
+        // The organization's decision outlives the account, without naming it: otherwise a new account with the same address would undo it.
+        await ctx.db.patch("organizationExclusions", row._id, { userId: null as never });
     }
 
     // The identity provider is the organization's and stays: only who connected it is forgotten.
