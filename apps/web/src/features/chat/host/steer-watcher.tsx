@@ -7,6 +7,8 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import { dropSteer, returnSteer } from "./steer-attempts";
 
+const ANSWERED: ReadonlySet<string> = new Set(["delivered", "failed", "unknown"]);
+
 /**
  * Reads whether the computer took the call of words added to a turn, and settles them: taken, or taken and lost (`unknown`: the agent may have them), they are
  * forgotten; a call it never took gives the words back. Draws nothing. One per steer, so two adds are each followed; it lives with the composer of the chat,
@@ -20,7 +22,7 @@ export const SteerWatcher: FC<{ callId: string; id: string; threadId: string }> 
     });
 
     useEffect(() => {
-        if (delivery === undefined || delivery === null || delivery === "pending") {
+        if (delivery === undefined || delivery === null || !ANSWERED.has(delivery)) {
             return;
         }
 

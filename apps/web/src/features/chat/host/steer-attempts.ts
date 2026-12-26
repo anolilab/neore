@@ -59,9 +59,9 @@ export const hasSteerAttempt = (threadId: string, text: string): boolean => useS
 /** The words were taken, or refused for good: the next send of them is a new message. */
 export const settleSteerRequest = (threadId: string, text: string): void => {
     useSteerStore.setState(({ ids }) => {
-        const { [keyOf(threadId, text)]: _settled, ...rest } = ids;
+        const key = keyOf(threadId, text);
 
-        return { ids: rest };
+        return { ids: Object.fromEntries(Object.entries(ids).filter(([known]) => known !== key)) };
     });
 };
 

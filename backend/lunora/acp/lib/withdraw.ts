@@ -74,7 +74,7 @@ export const withdrawSend = async (ctx: MutationCtx, stream: Stream, now: number
     await withdraw(ctx, stream.threadId as Id<"threads">, now, "Stopped", (call) => call.toolName === "acp_send" && turnIdOf(call) === stream.hostTurnId);
 };
 
-/** {@link withdrawSteersOfThread} for the thread of a turn that ended. */
+/** Expires the unclaimed steers of the thread of a turn that ended (`withdrawSteersOfThread`). */
 export const withdrawSteers = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
     await withdrawSteersOfThread(ctx, stream.threadId as Id<"threads">, now);
 };

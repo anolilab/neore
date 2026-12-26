@@ -1031,35 +1031,6 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         sendLabel = t`Queue`;
     }
 
-    /** Enter and the primary button do the same: interrupt while steering, otherwise queue or send. */
-    const sendOrInterrupt = () => {
-        // `/fork` is never sent to the agent, queued or steered in: it forks or says why it cannot.
-        if (ownsFork && isForkAttempt(text)) {
-            runForkCommand();
-
-            return;
-        }
-
-        // Words an "Add to this turn" may have put into the turn are tried again under the same id, never sent again as another message.
-        if (hasSteerAttempt(threadId, composed)) {
-            void steerNow();
-
-            return;
-        }
-
-        if (steering) {
-            interrupt();
-
-            return;
-        }
-
-        submit(
-            composed,
-            text,
-            quotes.map((quote) => quote.id),
-        );
-    };
-
     /**
      * Add to this turn: the words go into the turn that runs, and the agent takes them at its next step (never inside a tool). The box is cleared once the backend has
      * handed them to the computer, which says nothing of whether the agent applied them: they show in the reply when it does, and a Stop or the end of the turn
@@ -1151,6 +1122,35 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         if (queue.items.length > 0) {
             setQueueError(messages[result.error]);
         }
+    };
+
+    /** Enter and the primary button do the same: interrupt while steering, otherwise queue or send. */
+    const sendOrInterrupt = () => {
+        // `/fork` is never sent to the agent, queued or steered in: it forks or says why it cannot.
+        if (ownsFork && isForkAttempt(text)) {
+            runForkCommand();
+
+            return;
+        }
+
+        // Words an "Add to this turn" may have put into the turn are tried again under the same id, never sent again as another message.
+        if (hasSteerAttempt(threadId, composed)) {
+            void steerNow();
+
+            return;
+        }
+
+        if (steering) {
+            interrupt();
+
+            return;
+        }
+
+        submit(
+            composed,
+            text,
+            quotes.map((quote) => quote.id),
+        );
     };
 
     const slash = slashAtCursor(text, cursor);
