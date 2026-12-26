@@ -1463,6 +1463,30 @@ describe("coding agents on a server", () => {
                     expect(vi.mocked(commitAndPush).mock.calls[0]?.[0].signal?.aborted).toBe(true);
                 });
 
+                it("refuses a restore that waited for its root's lock and gets it only afterwards", async () => {
+                    const folder = latch();
+                    const lock = vi.spyOn(WorktreeLocks.prototype, "run").mockImplementationOnce(async (_key, work) => {
+                        await folder.opened;
+
+                        return await work();
+                    });
+                    const restoring = deliver("c13", { checkpointId: `ckpt_${"e".repeat(40)}`, dryRun: false, kind: "restore", planToken: "a".repeat(64), selected: [0] });
+
+                    await vi.waitFor(() => expect(lock).toHaveBeenCalledOnce());
+                    lock.mockRestore();
+                    core.removalNoticeHolds.mockReturnValue(true);
+                    await contact();
+                    // The folder's switch is on: without the removal the answer is that the checkpoint is not there.
+                    const approved = JSON.parse(core.acpView()) as object;
+
+                    core.acpView.mockReturnValue(JSON.stringify({ ...approved, folderFeatures: { f1: { checkpoints: true } } }));
+
+                    folder.open();
+                    await restoring;
+
+                    expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not_enabled");
+                });
+
                 it("is left running when the notice does not hold", async () => {
                     core.removalNoticeHolds.mockReturnValue(false);
                     await contact();

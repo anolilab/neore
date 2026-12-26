@@ -34,6 +34,8 @@ export interface World {
         crashAfterWrite: number | undefined;
         enabled: boolean;
         failWriteAfter: number | undefined;
+        /** The pairing that restore calls are signed under is over. */
+        withdrawn: boolean;
     };
     shared: string[];
     write: (relativePath: string, content: Buffer | string) => void;
@@ -81,7 +83,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
     mkdirSync(folder, { recursive: true });
     mkdirSync(dataDirectory, { recursive: true });
 
-    const set: World["set"] = { beforeStat: undefined, beforeWrite: undefined, busy: false, crashAfterWrite: undefined, enabled: true, failWriteAfter: undefined };
+    const set: World["set"] = { beforeStat: undefined, beforeWrite: undefined, busy: false, crashAfterWrite: undefined, enabled: true, failWriteAfter: undefined, withdrawn: false };
     const shared = options.shared?.(folder, dataDirectory) ?? [folder];
     let writes = 0;
     const looks = new Map<string, number>();
@@ -161,6 +163,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
         hold: options.hold,
         isGone: options.isGone,
         isSecret,
+        isWithdrawn: () => set.withdrawn,
         limits: options.limits,
         locks: options.locks,
         onOverBudget: options.onOverBudget,

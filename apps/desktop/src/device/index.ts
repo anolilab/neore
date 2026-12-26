@@ -808,6 +808,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             enabled: (folderId) => view().folderFeatures?.[folderId]?.checkpoints === true,
             hold: (root) => state.acp?.holdHooks(root) ?? (() => {}),
             isGone: async (root) => await isWorktreeGone(view(), root),
+            // As `beginRun` judges a commit.
+            isWithdrawn: () => unpairing || isPairingRemoved(),
             locks: worktreeLocks,
             log: (line) => console.error(line),
             onOverBudget: switchCheckpointsOff,

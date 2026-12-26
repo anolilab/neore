@@ -52,6 +52,8 @@ export interface CheckpointsDependencies {
     /** Whether a root is a worktree that is certainly gone (`gone.ts`): its store goes too. */
     isGone?: (root: RootIds) => Promise<boolean>;
     isSecret?: SecretTest;
+    /** Whether the pairing that restore calls are signed under is over (an unpair is under way, or the account removed this computer): one that has not begun to write is refused. */
+    isWithdrawn?: () => boolean;
     /** What each store may keep; tests swap it. */
     limits?: PruneLimits;
     /** The root's lock, shared with whatever else works in a root. Captures and restores take it one at a time. */
@@ -68,6 +70,9 @@ export interface CheckpointsDependencies {
 }
 
 type Refusal = Exclude<RestorePhrase, "partly_restored" | "planned" | "restored">;
+
+/** Why a restore, or the finishing or undoing of one, may not start in a root now. */
+type Blocked = "not_enabled" | "session_running";
 
 export type PlanResult = { phrase: Refusal; status: "refused" } | { plan: Plan; status: "planned" };
 
@@ -332,6 +337,11 @@ export class Checkpoints {
                 return { phrase: "folder_changed", status: "refused" };
             }
 
+            // The folder was read since the first look. From here a restore is finished, not cut: half of one would be neither state.
+            if (this.deps.isWithdrawn?.() === true) {
+                return { phrase: "not_enabled", status: "refused" };
+            }
+
             // Refused above without a file touched, so the root's hooks were not held for it: from here files change.
             return await this.holding(root, async () => {
                 const restoreId = randomBytes(8).toString("hex");
@@ -406,7 +416,7 @@ export class Checkpoints {
     }
 
     /** Why a restore, or the finishing or undoing of one, may not start in this root now: its switch is off, or a session or a commit of it runs. */
-    public blockedNow(root: CheckpointRoot): "not_enabled" | "session_running" | undefined {
+    public blockedNow(root: CheckpointRoot): Blocked | undefined {
         return this.blockedFor(root);
     }
 
@@ -542,12 +552,17 @@ export class Checkpoints {
     }
 
     /** Why a restore of this root may not start now: its switch is off (or the platform has no checkpoints), or a session of it runs. */
-    private blockedFor(root: CheckpointRoot): "not_enabled" | "session_running" | undefined {
+    private blockedFor(root: CheckpointRoot): Blocked | undefined {
         if (this.deps.platform === "win32" || !this.deps.enabled(root.folderId)) {
             return "not_enabled";
         }
 
         return this.deps.rootBusy(root) ? "session_running" : undefined;
+    }
+
+    /** `blockedFor` for a signed call, which can outlive the pairing it was signed under while it waits for the lock. The window's own Finish and Undo are not such calls. */
+    private callBlockedFor(root: CheckpointRoot): Blocked | undefined {
+        return this.deps.isWithdrawn?.() === true ? "not_enabled" : this.blockedFor(root);
     }
 
     /** What a plan and an apply both need: the checks that refuse them, the store, the record and the folder as it is now. */
@@ -558,7 +573,7 @@ export class Checkpoints {
         | { checkpoint: CheckpointRecord; current: Captured; index: Awaited<ReturnType<CheckpointStore["readIndex"]>>; phrase?: undefined; plain: Environment["plain"]; store: CheckpointStore }
         | { phrase: Refusal }
     > {
-        const blocked = this.blockedFor(root);
+        const blocked = this.callBlockedFor(root);
 
         if (blocked !== undefined) {
             return { phrase: blocked };
