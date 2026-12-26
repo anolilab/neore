@@ -81,6 +81,7 @@ const CODE = /^[\w-]{43}$/;
 
 export interface ExtensionGrantUser {
     [key: string]: unknown;
+    banExpires?: Date | number | null;
     banned?: boolean | null;
     email: string;
     id: string;
@@ -200,8 +201,8 @@ const profileOf = (user: ExtensionGrantUser): ExtensionGrantProfile => {
     return { email: user.email, id: user.id, image: user.image ?? null, name: user.name };
 };
 
-/** A user the extension may act for: signed up (not a guest) and not banned. */
-const assertEligible = (user: ExtensionGrantUser | null): ExtensionGrantUser => {
+/** A user the extension may act for: signed up (not a guest) and not suspended. A suspension without an end holds. */
+const assertEligible = (user: ExtensionGrantUser | null, now: number): ExtensionGrantUser => {
     if (!user) {
         throw new ExtensionGrantError("unauthorized", "Not signed in.");
     }
@@ -210,7 +211,7 @@ const assertEligible = (user: ExtensionGrantUser | null): ExtensionGrantUser => 
         throw new ExtensionGrantError("access_denied", "Guest accounts cannot connect the extension. Sign in with your account first.");
     }
 
-    if (user.banned) {
+    if (user.banned && !(user.banExpires && user.banExpires.valueOf() < now)) {
         throw new ExtensionGrantError("access_denied", "This account is suspended.");
     }
 
@@ -258,10 +259,12 @@ export const authorizeExtension = async (
         throw new ExtensionGrantError("invalid_request", "code_challenge must be BASE64URL(SHA-256(code_verifier)).");
     }
 
-    assertEligible(await store.findUser(input.userId));
+    const now = input.now ?? Date.now();
+
+    assertEligible(await store.findUser(input.userId), now);
 
     const code = randomCode();
-    const expiresAt = (input.now ?? Date.now()) + CODE_TTL_MS;
+    const expiresAt = now + CODE_TTL_MS;
     const value: StoredCode = {
         codeChallenge: input.codeChallenge,
         ...(input.session.proof && { proof: input.session.proof }),
@@ -309,7 +312,7 @@ export const exchangeExtensionCode = async (
     }
 
     // Re-checked: the user could have been banned in the minute since approving.
-    const user = assertEligible(await store.findUser(stored.userId));
+    const user = assertEligible(await store.findUser(stored.userId), input.now ?? Date.now());
     // The app the code was issued for, from its stored redirect URI, never the request: what a browser extension sends is
     // not the owner's typing (`auth/lib/sign-in-standing.ts`).
     const session = await store.createSession(user.id, {
@@ -355,7 +358,7 @@ export const mintExtensionAccessToken = async (
         throw new ExtensionGrantError("invalid_token", "The extension's session has ended. Sign in again.");
     }
 
-    const user = assertEligible(found.user);
+    const user = assertEligible(found.user, now);
     const verdict = await input.access?.(found.session.id, user.id);
 
     if (verdict?.status === "refused" && verdict.refusals[0]) {

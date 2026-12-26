@@ -127,6 +127,35 @@ describe("authorizeExtension", () => {
     });
 });
 
+describe("a user whose suspension has an end", () => {
+    const NOW = 1_000_000;
+
+    it("is refused until then, and may connect again afterwards", async () => {
+        const { store } = createStore([{ ...USER, banExpires: NOW, banned: true }]);
+
+        await expect(authorize(store, { now: NOW })).rejects.toMatchObject({ code: "access_denied", name: "ExtensionGrantError" });
+        await expect(authorize(store, { now: NOW + 1 })).resolves.toMatchObject({ code: expect.stringMatching(CODE_SHAPE) });
+    });
+
+    it("keeps an app that was connected before signed in once it is over", async () => {
+        const users = [{ ...USER }];
+        const { store } = createStore(users);
+        const { code } = await authorize(store);
+        const { token } = await exchangeExtensionCode(store, { code, codeVerifier: VERIFIER, redirectUri: REDIRECT_URI });
+
+        users[0] = { ...USER, banExpires: NOW, banned: true };
+
+        await expect(mintExtensionAccessToken(store, { now: NOW, origin: ORIGIN, token })).rejects.toMatchObject({ code: "access_denied" });
+        await expect(mintExtensionAccessToken(store, { now: NOW + 1, origin: ORIGIN, token })).resolves.toMatchObject({ token: "jwt-1" });
+    });
+
+    it("is refused for good when the end is stored as none", async () => {
+        const { store } = createStore([{ ...USER, banExpires: null, banned: true }]);
+
+        await expect(authorize(store, { now: NOW })).rejects.toMatchObject({ code: "access_denied", name: "ExtensionGrantError" });
+    });
+});
+
 describe("authorizeExtension while an admin is impersonating the user", () => {
     it("issues no code, so no app session can follow", async () => {
         const { codes, sessions, store } = createStore();
