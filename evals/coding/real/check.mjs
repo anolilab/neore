@@ -204,7 +204,9 @@ const run = async (argv, env, scratch, limit) => {
 
     try {
         const outcome = await new Promise((resolve) => {
-            const child = spawn(command, args, { cwd: root, detached: process.platform !== "win32", env: childEnv, stdio: ["ignore", log, log] });
+            // A package manager's `tsc` is a `.cmd` shim on Windows, which only a shell starts (its arguments are fixed, none holds a space).
+            const shell = process.platform === "win32" && command === "tsc";
+            const child = spawn(command, args, { cwd: root, detached: process.platform !== "win32", env: childEnv, shell, stdio: ["ignore", log, log] });
             let timedOut = false;
             const timer = setTimeout(() => {
                 timedOut = true;
