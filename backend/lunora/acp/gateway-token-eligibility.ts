@@ -59,8 +59,8 @@ export const revokeIneligibleHostTokens = internalMutation
 
 /**
  * On the person's own shard: every live gateway token of a suspended or closed account, revoked. Queued by a suspension (`auth/admin.ts#banUser`)
- * as a job of its own, so that nothing else the suspension ends can fail and roll it back, and run by the shard's housekeeping, which finds
- * what that job left when it gave up. Costs one read where the person has no live token.
+ * as a job of its own, so that nothing else the suspension ends can fail and roll it back, and run by the shard's tick, which the suspension
+ * arms and which tries again until it has worked. Costs one read where the person has no live token.
  */
 export const revokeTokensOfClosedAccount = internalMutation
     .input({})

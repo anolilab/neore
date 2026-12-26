@@ -301,7 +301,7 @@ export const schema = defineSchema({
         // settled spend is already in the member's `usedCredits`. Unset until its first report.
         reportedCredits: v.optional(v.number()),
         revokedAt: v.optional(v.number()),
-        // Set while the gateway still owes a revoke: when the row was revoked. The queued job clears it; the shard sweep queues the job again for a
+        // Set while the gateway still owes a revoke: when that was queued last. The queued job clears it; the shard sweep queues the job again for a
         // row that still has it (the queue gives up after three deliveries), and the budget stays held until the gateway has been told.
         revokePendingSince: v.optional(v.number()),
         // `pending` until the gateway has stored the token.

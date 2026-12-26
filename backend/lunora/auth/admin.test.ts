@@ -11,7 +11,7 @@ import type { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { harnessWithSqlite, storeDatesAsText } from "../../test/better-auth-dates";
-import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
+import { env, jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { isAccountClosed, judgeAccount } from "../organization-security/access-rows";
 import schema from "../schema";
 
@@ -265,14 +265,24 @@ describe("bans and sessions", () => {
 
         expect(await readUser(memberId)).toMatchObject({ banned: true });
         expect(await auditActions()).toEqual(["user.ban"]);
-        // Active now, so its housekeeping comes by soon, which revokes what a lost job left.
+        // Its tick is due at once, which revokes what a lost job left.
         await expect(seed(async (db) => await db.shardActivity.findFirst({ where: { shardKey: memberId } }))).resolves.toMatchObject({
-            lastActiveAt: expect.any(Number),
+            nextDueAt: expect.any(Number),
         });
         expect(jobsQueueMessages.map((message) => message.body)).toEqual([
             expect.objectContaining({ functionPath: expect.stringContaining("revokeTokensOfClosedAccount"), shardKey: memberId }),
             expect.objectContaining({ args: { userId: memberId }, functionPath: expect.stringContaining("stopSuspendedAccount"), shardKey: memberId }),
         ]);
+    });
+
+    it("sends the second job when the queue refuses the first, and says that it failed", async () => {
+        jobsQueueMessages.length = 0;
+        vi.spyOn(env.QUEUE_JOBS as { send: () => Promise<void> }, "send").mockRejectedValueOnce(new Error("the queue is down"));
+
+        await expect(as(adminId).mutation(banUser as never, { userId: memberId } as never)).rejects.toThrow("the queue is down");
+
+        expect(await readUser(memberId)).toMatchObject({ banned: true });
+        expect(jobsQueueMessages.map((message) => message.body.functionPath)).toEqual([expect.stringContaining("stopSuspendedAccount")]);
     });
 
     it("revokes every session of another user, never the caller's own", async () => {

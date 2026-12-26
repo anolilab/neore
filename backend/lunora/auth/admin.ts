@@ -27,7 +27,7 @@ import type { Where } from "lunorash/server/data-model";
 import type { Doc } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
 import { enqueueJob } from "../lib/job-queue";
-import { noteShardActivity } from "../lib/shard-housekeeping";
+import { noteShardDueOrRetry } from "../lib/shard-housekeeping";
 import { internal } from "../_generated/internal";
 
 /**
@@ -683,10 +683,19 @@ export const banUser = adminMutation
         });
 
         // The ban above already refuses the account everywhere. What it still holds ends in jobs of their own: the gateway tokens first, and with
-        // the shard noted as active, so that its housekeeping comes by within minutes should that job be lost; then the replies and the sign-ins.
-        await noteShardActivity(ctx, input.userId);
-        await enqueueJob(internal.acp.gateway_token_eligibility.revokeTokensOfClosedAccount, {}, { shardKey: input.userId });
-        await enqueueJob(internal.chat.pause_scope.stopSuspendedAccount, { userId: input.userId }, { shardKey: input.userId });
+        // the shard's tick armed, which revokes them should that job be lost; then the replies and the sign-ins.
+        await noteShardDueOrRetry(ctx, ctx.now, input.userId);
+
+        // Each is sent whatever happens to the other; one that was not is told, so that the administrator suspends the account again.
+        const sends = await Promise.allSettled([
+            enqueueJob(internal.acp.gateway_token_eligibility.revokeTokensOfClosedAccount, {}, { shardKey: input.userId }),
+            enqueueJob(internal.chat.pause_scope.stopSuspendedAccount, { userId: input.userId }, { shardKey: input.userId }),
+        ]);
+        const refused = sends.find((send) => send.status === "rejected");
+
+        if (refused) {
+            throw refused.reason;
+        }
 
         ctx.log.event("admin.ban_user", { hasExpiry: banExpires !== null, targetUserId: input.userId });
 

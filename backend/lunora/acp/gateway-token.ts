@@ -38,11 +38,12 @@ import {
     heldTokensOf,
     holdOf,
     MAX_HELD_TOKENS_PER_USER,
+    noteOwedRevoke,
     PENDING_MINT_MS,
     pruneLedger,
     queueGatewayRevoke,
     redriveOwedRevokes,
-    revokeTokenRow,
+    revokeAll,
     revokeTokensOfSession,
     settleGatewayRevoke,
     SETTLE_WINDOW_MS,
@@ -283,8 +284,11 @@ export const confirmHostGatewayMint = internalMutation
 
         if (row?.state !== "pending") {
             if (row) {
-                await patchRow(ctx.db, "acpGatewayTokens", row, { revokePendingSince: Date.now() });
+                const now = Date.now();
+
+                await patchRow(ctx.db, "acpGatewayTokens", row, { revokePendingSince: now });
                 await queueGatewayRevoke(row);
+                await noteOwedRevoke(ctx, row.userId, now);
             }
 
             return { outcome: "revoked" as const };
@@ -304,7 +308,7 @@ export const abandonHostGatewayMint = internalMutation
         const row = await ctx.db.acpGatewayTokens.findFirst({ where: { _id: args.tokenId } });
 
         if (row) {
-            await revokeTokenRow(ctx, row, Date.now());
+            await revokeAll(ctx, [row], Date.now());
         }
 
         return null;
@@ -462,9 +466,8 @@ export const revokeHostGatewaySession = internalMutation
     });
 
 /**
- * The shard sweep (`lib/shard-housekeeping.ts`, every ten minutes for a shard it visits): queues the gateway's refusal again for each revoked
- * token the gateway has not acknowledged and that has not expired. A shard nobody uses is not visited, so for a long gateway outage after the
- * last visit the token still ends at its own expiry.
+ * The shard sweep (`lib/shard-housekeeping.ts`): queues the gateway's refusal again for each revoked token the gateway has not acknowledged
+ * and that has not expired. Runs on the shard's tick, which each revoke arms, an idle shard's too, and with the housekeeping.
  */
 export const sweepGatewayRevokes = internalMutation
     .input({})
