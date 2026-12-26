@@ -254,9 +254,13 @@ export interface SettingsView {
     rootNotes?: RootNote[];
     roots: string[];
     sandboxUnavailable: string | null;
+    /** These are not the person's settings: their file could not be read. Nothing kept for what is missing here may be deleted for it. */
+    settingsUnread: boolean;
     shellNetwork: NetworkTier;
     /** The same for the simulators and emulators of this computer. */
     simulatorTools: boolean;
+    /** What the person has to know of the settings file: it could not be read, or a change did not reach it. */
+    storageNote: string | null;
     /** Whether `sudo` in a coding agent's command asks for the person's password in this window. Off until the person turns it on here. */
     sudoPrompts: boolean;
     /** That password saved on this Mac behind Touch ID; `null` on another kind of computer, and absent on Windows. */

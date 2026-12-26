@@ -1,7 +1,8 @@
-import { chmod, mkdir, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
+import { chmod, mkdir, readdir, realpath, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { ReplacedNotSyncedError, writeFileAtomic } from "../../atomic-file";
+import { readState } from "../../state-file";
 import { isInside } from "../clone";
 import type { RunGit } from "./git";
 import { createGit, storeEnvironment } from "./git";
@@ -123,9 +124,12 @@ export class CheckpointStore {
         return createGit({ env, gitDir: this.gitDir, workTree });
     }
 
+    /** Throws when the index is there and cannot be read: an empty one in its place would be written back, and every checkpoint lost. */
     public async readIndex(): Promise<StoreIndex> {
+        const text = await readState(path.join(this.directory, "index.json"));
+
         try {
-            const parsed = JSON.parse(await readFile(path.join(this.directory, "index.json"), "utf8")) as Partial<StoreIndex>;
+            const parsed = JSON.parse(text ?? "{}") as Partial<StoreIndex>;
 
             return { checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [], used: Array.isArray(parsed.used) ? parsed.used : [], v: 1 };
         } catch {
@@ -149,7 +153,7 @@ export class CheckpointStore {
 
     public async readJournal(restoreId: string): Promise<Journal | undefined> {
         try {
-            return JSON.parse(await readFile(this.journalPath(restoreId), "utf8")) as Journal;
+            return JSON.parse((await readState(this.journalPath(restoreId))) ?? "") as Journal;
         } catch {
             return undefined;
         }

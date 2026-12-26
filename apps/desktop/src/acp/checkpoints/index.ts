@@ -177,10 +177,10 @@ export class Checkpoints {
                 return undefined;
             }
 
-            const index = await store.readIndex();
-            const found = index.checkpoints.find((record) => record.turnId === turnId && record.after === undefined);
+            const index = await orUndefined(async () => await store.readIndex());
+            const found = index?.checkpoints.find((record) => record.turnId === turnId && record.after === undefined);
 
-            if (found === undefined) {
+            if (index === undefined || found === undefined) {
                 return undefined;
             }
 

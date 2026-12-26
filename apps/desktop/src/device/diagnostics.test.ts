@@ -88,8 +88,10 @@ const view: SettingsView = {
     requireShellSandbox: true,
     roots: ["/Users/ada/secret-project"],
     sandboxUnavailable: "no sandbox for /Users/ada/secret-project",
+    settingsUnread: false,
     shellNetwork: "off",
     simulatorTools: false,
+    storageNote: null,
     sudoPrompts: false,
     sudoUnavailable: null,
 };

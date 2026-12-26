@@ -131,19 +131,38 @@ pub struct NonceSet {
     /// Also sync the folder after each save. Only the strict set does: a desktop keeps its history as before, without
     /// a folder sync per call or a refusal on a file system that will not sync a folder.
     sync_folder: bool,
+    /// The stored history could not be read: no call is accepted until it is, since one of it could be accepted again.
+    unread: bool,
 }
 
 impl NonceSet {
     /// Loads the stored nonces, dropping those whose envelope has expired.
     pub fn persisted(path: &Path, now: u64) -> Self {
-        let mut entries = store::load_nonces(path);
-
-        entries.retain(|_, expiry| *expiry > now);
-
-        NonceSet {
-            entries,
+        let mut set = NonceSet {
             path: Some(path.to_owned()),
-            sync_folder: false,
+            unread: true,
+            ..NonceSet::default()
+        };
+
+        set.read(now);
+
+        set
+    }
+
+    fn read(&mut self, now: u64) {
+        let Some(path) = &self.path else {
+            return;
+        };
+
+        match store::load_nonces(path) {
+            Ok(mut entries) => {
+                entries.retain(|_, expiry| *expiry > now);
+                self.entries = entries;
+                self.unread = false;
+            }
+            Err(error) => {
+                eprintln!("[device-core] the calls seen before could not be read: {error}");
+            }
         }
     }
 
@@ -159,12 +178,21 @@ impl NonceSet {
             entries,
             path: Some(path.to_owned()),
             sync_folder: true,
+            unread: false,
         })
     }
 
     /// `false` when the nonce was already used (a replay), or when it cannot be
     /// recorded: a nonce that is not on disk would not survive a restart.
     pub fn insert(&mut self, nonce: &str, expires_at: u64, now: u64) -> bool {
+        if self.unread {
+            self.read(now);
+
+            if self.unread {
+                return false;
+            }
+        }
+
         self.entries.retain(|_, expiry| *expiry > now);
 
         if self.entries.contains_key(nonce) {
@@ -726,6 +754,26 @@ mod tests {
         let mut after = NonceSet::persisted(&path, 2_000);
         assert!(!after.insert(&first, 10_000, 2_000));
         assert!(after.insert(&second, 10_000, 2_000));
+    }
+
+    /// An empty history in the place of one that could not be read would let a call that was already accepted run again.
+    #[test]
+    fn no_call_is_accepted_until_the_history_can_be_read() {
+        let (_dir, path) = nonce_file("unread");
+        let nonce = fresh_nonce();
+
+        // A folder in its place: there, and not readable on any system.
+        std::fs::create_dir_all(&path).unwrap();
+
+        let mut nonces = NonceSet::persisted(&path, 1_000);
+
+        assert!(!nonces.insert(&nonce, 10_000, 1_000));
+
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, json!({ &nonce: 10_000 }).to_string()).unwrap();
+
+        assert!(!nonces.insert(&nonce, 10_000, 1_000));
+        assert!(nonces.insert(&fresh_nonce(), 10_000, 1_000));
     }
 
     #[test]

@@ -1,9 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import { StateFile } from "../../../state-file";
 
 /**
  * Whether computers of the person's connect to each other directly for a shared preview. On unless switched off in the device window, here, for this computer
- * alone, as the one that shares and as the one that looks. A file that cannot be read says nothing, and one that says anything but `true` says no.
+ * alone, as the one that shares and as the one that looks. A damaged file says nothing. One that cannot be read may say no, and so does one that says anything but `true`.
  */
 export interface DirectSetting {
     get: () => boolean;
@@ -13,13 +12,16 @@ export interface DirectSetting {
 }
 
 export const createDirectSetting = (file: string): DirectSetting => {
-    let isOn = true;
+    const stored = new StateFile(file);
+    let isOn = !stored.isUnreadable;
     const listeners: (() => void)[] = [];
 
-    try {
-        isOn = (JSON.parse(readFileSync(file, "utf8")) as { direct?: unknown } | null)?.direct === true;
-    } catch {
-        // Not written yet.
+    if (stored.text !== undefined) {
+        try {
+            isOn = (JSON.parse(stored.text) as { direct?: unknown } | null)?.direct === true;
+        } catch {
+            // Damaged.
+        }
     }
 
     return {
@@ -28,8 +30,7 @@ export const createDirectSetting = (file: string): DirectSetting => {
             listeners.push(listener);
         },
         set: (next) => {
-            mkdirSync(path.dirname(file), { mode: 0o700, recursive: true });
-            writeFileSync(file, `${JSON.stringify({ direct: next })}\n`, { mode: 0o600 });
+            stored.write(`${JSON.stringify({ direct: next })}\n`);
             isOn = next;
 
             for (const listener of listeners) {

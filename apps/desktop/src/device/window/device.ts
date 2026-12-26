@@ -1076,7 +1076,10 @@ const renderSettings = (): void => {
     // The cards are drawn again on every change: a keyboard user who saved a switch must land on its replacement.
     const focused = document.activeElement?.id;
 
+    setText("storage-note", view.storageNote ?? "");
+    setHidden("storage-note", view.storageNote === null);
     setText("pairing", pairingText(view));
+    setHidden("pairing", view.settingsUnread);
     setHidden("unpair", !view.paired);
 
     ($("require-sandbox") as HTMLInputElement).checked = view.requireShellSandbox;

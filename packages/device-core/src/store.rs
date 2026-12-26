@@ -11,8 +11,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::io::Write;
-use std::path::Path;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -183,30 +185,60 @@ impl Settings {
     }
 }
 
-/// Reads the settings file. A missing file is the first run and gives the defaults. A file that cannot be read or
-/// parsed is moved aside (not overwritten) before the defaults are used: the next save would otherwise replace the
-/// only copy of the pairing, the folders and the rules.
-fn read_file(path: &Path) -> Option<Settings> {
-    match fs::read_to_string(path) {
-        Ok(text) => match serde_json::from_str(&text) {
-            Ok(settings) => Some(settings),
-            // Line and column only: serde's message can quote a stored value, and the file holds secrets.
-            Err(error) => {
-                move_aside(
-                    path,
-                    &format!(
-                        "parse error at line {} column {}",
-                        error.line(),
-                        error.column()
-                    ),
-                );
-                None
-            }
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+/// How long a state file that could not be read is given before the next try. A backup, a virus scanner or a waking disk holds one for a moment.
+const READ_PAUSES: &[Duration] = if cfg!(test) {
+    &[Duration::ZERO; 2]
+} else {
+    &[
+        Duration::from_millis(50),
+        Duration::from_millis(150),
+        Duration::from_millis(400),
+    ]
+};
+
+/// The bytes of a state file, or `None` when there is none. An error says nothing about what the file holds: it is not a damaged
+/// file, and must not be answered by writing a new one.
+fn read_state(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    read_trying(|| fs::read(path))
+}
+
+fn read_trying(mut read: impl FnMut() -> io::Result<Vec<u8>>) -> io::Result<Option<Vec<u8>>> {
+    let mut pauses = READ_PAUSES.iter();
+
+    loop {
+        match read() {
+            Ok(bytes) => return Ok(Some(bytes)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => match pauses.next() {
+                Some(pause) => std::thread::sleep(*pause),
+                None => return Err(error),
+            },
+        }
+    }
+}
+
+/// Reads the settings file. A missing file is the first run and gives the defaults. A file that cannot be parsed is moved aside
+/// (not overwritten) before the defaults are used: the next save would otherwise replace the only copy of the pairing,
+/// the folders and the rules. A file that cannot be read is an error, and stays where it is.
+fn read_file(path: &Path) -> Result<Option<Settings>, String> {
+    let Some(bytes) = read_state(path).map_err(|error| error.to_string())? else {
+        return Ok(None);
+    };
+
+    // Line and column only: serde's message can quote a stored value, and the file holds secrets.
+    match serde_json::from_slice(&bytes) {
+        Ok(settings) => Ok(Some(settings)),
         Err(error) => {
-            move_aside(path, &error.to_string());
-            None
+            move_aside(
+                path,
+                &format!(
+                    "parse error at line {} column {}",
+                    error.line(),
+                    error.column()
+                ),
+            );
+
+            Ok(None)
         }
     }
 }
@@ -269,9 +301,10 @@ fn device_ids(settings: &Settings) -> Vec<&str> {
 
 /// Reads the settings, moving a secret found in the file into the keychain. A
 /// keychain that cannot be read keeps the pairing with an empty secret (calls
-/// fail closed) and retries on the next load, rather than unpairing.
-pub fn load(path: &Path) -> Settings {
-    let mut settings = read_file(path).unwrap_or_default();
+/// fail closed) and retries on the next load, rather than unpairing. An error means that the file is there and could not be
+/// read: whoever goes on without it must not save over it.
+pub fn open(path: &Path) -> Result<Settings, String> {
+    let mut settings = read_file(path)?.unwrap_or_default();
     let mut inline = false;
 
     for (device_id, secret) in secrets_mut(&mut settings) {
@@ -290,18 +323,29 @@ pub fn load(path: &Path) -> Settings {
         let _ = save(path, &settings);
     }
 
-    settings
+    Ok(settings)
+}
+
+#[cfg(test)]
+pub fn load(path: &Path) -> Settings {
+    open(path).unwrap()
 }
 
 pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
-    let previous = read_file(path).unwrap_or_default();
+    let previous = read_file(path)?.unwrap_or_default();
 
-    save_over(path, &previous, settings)
+    save_over(path, &previous, settings, |_| {})
 }
 
 /// Writes the settings over the ones they replace. The engine passes the settings it holds in memory, so a save
-/// does not reread the file.
-pub fn save_over(path: &Path, previous: &Settings, settings: &Settings) -> Result<(), String> {
+/// does not reread the file. `lost` is told, from another thread, of a save that was let through and then did not reach the file
+/// ([`Wait::Behind`]).
+pub fn save_over(
+    path: &Path,
+    previous: &Settings,
+    settings: &Settings,
+    lost: impl FnOnce(String) + Send + 'static,
+) -> Result<(), String> {
     let mut stored = settings.clone();
     let before = device_ids(previous);
 
@@ -332,7 +376,7 @@ pub fn save_over(path: &Path, previous: &Settings, settings: &Settings) -> Resul
 
     let saved = serde_json::to_string_pretty(&stored)
         .map_err(|error| error.to_string())
-        .and_then(|text| write_owner_only(path, &text));
+        .and_then(|text| write_owner_only(path, &text, Wait::Behind(Box::new(lost))));
 
     if let Err(error) = saved {
         for (device_id, secret) in overwritten {
@@ -353,12 +397,11 @@ pub fn save_over(path: &Path, previous: &Settings, settings: &Settings) -> Resul
     Ok(())
 }
 
-/// The envelope nonces seen so far, as `nonce → expiresAt`. Unreadable reads as none.
-pub fn load_nonces(path: &Path) -> HashMap<String, u64> {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+/// The envelope nonces seen so far, as `nonce → expiresAt`. A damaged file reads as none; one that cannot be read is an error.
+pub fn load_nonces(path: &Path) -> io::Result<HashMap<String, u64>> {
+    Ok(read_state(path)?
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default())
 }
 
 /// Like [`load_nonces`], but a file that exists and cannot be read or parsed is an error rather than an empty
@@ -376,7 +419,7 @@ pub fn load_nonces_strict(path: &Path) -> Result<HashMap<String, u64>, String> {
 pub fn save_nonces(path: &Path, nonces: &HashMap<String, u64>) -> Result<(), String> {
     let text = serde_json::to_string(nonces).map_err(|error| error.to_string())?;
 
-    write_owner_only(path, &text)
+    write_owner_only(path, &text, Wait::Here)
 }
 
 /// Puts the folder entry of `path` on disk, so a rename that replaced it survives a power loss. Unix only: elsewhere a
@@ -392,7 +435,56 @@ pub fn sync_folder_of(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn write_owner_only(path: &Path, text: &str) -> Result<(), String> {
+/// What a save does while another program holds the file it replaces.
+enum Wait {
+    /// It waits on this thread, and is on disk when it returns.
+    Here,
+    /// It returns, and the file is replaced from another thread: the settings are saved on the app's main thread, which must not stand still.
+    /// The function is told when it was never replaced.
+    Behind(Box<dyn FnOnce(String) + Send>),
+}
+
+const RENAME_PAUSE: Duration = Duration::from_millis(50);
+/// Two seconds of them.
+const RENAME_TRIES: u32 = 40;
+
+/// The number of the latest save of each file. Held for a whole save, and by a waiting one for each try: a save that was
+/// overtaken gives up, so an older state never lands over a newer one.
+static SAVES: LazyLock<Mutex<HashMap<PathBuf, u64>>> = LazyLock::new(Mutex::default);
+
+/// Whether another program holds the file (a virus scanner, a backup): Windows refuses to replace one that is open, and says "access denied", "sharing
+/// violation" or "lock violation". Elsewhere an open file is replaced, and these numbers mean other things.
+fn is_held(error: &io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// Tries `rename` until it works, fails for another reason than a held file, or its time is up. `Ok(false)`: a newer save took its place.
+fn rename_trying(
+    mut rename: impl FnMut() -> Option<io::Result<()>>,
+    held: impl Fn(&io::Error) -> bool,
+    pause: Duration,
+) -> io::Result<bool> {
+    let mut tries = 0;
+
+    loop {
+        match rename() {
+            None => return Ok(false),
+            Some(Ok(())) => return Ok(true),
+            Some(Err(error)) if held(&error) && tries < RENAME_TRIES => tries += 1,
+            Some(Err(error)) => return Err(error),
+        }
+
+        std::thread::sleep(pause);
+    }
+}
+
+fn write_owner_only(path: &Path, text: &str, wait: Wait) -> Result<(), String> {
+    let mut saves = SAVES.lock().unwrap();
+    let save = saves.entry(path.to_owned()).or_default();
+
+    *save += 1;
+
+    let number = *save;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
@@ -425,7 +517,42 @@ fn write_owner_only(path: &Path, text: &str) -> Result<(), String> {
     file.write_all(text.as_bytes())
         .and_then(|()| file.sync_all())
         .map_err(|error| error.to_string())?;
-    fs::rename(&temporary, path).map_err(|error| error.to_string())
+    drop(file);
+
+    match fs::rename(&temporary, path) {
+        Err(error) if is_held(&error) => {}
+        done => return done.map_err(|error| error.to_string()),
+    }
+
+    drop(saves);
+
+    let path = path.to_owned();
+    let finish = move || {
+        rename_trying(
+            || {
+                let saves = SAVES.lock().unwrap();
+
+                (saves.get(&path) == Some(&number)).then(|| fs::rename(&temporary, &path))
+            },
+            is_held,
+            RENAME_PAUSE,
+        )
+        .map_err(|error| error.to_string())
+    };
+
+    match wait {
+        Wait::Here => finish().map(|_| ()),
+        Wait::Behind(lost) => {
+            std::thread::spawn(move || {
+                if let Err(error) = finish() {
+                    eprintln!("[device-core] a settings file could not be replaced: {error}");
+                    lost(error);
+                }
+            });
+
+            Ok(())
+        }
+    }
 }
 
 /// An in-process keychain for tests, so they never touch the real one. A device id
@@ -702,7 +829,7 @@ mod tests {
             ..loaded.clone()
         };
 
-        save_over(&path, &loaded, &without_a).unwrap();
+        save_over(&path, &loaded, &without_a, |_| {}).unwrap();
 
         assert!(!holds("hr-a"));
         assert!(holds("hr-b") && holds("hr-desktop"));
@@ -720,7 +847,7 @@ mod tests {
         );
 
         save(&path, &paired).unwrap();
-        save_over(&path, &paired, &Settings::default()).unwrap();
+        save_over(&path, &paired, &Settings::default(), |_| {}).unwrap();
 
         assert!(!holds("hu-desktop") && !holds("hu-a"));
     }
@@ -846,6 +973,77 @@ mod tests {
             load(Path::new("/nonexistent/neore/device.json")),
             Settings::default()
         );
+    }
+
+    /// A folder in the file's place is there and cannot be read, on every system and for every user.
+    #[test]
+    fn a_file_that_cannot_be_read_stays_and_is_never_saved_over() {
+        let (_dir, path) = temp_file("unreadable");
+        fs::create_dir_all(&path).unwrap();
+
+        assert!(open(&path).is_err());
+        assert!(save(&path, &Settings::default()).is_err());
+        assert!(load_nonces(&path).is_err());
+        assert!(path.is_dir());
+        assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_read_that_fails_once_is_tried_again() {
+        let mut answers = vec![
+            Ok(b"{}".to_vec()),
+            Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+        ];
+
+        assert_eq!(
+            read_trying(|| answers.pop().unwrap()).unwrap(),
+            Some(b"{}".to_vec())
+        );
+    }
+
+    #[test]
+    fn a_held_file_is_replaced_once_it_is_let_go_and_never_by_an_overtaken_save() {
+        let held = |error: &io::Error| error.kind() == io::ErrorKind::ResourceBusy;
+        let busy = || Some(Err(io::Error::from(io::ErrorKind::ResourceBusy)));
+        let trying = |rename: &mut dyn FnMut() -> Option<io::Result<()>>| {
+            rename_trying(rename, held, Duration::ZERO)
+        };
+
+        let mut left = 3;
+        assert!(trying(&mut || {
+            left -= 1;
+
+            if left == 0 {
+                Some(Ok(()))
+            } else {
+                busy()
+            }
+        })
+        .unwrap());
+
+        let mut first = true;
+        assert!(!trying(&mut || if std::mem::take(&mut first) {
+            busy()
+        } else {
+            None
+        })
+        .unwrap());
+
+        let mut tries = 0;
+        assert!(trying(&mut || {
+            tries += 1;
+            busy()
+        })
+        .is_err());
+        assert_eq!(tries, RENAME_TRIES + 1);
+
+        let mut tries = 0;
+        assert!(trying(&mut || {
+            tries += 1;
+            Some(Err(io::Error::from(io::ErrorKind::StorageFull)))
+        })
+        .is_err());
+        assert_eq!(tries, 1);
     }
 
     #[test]

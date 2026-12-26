@@ -7,12 +7,10 @@
  * cannot be honoured stops the start, for the same reason.
  */
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
-import path from "node:path";
 
 import { servesModel } from "@neore/ai/models";
 
-import { writeFileAtomicSync } from "../atomic-file";
+import { StateFile } from "../state-file";
 import type { LinkableProgram, LinkedModel } from "./agent-launch";
 import { LINK_VARIABLES, linkVariables, programOf } from "./agent-launch";
 import { lanRequest } from "./client";
@@ -85,9 +83,9 @@ const isStoredLink = (value: unknown): value is StoredLink => {
 };
 
 /** A file that is missing or damaged reads as no links and the switch off. */
-const readLinks = (file: string): StoredLinks => {
+const parseLinks = (text = ""): StoredLinks => {
     try {
-        const { enabled, links } = JSON.parse(readFileSync(file, "utf8")) as { enabled?: unknown; links?: unknown };
+        const { enabled, links } = JSON.parse(text) as { enabled?: unknown; links?: unknown };
         const entries = typeof links === "object" && links !== null ? Object.entries(links) : [];
 
         return { enabled: enabled === true, links: Object.fromEntries(entries.filter((entry): entry is [string, StoredLink] => isStoredLink(entry[1]))) };
@@ -108,13 +106,16 @@ export class AgentLinks {
 
     readonly #options: AgentLinksOptions;
 
+    readonly #file: StateFile;
+
     readonly #sessions = new Map<string, OpenSession>();
 
     #stored: StoredLinks;
 
     public constructor(options: AgentLinksOptions) {
         this.#options = options;
-        this.#stored = readLinks(options.file);
+        this.#file = new StateFile(options.file);
+        this.#stored = parseLinks(this.#file.text);
     }
 
     public get isEnabled(): boolean {
@@ -337,10 +338,7 @@ export class AgentLinks {
     }
 
     #save(stored: StoredLinks): void {
-        const { file } = this.#options;
-
         this.#stored = stored;
-        mkdirSync(path.dirname(file), { recursive: true });
-        writeFileAtomicSync(file, JSON.stringify(stored, undefined, 2), { mode: 0o600 });
+        this.#file.write(JSON.stringify(stored, undefined, 2));
     }
 }
