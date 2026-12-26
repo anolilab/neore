@@ -368,8 +368,8 @@ describe("what the agent answers", () => {
 
         try {
             await steering;
-        } catch (rejected) {
-            error = rejected as Error;
+        } catch (error_) {
+            error = error_ as Error;
         }
 
         expect(error.message).toBe(`${"x".repeat(198)}…`);
