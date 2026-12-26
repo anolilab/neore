@@ -42,7 +42,7 @@
 //! | `NEORE_MODEL_ROUTE` | `gateway` asks for Neore's gateway as a model route; it takes effect only with a minted token on the first line of standard input (`NEORE_GATEWAY_TOKEN`, never from the environment) and the gateway address of the policy (`gateway.rs`) |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
 //! | `NEORE_AGENT_SESSIONS_DIR` | an absolute folder for saved sessions instead of the person's own (`agent_sessions`); a starter's choice (the eval, a test) |
-//! | `NEORE_AGENT_ARMS` | a comma list of arms (eval features) to switch on, none by default (`s2`: notes on tool results, `toolkit/notes.rs`; `s3a`: folding, compaction, prompt-cache markers, a cap on tool results, the model catalog and, with a folder for saved sessions, the `recall` tool and handles on results: `acp/fold.rs`, `toolkit/spill.rs`, `catalog.rs`; `s4a`: `apply_patch`, `search`, `find_files`, `outline`, `plan`; `s4b`: `process` and the calls of one reply run together; `s6`: the loop guard, `loop_guard.rs`; `s7`: the closing check, one more paragraph in the system prompt, `acp/session.rs`; `s10`: the project's instruction files read again when one changed, `acp/refresh.rs`); an unknown name ends the start. Set by whoever starts the agent: the eval |
+//! | `NEORE_AGENT_ARMS` | a comma list of arms (eval features) to switch on, none by default (`s2`: notes on tool results, `toolkit/notes.rs`; `s3a`: folding, compaction, prompt-cache markers, a cap on tool results, the model catalog and, with a folder for saved sessions, the `recall` tool and handles on results: `acp/fold.rs`, `toolkit/spill.rs`, `catalog.rs`; `s4a`: `apply_patch`, `search`, `find_files`, `outline`, `plan`; `s4b`: `process` and the calls of one reply run together; `s6`: the loop guard, `loop_guard.rs`; `s7`: the closing check, one more paragraph in the system prompt, `acp/session.rs`; `s10`: the project's instruction files read again when one changed, `acp/refresh.rs`; `s11`: a message sent while a turn runs is added at the next safe point, `neore/steer`, `acp/steer.rs`); an unknown name ends the start. Set by whoever starts the agent: the eval |
 //!
 //! Without a provider the handshake still works and `session/new` fails with the ACP code `-32000` (signed out). A base
 //! URL with a login, a query or a fragment is refused at start, and its text is never printed. A provider's error
@@ -368,6 +368,7 @@ fn equip(config: &mut Config, kit: &Arc<Toolkit>, scrubber: &Scrubber, arms: Arm
     config.parallel = arms.parallel_calls();
     config.loop_guard = arms.s6;
     config.closing_check = arms.s7;
+    config.steering = arms.s11;
     config.cache = arms.s3a;
     config.context_policy = arms.s3a.then(ContextPolicy::default);
     config.scrub = scrubber.clone();
@@ -626,6 +627,14 @@ mod tests {
         assert!(equipped(Arms::parse(Some("s10")).unwrap())
             .instruction_stamp
             .is_some());
+    }
+
+    #[test]
+    fn steering_is_on_only_with_the_s11_arm() {
+        assert!(!Config::new(Vec::new()).steering);
+        assert!(!equipped(Arms::default()).steering);
+        assert!(!equipped(Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7,s10")).unwrap()).steering);
+        assert!(equipped(Arms::parse(Some("s11")).unwrap()).steering);
     }
 
     #[test]

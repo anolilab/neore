@@ -135,6 +135,11 @@ impl Agent {
             meta.insert("neore/processes".into(), json!(true));
         }
 
+        // The person can add words to a running turn (`neore/steer`, the `s11` arm): said only with the arm on.
+        if self.cfg.steering {
+            meta.insert("neore/steer".into(), json!(true));
+        }
+
         if !meta.is_empty() {
             result["_meta"] = Value::Object(meta);
         }
