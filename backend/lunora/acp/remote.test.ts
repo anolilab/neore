@@ -762,7 +762,7 @@ describe("forkHostThread", () => {
 
         expect(copied).toHaveLength(1100);
         expect(copied).toEqual(expected);
-    }, 600_000);
+    });
 
     it("forks a long branched chat whose stored leaf is gone, along the displayed path and none of the abandoned side", async () => {
         const { threadId } = await started();
@@ -955,7 +955,7 @@ describe("forkHostThread", () => {
                 await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
                 await expectNothingCopied(threadId, probe);
             });
-        }, 120_000);
+        });
 
         it("refuses a stale stored leaf with large rows below it the same way", async () => {
             const { threadId } = await started();
@@ -969,7 +969,7 @@ describe("forkHostThread", () => {
                 await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
                 await expectNothingCopied(threadId, probe);
             });
-        }, 120_000);
+        });
 
         it("refuses a chat that switched to another branch after the fork began with the conflict, not the size error of descending it", async () => {
             const { threadId } = await started();
@@ -1042,7 +1042,7 @@ describe("forkHostThread", () => {
             await expect(
                 run(async (ctx) => await ctx.runQuery(remote.forkEndsPath as never, { endId: answered!._id, threadId } as never)),
             ).rejects.toMatchObject(tooLong());
-        }, 120_000);
+        });
 
         it("still passes a short tail of agent-switch dividers after the settled message", async () => {
             const { threadId } = await started();
