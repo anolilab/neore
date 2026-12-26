@@ -26,7 +26,7 @@ import { clearSent, controlWhile, sendWithAttachments } from "@/chat/attachments
 import { useAddFiles } from "@/chat/attachments/use-add-files";
 import { useAttachmentList } from "@/chat/attachments/use-attachment-list";
 import type { StartedChat } from "@/chat/chat-api";
-import { ChatError, isSessionStarting, isThreadRefusal, startChat } from "@/chat/chat-api";
+import { ChatError, isFileGone, isSessionStarting, isThreadRefusal, startChat } from "@/chat/chat-api";
 import { ChatComposer } from "@/chat/chat-composer";
 import type { ChatHistory, HistoryGap, HistoryPage } from "@/chat/chat-history";
 import {
@@ -49,7 +49,7 @@ import type { ChatFile } from "@/chat/files/chat-files";
 import { filesOf, isFilePart } from "@/chat/files/chat-files";
 import { forgetChatFiles, openThreadFile } from "@/chat/files/file-tools";
 import { voicePlayer } from "@/chat/files/phone-voice-player";
-import { forgetGoneChats } from "@/chat/gone-chats";
+import { followSavedStart, forgetGoneChats } from "@/chat/gone-chats";
 import { HostPermissionList } from "@/chat/host-permissions/host-permissions-list";
 import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
@@ -65,9 +65,8 @@ import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
 import { displayTextOf, shareTextOf, voiceTranscriptOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
-import { messageTextOf, returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
+import { messageTextOf, returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useKeptPrompts, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
 import { ReturnedPromptList } from "@/chat/returned-prompts-list";
-import { findSavedStart } from "@/chat/saved-start";
 import { isScrolledToEnd, scrollToLatestLabel, scrollToLatestText, shouldShowScrollToLatest } from "@/chat/scroll-to-latest";
 import type { SendSession } from "@/chat/send-sessions";
 import { sendSessions } from "@/chat/send-sessions";
@@ -77,11 +76,13 @@ import { relayReply } from "@/chat/stream";
 import { SubAgentQuestions } from "@/chat/sub-agent-questions/sub-agent-questions";
 import { suggestibleReplyId, useSuggestedPrompt } from "@/chat/suggested-prompt/use-suggested-prompt";
 import { ChatHeader } from "@/chat/thread-menu/chat-header";
+import { unsentKeeper } from "@/chat/unsent-keeper";
 import type { SendStage } from "@/chat/unsent-send";
 import {
     failedSendAnnouncement,
     failedSendMessage,
     failedSendOutcome,
+    FILES_REMOVED_MESSAGE,
     hasPromptPossiblySaved,
     replyCheckAnnouncement,
     shouldKeepClientMessageId,
@@ -118,12 +119,14 @@ const NEW_THREAD = "new";
 
 /** Each unsaved chat gets its own returned-prompt key, so two new chats never share one; it lasts until the server gives the chat its thread id. */
 const nextUnsavedChat = ((): () => string => {
+    // A chat an earlier run of the app left keeps its key (`unsent-keeper.ts`): this run's never meet it.
+    const run = Date.now().toString(36);
     let count = 0;
 
     return () => {
         count += 1;
 
-        return `${UNSAVED_CHAT_PREFIX}${String(count)}`;
+        return `${UNSAVED_CHAT_PREFIX}${run}-${String(count)}`;
     };
 })();
 
@@ -133,6 +136,10 @@ const RESENT_ELSEWHERE_MESSAGE = "The message was sent to the chat it first reac
 const RESENT_AS_NEW_CHAT_MESSAGE = "The message was sent as a new chat. Open it from your chats to see the reply.";
 const ALREADY_RESENDING_MESSAGE = "This message is already being sent from another screen. Wait for it to finish.";
 const REFUSED_MESSAGE = "This chat is locked or no longer available.";
+/** A resend whose message the server had saved, in a chat its owner has put in the trash since: the message is there, and leaves this phone with the chat. */
+const SAVED_IN_TRASH_MESSAGE = "This message was sent. Its chat is in the trash: restore the chat to see it.";
+/** The code of a resend stopped because the chat the message was saved into is locked, deleted or in the trash. */
+const SAVED_CHAT_GONE_CODE = "saved_chat_gone";
 const SHARE_FAILED_MESSAGE = "The message could not be shared. Try again.";
 const AWAIT_REPLY_MESSAGE = "Wait for the last reply to finish before sending another.";
 
@@ -286,6 +293,7 @@ const startSend = async ({
     fileIds,
     isHostSend,
     jwt,
+    model,
     prompt,
     target,
 }: {
@@ -295,6 +303,8 @@ const startSend = async ({
     fileIds: string[] | undefined;
     isHostSend: boolean;
     jwt: string;
+    /** A cloud chat's. */
+    model: string;
     prompt: string;
     target: string | undefined;
 }): Promise<StartedChat> => {
@@ -309,7 +319,29 @@ const startSend = async ({
         return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, draftFrom, fetch, jwt, prompt, text: hostRunText(), threadId: target });
     }
 
-    return await startChat({ body: { clientMessageId, draftFrom, fileIds, model: DEFAULT_CHAT_MODEL, prompt, threadId: target }, fetch, gatewayUrl, jwt });
+    return await startChat({ body: { clientMessageId, draftFrom, fileIds, model, prompt, threadId: target }, fetch, gatewayUrl, jwt });
+};
+
+/** Begins the send on the message's one record, a new one unless it is resent, and returns the record's id. */
+const beginRecord = (
+    chatKey: string,
+    resent: ReturnedPrompt | undefined,
+    { clientMessageId, draftFrom, files, model, prompt, target }: Pick<ReturnedPrompt, "clientMessageId" | "draftFrom" | "model" | "prompt"> & { files: ReadonlyArray<SentFile>; target: string | undefined },
+): string => {
+    if (resent) {
+        returnedPrompts.beginResend(resent.id, { clientMessageId, model });
+
+        return resent.id;
+    }
+
+    return returnedPrompts.beginSending(chatKey, {
+        clientMessageId,
+        ...draftFrom !== undefined && { draftFrom },
+        ...files.length > 0 && { files },
+        model,
+        prompt,
+        ...target !== undefined && { threadId: target },
+    });
 };
 
 /** What a send takes from its message. `composed` is set for the message box's own, which the send empties. */
@@ -417,6 +449,7 @@ const Chat = () => {
     const chatKey = threadId ?? unsavedChatKey;
     const returned = useReturnedPrompts(returnedPrompts, chatKey);
     const resending = useResendingPrompts(returnedPrompts);
+    const kept = useKeptPrompts(returnedPrompts);
     const listRef = useRef<LegendListRef>(null);
     // Whether the list shows its last message: the jump button shows whenever it does not, and while a reply streams.
     const [isAtEnd, setIsAtEnd] = useState(true);
@@ -861,33 +894,23 @@ const Chat = () => {
     const settleFailedSend = ({
         chat,
         clientMessageId,
-        draftFrom,
         error: failure,
-        files,
-        held,
+        hasEarlierTry,
+        id,
         ids,
         isAborted,
-        mayHaveSaved,
-        prompt,
         stage,
-        target,
     }: {
         chat: string;
         clientMessageId: string;
-        draftFrom: DraftFrom | undefined;
         error: unknown;
-        /** The files the send carried, uploaded already. */
-        files: ReadonlyArray<SentFile>;
-        /** The returned prompt this send resent, which it now updates in place. */
-        held: ReturnedPrompt | undefined;
+        /** An earlier try of this message got no answer: it may have been saved, and a later one stopped or refused does not erase that. */
+        hasEarlierTry: boolean;
+        /** The message's record in the store. */
+        id: string;
         ids: { assistant: string; user: string };
         isAborted: boolean;
-        /** An earlier automatic try of this very send got no answer: it may have been saved. */
-        mayHaveSaved: boolean;
-        prompt: string;
         stage: SendStage;
-        /** The thread the request named: none for a new chat. */
-        target: string | undefined;
     }) => {
         if (failedSendOutcome(stage) === "accepted") {
             return;
@@ -897,27 +920,16 @@ const Chat = () => {
 
         // The chat was refused while this send ran: its prompt is not given back into a chat that cannot take it.
         if (isRefused.current || returnedPrompts.isRefused(chat)) {
-            if (held) {
-                returnedPrompts.remove(held.id);
-            }
+            returnedPrompts.remove(id);
 
             return;
         }
 
-        // An earlier attempt may have reached the server: a later one stopped before its request does not erase that.
-        const hasEarlierTry = held?.mayHaveBeenSent === true || mayHaveSaved;
-        const isMayHaveBeenSent = hasEarlierTry || (stage === "requested" && hasPromptPossiblySaved(failure));
-        const kept = {
+        returnedPrompts.settle(id, {
             clientMessageId: shouldKeepClientMessageId(failure) ? clientMessageId : null,
-            ...isMayHaveBeenSent && { mayHaveBeenSent: isMayHaveBeenSent },
+            mayHaveBeenSent: !isFileGone(failure) && (hasEarlierTry || (stage === "requested" && hasPromptPossiblySaved(failure))),
             reason: failedSendMessage(failure, stage, { hasEarlierTry, isAborted }),
-        };
-
-        if (held) {
-            returnedPrompts.update(held.id, kept);
-        } else {
-            returnedPrompts.add(chat, { ...kept, ...draftFrom !== undefined && { draftFrom }, ...files.length > 0 && { files }, prompt, ...target !== undefined && { threadId: target } });
-        }
+        });
     };
 
     // After a start answered: `true` when the send was stopped while it was out (sign-out, leaving, a refusal) and changes
@@ -974,59 +986,22 @@ const Chat = () => {
         }
     };
 
-    // For a returned prompt of a new chat whose answer was lost: finds the chat the server saved it into and links the item to it, so a
-    // lock or delete on that chat applies to the item before it is sent again (`lookupSavedStart`). `true` when that chat refuses now.
-    // A failed lookup lets the resend go: the server checks the same chat when it answers.
-    // The error that stops the resend, or undefined to let it go: a chat that is locked or deleted drops the item (a refusal of the chat),
-    // while one in the trash, which its owner can undo, or one the person may no longer write to, keeps the prompt with the reason.
-    const savedChatStop = async (item: ReturnedPrompt, target: string | undefined, isSignedOut: () => boolean): Promise<ChatError | undefined> => {
-        // Checked on every resend, linked item or not: a chat that was in the trash or not writable then may be so no longer, and a
-        // link is not proof the chat still takes the send (a later attempt would otherwise be refused, and the item dropped).
-        if (target !== undefined || item.clientMessageId === null) {
+    // For a returned prompt of a new chat whose answer was lost: finds the chat the server saved it into, so a lock or delete on that chat
+    // applies to the item before it is sent again (`followSavedStart`). Asked on every resend, linked item or not: a chat that was not
+    // writable then may be so no longer. A failed lookup lets the resend go: the server checks the same chat when it answers.
+    const savedChatStop = async (item: ReturnedPrompt, target: string | undefined): Promise<ChatError | undefined> => {
+        const outcome = target === undefined ? await followSavedStart(getClient(), { cache, userId: accountId }, item) : undefined;
+
+        if (outcome === undefined || outcome === "ok") {
             return undefined;
         }
 
-        // When the lookup began: a refusal it reports is ordered against reads of the chat from here, not from when it lands.
-        const lookedUpAt = Date.now();
-        const saved = await withCatch(
-            async () => await findSavedStart(getClient(), item.clientMessageId as string),
-            () => undefined,
-        );
-
-        if (saved === undefined || saved.outcome === "none") {
-            return undefined;
+        // Its person can no longer write, but nothing hides the chat: the prompt stays. In every other case it went with the chat.
+        if (outcome === "denied") {
+            return new ChatError("You can no longer send to this chat.", { code: "thread_unavailable", isRefusal: true, status: 403 });
         }
 
-        if (item.savedThreadId !== saved.threadId) {
-            returnedPrompts.update(item.id, { savedThreadId: saved.threadId });
-        }
-
-        if (saved.outcome === "ok") {
-            return undefined;
-        }
-
-        if (saved.outcome === "trashed" || saved.outcome === "denied") {
-            const reason = saved.outcome === "trashed" ? "This chat is in the trash. Restore it to send this message." : "You can no longer send to this chat.";
-
-            return new ChatError(reason, { code: "thread_unavailable", isRefusal: true, status: 403 });
-        }
-
-        // A sign-out that came while the lookup was out cleared the store and ended its sends: it writes nothing back into it.
-        if (isSignedOut()) {
-            return undefined;
-        }
-
-        returnedPrompts.forget(saved.threadId, lookedUpAt, { isGone: saved.outcome === "gone" });
-
-        // A chat read successfully since the lookup began is open: the stale refusal stops nothing.
-        if (!returnedPrompts.isRefused(saved.threadId)) {
-            return undefined;
-        }
-
-        // A refused chat leaves nothing on the device to reopen offline: its saved history goes, as the thread list drops a locked one.
-        settleQuietly(cache?.forgetThreads([saved.threadId]));
-
-        return new ChatError("This chat is locked or no longer available.", { code: "thread_locked", isRefusal: true, status: 403 });
+        return new ChatError(outcome === "trashed" ? SAVED_IN_TRASH_MESSAGE : REFUSED_MESSAGE, { code: SAVED_CHAT_GONE_CODE, isRefusal: true, status: 403 });
     };
 
     // Sends the composer's message, its files uploaded, or words of the app's own (Continue), or resends a returned prompt. The last
@@ -1073,14 +1048,11 @@ const Chat = () => {
         const sender = accountId;
         const clientMessageId = clientMessageIdFor(resent, randomUUID);
         const draftFrom = resent === undefined ? message.draftFrom : resent.draftFrom;
+        // The server binds the id to the model as well: a resend names the one its first send did, whatever the app uses by now.
+        const model = resent?.model ?? DEFAULT_CHAT_MODEL;
         const fileIds = files.length === 0 ? undefined : files.map(({ id }) => id);
 
         sendAbort.current = controller;
-
-        // The item being resent is off limits to Discard and Resend, in every screen, until this send settles.
-        if (resent) {
-            returnedPrompts.setResending(resent.id, true);
-        }
 
         // Sign-out stops this send, retries included (`sendSessions`), and marks it the departed account's.
         const sendSession = sendSessions.begin(controller);
@@ -1093,6 +1065,10 @@ const Chat = () => {
         if (!host.session) {
             AccessibilityInfo.announceForAccessibility("Assistant is replying");
         }
+
+        // The message's one record, from before it leaves the box until the server has it: on the phone too, so an app that is killed meanwhile
+        // shows it again (`unsent-keeper.ts`). A resend goes on with its item's, which is off limits to Discard and Resend in every screen.
+        const recordId = beginRecord(chatKey, resent, { clientMessageId, draftFrom, files, model, prompt, target });
 
         if (composed) {
             clearSent(draft, composed.text);
@@ -1131,13 +1107,16 @@ const Chat = () => {
             const jwt = await mintBearer();
 
             // A prompt of a new chat whose answer was lost: its chat may have been locked or deleted since (`savedChatStop`).
-            const stop = resent ? await savedChatStop(resent, target, () => sendSession.isSignedOut()) : undefined;
+            const stop = resent ? await savedChatStop(resent, target) : undefined;
 
             if (stop) {
                 throw stop;
             }
 
             const isHostSend = await host.isHostSend(target);
+
+            // No request before the message is on the phone: one that was sent and then forgotten could be sent a second time, under another id.
+            await unsentKeeper.whenWritten();
 
             // Nothing is held back for later: a send that finds the app offline is refused, not queued. Online, the same send
             // is tried again while its first try is still being saved, or when a try gets no answer (`startWithRetries`). A
@@ -1148,7 +1127,7 @@ const Chat = () => {
                     progress.stage = "requested";
 
                     try {
-                        return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, prompt, target });
+                        return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, model, prompt, target });
                     } catch (attemptError) {
                         showHeld(isSessionStarting(attemptError));
 
@@ -1169,10 +1148,8 @@ const Chat = () => {
 
             setCancelHeld(undefined);
 
-            // The start answered, so the server has the message: a resent prompt is done, even if the screen was left meanwhile.
-            if (resent) {
-                returnedPrompts.remove(resent.id);
-            }
+            // The start answered, so the server has the message: its record is done, even if the screen was left meanwhile.
+            returnedPrompts.remove(recordId);
 
             if (isStoppedAfterStart({ controller, ids: { assistant: assistantId, user: userId }, sendSession })) {
                 return;
@@ -1297,17 +1274,17 @@ const Chat = () => {
 
             // A resend of a new chat's send names no thread, yet the server refuses it for the chat the first try saved into: that chat
             // cannot take the prompt either, so it is dropped, not given back.
-            if (target === undefined && isThreadRefusal(error_)) {
+            const isSavedChatGone = error_ instanceof ChatError && error_.code === SAVED_CHAT_GONE_CODE;
+
+            if (isSavedChatGone || (target === undefined && isThreadRefusal(error_))) {
+                const notice = isSavedChatGone ? error_.message : REFUSED_MESSAGE;
+
                 writeRows((current) => withoutUnsentRows(current, [userId, assistantId]));
-
-                if (resent) {
-                    returnedPrompts.remove(resent.id);
-                }
-
-                setError(REFUSED_MESSAGE);
+                returnedPrompts.remove(recordId);
+                setError(notice);
 
                 // TalkBack does not read the alert line by itself: the refusal is said, as the failures of a send are.
-                announceWhenShown(REFUSED_MESSAGE);
+                announceWhenShown(notice);
 
                 return;
             }
@@ -1325,11 +1302,7 @@ const Chat = () => {
             // Another screen saw this chat refused: the prompt is not given back, and the person is told why, not left with a silent gap.
             if (isRefused.current || returnedPrompts.isRefused(chatKey)) {
                 writeRows((current) => withoutUnsentRows(current, [userId, assistantId]));
-
-                if (resent) {
-                    returnedPrompts.remove(resent.id);
-                }
-
+                returnedPrompts.remove(recordId);
                 setError(REFUSED_MESSAGE);
 
                 // TalkBack does not read the alert line by itself: the refusal is said, as the failures of a send are.
@@ -1338,25 +1311,23 @@ const Chat = () => {
                 return;
             }
 
+            const hasEarlierTry = resent?.mayHaveBeenSent === true || progress.mayHaveSaved;
+
             settleFailedSend({
                 chat: chatKey,
                 clientMessageId,
-                draftFrom,
                 error: error_,
-                files,
-                held: resent,
+                hasEarlierTry,
+                id: recordId,
                 ids: { assistant: assistantId, user: userId },
                 isAborted: tries.signal.aborted,
-                mayHaveSaved: progress.mayHaveSaved,
-                prompt,
                 stage: progress.stage,
-                target,
             });
 
             // The failure is on the item, which a screen reader does not reach by itself: say where it is.
             // Only a chat on screen says where its Resend and Discard are: a hidden one has no such controls in view.
             if (!controller.signal.aborted && isFocusedRef.current && failedSendOutcome(progress.stage) !== "accepted") {
-                AccessibilityInfo.announceForAccessibility(failedSendAnnouncement(error_, progress.stage, resent?.mayHaveBeenSent === true || progress.mayHaveSaved));
+                AccessibilityInfo.announceForAccessibility(failedSendAnnouncement(error_, progress.stage, hasEarlierTry && !isFileGone(error_)));
             }
 
             // A failure that kept its prompt says why on the item; the notice is for one that has no item (the reply failed).
@@ -1371,11 +1342,7 @@ const Chat = () => {
             },
             () => {
                 sendSession.end();
-
-                if (resent) {
-                    returnedPrompts.setResending(resent.id, false);
-                }
-
+                returnedPrompts.endSend(recordId);
                 setCancelHeld(undefined);
                 setSending(false);
             },
@@ -1569,7 +1536,9 @@ const Chat = () => {
                 <ReturnedPromptList
                     isResendBlocked={isSendBlocked}
                     items={returned}
+                    kept={kept}
                     onDiscard={(id) => returnedPrompts.remove(id)}
+                    onRemoveFiles={(id) => returnedPrompts.removeFiles(id, FILES_REMOVED_MESSAGE)}
                     onResend={(item) => send(item)}
                     resending={resending}
                 />

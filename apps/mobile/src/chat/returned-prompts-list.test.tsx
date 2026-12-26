@@ -43,12 +43,16 @@ vi.mock(import("react-native-safe-area-context"), () => {
     return { useSafeAreaInsets: () => insets } as never;
 });
 
+/** Every item of these tests is on the phone. */
+const KEPT = new Set(["returned-1", "returned-2", "returned-a", "returned-b"]);
+
 const LONG = Array.from({ length: 400 }, (_, index) => `Line ${String(index)} of a long message.`).join("\n");
 
 describe(ReturnedPromptList, () => {
     const mounted: { container?: HTMLElement; root?: Root } = {};
     const onDiscard = vi.fn();
     const onResend = vi.fn();
+    const onRemoveFiles = vi.fn();
     const item: ReturnedPrompt = { clientMessageId: "a", id: "returned-1", prompt: LONG, reason: "Could not send." };
 
     const buttonNamed = (name: string): HTMLButtonElement | undefined => [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === name);
@@ -60,7 +64,7 @@ describe(ReturnedPromptList, () => {
         mounted.container = document.createElement("div");
         mounted.root = createRoot(mounted.container);
         act(() => {
-            mounted.root?.render(createElement(ReturnedPromptList, { isResendBlocked: false, items: [item], onDiscard, onResend, resending: new Set<string>() }));
+            mounted.root?.render(createElement(ReturnedPromptList, { isResendBlocked: false, items: [item], kept: KEPT, onDiscard, onRemoveFiles, onResend, resending: new Set<string>() }));
         });
     });
 
@@ -68,6 +72,40 @@ describe(ReturnedPromptList, () => {
         act(() => {
             mounted.root?.unmount();
         });
+    });
+
+    const show = (shown: ReturnedPrompt, kept: ReadonlySet<string> = KEPT) => {
+        act(() => {
+            mounted.root?.render(createElement(ReturnedPromptList, { isResendBlocked: false, items: [shown], kept, onDiscard, onRemoveFiles, onResend, resending: new Set<string>() }));
+        });
+    };
+
+    it("offers to take the files out of a message that never reached the server, whose uploads it may have deleted by now", () => {
+        const withFiles: ReturnedPrompt = { ...item, files: [{ id: "f1", name: "plan.pdf" }], id: "returned-2", prompt: "Read this" };
+
+        expect(buttonNamed("Remove files")).toBeUndefined();
+
+        show(withFiles);
+        act(() => {
+            buttonNamed("Remove files")?.click();
+        });
+
+        expect(onRemoveFiles).toHaveBeenCalledExactlyOnceWith("returned-2");
+
+        // Without its files it would go under a new id, beside the one the server may hold.
+        show({ ...withFiles, mayHaveBeenSent: true });
+        expect(buttonNamed("Remove files")).toBeUndefined();
+    });
+
+    it("says of a message the phone does not hold that it is gone when the app is closed, and why", () => {
+        expect(mounted.container?.textContent).not.toContain("gone when the app is closed");
+
+        show(item, new Set());
+        expect(mounted.container?.textContent).toContain("It could not be saved on this phone: it is gone when the app is closed.");
+
+        show({ ...item, memoryOnly: "secret" }, new Set());
+        expect(mounted.container?.textContent).toContain("It holds a secret");
+        expect(mounted.container?.textContent).not.toContain("It could not be saved");
     });
 
     it("shows three lines of a long prompt, and the whole of it only in the read-only view", () => {
@@ -98,7 +136,7 @@ describe(ReturnedPromptList, () => {
         ];
 
         act(() => {
-            mounted.root?.render(createElement(ReturnedPromptList, { isResendBlocked: false, items, onDiscard, onResend, resending: new Set<string>() }));
+            mounted.root?.render(createElement(ReturnedPromptList, { isResendBlocked: false, items, kept: KEPT, onDiscard, onRemoveFiles, onResend, resending: new Set<string>() }));
         });
 
         const labels = [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.getAttribute("aria-label")).filter((label) => label !== null);

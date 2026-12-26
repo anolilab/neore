@@ -6,6 +6,7 @@ import {
     failedSendAnnouncement,
     failedSendMessage,
     failedSendOutcome,
+    FILES_GONE_MESSAGE,
     hasPromptPossiblySaved,
     MAY_HAVE_BEEN_SENT_NOTICE,
     replyCheckAnnouncement,
@@ -118,6 +119,20 @@ describe(failedSendMessage, () => {
         expect(failedSendMessage(opening, "requested", { isAborted: true })).toBe(STOPPED_BEFORE_SENDING_MESSAGE);
         // The try before that one got no answer: it may have been taken, and the two are not told as one "was not sent" and one "may have been".
         expect(failedSendMessage(opening, "requested", { hasEarlierTry: true, isAborted: true })).toBe(`The send was stopped. ${MAY_HAVE_BEEN_SENT_NOTICE}`);
+    });
+
+    it("does not promise that a resend is safe once the id of the first try is lost", () => {
+        const reused = new ChatError("Used for another message.", { code: "client_message_id_reused", isRefusal: true });
+
+        expect(failedSendMessage(reused, "requested")).toBe("Used for another message.");
+        expect(failedSendMessage(reused, "requested", { hasEarlierTry: true })).toContain("resending it can send it twice");
+        expect(failedSendMessage(reused, "requested", { hasEarlierTry: true })).not.toContain("will not send it twice");
+    });
+
+    it("says of files the server has deleted that they must go, and not that an earlier try may have been saved: it looks for them only if none was", () => {
+        const gone = new ChatError("File not found", { isRefusal: true, status: 404 });
+
+        expect(failedSendMessage(gone, "requested", { hasEarlierTry: true })).toBe(FILES_GONE_MESSAGE);
     });
 
     it("does not call a send still being saved a failure", () => {
