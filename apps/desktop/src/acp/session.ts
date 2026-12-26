@@ -1241,7 +1241,15 @@ export class AgentSession {
                 return { status: "dropped" };
             }
 
-            return this.send(words, fallback.turnId, fallback.onTurn, undefined, fallback.onDropped);
+            // The session may have been taken while the caller judged: a move holds it (the words go back to the caller), or another prompt began, so
+            // these wait behind it and are judged again when their turn comes.
+            if (this.options.heldForMove?.() === true) {
+                throw new Error(FOLDER_BEING_MOVED);
+            }
+
+            const stillFree = this.status !== "busy" && Date.now() >= this.settleUntil;
+
+            return this.send(words, fallback.turnId, fallback.onTurn, stillFree ? undefined : fallback.beforeRun, fallback.onDropped);
         }
 
         return this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);

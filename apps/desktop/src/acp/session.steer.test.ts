@@ -276,6 +276,59 @@ describe("what the agent answers", () => {
         expect(held.agent.written.filter((frame) => frame.method === "session/prompt")).toHaveLength(1);
     });
 
+    it("are judged again, behind the prompt that began while the caller judged them, and refused when a move took the thread meanwhile", async () => {
+        // Case a: the caller's judgement is still open when another prompt starts the turn that was free.
+        const judged: string[] = [];
+        let release: () => void = () => undefined;
+        const open1 = await running();
+        const steering = open1.session.steer("go left", {
+            beforeRun: async () => {
+                judged.push("judged");
+
+                if (judged.length === 1) {
+                    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this package's TypeScript lib
+                    await new Promise<void>((resolve) => {
+                        release = resolve;
+                    });
+                }
+            },
+        });
+        const request = await frameFor(open1.agent, "neore/steer");
+
+        open1.agent.say({ id: open1.prompt.id, result: { stopReason: "end_turn" } });
+        await expect.poll(() => open1.session.snapshot().status).toBe("idle");
+        open1.agent.say({ id: request.id, result: { applied: false, reason: "turn_ended", steerId: "steer-1" } });
+        await expect.poll(() => judged).toEqual(["judged"]);
+
+        // Another prompt takes the session while the first judgement is open; the words then wait behind it.
+        open1.session.send("typed meanwhile");
+        release();
+
+        await expect(steering).resolves.toEqual({ position: 1, status: "queued" });
+
+        const second = await frameFor(open1.agent, "session/prompt", 2);
+
+        open1.agent.say({ id: second.id, result: { stopReason: "end_turn" } });
+        await expect.poll(() => judged).toEqual(["judged", "judged"]);
+
+        // Case b: a move holds the session while the caller judges.
+        let moving = false;
+        const moved = await running({ firstParty: true, heldForMove: () => moving, meta: { "neore/steer": true } });
+        const movedSteer = moved.session.steer("go left", {
+            beforeRun: async () => {
+                moving = true;
+            },
+        });
+        const movedRequest = await frameFor(moved.agent, "neore/steer");
+
+        moved.agent.say({ id: moved.prompt.id, result: { stopReason: "end_turn" } });
+        await expect.poll(() => moved.session.snapshot().status).toBe("idle");
+        moved.agent.say({ id: movedRequest.id, result: { applied: false, reason: "turn_ended", steerId: "steer-1" } });
+
+        await expect(movedSteer).rejects.toThrow("being moved");
+        expect(moved.agent.written.filter((frame) => frame.method === "session/prompt")).toHaveLength(1);
+    });
+
     it("has no time limit: a tool can run for minutes before the agent decides", async () => {
         const { agent, session } = await running();
         const steering = session.steer("go left");
