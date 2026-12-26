@@ -738,7 +738,13 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                                     return (await judgeSsoLink(ctx, account)) as undefined;
                                 },
                             },
-                            update: { before: async (account, ctx) => await (judgeSsoLink(ctx, account) as undefined) },
+                            update: {
+                                before: async (account, ctx) => {
+                                    const link = await judgeSsoLink(ctx, account);
+
+                                    return link as undefined;
+                                },
+                            },
                         },
                         session: {
                             create: {
