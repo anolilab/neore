@@ -203,8 +203,9 @@ const queuedRunsOf = async (ctx: MutationCtx, userId: string, limit: number): Pr
         .order("asc")
         .take(limit);
 
-/** Runs of a deleted workflow one call looks past on its way to a run that may start: each is cancelled where it stands. */
+/** Waiting runs one look takes, and how many looks one call makes, on its way to a run that may start: each run of a deleted workflow is cancelled where it stands. */
 const GONE_PROJECT_LOOKAHEAD = 10;
+const GONE_PROJECT_LOOKS = 5;
 
 /** Gives a free place to the run that has waited longest, other than one whose workflow was deleted while it waited: that one starts nothing. */
 const startNextRun = async (ctx: MutationCtx, userId: string): Promise<void> => {
@@ -212,7 +213,7 @@ const startNextRun = async (ctx: MutationCtx, userId: string): Promise<void> => 
         return;
     }
 
-    for (let round = 0; round < 5; round += 1) {
+    for (let look = 0; look < GONE_PROJECT_LOOKS; look += 1) {
         const queued = await queuedRunsOf(ctx, userId, GONE_PROJECT_LOOKAHEAD);
 
         for (const next of queued) {

@@ -9,8 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import schema from "../schema";
 import type { WorkflowNode } from "./core";
-import { cancelRun, claimStep, finishStep, startRun, stopRunOfDeletedWorkflow } from "./engine";
-import { eraseDeletedProjectWorkflowRows } from "./gdpr";
+import { cancelRun, claimStep, finishStep, startRun, STEP_DEADLINE_MS, stopRunOfDeletedWorkflow, sweepRuns } from "./engine";
+import type { WorkflowErasePage } from "./gdpr";
+import { eraseDeletedProjectWorkflowRows, eraseWorkflowRowsOfProject } from "./gdpr";
 
 // `member` and `user` are `.global()` tables the harness does not fill: nobody is in an organization here and the one account is open.
 vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
@@ -56,17 +57,27 @@ const start = async (projectId: string, userId = USER, steps = 1): Promise<strin
 
 const counts = async (): Promise<{ executions: number; presence: number; steps: number; versions: number }> =>
     await harness.run(async (ctx: any) => {
-        return {
-            executions: (await ctx.db.query("workflowExecutions").collect()).length,
-            presence: (await ctx.db.query("workflowPresence").collect()).length,
-            steps: (await ctx.db.query("nodeExecutions").collect()).length,
-            versions: (await ctx.db.query("workflowVersions").collect()).length,
-        };
+        const executions = await ctx.db.query("workflowExecutions").collect();
+        const presence = await ctx.db.query("workflowPresence").collect();
+        const steps = await ctx.db.query("nodeExecutions").collect();
+        const versions = await ctx.db.query("workflowVersions").collect();
+
+        return { executions: executions.length, presence: presence.length, steps: steps.length, versions: versions.length };
     });
+
+const statusOf = async (id: string): Promise<string> =>
+    await harness.run(async (ctx: any) => {
+        const run = await ctx.db.get("workflowExecutions", id);
+
+        return run.status as string;
+    });
+
+/** One page of the erase, as the job runs it: what it answered. */
+const page = async (projectId: string): Promise<WorkflowErasePage> => await harness.run(async (ctx: any) => await eraseWorkflowRowsOfProject(ctx, projectId));
 
 /** Runs the job until it schedules no next page, as the scheduler would: the number of pages. */
 const erase = async (projectId: string): Promise<number> => {
-    for (let pages = 1; pages <= 50; pages += 1) {
+    for (let pages = 1; pages <= 300; pages += 1) {
         const again = await harness.run(async (ctx: any) => {
             let scheduled = false;
 
@@ -83,7 +94,7 @@ const erase = async (projectId: string): Promise<number> => {
         }
     }
 
-    throw new Error("the erase did not finish in 50 pages");
+    throw new Error("the erase did not finish in 300 pages");
 };
 
 beforeEach(() => {
@@ -134,19 +145,46 @@ describe("deleting a workflow", () => {
         expect(await counts()).toMatchObject({ presence: 1, versions: 1 });
     });
 
-    it("stops a run that is still going, and a step that finishes after that writes nothing", async () => {
+    it("leaves a run with a step that is still running, and its place, until the step ends, and then takes its rows", async () => {
         const doomed = await insertProject("doomed");
-        const id = await start(doomed);
+        const id = await start(doomed, USER, 2);
         const claimId = await runInternal(claimStep, { executionId: id, nodeId: "step-0" });
+        const status = async (): Promise<string> => await statusOf(id);
 
         expect(claimId).toBeTypeOf("string");
 
         await deleteProjectRow(doomed);
+
+        // The first page stops the run: the step a worker holds keeps it `cancelling`, which still counts as one of the person's places.
+        await expect(page(doomed)).resolves.toBe("more");
+        await expect(status()).resolves.toBe("cancelling");
+
+        // Nothing is taken while the step runs, and the job waits instead of asking again at once.
+        await expect(page(doomed)).resolves.toBe("waiting");
+        await expect(status()).resolves.toBe("cancelling");
+        expect(await counts()).toMatchObject({ executions: 1, steps: 2 });
+
+        await runInternal(finishStep, { claimId, executionId: id, nodeId: "step-0", result: { output: "late result", success: true } });
+        await expect(status()).resolves.toBe("cancelled");
+
         await erase(doomed);
 
-        await expect(
-            runInternal(finishStep, { claimId, executionId: id, nodeId: "step-0", result: { output: "late result", success: true } }),
-        ).resolves.toBeNull();
+        expect(await counts()).toMatchObject({ executions: 0, steps: 0 });
+    });
+
+    it("has the sweep end a step whose worker died, and then takes the run's rows", async () => {
+        const doomed = await insertProject("doomed");
+        const id = await start(doomed);
+
+        await runInternal(claimStep, { executionId: id, nodeId: "step-0" });
+        await deleteProjectRow(doomed);
+        await page(doomed);
+        await expect(page(doomed)).resolves.toBe("waiting");
+
+        vi.setSystemTime(NOW + STEP_DEADLINE_MS + 1000);
+        await runInternal(sweepRuns, {});
+        await erase(doomed);
+
         expect(await counts()).toMatchObject({ executions: 0, steps: 0 });
     });
 
@@ -163,7 +201,9 @@ describe("deleting a workflow", () => {
         const left = await harness.run(async (ctx: any) => {
             const rows = await ctx.db.query("nodeExecutions").collect();
 
-            return { run: (await ctx.db.get("workflowExecutions", id)).status, steps: rows.map((row: { status: string }) => row.status) };
+            const run = await ctx.db.get("workflowExecutions", id);
+
+            return { run: run.status, steps: rows.map((row: { status: string }) => row.status) };
         });
 
         expect(left.run).toBe("cancelled");
@@ -186,11 +226,8 @@ describe("deleting a workflow", () => {
         await deleteProjectRow(doomed);
         await runInternal(cancelRun, { executionId: open[0]!, userId: USER });
 
-        const status = async (id: string): Promise<string> =>
-            await harness.run(async (ctx: any) => (await ctx.db.get("workflowExecutions", id)).status as string);
-
-        await expect(status(waitingDoomed)).resolves.toBe("cancelled");
-        await expect(status(waitingKept)).resolves.toBe("running");
+        await expect(statusOf(waitingDoomed)).resolves.toBe("cancelled");
+        await expect(statusOf(waitingKept)).resolves.toBe("running");
     });
 
     it("takes more runs and more steps than one page holds, over several pages", async () => {
@@ -200,7 +237,7 @@ describe("deleting a workflow", () => {
             await start(doomed, `user-${String(index)}`, 3);
         }
 
-        await start(doomed, "user-big", 45);
+        await start(doomed, "user-big", 100);
         await deleteProjectRow(doomed);
 
         expect(await erase(doomed)).toBeGreaterThan(2);
