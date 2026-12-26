@@ -19,6 +19,7 @@ import { attachProgressTokens, attachTaskMeta } from "./mcp-progress-transport";
 import type { McpTaskMeta } from "./mcp-task-meta";
 import { fingerprintMcpTool } from "./mcp-tool-fingerprint";
 import { mcpRuntimeToolName } from "./mcp-tool-name";
+import { mcpTransport } from "./mcp-transport";
 import type { ToolAnnotationHints } from "./tool-permissions";
 import { readMcpAnnotations } from "./tool-permissions";
 
@@ -140,13 +141,7 @@ const connectOnce = async (config: MCPServerConfig, timeoutMs: number, task?: Mc
 
     const headers = headersToRecord(config.headers);
 
-    const client = await createMCPClient({
-        transport: {
-            type: config.protocol,
-            url: config.url,
-            ...(headers && { headers }),
-        },
-    });
+    const client = await createMCPClient({ transport: mcpTransport(config, headers) });
 
     attachProgressTokens(client);
     attachTaskMeta(client, task);

@@ -58,6 +58,8 @@ export type SignIn = CredentialSignIn | SessionSignIn;
 export type AccessRefusalReason = "sso" | "two_factor" | "two_factor_setup";
 
 export interface AccessRefusal {
+    /** For `sso`: a second factor does as well, because the person owns the organization and its provider may be down. */
+    acceptsSecondFactor?: true;
     organizationId: string;
     organizationName: string;
     /** The identity provider to sign in with, for `sso`. */
@@ -93,30 +95,38 @@ const hasSecondFactor = (signIn: SignIn, account: JudgedAccount): boolean => {
     return signIn.secondFactorKind === "passkey" || (signIn.secondFactorKind === "totp" && account.twoFactorEnabled);
 };
 
-/** Made by, or for a credential linked to, this organization's own identity provider. Another organization's says nothing here. */
-const isThroughSsoOf = (signIn: SignIn, { organizationId, sso }: OrganizationRules): boolean =>
-    signIn.kind === "session" ? signIn.ssoOrganizationId === organizationId : sso !== undefined && (signIn.ssoProviderIds ?? []).includes(sso.providerId);
+/** Whether the organization has a working provider, and it signs this address in. */
+const isCovered = ({ sso }: OrganizationRules, { emailDomain, isInstallationAdmin }: JudgedAccount): boolean =>
+    sso !== undefined && isInstallationAdmin !== true && emailDomain !== undefined && sso.domains.includes(emailDomain);
+
+/**
+ * Made by, or for a credential linked to, this organization's own identity provider. Another organization's says nothing here, nor does a
+ * sign-in through one that was removed since, or that lost the domain of the address.
+ */
+const isThroughSsoOf = (signIn: SignIn, rules: OrganizationRules, account: JudgedAccount): boolean =>
+    isCovered(rules, account) &&
+    (signIn.kind === "session"
+        ? signIn.ssoOrganizationId === rules.organizationId
+        : rules.sso !== undefined && (signIn.ssoProviderIds ?? []).includes(rules.sso.providerId));
 
 const isInstallationSso = (signIn: SignIn): boolean =>
     signIn.kind === "session" ? signIn.signInMethod === INSTALLATION_SSO_METHOD : signIn.hasInstallationSso;
 
 /** What one organization's rule still asks of the sign-in, or `null`. */
-const judgeRule = (rules: OrganizationRules, signIn: SignIn, account: JudgedAccount): Pick<AccessRefusal, "providerId" | "reason"> | null => {
+const judgeRule = (rules: OrganizationRules, signIn: SignIn, account: JudgedAccount): Omit<AccessRefusal, "organizationId" | "organizationName"> | null => {
     const { signInRule, sso } = rules;
 
-    if (signInRule === undefined || isThroughSsoOf(signIn, rules)) {
+    if (signInRule === undefined || isThroughSsoOf(signIn, rules, account)) {
         return null;
     }
 
     // A member with an address the provider does not cover (a contractor) could never pass it: they are held to a second factor.
-    if (
-        signInRule === "sso" &&
-        sso !== undefined &&
-        account.isInstallationAdmin !== true &&
-        account.emailDomain !== undefined &&
-        sso.domains.includes(account.emailDomain)
-    ) {
-        return rules.isOwner === true && hasSecondFactor(signIn, account) ? null : { providerId: sso.providerId, reason: "sso" };
+    if (signInRule === "sso" && sso !== undefined && isCovered(rules, account)) {
+        if (rules.isOwner !== true) {
+            return { providerId: sso.providerId, reason: "sso" };
+        }
+
+        return hasSecondFactor(signIn, account) ? null : { acceptsSecondFactor: true, providerId: sso.providerId, reason: "sso" };
     }
 
     if (hasSecondFactor(signIn, account) || isInstallationSso(signIn)) {

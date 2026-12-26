@@ -22810,6 +22810,10 @@ msgstr "Y a-t-il dans ce bail une clause qui permet au propriétaire d’augment
 msgid "Is this change safe to ship?"
 msgstr "Cette modification peut-elle être livrée en toute sécurité ?"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Is your identity provider not working? As an owner you can use two-factor instead."
+msgstr ""
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Israel"
 msgstr "Israël"
@@ -45356,6 +45360,10 @@ msgstr "Ces fournisseurs ne seront jamais utilisés pour vos requêtes."
 msgid "These rule files were changed meanwhile. Discard your changes to see the saved ones, then edit again."
 msgstr "Ces fichiers de règles ont été modifiés entre-temps. Abandonnez vos modifications pour voir ceux qui sont enregistrés, puis modifiez-les à nouveau."
 
+#: src/features/organization-security/components/card-read-error.tsx
+msgid "These settings could not be loaded."
+msgstr ""
+
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "These skills"
 msgstr "Ces compétences"
@@ -47842,6 +47850,7 @@ msgstr "Essayez d’ajuster vos termes de recherche."
 #: src/features/home/components/home-page.tsx
 #: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/organization-security/components/audit-log-list.tsx
+#: src/features/organization-security/components/card-read-error.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx

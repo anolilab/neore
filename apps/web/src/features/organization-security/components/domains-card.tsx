@@ -22,6 +22,7 @@ import { showError } from "@/lib/toast";
 import type { OwnedOrganizationSecurity } from "../hooks/use-organization-security";
 import { useOwnedOrganizationSecurity } from "../hooks/use-organization-security";
 import { organizationSsoKey } from "../hooks/use-organization-sso";
+import CardReadError from "./card-read-error";
 import CopyField from "./copy-field";
 import DomainJoinRow from "./domain-join-row";
 
@@ -135,10 +136,15 @@ const OwnedDomainsCard = ({
     const inputId = useId();
     const options = crpc.organization_security.domains.listDomains.queryOptions({}, { live: false });
     const queryKey = [...options.queryKey, security.organizationId];
-    const { data: domains } = useQuery({ ...options, queryKey });
+    const { data: domains, isError, refetch } = useQuery({ ...options, queryKey });
     const addDomain = useAction(api.organization_security.domains.addDomain);
     const [draft, setDraft] = useState("");
     const [isAdding, setIsAdding] = useState(false);
+
+    if (isError && domains === undefined) {
+        return <CardReadError className={className} classNames={classNames} onRetry={async () => await refetch()} title={t`Company domains`} />;
+    }
+
     const canAdd = security.features?.sso === true || security.features?.domainJoin === true;
 
     // A domain that is listed stays in reach when the feature is taken away, so the owner can remove it.

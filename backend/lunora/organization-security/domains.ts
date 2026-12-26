@@ -105,7 +105,13 @@ export const checkDomain = authAction
 
         const target = { ...(await callerOf(ctx, args.organizationId)), domainId: args.domainId };
         const { domain, isVerified, token } = await ctx.runMutation(internal.organization_security.domain_store.readDomainForCheck, target);
-        const result = isVerified ? "found" : await checkDomainProof(domain, token);
+
+        // Nothing is written then: the daily check may be taking the domain back in this very moment, for want of its record.
+        if (isVerified) {
+            return { result: "found" };
+        }
+
+        const result = await checkDomainProof(domain, token);
 
         if (result === "found") {
             await ctx.runMutation(internal.organization_security.domain_store.markDomainVerified, target);

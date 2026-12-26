@@ -77,7 +77,9 @@ const SsoConnectionForm = ({
         const clientSecret = values.clientSecret.trim();
         const metadata = values.metadata.trim();
         const emailField = values.emailField.trim();
-        const email = emailField !== "" && { emailField };
+        // Emptied in a change: back to the usual name, which the backend would otherwise keep from before.
+        const wanted = emailField === "" && connection?.emailField ? "email" : emailField;
+        const email = wanted !== "" && { emailField: wanted };
 
         if (isChange) {
             await updateOrganizationSso(

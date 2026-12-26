@@ -10,17 +10,16 @@ import { internalMutation } from "../_generated/server";
 import { enqueueJob } from "../lib/job-queue";
 import { logger } from "../lib/logger";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
-import { MAX_DOMAINS } from "./domain-store";
 
 const securityLogger = logger.scope("organization-security");
 
 const SWEEP_PAGE = 100;
 
-/** Deleted organizations one sweep call clears: each costs several D1 statements of the call's own budget. */
-const SWEEP_ERASES = 4;
+/** Deleted organizations one sweep call works on: a step of one is most of the call's own D1 budget. */
+const SWEEP_ERASES = 1;
 
-/** Linked sign-ins, or people kept out, one call removes. */
-const LINK_PAGE = 20;
+/** Rows one step removes. */
+const ERASE_PAGE = 10;
 
 /** Tables with rows of an organization that end with it, in the order the sweep reads them. */
 const SWEPT_TABLES = ["organizationSecurity", "organizationDomains", "organizationExclusions", "ssoProvider"] as const;
@@ -28,38 +27,45 @@ const SWEPT_TABLES = ["organizationSecurity", "organizationDomains", "organizati
 /** How long an owner's removal keeps an address out after the person erased their account: nobody can ask for its removal by name any more. */
 const ERASED_EXCLUSION_MS = 365 * 24 * 60 * 60 * 1000;
 
-/** Removes an organization's rules, domains and identity provider, with the sign-ins linked to it. `hasMore`: call again. */
+/**
+ * Removes an organization's rules, domains and identity provider, with the sign-ins linked to it, one step a call: `hasMore` asks for the
+ * next. A call stays inside the Worker's 50 D1 statements, and a linked sign-in costs three (read, delete, its history row).
+ */
 const eraseOrganization = async (ctx: MutationCtx, organizationId: string): Promise<{ hasMore: boolean }> => {
     const provider = await ctx.db.ssoProvider.findFirst({ consistency: "primary", where: { organizationId } });
 
     // The links first: the provider's row is what still names them.
     if (provider) {
-        const { page: links } = await ctx.db.account.findMany({ consistency: "primary", limit: LINK_PAGE, where: { providerId: provider.providerId } });
+        const { page: links } = await ctx.db.account.findMany({ consistency: "primary", limit: ERASE_PAGE, where: { providerId: provider.providerId } });
 
         for (const link of links) {
             await ctx.db.delete("account", link._id);
         }
 
-        if (links.length === LINK_PAGE) {
-            return { hasMore: true };
+        if (links.length === 0) {
+            await ctx.db.delete("ssoProvider", provider._id);
         }
 
-        await ctx.db.delete("ssoProvider", provider._id);
+        return { hasMore: true };
     }
 
-    const { page: domains } = await ctx.db.organizationDomains.findMany({ consistency: "primary", limit: MAX_DOMAINS, where: { organizationId } });
+    const { page: domains } = await ctx.db.organizationDomains.findMany({ consistency: "primary", limit: ERASE_PAGE, where: { organizationId } });
 
     for (const domain of domains) {
         await ctx.db.delete("organizationDomains", domain._id);
     }
 
-    const { page: exclusions } = await ctx.db.organizationExclusions.findMany({ consistency: "primary", limit: LINK_PAGE, where: { organizationId } });
+    if (domains.length > 0) {
+        return { hasMore: true };
+    }
+
+    const { page: exclusions } = await ctx.db.organizationExclusions.findMany({ consistency: "primary", limit: ERASE_PAGE, where: { organizationId } });
 
     for (const exclusion of exclusions) {
         await ctx.db.delete("organizationExclusions", exclusion._id);
     }
 
-    if (exclusions.length === LINK_PAGE) {
+    if (exclusions.length > 0) {
         return { hasMore: true };
     }
 
@@ -146,7 +152,7 @@ export const sweepOrphanedOrganizationSecurity = internalMutation
 
         if (table === "organizationExclusions") {
             const { page: lapsed } = await ctx.db.organizationExclusions.findMany({
-                limit: LINK_PAGE,
+                limit: ERASE_PAGE,
                 where: { createdAt: { lt: ctx.now - ERASED_EXCLUSION_MS }, userId: { isNull: true } },
             });
 

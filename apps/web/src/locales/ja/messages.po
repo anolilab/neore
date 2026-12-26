@@ -22810,6 +22810,10 @@ msgstr "この賃貸契約に、大家が早めに家賃を上げられる条項
 msgid "Is this change safe to ship?"
 msgstr "この変更はリリースしても安全ですか？"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Is your identity provider not working? As an owner you can use two-factor instead."
+msgstr ""
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Israel"
 msgstr "イスラエル"
@@ -45356,6 +45360,10 @@ msgstr "これらのプロバイダーがリクエストに使われることは
 msgid "These rule files were changed meanwhile. Discard your changes to see the saved ones, then edit again."
 msgstr "これらのルールファイルはその間に変更されました。変更を破棄して保存済みの内容を表示してから、もう一度編集してください。"
 
+#: src/features/organization-security/components/card-read-error.tsx
+msgid "These settings could not be loaded."
+msgstr ""
+
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "These skills"
 msgstr "これらのスキル"
@@ -47842,6 +47850,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/home/components/home-page.tsx
 #: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/organization-security/components/audit-log-list.tsx
+#: src/features/organization-security/components/card-read-error.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx

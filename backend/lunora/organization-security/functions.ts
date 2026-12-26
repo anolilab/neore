@@ -40,6 +40,8 @@ export const getMySignInStanding = authQuery
             hasPassword: v.boolean(),
             refusals: v.array(
                 v.object({
+                    /** For `sso`: an owner may use a second factor instead. */
+                    acceptsSecondFactor: v.optional(v.literal(true)),
                     organizationId: v.string(),
                     organizationName: v.string(),
                     /** The identity provider to sign in with, for `sso`. */
@@ -60,8 +62,14 @@ export const getMySignInStanding = authQuery
         return {
             email: ctx.user.email,
             hasPassword: Boolean(account?.password),
-            refusals: refusalsOf(await ctx.auth.getIdentity()).map(({ organizationId, organizationName, providerId, reason }) => {
-                return { organizationId, organizationName, reason, ...(providerId !== undefined && { providerId }) };
+            refusals: refusalsOf(await ctx.auth.getIdentity()).map(({ acceptsSecondFactor, organizationId, organizationName, providerId, reason }) => {
+                return {
+                    organizationId,
+                    organizationName,
+                    reason,
+                    ...(acceptsSecondFactor && { acceptsSecondFactor }),
+                    ...(providerId !== undefined && { providerId }),
+                };
             }),
             twoFactorEnabled: user?.twoFactorEnabled === true,
         };

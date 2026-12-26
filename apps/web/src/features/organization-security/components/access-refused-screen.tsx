@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import DefaultLoading from "@/components/default-loading";
 import { PlainMessage, PlainPage } from "@/components/plain-page";
+import usePageRestored from "@/features/auth/hooks/use-page-restored";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { outboundDestination } from "@/features/auth/lib/sign-in-redirect";
 import { ssoRefusal, startSso } from "@/features/auth/lib/sso-sign-in";
@@ -29,12 +30,17 @@ const ContinueWithSso = ({ providerId }: { providerId: string }) => {
     const [isPending, setIsPending] = useState(false);
     const [refusal, setRefusal] = useState<string>();
 
+    usePageRestored(() => setIsPending(false));
+
     const start = async () => {
         setIsPending(true);
         setRefusal(undefined);
 
         try {
-            await startSso(authClient, { providerId }, outboundDestination(globalThis.location.pathname));
+            const { hash, pathname, search } = globalThis.location;
+            const page = `${pathname}${search}${hash}`;
+
+            await startSso(authClient, { providerId }, { callbackURL: outboundDestination(page), redirectTo: page });
         } catch (error) {
             const code = (error as { error?: { code?: unknown } } | null)?.error?.code;
 
@@ -110,7 +116,11 @@ const AccessRefusedScreen = () => {
         );
     }
 
-    const { organizationId, organizationName, providerId, reason } = refusal;
+    const { acceptsSecondFactor, organizationId, organizationName, providerId, reason } = refusal;
+    // What to do about a second factor: a code, or setting one up first. Nothing, where only the provider will do.
+    const forOwner = data.twoFactorEnabled ? "two_factor" : "two_factor_setup";
+    const forSso = acceptsSecondFactor ? forOwner : undefined;
+    const secondFactor = reason === "sso" ? forSso : reason;
 
     const leave = async () => {
         setError(undefined);
@@ -138,8 +148,13 @@ const AccessRefusedScreen = () => {
             )}
             <div className="mt-8 flex flex-col gap-10">
                 {reason === "sso" && providerId !== undefined && <ContinueWithSso providerId={providerId} />}
-                {reason === "two_factor" && <SecondFactorCodeForm onConfirmed={startAgain} />}
-                {reason === "two_factor_setup" && <SecondFactorSetup hasPassword={data.hasPassword} onDone={startAgain} />}
+                {acceptsSecondFactor && (
+                    <p className="text-muted-foreground max-w-[52ch] text-sm">
+                        {t`Is your identity provider not working? As an owner you can use two-factor instead.`}
+                    </p>
+                )}
+                {secondFactor === "two_factor" && <SecondFactorCodeForm onConfirmed={startAgain} />}
+                {secondFactor === "two_factor_setup" && <SecondFactorSetup hasPassword={data.hasPassword} onDone={startAgain} />}
                 <div className="flex flex-col items-start gap-3">
                     <p className="text-muted-foreground max-w-[52ch] text-sm">
                         {t`You do not want this? Leave ${organizationName} and keep using Neore on your own.`}

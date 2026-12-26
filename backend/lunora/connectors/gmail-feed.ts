@@ -19,6 +19,7 @@ import type { ActionCtx } from "../_generated/server";
 import { renewBearer, retryOnUnauthorized, withBearer } from "../chat/lib/mcp-auth-retry";
 import type { MCPServerConfig, MCPServerOAuth } from "../chat/lib/mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "../chat/lib/mcp-tools";
+import { mcpTransport } from "../chat/lib/mcp-transport";
 import { FETCH_TIMEOUT_MS } from "../lib/fetch-timeout";
 import { EventCheckError } from "../triggers/event-sources/check-failure";
 import { EVENT_MAX_MAIL_THREAD_READS } from "../triggers/event-sources/types";
@@ -629,7 +630,7 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined, now
     assertSafeMcpUrl(server.url);
 
     const headers = headersToRecord(server.headers);
-    const creating = createMCPClient({ transport: { type: server.protocol, url: server.url, ...(headers && { headers }) } });
+    const creating = createMCPClient({ transport: mcpTransport(server, headers) });
     let client: Awaited<typeof creating>;
 
     try {

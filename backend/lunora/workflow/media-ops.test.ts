@@ -197,7 +197,7 @@ describe("extractFrameImage", () => {
         expect(keyed.map((call) => call.url)).toStrictEqual([QUEUE, "https://queue.fal.run/r/status"]);
 
         for (const call of keyed) {
-            expect(call.init?.redirect).toBe("error");
+            expect(call.init?.redirect).toBe("manual");
         }
 
         expect(fake.mock.calls.some(([input]) => String(input).includes("attacker.example"))).toBe(false);
@@ -229,7 +229,7 @@ describe("extractFrameImage", () => {
 
         const download = calls.find((call) => call.url === "https://v3.fal.media/files/frame.png");
 
-        expect(download?.init?.redirect).toBe("error");
+        expect(download?.init?.redirect).toBe("manual");
         expect((download?.init?.headers as Record<string, string> | undefined)?.Authorization).toBeUndefined();
     });
 

@@ -41,7 +41,7 @@ const AppSidebar: FC<
             <SidebarShortcut top={railTop} />
             <Sidebar
                 className={cn(
-                    "left-(--rail-width) [--sidebar-offset:var(--rail-width)] [&>div]:flex-row",
+                    "start-(--rail-width) [--sidebar-offset:var(--rail-width)] [&>div]:flex-row",
                     railTop && "top-(--shell-top) h-[calc(100svh-var(--shell-top))]",
                     className,
                 )}
@@ -51,7 +51,7 @@ const AppSidebar: FC<
                 rail={
                     <SidebarRail
                         className={cn(
-                            "in-data-[side=left]:left-[calc(var(--sidebar-width)+var(--rail-width)+0.1rem)]",
+                            "in-data-[side=left]:start-[calc(var(--sidebar-width)+var(--rail-width)+0.1rem)]",
                             // Centred in the room under the bar.
                             railTop && "top-[calc((100%+var(--shell-top))/2)]",
                         )}
@@ -61,7 +61,7 @@ const AppSidebar: FC<
                 }
                 variant="inset"
             >
-                <div className="bg-sidebar relative z-10 flex w-(--sidebar-width) flex-col rounded-l-xl max-md:min-h-0 max-md:flex-1">
+                <div className="bg-sidebar relative z-10 flex w-(--sidebar-width) flex-col rounded-s-xl max-md:min-h-0 max-md:flex-1">
                     {header && <SidebarHeader className="px-3 pt-3 pb-0 empty:hidden">{header}</SidebarHeader>}
                     {/* Room above the first group when there is no switcher above it. */}
                     <SidebarContent className="pt-2">

@@ -9,6 +9,7 @@ import { Loader2 } from "lucide-react";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
 
+import usePageRestored from "@/features/auth/hooks/use-page-restored";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { authCallbackURL, resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 import { ssoRefusal, startSso } from "@/features/auth/lib/sso-sign-in";
@@ -32,6 +33,8 @@ const SsoSignIn = () => {
     const [isPending, setIsPending] = useState(false);
     const [refusal, setRefusal] = useState(() => (typeof search.error === "string" ? search.error : undefined));
 
+    usePageRestored(() => setIsPending(false));
+
     const start = async (event: FormEvent) => {
         event.preventDefault();
         setIsPending(true);
@@ -41,7 +44,11 @@ const SsoSignIn = () => {
             const redirectTo = resolveSignInRedirect(undefined, search.redirectTo, providerRedirectTo);
 
             // The button keeps spinning: the browser is on its way to the provider.
-            await startSso(authClient, { email: email.trim() }, authCallbackURL({ basePath, baseURL, persistClient, redirectTo, viewPaths }));
+            await startSso(
+                authClient,
+                { email: email.trim() },
+                { callbackURL: authCallbackURL({ basePath, baseURL, persistClient, redirectTo, viewPaths }), redirectTo },
+            );
         } catch (error) {
             setRefusal(codeOf(error));
             setIsPending(false);

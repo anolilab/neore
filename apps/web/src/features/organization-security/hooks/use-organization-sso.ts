@@ -15,5 +15,5 @@ export const useOrganizationSso = (organizationId: string) => {
         queryFn: async () => await readOrganizationSso(authClient, organizationId),
         queryKey: organizationSsoKey(organizationId),
         staleTime: 0,
-    }).data;
+    });
 };

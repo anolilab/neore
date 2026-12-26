@@ -48,5 +48,5 @@ providers, so `discover` runs its lookup with another test: https and a public h
 ## Why `sso` falls back to a second factor
 
 A rule nobody can pass locks an organization out. A provider that was removed, a domain that was taken back and a contractor with another address all end there, so each is asked for the
-next strongest thing instead of being refused for good. Owners keep the second factor as a way in while the provider works, too: an outage or a wrong certificate would otherwise shut
+next strongest thing instead of being refused for good: what `strong` asks, a second factor or the installation's own single sign-on. Owners keep the second factor as a way in while the provider works, too: an outage or a wrong certificate would otherwise shut
 out the only people who can fix it.
