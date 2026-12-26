@@ -176,7 +176,7 @@ export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string):
 export const removeServerNamesFromSnapshots = async (
     ctx: MutationCtx,
     threadId: Id<"threads">,
-    removed: { failedNames: ReadonlyArray<string>; serverNames: ReadonlyArray<string>; toolNames: ReadonlyArray<string> },
+    removed: { failedTexts: ReadonlyArray<string>; serverNames: ReadonlyArray<string>; toolNames: ReadonlyArray<string> },
 ): Promise<void> => {
     // The cap a chat holds, and the one link a rollout can add above it. A write counts twice: 34 statements at the most.
     const { page } = await ctx.db.chatSnapshots.findMany({

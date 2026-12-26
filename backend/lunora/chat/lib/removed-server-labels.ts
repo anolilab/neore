@@ -13,6 +13,7 @@ import { REMOVED_SERVER_LABEL, REMOVED_SERVER_PREFIX, REMOVED_SERVER_TOOL_NAME }
 
 import { CONNECTOR_CATALOG } from "../../connectors/seed";
 import { omit } from "../../lib/collections";
+import { redactSecrets } from "../../lib/secret-redaction";
 import { REQUEST_SECRET_TOOL_NAME, SET_MCP_SERVER_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import { mcpBaseToolName, providerToolName } from "./mcp-tool-name";
 import type { SnapshotMessage, SnapshotPart } from "./snapshot-validators";
@@ -23,8 +24,8 @@ export type RemovedCalls = Map<string, { newName: string; serverNames: string[];
 
 /** What a rewrite took out, for the copies that say a call by its runtime name only. */
 export interface RemovedNames {
-    /** Tools that keep their name and whose failed answer was replaced. */
-    failedNames: Set<string>;
+    /** How replaced answers of tools that keep their name started, as a frozen link writes a string. */
+    failedTexts: Set<string>;
     serverNames: Set<string>;
     toolNames: Set<string>;
 }
@@ -47,8 +48,9 @@ const CATALOGUE_NAMES: ReadonlySet<string> = new Set(CONNECTOR_CATALOG.map((conn
 const CATALOGUE_PREFIXES = CONNECTOR_CATALOG.map((connector) => mcpBaseToolName(connector.name, ""));
 const SECRET_SERVER_TOOLS: ReadonlySet<string> = new Set([REQUEST_SECRET_TOOL_NAME, SET_MCP_SERVER_SECRET_TOOL_NAME]);
 const RUNTIME_NAMES = /mcp_[\w-]+/gu;
-/** A URL or an e-mail address. */
-const ADDRESS = /:\/\/|[\w.+-]@[\w-]+\.\w/u;
+/** The fewest characters of a replaced answer that tell it apart from other text, and the most that are looked for. */
+const FAILED_TEXT_MIN = 8;
+const FAILED_TEXT_MAX = 80;
 
 /** A runtime name that says the name of a server the person chose. A tool of theirs with `__` in it counts as one: the two cannot be told apart. */
 const isOwnRuntimeName = (name: string): boolean =>
@@ -126,6 +128,17 @@ const mapStrings = (value: unknown, change: (text: string) => string): unknown =
     }
 
     return value;
+};
+
+/** Notes how the strings of a replaced answer read in a frozen link (`chat/lib/snapshot.ts` redacts each and writes them as JSON). */
+const noteFailedTexts = (value: unknown, removed: RemovedNames): void => {
+    mapStrings(value, (text) => {
+        if (text.length >= FAILED_TEXT_MIN) {
+            removed.failedTexts.add(JSON.stringify(redactSecrets(text)).slice(1, -1).slice(0, FAILED_TEXT_MAX));
+        }
+
+        return text;
+    });
 };
 
 /** The `server` a secret tool names, wherever it is in its input or result: collected, and replaced. */
@@ -327,8 +340,9 @@ const rewriteResult = (part: Part, calls: RemovedCalls, removed: RemovedNames, o
     }
 
     if (isFailure(part) && (isRemovedServer || toolName.startsWith("mcp_"))) {
+        // A removed name's frozen entry loses its details anyway; a kept one is told apart by what it said.
         if (!isRemovedServer) {
-            removed.failedNames.add(toolName);
+            noteFailedTexts(part.output?.value ?? part.result, removed);
         }
 
         output = { type: "error-text", value: REMOVED_CALL_ERROR };
@@ -395,19 +409,17 @@ export const withoutOwnServerResults = (content: unknown, calls: RemovedCalls, r
 /**
  * The frozen messages of a snapshot link, whose tool calls say the runtime name and nothing about who made them or whether they
  * failed: every call under a removed name loses the name and its details, which can hold the server's address. Other details go
- * only when they say a removed runtime name; those of a tool search or a secret also when they say a server's, and those of a tool
- * in `failedNames` when they hold an address. `undefined` when nothing changed.
+ * only when they say a removed runtime name or an answer that was replaced; those of a tool search or a secret also when they say a
+ * server's. `undefined` when nothing changed.
  */
 export const withoutSnapshotServerNames = (
     messages: ReadonlyArray<SnapshotMessage>,
-    { failedNames, serverNames, toolNames }: { failedNames: ReadonlyArray<string>; serverNames: ReadonlyArray<string>; toolNames: ReadonlyArray<string> },
+    { failedTexts, serverNames, toolNames }: { failedTexts: ReadonlyArray<string>; serverNames: ReadonlyArray<string>; toolNames: ReadonlyArray<string> },
 ): SnapshotMessage[] | undefined => {
     const removed = new Set(toolNames);
-    const failed = new Set(failedNames);
     const isNaming = (toolName: string, details: string): boolean =>
-        toolNames.some((name) => details.includes(name)) ||
-        ((toolName === FIND_TOOLS || SECRET_SERVER_TOOLS.has(toolName)) && serverNames.some((name) => isMentioned(details, name))) ||
-        (failed.has(toolName) && ADDRESS.test(details));
+        [...toolNames, ...failedTexts].some((said) => details.includes(said)) ||
+        ((toolName === FIND_TOOLS || SECRET_SERVER_TOOLS.has(toolName)) && serverNames.some((name) => isMentioned(details, name)));
     let changed = false;
 
     const rewritePart = (part: SnapshotPart): SnapshotPart => {

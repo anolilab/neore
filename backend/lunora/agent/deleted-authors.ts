@@ -56,7 +56,7 @@ const TURN_BYTES = 4 * 1024 * 1024;
 type RemovedByThread = Map<string, RemovedNames>;
 
 const removedOf = (removed: RemovedByThread, threadId: string): RemovedNames => {
-    const noted = removed.get(threadId) ?? { failedNames: new Set<string>(), serverNames: new Set<string>(), toolNames: new Set<string>() };
+    const noted = removed.get(threadId) ?? { failedTexts: new Set<string>(), serverNames: new Set<string>(), toolNames: new Set<string>() };
 
     removed.set(threadId, noted);
 
@@ -65,13 +65,13 @@ const removedOf = (removed: RemovedByThread, threadId: string): RemovedNames => 
 
 /** A job a chat: its links alone are up to 34 global statements. */
 const scrubSnapshotsOf = async (ctx: MutationCtx, removed: RemovedByThread): Promise<void> => {
-    for (const [threadId, { failedNames, serverNames, toolNames }] of removed) {
-        if (failedNames.size === 0 && serverNames.size === 0 && toolNames.size === 0) {
+    for (const [threadId, { failedTexts, serverNames, toolNames }] of removed) {
+        if (failedTexts.size === 0 && serverNames.size === 0 && toolNames.size === 0) {
             continue;
         }
 
         await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.scrubSnapshotNames, {
-            failedNames: [...failedNames],
+            failedTexts: [...failedTexts],
             serverNames: [...serverNames],
             threadId,
             toolNames: [...toolNames],
@@ -82,52 +82,57 @@ const scrubSnapshotsOf = async (ctx: MutationCtx, removed: RemovedByThread): Pro
 /** {@link removeServerNamesFromSnapshots}, on the chat owner's shard. Safe to repeat. */
 export const scrubSnapshotNames = internalMutation
     .input({
-        failedNames: v.sensitive(v.array(v.string())),
+        failedTexts: v.sensitive(v.array(v.string())),
         serverNames: v.sensitive(v.array(v.string())),
         threadId: v.string().max(MAX_LENGTH.id),
         toolNames: v.sensitive(v.array(v.string())),
     })
     .output(v.null())
-    .mutation(async ({ args: { failedNames, serverNames, threadId, toolNames }, ctx }) => {
-        await removeServerNamesFromSnapshots(ctx, threadId as Id<"threads">, { failedNames, serverNames, toolNames });
+    .mutation(async ({ args: { failedTexts, serverNames, threadId, toolNames }, ctx }) => {
+        await removeServerNamesFromSnapshots(ctx, threadId as Id<"threads">, { failedTexts, serverNames, toolNames });
 
         return null;
     });
 
 const contentOf = (row: Doc<"messages">): unknown => (row.message as { content?: unknown } | undefined)?.content;
 
-const dropAnswered = (unanswered: Set<string>, content: unknown): void => {
+/** Takes out of `open` the calls that `content` holds a part of `type` for. */
+const closeCalls = (open: RemovedCalls, content: unknown, type: "tool-call" | "tool-result"): void => {
     if (!Array.isArray(content)) {
         return;
     }
 
     for (const part of content as { toolCallId?: string; type?: string }[]) {
-        if (part.type === "tool-result" && part.toolCallId !== undefined) {
-            unanswered.delete(part.toolCallId);
+        if (part.type === type && part.toolCallId !== undefined) {
+            open.delete(part.toolCallId);
         }
     }
 };
 
 /** Cleans the results of `calls` in the rows after `row`, also where another person's row holds one. Returns the bytes read. */
 const withoutResultNames = async (ctx: MutationCtx, row: Doc<"messages">, calls: RemovedCalls, removed: RemovedNames): Promise<number> => {
-    const unanswered = new Set(calls.keys());
+    // The calls still waiting for their result.
+    const open = new Map(calls);
     let after = row.stepOrder;
     let bytes = 0;
 
-    dropAnswered(unanswered, contentOf(row));
+    closeCalls(open, contentOf(row), "tool-result");
 
-    for (let read = 0; read < TURN_ROWS && bytes < TURN_BYTES && unanswered.size > 0; read += TURN_PAGE) {
+    for (let read = 0; read < TURN_ROWS && bytes < TURN_BYTES && open.size > 0; read += TURN_PAGE) {
         const later = await ctx.db
             .query("messages")
             .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", row.threadId).eq("order", row.order).gt("stepOrder", after))
             .take(TURN_PAGE);
 
         for (const other of later) {
-            const results = withoutOwnServerResults(contentOf(other), calls, removed);
-
             after = other.stepOrder;
             bytes += rowBytes(other);
-            dropAnswered(unanswered, contentOf(other));
+            // Another call under the same id (a sibling reply, a provider that repeats ids): what follows answers that one.
+            closeCalls(open, contentOf(other), "tool-call");
+
+            const results = withoutOwnServerResults(contentOf(other), open, removed);
+
+            closeCalls(open, contentOf(other), "tool-result");
 
             if (results) {
                 await patchRow(ctx.db, "messages", other, { message: { ...(other.message as { content?: unknown }), content: results } });

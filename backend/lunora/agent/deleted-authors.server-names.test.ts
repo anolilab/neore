@@ -420,9 +420,10 @@ describe("the MCP server names in a deleted person's tool calls", () => {
             ),
         );
 
-        const owners = { output: "12 mails", toolName: "mcp_Gmail__list", type: "tool" };
+        // Somebody's answer that worked, addresses and all, under the same name.
+        const owners = { output: '{"from":"client@corp.example"}', toolName: "mcp_Gmail__list", type: "tool" };
         const bodyId = await freeze([
-            { output: failed, toolName: "mcp_Gmail__list", type: "tool" },
+            { output: JSON.stringify(failed), toolName: "mcp_Gmail__list", type: "tool" },
             owners,
             { output: `Available: ${RUNTIME}`, toolName: "missing", type: "tool" },
         ]);
@@ -436,6 +437,18 @@ describe("the MCP server names in a deleted person's tool calls", () => {
         expect(JSON.stringify(rows)).not.toContain("anna@");
         expect(rows[0]!.message.content[0]).toMatchObject({ providerOptions: { neore: { mcpServerName: "Gmail" } }, toolName: "mcp_Gmail__list" });
         expect(await frozenParts(bodyId)).toStrictEqual([{ toolName: "mcp_Gmail__list", type: "tool" }, owners, { toolName: "missing", type: "tool" }]);
+    });
+
+    it("leave a later call under a repeated id, and its result, as they were", async () => {
+        await row(WRITER, 1, 1, assistant(call("same", RUNTIME, "anna-gmail", "search_mail")));
+        await row(OWNER, 1, 2, assistant(call("same", RUNTIME, "anna-gmail", "search_mail")));
+        await row(OWNER, 1, 3, toolRow(result("same", RUNTIME, { type: "json", value: "ok" })));
+
+        const owners = (await messages()).slice(1);
+
+        await drain();
+
+        expect((await messages()).slice(1)).toStrictEqual(owners);
     });
 
     it("go in the daily check for accounts erased before, also from rows that already name nobody, and once is enough", async () => {
