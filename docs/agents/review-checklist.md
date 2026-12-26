@@ -93,6 +93,11 @@ pnpm lint:types                        # tsc, as in CI; before opening a pull re
 pnpm exec vis affected test
 ```
 
+## After a merge
+
+While CI runners are queued, free the slots the merged pull request still holds:
+`bash .github/scripts/cancel-pr-runs.sh <number>`.
+
 ## Independent review
 
 Before opening the pull request, and before each later push that changes behaviour, have a second agent review the
