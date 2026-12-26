@@ -85,7 +85,7 @@ describe("user delete guard", { timeout: 30_000 }, () => {
         expect(db.session).toHaveLength(1);
     });
 
-    it.each(["/admin/ban-user", "/admin/remove-user"])("answers 404 to an admin's %s and keeps the target intact", async (path) => {
+    it.each(["/admin/ban-user", "/admin/remove-user", "/admin/update-user"])("answers 404 to an admin's %s and keeps the target intact", async (path) => {
         expect.assertions(5);
 
         const { auth, db } = await createTestAuth();
@@ -94,7 +94,7 @@ describe("user delete guard", { timeout: 30_000 }, () => {
 
         db.user!.find((row) => row.id === admin.userId)!.role = "admin";
 
-        const response = await auth.handler(post(path, { userId: target.userId }, admin.cookie));
+        const response = await auth.handler(post(path, { data: { banned: true }, userId: target.userId }, admin.cookie));
 
         // Disabled outright (`disabledPaths`): refused before the handler, so not even the hook runs.
         expect(response.status).toBe(404);

@@ -1,9 +1,11 @@
 /**
- * A saved MCP server that is removed, renamed or re-pointed takes its own OAuth client (and the secret in it) with it; a refused save deletes nothing.
+ * A saved MCP server that is removed, renamed or re-pointed takes its own OAuth client (and the secret in it) and the allows given for its tools
+ * with it.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { serverToolDescriptors } from "../chat/lib/tool-permissions";
 import { updateAIUserPreferences } from "./functions";
 import { schemaWithShardedTables } from "../lib/test-schema";
 
@@ -114,5 +116,42 @@ describe("OAuth clients in the saved MCP server list", () => {
 
         await asUser().mutation(updateAIUserPreferences as never, { autoApproveLowRisk: true } as never);
         expect(await clientNames()).toStrictEqual(["Files"]);
+    });
+});
+
+describe("allows for the tools of the saved MCP servers", () => {
+    const keyFor = async (server: { name: string; url: string }) => (await serverToolDescriptors(server))("write").key;
+    const allowsOf = async (): Promise<unknown> =>
+        await harness.run(async (ctx: any) => {
+            const [row] = await ctx.db.query("aiUserPreferences").collect();
+
+            return { grants: row.toolPermissionGrants, modes: row.toolPermissions };
+        });
+
+    it.each([
+        ["re-pointed", [{ ...SERVER, url: "https://moved.example/mcp" }, OTHER]],
+        ["renamed", [{ ...SERVER, name: "Renamed" }, OTHER]],
+        ["removed", [OTHER]],
+    ])("ends the allows of a server that was %s, also for when it is saved as before, and keeps the rest", async (_change, changed) => {
+        const files = await keyFor(SERVER);
+        const other = await keyFor(OTHER);
+        const kept = { "builtin:weather": "auto", "mcp:Files:delete": "off", [other]: "auto" };
+
+        await saveServers([SERVER, OTHER]);
+        await harness.run(async (ctx: any) => {
+            const [row] = await ctx.db.query("aiUserPreferences").collect();
+
+            await ctx.db.patch("aiUserPreferences", row._id, {
+                toolPermissionGrants: { [files]: 1, [other]: 1 },
+                toolPermissions: { ...kept, [files]: "auto" },
+            });
+        });
+
+        await saveServers([{ ...SERVER, enabled: false }, OTHER]);
+        expect(await allowsOf()).toStrictEqual({ grants: { [files]: 1, [other]: 1 }, modes: { ...kept, [files]: "auto" } });
+
+        await saveServers(changed);
+        await saveServers([SERVER, OTHER]);
+        expect(await allowsOf()).toStrictEqual({ grants: { [other]: 1 }, modes: kept });
     });
 });

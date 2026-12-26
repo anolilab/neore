@@ -24,10 +24,23 @@ const SERVER_TOOLS: Record<string, Record<string, unknown>> = {
     },
 };
 
+const visibleTo = (...visibility: string[]) => {
+    return { _meta: { ui: { visibility } } };
+};
+
+SERVER_TOOLS["https://app.example/mcp"] = {
+    both: visibleTo("model", "app"),
+    chat: visibleTo("model"),
+    refresh: visibleTo("app"),
+    undeclared: { _meta: { ui: { resourceUri: "ui://app" } } },
+};
+
 const OAUTH_URL = "https://oauth.example/mcp";
 
 /** What `fingerprintMcpTool` returns: a short hex hash. */
 const FINGERPRINT = /^[0-9a-f]{32}$/u;
+const OWNER_A = /^my server@[0-9a-f]{32}$/u;
+const OWNER_B = /^my_server@[0-9a-f]{32}$/u;
 
 vi.mock("@ai-sdk/mcp", () => {
     return {
@@ -84,6 +97,13 @@ describe("mcpRuntimeToolName", () => {
 });
 
 describe("getMCPTools", () => {
+    it("leaves out a tool the server declares for its app only", async () => {
+        const result = await getMCPTools([server("App", "https://app.example/mcp")]);
+
+        expect(Object.keys(result.tools)).toStrictEqual(["mcp_App__both", "mcp_App__chat", "mcp_App__undeclared"]);
+        expect([...result.descriptors.keys()]).toStrictEqual(Object.keys(result.tools));
+    });
+
     it("keeps colliding sanitised names apart and records each tool's real server", async () => {
         const result = await getMCPTools([server("my server", "https://a.example/mcp"), server("my_server", "https://b.example/mcp")]);
 
@@ -95,6 +115,7 @@ describe("getMCPTools", () => {
                 annotations: { destructiveHint: true },
                 endpoint: "https://a.example/mcp",
                 fingerprint,
+                permissionOwner: expect.stringMatching(OWNER_A),
                 protocol: "http",
                 serverName: "my server",
                 toolName: "delete",
@@ -104,6 +125,7 @@ describe("getMCPTools", () => {
                 annotations: { readOnlyHint: true },
                 endpoint: "https://b.example/mcp",
                 fingerprint,
+                permissionOwner: expect.stringMatching(OWNER_B),
                 protocol: "http",
                 serverName: "my_server",
                 toolName: "delete",
@@ -112,6 +134,7 @@ describe("getMCPTools", () => {
             mcp_my_server__list: {
                 endpoint: "https://b.example/mcp",
                 fingerprint,
+                permissionOwner: expect.stringMatching(OWNER_B),
                 protocol: "http",
                 serverName: "my_server",
                 toolName: "list",

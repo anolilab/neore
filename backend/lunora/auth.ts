@@ -350,8 +350,9 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
         // (`auth/user-delete-guard.ts`). `/delete-anonymous-user` would end the guest's sessions and then meet the refusal (a
         // half-delete and a 500); `/admin/remove-user` would use up a converting guest's one-use allowance. Not
         // `disableDeleteAnonymousUser`: the plugin's cleanup of a converted guest reads that flag too.
-        // And `/admin/ban-user`, which nothing calls: it leaves an account's running work and gateway tokens (`auth/admin.ts#banUser` ends them).
-        disabledPaths: ["/delete-anonymous-user", "/admin/ban-user", "/admin/remove-user"],
+        // And `/admin/ban-user` and `/admin/update-user` (which can set `banned` too), which nothing calls: they leave an account's
+        // running work and gateway tokens (`auth/admin.ts#banUser` ends them).
+        disabledPaths: ["/delete-anonymous-user", "/admin/ban-user", "/admin/remove-user", "/admin/update-user"],
         // Database adapter is set by the defineAuth runtime
         emailAndPassword: {
             enabled: true,

@@ -40,8 +40,10 @@ import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-read";
 import { canReadSkill } from "../skills/access";
 import { MAX_LENGTH } from "../lib/validators";
-import { isClosedByDirectory } from "../organization-security/access-rows";
+import { isAccountClosed, isClosedByDirectory } from "../organization-security/access-rows";
 import { vSkillConfig } from "../skills/validators";
+import type { RunOutcome } from "../triggers/failure-streak";
+import { advanceStreak, pausedNoticeBody } from "../triggers/failure-streak";
 import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
 import { committedCheck, isLookUnderWay, queueTaskLook, quotingThread, RELEASED_CHECK, skipPatch } from "./check-state";
 import { pauseScopeOf, pauseScopeOfThread } from "../chat/lib/pause-scope";
@@ -70,6 +72,7 @@ import {
     STUCK_RETRY_MS,
     stuckNoticeDue,
 } from "./logic";
+import type { TaskStartRefusal } from "./validators";
 import { MAX_UNAVAILABLE_TOOLS_LISTED, vTaskGivenPart, vTaskRunNoticeReason, vTaskRunOrigin, vVerdict } from "./validators";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { projectRunContext, writableProject } from "../projects/functions";
@@ -406,6 +409,11 @@ const summarise = (answer: string | undefined): string | undefined => {
 
 // ─── Runner hand-offs ────────────────────────────────────────────────────────
 
+/** Takes a schedule out of the due index and says why; its times are kept (`resumeTaskSchedule` starts it again). */
+const pausedSchedule = (reason: string, now: number) => {
+    return { nextRunAt: undefined, schedulePaused: { at: now, reason } };
+};
+
 /**
  * What every path that fails a task writes: the error, and no `resultSummary`,
  * so an earlier run's result is never shown as the outcome of the one that
@@ -423,16 +431,64 @@ const failedTaskPatch = (lastError: string, now: number) => {
     };
 };
 
+/** How each refusal counts toward the pause of a schedule (`triggers/failure-streak.ts`): a daily limit passes by itself. */
+const REFUSAL_OUTCOME: Record<TaskStartRefusal, RunOutcome> = {
+    account: "user-fixable",
+    coding_agent_cap: "user-fixable",
+    daily_limit: "transient",
+    left_organization: "permanent",
+    model: "user-fixable",
+};
+
 /**
- * Ends a cycle before its round runs, with `lastError` saying why. No `taskRuns` row: nothing ran. `stopsRecurrence`
- * removes `nextRunAt` too, for a refusal no later round can get past; the schedule itself is kept.
+ * Ends a cycle before its round runs: the task fails with the reason, and the run history gets a row for it, so a slot that could not
+ * start leaves a trace. A round the person did not start themselves also tells them, once per cause until a round starts again, and
+ * counts toward the pause of the schedule. A paused schedule keeps its times and has no `nextRunAt` until the person turns it back on.
  */
-const refuseRound = async (ctx: MutationCtx, task: Doc<"tasks">, lastError: string, stopsRecurrence = false): Promise<void> => {
-    await patchById(ctx.db, "tasks", task._id, {
-        ...failedTaskPatch(lastError, Date.now()),
-        ...(stopsRecurrence ? { nextRunAt: undefined } : await nextWait(ctx, task, Date.now())),
+const refuseRound = async (
+    ctx: MutationCtx,
+    task: Doc<"tasks">,
+    { cycle, origin, round }: { cycle: string; origin: TaskRunOrigin; round: number },
+    cause: TaskStartRefusal,
+    lastError: string,
+): Promise<void> => {
+    const { now } = ctx;
+    const outcome = REFUSAL_OUTCOME[cause];
+    const startedByPerson = origin === "manual" || origin === "retry";
+    const before = task.startRefusals;
+    const { pause, streak } = advanceStreak(before?.count ?? 0, startedByPerson && outcome !== "permanent" ? "transient" : outcome);
+    const pausesSchedule = pause && task.nextRunAt !== undefined;
+
+    await ctx.db.insert("taskRuns", {
+        completedAt: now,
+        cycle,
+        error: lastError,
+        origin,
+        round,
+        startedAt: now,
+        status: "error",
+        taskId: task._id,
+        userId: task.userId,
     });
-    await noteShardDue(ctx, firstStuckCheckAt(Date.now()), task.userId);
+    await patchById(ctx.db, "tasks", task._id, {
+        ...failedTaskPatch(lastError, now),
+        ...(pausesSchedule ? pausedSchedule(lastError, now) : await nextWait(ctx, task, now)),
+        ...(!startedByPerson && { startRefusals: { count: streak, told: cause } }),
+    });
+    await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
+
+    if (pausesSchedule || (!startedByPerson && before?.told !== cause)) {
+        await notifyQuietly(ctx, {
+            body: pausesSchedule ? pausedNoticeBody(lastError, outcome === "permanent", "task") : lastError,
+            dedupeKey: `task-refused:${task._id}:${cycle}`,
+            emailOutcome: true,
+            link: "/tasks",
+            outcome: "failure",
+            title: task.title,
+            type: "task",
+            userId: task.userId,
+        });
+    }
 };
 
 /** Why a coding-agent task cannot start under its organization's cap, which an agent on its own would get past. */
@@ -481,10 +537,14 @@ const vClaim = v.union(
  * - the account is being deleted: the cycle is dropped silently, since the
  *   deletion workflow is about to remove the task, and a run now would write a
  *   thread behind the step that erased the user's threads;
+ * - the account is suspended: the task goes back to rest with the reason, which
+ *   is no failure of its own;
  * - the account is anonymous, the task's model is no longer allowed, or a daily
  *   limit is spent: the task fails with the reason;
  * - the task belongs to an organization its owner has left: it fails and stops
  *   recurring; or it is a coding-agent task under a cap below `auto`: it fails.
+ *
+ * How a failure here is recorded, told and counted: {@link refuseRound}.
  *
  * The daily limits are charged here, in the claim's transaction, so a retried
  * or duplicate action cannot charge twice and a refused round charges nothing.
@@ -533,52 +593,50 @@ export const claimRound = internalMutation
             return null;
         }
 
-        if (problem || !account) {
-            await refuseRound(ctx, task, problem ?? "Your account no longer exists.");
+        if (account?.isClosed) {
+            await patchById(ctx.db, "tasks", task._id, {
+                ...RELEASED_CHECK,
+                ...(await nextWait(ctx, task, ctx.now)),
+                activeCycle: undefined,
+                lastError: problem,
+                status: "todo",
+                updatedAt: ctx.now,
+            });
 
             return null;
         }
 
+        const refuse = async (cause: TaskStartRefusal, message: string): Promise<null> => {
+            await refuseRound(ctx, task, { cycle, origin, round }, cause, message);
+
+            return null;
+        };
+
+        if (problem || !account) {
+            return await refuse("account", problem ?? "Your account no longer exists.");
+        }
+
         // The organization's checks come before the model's and the charge, so a refused round costs nothing. An owner who
-        // left the organization stops the task (it fails the same way every time); a cap below `auto` keeps it scheduled,
-        // since the organization may raise it. A coding agent approves its own tools, so only the `auto` cap, with no `supervised` thread mode ceiling, lets one start.
+        // left the organization stops the task at once (it fails the same way every time); a cap below `auto` counts toward the
+        // pause, since the organization may raise it. A coding agent approves its own tools, so only the `auto` cap, with no `supervised` thread mode ceiling, lets one start.
         if (task.organizationId) {
             if (!(await getMemberByOrganizationAndUser(ctx, task.organizationId, task.userId, "primary"))) {
-                await refuseRound(ctx, task, LEFT_ORGANIZATION_MESSAGE, true);
-                // The schedule ends here for good, so the owner is told, as a trigger's pause notice tells them. One per cycle.
-                await notifyQuietly(ctx, {
-                    body: LEFT_ORGANIZATION_MESSAGE,
-                    dedupeKey: `task-left-organization:${task._id}:${cycle}`,
-                    emailOutcome: true,
-                    link: "/tasks",
-                    outcome: "failure",
-                    title: task.title,
-                    type: "task",
-                    userId: task.userId,
-                });
-
-                return null;
+                return await refuse("left_organization", LEFT_ORGANIZATION_MESSAGE);
             }
 
             if (task.codingAgent && !(await organizationAllowsUnattendedRuns(ctx, task.organizationId))) {
-                await refuseRound(ctx, task, CODING_AGENT_CAPPED_MESSAGE);
-
-                return null;
+                return await refuse("coding_agent_cap", CODING_AGENT_CAPPED_MESSAGE);
             }
         }
 
         // After the organization's checks: an owner who left stops the task for good, which an unavailable model (refused
         // for this round only) must not hide, or every later slot would try it again.
         if (task.model && !isTaskModelAllowed(task.model, (id) => MODEL_LOOKUP.get(id))) {
-            await refuseRound(ctx, task, `The model '${task.model}' is no longer available for tasks. Pick another model and run the task again.`);
-
-            return null;
+            return await refuse("model", `The model '${task.model}' is no longer available for tasks. Pick another model and run the task again.`);
         }
 
         if (!(await chargeRound(ctx, task.userId, account))) {
-            await refuseRound(ctx, task, DAILY_LIMIT_MESSAGE);
-
-            return null;
+            return await refuse("daily_limit", DAILY_LIMIT_MESSAGE);
         }
 
         let repair: { previousAnswer?: string; reasons: string[]; repairInstructions?: string } | undefined;
@@ -606,7 +664,7 @@ export const claimRound = internalMutation
             userId: task.userId,
         });
 
-        await ctx.db.patch("tasks", taskId, { attemptCount: task.attemptCount + 1, status: "running", updatedAt: now });
+        await patchById(ctx.db, "tasks", task._id, { attemptCount: task.attemptCount + 1, startRefusals: undefined, status: "running", updatedAt: now });
 
         const goal = task.goalId ? await ctx.db.get("goals", task.goalId) : null;
         const { destination, notice, project } = await resolveRunPlace(ctx, task, round);
@@ -975,8 +1033,7 @@ export const completeRound = internalMutation
             await patchById(ctx.db, "tasks", task._id, {
                 ...failedTaskPatch(error, now),
                 ...keptThread,
-                // Removing `nextRunAt` takes the task out of the due-recurrence index; its schedule is kept, so it shows what ran.
-                ...(outcome.stopsRecurrence === true ? { nextRunAt: undefined } : await nextWait(ctx, task, now)),
+                ...(outcome.stopsRecurrence === true && task.nextRunAt !== undefined ? pausedSchedule(error, now) : await nextWait(ctx, task, now)),
             });
             await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
             await notifyTaskRound(ctx, task, run, "failure", error, args.threadId ?? run.threadId);
@@ -1187,6 +1244,7 @@ export const checkDueTasks = internalMutation
         );
 
         const statusesByUser = new Map<string, Map<string, TaskStatus>>();
+        const closedByUser = new Map<string, boolean>();
 
         for (const dueTask of due) {
             if (dueTask.nextRunAt === undefined || (!dueTask.cronExpression && dueTask.waitAfterRunMinutes === undefined)) {
@@ -1229,9 +1287,15 @@ export const checkDueTasks = internalMutation
             // The end of a wait is a real slot by itself.
             const slotAt = () => (cronExpression ? latestSlotAtOrBefore(cronExpression, dueSlot, now, dueTask.createdAt, dueTask.timezone) : dueSlot);
             const skipRecord = (reason: TaskSkipReason) => skipPatch(slotAt(), reason);
+            const isClosed = closedByUser.get(task.userId) ?? (await isAccountClosed(ctx, task.userId));
+
+            closedByUser.set(task.userId, isClosed);
+
+            // A suspended owner's slots pass, as a routine's do: the row stays on, and the task has not failed.
+            const unpaused = isClosed ? "account_closed" : recurrenceSkipReason(task.status);
             // A slot that falls in a pause is recorded like any other skip and never run later; a wait that ends in one starts with
             // the pause's end (`releaseHeldTasks`).
-            const skipped = paused ? "paused" : recurrenceSkipReason(task.status);
+            const skipped = paused ? "paused" : unpaused;
 
             if (skipped) {
                 await patchById(ctx.db, "tasks", task._id, { ...advance, ...skipRecord(skipped) });

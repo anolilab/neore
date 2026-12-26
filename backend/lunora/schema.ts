@@ -111,6 +111,7 @@ import {
     vTaskGiven,
     vTaskLook,
     vTaskSkipReason,
+    vTaskStartRefusal,
     vTaskSuggestionStatus,
     vTaskStatus,
     vUnavailableTools,
@@ -301,7 +302,7 @@ export const schema = defineSchema({
         // settled spend is already in the member's `usedCredits`. Unset until its first report.
         reportedCredits: v.optional(v.number()),
         revokedAt: v.optional(v.number()),
-        // Set while the gateway still owes a revoke: when the row was revoked. The queued job clears it; the shard sweep queues the job again for a
+        // Set while the gateway still owes a revoke: when that was queued last. The queued job clears it; the shard sweep queues the job again for a
         // row that still has it (the queue gives up after three deliveries), and the budget stays held until the gateway has been told.
         revokePendingSince: v.optional(v.number()),
         // `pending` until the gateway has stored the token.
@@ -619,8 +620,8 @@ export const schema = defineSchema({
         // Mask the person's sensitive terms in image and video prompts too (`chat/sensitive-terms-store.ts`). Absent = off.
         sensitiveTermsInMedia: v.optional(v.boolean()),
         showTimestamps: v.optional(v.boolean()),
-        // Per-tool permission overrides, keyed `builtin:<tool>` / `mcp:<server>:<tool>`
-        // (see chat/lib/tool-permissions.ts). Absent key = the tool's default mode.
+        // Per-tool permission overrides, keyed as chat/lib/tool-permissions.ts says; a tool of an added server also by its
+        // address for an allow (chat/lib/mcp-tool-key.ts). Absent key = the tool's default mode.
         // Time-boxed allows: permission key -> the epoch ms it lapses (chat/lib/tool-permission-grants.ts).
         // Server-written only; `auth/fields.ts` deliberately omits it, so no client input can set one.
         toolPermissionGrants: v.optional(v.record(v.string(), v.number())),
@@ -5056,6 +5057,8 @@ export const schema = defineSchema({
         reviewNote: v.optional(v.string()),
         // Where a recurring run goes; unset is a new thread each run.
         runDestination: v.optional(vTaskRunDestination),
+        // Set while the schedule is off because its runs could not start (`nextRunAt` is unset with it), until the owner turns it back on.
+        schedulePaused: v.optional(v.object({ at: v.number(), reason: v.string() })),
         // What the task's runs may use, as limits on what they would get anyway (`tasks/scope.ts`). Unset limits nothing.
         scope: v.optional(vTaskScope),
         skillId: v.optional(v.id("skills")),
@@ -5064,6 +5067,8 @@ export const schema = defineSchema({
         // The tool call that created an agent-created task (`createdBy: "agent"`): the durable record that the call was handled,
         // which outlives the once-only claim (`chat/follow-ups.ts`).
         sourceToolCallId: v.optional(v.string()),
+        // The rounds refused in a row since one last started: how many only the owner can cure, and the cause they were last told of.
+        startRefusals: v.optional(v.object({ count: v.number(), told: vTaskStartRefusal })),
         status: vTaskStatus,
         // When the stuck sweep next looks at this task; unset once its episode has no notice left (`tasks/AGENTS.md`).
         stuckCheckAt: v.optional(v.number()),

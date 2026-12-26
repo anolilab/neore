@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { callMCPToolFromAppHttpAction, readMCPResourceHttpAction } from "./mcp-apps";
 import type { MCPServerConfig } from "./mcp-tools";
+import { serverToolDescriptors } from "./tool-permissions";
 
 const state = vi.hoisted(() => {
     return {
@@ -160,6 +161,7 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => {
                     tools: [
                         { annotations: { readOnlyHint: true }, inputSchema: { type: "object" }, name: "search" },
                         { inputSchema: { type: "object" }, name: "create_page" },
+                        { _meta: { ui: { visibility: ["model"] } }, annotations: { readOnlyHint: true }, inputSchema: { type: "object" }, name: "chat_only" },
                     ],
                 };
             }
@@ -497,18 +499,33 @@ describe("MCP Apps proxy with an OAuth grant", () => {
         await expect(allowed.json()).resolves.toMatchObject({ content: [{ text: "called create_page" }] });
     });
 
-    it("keys a user's own server by its name, not a connector slug", async () => {
+    it("keys a user's own server by its name and address, not a connector slug", async () => {
         oauthConfig("fresh");
 
-        if (state.config) {
-            delete state.config.connectorSlug;
-        }
+        const config = state.config!;
 
-        state.overrides = { "mcp:Notion:create_page": "auto" };
+        delete config.connectorSlug;
 
-        const response = await callMCPToolFromAppHttpAction(context, post({ arguments: {}, serverName: "Notion", toolName: "create_page" }));
+        const statusFor = async (url: string): Promise<number> => {
+            state.overrides = { [(await serverToolDescriptors({ name: "Notion", url }))("create_page").key]: "auto" };
 
-        expect(response.status).toBe(200);
+            const response = await callMCPToolFromAppHttpAction(context, post({ arguments: {}, serverName: "Notion", toolName: "create_page" }));
+
+            return response.status;
+        };
+
+        expect(await statusFor(config.url)).toBe(200);
+        expect(await statusFor("https://before.example/mcp")).toBe(403);
+    });
+
+    it("refuses a tool the server declares for the model only, also one that is always allowed", async () => {
+        oauthConfig("fresh");
+        state.overrides = { "connector:notion:chat_only": "auto" };
+
+        const response = await callMCPToolFromAppHttpAction(context, post({ arguments: {}, serverName: "Notion", toolName: "chat_only" }));
+
+        expect(response.status).toBe(403);
+        await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("does not offer") });
     });
 
     it("reads a shared thread's mode on its owner's shard and keeps the caller's server", async () => {
@@ -944,7 +961,7 @@ describe("MCP Apps proxy with an OAuth grant", () => {
         };
 
         state.config = { enabled: true, headers: [{ key: "Authorization", value: "Bearer fresh" }], name: "Docs", protocol: "http", url };
-        state.overrides = { "mcp:Docs:search": "auto" };
+        state.overrides = { [(await serverToolDescriptors({ name: "Docs", url }))("search").key]: "auto" };
         state.savedServers = [{ name: "Docs", url }];
 
         const edited = { exclude: ["mcp=https%3A%2F%2Fdocs.example%2Fold:*"] };
@@ -985,7 +1002,7 @@ describe("MCP Apps proxy with an OAuth grant", () => {
         const allowed = { allow: ["mcp=https%3A%2F%2Fdocs.example%2Fmcp:*"], exclude: [] };
 
         state.config = { enabled: true, headers: [{ key: "Authorization", value: "Bearer fresh" }], name: "Docs", protocol: "http", url };
-        state.overrides = { "mcp:Docs:search": "auto" };
+        state.overrides = { [(await serverToolDescriptors({ name: "Docs", url }))("search").key]: "auto" };
         state.thread = { allowed: true, mode: null, organizationId: null, toolSelection: { ownerId: "alice", ownerServerKeys: [], selection: allowed } };
         state.savedServers = [{ name: "Docs", url }];
 

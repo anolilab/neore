@@ -38,6 +38,7 @@
 import { computeTaint } from "../../devices/lib/taint";
 import { messagesCarryAttachedText } from "./attached-text";
 import { isCompressedHistory } from "./auto-continue";
+import { mcpNameKey } from "./mcp-tool-key";
 import { isSendOrPayTool } from "./send-pay-tools";
 import type { ToolDescriptor, ToolPermissionOptions } from "./tool-permissions";
 
@@ -313,7 +314,7 @@ export const buildLowRiskPrompt = (key: string, input: unknown): string | null =
     let serialised: string | undefined;
 
     try {
-        serialised = JSON.stringify({ arguments: input ?? null, tool: key }, null, 2);
+        serialised = JSON.stringify({ arguments: input ?? null, tool: mcpNameKey(key) }, null, 2);
     } catch {
         return null;
     }
