@@ -10,11 +10,11 @@ import { ANSWER_MS, MAX_MESSAGE_BYTES } from "@neore/preview-wire/limits";
 import type { RawData } from "ws";
 import { WebSocket, WebSocketServer } from "ws";
 
+import { guarded } from "../../../guarded";
 import { bytesOf } from "../link";
 import type { Caller, OpenSocket } from "./caller";
 import type { Route } from "./door";
 import { answeredHeaders } from "./door";
-import { guarded } from "../../../guarded";
 
 /** What may wait for a side that does not read before the other one is paused. */
 const MAX_BACKLOG = 4 * MAX_MESSAGE_BYTES;

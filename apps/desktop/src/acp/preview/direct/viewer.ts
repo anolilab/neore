@@ -5,6 +5,7 @@
  */
 import { setTimeout as setTimeoutAsync } from "node:timers/promises";
 
+import { guarded } from "../../../guarded";
 import type { Link } from "../link";
 import { Caller } from "./caller";
 import type { Door, Route } from "./door";
@@ -12,7 +13,6 @@ import { openDoor } from "./door";
 import type { Place } from "./listener";
 import type { RelayAccess } from "./routes";
 import { directRoute, relayRoute } from "./routes";
-import { guarded } from "../../../guarded";
 
 /** How long the direct way is tried before the page opens through the relay. */
 export const CONNECT_MS = 1500;

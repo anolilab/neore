@@ -6,6 +6,7 @@
 import type { MediaAccessPermissionRequest, OnBeforeRequestListenerDetails, Session, WebContents } from "electron";
 import { session as electronSession, systemPreferences } from "electron";
 
+import { guarded } from "../guarded.js";
 import { allowsRequest, isPdfViewer, parsePageUrl } from "./address.js";
 import type { DownloadIo } from "./downloads.js";
 import { runDownload } from "./downloads.js";
@@ -14,7 +15,6 @@ import type { SiteAnswer, SiteQuestion } from "./questions.js";
 import { isLateAnswer, requestEnded, requestSent, roundOf } from "./request-rounds.js";
 import type { MediaAccess } from "./site-access.js";
 import { siteAccess } from "./site-access.js";
-import { guarded } from "../guarded.js";
 
 /** Sites judge the browser by this string: Chromium's own, without the app's and Electron's names, which many refuse. */
 export const browserUserAgent = (raw: string): string => raw.replaceAll(/ (?:Electron|Neore|@neore\/desktop)\/\S+/gu, "");

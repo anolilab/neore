@@ -1,3 +1,4 @@
+import { guarded } from "../guarded.js";
 import type { ModelSpec } from "./catalog.js";
 import type { CaptureFailure } from "./channels.js";
 import { SAMPLE_RATE } from "./channels.js";
@@ -5,7 +6,6 @@ import type { ModelStore } from "./model-store.js";
 import { ModelError } from "./model-store.js";
 import type { Recognizer } from "./recognizer.js";
 import { RecognizerError } from "./recognizer.js";
-import { guarded } from "../guarded.js";
 
 /** Holding longer than this ends the dictation as if the key had been released. */
 export const MAX_RECORDING_MS = 60_000;

@@ -5,10 +5,10 @@
  * A picture is painted over where a field holds a secret, or what the person typed, before it is kept anywhere, this process's list included. A page that
  * will not hold still for that gives no picture. What a page itself writes in its text cannot be told apart from the rest of it.
  */
+import { guarded } from "../../guarded.js";
 import type { AgentTab } from "../agent/agent-browser.js";
 import type { Picture } from "../agent/driver.js";
 import type { RecordedMoment, Recording } from "./store.js";
-import { guarded } from "../../guarded.js";
 
 /** A recording ends when the agent has done nothing in the tab for this long, and at this many pictures or bytes. */
 export const PAUSE_MS = 2 * 60_000;

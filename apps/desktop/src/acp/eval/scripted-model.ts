@@ -35,8 +35,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 
-import type { EvalTask } from "./tasks";
 import { guarded } from "../../guarded";
+import type { EvalTask } from "./tasks";
 
 /** Tokens the scripted model reports per call: the first call reads `PROMPT_TOKENS_BASE`, each later one `PROMPT_TOKENS_STEP` more. A test works the cost out from these. */
 export const PROMPT_TOKENS_BASE = 200;

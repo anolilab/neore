@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainEvent, Session } from "electron";
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, Notification, session, systemPreferences } from "electron";
 
+import { reportLoadFailure } from "../load-failure.js";
 import type { ModelSpec } from "./catalog.js";
 import { offeredModels, resolveModel, unsupportedReason } from "./catalog.js";
 import type { CaptureFailure } from "./channels.js";
@@ -31,7 +32,6 @@ import { startRecognizer } from "./recognizer.js";
 import { createSettingsStore } from "./settings.js";
 import { createSettingsApi } from "./settings-api.js";
 import { createSettingsWindow } from "./settings-window.js";
-import { reportLoadFailure } from "../load-failure.js";
 
 const WINDOW_DIR = path.join(__dirname, "dictation-window");
 const PAGE = path.join(WINDOW_DIR, "dictation.html");

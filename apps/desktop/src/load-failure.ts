@@ -5,9 +5,11 @@
  * Only Electron's error code is logged. Its message names the address that was loaded, and an address can hold a sign-in.
  */
 export const reportLoadFailure = (loading: Promise<unknown>, what: string, report: (message: string) => void = console.error): void => {
+    // eslint-disable-next-line unicorn/prefer-await -- nobody waits for the page
     loading.catch((error: unknown) => {
         const { code, errno } = (error ?? {}) as { code?: unknown; errno?: unknown };
-        const said = typeof code === "string" ? `${code}${typeof errno === "number" ? ` (${String(errno)})` : ""}` : "an error";
+        const number = typeof errno === "number" ? ` (${String(errno)})` : "";
+        const said = typeof code === "string" ? `${code}${number}` : "an error";
 
         report(`[desktop] ${what} did not load: ${said}`);
     });

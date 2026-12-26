@@ -10,6 +10,7 @@ const logFailure = (error: unknown, ..._args: unknown[]): void => {
 export const guarded =
     <Args extends unknown[]>(handler: (...args: Args) => Promise<unknown>, onError: (error: unknown, ...args: Args) => void = logFailure): ((...args: Args) => void) =>
     (...args) => {
+        // eslint-disable-next-line unicorn/prefer-await -- the caller ignores what comes back, so nothing here can be awaited
         handler(...args).catch((error: unknown) => {
             onError(error, ...args);
         });

@@ -66,6 +66,7 @@ import { createDictation } from "./dictation/index.js";
 import type { DroppedFile } from "./dropped-files.js";
 import { queueDroppedFiles, readDroppedFiles } from "./dropped-files.js";
 import { surviveGpuCrashes } from "./gpu-crashes.js";
+import { reportLoadFailure } from "./load-failure.js";
 import { loginItemMenuState } from "./login-item.js";
 import { createMenuDelivery } from "./menu-delivery.js";
 import { createShellNotifier } from "./notifier.js";
@@ -94,7 +95,6 @@ import {
     writePendingUpdate,
 } from "./update-notice.js";
 import { createDebouncer, DEFAULT_SIZE, readWindowState, restorableState, SAVE_DEBOUNCE_MS, WINDOW_STATE_FILE, writeWindowState } from "./window-state.js";
-import { reportLoadFailure } from "./load-failure.js";
 
 interface ShellState {
     /** The docked browser panel, set in `start`; it does nothing until the person switches it on. */
@@ -721,6 +721,7 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
             {
                 addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
                 copyText: (text) => {
+                    // eslint-disable-next-line unicorn/prefer-await -- the menu does not wait for it
                     clipboard.writeText(text).catch((error: unknown) => {
                         log(`could not copy to the clipboard: ${String(error)}`);
                     });

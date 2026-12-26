@@ -29,6 +29,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { writeFileAtomic } from "../atomic-file";
+import { guarded } from "../guarded";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
@@ -43,7 +44,6 @@ import { MAX_TOOL_OUTPUT_CHARS } from "./tool-output";
 import type { ChannelHost } from "./turn-channel";
 import { TurnChannel } from "./turn-channel";
 import type { StopReason } from "./types";
-import { guarded } from "../guarded";
 
 export type { HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, SessionObserver } from "./host-events";
 export { KEEPALIVE_MS, POST_INTERVAL_MS } from "./turn-channel";

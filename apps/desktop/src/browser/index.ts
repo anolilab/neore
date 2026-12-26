@@ -16,6 +16,8 @@ import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { app, dialog, ipcMain, session, View, webContents as allContents, WebContentsView } from "electron";
 
 import { markAsDownloaded } from "../copy-file.js";
+import { guarded } from "../guarded.js";
+import { reportLoadFailure } from "../load-failure.js";
 import { isOwnFrame } from "../trust.js";
 import { addressToUrl, parsePageUrl } from "./address.js";
 import type { AgentTab, BrowserQuestion } from "./agent/agent-browser.js";
@@ -47,8 +49,6 @@ import { profileSession } from "./session.js";
 import { createSettingsStore, MAX_AGENTS } from "./settings.js";
 import { SignOut } from "./sign-out.js";
 import { siteAccess } from "./site-access.js";
-import { reportLoadFailure } from "../load-failure.js";
-import { guarded } from "../guarded.js";
 
 const WINDOW_DIR = path.join(__dirname, "browser-window");
 const PAGE = path.join(WINDOW_DIR, "browser.html");

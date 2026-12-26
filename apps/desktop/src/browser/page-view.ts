@@ -5,6 +5,7 @@
 import type { Certificate, Input, WebContents, WebPreferences } from "electron";
 import { WebContentsView } from "electron";
 
+import { guarded } from "../guarded.js";
 import { allowsFrameNavigation, allowsNavigation, isServicePort, parsePageUrl } from "./address.js";
 import type { GoAction } from "./channels.js";
 import type { DownloadIo } from "./downloads.js";
@@ -14,7 +15,6 @@ import { pageText, Questions } from "./questions.js";
 import { profileSession, registerPage } from "./session.js";
 import type { MediaAccess } from "./site-access.js";
 import { siteAccess } from "./site-access.js";
-import { guarded } from "../guarded.js";
 
 /** A load that another one replaced, or that a guard cancelled: the page that was there stays. */
 const ABORTED = -3;

@@ -74,6 +74,7 @@ import { RequestLog } from "../inference/log";
 import { InferenceServers } from "../inference/registry";
 import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
+import { reportLoadFailure } from "../load-failure";
 import type { LocalFolders } from "../open-folder";
 import type { SimulatorPanel } from "../simulator";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
@@ -144,7 +145,6 @@ import {
     readTouchIdAnswer,
     readWorktreeId,
 } from "./validate";
-import { reportLoadFailure } from "../load-failure";
 
 /** A file name for the archive of a server folder: the folder's own name, without anything a file name may not hold. */
 const archiveName = (serverPath: string): string => {
@@ -448,16 +448,20 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
-    /** What a panel that failed answers the core: the call ends now, instead of when the core gives up waiting. */
-    const panelFailure = (error: unknown): { error: string } => {
-        console.error(`[device] a panel could not answer the core: ${(error as Error).message}`);
+    /** A panel's answer. One that failed answers too: the call ends now, instead of when the core gives up waiting. */
+    const answerOf = async <T>(answer: Promise<T>): Promise<T | { error: string }> => {
+        try {
+            return await answer;
+        } catch (error) {
+            console.error(`[device] a panel could not answer the core: ${(error as Error).message}`);
 
-        return { error: "The panel could not answer." };
+            return { error: "The panel could not answer." };
+        }
     };
 
     /** What the core asks the browser panel about an agent's call. A core that gets no answer refuses the call by itself. */
     const answerBrowser = async (request: BrowserQuestion): Promise<void> => {
-        const answer = options.browser === undefined ? { error: "This computer has no browser panel." } : await options.browser.agent(request).catch(panelFailure);
+        const answer = options.browser === undefined ? { error: "This computer has no browser panel." } : await answerOf(options.browser.agent(request));
 
         if (answer !== undefined) {
             state.core?.panelAnswer(request.id, JSON.stringify(answer));
@@ -466,7 +470,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** The same for the simulators of this computer. */
     const answerSimulator = async (request: SimulatorQuestion): Promise<void> => {
-        const answer = options.simulators === undefined ? { error: "This computer has no simulator window." } : await options.simulators.agent(request).catch(panelFailure);
+        const answer = options.simulators === undefined ? { error: "This computer has no simulator window." } : await answerOf(options.simulators.agent(request));
 
         if (answer !== undefined) {
             state.core?.panelAnswer(request.id, JSON.stringify(answer));
@@ -1554,6 +1558,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     }
 
     const reap = setInterval(() => {
+        // eslint-disable-next-line unicorn/prefer-await -- a timer is not waited for
         state.transport?.reapIdleServers().catch((error: unknown) => {
             console.error(`[device] reaping idle servers failed: ${(error as Error).message}`);
         });

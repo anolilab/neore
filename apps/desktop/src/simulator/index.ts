@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import type { IpcMainInvokeEvent } from "electron";
 import { app, BrowserWindow, ipcMain, nativeImage, session } from "electron";
 
+import { reportLoadFailure } from "../load-failure.js";
 import { isOwnFrame } from "../trust.js";
 import { AdbServer } from "./adb-server.js";
 import type { SimulatorQuestion } from "./agent-simulators.js";
@@ -30,7 +31,6 @@ import { SimulatorError } from "./simulator-error.js";
 import { Simulators } from "./simulators.js";
 import { findTools, isShared } from "./tools.js";
 import { readStep } from "./window-input.js";
-import { reportLoadFailure } from "../load-failure.js";
 
 const WINDOW_DIR = path.join(__dirname, "simulator-window");
 const PAGE = path.join(WINDOW_DIR, "simulator.html");

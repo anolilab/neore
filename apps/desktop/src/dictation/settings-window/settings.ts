@@ -181,5 +181,4 @@ api.onChanged((message) => {
     }
 });
 
-// eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
 void run(() => api.get());

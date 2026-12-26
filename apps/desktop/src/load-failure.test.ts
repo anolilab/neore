@@ -6,11 +6,12 @@ describe("reportLoadFailure", () => {
     it("tells a failed load to the report, and leaves no rejection behind", async () => {
         const report = vi.fn();
         const unhandled = vi.fn();
+        const failure = Object.assign(new Error("ERR_FILE_NOT_FOUND (-6) loading 'file:///app/settings.html'"), { code: "ERR_FILE_NOT_FOUND", errno: -6 });
 
         process.on("unhandledRejection", unhandled);
 
         try {
-            reportLoadFailure(Promise.reject(Object.assign(new Error("ERR_FILE_NOT_FOUND (-6) loading 'file:///app/settings.html'"), { code: "ERR_FILE_NOT_FOUND", errno: -6 })), "the settings page", report);
+            reportLoadFailure(Promise.reject(failure), "the settings page", report);
             await new Promise((resolve) => {
                 setImmediate(resolve);
             });
