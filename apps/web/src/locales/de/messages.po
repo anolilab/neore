@@ -5151,6 +5151,10 @@ msgstr "Erlaubte Regionen"
 msgid "Allowed tools"
 msgstr "Erlaubte Tools"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Allowing it means, in the agent's words: {allowName}"
+msgstr "Erlauben bedeutet, in den Worten des Agenten: {allowName}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "allowlist"
 msgstr "Zulassungsliste"
@@ -44679,6 +44683,10 @@ msgstr "Dieser Agent kann keine Sitzung forken."
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "Dieser Agent kann seine eigene Sitzung nicht fortsetzen, daher wurde die Unterhaltung übergeben"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This agent offers no safe way to accept the plan once. You can only decline it."
+msgstr "Dieser Agent bietet keinen sicheren Weg, den Plan einmal anzunehmen. Du kannst ihn nur ablehnen."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is required."
