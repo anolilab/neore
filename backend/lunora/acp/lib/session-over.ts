@@ -1,9 +1,8 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { claimFence, claimRow } from "../../lib/claim-once";
+import { claimFence, claimRow, recordClaimResult } from "../../lib/claim-once";
 import { DELETED_AGENT_GRACE_MS } from "./constants";
 import { isHostRunThread } from "./host-thread";
-import { sessionOfThread } from "./sessions";
 
 /**
  * Whether the agent of a session the computer still runs has anything left to run for. The computer asks about each idle session once a minute
@@ -21,13 +20,43 @@ const SESSION_GONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const keyOf = (deviceId: string, hostSessionId: string): string => `${deviceId}:${hostSessionId}`;
 
-/** Records the chat's newest session as gone. Called with a permanent delete's first page, while the row still exists; a repeated call keeps the record. */
-export const recordSessionGone = async (ctx: Pick<MutationCtx, "db">, thread: Pick<Doc<"threads">, "_id" | "runner" | "userId">): Promise<void> => {
-    const session = thread.userId !== undefined && isHostRunThread(thread) ? await sessionOfThread(ctx, thread._id) : null;
+/** More sessions than this in one chat is not a real chat: the rest are not recorded. */
+const SESSIONS_RECORDED = 50;
 
-    if (session && session.userId === thread.userId) {
-        await claimFence(ctx, SCOPE, keyOf(session.deviceId as string, session.hostSessionId), { ttlMs: SESSION_GONE_TTL_MS, userId: session.userId });
+/**
+ * Records each session of the chat as gone: the newest, and the ended ones an agent switch left behind, because a redelivered `session_open` of
+ * any of them would otherwise make a new chat once its row is deleted with the chat (`isSessionRecordedGone`). Called with a permanent delete's
+ * first page, while the rows still exist; a repeated call keeps the record.
+ */
+export const recordSessionGone = async (ctx: Pick<MutationCtx, "db">, thread: Pick<Doc<"threads">, "_id" | "runner" | "userId">): Promise<void> => {
+    if (thread.userId === undefined || !isHostRunThread(thread)) {
+        return;
     }
+
+    const { page } = await ctx.db.acpSessions.findMany({ limit: SESSIONS_RECORDED, where: { threadId: thread._id } });
+
+    for (const session of page) {
+        if (session.userId === thread.userId) {
+            const key = keyOf(session.deviceId as string, session.hostSessionId);
+            const claimedAt = await claimFence(ctx, SCOPE, key, { ttlMs: SESSION_GONE_TTL_MS, userId: session.userId });
+
+            // The chat's id rides on the record, so a redelivered open is answered as it was while the row stood.
+            if (claimedAt !== null) {
+                await recordClaimResult(ctx, SCOPE, key, claimedAt, thread._id as string);
+            }
+        }
+    }
+};
+
+/** The deleted chat a session was recorded as gone with (`recordSessionGone`), when the device's owner is the one it belonged to; else `null`. */
+export const chatOfGoneSession = async (
+    ctx: Pick<MutationCtx, "db">,
+    device: Pick<Doc<"devices">, "_id" | "userId">,
+    hostSessionId: string,
+): Promise<string | null> => {
+    const gone = await claimRow(ctx, SCOPE, keyOf(device._id as string, hostSessionId));
+
+    return gone !== null && gone.userId === device.userId ? (gone.result ?? "") : null;
 };
 
 /**

@@ -477,7 +477,7 @@ export const executeTrigger = internalAction
                             throw error;
                         }
 
-                        // Anything but a full queue is the owner's to fix, in the workflow or in the trigger's inputs: a redelivery would be refused the same way.
+                        // Anything but a full queue or a closed account is the owner's to fix, in the workflow or in the trigger's inputs: a redelivery would be refused the same way.
                         const note = refused.isPassing ? await giveBack() : undefined;
                         const reason = [refused.reason, note].filter(Boolean).join(" ");
 

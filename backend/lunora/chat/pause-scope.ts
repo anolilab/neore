@@ -13,7 +13,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { enqueueJob } from "../lib/job-queue";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
-import { isClosedByDirectory } from "../organization-security/access-rows";
+import { isAccountClosed, isClosedByDirectory } from "../organization-security/access-rows";
 import { loadTaskAccount } from "../tasks/account";
 import { patchThread } from "../agent/table-writes";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
@@ -115,6 +115,42 @@ export const pauseClosedAccount = internalMutation
         if (await isClosedByDirectory(ctx, userId)) {
             await markEverything(ctx, userId, true);
             await stopReplies(ctx, userId, await holdReplies(ctx, userId));
+        }
+
+        return null;
+    });
+
+/** Sessions one run ends: each costs three D1 statements (read, delete, its history row), and a call has a budget of them. */
+const SESSION_PAGE = 10;
+
+/**
+ * Ends what a suspended account still holds (`auth/admin.ts#banUser`), on its own shard: the replies it is getting, and its sign-ins, a page
+ * a run until none is left, so one that raced the suspension goes too. A reply that waits is left as it is: nothing resumes it while the
+ * suspension stands (`execute.ts`). Asks each time whether the account is still closed: a late run must not sign out somebody who was let
+ * back in. The gateway tokens are a job of their own (`acp/gateway-token-eligibility.ts#revokeTokensOfClosedAccount`).
+ */
+export const stopSuspendedAccount = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { userId }, ctx }) => {
+        if (await isAccountClosed(ctx, userId)) {
+            const streams = await liveStreams(ctx);
+
+            await stopReplies(
+                ctx,
+                userId,
+                streams.filter((stream) => stream.userId === userId && stream.pause === undefined),
+            );
+
+            const { page: sessions } = await ctx.db.session.findMany({ consistency: "primary", limit: SESSION_PAGE, where: { userId } });
+
+            for (const session of sessions) {
+                await ctx.db.delete("session", session._id);
+            }
+
+            if (sessions.length > 0) {
+                await enqueueJob(internal.chat.pause_scope.stopSuspendedAccount, { userId }, { shardKey: userId });
+            }
         }
 
         return null;

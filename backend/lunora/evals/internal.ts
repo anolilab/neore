@@ -46,7 +46,7 @@ import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { enqueueJob } from "../lib/job-queue";
 import { withoutUndefined } from "../lib/patch";
-import { chargeRound, loadTaskAccount } from "../tasks/account";
+import { ACCOUNT_CLOSED_MESSAGE, chargeRound, loadTaskAccount } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
 import type { EvalSummary } from "./metrics";
 import { aggregateResults, DEFAULT_TOKEN_BUDGET, MAX_CASES_PER_DATASET, nextCaseBudget, unpricedCaseTokens } from "./metrics";
@@ -205,7 +205,7 @@ const vClaim = v.union(
  * the case was already claimed — or that the run ended here instead:
  *
  * - the account is being deleted: the run is cancelled silently;
- * - the account is anonymous or gone, the target's model is no longer allowed,
+ * - the account is closed, anonymous or gone, the target's model is no longer allowed,
  *   or a daily limit is spent: the run fails with the reason;
  * - the run has spent its cost cap: it ends `cost_capped`.
  *
@@ -249,6 +249,12 @@ export const claimCase = internalMutation
         }
 
         const account = await loadTaskAccount(ctx, run.userId);
+
+        if (account?.isClosed) {
+            await finishRun(ctx, run, "failed", { error: ACCOUNT_CLOSED_MESSAGE });
+
+            return null;
+        }
 
         if (!account || account.isAnonymous) {
             await finishRun(ctx, run, "failed", { error: account ? ANONYMOUS_EVALS_MESSAGE : "Your account no longer exists." });

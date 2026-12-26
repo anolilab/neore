@@ -1,6 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { lunoraTest } from "@lunora/testing";
+import { describe, expect, it, vi } from "vitest";
 
-import { dueScheduleStep, findNextCronTime, getNextCronTime, isHourlyOrSlowerCronExpression, isValidCronExpression, movePendingSlot } from "./schedule";
+import { registeredApi, registerModule } from "../../test/registered-api";
+import schema from "../schema";
+import { getDueScheduleTriggers } from "./functions";
+import {
+    checkDueTriggers,
+    dueScheduleStep,
+    findNextCronTime,
+    getNextCronTime,
+    isHourlyOrSlowerCronExpression,
+    isValidCronExpression,
+    movePendingSlot,
+} from "./schedule";
+
+const registry = vi.hoisted(() => new Map<string, unknown>());
+
+vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
 describe("getNextCronTime", () => {
     // Use a fixed reference: 2026-03-12 10:30:00 UTC (Thursday, dow=4)
@@ -328,5 +344,49 @@ describe(movePendingSlot, () => {
     it("reads the slot's time by the clock of the day it falls on, across a clock change", () => {
         // New York changes its clocks on 2026-03-08: 09:00 there is 13:00 UTC from that day.
         expect(move("0 9 * * 1", "2026-03-09T08:00:00Z", BERLIN, NEW_YORK, "2026-03-06T10:00:00Z")).toBe("2026-03-09T13:00:00.000Z");
+    });
+});
+
+describe("checkDueTriggers", () => {
+    it("skips the slot of a suspended owner: the routine stays on, moves to its next slot and starts nothing", async () => {
+        registerModule(registry, "triggers_functions", { getDueScheduleTriggers });
+
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const triggerId = await harness.run(async (ctx: any) => {
+                const userId = await ctx.db.insert("user", {
+                    banned: true,
+                    createdAt: 1,
+                    email: "a@example.com",
+                    emailVerified: true,
+                    name: "Ada",
+                    updatedAt: 1,
+                });
+
+                return await ctx.db.insert("triggers", {
+                    createdAt: 1,
+                    cronExpression: "0 9 * * *",
+                    enabled: true,
+                    model: "m",
+                    name: "Daily",
+                    nextTriggerAt: 1,
+                    triggerCount: 0,
+                    type: "schedule",
+                    updatedAt: 1,
+                    userId,
+                });
+            });
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(checkDueTriggers, {}));
+
+            const trigger = await harness.run(async (ctx: any) => await ctx.db.get("triggers", triggerId as never));
+
+            expect(trigger).toMatchObject({ enabled: true, lastError: "Skipped: your account is closed" });
+            expect(trigger.nextTriggerAt).toBeGreaterThan(Date.now());
+            expect(harness.scheduler.list().filter((job) => job.args.triggerId === triggerId)).toStrictEqual([]);
+        } finally {
+            harness.close();
+        }
     });
 });

@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ThreadPermissionMode } from "@neore/backend/chat/permission-mode";
 import { useUnlockProof } from "@neore/client-runtime";
+import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
@@ -53,6 +54,7 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
     const { i18n, t } = useLingui();
     const { requestTitles } = useRequestWords();
     const crpc = useCRPC();
+    const isHydrated = useIsHydrated();
     const contextRef = useRef<HTMLElement>(null);
     const [removedIssue, setRemovedIssue] = useState<string | null>(null);
     const isHostRun = thread.runner === "host";
@@ -72,6 +74,11 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
     const model = thread.activeAgent?.model ?? thread.model;
     const isAuto = thread.autoModel === true && !thread.activeAgent;
     const modelName = useCachedModelName(model);
+
+    // The server has none of these reads, and the browser may have them before React takes this panel over: it would rebuild the panel.
+    if (!isHydrated) {
+        return null;
+    }
 
     const permissionLabels: Record<ThreadPermissionMode, string> = {
         auto: t`Auto`,

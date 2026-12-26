@@ -219,6 +219,27 @@ describe("who gets a token", () => {
         expect(await mint(device, "erasing")).toEqual({ outcome: "refused", reason: "erasing" });
     });
 
+    it("refuses a suspended account, also one suspended while the mint was under way", async () => {
+        const device = await pair(state.owner);
+        const ban = async (banned: boolean) => await run(async (ctx) => await ctx.db.patch("user", state.owner, { banned }));
+
+        await seedSession(device, "earlier");
+        await seedSession(device, "suspended");
+        // A held token, so that the mint asks the gateway between its two judgements.
+        await expect(mint(device, "earlier")).resolves.toMatchObject({ outcome: "minted" });
+
+        fakes.duringSpend = async () => await ban(true);
+        await expect(mint(device, "suspended")).resolves.toEqual({ outcome: "refused", reason: "account_closed" });
+
+        fakes.gatewayCalls.length = 0;
+        await expect(mint(device, "suspended")).resolves.toEqual({ outcome: "refused", reason: "account_closed" });
+        expect(fakes.gatewayCalls).toEqual([]);
+
+        fakes.duringSpend = undefined;
+        await ban(false);
+        await expect(mint(device, "suspended")).resolves.toMatchObject({ outcome: "minted" });
+    });
+
     it("claims the request's nonce once the deny checks pass, so a request that fails one keeps it and a replay of one that passed gives nothing", async () => {
         const device = await pair(state.owner);
         const uncharged = await pair(state.other);

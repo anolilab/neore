@@ -93,6 +93,7 @@ const NativeBridge = lazyShellChunk(async () => await import("@/lib/native/nativ
  * the window is back online, so the screen is there for the next outage.
  */
 const OfflineScreen = lazyShellChunk(async () => await import("@/features/connection/components/offline-screen"));
+const PushSubscriptionSync = lazy(() => import("@/features/notifications/components/push-subscription-sync"));
 const TravelZonePrompt = lazy(() => import("@/features/time-zone/components/travel-zone-prompt"));
 const ChangelogCard = lazy(() => import("@/features/changelog/components/changelog-card"));
 const ChangelogPanel = lazy(() => import("@/features/changelog/components/changelog-panel"));
@@ -568,6 +569,9 @@ const RootComponent = () => {
                                                     )}
                                                     <AppearanceSync />
                                                     <RequestNounSync />
+                                                    <Suspense fallback={null}>
+                                                        <PushSubscriptionSync />
+                                                    </Suspense>
                                                     <Suspense fallback={null}>
                                                         <ChangelogCard />
                                                     </Suspense>

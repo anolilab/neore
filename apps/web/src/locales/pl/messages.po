@@ -18223,6 +18223,10 @@ msgstr "Nie udało się zakończyć podszywania się"
 msgid "Failed to submit the review"
 msgstr "Nie udało się przesłać recenzji"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Failed to turn the schedule back on"
+msgstr "Nie udało się ponownie włączyć harmonogramu"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unarchive chat"
 msgstr "Nie udało się przywrócić czatu z archiwum"
@@ -37454,6 +37458,14 @@ msgstr "Pomysły na zaplanowane zadania włączone"
 msgid "Schedule or webhook"
 msgstr "Harmonogram lub webhook"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule paused: its runs could not start"
+msgstr "Harmonogram wstrzymany: uruchomienia nie mogły się rozpocząć"
+
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule turned back on"
+msgstr "Harmonogram włączony ponownie"
+
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Scheduled"
 msgstr "Zaplanowany"
@@ -39987,6 +39999,10 @@ msgstr "pominięte: czeka na twoją ocenę"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "pominięte: czeka na swoje zależności"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: your account was suspended"
+msgstr "pominięte: Twoje konto było zawieszone"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification."
@@ -45739,6 +45755,10 @@ msgstr "Na tym koncie osiągnięto limit zatwierdzonych hostów. Usuń jeden, ab
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "To konto jest usuwane, więc jego hostów nie można zmieniać."
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is being deleted."
+msgstr "To konto jest właśnie usuwane."
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This account is being merged, so its hosts can't be changed right now."
 msgstr "To konto jest scalane, więc jego hostów nie można teraz zmieniać."
@@ -48198,6 +48218,7 @@ msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "Zamień dowolne repozytorium GitHub w zdalny punkt końcowy MCP"
 
 #: src/features/chat/thread/connector-state-card.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Turn back on"
 msgstr "Włącz ponownie"
 

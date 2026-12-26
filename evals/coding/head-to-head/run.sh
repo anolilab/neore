@@ -25,12 +25,13 @@ mkdir -p "$out/logs" "$out/tmp" "$out/state" "$out/transcripts" "$out/results"
 out="$(cd "$out" && pwd -P)"
 
 # A string of the shape of an API key must be nowhere in what this script reads or writes: the key is read once, below, into the proxy's environment. The pattern is split here
-# so that this file does not match it.
+# so that this file does not match it. The shape is the prefix and at least 20 key characters after it: the bare prefix is in help texts that a bundled program carries (`launch.test.mjs`
+# proves both ways), and a scan that stops a pilot on a help string protects nothing.
 leak_scan() {
-    pattern="sk-""ant"
+    pattern="sk-""ant-[A-Za-z0-9_-]{20,}"
     # The matches and grep's own status are judged apart: a match fails, and so does a grep that could not read something (status above 1). Binary files are read too.
     status=0
-    found="$(grep -rla -e "$pattern" "$out" "$here" 2> /dev/null)" || status=$?
+    found="$(grep -rlaE -e "$pattern" "$out" "$here" 2> /dev/null)" || status=$?
     if [ "$status" -gt 1 ]; then
         echo "run.sh: the scan for key-shaped text could not read everything ($1)" >&2
         exit 5

@@ -11,7 +11,7 @@ import { internalQuery } from "../_generated/server";
 import { listActivePathPage } from "../agent/branches";
 import { throwThreadPurged } from "../agent/grant-revision";
 import { viewRowsFor } from "./sensitive-terms-store";
-import { GRANT_COPIES_SCANNED } from "../agent/live-grant";
+import { findLiveGrant, GRANT_COPIES_SCANNED } from "../agent/live-grant";
 import { listMessagesByThreadIdHandler } from "../agent/messages";
 import {
     getThreadInvitesWithAccessCheckHandler,
@@ -411,7 +411,7 @@ export const createThreadInvite = authMutation
         threadId: v.id("threads"),
     })
     .output(v.object({ expiresAt: v.number(), inviteToken: v.string() }))
-    .mutation(async ({ args: { customHours, expirationType, invitedEmail, permission, threadId }, ctx: context }) => {
+    .mutation(async ({ args: { customHours, expirationType, invitedEmail: address, permission, threadId }, ctx: context }) => {
         const { userId } = context.user;
 
         // Validate threadId is not empty
@@ -436,6 +436,9 @@ export const createThreadInvite = authMutation
         }
 
         refuseHostThread(accessResult.thread, "shared");
+
+        // As an account's address is stored, so that account's erasure finds the invite (`agent/gdpr.ts#eraseThreadInvitesForUser`).
+        const invitedEmail = address.trim().toLowerCase();
 
         // Check if invite already exists for this email and thread
         const invites = await context.runQuery(internal.agent.sharing.listThreadInvites, {
@@ -483,7 +486,6 @@ const vGetThreadInvitesOutput = v.array(
         expiresAt: v.number(),
         invitedAt: v.number(),
         invitedEmail: v.string(),
-        inviteToken: v.string(),
         permission: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),
         status: v.union(v.literal("pending"), v.literal("accepted"), v.literal("expired"), v.literal("revoked")),
     }),
@@ -513,13 +515,14 @@ export const getThreadInvites = authQuery
             throw new LunoraError("FORBIDDEN", "Access denied to this thread");
         }
 
+        // Never the token: whoever made the invite was handed it once, and an admin grantee who could read the others' would keep a way
+        // back into the chat after their own access is removed.
         return invites.map((invite) => {
             return {
                 _id: invite._id,
                 expiresAt: invite.expiresAt,
                 invitedAt: invite._creationTime,
                 invitedEmail: invite.invitedEmail,
-                inviteToken: invite.inviteToken,
                 permission: invite.permission,
                 status: invite.status,
             };
@@ -619,8 +622,27 @@ export const acceptThreadInvite = authMutation
         const isGoing = async (): Promise<boolean> =>
             (await context.runQuery(internal.agent.sharing.isThreadBeingDeleted, { threadId: invite.threadId })) || (await isErasing(context, ownerId));
 
-        if (await isGoing()) {
+        // An admin grantee's invites end with their admin access, as a page's do (`pages/sharing.ts#redeemPageInvite`): a person who was
+        // removed cannot come back by a link they kept.
+        const inviterMayShare = async (): Promise<boolean> => {
+            if (invite.invitedBy === ownerId) {
+                return true;
+            }
+
+            // Past row-level security, for the decision alone: the inviter's grant is not the caller's to read.
+            const grant = await findLiveGrant({ db: systemDb(context) }, invite.threadId, invite.invitedBy, { primary: true });
+
+            return grant !== null && (grant.expiresAt === undefined || grant.expiresAt > context.now) && meetsThreadPermission(grant.permission, "admin");
+        };
+
+        const [isLeaving, mayShare] = await Promise.all([isGoing(), inviterMayShare()]);
+
+        if (isLeaving) {
             throwThreadPurged();
+        }
+
+        if (!mayShare) {
+            throw new LunoraError("BAD_REQUEST", "Invite is no longer valid");
         }
 
         // Check if user already has access
@@ -688,13 +710,18 @@ export const acceptThreadInvite = authMutation
 
         // The mark seen decides the refusal: the merge may end before a second look, and its grant is already taken back.
         // The same for a deletion of the chat that began since: a new grant has looked again itself, a raised one has not.
-        const [mergedInto, isDeleting] = await Promise.all([mergedGuestTarget(context, ownerId), isGoing()]);
+        // And for the inviter's admin access, which may have been removed since.
+        const [mergedInto, isDeleting, stillMayShare] = await Promise.all([mergedGuestTarget(context, ownerId), isGoing(), inviterMayShare()]);
 
-        if (mergedInto !== null || isDeleting) {
+        if (mergedInto !== null || isDeleting || !stillMayShare) {
             await takeBack();
 
             if (isDeleting) {
                 throwThreadPurged();
+            }
+
+            if (mergedInto === null) {
+                throw new LunoraError("BAD_REQUEST", "Invite is no longer valid");
             }
 
             throwOwnerMerging();

@@ -302,7 +302,7 @@ export const redeemPageInvite = internalMutation
         admitPageInvite(ctx, invite._id);
 
         const { applied } = await ctx.db.patchIf("pageInvites", invite._id, {
-            patch: { acceptedAt: ctx.now, acceptedBy: userId, status: "accepted" },
+            patch: { acceptedAs: userId, acceptedAt: ctx.now, acceptedBy: userId, status: "accepted" },
             where: { status: "pending" },
         });
 

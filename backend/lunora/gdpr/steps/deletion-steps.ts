@@ -2,7 +2,7 @@ import { v } from "lunorash/server";
 
 import { internalMutation } from "../../_generated/server";
 import { endHostThread } from "../../acp/lib/thread-removed";
-import { deleteAccountsOf, deleteEventWebhookHostsOf, deleteSessionsOf, deleteUserSettingRows } from "../../auth/gdpr";
+import { deleteAccountsOf, deleteApiKeysOf, deleteEventWebhookHostsOf, deleteSessionsOf, deleteUserSettingRows } from "../../auth/gdpr";
 import { deleteShardRoutesOf } from "../../lib/shard-routes";
 import { eraseConnectorsForUser } from "../../connectors/gdpr";
 import {
@@ -45,6 +45,8 @@ export const revokeUserSessions = internalMutation
     .output(v.null())
     .mutation(async ({ args: { userId }, ctx: context }) => {
         await deleteSessionsOf(context, userId);
+        // A key signs in as the account without a session (`public-api/`).
+        await deleteApiKeysOf(context, userId);
 
         return null;
     });

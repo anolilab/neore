@@ -18223,6 +18223,10 @@ msgstr "Impossible d’arrêter l’usurpation d’identité"
 msgid "Failed to submit the review"
 msgstr "Impossible d’envoyer la vérification"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Failed to turn the schedule back on"
+msgstr "Impossible de réactiver la planification"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unarchive chat"
 msgstr "Impossible de désarchiver la conversation"
@@ -37454,6 +37458,14 @@ msgstr "Idées de tâches planifiées activées"
 msgid "Schedule or webhook"
 msgstr "Planification ou webhook"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule paused: its runs could not start"
+msgstr "Planification en pause : ses exécutions n’ont pas pu démarrer"
+
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule turned back on"
+msgstr "Planification réactivée"
+
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Scheduled"
 msgstr "Prévu"
@@ -39987,6 +39999,10 @@ msgstr "ignorée : en attente de ta relecture"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "ignorée : en attente de ses dépendances"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: your account was suspended"
+msgstr "ignorée : votre compte était suspendu"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification."
@@ -45739,6 +45755,10 @@ msgstr "Ce compte a atteint sa limite d'hôtes approuvés. Retirez-en un pour en
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "Ce compte est en cours de suppression : ses hôtes ne peuvent pas être modifiés."
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is being deleted."
+msgstr "Ce compte est en cours de suppression."
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This account is being merged, so its hosts can't be changed right now."
 msgstr "Ce compte est en cours de fusion : ses hôtes ne peuvent pas être modifiés pour le moment."
@@ -48198,6 +48218,7 @@ msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "Transformez n’importe quel dépôt GitHub en point de terminaison MCP distant"
 
 #: src/features/chat/thread/connector-state-card.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Turn back on"
 msgstr "Réactiver"
 

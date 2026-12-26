@@ -2,6 +2,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import {
     appendToLog,
     beginPullRequest,
@@ -330,7 +331,7 @@ describe("isPullRequestStale", () => {
 
 const TASK_LENGTH_ERROR = /^The task must be between 1 and/u;
 
-describe("createRun hidden characters", () => {
+describe("createRun admission", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
     beforeEach(() => {
@@ -354,6 +355,30 @@ describe("createRun hidden characters", () => {
         );
 
         expect(result).toStrictEqual({ error: expect.stringMatching(TASK_LENGTH_ERROR) });
+    });
+
+    it("refuses a suspended account", async () => {
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert(
+                    "user",
+                    { _id: USER, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                    { allowExplicitId: true },
+                ),
+        );
+
+        const result = await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(createRun, {
+                    agent: "claude_code",
+                    openPr: false,
+                    prompt: "fix the failing test",
+                    repoUrl: "https://github.com/a/b.git",
+                    userId: USER,
+                }),
+        );
+
+        expect(result).toStrictEqual({ error: ACCOUNT_CLOSED_MESSAGE });
     });
 });
 

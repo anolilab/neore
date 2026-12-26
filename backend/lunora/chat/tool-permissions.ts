@@ -55,9 +55,10 @@ import { checkRateLimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
 import type { MCPServerConfig } from "./lib/mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./lib/mcp-tools";
+import { mcpNameKey, savedServerKeys, storedToolMode } from "./lib/mcp-tool-key";
 import { mcpTransport } from "./lib/mcp-transport";
 import type { ToolPermissionGrants } from "./lib/tool-permission-grants";
-import { activeGrants, grantExpiry, isGrantableKey, MAX_TOOL_GRANTS } from "./lib/tool-permission-grants";
+import { activeGrants, grantExpiry, isGrantableKey, MAX_GRANT_KEY_LENGTH, MAX_TOOL_GRANTS } from "./lib/tool-permission-grants";
 import type { ToolApprovalDecision } from "./lib/tool-approval-claim";
 import { claimToolApproval, findPendingApprovalOnLatestTurn, SUB_AGENT_RUN_ENDED_BY } from "./lib/tool-approval-claim";
 import { denyToolApprovalRun, purgeExpiredToolApprovalRunsForUser } from "./lib/tool-approval-cleanup";
@@ -65,7 +66,7 @@ import { QUESTION_PREVIEW_MAX } from "./lib/request-preview";
 import { isSendOrPayKey, isSendOrPayTool } from "./lib/send-pay-tools";
 import { listBuiltInTools } from "./lib/tool-builder";
 import type { ToolPermissionMode } from "./lib/tool-permissions";
-import { defaultToolPermission, isAlwaysAllowRefused, toolPermissionKey } from "./lib/tool-permissions";
+import { defaultToolPermission, isAlwaysAllowRefused, serverToolDescriptors, toolPermissionKey } from "./lib/tool-permissions";
 import { resumeClaimedRun } from "./lib/tool-approval-resume";
 import { connectorTrustId, liveTrustedServers, MAX_TRUSTED_SERVERS, mcpTrustId } from "./lib/low-risk-trust";
 import { channelRefusal } from "./lib/approved-in-the-chat";
@@ -91,7 +92,7 @@ const vToolPermissions = v.record(v.string(), vToolPermissionMode);
 const vToolPermissionGrants = v.record(v.string(), v.number());
 
 /** Keys are short identifiers, never free text; cap them so the record cannot bloat. */
-const MAX_KEY_LENGTH = 256;
+const MAX_KEY_LENGTH = MAX_GRANT_KEY_LENGTH;
 const MAX_OVERRIDES = 500;
 
 /**
@@ -162,7 +163,7 @@ const quickCheckAllowed = async (
     }
 
     // A mode the user set for this tool themselves is theirs to answer, also when they set it while the run was going.
-    if (call !== undefined && prefs?.toolPermissions?.[call.permissionKey] !== undefined) {
+    if (call !== undefined && storedToolMode(prefs?.toolPermissions, call.permissionKey) !== undefined) {
         return false;
     }
 
@@ -651,6 +652,7 @@ export const listMcpToolPermissions = authAction
 
                 const headers = headersToRecord(config.headers);
                 const client = await createMCPClient({ transport: mcpTransport(config, headers) });
+                const descriptorOf = await serverToolDescriptors(config);
 
                 try {
                     const { tools } = await client.listTools();
@@ -663,9 +665,7 @@ export const listMcpToolPermissions = authAction
                             defaultMode: defaultToolPermission(config.connectorSlug ? "connector" : "mcp", annotations, t.name),
                             ...(t.description && { description: t.description.slice(0, 500) }),
                             destructive: annotations?.destructiveHint === true,
-                            key: config.connectorSlug
-                                ? toolPermissionKey("connector", t.name, config.connectorSlug)
-                                : toolPermissionKey("mcp", t.name, config.name),
+                            key: descriptorOf(t.name).key,
                             name: t.name,
                             readOnly: annotations?.readOnlyHint === true,
                         };
@@ -698,7 +698,22 @@ export const listMcpToolPermissions = authAction
 
 type PreferenceCtx = Pick<AuthMutationCtx, "db" | "now" | "user">;
 
-/** Patches ONE key, so concurrent writes to different tools do not clobber each other. */
+/** Whether an allow for `key` can be kept: an added server must still be saved under the name and address the key was made for. */
+const canKeepAllow = async (ctx: PreferenceCtx, key: string): Promise<boolean> => {
+    if (!key.startsWith("mcp:")) {
+        return true;
+    }
+
+    const prefs = await ctx.db
+        .query("aiUserPreferences")
+        .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
+        .unique();
+    const isSaved = await savedServerKeys(prefs?.mcpServers);
+
+    return isSaved(key);
+};
+
+/** Patches ONE tool's entries, so concurrent writes to different tools do not clobber each other. Where each mode is kept: `mcp-tool-key.ts`. */
 const writeToolPermission = async (ctx: PreferenceCtx, key: string, mode: ToolPermissionMode | null): Promise<void> => {
     const { userId } = ctx.user;
     const prefs = await ctx.db
@@ -706,12 +721,13 @@ const writeToolPermission = async (ctx: PreferenceCtx, key: string, mode: ToolPe
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
 
-    const next: Record<string, ToolPermissionMode> = { ...prefs?.toolPermissions };
+    const nameKey = mcpNameKey(key);
+    const next: Record<string, ToolPermissionMode> = Object.fromEntries(
+        Object.entries(prefs?.toolPermissions ?? {}).filter(([stored]) => (mode === "auto" ? stored : mcpNameKey(stored)) !== nameKey),
+    );
 
-    if (mode === null) {
-        delete next[key];
-    } else {
-        next[key] = mode;
+    if (mode !== null) {
+        next[mode === "auto" ? key : nameKey] = mode;
     }
 
     if (Object.keys(next).length > MAX_OVERRIDES) {
@@ -733,6 +749,10 @@ export const setToolPermission = authMutation
         // `auto` here is the same standing allow as "Always allow" on a card.
         if (mode === "auto" && isSendOrPayKey(key)) {
             throw new LunoraError("BAD_REQUEST", "This tool can send or pay, so it cannot be set to Auto");
+        }
+
+        if (mode === "auto" && !(await canKeepAllow(ctx, key))) {
+            throw new LunoraError("BAD_REQUEST", "This server's name or address has changed. Reload the page and choose again");
         }
 
         await writeToolPermission(ctx, key, mode);
@@ -1093,13 +1113,30 @@ export const recordPendingToolApprovals = internalMutation
 /**
  * What an answer leaves behind for next time: `always` stores `auto` for the tool (refused for the tools
  * `isAlwaysAllowRefused` names), `hour` / `today` a time-boxed allow. `key` is the permission key recorded when the tool was built; a snapshot without one approves a plain or
- * "always" answer once and stores nothing rather than guessing, and refuses `hour` / `today`, which it could not keep.
+ * "always" answer once and stores nothing rather than guessing, and refuses `hour` / `today`, which it could not keep. So does the key of an added
+ * server that was renamed, moved or removed while the call waited.
  */
 export const recordApprovalPreference = async (ctx: PreferenceCtx, decision: ToolApprovalDecision, key: string | undefined): Promise<void> => {
-    if (!key) {
+    if (decision === "approve" || decision === "deny") {
+        return;
+    }
+
+    // A tool that spends money or sends out as the person is never stored as `auto`: the throw rolls the claim back,
+    // so the call still waits for an answer. Hour and today allows are not refused here.
+    if (decision === "always" && key && isAlwaysAllowRefused(key)) {
+        // A person-only tool takes no timed allow either, so the message offers only the single approval.
+        throw new LunoraError(
+            "BAD_REQUEST",
+            isGrantableKey(key)
+                ? "This tool asks every time: approve this call, or allow it for an hour or today"
+                : "This tool asks every time: approve this call",
+        );
+    }
+
+    if (!key || !(await canKeepAllow(ctx, key))) {
         // Approving once and storing nothing would leave the user believing the tool is allowed for the period.
         // The throw rolls the claim back.
-        if (decision === "hour" || decision === "today") {
+        if (decision !== "always") {
             throw new LunoraError("BAD_REQUEST", "This call can only be approved once");
         }
 
@@ -1107,21 +1144,9 @@ export const recordApprovalPreference = async (ctx: PreferenceCtx, decision: Too
     }
 
     if (decision === "always") {
-        // A tool that spends money or sends out as the person is never stored as `auto`: the throw rolls the claim back,
-        // so the call still waits for an answer. Hour and today allows are not refused here.
-        if (isAlwaysAllowRefused(key)) {
-            // A person-only tool takes no timed allow either, so the message offers only the single approval.
-            throw new LunoraError(
-                "BAD_REQUEST",
-                isGrantableKey(key)
-                    ? "This tool asks every time: approve this call, or allow it for an hour or today"
-                    : "This tool asks every time: approve this call",
-            );
-        }
-
         await writeToolPermission(ctx, key, "auto");
         await writeToolGrant(ctx, key, null);
-    } else if (decision === "hour" || decision === "today") {
+    } else {
         // A device call is approved again on the device, with taint only known there, so no allow covers it here.
         // The throw rolls the claim back.
         if (!isGrantableKey(key)) {

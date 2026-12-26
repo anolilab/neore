@@ -1015,6 +1015,39 @@ fn a_real_document_too_big_for_the_memory_limit_ends_that_job_only() {
     assert_eq!(kinds(&events), ["meta", "slice", "done"]);
 }
 
+/// A child's threads and address space do not follow the host's core count. Only a runner with more
+/// than 4 cores can tell: with 4 or fewer, `min(cores, 4)` is what an unbounded pool would pick too.
+#[cfg(all(debug_assertions, target_os = "linux"))]
+#[test]
+fn a_childs_threads_and_address_space_stay_under_the_cap_whatever_the_host_has() {
+    let limit = 1024u64 * 1024 * 1024;
+    let server = Server::start(&[("DOC_PARSER_MEMORY_LIMIT_BYTES", &limit.to_string())]);
+    let events = server.run("threads", &fixture("two-pages.pdf"), "mime=application/pdf");
+
+    assert_eq!(kinds(&events), ["meta", "slice", "done"]);
+
+    let budget = std::thread::available_parallelism()
+        .unwrap()
+        .get()
+        .clamp(1, 4);
+    let status = std::fs::read_to_string(server.jobs_dir().join("threads.status"))
+        .expect("the child wrote its status");
+    let [threads, peak_kib, tokio_workers]: [&str; 3] = status
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    let (threads, peak_kib): (usize, u64) = (threads.parse().unwrap(), peak_kib.parse().unwrap());
+
+    // The shared tokio runtime takes its size from the variable, not from the host.
+    assert_eq!(tokio_workers, budget.to_string());
+    assert!(
+        threads <= 2 * budget + 3,
+        "{threads} threads for a budget of {budget}"
+    );
+    assert!(peak_kib * 1024 < limit / 2, "VmPeak {peak_kib} kB");
+}
+
 #[cfg(debug_assertions)]
 #[test]
 fn delete_cancels_the_job_and_kills_its_child() {

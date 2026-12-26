@@ -35,7 +35,8 @@ import { redactSecrets } from "../lib/secret-redaction";
 import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../lib/stored-url-fields";
 import { MAX_LENGTH } from "../lib/validators";
 import { notifyQuietly } from "../notifications/notify";
-import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds } from "../tasks/account";
+import { isAccountClosed, isClosedByDirectory } from "../organization-security/access-rows";
+import { ACCOUNT_CLOSED_MESSAGE, chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds } from "../tasks/account";
 import { accumulateUsage, createBranchRouter, createEmptyUsage, type ExecutionContext, getExecutionOrder, getLastOutput, getSourceNodes } from "./core";
 import {
     contextOf,
@@ -138,10 +139,11 @@ const endRun = async (
         await tellOwner(ctx, execution, "failure", end.error);
     }
 
-    await startNextRun(ctx, execution.userId);
+    await startNextRun(ctx, execution.userId); // secret-scanner:allow an id, read with the name of the set below as a password
 };
 
 const PASSING_FAILURES: ReadonlySet<string> = new Set([
+    ACCOUNT_CLOSED_MESSAGE,
     STEP_MESSAGES.dailyLimit,
     STEP_MESSAGES.lost,
     STEP_MESSAGES.runTooLong,
@@ -157,7 +159,7 @@ const tellOwner = async (ctx: MutationCtx, execution: Execution, outcome: "failu
 
     if (execution.triggerId) {
         await ctx.scheduler.runAfter(0, internal.triggers.functions.settleWorkflowRun, {
-            // A lost worker, a spent limit and a question nobody answered say nothing about the workflow itself.
+            // A lost worker, a suspended account, a spent limit and a question nobody answered say nothing about the workflow itself.
             counts: error === undefined || !PASSING_FAILURES.has(error),
             ...(error !== undefined && { error }),
             startedAt: execution.startedAt ?? execution._creationTime,
@@ -658,9 +660,18 @@ export const claimStep = internalMutation
             return null;
         }
 
-        // Held, not claimed: the end of the pause sends it again.
-        if ((await pauseScopeOf(ctx, { userId: execution.userId })) !== undefined) {
+        const isClosed = await isAccountClosed(ctx, execution.userId);
+
+        // Held, not claimed: the end of the pause sends it again. An account a directory closed is about to be paused.
+        if ((await pauseScopeOf(ctx, { userId: execution.userId })) !== undefined || (isClosed && (await isClosedByDirectory(ctx, execution.userId)))) {
             await ctx.db.patch("nodeExecutions", step._id, { dueAt: ctx.now + PAUSED_RECHECK_MS });
+
+            return null;
+        }
+
+        if (isClosed) {
+            await ctx.db.patch("nodeExecutions", step._id, { completedAt: ctx.now, error: ACCOUNT_CLOSED_MESSAGE, status: "failed" });
+            await advanceRun(ctx, executionId);
 
             return null;
         }

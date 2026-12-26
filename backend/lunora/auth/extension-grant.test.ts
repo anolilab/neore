@@ -10,6 +10,9 @@ const VERIFIER = `${"v".repeat(20)}-._~${"x".repeat(40)}`;
 const CODE_SHAPE = /^[\w-]{43}$/;
 const ORIGIN = "https://api.example.test";
 
+/** The row id of the web sign-in that approves. */
+const WEB_SESSION = "web-session";
+
 const USER: ExtensionGrantUser = { email: "ada@example.test", id: "user-1", image: null, isAnonymous: false, name: "Ada", role: "user" };
 
 /**
@@ -22,6 +25,7 @@ const USER: ExtensionGrantUser = { email: "ada@example.test", id: "user-1", imag
 const createStore = (users: ExtensionGrantUser[] = [USER]) => {
     const codes = new Map<string, { expiresAt: Date; value: string }>();
     const sessions = new Map<string, { clientGrant?: string; expiresAt: Date; id: string; proof?: object; userId: string }>();
+    const webSessions = new Map([[WEB_SESSION, USER.id]]);
     const signed: Record<string, unknown>[] = [];
     let sessionCount = 0;
 
@@ -65,6 +69,7 @@ const createStore = (users: ExtensionGrantUser[] = [USER]) => {
             return session && user ? { session: { expiresAt: session.expiresAt, id: session.id }, user } : null;
         },
         findUser: async (userId) => users.find((candidate) => candidate.id === userId) ?? null,
+        isSessionLive: async (sessionId, userId) => webSessions.get(sessionId) === userId,
         saveCode: async (identifier, value, expiresAt) => {
             codes.set(identifier, { expiresAt, value });
         },
@@ -75,14 +80,14 @@ const createStore = (users: ExtensionGrantUser[] = [USER]) => {
         },
     };
 
-    return { codes, sessions, signed, store };
+    return { codes, sessions, signed, store, webSessions };
 };
 
 const authorize = async (store: ExtensionGrantStore, overrides: Partial<Parameters<typeof authorizeExtension>[1]> = {}) =>
     await authorizeExtension(store, {
         codeChallenge: await pkceChallenge(VERIFIER),
         redirectUri: REDIRECT_URI,
-        session: {},
+        session: { id: WEB_SESSION },
         trustedRedirectUris: [REDIRECT_URI],
         userId: USER.id,
         ...overrides,
@@ -127,11 +132,46 @@ describe("authorizeExtension", () => {
     });
 });
 
+describe("a user whose suspension has an end", () => {
+    const NOW = 1_000_000;
+
+    // better-auth's adapter answers a `Date`; a row read past it holds the number.
+    const ENDS: [string, Date | number][] = [
+        ["a Date", new Date(NOW)],
+        ["a number", NOW],
+    ];
+
+    it.each(ENDS)("is refused until then, and may connect again afterwards, with the end as %s", async (_form, banExpires) => {
+        const { store } = createStore([{ ...USER, banExpires, banned: true }]);
+
+        await expect(authorize(store, { now: NOW })).rejects.toMatchObject({ code: "access_denied", name: "ExtensionGrantError" });
+        await expect(authorize(store, { now: NOW + 1 })).resolves.toMatchObject({ code: expect.stringMatching(CODE_SHAPE) });
+    });
+
+    it.each(ENDS)("keeps an app that was connected before signed in once it is over, with the end as %s", async (_form, banExpires) => {
+        const users = [{ ...USER }];
+        const { store } = createStore(users);
+        const { code } = await authorize(store);
+        const { token } = await exchangeExtensionCode(store, { code, codeVerifier: VERIFIER, redirectUri: REDIRECT_URI });
+
+        users[0] = { ...USER, banExpires, banned: true };
+
+        await expect(mintExtensionAccessToken(store, { now: NOW, origin: ORIGIN, token })).rejects.toMatchObject({ code: "access_denied" });
+        await expect(mintExtensionAccessToken(store, { now: NOW + 1, origin: ORIGIN, token })).resolves.toMatchObject({ token: "jwt-1" });
+    });
+
+    it("is refused for good when the end is stored as none", async () => {
+        const { store } = createStore([{ ...USER, banExpires: null, banned: true }]);
+
+        await expect(authorize(store, { now: NOW })).rejects.toMatchObject({ code: "access_denied", name: "ExtensionGrantError" });
+    });
+});
+
 describe("authorizeExtension while an admin is impersonating the user", () => {
     it("issues no code, so no app session can follow", async () => {
         const { codes, sessions, store } = createStore();
 
-        await expect(authorize(store, { session: { impersonating: true } })).rejects.toMatchObject({
+        await expect(authorize(store, { session: { id: WEB_SESSION, impersonating: true } })).rejects.toMatchObject({
             code: "access_denied",
             message: expect.stringContaining("while impersonating"),
             name: "ExtensionGrantError",
@@ -253,7 +293,7 @@ describe("the proof an app's session inherits", () => {
         ["none, when the approving session proved nothing", undefined],
     ])("is %s", async (_name, proof) => {
         const { sessions, store } = createStore();
-        const { code } = await authorize(store, { session: { ...(proof && { proof }) } });
+        const { code } = await authorize(store, { session: { id: WEB_SESSION, ...(proof && { proof }) } });
         const { token } = await exchangeExtensionCode(store, { code, codeVerifier: VERIFIER, redirectUri: REDIRECT_URI });
 
         expect(sessions.get(token)?.proof).toStrictEqual(proof ?? {});

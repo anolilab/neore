@@ -184,11 +184,12 @@ describe("account deletion workflow, PostHog step", () => {
         const { calls } = await runWorkflow(new Error("[GDPR/PostHog] Failed to delete person user-1: 503 Service Unavailable"));
         const failedWrites = calls.filter((call) => call.args.status === "failed");
 
-        expect(failedWrites).toHaveLength(2);
-
-        for (const write of failedWrites) {
-            expect(write.args.fromStatus).toStrictEqual(["processing", "failed"]);
-        }
+        // The last one is the end of any run that failed: only over a request still open, so what the two before say stays.
+        expect(failedWrites.map((write) => write.args.fromStatus)).toStrictEqual([
+            ["processing", "failed"],
+            ["processing", "failed"],
+            ["pending", "processing"],
+        ]);
     });
 
     it("minimises the request records after the failure audit when the PostHog step is exhausted", async () => {

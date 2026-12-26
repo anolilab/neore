@@ -898,6 +898,27 @@ describe("dispatching due watchers", () => {
         expect(harness.scheduler.list()).toEqual([]);
     });
 
+    it("does not check for a suspended owner, and leaves the watcher on with its baseline", async () => {
+        const id = await insertWatcher({ eventState: { checkedAt: NOW - 60_000 } });
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert(
+                    "user",
+                    { _id: USER, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                    { allowExplicitId: true },
+                ),
+        );
+        await harness.run(async (ctx: any) => await ctx.runMutation(dispatchDueEventTriggers, {}));
+
+        expect(harness.scheduler.list()).toEqual([]);
+        expect(await readTrigger(id)).toMatchObject({
+            enabled: true,
+            eventState: { checkedAt: NOW - 60_000 },
+            nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS,
+        });
+    });
+
     it("does not dispatch a moment that has fired and is waiting for its run, however long that takes", async () => {
         const id = await insertWatcher({
             eventSource: { at: NOW - 600_000, kind: "time" },
