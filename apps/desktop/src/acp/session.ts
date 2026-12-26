@@ -27,7 +27,7 @@ import { childEventOf, childParentOf, completionText, contentText, isRecord, tex
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
 import type { ConnectedServers, ServerCallAnswer, ServerCallQuestion } from "./connected-servers";
-import type { AgentOption, AgentUsage, QuestionResolvedEvent, TerminalExit, TurnSummary } from "./host-events";
+import type { AgentOption, AgentUsage, QuestionResolvedEvent, SessionEnd, TerminalExit, TurnSummary } from "./host-events";
 import { questionFitsOnePost } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
@@ -697,7 +697,7 @@ export class AgentSession {
 
             const message = this.startupFailure(error);
 
-            this.end(message);
+            this.end(message, "agent_ended");
             await this.stopping;
 
             // The sign-out answer keeps its type (callers tell it from other failures). Its text is `endReason`, which
@@ -991,7 +991,7 @@ export class AgentSession {
                     return;
                 }
 
-                this.end("the agent did not stop after you cancelled, so it was ended");
+                this.end("the agent did not stop after you cancelled, so it was ended", "stop_unanswered");
             }, this.cancelGraceMs);
         }
 
@@ -1000,7 +1000,7 @@ export class AgentSession {
 
     /** Ends the session and its process. */
     public async close(): Promise<void> {
-        this.end("closed");
+        this.end("closed", "closed");
         await this.stopping;
     }
 
@@ -1898,7 +1898,7 @@ export class AgentSession {
 
             void this.observeEnd(turn, this.options.process.scrub(failure));
             await this.exitStatus();
-            this.end(failure);
+            this.end(failure, "agent_ended");
         }
     }
 
@@ -2201,7 +2201,7 @@ export class AgentSession {
         }
     }
 
-    private end(reason: string): void {
+    private end(reason: string, end: SessionEnd): void {
         if (this.status === "ended") {
             return;
         }
@@ -2259,7 +2259,7 @@ export class AgentSession {
         this.current = undefined;
         this.options.lifecycle?.turnEnded();
         this.options.lifecycle?.ended();
-        this.observe((observer) => observer.sessionEnded(this.id));
+        this.observe((observer) => observer.sessionEnded(this.id, end));
         this.resumeHeld();
         this.options.onChange();
     }
@@ -3438,6 +3438,6 @@ export class AgentSession {
         const how = signal === null ? `with code ${String(code)}` : `on ${signal}`;
         const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
 
-        this.end(`the agent exited ${how}${stderr === "" ? "" : `: ${stderr}`}`);
+        this.end(`the agent exited ${how}${stderr === "" ? "" : `: ${stderr}`}`, "agent_ended");
     }
 }

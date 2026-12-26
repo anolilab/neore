@@ -49,6 +49,7 @@ import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
 import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart } from "../acp/requested-start";
+import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { shellPolicyChange } from "../acp/shell-policy";
@@ -908,6 +909,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             contextAllowed: () => contextAllowed(undefined),
             finished: async (callId, strict) => await state.commands?.finished(callId, strict),
             guidanceEpoch: () => core.guidanceEpoch(undefined),
+            isLost: (sessionId) => requireHost(core).isLost(sessionId),
             log: (message) => console.error(message),
             observer: requireHost(core),
             send: (sessionId, text, turnId, context) => {
@@ -987,7 +989,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const startRequestedSession = async (
         command: Extract<AcpCommand, { kind: "start" }>,
         call: AppliedCall,
-        server?: { acp: AcpManager; early: EarlySends },
+        server?: ServerRuntime,
     ): Promise<void> => {
         await runRequestedStart(command, {
             agentSignedOut: (sessionId) => {
@@ -1014,6 +1016,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             guidanceMayBeHeld: contextAllowed(call.deviceId),
             log: (message, error) => console.error(message, (error as Error).message),
             manager: () => server?.acp ?? requireAcp(),
+            poster: () => server?.poster ?? requireHost(requireCore()),
             projectUntrusted: ({ agentLabel, folderLabel, sessionId }) => {
                 announceUntrustedProject(agentLabel, folderLabel);
 
@@ -1519,7 +1522,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             }
             case "start": {
                 // The agent takes a while to start. The command is accepted now and stays in the receipt log until the
-                // agent has opened (or failed to); the backend learns the session is open from its own `session_open`.
+                // agent has opened (or failed to); the backend learns the session is open from its own `session_open`. It runs up to its
+                // first wait here: a message replayed after it finds the session starting, not left behind.
                 void startRequestedSession(command, call, server);
 
                 return HELD;
@@ -1550,7 +1554,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /**
      * Commands a previous run left unfinished go first, so a turn they own is not ended as `interrupted`; then a turn it
-     * was cut off in ends as `interrupted`, whether or not an agent is started this time.
+     * was cut off in ends as `interrupted`, whether or not an agent is started this time, and the sessions it left are closed.
      */
     const recoverFromRestart = async (core: DeviceCore): Promise<void> => {
         const host = requireHost(core);
@@ -1577,7 +1581,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         await host.recover(leftovers);
-        // The same for the turns a previous run left on a server, each ended through that server's own poster.
+        // The same for what a previous run left on a server, each ended through that server's own poster.
         await requireServers().recover(await serversRead);
     };
 

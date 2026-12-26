@@ -63,7 +63,7 @@ const setup = async (options: Partial<SessionOptions> = {}) => {
         permissionResolved: (_session, _turn, _request, outcome) => say(`resolved ${outcome}`),
         questionRequested: () => say("question"),
         questionResolved: (_session, _turn, event) => say(`question ${event.outcome}`),
-        sessionEnded: () => {},
+        sessionEnded: (_session, end) => say(`session ended ${end}`),
         sessionOpened: () => {},
         text: (_session, _turn, delta) => say(`text ${delta}`),
         thought: () => {},
@@ -151,6 +151,8 @@ beforeEach(() => {
 afterEach(() => {
     vi.useRealTimers();
 });
+
+type Setup = Awaited<ReturnType<typeof setup>>;
 
 describe("isAct", () => {
     it("is what the agent says or does, not its state, a blank or a report of a known call", () => {
@@ -457,6 +459,38 @@ describe("what the agent asks between two prompts", () => {
     });
 });
 
+describe("a Stop of a prompt that the agent does not answer", () => {
+    it("ends the session after the grace period and names the cause, which lets the chat go on in a new one", async () => {
+        const { session, told } = await setup();
+
+        session.send("go");
+        await tick();
+        session.cancel();
+        await tick(GRACE_MS - 1);
+        expect(statusOf(session)).toBe("busy");
+
+        await tick(1);
+        expect(statusOf(session)).toBe("ended");
+        expect(told.at(-1)).toBe("session ended stop_unanswered");
+    });
+});
+
+describe("the end of a session", () => {
+    it.each([
+        ["an agent that exits by itself", "agent_ended", ({ agent }: Setup) => agent.end()],
+        ["an agent that is killed from outside", "agent_ended", ({ agent }: Setup) => agent.process.killNow()],
+        ["a close on purpose", "closed", ({ session }: Setup) => session.close()],
+    ])("says how it ended for %s", async (_case, how, end) => {
+        const world = await setup();
+
+        await end(world);
+        await tick();
+
+        expect(statusOf(world.session)).toBe("ended");
+        expect(world.told).toEqual([`session ended ${how}`]);
+    });
+});
+
 describe("a Stop of the agent's own turn", () => {
     it("tells the agent, ends the turn and what it asked, and keeps the session", async () => {
         const { agent, answerOf, firstTurn, request, session, told } = await setup();
@@ -608,13 +642,13 @@ describe("the end of the session", () => {
         await quiet.firstTurn();
         await quiet.speak("done");
         await quiet.session.close();
-        expect(quiet.told.at(-1)).toBe("end end_turn");
+        expect(quiet.told.slice(-2)).toEqual(["end end_turn", "session ended closed"]);
 
         const working = await setup();
 
         await working.firstTurn();
         await working.update({ sessionUpdate: "tool_call", status: "in_progress", title: "Test", toolCallId: "t1" });
         await working.session.close();
-        expect(working.told.at(-1)).toBe("end failed");
+        expect(working.told.slice(-2)).toEqual(["end failed", "session ended closed"]);
     });
 });
