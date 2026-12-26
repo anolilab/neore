@@ -27,15 +27,18 @@
     - A try with no answer (timeout, dropped connection, 5xx) is resent a bounded number of times under the same id.
     - 200 with `duplicate: true`: the first send's ids. Open that chat like any start.
     - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.
-    - A send that still fails keeps its prompt as a returned prompt (`returned-prompts.ts`): an item above the message box,
-      per chat, never merged into the composer. Resend reuses the item's id (`clientMessageIdFor`), and sending its exact
-      text from the box is a resend too, but only when exactly one item holds that text (with two, each item's own Resend
-      says which). An item leaves only when the start answers or the person discards it; it outlives the screen and the app (`unsent-keeper.ts`: written
-      as it changes, from before the first request, so a send that was out or held when the app was killed is shown again under its id, never sent by itself, for a month: `UNSENT_PROMPT_TTL_MS`). An item keeps the `model` its first send named, since the server binds the id to it. One with files offers "Use text only": the server deletes an upload no message names after a day. One that holds a secret or is too long is `memoryOnly`: never written, and the item says so. The reason is on the item only, not repeated in the red notice. The list is height-bounded and
-      scrolls, so the message box stays in view. An item being resent is marked in the shared store (`setResending`), so its
-      Discard and Resend are off in every screen until it settles. An unsaved chat has its own key until the server gives it a thread id (two new chats never share items); its items then follow it there (`move`).
-      A send stopped before any try went out says so, not "may have been sent". A chat the server refuses forgets its
-      items (`forget`), and a send settling after the refusal gives none back. An item shows three lines of its text and opens all of it in a read-only, scrolling view (`View full message`).
+    - A send that still fails keeps its prompt as a returned prompt (`returned-prompts.ts`): an item above the message box, per chat, never merged into the
+      composer. Resend reuses the item's id (`clientMessageIdFor`) and `model`: the server binds the id to both. Sending its exact text from the box is a
+      resend too, but only when exactly one item holds that text (with two, each item's own Resend says which). An item leaves only when the start answers
+      or the person discards it. The reason is on the item only, not repeated in the red notice. The list is height-bounded and scrolls, so the message box
+      stays in view; an item shows three lines of its text and opens all of it in a read-only, scrolling view (`View full message`).
+    - Returned prompts, and sends still out or held, outlive the app for a month (`unsent-keeper.ts`, [reference](../../docs/agents/mobile.md#offline-cache)):
+      written as they change, from before the first request, shown again under their id and never sent by the app. One with a secret, or too long, is
+      `memoryOnly`: never written, and it says so. One with files offers "Use text only", since the server drops an unused upload after a day.
+    - An item being resent is marked in the shared store (`setResending`), so its Discard and Resend are off in every screen until it settles. An unsaved
+      chat has its own key until the server gives it a thread id (two new chats never share items); its items then follow it there (`move`). A send stopped
+      before any try went out says so, not "may have been sent". A chat the server refuses forgets its items (`forget`), and a send settling after the
+      refusal gives none back.
     - A send stopped before its first try sends nothing; sign-out ends the mint epoch before its first await (`runSignOut`).
     - Sign-out stops every send still retrying (`sendSessions`), clears the returned prompts, and sends stay closed until
       the next sign-in (a send begun mid-teardown is stopped at once). A stopped send moves no route, leaves its retry

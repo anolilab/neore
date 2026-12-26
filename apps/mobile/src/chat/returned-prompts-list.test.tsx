@@ -116,7 +116,7 @@ describe(ReturnedPromptList, () => {
         ];
 
         act(() => {
-            mounted.root?.render(createElement(ReturnedPromptList, { isResendBlocked: false, items, onDiscard, onResend, resending: new Set<string>() }));
+            mounted.root?.render(createElement(ReturnedPromptList, { isResendBlocked: false, items, onDiscard, onResend, onUseText, resending: new Set<string>() }));
         });
 
         const labels = [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.getAttribute("aria-label")).filter((label) => label !== null);
