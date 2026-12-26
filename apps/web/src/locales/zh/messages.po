@@ -51367,6 +51367,10 @@ msgstr "时间范围"
 msgid "Windows"
 msgstr "Windows"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "With a wrong list you could not get back in. Turn two-factor on first, or sign in with a passkey that checks your face, finger or PIN."
+msgstr "如果列表有误，您将无法再进入。请先启用双重验证，或使用会验证面部、指纹或 PIN 的通行密钥登录。"
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "With admin privileges"
 msgstr "拥有管理员权限"
@@ -52767,8 +52771,8 @@ msgid "Your own"
 msgstr "你自己的"
 
 #: src/features/organization-security/components/access-limits-card.tsx
-msgid "Your own account has no second factor, so a wrong list would lock you out. Set it up first."
-msgstr "你自己的账号没有第二验证因素，因此错误的列表会将你锁在外面。请先设置。"
+#~ msgid "Your own account has no second factor, so a wrong list would lock you out. Set it up first."
+#~ msgstr "你自己的账号没有第二验证因素，因此错误的列表会将你锁在外面。请先设置。"
 
 #: src/features/organization-security/components/own-sign-in-first.tsx
 msgid "Your own account has no second factor, so this would lock you out. Set it up first."

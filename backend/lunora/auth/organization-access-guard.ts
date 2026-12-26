@@ -361,7 +361,7 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
 
     /** Refuses to take the last second factor of an owner whose organization lists addresses: it is their only way in once they are at another one. */
     const keepOwnersWayIn = async ({ session, user }: SessionData): Promise<void> => {
-        const verdict = read && (await read({ address: null, kind: "session", sessionId: session.id, twoFactorEnabled: false, userId: user.id }));
+        const verdict = read && (await read({ address: null, kind: "session", sessionId: session.id, userId: user.id, without: "second_factor" }));
         const listed =
             verdict?.status === "refused" ? verdict.refusals.find((refusal) => refusal.reason === "ip_address" && refusal.acceptsSecondFactor) : undefined;
 
@@ -482,8 +482,8 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                                 address: await addressOf(ctx.request),
                                 kind: "session",
                                 sessionId: session.session.id,
-                                twoFactorEnabled: false,
                                 userId: session.user.id,
+                                without: "two_factor",
                             });
 
                             if (verdict.status === "refused") {
