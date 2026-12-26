@@ -50,6 +50,7 @@ import { authClient } from "@/lib/auth/client";
 import getSessionToken, { getSessionAuthState } from "@/lib/auth/server-functions";
 import { toRouteTarget } from "@/lib/auth-route-target";
 import env from "@/lib/env";
+import { guarded } from "@/lib/guarded";
 import { DEFAULT_LOCALE } from "@/lib/intl/client";
 import { CRPCProvider, useLunora, useLunoraAuth } from "@/lib/lunora/crpc";
 import { isNativeShell, setNativeBadge } from "@/lib/native/bridge";
@@ -63,7 +64,6 @@ import { PostHogBearerPageGuard, PostHogConsentSync } from "@/providers/analytic
 import MeasurementConsentRecord from "@/providers/measurement-consent-record";
 import type { AppContext } from "@/router";
 import appCss from "@/styles.css?url";
-import { guarded } from "@/lib/guarded";
 
 const TRAILING_SLASH_RE = /\/$/;
 

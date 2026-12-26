@@ -34,10 +34,14 @@ const seedTeam = async (organizationId: string, members = 1): Promise<string> =>
 
 const counts = async (): Promise<{ members: number; settings: number; teams: string[] }> =>
     await harness.run(async (ctx: any) => {
+        const members = await ctx.db.teamMember.findMany({});
+        const settings = await ctx.db.teamSettings.findMany({});
+        const teams = await ctx.db.team.findMany({});
+
         return {
-            members: (await ctx.db.teamMember.findMany({})).page.length,
-            settings: (await ctx.db.teamSettings.findMany({})).page.length,
-            teams: (await ctx.db.team.findMany({})).page.map((row: { organizationId: string }) => row.organizationId),
+            members: members.page.length,
+            settings: settings.page.length,
+            teams: teams.page.map((row: { organizationId: string }) => row.organizationId),
         };
     });
 
@@ -107,13 +111,13 @@ describe("deleting an organization's teams", () => {
 
         await eraseAll("org-gone");
 
-        expect((await counts()).settings).toBe(0);
+        await expect(counts()).resolves.toMatchObject({ settings: 0 });
     });
 
     it("does nothing for an organization with no teams", async () => {
         await seedTeam("org-kept", 1);
 
         await expect(eraseAll("org-without")).resolves.toBe(1);
-        expect((await counts()).teams).toStrictEqual(["org-kept"]);
+        await expect(counts()).resolves.toMatchObject({ teams: ["org-kept"] });
     });
 });

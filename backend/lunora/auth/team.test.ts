@@ -230,9 +230,9 @@ describe("updateTeam and deleteTeam", () => {
         });
         await as(OWNER).mutation(deleteTeam as never, { teamId } as never);
 
-        const left = await seed(async (db) => (await db.teamSettings.findMany({})).page.map((row: { teamId: string }) => row.teamId));
+        const { page: left } = await seed(async (db) => await db.teamSettings.findMany({}));
 
-        expect(left).toStrictEqual([otherTeamId]);
+        expect(left.map((row: { teamId: string }) => row.teamId)).toStrictEqual([otherTeamId]);
     });
 });
 
