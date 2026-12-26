@@ -47,7 +47,7 @@
  *   URLs (`lib/signed-storage.ts`).
  *
  * The declared type and size are the CLIENT's word. Finalize re-checks the
- * stored object's real size, type and leading bytes (`takeStagedUpload`).
+ * stored object's real size, type and leading bytes (`finalizeStagedUploadFile`, `takeStagedUpload`).
  */
 import type { R2UploadBucket, UploadHandler } from "@lunora/storage/upload";
 import { createR2BindingUploadStorage, createUploadHandler } from "@lunora/storage/upload";

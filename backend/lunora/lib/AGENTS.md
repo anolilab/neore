@@ -55,8 +55,12 @@
   `GET` is a 405. That is only the client's DECLARATION: the finalize
   procedures take the staged object by `uploadId` alone, rebuild its key from
   the caller's identity and check the REAL bytes (`takeStagedUpload`: size cap,
-  allowlist, leading bytes, then the staging object is deleted) —
-  `file.finalizeChatUpload` dedupes by hash into `chatFiles` (each new upload its own `agent-files/<sha256>/<uuid>`),
+  allowlist, leading bytes, then the staging object is deleted; it reads the object whole, for the vault and the
+  feedback form) —
+  `file.finalizeChatUpload` (`finalizeStagedUploadFile`) holds at most one part of the object: one download answers the
+  checks, then `lib/staged-copy.ts` writes a file of up to 5 MiB with one `store`, and hashes a larger one as a stream (counting
+  the bytes against the cap, checking the leading bytes as they pass) and copies it as a multipart upload pinned to the etag
+  it hashed, the same store reference media uses; it dedupes by hash into `chatFiles` (each new upload its own `agent-files/<sha256>/<uuid>`),
   `vault_functions.saveVaultFile` moves it to a server-minted key (5 MB cap),
   `chat_import_functions.startImportJob` hands the staging key to the import
   workflow, which deletes it when done. The route schedules a reap of each

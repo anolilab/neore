@@ -1,8 +1,9 @@
 /**
  * What happens to a staged upload (`lib/chat-upload-staging.ts`) once the
- * browser has sent its bytes: {@link takeStagedUpload} checks it and hands it to
- * the caller's finalize step, and {@link purgeStagedUploads} mops up what was
- * never finalized. Written against the narrow slice of an action context each
+ * browser has sent its bytes: {@link finalizeStagedUploadFile} checks it and
+ * stores it as a chat file, {@link takeStagedUpload} checks it and hands its
+ * bytes to a caller that needs them in memory, and {@link purgeStagedUploads}
+ * mops up what was never finalized. Written against the narrow slice of an action context each
  * step needs, so it is testable without a Worker (`chat-upload.test.ts`).
  *
  * See `file.ts` for the chat attachment flow and `lib/upload-route.ts` for how
@@ -13,24 +14,25 @@ import { LunoraError } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
-import { storeFile } from "../agent/client";
-import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_EXPIRED, CHAT_UPLOAD_TOO_LARGE, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "./chat-upload-codes";
+import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "./chat-upload-codes";
 import { isUploadId, STAGING_TTL_MS, stagedPurposeIs, stagingKeyFor, stagingPrefixFor, uploadStatePrefixFor } from "./chat-upload-staging";
 import { contentMatchesType, SNIFF_BYTES } from "./content-sniff";
 import { chatAttachmentLimit, MAX_EXTRACTION_DOCUMENT_BYTES, VOICE_NOTE_MIME_TYPE } from "./document-limits";
 import { storageLogger } from "./logger";
 import { isServiceBound } from "./services";
+import type { StagedObject } from "./staged-copy";
+import { expired, storeStagedFile, tooLarge } from "./staged-copy";
 import { UPLOAD_ALLOWED_MIME } from "../vault/lib/file-constants";
 
-const MEGABYTE = 1024 * 1024;
-
 /**
- * The most a chat finalize reads into memory. It hashes and re-stores the
- * object from one buffer, so this is a memory ceiling as much as a size cap.
- * It equals the largest per-kind limit of any type the chat allowlist accepts:
- * documents, 25 MB (images are 20 MB, a voice note 4 MB; other audio and video are not on that
- * allowlist). Reference video and audio take the streaming finalize in
- * `lib/reference-media-upload.ts` instead.
+ * The most a chat finalize takes: the largest per-kind limit of any type the
+ * chat allowlist accepts: documents, 25 MB (images are 20 MB, a voice note
+ * 4 MB; other audio and video are not on that allowlist). The finalize holds
+ * at most one part of the object (`lib/staged-copy.ts`), so this is a size cap
+ * and no longer a memory ceiling. The callers that read an object whole
+ * ({@link takeStagedUpload} for the vault and the feedback form, and the chat
+ * import) keep their own caps. Reference video and audio take
+ * `lib/reference-media-upload.ts`, whose caps are higher.
  */
 export const FINALIZE_MAX_BYTES = MAX_EXTRACTION_DOCUMENT_BYTES;
 
@@ -44,21 +46,53 @@ export const normalizeContentType = (contentType: string): string => contentType
 /** What a chat takes: the shared list, and a voice note, which the vault and a workflow bundle do not. */
 export const CHAT_UPLOAD_ALLOWED_MIME: ReadonlyArray<string> = [...UPLOAD_ALLOWED_MIME, VOICE_NOTE_MIME_TYPE];
 
-/** The cap for `contentType`: its per-kind chat limit, never above what finalize can hold. */
+/** The cap for `contentType`: its per-kind chat limit, never above {@link FINALIZE_MAX_BYTES}. */
 export const uploadLimitFor = (contentType: string): number => Math.min(chatAttachmentLimit(contentType).maxBytes, FINALIZE_MAX_BYTES);
-
-const tooLarge = (maxBytes: number): LunoraError =>
-    new LunoraError("PAYLOAD_TOO_LARGE", `Files of this type can be at most ${String(Math.floor(maxBytes / MEGABYTE))} MB.`, {
-        data: { code: CHAT_UPLOAD_TOO_LARGE, maxBytes },
-    });
 
 const unsupportedType = (): LunoraError =>
     new LunoraError("BAD_REQUEST", "This file type cannot be attached.", { data: { code: CHAT_UPLOAD_UNSUPPORTED_TYPE } });
 
-const expired = (): LunoraError =>
-    new LunoraError("NOT_FOUND", "The upload expired or was never completed. Please attach the file again.", { data: { code: CHAT_UPLOAD_EXPIRED } });
-
 const empty = (): LunoraError => new LunoraError("BAD_REQUEST", "The file is empty.");
+
+/**
+ * The checks on a staged object's metadata that need no bytes, in the order a
+ * refusal should be reported: its purpose stamp (a reference-media object is
+ * never a chat attachment, whatever its type says), the allowlist and the size
+ * R2 reports against the cap. Returns the type it was stored with and its cap;
+ * a refused object's body is cancelled, unread.
+ */
+const checkStagedObject = async (
+    object: StagedObject,
+    maxBytesFor: (contentType: string) => number,
+    allowedTypes: ReadonlyArray<string>,
+): Promise<{ contentType: string; maxBytes: number }> => {
+    try {
+        if (!stagedPurposeIs(object.customMetadata, "chat")) {
+            throw unsupportedType();
+        }
+
+        const contentType = normalizeContentType(object.httpMetadata?.contentType ?? "");
+
+        if (!allowedTypes.includes(contentType)) {
+            throw unsupportedType();
+        }
+
+        const maxBytes = maxBytesFor(contentType);
+
+        if (object.size > maxBytes) {
+            throw tooLarge(maxBytes);
+        }
+
+        return { contentType, maxBytes };
+    } catch (error) {
+        await object.body?.cancel();
+
+        throw error;
+    }
+};
+
+const contentMismatch = (): LunoraError =>
+    new LunoraError("BAD_REQUEST", "The file's contents do not match its type.", { data: { code: CHAT_UPLOAD_CONTENT_MISMATCH } });
 
 /** A staged upload that passed every check, as {@link takeStagedUpload} hands it on. */
 export interface StagedUpload {
@@ -71,6 +105,10 @@ export interface StagedUpload {
  * its real size (`maxBytesFor` its stored type), its type against the
  * allowlist and its leading bytes, and hand it to `use`. The staging object is
  * deleted whatever the outcome, once it has been looked at.
+ *
+ * This reads the whole object into memory, for a caller that needs the bytes
+ * (the vault, the feedback form). A chat attachment takes
+ * {@link finalizeStagedUploadFile}, which streams.
  *
  * The size and type the upload route checked were the browser's DECLARATION;
  * this is the check on the bytes. Another user's upload is not addressable at
@@ -98,28 +136,7 @@ export const takeStagedUpload = async <T>(
     }
 
     try {
-        // A reference-media object is never a chat attachment, whatever its type says.
-        if (!stagedPurposeIs(object.customMetadata, "chat")) {
-            await object.body?.cancel();
-
-            throw unsupportedType();
-        }
-
-        const contentType = normalizeContentType(object.httpMetadata?.contentType ?? "");
-
-        if (!allowedTypes.includes(contentType)) {
-            await object.body?.cancel();
-
-            throw unsupportedType();
-        }
-
-        const maxBytes = maxBytesFor(contentType);
-
-        if (object.size > maxBytes) {
-            await object.body?.cancel();
-
-            throw tooLarge(maxBytes);
-        }
+        const { contentType, maxBytes } = await checkStagedObject(object, maxBytesFor, allowedTypes);
 
         const bytes = object.body ? await new Response(object.body).arrayBuffer() : new ArrayBuffer(0);
 
@@ -133,7 +150,7 @@ export const takeStagedUpload = async <T>(
         }
 
         if (!contentMatchesType(new Uint8Array(bytes, 0, Math.min(SNIFF_BYTES, bytes.byteLength)), contentType)) {
-            throw new LunoraError("BAD_REQUEST", "The file's contents do not match its type.", { data: { code: CHAT_UPLOAD_CONTENT_MISMATCH } });
+            throw contentMismatch();
         }
 
         return await use({ bytes, contentType });
@@ -179,42 +196,61 @@ export interface FinalizedChatFile {
 /**
  * Turn `userId`'s staged `uploadId` into a chat file: stored under its own key
  * (or deduplicated into an existing row for the same bytes) with a grant for `userId`, and queued for text extraction.
+ *
+ * One download answers the checks (the purpose stamp, the allowlist and the
+ * size) and carries the body, which `lib/staged-copy.ts` hashes and stores: a
+ * file of one part or less in a single buffer, a larger one as a stream whose
+ * first `SNIFF_BYTES` are checked against the type as they pass, with the real
+ * byte count held to the cap. The staging object is deleted whatever the
+ * outcome, once it has been looked at.
  */
-export const finalizeStagedUploadFile = async (ctx: ActionCtx, userId: string, args: { filename: string; uploadId: string }): Promise<FinalizedChatFile> =>
-    await takeStagedUpload(
-        ctx,
-        userId,
-        args.uploadId,
-        uploadLimitFor,
-        async ({ bytes, contentType }) => {
-            const maxBytes = uploadLimitFor(contentType);
-            const {
-                file: { fileId, storageId, url },
-            } = await storeFile(
-                ctx,
-                { bytes, type: contentType },
-                {
-                    allowedContentTypes: CHAT_UPLOAD_ALLOWED_MIME,
-                    filename: args.filename,
-                    maxSize: maxBytes,
-                    // The uploader's grant: what lets them attach this file to a message.
-                    userId,
-                },
-            );
+export const finalizeStagedUploadFile = async (ctx: ActionCtx, userId: string, args: { filename: string; uploadId: string }): Promise<FinalizedChatFile> => {
+    if (!isUploadId(args.uploadId)) {
+        throw expired();
+    }
 
-            // Text extraction runs in the background via the document-parser Worker.
-            if (isServiceBound(ctx, "documentParser")) {
-                await ctx.scheduler.runAfter(0, internal.agent.extraction.extractDocumentText, {
-                    fileId: fileId as Id<"chatFiles">,
-                    mediaType: contentType,
-                    storageId,
-                });
-            }
+    const key = stagingKeyFor(userId, args.uploadId);
+    const object = await ctx.storage.download(key);
 
-            return { fileId: fileId as Id<"chatFiles">, mediaType: contentType, storageId, url };
-        },
-        CHAT_UPLOAD_ALLOWED_MIME,
-    );
+    if (!object) {
+        throw expired();
+    }
+
+    try {
+        const { contentType, maxBytes } = await checkStagedObject(object, uploadLimitFor, CHAT_UPLOAD_ALLOWED_MIME);
+
+        if (object.size === 0) {
+            await object.body?.cancel();
+
+            throw empty();
+        }
+
+        // `size` is R2's word; the store counts the real bytes against the cap.
+        const { fileId, storageId, url } = await storeStagedFile(ctx, userId, {
+            contentType,
+            filename: args.filename,
+            maxBytes,
+            object,
+            sniff: (head) => {
+                if (!contentMatchesType(head, contentType)) {
+                    throw contentMismatch();
+                }
+            },
+            stagingKey: key,
+        });
+
+        // Text extraction runs in the background via the document-parser Worker.
+        if (isServiceBound(ctx, "documentParser")) {
+            await ctx.scheduler.runAfter(0, internal.agent.extraction.extractDocumentText, { fileId, mediaType: contentType, storageId });
+        }
+
+        return { fileId, mediaType: contentType, storageId, url };
+    } finally {
+        await ctx.storage.delete(key).catch((error: unknown) => {
+            storageLogger.warn(`Failed to delete staged upload ${key}`, error);
+        });
+    }
+};
 
 /** What the browser's finalize procedures answer: the file and its URL only, from {@link finalizeStagedUploadFile}. */
 export const finalizeStagedUpload = async (

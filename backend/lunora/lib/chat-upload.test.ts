@@ -1,13 +1,18 @@
 /**
  * Staged uploads (`lib/chat-upload.ts`): finalize trusts only what is in
  * storage, only under the caller's own prefix, and dedupes a chat attachment
- * into the content-addressed `chatFiles` with a grant for the caller. How the
- * bytes arrive is `upload-route.test.ts`. Storage is an in-memory fake; the
- * `chatFiles` / `chatFileAccess` writes run against the harness.
+ * into the content-addressed `chatFiles` with a grant for the caller. It holds
+ * at most one part of the object (`lib/staged-copy.ts`): a file of one part or
+ * less is one read and one write, a larger one is hashed as a stream and copied
+ * as a multipart upload. How the bytes arrive is
+ * `upload-route.test.ts`. Storage is an in-memory fake; the `chatFiles` /
+ * `chatFileAccess` writes run against the harness. Node has no
+ * `crypto.DigestStream`, so a shim stands in for it.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DigestStreamShim } from "../../test/digest-stream-shim";
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { internal } from "../_generated/internal";
 import schema from "../schema";
@@ -23,6 +28,10 @@ vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await 
 const ALICE = "user-alice";
 const BOB = "user-bob";
 const MB = 1024 * 1024;
+/** R2's multipart part size, the line between the one-write and the streamed copy. */
+const PART = 5 * MB;
+/** The size of the chunks a download yields, as R2 hands them out. */
+const CHUNK = 64 * 1024;
 const PDF = new TextEncoder().encode("%PDF-1.7\nhello pdf body\n%%EOF");
 /** The upload's own key: the hash, then a fresh id (`lib/chat-file-key.ts`). */
 const CANONICAL_KEY = /^agent-files\/[\da-f]{64}\/[\da-f-]{36}$/u;
@@ -33,25 +42,79 @@ type StoredObject = { bytes: Uint8Array; contentType?: string; customMetadata?: 
 
 let harness: Harness;
 let objects: Map<string, StoredObject>;
+/** How many bytes of any download body have been pulled by the code under test. */
+let pulled: number;
+
+/** A body that yields `bytes` in chunks, counting what is pulled from it. */
+const chunked = (bytes: Uint8Array): ReadableStream<Uint8Array> => {
+    let offset = 0;
+
+    return new ReadableStream<Uint8Array>({
+        pull(controller) {
+            if (offset >= bytes.byteLength) {
+                controller.close();
+
+                return;
+            }
+
+            const chunk = bytes.subarray(offset, offset + CHUNK);
+
+            offset += chunk.byteLength;
+            pulled += chunk.byteLength;
+            controller.enqueue(chunk);
+        },
+    });
+};
+
+const sliceOf = (bytes: Uint8Array, range?: { length: number; offset: number }) => (range ? bytes.subarray(range.offset, range.offset + range.length) : bytes);
 
 const storage = () => {
+    const parts = new Map<string, Map<number, Uint8Array>>();
+    let multipartCount = 0;
+
     return {
+        createMultipartUpload: vi.fn(async (key: string, options?: { contentType?: string }) => {
+            multipartCount += 1;
+            const id = `mp-${String(multipartCount)}`;
+
+            parts.set(id, new Map());
+
+            return {
+                abort: vi.fn(async () => {
+                    parts.delete(id);
+                }),
+                complete: vi.fn(async (uploaded: { partNumber: number }[]) => {
+                    const bytes = Buffer.concat(uploaded.map(({ partNumber }) => parts.get(id)!.get(partNumber)!));
+
+                    parts.delete(id);
+                    objects.set(key, { bytes, contentType: options?.contentType, uploaded: new Date() });
+
+                    return { key };
+                }),
+                uploadPart: vi.fn(async (partNumber: number, value: ArrayBuffer | Uint8Array) => {
+                    parts.get(id)!.set(partNumber, new Uint8Array(value as ArrayBuffer));
+
+                    return { etag: `part-${String(partNumber)}`, partNumber };
+                }),
+            };
+        }),
         delete: vi.fn(async (key: string) => {
             objects.delete(key);
         }),
-        download: async (key: string) => {
+        download: vi.fn(async (key: string, options?: { range?: { length: number; offset: number } }) => {
             const object = objects.get(key);
 
             return object
                 ? {
-                      body: new Response(object.bytes as BodyInit).body,
+                      body: options?.range ? new Response(sliceOf(object.bytes, options.range) as BodyInit).body : chunked(object.bytes),
                       customMetadata: object.customMetadata,
+                      etag: `etag-${key}`,
                       httpMetadata: { contentType: object.contentType },
                       size: object.bytes.byteLength,
                   }
                 : null;
-        },
-        getMetadata: async (key: string) => {
+        }),
+        getMetadata: vi.fn(async (key: string) => {
             const object = objects.get(key);
 
             return object
@@ -63,7 +126,7 @@ const storage = () => {
                       uploaded: object.uploaded.getTime(),
                   }
                 : null;
-        },
+        }),
         getSignedUrl: async (key: string) => `http://localhost:8788/${key}?sig=read`,
         list: async (prefix?: string) => {
             return {
@@ -75,10 +138,10 @@ const storage = () => {
                 truncated: false,
             };
         },
-        store: vi.fn(async (key: string, body: ArrayBuffer, options?: { contentType?: string }) => {
-            objects.set(key, { bytes: new Uint8Array(body), contentType: options?.contentType, uploaded: new Date() });
+        store: vi.fn(async (key: string, body: Uint8Array, options?: { contentType?: string }) => {
+            objects.set(key, { bytes: body, contentType: options?.contentType, uploaded: new Date() });
 
-            return { etag: "etag", key };
+            return { etag: "etag", httpEtag: '"etag"', key };
         }),
     };
 };
@@ -118,11 +181,13 @@ const finalize = async (ctx: ReturnType<typeof actionContext>, userId: string, u
 
 beforeAll(async () => {
     registerModule(registry, "agent_files", await import("../agent/files"));
+    Object.defineProperty(crypto, "DigestStream", { configurable: true, value: DigestStreamShim });
 });
 
 beforeEach(() => {
     harness = lunoraTest(schema as never);
     objects = new Map();
+    pulled = 0;
 });
 
 afterEach(() => {
@@ -181,7 +246,7 @@ describe(finalizeStagedUpload, () => {
 
         expect(await codeOf(finalize(ctx, ALICE, UPLOAD))).toBe(CHAT_UPLOAD_TOO_LARGE);
         expect(objects.has(staged)).toBe(false);
-        expect(ctx.storage.store).not.toHaveBeenCalled();
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
     });
 
     it("rejects and deletes bytes that do not match the declared type", async () => {
@@ -200,6 +265,237 @@ describe(finalizeStagedUpload, () => {
         expect(objects.has(staged)).toBe(false);
     });
 
+    it("reads a file of one part or less once and writes it once", async () => {
+        const ctx = actionContext();
+
+        stage(ALICE, UPLOAD, PDF);
+        await finalize(ctx, ALICE, UPLOAD);
+
+        expect(ctx.storage.download.mock.calls.map(([, options]) => options)).toStrictEqual([undefined]);
+        expect(ctx.storage.getMetadata).not.toHaveBeenCalled();
+        expect(ctx.storage.store).toHaveBeenCalledTimes(1);
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
+        expect([...objects.values()].map(({ bytes }) => [...bytes])).toStrictEqual([[...PDF]]);
+    });
+
+    it("hashes a larger file as it streams and copies it a part at a time", async () => {
+        const ctx = actionContext();
+        const big = new Uint8Array(12 * MB);
+
+        big.set(PDF);
+        stage(ALICE, UPLOAD, big);
+        await finalize(ctx, ALICE, UPLOAD);
+
+        const ranges = ctx.storage.download.mock.calls.map(([, options]) => options?.range);
+
+        // One read of the whole object (the hashing pass, which also carries the metadata), then a ranged read per part.
+        expect(ranges[0]).toBeUndefined();
+        expect(ranges.slice(1)).toStrictEqual([
+            { length: PART, offset: 0 },
+            { length: PART, offset: PART },
+            { length: 2 * MB, offset: 2 * PART },
+        ]);
+        expect(ctx.storage.getMetadata).not.toHaveBeenCalled();
+        expect(ctx.storage.store).not.toHaveBeenCalled();
+
+        const upload = await ctx.storage.createMultipartUpload.mock.results[0]!.value;
+
+        expect(upload.uploadPart).toHaveBeenCalledTimes(3);
+        expect(upload.abort).not.toHaveBeenCalled();
+
+        const stored = [...objects].find(([name]) => name.startsWith("agent-files/"));
+
+        // A byte-wise compare: `toStrictEqual` over 12 MB takes seconds.
+        expect(stored && Buffer.from(stored[1].bytes).equals(Buffer.from(big))).toBe(true);
+    });
+
+    it("refuses a larger file's mismatching head without reading past it", async () => {
+        const ctx = actionContext();
+        const big = new Uint8Array(12 * MB).fill(0x41);
+        const staged = stage(ALICE, UPLOAD, big);
+
+        expect(await codeOf(finalize(ctx, ALICE, UPLOAD))).toBe(CHAT_UPLOAD_CONTENT_MISMATCH);
+        expect(ctx.storage.download).toHaveBeenCalledTimes(1);
+        expect(pulled).toBeLessThanOrEqual(2 * CHUNK);
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
+        expect(objects.has(staged)).toBe(false);
+    });
+
+    it("accepts a file exactly at the cap and refuses one byte over", async () => {
+        const ctx = actionContext();
+        const atCap = new Uint8Array(25 * MB);
+
+        atCap.set(PDF);
+        stage(ALICE, UPLOAD, atCap);
+        await expect(finalize(ctx, ALICE, UPLOAD)).resolves.toHaveProperty("fileId");
+
+        const stored = [...objects].find(([name]) => name.startsWith("agent-files/"));
+
+        expect(stored?.[1].bytes.byteLength).toBe(25 * MB);
+
+        const over = new Uint8Array(25 * MB + 1);
+        const second = "Uakgb_J5m9g-0JDMbcJqL";
+
+        over.set(PDF);
+        stage(ALICE, second, over);
+        expect(await codeOf(finalize(ctx, ALICE, second))).toBe(CHAT_UPLOAD_TOO_LARGE);
+    });
+
+    it("refuses an empty object", async () => {
+        const ctx = actionContext();
+        const staged = stage(ALICE, UPLOAD, new Uint8Array(0));
+
+        await expect(finalize(ctx, ALICE, UPLOAD)).rejects.toThrow("The file is empty.");
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
+        expect(objects.has(staged)).toBe(false);
+    });
+
+    it.each([
+        ["within one part", 1024],
+        ["past one part", 6 * MB],
+    ])("refuses an object whose streamed bytes pass the cap although R2's size says it is under (%s)", async (_, reported) => {
+        const ctx = actionContext();
+        const big = new Uint8Array(25 * MB + 1);
+
+        big.set(PDF);
+
+        const staged = stage(ALICE, UPLOAD, big);
+        const download = ctx.storage.download.getMockImplementation()!;
+
+        ctx.storage.download.mockImplementation(async (key: string, options?: { range?: { length: number; offset: number } }) => {
+            const found = await download(key, options);
+
+            return found && { ...found, size: reported };
+        });
+
+        expect(await codeOf(finalize(ctx, ALICE, UPLOAD))).toBe(CHAT_UPLOAD_TOO_LARGE);
+        expect(ctx.storage.store).not.toHaveBeenCalled();
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
+        expect(objects.has(staged)).toBe(false);
+    });
+
+    it.each([
+        ["shorter", 512],
+        ["longer", 4096],
+    ])("refuses a body %s than the size R2 reports, under the cap, and stores nothing", async (_, actual) => {
+        const ctx = actionContext();
+        const body = new Uint8Array(actual);
+
+        body.set(PDF);
+
+        const staged = stage(ALICE, UPLOAD, body);
+        const download = ctx.storage.download.getMockImplementation()!;
+
+        ctx.storage.download.mockImplementation(async (key: string, options?: { range?: { length: number; offset: number } }) => {
+            const found = await download(key, options);
+
+            return found && { ...found, size: 1024 };
+        });
+
+        expect(await codeOf(finalize(ctx, ALICE, UPLOAD))).toBe(CHAT_UPLOAD_EXPIRED);
+        expect(ctx.storage.store).not.toHaveBeenCalled();
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
+        expect(objects.has(staged)).toBe(false);
+    });
+
+    it("deletes the staging object when the write fails", async () => {
+        const ctx = actionContext();
+        const staged = stage(ALICE, UPLOAD, PDF);
+
+        ctx.storage.store.mockRejectedValueOnce(new Error("r2 down"));
+
+        await expect(finalize(ctx, ALICE, UPLOAD)).rejects.toThrow("r2 down");
+        expect(objects.has(staged)).toBe(false);
+    });
+
+    describe("the copy of a larger file", () => {
+        const big = new Uint8Array(12 * MB);
+
+        big.set(PDF);
+
+        /** Runs the finalize of `big` and answers the multipart upload it opened, which must have been aborted and left nothing behind. */
+        const refused = async (ctx: ReturnType<typeof actionContext>) => {
+            const staged = stage(ALICE, UPLOAD, big);
+            let failure: unknown;
+
+            try {
+                await finalize(ctx, ALICE, UPLOAD);
+            } catch (error) {
+                failure = error;
+            }
+
+            const upload = await ctx.storage.createMultipartUpload.mock.results[0]!.value;
+
+            expect(upload.abort).toHaveBeenCalledTimes(1);
+            expect(upload.complete).not.toHaveBeenCalled();
+            expect([...objects.keys()].filter((key) => key.startsWith("agent-files/"))).toStrictEqual([]);
+            expect(objects.has(staged)).toBe(false);
+
+            return failure;
+        };
+
+        it("aborts the upload and deletes the staging object when a part fails", async () => {
+            const ctx = actionContext();
+            const original = ctx.storage.createMultipartUpload.getMockImplementation()!;
+
+            ctx.storage.createMultipartUpload.mockImplementationOnce(async (...args: Parameters<typeof original>) => {
+                const upload = await original(...args);
+
+                upload.uploadPart.mockRejectedValueOnce(new Error("part failed"));
+
+                return upload;
+            });
+
+            expect(await refused(ctx)).toMatchObject({ message: "part failed" });
+        });
+
+        it("refuses the copy when the ranges are not the bytes that were hashed", async () => {
+            const ctx = actionContext();
+            const download = ctx.storage.download.getMockImplementation()!;
+
+            ctx.storage.download.mockImplementation(async (key: string, options?: { range?: { length: number; offset: number } }) => {
+                const found = await download(key, options);
+
+                return found && options?.range ? { ...found, body: new Response(new Uint8Array(options.range.length).fill(7)).body } : found;
+            });
+
+            expect(await refused(ctx)).toMatchObject({ data: { code: CHAT_UPLOAD_EXPIRED } });
+        });
+
+        it("refuses the copy when a range comes from another version of the object", async () => {
+            const ctx = actionContext();
+            const download = ctx.storage.download.getMockImplementation()!;
+
+            ctx.storage.download.mockImplementation(async (key: string, options?: { range?: { length: number; offset: number } }) => {
+                const found = await download(key, options);
+
+                return found && options?.range ? { ...found, etag: "another-version" } : found;
+            });
+
+            expect(await refused(ctx)).toMatchObject({ data: { code: CHAT_UPLOAD_EXPIRED } });
+        });
+    });
+
+    it("schedules text extraction only when the document parser is bound", async () => {
+        const unbound = actionContext();
+
+        stage(ALICE, UPLOAD, PDF);
+        await finalize(unbound, ALICE, UPLOAD);
+        expect(unbound.scheduler.runAfter).not.toHaveBeenCalled();
+
+        const bound = { ...actionContext(), services: { documentParser: { fetch: vi.fn() } } };
+        const second = "Uakgb_J5m9g-0JDMbcJqL";
+
+        stage(BOB, second, PDF);
+        const { fileId } = await finalizeStagedUpload(bound as never, BOB, { filename: "doc.pdf", uploadId: second });
+
+        expect(bound.scheduler.runAfter).toHaveBeenCalledWith(0, expect.anything(), {
+            fileId,
+            mediaType: "application/pdf",
+            storageId: expect.stringMatching(CANONICAL_KEY),
+        });
+    });
+
     it("dedupes identical bytes into one existing chat file and grants the second uploader", async () => {
         const ctx = actionContext();
         const second = "Uakgb_J5m9g-0JDMbcJqL";
@@ -211,10 +507,36 @@ describe(finalizeStagedUpload, () => {
         const bobs = await finalize(ctx, BOB, second);
 
         expect(bobs.fileId).toBe(alices.fileId);
-        // One canonical object; both staging objects gone.
-        expect([...objects.keys()]).toHaveLength(1);
+        // One canonical object, the one the row names; both staging objects gone.
+        const row = await ctx.runQuery(internal.agent.files.getFileForUser, { fileId: alices.fileId, userId: ALICE });
+
+        expect([...objects.keys()]).toStrictEqual([(row as { storageId: string }).storageId]);
         expect(ctx.storage.store).toHaveBeenCalledTimes(1);
         expect(await ctx.runQuery(internal.agent.files.getFileForUser, { fileId: bobs.fileId, userId: BOB })).not.toBeNull();
+    });
+
+    it("keeps the first writer's object and deletes the copy of a racing upload of the same bytes", async () => {
+        const ctx = actionContext();
+        const second = "Uakgb_J5m9g-0JDMbcJqL";
+        const original = ctx.storage.store.getMockImplementation()!;
+        let alices: Awaited<ReturnType<typeof finalize>> | undefined;
+
+        stage(ALICE, UPLOAD, PDF);
+        stage(BOB, second, PDF);
+
+        // Alice's finalize lands between Bob's "no row yet" check and his row write.
+        ctx.storage.store.mockImplementationOnce(async (...args: Parameters<typeof original>) => {
+            alices = await finalize(ctx, ALICE, UPLOAD);
+
+            return await original(...args);
+        });
+
+        const bobs = await finalize(ctx, BOB, second);
+        const row = await ctx.runQuery(internal.agent.files.getFileForUser, { fileId: bobs.fileId, userId: BOB });
+
+        expect(bobs.fileId).toBe(alices?.fileId);
+        expect([...objects.keys()]).toStrictEqual([(row as { storageId: string }).storageId]);
+        expect(await ctx.runQuery(internal.agent.files.getFileForUser, { fileId: bobs.fileId, userId: ALICE })).not.toBeNull();
     });
 });
 
@@ -301,7 +623,7 @@ describe("cross-purpose staged uploads", () => {
 
         expect(await codeOf(finalize(ctx, ALICE, UPLOAD))).toBe(CHAT_UPLOAD_UNSUPPORTED_TYPE);
         expect(objects.has(key)).toBe(false);
-        expect(ctx.storage.store).not.toHaveBeenCalled();
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
     });
 
     it("lets a chat-stamped object and an unstamped one (from before the stamp) through to the chat finalize", async () => {
