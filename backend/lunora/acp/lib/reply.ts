@@ -94,6 +94,25 @@ export const hostResultText = (transcript: HostTranscript, saved: boolean): stri
     return saved ? `${returned} They are in its thread.` : `${returned} The reply was not saved.`;
 };
 
+/** Changed files a worker's lead is told by name: the rest are counted, and all of them are on the reply in the worker's thread. */
+const MAX_NAMED_CHANGES = 20;
+
+/** What a worker's lead is told a turn did to the folder, for a turn whose own words do not say it. */
+export const changesText = (changes: HostChanges | undefined): string => {
+    if (changes === undefined || changes.files.length === 0) {
+        return "";
+    }
+
+    const { files } = changes;
+    const names = files
+        .slice(0, MAX_NAMED_CHANGES)
+        .map((file) => asCode(file.path))
+        .join(", ");
+    const more = files.length > MAX_NAMED_CHANGES ? ` and ${String(files.length - MAX_NAMED_CHANGES)} more` : "";
+
+    return `It changed ${files.length === 1 ? "a file" : `${String(files.length)} files`}: ${names}${more}.`;
+};
+
 /** Keeps a stored `media` event for the reply. Past the per-turn count it is dropped, not the turn. */
 export const addMediaToTranscript = (transcript: HostTranscript, media: HostMedia): void => {
     if (transcript.media.length < MAX_MEDIA_PER_TURN) {
@@ -230,6 +249,7 @@ const finishReasonOf = (reason: HostReplyReason): "error" | "other" | "stop" => 
 export const buildHostReply = (input: {
     agentKey: string;
     changes?: HostChanges;
+    /** Why the turn failed; on a turn that finished, why its output did not arrive whole. */
     error?: string;
     /** The form questions the agent asked this turn (`question-record.ts`): saved on the reply with how each ended. */
     questions?: ReadonlyArray<TurnQuestion>;
@@ -249,20 +269,22 @@ export const buildHostReply = (input: {
 
     const hasNoAnswer = text.trim() === "" && children.length === 0 && media.length === 0 && input.changes === undefined && questions.length === 0;
     const wroteNothing = hasNoAnswer && text.length === 0 && reasoning.length === 0;
+    // The computer dropped the answer on its way, so nobody can say that the agent wrote none.
+    const lostAnswer = input.reason === "finished" && hasNoAnswer && input.quietIfEmpty !== true && Boolean(input.error?.trim());
     let hostStop: HostStop | undefined;
 
     if (input.reason === "failed") {
         hostStop = input.stop;
     } else if (input.reason === "finished") {
-        hostStop = input.stop ?? (hasNoAnswer && input.quietIfEmpty !== true ? "empty" : undefined);
+        hostStop = input.stop ?? (hasNoAnswer && !lostAnswer && input.quietIfEmpty !== true ? "empty" : undefined);
     }
 
-    if (wroteNothing && !isFailure(input.reason) && (hostStop === undefined || input.quietIfEmpty === true)) {
+    if (wroteNothing && !isFailure(input.reason) && !lostAnswer && (hostStop === undefined || input.quietIfEmpty === true)) {
         return null;
     }
 
     // A reply with nothing in it but the reason is a failed one, as every reply that only says why there is no answer.
-    const failed = isFailure(input.reason) || wroteNothing;
+    const failed = isFailure(input.reason) || wroteNothing || lostAnswer;
 
     let error: string | undefined;
 

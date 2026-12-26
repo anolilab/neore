@@ -210,9 +210,13 @@ const runSession = async (context: Context, host: CodeHost, options: { file: str
                 return 130;
             }
 
-            return (isRecord(meta) && isRecord(meta["neore/turnFailed"])) || (isRecord(result) && result["stopReason"] === "max_turn_requests")
-                ? EXIT.error
-                : EXIT.ok;
+            if (isRecord(result) && result["stopReason"] === "max_turn_requests") {
+                transcript.note("The agent stopped at its limit of model calls for one message, so the work may not be finished.");
+
+                return EXIT.error;
+            }
+
+            return isRecord(meta) && isRecord(meta["neore/turnFailed"]) ? EXIT.error : EXIT.ok;
         } finally {
             current.question?.abort("the turn ended");
             turn = undefined;

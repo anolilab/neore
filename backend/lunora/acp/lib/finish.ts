@@ -17,7 +17,7 @@ import { findRunningHostRun } from "../../sub-agents/host-runs";
 import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { HostChanges } from "./changes";
-import { HOST_STOP_TEXT, type HostStop, readHostStop } from "./host-stop";
+import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { newestHostStream } from "./host-streams";
 import { readTurnQuestions } from "./question-record";
 import {
@@ -25,6 +25,7 @@ import {
     appendChildEvent,
     appendToTranscript,
     buildHostReply,
+    changesText,
     emptyTranscript,
     isChildEvent,
     isTranscriptFull,
@@ -152,7 +153,7 @@ const saveHostReply = async (
     changes: HostChanges | undefined,
     usageLimit: HostUsageLimit | undefined,
     stop: HostStop | undefined,
-): Promise<{ hostStop?: HostStop; replyId?: string; text: string }> => {
+): Promise<{ replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
     // What the agent wrote is read first: the worker run waiting on this turn is told it, whether or not there is a row to save.
@@ -189,7 +190,7 @@ const saveHostReply = async (
 
     const { messages } = await addMessagesHandler(ctx, { failPendingSteps: regenerate, messages: [reply], promptMessageId, threadId, userId: stream.userId });
 
-    return { hostStop: readHostStop(reply.providerMetadata), replyId: messages[0]?._id, text: hostResultText(transcript, true) };
+    return { replyId: messages[0]?._id, text: hostResultText(transcript, true) };
 };
 
 const STATUS_OF: Record<HostReplyReason, "done" | "error" | "timeout"> = {
@@ -202,17 +203,31 @@ const STATUS_OF: Record<HostReplyReason, "done" | "error" | "timeout"> = {
     timeout: "timeout",
 };
 
-/** What a worker run is told when its host turn ends: the agent's words on success, the reason on a failure. A refusal with no words is one. */
-const workerOutcomeOf = (reason: HostReplyReason, error: string | undefined, text: string, stop: HostStop | undefined): SubAgentOutcome => {
+/** How a host turn ended, as the caller that ends it knows it. */
+interface HostTurnEnd {
+    changes?: HostChanges;
+    error?: string;
+    reason: HostReplyReason;
+    stop?: HostStop;
+    usageLimit?: HostUsageLimit;
+}
+
+/**
+ * What a worker run is told when its host turn ends: the agent's words on success, the reason on a failure. A refusal is a failure, also after a few
+ * words, and a turn that ended without a word is told as that, with the files it changed: the lead is never given an empty result.
+ */
+const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: string): SubAgentOutcome => {
     const stopped = stop && HOST_STOP_TEXT[stop];
 
     if (reason === "finished") {
-        if (text.trim() !== "" || stopped === undefined) {
-            return { kind: "succeeded", result: text };
+        if (stopped !== undefined) {
+            return { error: [stopped, text.trim(), changesText(changes)].filter(Boolean).join("\n\n"), kind: "failed" };
         }
 
-        // An agent can do the work and end without a word: the lead is told that, not given an empty result.
-        return stop === "refusal" ? { error: stopped, kind: "failed" } : { kind: "succeeded", result: stopped };
+        return {
+            kind: "succeeded",
+            result: text.trim() === "" ? [error?.trim() || HOST_STOP_TEXT.empty, changesText(changes)].filter(Boolean).join(" ") : text,
+        };
     }
 
     if (reason === "cancelled" || reason === "stopped") {
@@ -251,17 +266,12 @@ export const settleWorkerRun = async (ctx: MutationCtx, stream: Stream, outcome:
  * session goes idle only when the caller says so (`idle`: a turn's end), not for a revoke, which has ended it. A worker run
  * that sent the turn ends after that, so the line it holds can start the next message on a session that is free.
  */
-export const endHostTurn = async (
-    ctx: MutationCtx,
-    stream: Stream,
-    end: { changes?: HostChanges; error?: string; idle?: boolean; reason: HostReplyReason; stop?: HostStop; usageLimit?: HostUsageLimit },
-    now: number,
-): Promise<boolean> => {
+export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd & { idle?: boolean }, now: number): Promise<boolean> => {
     if (!isLiveStream(stream)) {
         return false;
     }
 
-    const { hostStop, replyId, text } = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit, end.stop);
+    const { replyId, text } = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit, end.stop);
 
     await withdrawPermissionAnswers(ctx, stream, now);
     await withdrawQuestionAnswers(ctx, stream, now);
@@ -292,18 +302,14 @@ export const endHostTurn = async (
         }
     }
 
-    await settleWorkerRun(ctx, stream, workerOutcomeOf(end.reason, end.error, text, hostStop ?? end.stop));
+    await settleWorkerRun(ctx, stream, workerOutcomeOf(end, text));
 
     return true;
 };
 
 /** The host's `turn_end` or Stop: {@link endHostTurn}, then the session is free again. */
-export const finishHostTurn = async (
-    ctx: MutationCtx,
-    stream: Stream,
-    end: { changes?: HostChanges; error?: string; reason: HostReplyReason; stop?: HostStop; usageLimit?: HostUsageLimit },
-    now: number,
-): Promise<boolean> => await endHostTurn(ctx, stream, { ...end, idle: true }, now);
+export const finishHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd, now: number): Promise<boolean> =>
+    await endHostTurn(ctx, stream, { ...end, idle: true }, now);
 
 /** Live host streams read per pass by {@link endLiveHostTurns}. A thread runs one turn at a time, so a pass is rarely more than one. */
 export const LIVE_STREAM_BATCH = 50;

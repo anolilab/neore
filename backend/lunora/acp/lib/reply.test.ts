@@ -69,6 +69,19 @@ describe("buildHostReply", () => {
         });
     });
 
+    it("says that the answer was lost, not that the agent gave none, when the computer dropped it", () => {
+        for (const reasoning of ["", "thought"]) {
+            const lost = buildHostReply({ agentKey: "claude", error: "It was lost.", reason: "finished", transcript: transcript("", reasoning) });
+
+            expect(lost).toMatchObject({ error: "It was lost.", status: "failed" });
+            expect(lost?.providerMetadata.neore).not.toHaveProperty("hostStop");
+        }
+
+        // Some of the answer arrived, or nobody waits for one.
+        expect(buildHostReply({ agentKey: "claude", error: "It was lost.", reason: "finished", transcript: transcript("half") })).not.toHaveProperty("error");
+        expect(buildHostReply({ agentKey: "claude", error: "It was lost.", quietIfEmpty: true, reason: "finished", transcript: transcript("") })).toBeNull();
+    });
+
     it("keeps the agent's words as its own beside the reason, and marks thinking with no answer after it", () => {
         const refused = buildHostReply({ agentKey: "claude", reason: "finished", stop: "refusal", transcript: transcript("I can't help with that.") });
 

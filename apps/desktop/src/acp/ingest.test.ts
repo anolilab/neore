@@ -371,6 +371,30 @@ describe("a turn's files", () => {
     });
 });
 
+describe("output dropped while the backend is out of reach", () => {
+    it.each([
+        ["the agent's answer", "text", { error: expect.stringContaining("was lost") as string }],
+        ["only its thinking", "thought", {}],
+    ] as const)("ends the turn and says what was lost of %s", async (_case, kind, told) => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        // More than a channel keeps, before anything could be posted.
+        host.thought("s1", "t1", "x".repeat(4_100_000));
+        host[kind]("s1", "t1", "The answer.");
+        host.turnEnded("s1", "t1", "end_turn");
+
+        for (let step = 0; step < 100 && backend.chunks.get("t1")?.at(-1)?.kind !== "turn_end"; step += 1) {
+            // eslint-disable-next-line no-await-in-loop -- each tick must run before the next is armed
+            await settle(POST_INTERVAL_MS);
+        }
+
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ kind: "turn_end", reason: "finished", ...told });
+        expect(backend.texts("t1")).toBe("");
+    });
+});
+
 describe("a turn's file checkpoints", () => {
     const ID = `ckpt_${"b".repeat(40)}`;
     const checkpoint = (state: "after" | "before"): CheckpointEvent => {

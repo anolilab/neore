@@ -122,16 +122,10 @@ impl Agent {
             End::Cancelled => self
                 .out
                 .send(json!({ "id": id, "result": { "stopReason": "cancelled" } })),
-            End::Cap => {
-                let message = format!(
-                    "\n\nI stopped here: this prompt used its limit of {} model calls. Say \"continue\" and I will go on.",
-                    self.cfg.step_cap
-                );
-
-                self.chunk(session_id, "agent_message_chunk", &message);
-                self.out
-                    .send(json!({ "id": id, "result": { "stopReason": "max_turn_requests" } }));
-            }
+            // Whoever shows the turn words this reason itself, so the transcript does not say it a second time.
+            End::Cap => self
+                .out
+                .send(json!({ "id": id, "result": { "stopReason": "max_turn_requests" } })),
             // The loop guard (an arm of the eval) ends a turn on the same path, with its own words and the reason `loop`.
             // Every call of the turn has its result by now, and nothing is running (the guard looks between calls).
             End::Loop => self.turn_failed(

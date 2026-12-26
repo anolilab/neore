@@ -230,7 +230,8 @@ fn the_fifty_first_model_call_of_a_prompt_does_not_happen_and_the_cap_is_per_pro
 
     assert_eq!(stop_reason(&client.response(first)), "max_turn_requests");
     assert_eq!(mock.posts().len(), 50, "the 51st call must not be made");
-    assert!(client.text().contains("limit of 50 model calls"));
+    // The reason is told once, by whoever shows the turn.
+    assert!(!client.text().contains("limit"));
 
     // A second prompt in the same session has its own 50 calls.
     let second = client.prompt(&session, "again");

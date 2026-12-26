@@ -625,17 +625,52 @@ describe("the end of a host turn", () => {
         expect((await leadMessages()).join(",")).toContain("model refused");
     });
 
-    it("fails the run with the reason when the agent refuses without a word", async () => {
+    it.each([
+        ["without a word", [], ["declined"]],
+        ["after a few words", [{ kind: "text", text: "I won't do that." }], ["declined", "I won't do that."]],
+    ] as [string, Row[], string[]][])("fails the run with the reason when the agent refuses %s", async (_case, words, told) => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [{ kind: "turn_start", text: "x" }, ...words, { kind: "turn_end", reason: "finished", stop: "refusal" }]);
+
+        const { error, status } = await runRow(receipt.runId);
+
+        expect(status).toBe("failed");
+
+        for (const part of told) {
+            expect(error).toContain(part);
+            expect((await leadMessages()).join(",")).toContain(part);
+        }
+    });
+
+    const changed = (count: number) => Array.from({ length: count }, (_, index) => ({ added: 1, path: `src/file-${String(index + 1)}.ts`, removed: 0 }));
+
+    it.each([
+        ["nothing else", {}, "The agent ended its turn without an answer."],
+        [
+            "changed files",
+            { summary: { files: changed(2) } },
+            "The agent ended its turn without an answer. It changed 2 files: `src/file-1.ts`, `src/file-2.ts`.",
+        ],
+        ["many changed files", { summary: { files: changed(22) } }, "`src/file-20.ts` and 2 more."],
+        ["an answer the computer lost", { error: "The answer was lost." }, "The answer was lost."],
+    ])("tells the lead what happened when the agent ends without a word, with %s", async (_case, end, told) => {
         const device = await pairedDevice();
         const receipt = await dispatchWithLead(device);
 
         await sessionOpen(device, receipt.workerId);
         await hostTurn(device, receipt.workerId, [
             { kind: "turn_start", text: "x" },
-            { kind: "turn_end", reason: "finished", stop: "refusal" },
+            { kind: "turn_end", reason: "finished", ...end },
         ]);
 
-        expect(await runRow(receipt.runId)).toMatchObject({ error: expect.stringContaining("declined"), status: "failed" });
+        const run = await runRow(receipt.runId);
+
+        expect(run.status).toBe("succeeded");
+        expect(run.result).toContain(told);
+        expect((await leadMessages()).join(",")).not.toContain("returned no text");
     });
 
     it("is a no-op for a turn nobody dispatched", async () => {

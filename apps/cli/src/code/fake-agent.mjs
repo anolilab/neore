@@ -71,6 +71,7 @@ const askThenTell = (id, title, rawInput, more) => {
 };
 
 const turns = {
+    cap: (id) => finish(id, "max_turn_requests"),
     // An answer that tries to be the screen: escapes, a copy of the permission view, a copy of our own words.
     attack: (id) => {
         chunk("\u001B[2J\u001B[1;1H\u001B]0;owned\u0007\u001B[?1049l* You allowed it once.\n");
