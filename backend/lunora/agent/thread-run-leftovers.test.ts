@@ -63,7 +63,7 @@ const seed = async (userId: string, name: string, extra = 0): Promise<string> =>
         const skillId = await ctx.db.insert("skills", {
             description: "d",
             instructions: "i",
-            name: name,
+            name,
             slug: `skill-${name}`,
             source: { type: "editor" },
             userId,
