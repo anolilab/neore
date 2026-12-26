@@ -248,8 +248,14 @@ impl Agent {
             self.session(turn).history.push(reply);
 
             if prepared.is_empty() {
-                // A steer that waits when the last, tool-free reply is in goes on with the turn: one more call, inside the cap.
+                // A steer that waits when the last, tool-free reply is in goes on with the turn: one more call, inside the cap. The next reply
+                // is told apart from this one by a blank line, as any text the agent adds after a reply is; only the shown text gets it, so
+                // the record and the history the model is sent stay what they were.
                 if self.apply_steers(turn) {
+                    let session = turn.session.clone();
+
+                    self.chunk(&session, "agent_message_chunk", "\n\n");
+
                     continue;
                 }
 
