@@ -3,12 +3,12 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, DialogTitle, DialogTrigger } from "@neore/ui/components/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
 import cn from "@neore/ui/utils/cn";
 import type { LucideIcon } from "lucide-react";
 import { ChevronRightIcon, CircleAlertIcon, ClockIcon, FileDiffIcon, FileMinusIcon, FilePenIcon } from "lucide-react";
 import type { FC } from "react";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
@@ -16,9 +16,11 @@ import { describeRange } from "@/features/chat/host/diff-comments";
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
 import type { UIMessage } from "@/lib/agent";
 
-import type { FileSinceReview, TurnSinceReview } from "./changes-since-review";
+import type { ChangePlace, ChangesSinceReview, FileSinceReview, TurnSinceReview } from "./changes-since-review";
 import { changesSinceReview } from "./changes-since-review";
+import DiffFileNoteContext from "./diff-file-note-context";
 import HostDiffViewer from "./host-diff-viewer";
+import ReviewFileNote from "./review-file-note";
 import ReviewPath from "./review-path";
 import useTurnState from "./use-turn-state";
 
@@ -48,45 +50,86 @@ const SinceReview: FC<{ since: FileSinceReview }> = ({ since }) => {
     );
 };
 
-const TurnFiles: FC<{ files: TurnSinceReview["files"] }> = ({ files }) => (
-    <ul className="flex flex-col gap-1 text-xs">
-        {files.map((file) => (
-            <li className="flex items-center justify-between gap-2" key={file.path}>
-                <ReviewPath path={file.path} />
-                <span className="flex shrink-0 items-center gap-2">
-                    {file.commented && (
-                        <span className="text-muted-foreground">
-                            <Trans>Commented in the review</Trans>
-                        </span>
-                    )}
-                    <span className="font-mono">
-                        <span className="text-green-700 dark:text-green-400">+{file.added}</span>{" "}
-                        <span className="text-red-700 dark:text-red-400">−{file.removed}</span>
-                    </span>
-                </span>
-            </li>
-        ))}
-    </ul>
-);
+/** `focusPath` names the file a person asked for: its row takes the focus when the list is what there is to show of it. */
+const TurnFiles: FC<{ files: TurnSinceReview["files"]; focusPath?: string }> = ({ files, focusPath }) => {
+    const target = useRef<HTMLLIElement>(null);
+
+    useEffect(() => {
+        if (focusPath === undefined) {
+            return undefined;
+        }
+
+        // After the dialog has placed the focus, as in the diff (`host-diff-viewer.tsx`).
+        const frame = requestAnimationFrame(() => {
+            target.current?.scrollIntoView({ block: "center" });
+            target.current?.focus({ preventScroll: true });
+        });
+
+        return () => cancelAnimationFrame(frame);
+    }, [focusPath]);
+
+    return (
+        <ul className="flex flex-col gap-1 text-xs">
+            {files.map((file) => (
+                <li
+                    className="focus-visible:ring-ring flex flex-wrap items-center gap-x-2 rounded-sm outline-none focus-visible:ring-2"
+                    key={file.path}
+                    ref={file.path === focusPath ? target : undefined}
+                    tabIndex={file.path === focusPath ? -1 : undefined}
+                >
+                    <ReviewPath path={file.path} />
+                    <ReviewFileNote file={file} />
+                </li>
+            ))}
+        </ul>
+    );
+};
+
+/** Which reply this is, on one line. The excerpt is the agent's or the person's own text, shown as plain text. */
+const TurnTitle: FC<{ id: string; turn: TurnSinceReview }> = ({ id, turn }) => {
+    const { excerpt, number } = turn;
+
+    return excerpt === undefined ? (
+        <span id={id}>
+            <Trans>Reply {number} after the review</Trans>
+        </span>
+    ) : (
+        <>
+            <span className="shrink-0" id={id}>
+                <Trans>Reply {number}</Trans>
+            </span>{" "}
+            <span className="text-muted-foreground min-w-0 truncate font-normal" dir="auto" title={excerpt}>
+                {excerpt}
+            </span>
+        </>
+    );
+};
+
+interface TurnChangesProps {
+    /** The file to show in this reply, when a person came for it. */
+    focusPath?: string;
+    startsOpen: boolean;
+    threadId?: string;
+    turn: TurnSinceReview;
+}
 
 /**
  * One reply's files and, once opened, its diff as it was when that turn ended: a long diff takes seconds to draw, so none is drawn before it
  * is asked for. The paths and the patch are the agent's text, shown as plain text.
  */
-const TurnChanges: FC<{ isFirst: boolean; threadId?: string; turn: TurnSinceReview }> = ({ isFirst, threadId, turn }) => {
-    const headingId = useId();
-    const [isOpen, setIsOpen] = useState(isFirst);
-    const [wasOpened, setWasOpened] = useState(isFirst);
-    const { files, messageId, number, patch } = turn;
-    const title = <Trans>Reply {number} after the review</Trans>;
+const TurnChanges: FC<TurnChangesProps> = ({ focusPath, startsOpen, threadId, turn }) => {
+    const titleId = useId();
+    const [isOpen, setIsOpen] = useState(startsOpen);
+    const [wasOpened, setWasOpened] = useState(startsOpen);
+    const { files, messageId, patch } = turn;
 
     if (patch === undefined) {
         return (
-            <section aria-labelledby={headingId} className="flex flex-col gap-2">
-                <h3 className="text-sm font-medium" id={headingId}>
-                    {title}
+            <section aria-labelledby={titleId} className="flex flex-col gap-2">
+                <h3 className="flex min-w-0 gap-2 text-sm font-medium">
+                    <TurnTitle id={titleId} turn={turn} />
                 </h3>
-                <TurnFiles files={files} />
+                <TurnFiles files={files} focusPath={focusPath} />
                 <p className="text-muted-foreground text-xs">
                     <Trans>The diff of this reply is not available. Its files and their line counts are shown.</Trans>
                 </p>
@@ -94,9 +137,12 @@ const TurnChanges: FC<{ isFirst: boolean; threadId?: string; turn: TurnSinceRevi
         );
     }
 
+    // A read-only diff is one block with no header for each file, so its files stay listed above it.
+    const hasFileHeaders = threadId !== undefined;
+
     return (
         <Collapsible
-            aria-labelledby={headingId}
+            aria-labelledby={titleId}
             className="flex flex-col gap-2"
             onOpenChange={(open) => {
                 setIsOpen(open);
@@ -105,21 +151,71 @@ const TurnChanges: FC<{ isFirst: boolean; threadId?: string; turn: TurnSinceRevi
             open={isOpen}
             render={<section />}
         >
-            <h3 className="text-sm font-medium" id={headingId}>
-                <CollapsibleTrigger className="focus-visible:ring-ring flex w-full items-center gap-1 rounded-md py-1 text-left outline-none focus-visible:ring-2">
+            <h3 className="text-sm font-medium">
+                <CollapsibleTrigger className="focus-visible:ring-ring flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-start outline-none focus-visible:ring-2">
                     <ChevronRightIcon
                         aria-hidden="true"
-                        className={cn("size-4 shrink-0 transition-transform motion-reduce:transition-none", isOpen && "rotate-90")}
+                        className={cn("size-4 shrink-0 transition-transform motion-reduce:transition-none", isOpen ? "rotate-90" : "rtl:rotate-180")}
                     />
-                    {title}
+                    <TurnTitle id={titleId} turn={turn} />
                 </CollapsibleTrigger>
             </h3>
-            <TurnFiles files={files} />
+            {!(isOpen && hasFileHeaders) && <TurnFiles files={files} focusPath={hasFileHeaders ? undefined : focusPath} />}
             {/* Only hidden when closed again: a comment being written in it is kept. */}
             <CollapsibleContent keepMounted={wasOpened}>
-                <HostDiffViewer comment={threadId === undefined ? undefined : { messageId, threadId }} patch={patch} />
+                <DiffFileNoteContext value={files}>
+                    <HostDiffViewer
+                        comment={hasFileHeaders ? { messageId, threadId } : undefined}
+                        focusPath={hasFileHeaders ? focusPath : undefined}
+                        patch={patch}
+                    />
+                </DiffFileNoteContext>
             </CollapsibleContent>
         </Collapsible>
+    );
+};
+
+interface CommentRowProps {
+    comment: ChangesSinceReview["comments"][number];
+    id: string;
+    onOpen: (button: HTMLButtonElement, change: ChangePlace) => void;
+}
+
+/** One comment and what is recorded of its file since. A file a later reply wrote opens there: the whole row can be clicked, one button in it says so. */
+const CommentRow: FC<CommentRowProps> = ({ comment, id, onOpen }) => {
+    const { t } = useLingui();
+    const { change, path, since, text } = comment;
+    const range = comment.range && describeRange(comment.range, t`removed`);
+    const place = range === undefined ? path : `${path}:${range}`;
+
+    return (
+        <li
+            className={cn(
+                "flex flex-col gap-1 px-3 py-1.5 text-xs @md:flex-row @md:items-center @md:justify-between @md:gap-3",
+                change && "hover:bg-accent/50 relative",
+            )}
+        >
+            <span className="min-w-0">
+                {change ? (
+                    <button
+                        aria-describedby={id}
+                        aria-haspopup="dialog"
+                        aria-label={t`Open the change to ${place}`}
+                        className="focus-visible:after:ring-ring flex max-w-full cursor-pointer outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset"
+                        onClick={(event) => onOpen(event.currentTarget, change)}
+                        type="button"
+                    >
+                        <ReviewPath path={path} range={range} />
+                    </button>
+                ) : (
+                    <ReviewPath path={path} range={range} />
+                )}
+                <span className="text-muted-foreground block w-fit max-w-full truncate" dir="auto" id={id}>
+                    {text}
+                </span>
+            </span>
+            <SinceReview since={since} />
+        </li>
     );
 };
 
@@ -133,6 +229,11 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
     const { thread, threadId } = useChatThread();
     const { data: sessionData } = useAuthSession();
     const turnState = useTurnState(threadId, messages.at(-1)?.id, isStreaming);
+    const [isOpen, setIsOpen] = useState(false);
+    // The change a comment's row asked for; none when the dialog was opened for all of them.
+    const [asked, setAsked] = useState<ChangePlace | undefined>();
+    const opener = useRef<HTMLButtonElement>(null);
+    const rowsId = useId();
     const changes = useMemo(() => changesSinceReview(messages, message.id, turnState), [message.id, messages, turnState]);
 
     // Someone the chat is shared with is not told that a computer runs it; a recorded change, which they are sent, says the same.
@@ -143,16 +244,20 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
     // As on the replies themselves (`host-changes-of-thread.tsx`): only the owner comments, anyone else reads.
     const isOwner = !!thread?.userId && thread.userId === sessionData?.user?.id;
     const commentThreadId = isOwner ? threadId : undefined;
-    const { comments, files, isOpen, turns } = changes;
+    const { comments, files, isOpen: canStillChange, turns } = changes;
     const { changed, commented } = files;
-    const firstWithDiff = turns.find((turn) => turn.patch !== undefined);
-    const removed = t`removed`;
+    const startsOpen = asked?.messageId ?? turns.find((turn) => turn.patch !== undefined)?.messageId;
+    const openAt = (button: HTMLButtonElement, change?: ChangePlace): void => {
+        opener.current = button;
+        setAsked(change);
+        setIsOpen(true);
+    };
 
     return (
         <section
             aria-label={t`Changes since this review`}
             className={cn(
-                "not-prose @container mx-auto w-full max-w-(--thread-max-width) pb-[calc(var(--density-message-gap)+1.25rem)]",
+                "not-prose @container mx-auto w-full max-w-(--thread-max-width) pb-[calc(var(--density-message-gap)+2rem)]",
                 // It belongs to the message above: it takes back the gap that message leaves for the next one (the last leaves none).
                 !isLast && "-mt-(--density-message-gap)",
             )}
@@ -164,7 +269,7 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                             <Trans>Changes since this review</Trans>
                         </p>
                         <p className="text-muted-foreground text-xs">
-                            {isOpen ? (
+                            {canStillChange ? (
                                 <Plural
                                     one={`${changed} of # commented file changed so far`}
                                     other={`${changed} of # commented files changed so far`}
@@ -176,47 +281,47 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                         </p>
                     </div>
                     {turns.length > 0 && (
-                        <Dialog>
-                            <DialogTrigger render={<Button size="sm" type="button" variant="outline" />}>
-                                <FileDiffIcon aria-hidden="true" className="size-4" />
-                                <Trans>Open later changes</Trans>
-                            </DialogTrigger>
-                            <DialogContent className="max-w-3xl">
-                                <DialogHeader>
-                                    <DialogTitle>
-                                        <Trans>Changes since this review</Trans>
-                                    </DialogTitle>
-                                    <DialogDescription>
-                                        <Plural
-                                            one="# reply after the review changed files. Its diff is shown as it was when the reply ended."
-                                            other="# replies after the review changed files. Each diff is shown as it was when that reply ended."
-                                            value={turns.length}
-                                        />
-                                    </DialogDescription>
-                                </DialogHeader>
-                                <DialogPanel className="flex flex-col gap-6">
-                                    {turns.map((turn) => (
-                                        <TurnChanges isFirst={turn === firstWithDiff} key={turn.messageId} threadId={commentThreadId} turn={turn} />
-                                    ))}
-                                    {commentThreadId !== undefined && <DiffCommentsDraft threadId={commentThreadId} />}
-                                </DialogPanel>
-                            </DialogContent>
-                        </Dialog>
+                        <Button aria-haspopup="dialog" onClick={(event) => openAt(event.currentTarget)} size="sm" type="button" variant="outline">
+                            <FileDiffIcon aria-hidden="true" className="size-4" />
+                            <Trans>Open later changes</Trans>
+                        </Button>
                     )}
                 </div>
                 <ul className="border-border/50 divide-border/50 divide-y border-t">
                     {comments.map((comment, index) => (
                         // eslint-disable-next-line react-x/no-array-index-key -- a sent message's comments never change, and two can be identical
-                        <li className="flex flex-col gap-1 px-3 py-1.5 text-xs @md:flex-row @md:items-center @md:justify-between @md:gap-3" key={index}>
-                            <span className="min-w-0">
-                                <ReviewPath path={comment.path} range={comment.range && describeRange(comment.range, removed)} />
-                                <span className="text-muted-foreground block truncate">{comment.text}</span>
-                            </span>
-                            <SinceReview since={comment.since} />
-                        </li>
+                        <CommentRow comment={comment} id={`${rowsId}-${String(index)}`} key={index} onOpen={openAt} />
                     ))}
                 </ul>
             </div>
+            <Dialog onOpenChange={setIsOpen} open={isOpen}>
+                <DialogContent className="max-w-3xl" finalFocus={opener}>
+                    <DialogHeader>
+                        <DialogTitle>
+                            <Trans>Changes since this review</Trans>
+                        </DialogTitle>
+                        <DialogDescription>
+                            <Plural
+                                one="# reply after the review changed files. Its diff is shown as it was when the reply ended."
+                                other="# replies after the review changed files. Each diff is shown as it was when that reply ended."
+                                value={turns.length}
+                            />
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogPanel className="flex flex-col gap-6">
+                        {turns.map((turn) => (
+                            <TurnChanges
+                                focusPath={asked?.messageId === turn.messageId ? asked.path : undefined}
+                                key={turn.messageId}
+                                startsOpen={turn.messageId === startsOpen}
+                                threadId={commentThreadId}
+                                turn={turn}
+                            />
+                        ))}
+                        {commentThreadId !== undefined && <DiffCommentsDraft threadId={commentThreadId} />}
+                    </DialogPanel>
+                </DialogContent>
+            </Dialog>
         </section>
     );
 };

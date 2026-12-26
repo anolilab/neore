@@ -10202,7 +10202,7 @@ msgstr "{rangeLabel} 行にコメント"
 msgid "Comment on the whole file {0}"
 msgstr "ファイル全体 {0} にコメント"
 
-#: src/features/chat/thread/review-follow-up.tsx
+#: src/features/chat/thread/review-file-note.tsx
 msgid "Commented in the review"
 msgstr "レビューでコメント済み"
 
@@ -30813,6 +30813,10 @@ msgstr "エージェントのチャットを開く"
 msgid "Open the agent's conversation"
 msgstr "エージェントの会話を開く"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Open the change to {place}"
+msgstr "{place} の変更を開く"
+
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Open the chat"
@@ -35689,6 +35693,10 @@ msgstr "選択した期間のスキルまたはエージェントごとの返信
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
 msgstr "返信"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Reply {number}"
+msgstr "返信 {number}"
 
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "Reply {number} after the review"

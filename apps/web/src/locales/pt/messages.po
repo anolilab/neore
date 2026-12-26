@@ -10202,7 +10202,7 @@ msgstr "Comentar nas linhas {rangeLabel}"
 msgid "Comment on the whole file {0}"
 msgstr "Comentar no arquivo inteiro {0}"
 
-#: src/features/chat/thread/review-follow-up.tsx
+#: src/features/chat/thread/review-file-note.tsx
 msgid "Commented in the review"
 msgstr "Comentado na revisão"
 
@@ -30813,6 +30813,10 @@ msgstr "Abrir o chat do agente"
 msgid "Open the agent's conversation"
 msgstr "Abrir a conversa do agente"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Open the change to {place}"
+msgstr "Abrir a alteração em {place}"
+
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Open the chat"
@@ -35689,6 +35693,10 @@ msgstr "Respostas, tokens e gastos por habilidade ou agente no período selecion
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
 msgstr "Responder"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Reply {number}"
+msgstr "Resposta {number}"
 
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "Reply {number} after the review"

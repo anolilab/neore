@@ -82,11 +82,12 @@ const composed = composeDiffComments([
     { id: "1", messageId: "r0", path: "a.ts", text: "<b>Why?</b>" },
     { id: "2", messageId: "r0", path: "c.ts", text: "Split this" },
 ]);
-const review = { id: "review", role: "user", status: "success", text: composed.ok ? composed.text : "" };
+const review = { id: "review", parts: [], role: "user", status: "success", text: composed.ok ? composed.text : "" };
 const replyOf = (id: string) => {
     return {
         hostChanges: { files: [{ added: 1, path: "a.ts", removed: 1 }], patch: `--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-old\n+${id}\n` },
         id,
+        parts: [],
         role: "assistant",
         status: "success",
         text: "Done",
@@ -122,9 +123,9 @@ describe("what followed a review", () => {
 
         await user.click(opener);
 
-        const later = within(screen.getByRole("region", { name: "Reply 2 after the review" }));
+        const later = within(screen.getByRole("region", { name: "Reply 2" }));
 
-        await user.click(later.getByRole("button", { name: "Reply 2 after the review" }));
+        await user.click(later.getByRole("button", { name: "Reply 2 Done" }));
         await user.click(later.getByRole("option", { name: "Line 1, added: +r2" }));
         await user.click(later.getByRole("button", { name: "Comment on lines 1" }));
         await user.type(later.getByRole("textbox"), "Still wrong{Control>}{Enter}{/Control}");
@@ -134,6 +135,48 @@ describe("what followed a review", () => {
         await user.click(screen.getByRole("button", { name: "Close" }));
 
         await vi.waitFor(() => expect(opener.matches(":focus")).toBe(true));
+    });
+
+    it("opens a comment's row at its file in the latest reply that wrote it, and gives the focus back to the row", async () => {
+        const user = userEvent.setup();
+
+        Element.prototype.scrollIntoView = vi.fn();
+        render(<ReviewFollowUp message={review as never} />);
+
+        // A file no reply wrote has nothing to open.
+        expect(screen.queryByRole("button", { name: "Open the change to c.ts" })).toBeNull();
+
+        const row = screen.getByRole("button", { description: "<b>Why?</b>", name: "Open the change to a.ts" });
+
+        await user.click(row);
+
+        expect(screen.getByRole("button", { name: "Reply 1 Done" }).getAttribute("aria-expanded")).toBe("false");
+        expect(screen.getByRole("button", { name: "Reply 2 Done" }).getAttribute("aria-expanded")).toBe("true");
+        expect(screen.getAllByTestId("host-changes-patch")).toHaveLength(1);
+        await vi.waitFor(() => expect(screen.getByRole("region", { name: "Changes to a.ts" }).matches(":focus")).toBe(true));
+        // Open, the reply names its file once: in the header of its diff.
+        expect(within(screen.getByRole("region", { name: "Reply 2" })).getAllByText("a.ts")).toHaveLength(1);
+        expect(within(screen.getByRole("region", { name: "Changes to a.ts" })).getByText("Commented in the review")).toBeTruthy();
+
+        await user.keyboard("{Escape}");
+        await vi.waitFor(() => expect(row.matches(":focus")).toBe(true));
+    });
+
+    it("goes to the file's row where the diff was not kept", async () => {
+        const user = userEvent.setup();
+
+        Element.prototype.scrollIntoView = vi.fn();
+        harness.messages = [
+            review,
+            replyOf("r1"),
+            { ...replyOf("r2"), hostChanges: { files: [{ added: 9, path: "a.ts", removed: 0 }], patch: { tooLarge: true } } },
+        ];
+        render(<ReviewFollowUp message={review as never} />);
+        await user.click(screen.getByRole("button", { name: "Open the change to a.ts" }));
+
+        const listed = within(screen.getByRole("region", { name: "Reply 2" })).getByRole("listitem");
+
+        await vi.waitFor(() => expect(listed.matches(":focus")).toBe(true));
     });
 
     it("draws a reply's diff only once it is opened, and keeps a comment being written when it is closed again", async () => {
@@ -148,21 +191,21 @@ describe("what followed a review", () => {
         render(<ReviewFollowUp message={review as never} />);
         await user.click(screen.getByRole("button", { name: "Open later changes" }));
 
-        const first = screen.getByRole("button", { name: "Reply 2 after the review" });
-        const second = screen.getByRole("button", { name: "Reply 3 after the review" });
+        const first = screen.getByRole("button", { name: "Reply 2 Done" });
+        const second = screen.getByRole("button", { name: "Reply 3 Done" });
 
         // The first reply that kept its diff is open; one that kept none has nothing to open.
-        expect(screen.queryByRole("button", { name: "Reply 1 after the review" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Reply 1 Done" })).toBeNull();
         expect(first.getAttribute("aria-expanded")).toBe("true");
         expect(second.getAttribute("aria-expanded")).toBe("false");
         expect(screen.getAllByTestId("host-changes-patch")).toHaveLength(1);
-        expect(within(screen.getByRole("region", { name: "Reply 3 after the review" })).getByText("a.ts")).toBeTruthy();
+        expect(within(screen.getByRole("region", { name: "Reply 3" })).getByText("a.ts")).toBeTruthy();
 
         second.focus();
         await user.keyboard("{Enter}");
         expect(second.getAttribute("aria-expanded")).toBe("true");
 
-        const later = within(screen.getByRole("region", { name: "Reply 3 after the review" }));
+        const later = within(screen.getByRole("region", { name: "Reply 3" }));
 
         await user.click(later.getByRole("button", { name: "Comment on file a.ts" }));
         await user.type(later.getByRole("textbox"), "Half a thought");
@@ -209,7 +252,7 @@ describe("what followed a review", () => {
         expect(isWaiting()).toBe(false);
 
         // A prompt sent long after: its turn is not here yet either.
-        harness.messages = [review, { id: "p1", role: "user", status: "success", text: "And the docs?" }];
+        harness.messages = [review, { id: "p1", parts: [], role: "user", status: "success", text: "And the docs?" }];
         show(null);
         expect(isWaiting()).toBe(true);
     });
@@ -234,7 +277,7 @@ describe("what followed a review", () => {
         render(<ReviewFollowUp message={review as never} />);
         await user.click(screen.getByRole("button", { name: "Open later changes" }));
 
-        await user.click(screen.getByRole("button", { name: "Reply 2 after the review" }));
+        await user.click(screen.getByRole("button", { name: "Reply 2 Done" }));
 
         expect(screen.getAllByTestId("host-changes-patch")).toHaveLength(2);
         expect(screen.queryByRole("option")).toBeNull();

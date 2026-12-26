@@ -18,16 +18,16 @@ const review = (id: string, ...paths: string[]): ThreadMessage => {
         }),
     );
 
-    return { id, role: "user", status: "success", text: composed.ok ? composed.text : "" };
+    return { id, parts: [], role: "user", status: "success", text: composed.ok ? composed.text : "" };
 };
 
 const prompt = (id: string): ThreadMessage => {
-    return { id, role: "user", status: "success", text: "And the docs?" };
+    return { id, parts: [], role: "user", status: "success", text: "And the docs?" };
 };
 
 /** A system row: what a turn the agent begins itself opens with, and a context reset or an agent switch leaves. */
 const divider = (id: string): ThreadMessage => {
-    return { id, role: "system", status: "success", text: "" };
+    return { id, parts: [], role: "system", status: "success", text: "" };
 };
 
 const edit = (path: string): string => `--- a/${path}\n+++ b/${path}\n@@ -1,1 +1,1 @@\n-a\n+b\n`;
@@ -39,7 +39,7 @@ const file = (path: string, added = 1, removed = 1) => {
 };
 
 const reply = (id: string, hostChanges?: UIMessage["hostChanges"]): ThreadMessage => {
-    return { id, role: "assistant", status: "success", text: "Done", ...(hostChanges && { hostChanges }) };
+    return { id, parts: [], role: "assistant", status: "success", text: "Done", ...(hostChanges && { hostChanges }) };
 };
 
 const sinceOf = (messages: ThreadMessage[], turnState: TurnState = "idle") =>
@@ -101,6 +101,7 @@ describe("changesSinceReview", () => {
                     { ...file("b.ts"), commented: true },
                     { ...file("z.ts"), commented: false },
                 ],
+                excerpt: "Done",
                 messageId: "r2",
                 number: 2,
                 patch: secondPatch,
@@ -115,7 +116,7 @@ describe("changesSinceReview", () => {
         const changes = changesSinceReview([review("review", "a.ts"), reply("r1", { files: [file("a.ts")], patch })], "review", "idle");
 
         expect(changes?.comments[0]?.since).toBe("changed");
-        expect(changes?.turns).toEqual([{ files: [{ ...file("a.ts"), commented: true }], messageId: "r1", number: 1 }]);
+        expect(changes?.turns).toEqual([{ excerpt: "Done", files: [{ ...file("a.ts"), commented: true }], messageId: "r1", number: 1 }]);
     });
 
     it("keeps a row for each comment on one path, and counts its file once", () => {
@@ -126,6 +127,28 @@ describe("changesSinceReview", () => {
             isOpen: false,
         });
         expect(sinceOf([review("review", "a.ts", "b.ts", "a.ts"), changed])).toEqual(["changed", "unrecorded", "changed"]);
+    });
+
+    it("leads a comment to the latest reply that wrote its file", () => {
+        const first = reply("r1", { files: [file("a.ts"), file("b.ts")], patch: edit("a.ts") + edit("b.ts") });
+        const second = reply("r2", { files: [file("a.ts")], patch: { tooLarge: true } });
+
+        expect(changesSinceReview([review("review", "a.ts", "b.ts", "c.ts"), first, second], "review", "idle")?.comments.map(({ change }) => change)).toEqual([
+            { messageId: "r2", path: "a.ts" },
+            { messageId: "r1", path: "b.ts" },
+            undefined,
+        ]);
+    });
+
+    it.each([
+        ["the reply's first line that can be read", "\n \u{200B}\n  Rounds **once** now.\nMore", [], "Rounds **once** now."],
+        ["else the prompt it answers", "", [prompt("p1")], "And the docs?"],
+        ["nothing when it answers the review itself", "", [], undefined],
+        ["nothing when the agent began the turn itself", "", [prompt("p1"), reply("r1"), divider("d1")], undefined],
+    ])("tells a reply apart by %s", (_name, text, before, excerpt) => {
+        const last = { ...reply("last", { files: [file("a.ts")] }), text };
+
+        expect(changesSinceReview([review("review", "a.ts"), ...before, last], "review", "idle")?.turns.at(-1)?.excerpt).toBe(excerpt);
     });
 
     it("says a file is gone when the last reply that wrote it left none, as a move does", () => {

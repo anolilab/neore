@@ -20,6 +20,7 @@ import type { DiffFile, DiffLine } from "@/features/chat/host/diff-comments";
 import { describeRange, parsePatchFiles, rangeOf, sameHunk } from "@/features/chat/host/diff-comments";
 import { useDiffCommentStore, useDiffDraft, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
 
+import DiffFileNote from "./diff-file-note";
 import type { PatchLineKind } from "./host-changes-lines";
 import { classifyPatch } from "./host-changes-lines";
 
@@ -204,8 +205,9 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
             data-diff-file={file.path}
             tabIndex={-1}
         >
-            <div className="border-border/50 flex items-center justify-between gap-2 border-b px-3 py-1">
+            <div className="border-border/50 flex flex-wrap items-center justify-between gap-x-2 border-b px-3 py-1">
                 <h3 className="min-w-0 truncate font-mono text-xs font-medium">{file.path}</h3>
+                <DiffFileNote path={file.path} />
                 <Button
                     aria-label={t`Comment on file ${file.path}`}
                     onClick={() => setFileForm(true)}

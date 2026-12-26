@@ -10202,7 +10202,7 @@ msgstr "评论第 {rangeLabel} 行"
 msgid "Comment on the whole file {0}"
 msgstr "评论整个文件 {0}"
 
-#: src/features/chat/thread/review-follow-up.tsx
+#: src/features/chat/thread/review-file-note.tsx
 msgid "Commented in the review"
 msgstr "审查中已评论"
 
@@ -30813,6 +30813,10 @@ msgstr "打开智能体的聊天"
 msgid "Open the agent's conversation"
 msgstr "打开智能体的对话"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Open the change to {place}"
+msgstr "打开对 {place} 的更改"
+
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Open the chat"
@@ -35689,6 +35693,10 @@ msgstr "所选期间内每个技能或智能体的回复、token 和支出"
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
 msgstr "回复"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Reply {number}"
+msgstr "第 {number} 条回复"
 
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "Reply {number} after the review"
