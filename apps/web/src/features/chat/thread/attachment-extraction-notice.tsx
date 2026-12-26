@@ -86,11 +86,11 @@ type ReadingProgress = NonNullable<AttachmentExtraction["progress"]>;
 
 /** A job reports its progress only once it knows the document's length (`pagesTotal` 0 until then). */
 const knownProgress = (progress: ReadingProgress | undefined): ReadingProgress | undefined => {
-    if (!progress || !Number.isFinite(progress.pagesTotal) || progress.pagesTotal <= 0) {
+    if (!progress || progress.pagesTotal <= 0) {
         return undefined;
     }
 
-    return { pagesDone: Math.min(Math.max(progress.pagesDone, 0), progress.pagesTotal), pagesTotal: progress.pagesTotal };
+    return { pagesDone: Math.min(progress.pagesDone, progress.pagesTotal), pagesTotal: progress.pagesTotal };
 };
 
 /**
