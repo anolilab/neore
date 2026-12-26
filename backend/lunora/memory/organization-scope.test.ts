@@ -162,7 +162,10 @@ describe("what a read takes", () => {
     });
 
     it("reads past other organizations' rows only within the shared read budget: a longer run of them leaves a personal window short", async () => {
+        // Rows written in one millisecond have no order of their own, so the clock is held and moved by hand.
+        vi.useFakeTimers({ toFake: ["Date"] });
         await insert("older personal row");
+        vi.advanceTimersByTime(1);
         await run(async (ctx) => {
             for (let index = 0; index < ACTIVE_READ_MAX_ROWS; index += 1) {
                 await ctx.db.insert("memories", {

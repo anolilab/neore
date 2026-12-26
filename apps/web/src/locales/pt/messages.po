@@ -3070,8 +3070,8 @@ msgid "A few things people like to know before they start."
 msgstr "Algumas coisas que vale a pena saber antes de começar."
 
 #: src/features/workflow/components/nodes/placeholder-field.tsx
-msgid "A field of a result: <0>{{step.title}}</0>"
-msgstr "Um campo de um resultado: <0>{{step.title}}</0>"
+msgid "A field of a result: <0>{FIELD_EXAMPLE}</0>"
+msgstr "Um campo de um resultado: <0>{FIELD_EXAMPLE}</0>"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file applied when files match needs at least one pattern."
