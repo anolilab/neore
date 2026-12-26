@@ -53,8 +53,9 @@ env:
 jobs:
     pull-request:
         name: "Semantic Pull Request"
-        # A closed pull request needs only the merge thanks, and only when it merged into main.
-        if: "github.repository == 'anolilab/neore' && github.event_name == 'pull_request_target' && (github.event.action != 'closed' || (github.event.pull_request.merged && github.event.pull_request.base.ref == 'main'))"
+        # A closed pull request needs only the merge thanks: only when it merged into main, and never for organization
+        # members (the agents' pull requests come from the owner's account) or bots, as CLA and Vouch skip them.
+        if: "github.repository == 'anolilab/neore' && github.event_name == 'pull_request_target' && (github.event.action != 'closed' || (github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.user.type != 'Bot' && github.event.pull_request.author_association != 'OWNER' && github.event.pull_request.author_association != 'MEMBER'))"
         runs-on: "ubuntu-24.04"
         timeout-minutes: 10
         permissions:
