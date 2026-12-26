@@ -1,4 +1,5 @@
 import { api } from "@neore/backend/api";
+import { getPlatformModifierForEvents } from "@neore/ui/utils/keyboard-shortcuts";
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 
@@ -18,6 +19,9 @@ const THREAD = "thread_files";
  * testing-library's 1 s default to show its text area.
  */
 const EDITOR_WAIT = { timeout: 15_000 } as const;
+
+/** Select all, as the editor binds it: Cmd on a Mac, where Ctrl+A goes to the start of the line. */
+const SELECT_ALL = getPlatformModifierForEvents() === "cmd" ? "{Meta>}a{/Meta}" : "{Control>}a{/Control}";
 
 /** A one-pixel PNG: what the computer sends for an image. */
 const PNG = Uint8Array.from(
@@ -195,7 +199,7 @@ export const QuoteLines: Story = {
         await expect(area).toHaveTextContent("Orders are totalled from the line prices.");
 
         await userEvent.click(area);
-        await userEvent.keyboard("{Control>}a{/Control}");
+        await userEvent.keyboard(SELECT_ALL);
 
         // The last line of the text is empty, and the selection only reaches its start: it is not one of the lines.
         await expect(await canvas.findByText("Selected lines 1-4")).toBeVisible();
@@ -221,7 +225,7 @@ export const QuoteLines: Story = {
         // nothing. (The button had the focus until here, so a key typed now would not have reached the text.)
         await userEvent.click(area);
         await expect(area).toHaveFocus();
-        await userEvent.keyboard("{Control>}a{/Control}x");
+        await userEvent.keyboard(`${SELECT_ALL}x`);
         await expect(area).toHaveTextContent("Release notes");
         await expect(area).toHaveTextContent("Refunds are listed apart.");
     },
@@ -242,7 +246,7 @@ export const QuoteTooLarge: Story = {
 
         await expect(area).toHaveTextContent("line 1");
         await userEvent.click(area);
-        await userEvent.keyboard("{Control>}a{/Control}");
+        await userEvent.keyboard(SELECT_ALL);
 
         const note = await canvas.findByText("Quote up to 60 lines or 8 KiB at a time. Select less and try again.");
 
@@ -274,7 +278,7 @@ export const QuoteCutLastLine: Story = {
 
         await expect(area).toHaveTextContent("alpha");
         await userEvent.click(area);
-        await userEvent.keyboard("{Control>}a{/Control}");
+        await userEvent.keyboard(SELECT_ALL);
 
         await expect(await canvas.findByText("The last line is cut off in this preview, so it cannot be quoted. Select the lines above it.")).toBeVisible();
 
