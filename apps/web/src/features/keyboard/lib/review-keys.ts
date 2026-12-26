@@ -96,6 +96,9 @@ const FILE_TARGET = "[data-review-file-target]";
 const HUNK = "[data-review-hunk]";
 const VIEWED = "[data-review-viewed]";
 const PANEL = "[data-review-panel]";
+/** One of several diffs in a row with its heading, and the button that opens it; a part without a diff has none. */
+const PART = "[data-review-part]";
+const PART_TOGGLE = "[data-review-part-toggle]";
 
 /** Where a letter is typed or picks an option, and what takes the keyboard while it is open. */
 const KEEPS_KEYS =
@@ -137,6 +140,8 @@ const focusPlace = (file: HTMLElement | undefined, hunk: number, opens: boolean)
 interface ReviewView extends ReviewFiles {
     /** A viewed file leaves the list once focus has left it. */
     hidesViewed?: boolean;
+    /** One of several diffs in a row (`handleReviewPartKey`): a move past its end is left to what is around them. */
+    isPart?: boolean;
     /** What the pointer was last pressed on. A press on a line focuses the panel around it: the keys go on from the line. */
     pressed?: Element | null;
 }
@@ -160,6 +165,16 @@ const toggleViewed = (elements: ReadonlyArray<HTMLElement>, current: number, vie
 };
 
 /**
+ * Taken even where it leads nowhere: a shortcut a person bound to the same letter must not run as well. React listens on the document, as the
+ * shortcut manager does, so stopping the propagation alone would not keep the key from it.
+ */
+const takeKey = (event: KeyboardEvent<HTMLElement>): void => {
+    event.preventDefault();
+    event.stopPropagation();
+    event.nativeEvent.stopImmediatePropagation();
+};
+
+/**
  * The keys of a diff review, for the `onKeyDown` of the element that holds its files, so they are live only while focus is inside it.
  * The files are drawn in `view`'s order.
  */
@@ -171,15 +186,17 @@ export const handleReviewKey = (event: KeyboardEvent<HTMLElement>, view: ReviewV
         return;
     }
 
-    // Taken here even where it leads nowhere: a shortcut a person bound to the same letter must not run as well. React listens on the
-    // document, as the shortcut manager does, so stopping the propagation alone would not keep the key from it.
-    event.preventDefault();
-    event.stopPropagation();
-    event.nativeEvent.stopImmediatePropagation();
-
     const elements = [...event.currentTarget.querySelectorAll<HTMLElement>(FILE)];
     const { pressed } = view;
     const from = placeOf(elements, pressed && target.closest(PANEL) !== null && target.contains(pressed) ? pressed : target);
+
+    const place = action === "toggleViewed" ? undefined : nextReviewPlace(action, from, view);
+
+    if (place === undefined && view.isPart) {
+        return;
+    }
+
+    takeKey(event);
 
     if (action === "toggleViewed") {
         // A held key repeats its keydown: a repeat is no second toggle.
@@ -190,10 +207,50 @@ export const handleReviewKey = (event: KeyboardEvent<HTMLElement>, view: ReviewV
         return;
     }
 
-    const place = nextReviewPlace(action, from, view);
-
     if (place !== undefined) {
         // Going by change opens a file without one as well: it says there why it shows none.
         focusPlace(elements[place.file], place.hunk, action === "nextChange" || action === "previousChange");
+    }
+};
+
+/**
+ * The keys between several diffs in a row, for the `onKeyDown` of the element that holds them: from the heading of one into it, and past the
+ * end of one into the next that has a diff, which is opened first. Inside a diff its own handler comes before this one.
+ */
+export const handleReviewPartKey = (event: KeyboardEvent<HTMLElement>): void => {
+    const target = event.target as Element;
+    const action = reviewActionOf(event.nativeEvent, false);
+
+    if (action === undefined || !isReviewTarget(event.currentTarget, target)) {
+        return;
+    }
+
+    takeKey(event);
+
+    const parts = [...event.currentTarget.querySelectorAll<HTMLElement>(PART)];
+    const current = Math.max(
+        parts.findIndex((part) => part.contains(target)),
+        0,
+    );
+    const isForward = action === "nextChange" || action === "nextFile";
+    // A heading stands before its own diff.
+    const next = target.closest(FILE) === null ? current : current + 1;
+    const ahead = isForward ? parts.slice(next) : parts.slice(0, current).toReversed();
+    const part = ahead.find((candidate) => candidate.querySelector(PART_TOGGLE) !== null);
+    const toggle = part?.querySelector<HTMLElement>(PART_TOGGLE);
+
+    if (toggle?.getAttribute("aria-expanded") === "false") {
+        flushSync(() => toggle.click());
+    }
+
+    const files = [...(part?.querySelectorAll<HTMLElement>(FILE) ?? [])];
+    const file = files.at(isForward ? 0 : -1);
+
+    if (action === "nextChange") {
+        focusPlace(file, 0, false);
+    } else if (action === "previousChange") {
+        focusPlace(file, (file?.querySelectorAll(HUNK).length ?? 0) - 1, false);
+    } else {
+        focusPlace(file, -1, false);
     }
 };

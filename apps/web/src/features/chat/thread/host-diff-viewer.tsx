@@ -29,7 +29,8 @@ import { handleReviewKey } from "@/features/keyboard/lib/review-keys";
 
 import DiffFileNote from "./diff-file-note";
 import type { PatchLineKind } from "./host-changes-lines";
-import { classifyPatch } from "./host-changes-lines";
+import { classifyPatch, splitPatchFiles } from "./host-changes-lines";
+import ReviewKeysHint from "./review-keys-hint";
 
 const LINE_CLASS: Record<PatchLineKind, string | undefined> = {
     add: "bg-emerald-500/10",
@@ -50,6 +51,8 @@ interface HostDiffViewerProps {
     comment?: { messageId: string; threadId: string };
     /** The file to bring to the top first, when the diff was opened for one. */
     focusPath?: string;
+    /** One of several diffs in a row, whose surroundings explain the keys and lead on from its ends (`handleReviewPartKey`). */
+    isPart?: boolean;
     patch: string;
 }
 
@@ -262,7 +265,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                                 className={cn(
                                     "focus-visible:ring-ring cursor-pointer scroll-mt-6 px-3 whitespace-pre focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                                     LINE_CLASS[line.kind],
-                                    isSelected && "bg-linear-to-r from-primary/10 to-primary/10 shadow-[inset_4px_0_0_var(--primary)]",
+                                    isSelected && "bg-linear-to-r from-primary/10 to-primary/10",
                                     commented.has(`${file.path}\u{0}${line.id}`) && "border-l-primary border-l-2",
                                 )}
                                 data-line={line.id}
@@ -281,6 +284,8 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                                 role="option"
                                 tabIndex={index === stop ? 0 : -1}
                             >
+                                {/* In view however far the lines are scrolled sideways; it takes the row's padding, so the text does not move. */}
+                                {isSelected && <span aria-hidden="true" className="bg-primary sticky start-0 -ms-3 me-2 inline-block h-5 w-1 align-top" />}
                                 <DiffLineContent text={line.text} tokens={tokens.get(line.id)} />
                             </li>
                         );
@@ -331,30 +336,87 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
 
 DiffFileView.displayName = "DiffFileView";
 
-const PlainPatch: FC<{ patch: string }> = ({ patch }) => {
-    const tokens = useDiffHighlight(patch);
-    const lines = classifyPatch(patch);
+/** The patch without comments, for someone who only reads it. */
+const PlainPatch: FC<{ isPart: boolean; patch: string }> = ({ isPart, patch }) => {
+    const { t } = useLingui();
+    const keysId = useId();
+    const lineTokens = useDiffHighlight(patch);
+    const lines = useMemo(() => classifyPatch(patch), [patch]);
+    const files = useMemo(() => splitPatchFiles(lines), [lines]);
+    const tokens = useMemo(() => new Map(lines.map((line, index) => [line.id, lineTokens[index]])), [lines, lineTokens]);
+    const pressed = useRef<Element | null>(null);
 
     return (
-        <pre className="grid overflow-x-auto font-mono text-xs leading-5" data-testid="host-changes-patch">
-            <DiffBlocks as="span" className="grid" gutter={0} lines={lines}>
-                {lines.map((line, index) => (
+        <div
+            onKeyDown={(event) => {
+                handleReviewKey(event, {
+                    count: files.length,
+                    hunksOf: (index) => files[index]?.lines.filter((line) => line.kind === "hunk").length ?? 0,
+                    isPart,
+                    pressed: pressed.current,
+                });
+
+                // The key moved on from there.
+                if (event.isDefaultPrevented()) {
+                    pressed.current = null;
+                }
+            }}
+            onMouseDown={(event) => {
+                pressed.current = event.target as Element;
+            }}
+            role="presentation"
+        >
+            {!isPart && <ReviewKeysHint id={keysId} />}
+            <pre
+                aria-describedby={isPart ? undefined : keysId}
+                aria-label={t`Changed files`}
+                className="focus-visible:outline-ring grid overflow-x-auto font-mono text-xs leading-5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
+                data-testid="host-changes-patch"
+                role="group"
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the only way into the diff for a keyboard: to scroll it, and for its keys
+                tabIndex={0}
+            >
+                {files.map((file, index) => (
                     <span
-                        className={LINE_CLASS[line.kind]}
-                        data-diff-file={line.text.startsWith("diff --git ") ? line.text.split(" b/").at(-1) : undefined}
-                        key={line.id}
-                        tabIndex={line.text.startsWith("diff --git ") ? -1 : undefined}
+                        aria-label={file.path === undefined ? undefined : t`Changes to ${file.path}`}
+                        className="focus-visible:outline-ring grid scroll-mt-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
+                        data-diff-file={file.path}
+                        data-review-file=""
+                        data-review-file-target=""
+                        data-review-panel=""
+                        key={`${String(index)}:${file.path ?? ""}`}
+                        role="group"
+                        tabIndex={-1}
                     >
-                        <DiffLineContent text={line.text} tokens={tokens[index]} />
-                        {"\n"}
+                        <DiffBlocks as="span" className="grid" gutter={0.5} lines={file.lines} total={lines.length}>
+                            {file.lines.map(({ id, kind, text }) => (
+                                <span
+                                    className={cn(
+                                        "px-1",
+                                        LINE_CLASS[kind],
+                                        kind === "hunk" && "focus-visible:ring-ring scroll-mt-4 outline-none focus-visible:ring-2 focus-visible:ring-inset",
+                                    )}
+                                    key={id}
+                                    {...(kind === "hunk" && {
+                                        "aria-label": t`Change: ${text}`,
+                                        "data-review-hunk": "",
+                                        role: "group",
+                                        tabIndex: -1,
+                                    })}
+                                >
+                                    <DiffLineContent text={text} tokens={tokens.get(id)} />
+                                    {"\n"}
+                                </span>
+                            ))}
+                        </DiffBlocks>
                     </span>
                 ))}
-            </DiffBlocks>
-        </pre>
+            </pre>
+        </div>
     );
 };
 
-const CommentableDiff: FC<{ messageId: string; patch: string; threadId: string }> = ({ messageId, patch, threadId }) => {
+const CommentableDiff: FC<{ isPart: boolean; messageId: string; patch: string; threadId: string }> = ({ isPart, messageId, patch, threadId }) => {
     const files = useMemo(() => parsePatchFiles(patch), [patch]);
     const lineTokens = useDiffHighlight(patch);
     const tokens = useMemo(() => new Map(classifyPatch(patch).map((line, index) => [line.id, lineTokens[index]])), [lineTokens, patch]);
@@ -380,7 +442,7 @@ const CommentableDiff: FC<{ messageId: string; patch: string; threadId: string }
 
     // A patch with no file header in it has nothing to attach a comment to.
     if (files.length === 0) {
-        return <PlainPatch patch={patch} />;
+        return <PlainPatch isPart={isPart} patch={patch} />;
     }
 
     return (
@@ -389,14 +451,19 @@ const CommentableDiff: FC<{ messageId: string; patch: string; threadId: string }
                 handleReviewKey(event, {
                     count: files.length,
                     hunksOf: (index) => files[index]?.lines.filter((_, line) => isHunkStart(files[index] as DiffFile, line)).length ?? 0,
+                    isPart,
                 })
             }
             role="presentation"
         >
-            <div aria-describedby={keysId} aria-label={t`Changed files`} className="flex flex-col gap-3" data-testid="host-changes-patch" role="group">
-                <p className="sr-only" id={keysId}>
-                    {t`Press J or K for the next or previous change, N or P for the next or previous file.`}
-                </p>
+            <div
+                aria-describedby={isPart ? undefined : keysId}
+                aria-label={t`Changed files`}
+                className="flex flex-col gap-3"
+                data-testid="host-changes-patch"
+                role="group"
+            >
+                {!isPart && <ReviewKeysHint id={keysId} />}
                 {files.map((file, index) => (
                     <DiffFileView
                         commented={commented}
@@ -415,7 +482,7 @@ const CommentableDiff: FC<{ messageId: string; patch: string; threadId: string }
     );
 };
 
-const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, focusPath, patch }) => {
+const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, focusPath, isPart = false, patch }) => {
     const root = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -436,7 +503,11 @@ const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, focusPath, patch }) 
 
     return (
         <div ref={root}>
-            {comment ? <CommentableDiff messageId={comment.messageId} patch={patch} threadId={comment.threadId} /> : <PlainPatch patch={patch} />}
+            {comment ? (
+                <CommentableDiff isPart={isPart} messageId={comment.messageId} patch={patch} threadId={comment.threadId} />
+            ) : (
+                <PlainPatch isPart={isPart} patch={patch} />
+            )}
         </div>
     );
 };
