@@ -32,7 +32,7 @@ export const withSudoSession
                     core.sudoSessionStarted(session, child.pid);
                 }
 
-                endWith(child);
+                void endWith(child);
 
                 return child;
             } catch (error) {

@@ -14,7 +14,6 @@ import { browserExportUserPrefix } from "../browser/export-pages";
 import { withDependency } from "../lib/dependency";
 import { gdprLogger } from "../lib/logger";
 import { patchRow } from "../lib/patch";
-import { storedRow, storedRows } from "../lib/stored-row";
 import { countedWorkflowFileIds } from "../workflow/images";
 import { changeRefcount, ensureChatFileMetadata } from "./files";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
@@ -247,7 +246,7 @@ export const chatFileMetadataForExport = internalQuery
 
         // Primary, as the grants are: a file uploaded moments before the export must be in it.
         const { page } = await ctx.db.chatFileMetadata.findMany({ consistency: "primary", where: { fileId: { in: fileIds } } });
-        const readRows = storedRows(page);
+        const readRows = page;
         const readBytes = readRows.reduce((total, row) => total + rowBytes(row), 0);
         // Two stores of the same bytes at once can each write a metadata row, so a file may have two: the export lists it once.
         const seen = new Set<string>();
@@ -308,7 +307,7 @@ export const repairChatFileMetadataForExport = internalMutation
 
         for (const fileId of fileIds) {
             // Primary: a lagging replica can still return a file the reaper has just deleted, and the repair would write its metadata.
-            const file = storedRow(await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: fileId } }));
+            const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: fileId } });
 
             if (!file) {
                 continue;
@@ -320,7 +319,7 @@ export const repairChatFileMetadataForExport = internalMutation
 
             // A reaper that deleted the file between the read and the write leaves the metadata just written orphaned: check the file
             // row again, at primary, and take the metadata back if it is gone. (The reaper also clears its file's metadata after the row.)
-            const stillThere = storedRow(await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: fileId } }));
+            const stillThere = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: fileId } });
 
             // This read is a whole row too, and the same mutation: its bytes count against the export's budget like the first.
             readBytes += stillThere ? rowBytes(stillThere) : 0;
@@ -573,7 +572,7 @@ export const collectGrantRevisionsForExport = internalQuery
         return {
             cursor: result.isDone ? null : result.continueCursor,
             // A count a merge is folding holds its tombstone (negated): the revision it stands for.
-            revisions: storedRows(result.page).map((row) => {
+            revisions: result.page.map((row) => {
                 return { revision: Math.abs(row.revision), threadId: row.threadId };
             }),
         };
@@ -680,7 +679,7 @@ export const eraseThreadInvitesForUser = async (
         where: { OR: [{ ownerId: userId }, { invitedBy: userId }, { acceptedBy: userId }, ...(invitedEmail === "" ? [] : [{ invitedEmail }])] },
     });
 
-    for (const invite of storedRows(page)) {
+    for (const invite of page) {
         const isAnothers = invite.acceptedBy !== undefined && invite.acceptedBy !== userId && invite.ownerId !== userId;
 
         await (isAnothers

@@ -1364,7 +1364,7 @@ const ComposerInput = ({
             const { files } = e.target;
 
             if (files && files.length > 0) {
-                handleFileSelect(files);
+                void handleFileSelect(files);
             }
 
             e.target.value = "";
@@ -1399,7 +1399,7 @@ const ComposerInput = ({
             const { files } = e.dataTransfer;
 
             if (files && files.length > 0) {
-                handleFileSelect(files);
+                void handleFileSelect(files);
             }
         },
         [handleFileSelect],
@@ -1567,7 +1567,7 @@ const ComposerInput = ({
             }
 
             if (files.length > 0) {
-                handleFileSelect(files);
+                void handleFileSelect(files);
 
                 // A paste of files alone is the composer's to take. Office apps put a picture of the copied text next to the
                 // text itself: the picture is attached, and the text goes on to the long-text check below like any paste.
@@ -2510,7 +2510,7 @@ const ComposerInput = ({
 
         // A manual stop pauses everything that would send by itself, a send waiting on uploads included; the draft stays.
         setUploadWait(null);
-        cancelStream();
+        void cancelStream();
     }, [cancelStream, threadId]);
 
     // Handle add attachment button
@@ -2922,7 +2922,7 @@ const ComposerInput = ({
                         file={editingAttachment.file}
                         onClose={() => setEditingAttachmentId(null)}
                         onDraw={(newFile) => {
-                            handleAttachmentUpdate(editingAttachment.id, newFile);
+                            void handleAttachmentUpdate(editingAttachment.id, newFile);
                         }}
                     />
                 </Suspense>
@@ -2936,7 +2936,7 @@ const ComposerInput = ({
                         }
                     }}
                     onUpdate={(newFile) => {
-                        handleAttachmentUpdate(editingAttachment.id, newFile);
+                        void handleAttachmentUpdate(editingAttachment.id, newFile);
                     }}
                     open={!!editingAttachmentId}
                 />

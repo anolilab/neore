@@ -1,3 +1,4 @@
+import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 import { vCapabilityReport } from "../lib/capability-report";
@@ -164,6 +165,22 @@ export const vAcpWorkCheckpoint = v.object({
  * brings agent settings that run programs and nobody has trusted it there.
  */
 export const vStartFailure = v.union(v.literal("agent_signed_out"), v.literal("project_untrusted"));
+
+/**
+ * Why a session that had opened ended without a person's wish, so the chat can go on in a new one: the app on the computer stopped (a quit, a crash, an
+ * update), or the agent did not answer a Stop within its grace period. A closed list the computer's close names; any other word is read as no reason.
+ * A person's close, a removed computer, a deleted chat and a revoked approval carry none and stay ended.
+ */
+export const vStoppedBy = v.union(v.literal("app_stopped"), v.literal("stop_unanswered"));
+
+export type StoppedBy = Infer<typeof vStoppedBy>;
+
+/** The reason a close post names, or `undefined` for a word that is not on the list or is not a string: a newer desktop's close is taken as a plain close, never refused. */
+export const readStoppedBy = (value: unknown): StoppedBy | undefined => {
+    const known = vStoppedBy.safeParse(value);
+
+    return known.ok ? known.value : undefined;
+};
 
 /** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
 export const vWorktreeState = v.union(v.literal("active"), v.literal("removed"), v.literal("kept"), v.literal("failed"));

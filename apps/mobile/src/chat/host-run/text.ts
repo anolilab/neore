@@ -8,6 +8,8 @@ import { pickByLocale } from "@/notifications/approval-category";
 
 const en = {
     busy: "Your computer is busy. Try again in a moment.",
+    cancelSend: "Cancel",
+    cancelSendLabel: "Cancel this message",
     context_unsupported: "Your computer did not accept the account guidance for this message. Check that sharing is on in Neore there, then send again.",
     continue: "Continue",
     continuePrompt: "Continue where you left off.",
@@ -16,6 +18,7 @@ const en = {
     ended: "Ended",
     finished: "The agent finished.",
     fork_pending: "A fork of this chat is still opening. Try again in a moment.",
+    heldSend: "Starting the agent. Your message goes out once it is up.",
     lastSeen: "Last seen {when}",
     left_organization: "You are no longer a member of this chat's organization, so its agent cannot run.",
     locked: "This chat is locked.",
@@ -48,6 +51,8 @@ export type HostRunText = typeof en;
 
 const de: HostRunText = {
     busy: "Dein Computer ist beschäftigt. Versuche es gleich noch einmal.",
+    cancelSend: "Abbrechen",
+    cancelSendLabel: "Diese Nachricht abbrechen",
     context_unsupported: "Dein Computer hat die Konto-Anweisungen für diese Nachricht nicht angenommen. Prüfe, ob das Teilen dort in Neore eingeschaltet ist, und sende erneut.",
     continue: "Fortsetzen",
     continuePrompt: "Mach dort weiter, wo du aufgehört hast.",
@@ -56,6 +61,7 @@ const de: HostRunText = {
     ended: "Beendet",
     finished: "Der Agent ist fertig.",
     fork_pending: "Eine Abzweigung dieses Chats wird noch geöffnet. Versuche es gleich noch einmal.",
+    heldSend: "Der Agent wird gestartet. Deine Nachricht geht raus, sobald er bereit ist.",
     lastSeen: "Zuletzt gesehen: {when}",
     left_organization: "Du gehörst nicht mehr zur Organisation dieses Chats, daher kann sein Agent nicht laufen.",
     locked: "Dieser Chat ist gesperrt.",
@@ -86,6 +92,8 @@ const de: HostRunText = {
 
 const es: HostRunText = {
     busy: "Tu ordenador está ocupado. Inténtalo de nuevo en un momento.",
+    cancelSend: "Cancelar",
+    cancelSendLabel: "Cancelar este mensaje",
     context_unsupported: "Tu ordenador no aceptó las indicaciones de la cuenta para este mensaje. Comprueba que compartir esté activado en Neore allí y vuelve a enviarlo.",
     continue: "Continuar",
     continuePrompt: "Continúa donde lo dejaste.",
@@ -94,6 +102,7 @@ const es: HostRunText = {
     ended: "Terminada",
     finished: "El agente ha terminado.",
     fork_pending: "Todavía se está abriendo una bifurcación de este chat. Inténtalo de nuevo en un momento.",
+    heldSend: "Se está iniciando el agente. Tu mensaje se enviará cuando esté listo.",
     lastSeen: "Última conexión: {when}",
     left_organization: "Ya no perteneces a la organización de este chat, así que su agente no puede ejecutarse.",
     locked: "Este chat está bloqueado.",
@@ -124,6 +133,8 @@ const es: HostRunText = {
 
 const fr: HostRunText = {
     busy: "Votre ordinateur est occupé. Réessayez dans un instant.",
+    cancelSend: "Annuler",
+    cancelSendLabel: "Annuler ce message",
     context_unsupported: "Votre ordinateur n’a pas accepté les consignes du compte pour ce message. Vérifiez que le partage y est activé dans Neore, puis renvoyez-le.",
     continue: "Continuer",
     continuePrompt: "Reprends là où tu t’es arrêté.",
@@ -132,6 +143,7 @@ const fr: HostRunText = {
     ended: "Terminée",
     finished: "L’agent a terminé.",
     fork_pending: "Une bifurcation de cette discussion est encore en cours d’ouverture. Réessayez dans un instant.",
+    heldSend: "Démarrage de l’agent. Votre message partira dès qu’il sera prêt.",
     lastSeen: "Vu pour la dernière fois : {when}",
     left_organization: "Vous ne faites plus partie de l’organisation de cette discussion : son agent ne peut pas fonctionner.",
     locked: "Cette discussion est verrouillée.",
@@ -162,6 +174,8 @@ const fr: HostRunText = {
 
 const it: HostRunText = {
     busy: "Il computer è occupato. Riprova tra un momento.",
+    cancelSend: "Annulla",
+    cancelSendLabel: "Annulla questo messaggio",
     context_unsupported: "Il computer non ha accettato le indicazioni dell’account per questo messaggio. Controlla che la condivisione sia attiva in Neore sul computer, poi invia di nuovo.",
     continue: "Continua",
     continuePrompt: "Continua da dove ti eri fermato.",
@@ -170,6 +184,7 @@ const it: HostRunText = {
     ended: "Terminata",
     finished: "L’agente ha finito.",
     fork_pending: "Una diramazione di questa chat si sta ancora aprendo. Riprova tra un momento.",
+    heldSend: "Avvio dell’agente in corso. Il tuo messaggio partirà appena sarà pronto.",
     lastSeen: "Ultima attività: {when}",
     left_organization: "Non fai più parte dell’organizzazione di questa chat, quindi il suo agente non può essere eseguito.",
     locked: "Questa chat è bloccata.",
@@ -200,6 +215,8 @@ const it: HostRunText = {
 
 const ja: HostRunText = {
     busy: "コンピューターが処理中です。しばらくしてからもう一度お試しください。",
+    cancelSend: "キャンセル",
+    cancelSendLabel: "このメッセージをキャンセル",
     context_unsupported: "コンピューターがこのメッセージのアカウント指示を受け付けませんでした。コンピューターの Neore で共有がオンになっていることを確認して、もう一度送信してください。",
     continue: "続ける",
     continuePrompt: "中断したところから続けてください。",
@@ -208,6 +225,7 @@ const ja: HostRunText = {
     ended: "終了",
     finished: "エージェントの処理が完了しました。",
     fork_pending: "このチャットの分岐を開いている途中です。しばらくしてからもう一度お試しください。",
+    heldSend: "エージェントを起動しています。準備ができしだい、メッセージを送信します。",
     lastSeen: "最終確認：{when}",
     left_organization: "このチャットの組織のメンバーではなくなったため、エージェントを実行できません。",
     locked: "このチャットはロックされています。",
@@ -238,6 +256,8 @@ const ja: HostRunText = {
 
 const pl: HostRunText = {
     busy: "Komputer jest zajęty. Spróbuj ponownie za chwilę.",
+    cancelSend: "Anuluj",
+    cancelSendLabel: "Anuluj tę wiadomość",
     context_unsupported: "Komputer nie przyjął wskazówek konta dla tej wiadomości. Sprawdź, czy udostępnianie jest tam włączone w Neore, i wyślij ponownie.",
     continue: "Kontynuuj",
     continuePrompt: "Kontynuuj od miejsca, w którym przerwano.",
@@ -246,6 +266,7 @@ const pl: HostRunText = {
     ended: "Zakończona",
     finished: "Agent skończył.",
     fork_pending: "Rozgałęzienie tego czatu nadal się otwiera. Spróbuj ponownie za chwilę.",
+    heldSend: "Uruchamianie agenta. Wiadomość zostanie wysłana, gdy będzie gotowy.",
     lastSeen: "Ostatnio widziany: {when}",
     left_organization: "Nie należysz już do organizacji tego czatu, więc jego agent nie może działać.",
     locked: "Ten czat jest zablokowany.",
@@ -276,6 +297,8 @@ const pl: HostRunText = {
 
 const pt: HostRunText = {
     busy: "O computador está ocupado. Tente novamente daqui a pouco.",
+    cancelSend: "Cancelar",
+    cancelSendLabel: "Cancelar esta mensagem",
     context_unsupported: "O computador não aceitou as orientações da conta para esta mensagem. Verifique se a partilha está ativa no Neore do computador e envie de novo.",
     continue: "Continuar",
     continuePrompt: "Continue de onde parou.",
@@ -284,6 +307,7 @@ const pt: HostRunText = {
     ended: "Terminada",
     finished: "O agente terminou.",
     fork_pending: "Uma ramificação desta conversa ainda está a abrir. Tente novamente daqui a pouco.",
+    heldSend: "A iniciar o agente. A sua mensagem será enviada assim que ele estiver pronto.",
     lastSeen: "Visto pela última vez: {when}",
     left_organization: "Já não pertence à organização desta conversa, por isso o agente não pode ser executado.",
     locked: "Esta conversa está bloqueada.",
@@ -314,6 +338,8 @@ const pt: HostRunText = {
 
 const zh: HostRunText = {
     busy: "你的电脑正忙。请稍后重试。",
+    cancelSend: "取消",
+    cancelSendLabel: "取消此消息",
     context_unsupported: "你的电脑没有接受此消息的账户指引。请确认电脑上的 Neore 已开启共享，然后重新发送。",
     continue: "继续",
     continuePrompt: "从中断的地方继续。",
@@ -322,6 +348,7 @@ const zh: HostRunText = {
     ended: "已结束",
     finished: "代理已完成。",
     fork_pending: "此聊天的分支仍在打开。请稍后重试。",
+    heldSend: "正在启动智能体。准备就绪后会发送你的消息。",
     lastSeen: "上次在线：{when}",
     left_organization: "你已不再是此聊天所属组织的成员，因此无法运行其代理。",
     locked: "此聊天已锁定。",

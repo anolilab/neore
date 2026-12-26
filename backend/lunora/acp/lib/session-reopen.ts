@@ -11,17 +11,18 @@ import { writableProject } from "../../projects/functions";
 import { forkFallbackTaint, planForkFallback, settleForkFallback } from "./fork-fallback";
 import { reopenDeviceOf, reopenDeviceUsable } from "./sessions";
 import { markReattachFailed } from "./reattach";
+import { resumeStoppedSession, START_REFUSALS } from "./session-resume";
 import { offerOf, webSessionId } from "./start";
-import { openHostSession } from "./start-session";
+import { openHostSessionOrNone } from "./start-session";
 import { WORKTREE_UNAVAILABLE_CODE } from "./worktree";
 import { moveWorkCheckpoint } from "./work-checkpoint";
 
 type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "rate_limited" | "session_ended" | "session_starting";
 
 /**
- * A session that ended before its agent opened (`canReopenSession`): a fork whose `acp_start` was refused or expired (it holds none of the source's
- * conversation), or any start of the chat - an agent switch, a clear, a first start - that was refused, failed or lapsed (`calls.ts#endStartingSession`).
- * A message sent to it opens a new session for the same agent, computer and folder in the same chat, as a switch of agent does (`switch.ts#startOn`).
+ * Opens a new session, for the same agent, computer and folder, in a chat whose newest one ended with a mark that lets it go on (`sessions.ts#isReopenMarked`),
+ * as a switch of agent does (`switch.ts#startOn`). A session its app stopped (`stoppedBy`) is told apart further down; the rest is of one that never opened: a
+ * fork whose `acp_start` was refused or expired (it holds none of the source's conversation), or any other start that was refused, failed or lapsed.
  *
  * What the new session carries, by what the failed row held:
  * - the taint it was signed with (`taintedBy`), so the new start and every prompt keep the warning the failed one had;
@@ -37,13 +38,17 @@ type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "rate_limited" 
  * this. A refusal of the call itself takes the new session row back, so the chat stays as it was and the next message tries again.
  * The old session is settled (a fork's fallback) only once the new one is queued, so a refused open never costs the chat its way back.
  *
+ * A session that opened and was stopped without a person's wish (`stoppedBy`: the app stopped, or an unanswered Stop) goes on through the switch's own code
+ * (`session-resume.ts`): the same guards, then a new session that loads the agent's saved one or takes the conversation over, in the thread's worktree, with the
+ * taint of the stopped session. `awaitingLoad` in the answer: the new session was asked to load the saved one, so the message is not taken yet.
+ *
  * Known gap: a reopened session whose own start fails ends marked `openFailed` too, so the chat can go on again; nothing limits how often.
  */
-export const reopenUnopenedSession = async (
+export const reopenEndedSession = async (
     ctx: MutationCtx,
     args: { requestId: string; session: Doc<"acpSessions">; thread: Doc<"threads"> },
     now: number,
-): Promise<{ outcome: Refusal } | { session: Doc<"acpSessions"> | null }> => {
+): Promise<{ outcome: Refusal } | { awaitingLoad?: boolean; session: Doc<"acpSessions"> | null }> => {
     const { requestId, session, thread } = args;
     const { userId } = session;
 
@@ -85,14 +90,21 @@ export const reopenUnopenedSession = async (
         return { outcome: "rate_limited" };
     }
 
+    // A chat with no message yet has nothing to load or to hand over: it starts as one whose session never opened.
+    const leaf = await leafRowOf(ctx, thread);
+
+    if (leaf && session.stoppedBy !== undefined && session.awaitingForkResult !== true) {
+        return await resumeStoppedSession(ctx, { device, leaf, offer, session, stoppedBy: session.stoppedBy, thread }, now);
+    }
+
     // Read only, and before the start is signed: the new session is warned about what the copied history carries as the old one now is, and the
     // computer marks it from this start, so a prompt typed there before any send is judged by it. The writes wait for the start to be accepted.
     const isFork = session.awaitingForkResult === true;
     const plan = isFork ? await planForkFallback(ctx, session) : null;
-    let call: Awaited<ReturnType<typeof openHostSession>>;
+    let call: Awaited<ReturnType<typeof openHostSessionOrNone>>;
 
     try {
-        call = await openHostSession(
+        call = await openHostSessionOrNone(
             ctx,
             {
                 device,
@@ -115,24 +127,7 @@ export const reopenUnopenedSession = async (
     }
 
     if ("error" in call) {
-        // The refusal leaves the row `openHostSession` wrote: taken back, or the newest session would be one with no mark to reopen from.
-        const opened = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
-
-        if (opened) {
-            await ctx.db.delete("acpSessions", opened._id);
-        }
-
-        const outcomes = {
-            busy: "busy",
-            // A start names no context, so this cannot come back; an agent that cannot be reopened is an ended session.
-            context_unsupported: "session_ended",
-            ineligible: "session_ended",
-            input_too_large: "session_ended",
-            offline: "offline",
-            outdated: "outdated",
-        } as const;
-
-        return { outcome: outcomes[call.error] };
+        return { outcome: START_REFUSALS[call.error] };
     }
 
     if (isFork) {
@@ -142,8 +137,6 @@ export const reopenUnopenedSession = async (
         if (session.nativeSessionId !== undefined) {
             await markReattachFailed(ctx, thread._id, "load_failed");
         }
-
-        const leaf = session.checkpoint === undefined ? null : await leafRowOf(ctx, thread);
 
         if (leaf) {
             await moveWorkCheckpoint(ctx, { from: session, leaf, thread });

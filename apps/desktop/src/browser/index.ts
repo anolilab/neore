@@ -16,6 +16,8 @@ import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { app, dialog, ipcMain, session, View, webContents as allContents, WebContentsView } from "electron";
 
 import { markAsDownloaded } from "../copy-file.js";
+import { guarded } from "../guarded.js";
+import { reportLoadFailure } from "../load-failure.js";
 import { isOwnFrame } from "../trust.js";
 import { addressToUrl, parsePageUrl } from "./address.js";
 import type { AgentTab, BrowserQuestion } from "./agent/agent-browser.js";
@@ -152,7 +154,7 @@ const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWin
             webContents.send(BROWSER_EVENT.find);
         }
     });
-    webContents.loadFile(PAGE);
+    reportLoadFailure(webContents.loadFile(PAGE), "the browser panel");
 
     const replace = (page: PageView | undefined): void => {
         if (shown === page) {
@@ -302,7 +304,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         },
         onTabClosed: (id) => {
             agents.forget(id);
-            recorder.end(id);
+            void recorder.end(id);
         },
         openPage: (profile) => openPage(profile, downloads),
         revokeAccess: (profile, origin) => siteAccess.revokeMedia(profile, origin),
@@ -357,9 +359,9 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         }
     };
 
-    pruneRecordings();
+    void pruneRecordings();
     // An app can run for months.
-    setInterval(pruneRecordings, PRUNE_MS).unref();
+    setInterval(guarded(pruneRecordings), PRUNE_MS).unref();
 
     const drivers = new WeakMap<PageView, PageDriver>();
     const agentTab = (id: string, page: PageView): AgentTab => {
@@ -701,7 +703,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
                 options.log(`[browser] recording was switched ${enabled ? "on" : "off"}`);
 
                 if (!enabled) {
-                    recorder.endAll();
+                    void recorder.endAll();
                 }
             },
             watch: (listener) => {
@@ -724,7 +726,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
                     await signOut.settle();
                 }
             } catch (error) {
-                tellFailure(error);
+                void tellFailure(error);
 
                 return;
             }

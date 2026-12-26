@@ -25,13 +25,12 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isUniqueViolation, throwForbidden } from "../lib/error-helpers";
 import { systemDb } from "../lib/rls/scope";
-import type { StoredRow } from "../lib/stored-row";
 import { liveNoteState, type NoteAccess, type NoteState } from "./access";
 import { levelAtLeast, MAX_ACTIVE_DECISIONS, MAX_ACTIVE_NOTES, MAX_STANDING_DECISIONS, PROJECT_NOTE_REFUSALS } from "./limits";
 import { replacedPatch } from "./replaced";
 import { dayOf, isDecidedOn, noteRefusal } from "./text";
 
-export type NoteRow = StoredRow<Doc<"projectNotes">>;
+export type NoteRow = Doc<"projectNotes">;
 
 const notFound = () => new LunoraError("NOT_FOUND", "Project not found");
 const noteNotFound = () => new LunoraError("NOT_FOUND", "Note not found");

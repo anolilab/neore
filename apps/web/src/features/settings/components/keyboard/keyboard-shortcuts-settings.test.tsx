@@ -153,6 +153,17 @@ describe("KeyboardShortcutsSettings", () => {
         await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save Shortcuts" }).disabled).toBe(true));
     });
 
+    it("leaves a letter that is also a diff review key to the command it is bound to", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, toggleThreadRead: "j" } });
+        });
+        renderSettings();
+
+        recordShortcut("New Chat", "j");
+
+        await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save Shortcuts" }).disabled).toBe(false));
+    });
+
     it("does not offer Save while a binding is invalid", async () => {
         act(() => {
             useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, help: "not a shortcut" } });

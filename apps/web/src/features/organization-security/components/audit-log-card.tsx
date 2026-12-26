@@ -64,7 +64,7 @@ const AuditLogCard = ({ className, classNames }: SettingsCardProperties) => {
         } finally {
             setIsSaving(false);
             refresh();
-            queryClient.invalidateQueries({ queryKey: ["organization-audit-log", organizationId] });
+            void queryClient.invalidateQueries({ queryKey: ["organization-audit-log", organizationId] });
         }
     };
 
@@ -83,7 +83,7 @@ const AuditLogCard = ({ className, classNames }: SettingsCardProperties) => {
             showError(error as Error);
         } finally {
             setIsExporting(undefined);
-            queryClient.invalidateQueries({ queryKey: ["organization-audit-log", organizationId] });
+            void queryClient.invalidateQueries({ queryKey: ["organization-audit-log", organizationId] });
         }
     };
 

@@ -80,16 +80,20 @@ const HostFolderChip: FC<HostFolderChipProps> = ({ deviceId, folderId, folderLab
             return;
         }
 
-        const result = await openFolder({ deviceId, folderId, target });
+        try {
+            const result = await openFolder({ deviceId, folderId, target });
 
-        if (result === false) {
+            if (result === false) {
+                toast.error(sentences.failed);
+            } else if (!result.ok) {
+                toast.error(sentences[result.reason]);
+            }
+
+            // The last pick moves to the top of the list.
+            setLoaded({ deviceId, list: await listOpenTargets(deviceId) });
+        } catch {
             toast.error(sentences.failed);
-        } else if (!result.ok) {
-            toast.error(sentences[result.reason]);
         }
-
-        // The last pick moves to the top of the list.
-        setLoaded({ deviceId, list: await listOpenTargets(deviceId) });
     };
 
     return (
@@ -115,7 +119,7 @@ const HostFolderChip: FC<HostFolderChipProps> = ({ deviceId, folderId, folderLab
                     <DropdownMenuItem
                         key={target.id}
                         onClick={() => {
-                            open(target.id);
+                            void open(target.id);
                         }}
                     >
                         {target.id === FILES_TARGET ? t`File manager` : target.label}

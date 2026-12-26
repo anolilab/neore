@@ -57,7 +57,7 @@ const GalleryPage = () => {
 
     const handleWorkflowClick = (workflow: GalleryWorkflow) => {
         if (workflow.publicAccessToken) {
-            navigate({
+            void navigate({
                 to: "/workflow/shared/$token",
                 params: { token: workflow.publicAccessToken },
             });

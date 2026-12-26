@@ -8,6 +8,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { queueSeatSync } from "../billing/seats";
+import { requireTeamPlan } from "../billing/team-plan";
 import { MEMBERSHIP_LIMIT } from "../lib/constants";
 import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
@@ -94,6 +95,9 @@ export const joinByDomain = authMutation
         }
 
         const { organizationId } = offer;
+
+        await requireTeamPlan(ctx, organizationId);
+
         const { page: members } = await ctx.db.member.findMany({ consistency: "primary", limit: MEMBERSHIP_LIMIT, where: { organizationId } });
 
         if (members.length >= MEMBERSHIP_LIMIT) {

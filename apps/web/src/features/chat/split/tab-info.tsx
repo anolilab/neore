@@ -16,6 +16,7 @@ import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
 import { waitOf } from "@/features/chat/thread-list/lib/thread-state-rules";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import type { ThreadStatus } from "@/features/chat/thread-list/thread-status-icon";
+import { guarded } from "@/lib/guarded";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import { useParkedDraftStore } from "./composer-drafts";
@@ -149,7 +150,7 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
             }
 
             timer = setTimeout(
-                async () => {
+                guarded(async () => {
                     attempt += 1;
 
                     const resolved = await retryShardLookup();
@@ -166,7 +167,7 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
                     }
 
                     schedule();
-                },
+                }),
                 SHARD_RETRY_MS * 2 ** attempt,
             );
         };

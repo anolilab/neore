@@ -76,12 +76,31 @@ export const createWorld = async () => {
     const changes: Record<string, unknown>[] = [];
     /** The domains whose people may join, by organization (`auth/domain-join.ts`). */
     const openDomains = new Map<string, string>();
+    /** Set `fails` to make the plan reader throw, as an unreachable database does. */
+    const planRead = { fails: false };
     const auth = betterAuth({
         ...buildAuthOptions({
             auditSink: async (event) => {
                 changes.push({ ...event });
             },
             domainJoinReader: async (address) => openDomains.get(address.slice(address.lastIndexOf("@") + 1).toLowerCase()),
+            // What the Worker reads raw from D1 (`billing/team-plan.ts`), read here from the same rows.
+            teamPlanReader: async (organizationId, userId) => {
+                if (planRead.fails) {
+                    throw new Error("the plan could not be read");
+                }
+
+                const organization = db.organization!.find((row) => row.id === organizationId);
+                const members = db.member!.filter((row) => row.organizationId === organizationId);
+
+                return organization
+                    ? {
+                          baseTier: (organization.baseTier as null | string | undefined) ?? null,
+                          members: members.length,
+                          role: (members.find((row) => row.userId === userId)?.role as string | undefined) ?? null,
+                      }
+                    : null;
+            },
         }),
         // better-auth checks no origins under a test runner, unless told to.
         advanced: { cookiePrefix: "neore", disableOriginCheck: false },
@@ -167,6 +186,7 @@ export const createWorld = async () => {
         cookies,
         db,
         openDomains,
+        planRead,
         send,
         signIn: async (email: string) => {
             cookies.clear();

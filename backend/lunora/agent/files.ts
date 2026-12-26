@@ -25,8 +25,6 @@ import { systemDb } from "../lib/rls/scope";
 import { isUniqueChatFileKey, isUniqueChatFileKeyFor } from "../lib/chat-file-key";
 import { deleteStoredObjects } from "./client/object-deletes";
 import { ownedStorageKeys } from "../lib/storage-ownership";
-import { storedRow, storedRows } from "../lib/stored-row";
-
 /**
  * `.input()` takes the field RECORD, and `InferArgs` reads that same record, so
  * the validator and the handler's arg type cannot drift.
@@ -55,7 +53,7 @@ const findChatFile = async (context: Pick<MutationContext, "db">, hash: string, 
         where: filename ? { filename, hash } : { filename: { isNull: true }, hash },
     });
 
-    return page.find((row) => row.filename === filename && storedRow(row).discardingAt === undefined) ?? null;
+    return page.find((row) => row.filename === filename && row.discardingAt === undefined) ?? null;
 };
 
 /**
@@ -232,7 +230,7 @@ export async function addFileHandler(context: MutationContext, args: InferArgs<t
     // it (`changeRefcount`), as for a new row and for `useExistingFile`. Counting it here too kept it forever.
     // A row a delete marked first is not reused: this store writes its own.
     if (existingFile && (await claimForReuse(context, existingFile._id, Date.now()))) {
-        await ensureChatFileMetadata(context, storedRow(existingFile));
+        await ensureChatFileMetadata(context, existingFile);
         await grantFileAccess(context, existingFile._id, args.userId);
 
         // This store's own upload is not needed: its record becomes a delete due now, which the caller runs.
@@ -479,7 +477,7 @@ export const fileForUser = async (
     ctx: QueryCtx,
     args: { fileId: Id<"chatFiles">; threadId?: Id<"threads">; unlockProof: string | undefined; userId: string },
 ) => {
-    const row = storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } }));
+    const row = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
     const file = row
         ? {
               _id: row._id,
@@ -734,7 +732,7 @@ export const useExistingFile = internalMutation
             return null;
         }
 
-        await ensureChatFileMetadata(ctx, storedRow(file));
+        await ensureChatFileMetadata(ctx, file);
         await grantFileAccess(ctx, file._id, args.userId);
 
         return { fileId: file._id, storageId: file.storageId };
@@ -772,7 +770,7 @@ export const changeRefcount = async (context: MutationContext, previous: Id<"cha
             continue;
         }
 
-        const file = storedRow(await context.db.chatFiles.findFirst({ where: { _id: fileId } }));
+        const file = await context.db.chatFiles.findFirst({ where: { _id: fileId } });
 
         if (file && file.refcount > 0) {
             await patchRow(context.db, "chatFiles", file, refcountChange(file, file.refcount - 1));
@@ -790,7 +788,7 @@ export const changeRefcount = async (context: MutationContext, previous: Id<"cha
             continue;
         }
 
-        const file = storedRow(await context.db.chatFiles.findFirst({ where: { _id: fileId } }));
+        const file = await context.db.chatFiles.findFirst({ where: { _id: fileId } });
         // Conditional on no delete having marked the row: a reference that lands after the mark would name a row about to go.
         const counted =
             file === null ? null : await context.db.patchIf("chatFiles", fileId, { patch: { refcount: file.refcount + 1 }, where: { discardingAt: null } });
@@ -910,7 +908,7 @@ export const getFilesToDelete = internalQuery
             where: { refcount: 0 },
         });
 
-        return { continueCursor: page.continueCursor, isDone: page.isDone, page: storedRows(page.page) };
+        return { continueCursor: page.continueCursor, isDone: page.isDone, page: page.page };
     });
 
 /**
@@ -1007,7 +1005,7 @@ export const deleteFiles = internalMutation
 
         // One file at a time: a conditional write per file, and the D1 statements of a batch stay countable.
         for (const fileId of fileIds) {
-            const file = storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: fileId } }));
+            const file = await ctx.db.chatFiles.findFirst({ where: { _id: fileId } });
 
             if (!file) {
                 console.error(`File ${fileId} not found when deleting, skipping...`);
@@ -1055,7 +1053,7 @@ export const discardUnsavedFiles = internalMutation
 
         // One file at a time: each costs a handful of D1 statements, and a step stores only a few.
         for (const fileId of fileIds) {
-            const file = storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: fileId } }));
+            const file = await ctx.db.chatFiles.findFirst({ where: { _id: fileId } });
 
             if (!file || file.refcount > 0 || file.reusedAt !== undefined) {
                 continue;
@@ -1180,7 +1178,7 @@ export const markExtractionProcessing = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const file = storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } }));
+        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
 
         if (!file) {
             return null;
@@ -1206,7 +1204,7 @@ export const saveExtractedText = internalMutation
     })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
-        const file = storedRow(await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } }));
+        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
 
         if (!file) {
             return false;

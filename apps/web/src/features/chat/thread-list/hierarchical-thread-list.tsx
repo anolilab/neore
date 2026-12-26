@@ -935,7 +935,7 @@ const HierarchicalThreadList: FC<
 
                 // Use startTransition to make thread switch non-blocking
                 startTransition(() => {
-                    navigate({
+                    void navigate({
                         params: { threadId },
                         to: "/chat/$threadId",
                     });
@@ -1002,9 +1002,9 @@ const HierarchicalThreadList: FC<
             const safeThread = visibleThreadIds.find((id) => !selectedThreadIds.has(id));
 
             if (safeThread) {
-                navigate({ from: "/chat/$threadId", params: { threadId: safeThread }, search: { initialMessage: undefined }, to: "/chat/$threadId" });
+                void navigate({ from: "/chat/$threadId", params: { threadId: safeThread }, search: { initialMessage: undefined }, to: "/chat/$threadId" });
             } else {
-                navigate({ from: "/chat/$threadId", search: {}, to: "/chat" });
+                void navigate({ from: "/chat/$threadId", search: {}, to: "/chat" });
             }
         }
 

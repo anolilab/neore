@@ -187,7 +187,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                 return;
             }
 
-            (async () => {
+            void (async () => {
                 try {
                     await toggleVisibilityMutation({ isPublic, threadId: actualThreadId });
                     toast.success(isPublic ? t`Chat made public` : t`Chat made private`);

@@ -42,7 +42,7 @@ export const useToken = <TAuthClient extends AnyAuthClient>(authClient: TAuthCli
     const payload = useMemo(() => (data ? decodeJwt(data.token) : null), [data]);
 
     const onRefetch = useEffectEvent(() => {
-        refetch();
+        void refetch();
     });
 
     useEffect(() => {

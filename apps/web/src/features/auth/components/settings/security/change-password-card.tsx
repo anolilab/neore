@@ -6,6 +6,8 @@ import { useAppForm } from "@neore/ui/components/form";
 import PasswordInput from "@neore/ui/components/form/password-input";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
+import { useQueryClient } from "@tanstack/react-query";
+import { use } from "react";
 import * as z from "zod";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -16,7 +18,9 @@ import { useListAccounts } from "@/features/auth/hooks/account-management";
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import useCaptcha from "@/features/auth/hooks/use-captcha";
 import useCredentialChangeBlock from "@/features/auth/hooks/use-credential-change-block";
+import { AuthQueryContext } from "@/features/auth/lib/auth-query-provider";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { MIN_PASSWORD_LENGTH } from "@/features/auth/lib/password-rules";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 
 import type { PasswordValidation } from "../../../types/form-validation-types";
@@ -59,6 +63,8 @@ const ChangePasswordCardContent = ({
     const passwordValidation = { ...contextPasswordValidation, ...passwordValidationProperty };
 
     const { data: sessionData } = useSession(authClient);
+    const queryClient = useQueryClient();
+    const { listSessionsKey, sessionKey } = use(AuthQueryContext);
     const { captchaRef, getCaptchaHeaders, resetCaptcha } = useCaptcha();
 
     const formSchema = z
@@ -89,7 +95,7 @@ const ChangePasswordCardContent = ({
 
                       return schema;
                   })()
-                : z.string().optional(),
+                : z.string(),
             currentPassword: (() => {
                 let schema = z.string().min(1, {
                     message: t`Current password is required`,
@@ -120,11 +126,9 @@ const ChangePasswordCardContent = ({
                     message: t`New password is required`,
                 });
 
-                if (passwordValidation?.minLength) {
-                    schema = schema.min(passwordValidation.minLength, {
-                        message: t`Password is too short`,
-                    });
-                }
+                schema = schema.min(passwordValidation.minLength ?? MIN_PASSWORD_LENGTH, {
+                    message: t`Password is too short`,
+                });
 
                 if (passwordValidation?.maxLength) {
                     schema = schema.max(passwordValidation.maxLength, {
@@ -167,6 +171,9 @@ const ChangePasswordCardContent = ({
                 });
 
                 form.reset();
+
+                // The change ended every session and started a new one here, so the list below and this session's id are old.
+                await Promise.all([queryClient.invalidateQueries({ queryKey: sessionKey }), queryClient.invalidateQueries({ queryKey: listSessionsKey })]);
             } catch (error) {
                 toast({
                     message: getLocalizedError({ error, t }),
@@ -175,7 +182,7 @@ const ChangePasswordCardContent = ({
             }
         },
         validators: {
-            onChange: ({ value }) => formSchema.safeParse(value),
+            onChange: formSchema,
         },
     });
 
@@ -211,11 +218,6 @@ const ChangePasswordCardContent = ({
                 });
             }
         },
-        validators: {
-            onChange: () => {
-                return { data: {}, success: true };
-            },
-        },
     });
 
     const credentialsLinked = accounts?.some((accumulator) => accumulator.providerId === "credential");
@@ -227,7 +229,7 @@ const ChangePasswordCardContent = ({
                     onSubmit={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        setPasswordForm.handleSubmit();
+                        void setPasswordForm.handleSubmit();
                     }}
                 >
                     <SettingsCard
@@ -252,7 +254,7 @@ const ChangePasswordCardContent = ({
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
             >
                 <SettingsCard

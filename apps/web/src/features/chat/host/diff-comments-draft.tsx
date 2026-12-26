@@ -30,7 +30,7 @@ const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ tak
     const { data: session } = useQuery(crpc.acp.functions.getHostSession.queryOptions({ threadId }));
     const { data: live } = useQuery(crpc.chat.streaming.getActiveStreamForThread.queryOptions({ threadId: threadId as Id<"threads"> }));
     const running = live !== null && live !== undefined;
-    // As in the composer: a chat whose session ended before its agent opened still takes a message, which opens a new session.
+    // As in the composer: a chat whose ended session can be reopened still takes a message, which opens a new session.
     const ended = session?.status === "ended" && (session.canReopen ?? session.canResumeFork) !== true;
     const count = comments.length;
     const edited = useEditedReviewMessage(threadId);
@@ -109,7 +109,7 @@ const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ tak
                         <Button
                             disabled={!composed.ok || sending || running || ended}
                             onClick={() => {
-                                send();
+                                void send();
                             }}
                             size="sm"
                             type="button"

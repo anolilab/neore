@@ -1,5 +1,5 @@
 import type { StartedChat } from "./chat-api";
-import { ChatError, isClientMessageIdReused, isStartInProgress } from "./chat-api";
+import { ChatError, isClientMessageIdReused, isSessionStarting, isStartInProgress } from "./chat-api";
 
 /**
  * The `clientMessageId` of a send: the id of the returned prompt it resends (a retry, which the server answers with the
@@ -11,7 +11,13 @@ export const clientMessageIdFor = (returned: { clientMessageId: string | null } 
 /** How long a send whose first try is still being saved (409) is waited for: past the server's 2-minute lease, after which it is resumed. */
 export const START_IN_PROGRESS_WAIT_MS = 150_000;
 
-/** The pause between tries while the first one is still being saved. */
+/**
+ * How long a send whose chat's agent is still opening (409 `session_starting`) is waited for: past the minute a computer has to take a start and the two its
+ * agent then has to open. A try after that is told what became of the session.
+ */
+export const SESSION_STARTING_WAIT_MS = 200_000;
+
+/** The pause between tries while the first one is still being saved, or the agent is still opening. */
 export const START_IN_PROGRESS_RETRY_MS = 3000;
 
 /** The pauses before each retry of a send whose outcome is unknown (a timeout, a dropped connection, a 5xx). */
@@ -25,7 +31,7 @@ const isUnknownOutcome = (error: unknown): boolean => !(error instanceof ChatErr
 
 /**
  * How long to wait before trying a failed send again, or `undefined` when it must not be: a 409 `chat_start_in_progress`
- * is waited out until {@link START_IN_PROGRESS_WAIT_MS}, a try with no answer is retried after each of
+ * is waited out until {@link START_IN_PROGRESS_WAIT_MS}, a 409 `session_starting` until {@link SESSION_STARTING_WAIT_MS}, a try with no answer is retried after each of
  * {@link START_UNKNOWN_RETRY_DELAYS_MS}, and anything else (a refusal, a 422 `client_message_id_reused`) ends it.
  */
 const retryDelay = (error: unknown, { elapsedMs, unknownRetries }: { elapsedMs: number; unknownRetries: number }): number | undefined => {
@@ -37,12 +43,17 @@ const retryDelay = (error: unknown, { elapsedMs, unknownRetries }: { elapsedMs: 
         return elapsedMs < START_IN_PROGRESS_WAIT_MS ? START_IN_PROGRESS_RETRY_MS : undefined;
     }
 
+    if (isSessionStarting(error)) {
+        return elapsedMs < SESSION_STARTING_WAIT_MS ? START_IN_PROGRESS_RETRY_MS : undefined;
+    }
+
     return isUnknownOutcome(error) ? START_UNKNOWN_RETRY_DELAYS_MS[unknownRetries] : undefined;
 };
 
 /**
  * Starts the chat, trying the same send (`attempt`, which reuses one `clientMessageId`) again while that is safe:
  * - a 409 `chat_start_in_progress` (the first try is still being saved) is waited out, never shown as a failure;
+ * - a 409 `session_starting` (the chat's coding agent is still opening) is waited out too, so the message goes by itself once the agent is ready;
  * - a try with no answer is sent again, up to the delays in {@link START_UNKNOWN_RETRY_DELAYS_MS};
  * - a refusal, a 422 `client_message_id_reused` and a stop (`signal`) end it at once.
  * A resend the server already took answers like a first send, with `duplicate: true` and that send's ids.

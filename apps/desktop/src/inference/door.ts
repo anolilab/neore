@@ -17,6 +17,7 @@ import type { AddressInfo } from "node:net";
 import type { LocalRefusal } from "@neore/ai/models";
 import { localRefusalOf } from "@neore/ai/models";
 
+import { guarded } from "../guarded";
 import type { ServerEndpoint } from "./client";
 import { lanRequest, readText, rootOf } from "./client";
 import type { FailureCause, RequestEntry } from "./log";
@@ -248,9 +249,16 @@ export class Door {
 
     /** Opens on `port`, or on a free one when that is taken or none is named. */
     public async open(port = 0): Promise<number> {
-        const server = createServer(async (request, response) => {
-            await this.#serve(request, response);
-        });
+        const server = createServer(
+            guarded(
+                async (request: IncomingMessage, response: ServerResponse) => {
+                    await this.#serve(request, response);
+                },
+                (_error, _request, response) => {
+                    response.destroy();
+                },
+            ),
+        );
         const listen = async (wanted: number): Promise<void> => {
             await new Promise<void>((resolve, reject) => {
                 server.once("error", reject);

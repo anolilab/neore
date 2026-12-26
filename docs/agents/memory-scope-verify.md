@@ -1,7 +1,7 @@
 # Memory scope key: the read-back of the index
 
-Why: a vector the scope walk patched is upserted to the index after the commit, and a failed upsert is logged and not retried
-(`docs/agents/lunora-upstream.md`). A finished walk therefore does not say the index holds the keys, so retrieval filters on
+Why: a vector the scope walk patched is upserted to the index after the commit, and a failed upsert is retried for hours and then
+given up on (`docs/agents/lunora-upstream.md`). A finished walk therefore does not say the index holds the keys, so retrieval filters on
 `memory_scope` only with a done walk and a `verified:<ms>` marker (claim `memory-vector-scope-verified`).
 
 How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`):

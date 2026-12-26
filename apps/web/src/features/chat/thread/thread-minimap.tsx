@@ -142,7 +142,7 @@ const ThreadMinimap: FC<ThreadMinimapProps> = ({ className, turnKeys = true }) =
                 reReadWhenIdle.current = threadId;
             }
 
-            queryClient.invalidateQueries({ queryKey: crpc.chat.prompt_outline.getThreadPromptOutline.queryKey({ threadId: threadId as Id<"threads"> }) });
+            void queryClient.invalidateQueries({ queryKey: crpc.chat.prompt_outline.getThreadPromptOutline.queryKey({ threadId: threadId as Id<"threads"> }) });
         }
     }, [loadedItems, threadId, isStreaming, queryClient, crpc]);
 
@@ -159,7 +159,7 @@ const ThreadMinimap: FC<ThreadMinimapProps> = ({ className, turnKeys = true }) =
             return;
         }
 
-        queryClient.invalidateQueries({ queryKey: crpc.chat.prompt_outline.getThreadPromptOutline.queryKey({ threadId: threadId as Id<"threads"> }) });
+        void queryClient.invalidateQueries({ queryKey: crpc.chat.prompt_outline.getThreadPromptOutline.queryKey({ threadId: threadId as Id<"threads"> }) });
     }, [isStreaming, threadId, queryClient, crpc]);
 
     // The shortcuts work with too few prompts for a rail and on a screen too narrow for one, so they are not the rail's.

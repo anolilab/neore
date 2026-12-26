@@ -129,7 +129,7 @@ const DeleteAccountDialog = ({ classNames, onOpenChange, ...properties }: Delete
                         onSubmit={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            form.handleSubmit();
+                            void form.handleSubmit();
                         }}
                     >
                         <DialogFooter className={classNames?.dialog?.footer}>

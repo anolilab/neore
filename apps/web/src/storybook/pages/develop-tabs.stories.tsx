@@ -132,6 +132,20 @@ export const FilesDiffOpen: Story = {
     },
 };
 
+/** Going to the last file by key scrolls the page inside its frame, never the frame: nobody could scroll that back. */
+export const FilesReviewKeys: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    play: async ({ canvas }) => {
+        const row = await canvas.findByRole("button", FILE_ROW, PAGE_WAIT);
+
+        await lunoraIdle();
+        row.focus();
+        await userEvent.keyboard("nnnnn");
+        await expect(canvas.getByRole("button", { name: /public\/sidebar-empty\.png/ })).toHaveFocus();
+        await expect(canvas.getByRole("main").scrollTop).toBe(0);
+    },
+};
+
 /** Long lines break instead of scrolling sideways; the toolbar's menu has every choice by name. */
 export const FilesDiffWrapped: Story = {
     args: { levels: LEVELS, url: at("files") },
