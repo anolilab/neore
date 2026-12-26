@@ -12,7 +12,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { claimFence, claimRow, recordClaimResult } from "../../lib/claim-once";
 import { decryptKey } from "../../lib/encryption";
-import { setShardRoute, shardRouteKey } from "../../lib/shard-routes";
+import { deleteLapsedRoutes, setShardRoute } from "../../lib/shard-routes";
 import { signDevicePayload } from "./signing";
 
 const SCOPE = "device-removed";
@@ -25,22 +25,12 @@ interface RemovalNotice {
     signature: string;
 }
 
-/** Deletes the owner's routes to notices that have lapsed, so they do not grow with each removal. */
-const dropLapsedRoutes = async (ctx: Pick<MutationCtx, "db">, ownerId: string, now: number): Promise<void> => {
-    const { page } = await ctx.db.shardRoutes.findMany({
-        limit: 100,
-        // Every key of this kind: `;` is the character after `:`.
-        where: { createdAt: { lt: now - REMOVAL_NOTICE_TTL_MS }, key: { gte: shardRouteKey("device-removed", ""), lt: "device-removed;" }, ownerId },
-    });
-
-    for (const row of page) {
-        await ctx.db.delete("shardRoutes", row._id);
-    }
-};
-
-/** Signs and keeps the notice, while the secret is still there. A secret that cannot be read never keeps a computer from being removed. */
+/**
+ * Signs and keeps the notice, while the secret is still there. A secret that cannot be read never keeps a computer from being removed. A machine paired by code
+ * and a browser get none: they run no coding agents and never post to the ingest, the one route that gives a notice out.
+ */
 export const recordRemovalNotice = async (ctx: Pick<MutationCtx, "db" | "now">, device: Doc<"devices">): Promise<void> => {
-    if (device.encryptedSecret === undefined) {
+    if (device.encryptedSecret === undefined || device.transport === "headless" || device.transport === "extension") {
         return;
     }
 
@@ -63,7 +53,8 @@ export const recordRemovalNotice = async (ctx: Pick<MutationCtx, "db" | "now">, 
         await recordClaimResult(ctx, SCOPE, deviceId, claimedAt, JSON.stringify(notice));
     }
 
-    await dropLapsedRoutes(ctx, device.userId, ctx.now);
+    // The owner's routes to notices that have lapsed go here, so they do not grow with each removal.
+    await deleteLapsedRoutes(ctx, "device-removed", device.userId, ctx.now - REMOVAL_NOTICE_TTL_MS);
     await setShardRoute(ctx, "device-removed", deviceId, device.userId, { primary: true });
 };
 

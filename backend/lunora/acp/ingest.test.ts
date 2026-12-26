@@ -2347,6 +2347,44 @@ describe("stopping and revoking", () => {
             expect(answers.map(({ json, status }) => [status, Object.keys(json), json.error])).toEqual(answers.map(() => [401, ["error"], "unauthorized"]));
         });
 
+        it("is kept for what runs coding agents, and a removal drops the routes to the owner's lapsed ones and no others", async () => {
+            const devicesOfKinds = { browser: await pair(ownerId), desktop: await pair(ownerId), machine: await pair(ownerId) };
+            const routes = async (): Promise<string[]> =>
+                await harness.run(async (ctx: any) => {
+                    const { page } = await ctx.db.shardRoutes.findMany({ where: { ownerId } });
+
+                    return page.map(({ key }: { key: string }) => key).filter((key: string) => key.startsWith("device-removed") || key.endsWith("-old"));
+                });
+
+            await harness.run(async (ctx: any) => {
+                await ctx.db.patch("devices", devicesOfKinds.browser.deviceId, { transport: "extension" });
+                await ctx.db.patch("devices", devicesOfKinds.machine.deviceId, { transport: "headless" });
+
+                for (const [key, createdAt] of [
+                    ["device-removed:lapsed", 1],
+                    ["device-removed:kept", Date.now()],
+                    ["device:paired-old", 1],
+                    ["messenger:connection-old", 1],
+                ] as const) {
+                    await ctx.db.insert("shardRoutes", { createdAt, key, ownerId });
+                }
+            });
+
+            for (const { deviceId } of Object.values(devicesOfKinds)) {
+                await as(ownerId).mutation(devices.revokeDevice as never, { deviceId } as never);
+            }
+
+            await expect(routes()).resolves.toEqual(
+                expect.arrayContaining([
+                    "device-removed:kept",
+                    `device-removed:${devicesOfKinds.desktop.deviceId}`,
+                    "device:paired-old",
+                    "messenger:connection-old",
+                ]),
+            );
+            await expect(routes()).resolves.toHaveLength(4);
+        });
+
         it("is not given out while the computer is still paired, as after a removal that did not happen", async () => {
             const device = await pair(ownerId);
             const { recordRemovalNotice } = await import("../devices/lib/removal-notice");

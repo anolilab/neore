@@ -38,9 +38,9 @@ import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
 import { collectMedia, imageReferences } from "./media";
 import type { PlanEntry } from "./plan";
-import { readCapped } from "./registry";
+import type { RemovedDevices } from "./removed-devices";
 import { SessionLink } from "./session-link";
-import { isRecord, postSigned } from "./signed-post";
+import { answerFields, isRecord, postSigned } from "./signed-post";
 import { MAX_TOOL_OUTPUT_CHARS } from "./tool-output";
 import type { ChannelHost } from "./turn-channel";
 import { TurnChannel } from "./turn-channel";
@@ -59,9 +59,6 @@ const REFUSED_STATUSES = new Set([400, 403, 413]);
 /** How often the backend is asked whether the chats of idle sessions are gone, and how long an answer may take: a start can wait on it. */
 export const SESSION_CHECK_MS = 60_000;
 const SESSION_CHECK_TIMEOUT_MS = 5000;
-
-/** A refusal is a word, or the notice of a removal: an answer past this is not ours. */
-const MAX_REFUSAL_BYTES = 16 * 1024;
 
 /** How many times a start report (a worktree that could not be made, an agent that is signed out) is posted before it is given up on (the backend then ends the session without it). */
 const START_REPORT_ATTEMPTS = 3;
@@ -143,13 +140,13 @@ export interface PosterOptions {
 
     /**
      * What a removal of this computer from the account does. `holds` checks the backend's signed notice (`DeviceCore.removalNoticeHolds`); only one that holds
-     * calls `stop`, once for a pairing. No other answer does: not a bare 401, an error, a timeout or a body that says so without the signature. `stop` puts the
-     * device among the removed ones before it returns, and nothing is posted for one of those (`known`, `RemovedDevices`).
+     * puts the device among the `removed` ones, for which nothing is posted, and then calls `onRemoved`, once for a pairing. No other answer does: not a bare
+     * 401, an error, a timeout or a body that says so without the signature.
      */
     removal?: {
         holds: (deviceId: string, payload: string, signature: string) => boolean;
-        known: (deviceId: string) => boolean;
-        stop: (deviceId: string) => void;
+        onRemoved: (deviceId: string) => void;
+        removed: RemovedDevices;
     };
     /** Ends the agent of a session whose chat is gone (`AcpManager.closeIdle`). Without it, nothing is asked. */
     sessionOver?: (sessionId: string) => Promise<void>;
@@ -310,6 +307,9 @@ export class HostPoster implements SessionObserver {
      * Asks the backend about each session that is idle here whether its chat still needs it, and ends the agent of one whose chat was deleted or
      * taken over elsewhere. An idle session posts nothing, so its agent would otherwise run on for as long as the app does. Only a clear yes ends
      * one: no answer (offline, asleep, a backend that does not know the question) leaves it for the next time. Never throws.
+     *
+     * The question is also how a computer without a running turn learns that it was removed (`isOver`). A session whose open was refused stays local and has no
+     * chat to ask about, so when there is no other, one of those asks: for the notice alone, whatever else the answer says.
      */
     public async checkSessions(): Promise<void> {
         const { sessionOver } = this.options;
@@ -320,10 +320,17 @@ export class HostPoster implements SessionObserver {
         }
 
         const idle = new Set<string>();
+        let local: string | undefined;
 
         for (const [sessionId, link] of this.sessions) {
-            if (typeof link.threadId === "string" && !link.isClosed) {
+            if (link.isClosed) {
+                continue;
+            }
+
+            if (typeof link.threadId === "string") {
                 idle.add(sessionId);
+            } else if (link.threadId === null) {
+                local = sessionId;
             }
         }
 
@@ -331,10 +338,14 @@ export class HostPoster implements SessionObserver {
             idle.delete(channel.sessionId);
         }
 
+        const asking = local !== undefined && idle.size === 0 ? [local] : [...idle];
+
         await Promise.all(
-            Array.from(idle, async (sessionId) => {
+            asking.map(async (sessionId) => {
                 try {
-                    if (await this.isOver(sessionId, deviceId)) {
+                    const isOver = await this.isOver(sessionId, deviceId);
+
+                    if (isOver && idle.has(sessionId)) {
                         await sessionOver(sessionId);
                     }
                 } catch (error) {
@@ -1094,9 +1105,7 @@ export class HostPoster implements SessionObserver {
         const response = await postSigned(this.options, this.options.endpoint, payload, SESSION_CHECK_TIMEOUT_MS);
 
         if (response.status === 401) {
-            const refusal: unknown = JSON.parse(await readCapped(response, MAX_REFUSAL_BYTES));
-
-            this.noteRemoval(isRecord(refusal) ? refusal : {});
+            this.noteRemoval(await answerFields(response));
 
             return false;
         }
@@ -1107,9 +1116,9 @@ export class HostPoster implements SessionObserver {
             return false;
         }
 
-        const body: unknown = await response.json();
+        const { ended } = await answerFields(response);
 
-        return isRecord(body) && body.ended === true;
+        return ended === true;
     }
 
     private bindThread(sessionId: string, threadId: string): void {
@@ -1341,7 +1350,7 @@ export class HostPoster implements SessionObserver {
     private isRemoved(): boolean {
         const deviceId = this.options.deviceId();
 
-        return deviceId !== undefined && this.options.removal?.known(deviceId) === true;
+        return deviceId !== undefined && this.options.removal?.removed.has(deviceId) === true;
     }
 
     /** Whether a 401 brought the signed notice that this computer was removed; the first time, its agents are stopped. */
@@ -1361,9 +1370,10 @@ export class HostPoster implements SessionObserver {
         }
 
         // Two posts can be out at once: the agents are stopped for the first answer.
-        if (!this.isRemoved()) {
+        if (!removal.removed.has(deviceId)) {
             this.options.log?.("[acp-host] this computer was removed from the account; its coding agents are stopped");
-            removal.stop(deviceId);
+            removal.removed.add(deviceId);
+            removal.onRemoved(deviceId);
         }
 
         return true;
@@ -1376,15 +1386,7 @@ export class HostPoster implements SessionObserver {
         }
 
         const response = await postSigned(this.options, this.options.endpoint, payload, REQUEST_TIMEOUT_MS);
-        let body: unknown = null;
-
-        try {
-            body = await response.json();
-        } catch {
-            // Not JSON (a proxy's error page): the status below decides.
-        }
-
-        const fields = isRecord(body) ? body : {};
+        const fields = await answerFields(response);
 
         if (response.status === 401) {
             return this.noteRemoval(fields) ? { kind: "refused" } : this.unauthorizedResult();

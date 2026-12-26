@@ -10014,6 +10014,10 @@ msgstr "编程智能体 — Claude Code 和 Codex 在一个窗口中"
 msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."
 msgstr "如果该设备上的桌面应用是最新版本，在其上运行的编程代理会在大约一分钟内停止。如果设备处于离线状态，它们会继续运行，直到设备重新连接。"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Coding agents running on it stop within about a minute if the desktop app that connects to it is up to date. If that computer is offline, they go on until it connects again."
+msgstr "如果连接到它的桌面应用是最新版本，在其上运行的编程代理会在大约一分钟内停止。如果那台电脑处于离线状态，它们会继续运行，直到那台电脑重新连接。"
+
 #. placeholder {0}: device.name
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents you can start on {0}"

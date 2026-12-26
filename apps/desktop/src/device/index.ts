@@ -587,20 +587,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /**
      * The account removed this computer, which the backend proved (`HostPoster`): every coding agent of the pairing ends, with what it runs, and so do the
-     * clones, the commits, the shell jobs and a sign-in another device started. Nothing of the person's is deleted and the pairing stays until they unpair here: a removal from afar must not
-     * clear this computer. Servers are removed with it on the web, and each one's own poster learns it.
+     * clones, the commits, the shell jobs and a sign-in another device started. Nothing of the person's is deleted and the pairing stays until they unpair
+     * here: a removal from afar must not clear this computer. Servers are removed with it on the web: none starts an agent from now on, and the poster of one
+     * that runs some learns it by itself.
      */
-    const endRemovedPairing = async (deviceId: string): Promise<void> => {
-        if (requireTransport().status().deviceId !== deviceId) {
-            return;
-        }
-
-        removed.add(deviceId);
+    const endRemovedPairing = async (): Promise<void> => {
         cloneRuns.abortAll();
         state.signIn?.cancelRemote();
         send(state.local?.webContents, LOCAL_EVENT.changed);
 
-        const ended = await Promise.allSettled([state.acp?.closeUnapproved({ agents: [], consents: [] }), requireCore().stopShellJobs()]);
+        const ended = await Promise.allSettled([state.acp?.closeAll(), requireCore().stopShellJobs()]);
 
         for (const result of ended) {
             if (result.status === "rejected") {
@@ -612,11 +608,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** The settings as the window shows them, with what only this process knows: which pairings the account has removed. */
     const settingsView = (): SettingsView => {
         const view = requireTransport().settingsGet();
+        const isRemoved = isPairingRemoved();
 
         return {
             ...view,
-            hosts: view.hosts.map((host) => removed.has(host.deviceId) ? { ...host, isRemoved: true } : host),
-            ...isPairingRemoved() && { isRemoved: true },
+            hosts: view.hosts.map((host) => isRemoved || removed.has(host.deviceId) ? { ...host, isRemoved: true } : host),
+            ...isRemoved && { isRemoved: true },
         };
     };
 
@@ -647,10 +644,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             },
             removal: {
                 holds: (deviceId, payload, signature) => core.removalNoticeHolds(deviceId, payload, signature),
-                known: (deviceId) => removed.has(deviceId),
-                stop: (deviceId) => {
-                    void endRemovedPairing(deviceId);
+                onRemoved: () => {
+                    void endRemovedPairing();
                 },
+                removed,
             },
             sessionOver: async (sessionId) => await state.acp?.closeIdle(sessionId),
             sign: (payload) => core.signTurn(payload),
@@ -936,6 +933,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             gate: coreGate(core),
             ...gatewayUrl !== undefined && { gatewayUrl },
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
+            isComputerRemoved: isPairingRemoved,
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
             onQuota: (source, pools) => options.quotas?.note(source, pools),
@@ -1085,11 +1083,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         sweep.runQuietly().catch(() => {});
     };
 
-    // A clone or a commit that reaches here while an unpair is under way began after its sweep of the running ones: it is stopped at once.
+    // A clone, a commit, a move or a handoff that reaches here while an unpair is under way, or once the account removed this computer, began after the sweep
+    // of the running ones (it may have waited for its folder's lock): it is stopped at once.
     const beginRun = (callId: string, folderPath?: string): AbortSignal => {
         const signal = cloneRuns.begin(callId, folderPath);
 
-        if (unpairing) {
+        if (unpairing || isPairingRemoved()) {
             cloneRuns.cancel(callId);
         }
 

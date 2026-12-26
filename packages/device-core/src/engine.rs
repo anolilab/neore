@@ -1361,24 +1361,15 @@ impl DeviceState {
     /// Whether `payload` is the backend's signed notice that this computer, or the named server, was removed from the account. False for
     /// every doubt: another device, a signature that does not hold, a pairing that is gone, a secret the keychain does not give.
     pub fn removal_notice_holds(&self, device_id: &str, payload: &str, signature: &str) -> bool {
-        let settings = self.settings();
-        let secret = match settings
-            .hosts
-            .iter()
-            .find(|host| host.device_id == device_id)
-        {
-            Some(host) => host.secret.clone(),
-            None => match usable_pairing(&settings) {
-                Ok(pairing) if pairing.device_id == device_id => pairing.secret,
-                _ => return false,
-            },
-        };
         let signed = envelope::Signed {
             payload: payload.to_owned(),
             signature: signature.to_owned(),
         };
 
-        !secret.is_empty() && envelope::removal_notice_holds(&secret, device_id, &signed)
+        self.signer_for(&signed).is_ok_and(|signer| {
+            signer.device_id == device_id
+                && envelope::removal_notice_holds(&signer.secret, device_id, &signed)
+        })
     }
 
     /// Signs one request to the backend's device upload route. Only a payload that names itself an upload request

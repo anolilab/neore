@@ -257,20 +257,23 @@ const press = async (element: HTMLElement): Promise<void> => {
 };
 const renderRow = (reconnect?: Reconnect) => render(rowElement(reconnect, false));
 
+/** Under what condition the dialog says that the coding agents stop. */
+const STOP_CONDITION = /stop within about a minute (.+?)\./u;
+
 describe("<DeviceRow> removal", () => {
     it.each([
-        ["a computer with the desktop app", undefined, true],
-        ["a server over SSH", "ssh", false],
-        ["a machine paired by code", "headless", false],
-        ["the browser", "extension", false],
-    ])("says what happens to running coding agents for %s only where it is true", async (_kind, transport, isTold) => {
+        ["a computer with the desktop app", undefined, "if its desktop app is up to date"],
+        ["a server over SSH", "ssh", "if the desktop app that connects to it is up to date"],
+        ["a machine paired by code, which runs none", "headless", undefined],
+        ["the browser, which runs none", "extension", undefined],
+    ])("says what happens to the coding agents of %s", async (_kind, transport, told) => {
         render(rowElement(undefined, undefined, { ...sshServer, transport }));
         await press(screen.getByRole("button", { name: "Remove" }));
 
         const dialog = await screen.findByRole("alertdialog");
 
         expect(dialog.textContent).toContain("The agent can no longer ask this device for anything.");
-        expect(dialog.textContent?.includes("its desktop app is up to date")).toBe(isTold);
+        expect(STOP_CONDITION.exec(dialog.textContent ?? "")?.[1]).toBe(told);
     });
 });
 

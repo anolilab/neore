@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { HostEvent, PosterOptions } from "./ingest";
 import { HostPoster, KEEPALIVE_MS, MAX_STATE_ATTEMPTS, newerPending, POST_INTERVAL_MS } from "./ingest";
+import { RemovedDevices } from "./removed-devices";
 
 interface Post {
     carriesHandoff?: boolean;
@@ -1296,10 +1297,10 @@ describe("a computer the backend no longer knows", () => {
             const stopped: string[] = [];
             const host = poster(undefined, undefined, {
                 holds: (deviceId, payload, signature) => deviceId === paired && payload === NOTICE.payload && signature === NOTICE.signature,
-                known: (deviceId) => stopped.includes(deviceId),
-                stop: (deviceId) => {
+                onRemoved: (deviceId) => {
                     stopped.push(deviceId);
                 },
+                removed: new RemovedDevices(path.join(scratch, "removed.json"), () => {}),
             });
 
             return { host, stopped };
@@ -1357,6 +1358,46 @@ describe("a computer the backend no longer knows", () => {
 
             expect(stopped).toEqual(["dev1"]);
             expect(backend.posts.filter(({ post }) => post.check === true)).toHaveLength(1);
+        });
+
+        it("learns it from a session whose open was refused, when there is no other", async () => {
+            const { host, stopped } = removable();
+
+            answering({ error: "access_refused" }, 403);
+            await open(host);
+            await open(host, "s2");
+            answering(NOTICE);
+            await host.checkSessions();
+
+            expect(stopped).toEqual(["dev1"]);
+            expect(backend.posts.filter(({ post }) => post.check === true)).toHaveLength(1);
+        });
+
+        it("asks for a session whose open was refused only while it is open and no other can, and never ends it for the answer", async () => {
+            const { host, stopped } = removable();
+            const asked = () => backend.posts.filter(({ post }) => post.check === true).map(({ post }) => post.sessionId);
+
+            answering({ error: "access_refused" }, 403);
+            await open(host);
+            answering({ ended: true, next: 0 }, 200);
+            await host.checkSessions();
+
+            expect(asked()).toEqual(["s1"]);
+            expect(over).toEqual([]);
+
+            backend.respond = undefined;
+            await open(host, "s2");
+            await host.checkSessions();
+
+            expect(asked()).toEqual(["s1", "s2"]);
+
+            host.sessionEnded("s1");
+            host.sessionEnded("s2");
+            await settle();
+            await host.checkSessions();
+
+            expect(asked()).toEqual(["s1", "s2"]);
+            expect(stopped).toEqual([]);
         });
 
         it("reads no more of a refusal than a notice can hold, and counts none of an idle session's towards a revoked computer", async () => {

@@ -36,6 +36,8 @@ let created: ServerAgents[];
 let records: ServerRecord[] | undefined;
 /** The account has removed the server: every post is answered with the notice. */
 let isRemoved: boolean;
+/** The backend refuses to open a session: it stays on this computer. */
+let isOpenRefused: boolean;
 /** Set once the core has dropped a server: its secret is gone, so nothing can be signed for it any more. */
 let secretGone: boolean;
 /** What the core was asked to check on a server before an agent started there, in order with the starts. */
@@ -65,6 +67,10 @@ const backend = async (url: URL | string, init?: RequestInit): Promise<Response>
 
     if (isRemoved) {
         return Response.json({ error: "device_removed", payload: "notice", signature: "signed as srv-1" }, { status: 401 });
+    }
+
+    if (isOpenRefused) {
+        return Response.json({ error: "access_refused" }, { status: 403 });
     }
 
     if (post.threadId === undefined) {
@@ -149,6 +155,7 @@ const setup = (extra: Partial<ServerAgentsOptions> = {}): { remote: RemoteAgents
         fetch: backend as typeof fetch,
         finished: () => {},
         gate: declineGate,
+        isComputerRemoved: () => false,
         onChange: () => {},
         remote,
         removed: new RemovedDevices(`${scratch.dir}/removed.json`, () => {}),
@@ -171,6 +178,7 @@ beforeEach(() => {
     children = new Map();
     created = [];
     records = undefined;
+    isOpenRefused = false;
     isRemoved = false;
     secretGone = false;
     events = [];
@@ -340,6 +348,32 @@ describe("coding agents on a server", () => {
 
         expect(again.isRemoved(SERVER)).toBe(true);
         await expect(again.get(SERVER).acp.startSession("fake", "Fake on build-box", scratch.work)).rejects.toThrow("removed from your account");
+    });
+
+    it("stops the agents of a removed server whose only session the backend had refused to open", async () => {
+        const { servers } = setup();
+        const runtime = servers.get(SERVER);
+
+        isOpenRefused = true;
+        await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-2", threadId: "thread-2" });
+        await expect.poll(() => posts.length).toBeGreaterThan(0);
+        isRemoved = true;
+
+        // The answer to the open is taken a moment after it was given; until then the session is not a local one.
+        await expect
+            .poll(async () => {
+                await runtime.poster.checkSessions();
+
+                return runtime.acp.summaries()[0]?.status;
+            }, { timeout: 8000 })
+            .toBe("ended");
+    });
+
+    it("starts no agent on a server whose computer was removed, though nobody told the server itself", async () => {
+        const { servers } = setup({ isComputerRemoved: () => true });
+
+        expect(servers.isRemoved(SERVER)).toBe(true);
+        await expect(servers.get(SERVER).acp.startSession("fake", "Fake on build-box", scratch.work)).rejects.toThrow("removed from your account");
     });
 
     it("stops the remote agent when the app quits", async () => {

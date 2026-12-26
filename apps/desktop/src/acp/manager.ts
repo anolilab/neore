@@ -1066,6 +1066,11 @@ export class AcpManager {
         await Promise.all(closing);
     }
 
+    /** Ends every session, whatever is approved: the server is being removed here, or the account removed this computer or server. */
+    public async closeAll(): Promise<void> {
+        await this.closeUnapproved({ agents: [], consents: [] });
+    }
+
     /** The ports the session's agent processes listen on (`ports/ports.ts`), each marked when a preview is open for it. Empty for a session with no local process. */
     public async ports(sessionId: string): Promise<PortRow[]> {
         const session = this.require(sessionId);

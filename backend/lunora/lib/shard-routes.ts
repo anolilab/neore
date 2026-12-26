@@ -93,6 +93,19 @@ export const deleteShardRoute = async (context: Pick<MutationCtx, "db">, kind: S
     }
 };
 
+/** Forget the routes of `kind` to `ownerId`'s shard that were written before `before`: at most 100, the rest at the next call. */
+export const deleteLapsedRoutes = async (context: Pick<MutationCtx, "db">, kind: ShardRouteKind, ownerId: string, before: number): Promise<void> => {
+    const { page } = await context.db.shardRoutes.findMany({
+        limit: 100,
+        // Every key of this kind and no other: `;` is the character after the `:` of a key.
+        where: { createdAt: { lt: before }, key: { gte: shardRouteKey(kind, ""), lt: `${kind};` }, ownerId },
+    });
+
+    for (const row of page) {
+        await context.db.delete("shardRoutes", row._id);
+    }
+};
+
 /**
  * Drops the routes a deleted thread's public share left behind: its token's
  * (`thread-public`) and its own id's (`thread-share`). A thread that was never
