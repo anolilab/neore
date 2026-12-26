@@ -16,6 +16,8 @@
         "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text-summary"
     },
     "dependencies": {
+        "@fontsource-variable/geist": "catalog:style",
+        "@fontsource-variable/geist-mono": "catalog:style",
         "@lingui/core": "catalog:i18n",
         "@lingui/react": "catalog:i18n",
         "@lunora/client": "catalog:lunora",

@@ -1,5 +1,5 @@
 import { AlertCircleIcon, XIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { QuestionCard } from "@/agent-browser/QuestionCard";
 import { answerQuestion, useAgentBrowser } from "@/agent-browser/use-agent-browser";
@@ -16,7 +16,7 @@ import { subscribePanelRequests } from "@/page-context/panel-request";
 import { languageName, quickPrompt } from "@/page-context/quick-prompts";
 
 import type { AccountPanel } from "./account-panel";
-import { panelFor, subscribeWhileCurrent, THREADS_VIEW, withCreatedThread } from "./account-panel";
+import { panelFor, startView, subscribeWhileCurrent, withDismissedPage, withDraft, withThreadFor } from "./account-panel";
 
 const newChat = (seed?: ChatSeed): View => {
     return { key: crypto.randomUUID(), seed, threadId: null, type: "chat" };
@@ -41,7 +41,7 @@ export default function App() {
     const { data: session, isPending } = useSession();
     const userId = session?.user.id;
     const agentBrowser = useAgentBrowser({ isPending, userId });
-    const [panel, setPanel] = useState<AccountPanel>({ activeOrgId: null, userId, view: THREADS_VIEW });
+    const [panel, setPanel] = useState<AccountPanel>({ activeOrgId: null, dismissedPages: [], draft: "", userId, view: startView(userId) });
     const { activeOrgId, view } = panelFor(panel, userId);
     const setView = useCallback(
         (next: View) => {
@@ -56,6 +56,18 @@ export default function App() {
             setPanel((current) => {
                 return { ...panelFor(current, userId), activeOrgId: next };
             });
+        },
+        [userId],
+    );
+    const dismissPage = useCallback(
+        (url: string) => {
+            setPanel((current) => withDismissedPage(panelFor(current, userId), url));
+        },
+        [userId],
+    );
+    const keepDraft = useCallback(
+        (text: string) => {
+            setPanel((current) => withDraft(panelFor(current, userId), text));
         },
         [userId],
     );
@@ -87,17 +99,32 @@ export default function App() {
     const onThreadCreated = useCallback(
         (threadId: string) => {
             if (chatKey !== undefined) {
-                setPanel((current) => withCreatedThread(current, chatKey, threadId));
+                setPanel((current) => withThreadFor(current, userId, chatKey, threadId));
             }
         },
-        [chatKey],
+        [chatKey, userId],
     );
+
+    // After a view change focus goes to the new view's heading (or, where it has none, its first control), never staying on what
+    // is gone. Not at the first view: the panel opens as it is.
+    const viewId = view.type === "chat" ? `chat:${view.key}` : view.type;
+    const isFirstView = useRef(true);
+
+    useEffect(() => {
+        if (isFirstView.current) {
+            isFirstView.current = false;
+
+            return;
+        }
+
+        document.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
+    }, [viewId]);
 
     if (isPending) {
         return (
-            <div className="flex h-screen items-center justify-center" role="status">
+            <div className="bg-surface-main text-foreground flex h-screen items-center justify-center" role="status">
                 <span className="sr-only">Loading</span>
-                <div aria-hidden="true" className="size-8 animate-spin rounded-full border-2 border-gray-400 border-t-transparent" />
+                <div aria-hidden="true" className="border-muted-foreground size-8 animate-spin rounded-full border-2 border-t-transparent" />
             </div>
         );
     }
@@ -106,19 +133,42 @@ export default function App() {
         return <AuthPage />;
     }
 
+    // Back from anywhere is the start: a new chat, with a key of its own so the chat just left is not kept.
+    const goStart = () => setView(view.type === "chat" ? newChat() : startView(userId));
+    // "New chat" starts clean: what was typed and not sent goes.
+    const goNewChat = () => {
+        setPanel((current) => {
+            return { ...panelFor(current, userId), draft: "", view: newChat() };
+        });
+    };
     let page;
 
     if (view.type === "chat") {
         page = (
-            <ChatPage key={view.key} onBack={() => setView({ type: "threads" })} onThreadCreated={onThreadCreated} seed={view.seed} threadId={view.threadId} />
+            <ChatPage
+                dismissedPages={panelFor(panel, userId).dismissedPages}
+                initialDraft={panelFor(panel, userId).draft}
+                key={view.key}
+                onBack={goStart}
+                onDismissPage={dismissPage}
+                onDraftChange={keepDraft}
+                onNewChat={goNewChat}
+                onOpenSettings={() => setView({ type: "settings" })}
+                onOpenThreads={() => setView({ type: "threads" })}
+                onThreadCreated={onThreadCreated}
+                seed={view.seed}
+                threadId={view.threadId}
+                userId={userId}
+            />
         );
     } else if (view.type === "settings") {
-        page = <SettingsPage agentBrowser={agentBrowser} onBack={() => setView({ type: "threads" })} />;
+        page = <SettingsPage agentBrowser={agentBrowser} onBack={goStart} />;
     } else {
         page = (
             <ThreadsPage
                 activeOrgId={activeOrgId}
-                onNewChat={() => setView(newChat())}
+                onBack={goStart}
+                onNewChat={goNewChat}
                 onOpenSettings={() => setView({ type: "settings" })}
                 onSelectThread={(threadId) => setView({ key: threadId, threadId, type: "chat" })}
                 setActiveOrgId={setActiveOrgId}
@@ -127,17 +177,14 @@ export default function App() {
     }
 
     return (
-        <div className="flex h-screen flex-col bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-50">
+        <div className="bg-surface-main text-foreground flex h-screen flex-col">
             {notice && (
-                <div
-                    className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
-                    role="alert"
-                >
+                <div className="border-attention/30 bg-attention/10 text-attention flex items-start gap-2 border-b px-3 py-2 text-xs" role="alert">
                     <AlertCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                     <p className="flex-1">{notice}</p>
                     <button
                         aria-label="Dismiss"
-                        className="flex size-5 shrink-0 items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none"
+                        className="focus-visible:ring-ring flex size-6 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
                         onClick={() => setNotice(undefined)}
                         type="button"
                     >

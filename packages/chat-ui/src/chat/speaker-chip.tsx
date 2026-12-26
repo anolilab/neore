@@ -12,7 +12,7 @@ export const SpeakerAvatar: FC<{ className?: string; name: string; size?: "defau
 
 /** Name chip: avatar and name. The name is real text, so screen readers read who is speaking. */
 export const SpeakerChip: FC<{ className?: string; name: string }> = ({ className, name }) => (
-    <span className={cn("text-foreground inline-flex items-center gap-1.5 text-sm font-medium dark:text-white", className)}>
+    <span className={cn("text-foreground inline-flex items-center gap-1.5 text-sm font-medium", className)}>
         <SpeakerAvatar name={name} />
         <span className="truncate">{name}</span>
     </span>

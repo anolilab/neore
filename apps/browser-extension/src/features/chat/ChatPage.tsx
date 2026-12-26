@@ -9,26 +9,44 @@ import type { ToolOutputLoader } from "@neore/chat-ui/chat/tool-output-loader";
 import { ToolOutputLoaderProvider } from "@neore/chat-ui/chat/tool-output-loader";
 import { FetchableOriginsProvider } from "@neore/ui/components/file-renderers/fetchable-origins-provider";
 import { originsOf } from "@neore/ui/hooks/use-fetchable-origins";
-import { AlertCircleIcon, FilePlus2Icon, Loader2Icon } from "lucide-react";
+import { AlertCircleIcon, FilePlus2Icon, ListIcon, Loader2Icon, SettingsIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LUNORA_URL } from "@/lib/env";
 import { lunora } from "@/lib/lunora-client";
-import { useSettings } from "@/lib/settings";
+import { browserLanguage, useSettings } from "@/lib/settings";
 import type { PageContext } from "@/page-context/build";
 import { PageContextError } from "@/page-context/build";
 import { capturePage } from "@/page-context/capture";
+import { captureOffered } from "@/page-context/page-offer";
+import type { QuickAction } from "@/page-context/quick-prompts";
+import { languageName, PAGE_QUICK_ACTIONS, quickPrompt } from "@/page-context/quick-prompts";
 
+import { BrandMark } from "../BrandMark";
 import { useModels } from "../models/use-models";
 import type { ChatSeed } from "../types";
-import { PageContextChip } from "./PageContextChip";
+import { sendOfferedPage } from "./offered-send";
+import { PageContextChip, PageOfferCard } from "./PageContextChip";
 import { useChat } from "./use-chat";
+import { usePageOffer } from "./use-page-offer";
 
 interface ChatPageProps {
+    /** Pages whose offer was removed: they are not offered again. */
+    dismissedPages: ReadonlyArray<string>;
+    /** What was typed into the start chat and not sent, from the last visit. */
+    initialDraft: string;
+    /** Back to the new-chat start. */
     onBack: () => void;
+    onDismissPage: (url: string) => void;
+    /** Told what the start chat's message box holds, to keep it across a visit to the chats or the settings. */
+    onDraftChange: (text: string) => void;
+    onNewChat: () => void;
+    onOpenSettings: () => void;
+    onOpenThreads: () => void;
     onThreadCreated: (threadId: string) => void;
     seed?: ChatSeed;
     threadId: string | null;
+    userId: string | undefined;
 }
 
 // File previews fetch the backend's signed storage URLs, so its origin is the one the provider admits.
@@ -50,7 +68,48 @@ const loadToolOutput: ToolOutputLoader = async (ref) => {
 // app's server declared. An extension page cannot give one, so a tool with an app shows its result here.
 const COMPONENTS = { DocumentArtifact, PresentationArtifact };
 
-export function ChatPage({ onBack, onThreadCreated, seed, threadId }: ChatPageProps) {
+const SELECTION_ACTION: Record<QuickAction, QuickAction> = {
+    explain: "explain",
+    "explain-page": "explain",
+    summarize: "summarize",
+    "summarize-page": "summarize",
+    translate: "translate",
+    "translate-page": "translate",
+};
+
+const iconButton =
+    "text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none";
+
+/** The header of a new chat: the mark, and the way to the chats and the settings. */
+function StartHeader({ onOpenSettings, onOpenThreads }: Pick<ChatPageProps, "onOpenSettings" | "onOpenThreads">) {
+    return (
+        <header className="flex shrink-0 items-center gap-1 px-3 py-2.5">
+            <BrandMark className="text-foreground h-[18px] w-[30px]" />
+            <span className="flex-1" />
+            <button aria-label="Chats" className={iconButton} onClick={onOpenThreads} type="button">
+                <ListIcon aria-hidden="true" className="size-4" />
+            </button>
+            <button aria-label="Settings" className={iconButton} onClick={onOpenSettings} type="button">
+                <SettingsIcon aria-hidden="true" className="size-4" />
+            </button>
+        </header>
+    );
+}
+
+export function ChatPage({
+    dismissedPages,
+    initialDraft,
+    onBack,
+    onDismissPage,
+    onDraftChange,
+    onNewChat,
+    onOpenSettings,
+    onOpenThreads,
+    onThreadCreated,
+    seed,
+    threadId,
+    userId,
+}: ChatPageProps) {
     const settings = useSettings();
     const models = useModels();
     const thread = useQuery(api.chat.functions.getThread, threadId ? { threadId: threadId as Id<"threads"> } : "skip");
@@ -60,25 +119,102 @@ export function ChatPage({ onBack, onThreadCreated, seed, threadId }: ChatPagePr
 
     const [attached, setAttached] = useState<PageContext | undefined>(seed?.pageContext);
     const [captureStatus, setCaptureStatus] = useState<{ error?: string; pending: boolean }>({ pending: false });
-    const [draft, setDraft] = useState<{ id: number; text: string }>();
+    const [draft, setDraft] = useState<{ id: number; keepTyped?: boolean; text: string }>();
+    const [focusRequest, setFocusRequest] = useState<number>();
+    const capturingRef = useRef(false);
 
-    const { error, hasMore, isSending, isStreaming, loadMore, messages, send } = useChat(threadId, onThreadCreated);
+    const { error, hasMore, isSending, isStopping, isStreaming, loadMore, messages, send, stop } = useChat(threadId, onThreadCreated);
 
-    const handleSend = useCallback(
-        async (text: string) => {
-            const sent = await send({ modelId, pageContext: attached, text });
+    // The page is offered to a new, empty chat only, and a seed (context menu, shortcut, quick prompt) wins over it.
+    const isNewChat = threadId === null && messages.length === 0;
+    const rawOffer = usePageOffer(isNewChat && seed === undefined && attached === undefined);
+    const offer = rawOffer && !dismissedPages.includes(rawOffer.url) ? rawOffer : undefined;
+    const hasPage = offer !== undefined || attached !== undefined;
 
-            if (sent) {
-                setAttached(undefined);
+    // What a send that was started has to ask before it goes out: still here, the same page on offer, the same account.
+    const mountedRef = useRef(true);
+    const offerUrlRef = useRef<string>(undefined);
+    const userIdRef = useRef(userId);
+
+    useEffect(() => {
+        mountedRef.current = true;
+
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+    useEffect(() => {
+        offerUrlRef.current = offer?.url;
+        userIdRef.current = userId;
+    }, [offer?.url, userId]);
+
+    const focusBox = () => setFocusRequest((request) => (request ?? 0) + 1);
+
+    const restoreDraft = useCallback((text: string) => {
+        // Put the text back in front of what was typed since, so a failed send loses neither.
+        setDraft((current) => {
+            return { id: (current?.id ?? 0) + 1, keepTyped: true, text };
+        });
+    }, []);
+
+    // The page on offer is read only now, and only if it is still the page the card shows. Nothing is sent when it cannot be read, or
+    // when the person left, removed the page or signed in as someone else while it was read.
+    const sendMessage = useCallback(
+        async (text: string, { restore }: { restore: boolean }) => {
+            if (capturingRef.current) {
+                return;
+            }
+
+            if (attached || !offer) {
+                const sent = await send({ modelId, pageContext: attached, text });
+
+                if (sent) {
+                    setAttached(undefined);
+                } else if (restore) {
+                    restoreDraft(text);
+                }
+
+                return;
+            }
+
+            capturingRef.current = true;
+            setCaptureStatus({ pending: true });
+
+            const startedUser = userId;
+            const result = await sendOfferedPage({
+                capture: async () => await captureOffered(offer, { capture: capturePage, tabs: chrome.tabs }),
+                isCurrent: () => mountedRef.current && offerUrlRef.current === offer.url && userIdRef.current === startedUser,
+                send: async (pageContext) => await send({ modelId, pageContext, text }),
+            });
+
+            capturingRef.current = false;
+
+            if (!mountedRef.current) {
+                return;
+            }
+
+            if (result.status === "unreadable") {
+                setCaptureStatus({ error: result.message, pending: false });
             } else {
-                // Put the text back so a failed send does not lose what was typed.
-                setDraft((current) => {
-                    return { id: (current?.id ?? 0) + 1, text };
-                });
+                setCaptureStatus({ pending: false });
+            }
+
+            if (result.status === "done" && result.sent) {
+                setAttached(undefined);
+            } else if (restore) {
+                restoreDraft(text);
             }
         },
-        [attached, modelId, send],
+        [attached, modelId, offer, restoreDraft, send, userId],
     );
+
+    const targetLanguage = languageName(settings?.translateLanguage ?? browserLanguage());
+    // With only a selection attached there is no page: the selection's own prompts apply.
+    const selectionOnly = attached !== undefined && !attached.text;
+    const runQuickAction = (action: QuickAction) => {
+        setCaptureStatus({ pending: false });
+        void sendMessage(quickPrompt(selectionOnly ? SELECTION_ACTION[action] : action, targetLanguage), { restore: false });
+    };
 
     // A new seed (context menu, shortcut) replaces the attachment; a quick prompt
     // sends straight away, once settings have loaded and decided the model.
@@ -126,6 +262,8 @@ export function ChatPage({ onBack, onThreadCreated, seed, threadId }: ChatPagePr
         }
     };
 
+    // Only the start chat keeps its unsent text for a return from the chats or the settings.
+    const keepsDraft = threadId === null && seed === undefined;
     const busy = isSending || isStreaming;
     let status = "";
 
@@ -137,45 +275,95 @@ export function ChatPage({ onBack, onThreadCreated, seed, threadId }: ChatPagePr
         status = "Neore is replying…";
     }
 
-    const composerSlot = (
+    const shownError = error ?? captureStatus.error;
+
+    const notice = (
         <>
             {/* Announced politely; the visual equivalents are the spinner and chips. */}
             <p aria-live="polite" className="sr-only" role="status">
                 {status}
             </p>
 
-            {(error ?? captureStatus.error) && (
+            {shownError && (
                 <div
-                    className="mx-3 mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
+                    className="border-destructive/30 bg-destructive/10 text-destructive mx-3 mb-2 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs"
                     role="alert"
                 >
                     <AlertCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                    <span>{error ?? captureStatus.error}</span>
-                </div>
-            )}
-
-            {attached ? (
-                <PageContextChip context={attached} onRemove={() => setAttached(undefined)} />
-            ) : (
-                <div className="mx-3 mt-3">
-                    <button
-                        className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none disabled:opacity-50 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-                        disabled={captureStatus.pending || busy}
-                        onClick={() => {
-                            void attachCurrentPage();
-                        }}
-                        type="button"
-                    >
-                        {captureStatus.pending ? (
-                            <Loader2Icon aria-hidden="true" className="size-3.5 animate-spin" />
-                        ) : (
-                            <FilePlus2Icon aria-hidden="true" className="size-3.5" />
-                        )}
-                        Attach this page
-                    </button>
+                    <span>{shownError}</span>
                 </div>
             )}
         </>
+    );
+
+    let cardSlot;
+
+    if (attached) {
+        cardSlot = (
+            <PageContextChip
+                context={attached}
+                onRemove={() => {
+                    setAttached(undefined);
+                    focusBox();
+                }}
+            />
+        );
+    } else if (offer) {
+        cardSlot = (
+            <PageOfferCard
+                offer={offer}
+                onRemove={() => {
+                    onDismissPage(offer.url);
+                    focusBox();
+                }}
+            />
+        );
+    }
+
+    // A chat that is not new has no offer, so it asks: the page is read when the button is pressed. A new chat without a page on
+    // offer (not readable, or removed) keeps the button too, which also says how to let Neore read the page.
+    const attachButton =
+        attached || offer ? undefined : (
+            <button
+                className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex h-8 items-center gap-1.5 px-2.5 text-xs focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+                disabled={captureStatus.pending || busy}
+                onClick={() => {
+                    void attachCurrentPage();
+                }}
+                type="button"
+            >
+                {captureStatus.pending ? (
+                    <Loader2Icon aria-hidden="true" className="size-3.5 animate-spin" />
+                ) : (
+                    <FilePlus2Icon aria-hidden="true" className="size-3.5" />
+                )}
+                Attach this page
+            </button>
+        );
+
+    const isBusy = busy || captureStatus.pending;
+    const emptyState = (
+        <div className="flex h-full flex-col justify-end gap-3 px-4 pb-4">
+            <h2 className="text-2xl leading-tight font-medium tracking-tight text-balance outline-none" data-initial-focus tabIndex={-1}>
+                {hasPage ? "What about this page?" : "What are we making today?"}
+            </h2>
+            {hasPage && (
+                <ul aria-label="Quick actions" className="flex flex-wrap gap-2">
+                    {PAGE_QUICK_ACTIONS.map(({ action, label }) => (
+                        <li key={action}>
+                            <button
+                                className="border-border hover:bg-accent focus-visible:ring-ring h-8 rounded-full border px-3.5 text-sm focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+                                disabled={isBusy}
+                                onClick={() => runQuickAction(action)}
+                                type="button"
+                            >
+                                {label}
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
     );
 
     return (
@@ -185,16 +373,31 @@ export function ChatPage({ onBack, onThreadCreated, seed, threadId }: ChatPagePr
                     <ChatView
                         availableModels={models}
                         components={COMPONENTS}
+                        composerCardSlot={cardSlot}
                         composerDraft={draft}
-                        composerSlot={composerSlot}
+                        composerFocusRequest={focusRequest}
+                        composerInitialText={keepsDraft ? initialDraft : undefined}
+                        composerNotice={notice}
+                        composerPlaceholder={offer ? "Ask about this page…" : "Ask anything…"}
+                        composerSendBlocked={captureStatus.pending}
+                        composerStrip={attachButton}
+                        emptyState={threadId === null ? emptyState : undefined}
                         hasMoreMessages={hasMore}
+                        header={threadId === null ? <StartHeader onOpenSettings={onOpenSettings} onOpenThreads={onOpenThreads} /> : undefined}
+                        isStopping={isStopping}
                         isStreaming={busy}
                         messages={messages}
                         onBack={onBack}
+                        onComposerTextChange={keepsDraft ? onDraftChange : undefined}
                         onLoadMoreMessages={loadMore}
+                        onNewChat={onNewChat}
                         onSelectModel={setChosenModelId}
                         onSendMessage={(text) => {
-                            void handleSend(text);
+                            void sendMessage(text, { restore: true });
+                        }}
+                        onStop={() => {
+                            focusBox();
+                            void stop();
                         }}
                         selectedModelId={modelId}
                         thread={{

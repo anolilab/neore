@@ -185,12 +185,12 @@ const ModelItemContent = memo<{
                 <div className="flex min-w-0 items-baseline gap-1.5">
                     <span className="truncate text-[13px] leading-none font-medium">{stripProviderPrefix(model.name ?? model.id)}</span>
                     {requiresPaidPlan(model) ? (
-                        <span className="shrink-0 rounded-[3px] bg-amber-500/15 px-1 py-0 text-[9px] font-semibold tracking-wide text-amber-800 uppercase dark:bg-amber-400/15 dark:text-amber-400">
+                        <span className="border-attention text-foreground shrink-0 rounded-[3px] border px-1 py-0 text-[9px] font-semibold tracking-wide uppercase">
                             {t`Pro`}
                         </span>
                     ) : null}
                     {(model as any).isNew ? (
-                        <span className="shrink-0 rounded-[3px] bg-emerald-500/12 px-1 py-0 text-[9px] font-semibold tracking-wide text-emerald-800 uppercase dark:bg-emerald-400/15 dark:text-emerald-400">
+                        <span className="border-success text-foreground shrink-0 rounded-[3px] border px-1 py-0 text-[9px] font-semibold tracking-wide uppercase">
                             {t`New`}
                         </span>
                     ) : null}
@@ -238,7 +238,7 @@ const ModelItemFavoriteToggle = memo<{
             aria-label={isFavorite ? t`Remove from starred` : t`Add to starred`}
             className={cn(
                 "absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 transition-all duration-100",
-                isFavorite ? "text-amber-400 opacity-100" : "text-muted-foreground/30 opacity-0 group-hover/row:opacity-100 hover:text-amber-400",
+                isFavorite ? "text-attention opacity-100" : "text-muted-foreground/30 opacity-0 group-hover/row:opacity-100 hover:text-attention",
             )}
             onClick={() => onToggleFavorite(modelId)}
             tabIndex={-1}
@@ -648,11 +648,9 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
             <Command filter={() => true} items={groupedItems} onValueChange={setSearchQuery} value={searchQuery}>
                 {/* Anonymous banner */}
                 {isAnonymous ? (
-                    <div className="flex items-center gap-2.5 border-b bg-amber-50 px-3 py-2.5 dark:bg-amber-950/20" role="status">
-                        <Lock aria-hidden="true" className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                        <p className="text-[12px] leading-snug text-amber-700 dark:text-amber-300">
-                            {t`Guest accounts use free models only. Sign up to unlock all models.`}
-                        </p>
+                    <div className="bg-attention/10 flex items-center gap-2.5 border-b px-3 py-2.5" role="status">
+                        <Lock aria-hidden="true" className="text-attention size-3.5 shrink-0" />
+                        <p className="text-attention text-[12px] leading-snug">{t`Guest accounts use free models only. Sign up to unlock all models.`}</p>
                     </div>
                 ) : null}
 
@@ -674,7 +672,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                                 role="tab"
                                 type="button"
                             >
-                                <Star aria-hidden="true" className={cn("size-3", activeTab === "starred" ? "fill-amber-400 text-amber-400" : "opacity-50")} />
+                                <Star aria-hidden="true" className={cn("size-3", activeTab === "starred" ? "fill-attention text-attention" : "opacity-50")} />
                                 {t`Starred`}
                             </button>
                         ) : null}
@@ -870,7 +868,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                         <div className="flex flex-col gap-0.5">
                             <span
                                 aria-live="polite"
-                                className={cn("text-[11.5px]", isParallelMaxReached ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}
+                                className={cn("text-[11.5px]", isParallelMaxReached ? "text-attention" : "text-muted-foreground")}
                                 role="status"
                             >
                                 {isParallelMaxReached ? t`Maximum ${MAX_PARALLEL} models reached` : t`${selectedCount} of ${MAX_PARALLEL} selected`}

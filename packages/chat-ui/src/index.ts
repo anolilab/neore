@@ -2,8 +2,6 @@
 export { default as LoginForm } from "./auth/login-form";
 
 // Chat
-export type { AutoContinueState, AutoContinueToolCall } from "./chat/auto-continue-status";
-export { default as AutoContinueStatus } from "./chat/auto-continue-status";
 export type { BrowserAction, BrowserSession } from "./chat/browser-panel";
 export { BrowserPanel, BrowserToolStatus } from "./chat/browser-panel";
 export { default as ChatView } from "./chat/chat-view";
