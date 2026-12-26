@@ -56,7 +56,7 @@ const TURN_BYTES = 4 * 1024 * 1024;
 type RemovedByThread = Map<string, RemovedNames>;
 
 const removedOf = (removed: RemovedByThread, threadId: string): RemovedNames => {
-    const noted = removed.get(threadId) ?? { failedTexts: new Set<string>(), serverNames: new Set<string>(), toolNames: new Set<string>() };
+    const noted = removed.get(threadId) ?? { failedNames: new Set<string>(), serverNames: new Set<string>(), toolNames: new Set<string>() };
 
     removed.set(threadId, noted);
 
@@ -65,13 +65,13 @@ const removedOf = (removed: RemovedByThread, threadId: string): RemovedNames => 
 
 /** A job a chat: its links alone are up to 34 global statements. */
 const scrubSnapshotsOf = async (ctx: MutationCtx, removed: RemovedByThread): Promise<void> => {
-    for (const [threadId, { failedTexts, serverNames, toolNames }] of removed) {
-        if (failedTexts.size === 0 && serverNames.size === 0 && toolNames.size === 0) {
+    for (const [threadId, { failedNames, serverNames, toolNames }] of removed) {
+        if (failedNames.size === 0 && serverNames.size === 0 && toolNames.size === 0) {
             continue;
         }
 
         await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.scrubSnapshotNames, {
-            failedTexts: [...failedTexts],
+            failedNames: [...failedNames],
             serverNames: [...serverNames],
             threadId,
             toolNames: [...toolNames],
@@ -82,14 +82,14 @@ const scrubSnapshotsOf = async (ctx: MutationCtx, removed: RemovedByThread): Pro
 /** {@link removeServerNamesFromSnapshots}, on the chat owner's shard. Safe to repeat. */
 export const scrubSnapshotNames = internalMutation
     .input({
-        failedTexts: v.sensitive(v.array(v.string())),
+        failedNames: v.sensitive(v.array(v.string())),
         serverNames: v.sensitive(v.array(v.string())),
         threadId: v.string().max(MAX_LENGTH.id),
         toolNames: v.sensitive(v.array(v.string())),
     })
     .output(v.null())
-    .mutation(async ({ args: { failedTexts, serverNames, threadId, toolNames }, ctx }) => {
-        await removeServerNamesFromSnapshots(ctx, threadId as Id<"threads">, { failedTexts, serverNames, toolNames });
+    .mutation(async ({ args: { failedNames, serverNames, threadId, toolNames }, ctx }) => {
+        await removeServerNamesFromSnapshots(ctx, threadId as Id<"threads">, { failedNames, serverNames, toolNames });
 
         return null;
     });

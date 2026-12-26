@@ -420,10 +420,10 @@ describe("the MCP server names in a deleted person's tool calls", () => {
             ),
         );
 
-        // Somebody's answer that worked, addresses and all, under the same name.
-        const owners = { output: '{"from":"client@corp.example"}', toolName: "mcp_Gmail__list", type: "tool" };
+        const owners = { output: "12 mails", toolName: "mcp_GitHub__list_repos", type: "tool" };
         const bodyId = await freeze([
-            { output: JSON.stringify(failed), toolName: "mcp_Gmail__list", type: "tool" },
+            // An account named without an address: no look at the text would find it.
+            { output: "Account anna.schmidt is not allowed here", toolName: "mcp_Gmail__list", type: "tool" },
             owners,
             { output: `Available: ${RUNTIME}`, toolName: "missing", type: "tool" },
         ]);
