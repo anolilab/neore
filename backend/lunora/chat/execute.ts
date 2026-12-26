@@ -113,6 +113,9 @@ import { isTeammateSteerPrompt } from "../lib/guest-text";
 import { TEAMMATE_STEERING } from "../env";
 import { recordingsIn, statelessPromptWithNote, textBesideNote, voiceNoteTextOf } from "./lib/voice-note";
 
+/** True for whoever reads it: the reply may stand in another person's chat. */
+const RUNNER_CLOSED_MESSAGE = "This reply cannot go on: the account it runs for is closed.";
+
 const LATCHED_GROUP_MESSAGE = "This message was added by another person and cannot be answered by a group. Send your own message instead.";
 
 export const runStreamingAgent = internalAction
@@ -154,6 +157,8 @@ export const runStreamingAgent = internalAction
                 // Raw row: the stream above was admitted under the thread's lock state (`streamRunThread`).
                 ctx.runQuery(internal.agent.messages.getMessagesByIdsUnfiltered, { messageIds: [messageId as Id<"messages">] }),
                 ctx.runQuery(internal.auth.functions.getAgentModulePreferencesQuery, { userId }),
+                // A resume, a goal's next round and a job that waited in the queue start with nobody signed in.
+                ctx.runQuery(internal.organization_security.session_proof.isAccountClosedQuery, { userId }),
             ]);
 
             // Settled either way below; this only keeps a failed read from being
@@ -288,7 +293,11 @@ export const runStreamingAgent = internalAction
                     startBeat();
                 }
 
-                const [thread, groupConfig, sseMessages, agentModulePrefs] = await reads;
+                const [thread, groupConfig, sseMessages, agentModulePrefs, isClosed] = await reads;
+
+                if (isClosed) {
+                    throw new AgentRunError("account-closed", RUNNER_CLOSED_MESSAGE);
+                }
 
                 // The thread, read with the caller's access checked.
                 if (!thread) {
@@ -1432,6 +1441,7 @@ export const runStreamingAgent = internalAction
                 // persisted message uses too. The raw error is in the log line above.
                 const customEndpoint = parseCustomModelId(model) !== null;
                 let safeMessage =
+                    isAgentRunError(error, "account-closed") ||
                     isAgentRunError(error, "skill") ||
                     isAgentRunError(error, "local-endpoint") ||
                     isAgentRunError(error, "organization-policy") ||
@@ -1572,6 +1582,15 @@ export const continueAfterToolApproval = internalAction
                 });
 
                 return;
+            }
+
+            // It goes on for the person whose turn it continues, with the chat owner's tools: neither may be suspended.
+            const runners = new Set([config.startedBy ?? userId, userId]);
+
+            for (const runner of runners) {
+                if (await ctx.runQuery(internal.organization_security.session_proof.isAccountClosedQuery, { userId: runner })) {
+                    throw new AgentRunError("account-closed", RUNNER_CLOSED_MESSAGE);
+                }
             }
 
             // A locked chat resumes only under a stream started after its lock (`streamRunThread`).

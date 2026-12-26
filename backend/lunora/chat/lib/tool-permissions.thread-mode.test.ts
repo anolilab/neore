@@ -9,7 +9,7 @@ const builtin = (name: string): ToolDescriptor => {
     return { key: toolPermissionKey("builtin", name), source: "builtin" };
 };
 const mcp = (annotations?: ToolDescriptor["annotations"]): ToolDescriptor => {
-    return { annotations, key: "mcp:srv:do_thing", source: "mcp" };
+    return { annotations, key: `mcp:srv@${"0".repeat(32)}:do_thing`, source: "mcp" };
 };
 
 const WEB_SEARCH = builtin("webSearch");

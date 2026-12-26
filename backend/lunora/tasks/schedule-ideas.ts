@@ -29,6 +29,7 @@ import z from "zod/v4";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
+import type { QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation } from "../_generated/server";
 import { loadActivePathTail } from "../agent/branch-rows";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
@@ -44,6 +45,7 @@ import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { readMemoryEnabled } from "../memory/functions";
 import { hasPrivacyMarker } from "../memory/gate";
+import { isAccountClosed } from "../organization-security/access-rows";
 import {
     buildIdeasPrompt,
     ideaMessageText,
@@ -71,9 +73,9 @@ import { readScheduleIdeasEnabled } from "./suggestions";
 const IDEAS_CALL_TIMEOUT_MS = 60_000;
 const IDEAS_MAX_OUTPUT_TOKENS = 1500;
 
-/** Whether the person has both switches on: the feature, and memory (the same opt-in the other background jobs read). */
-const jobsAllowed = async (ctx: Parameters<typeof readScheduleIdeasEnabled>[0], userId: string): Promise<boolean> =>
-    (await readScheduleIdeasEnabled(ctx, userId)) && (await readMemoryEnabled(ctx, userId));
+/** Whether the person has both switches on: the feature, and memory (the same opt-in the other background jobs read). Never for a suspended account. */
+const jobsAllowed = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string): Promise<boolean> =>
+    (await readScheduleIdeasEnabled(ctx, userId)) && (await readMemoryEnabled(ctx, userId)) && !(await isAccountClosed(ctx, userId));
 
 /** Whether a stored message (typed `any`) is a user-role one. */
 const isUserRole = (message: unknown): boolean => typeof message === "object" && message !== null && (message as { role?: unknown }).role === "user";

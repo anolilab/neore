@@ -18223,6 +18223,10 @@ msgstr "なりすましを終了できませんでした"
 msgid "Failed to submit the review"
 msgstr "レビューを送信できませんでした"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Failed to turn the schedule back on"
+msgstr "スケジュールを再びオンにできませんでした"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unarchive chat"
 msgstr "チャットのアーカイブを解除できませんでした"
@@ -37454,6 +37458,14 @@ msgstr "スケジュールのアイデアをオンにしました"
 msgid "Schedule or webhook"
 msgstr "スケジュールまたは Webhook"
 
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule paused: its runs could not start"
+msgstr "スケジュールを一時停止しました: 実行を開始できませんでした"
+
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "Schedule turned back on"
+msgstr "スケジュールを再びオンにしました"
+
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Scheduled"
 msgstr "定刻"
@@ -39987,6 +39999,10 @@ msgstr "スキップ: あなたのレビュー待ち"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "スキップ: 依存タスク待ち"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: your account was suspended"
+msgstr "スキップ: アカウントが停止されていました"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification."
@@ -45739,6 +45755,10 @@ msgstr "このアカウントは承認できるホストの上限に達しまし
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "このアカウントは削除中のため、ホストを変更できません。"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is being deleted."
+msgstr "このアカウントは削除中です。"
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This account is being merged, so its hosts can't be changed right now."
 msgstr "このアカウントは統合中のため、現在ホストを変更できません。"
@@ -48198,6 +48218,7 @@ msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "任意の GitHub リポジトリをリモート MCP エンドポイントに変換"
 
 #: src/features/chat/thread/connector-state-card.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Turn back on"
 msgstr "再びオンにする"
 

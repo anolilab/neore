@@ -85,6 +85,18 @@ vi.mock("../notifications/notify", async (importOriginal) => {
     };
 });
 
+/** Owners whose account is suspended. */
+const { suspended } = vi.hoisted(() => {
+    return { suspended: new Set<string>() };
+});
+
+vi.mock("../organization-security/access-rows", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../organization-security/access-rows")>()),
+        isAccountClosed: async (_ctx: unknown, userId: string) => suspended.has(userId),
+    };
+});
+
 vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../auth/lib/better-auth-queries")>()),
@@ -172,6 +184,7 @@ beforeEach(() => {
     users.set(USER, {});
     readableProjects.clear();
     members.clear();
+    suspended.clear();
 });
 
 afterEach(() => {
@@ -1011,10 +1024,11 @@ describe("claimRound destination and effort", () => {
 });
 
 describe("claim refusals", () => {
+    /** The rounds that started: a refused one leaves a row too, as an error. */
     const runCount = async (): Promise<number> => {
-        const runs: unknown[] = await harness.run(async (ctx: any) => await ctx.db.query("taskRuns").collect());
+        const runs: { status: string }[] = await harness.run(async (ctx: any) => await ctx.db.query("taskRuns").collect());
 
-        return runs.length;
+        return runs.filter((run) => run.status === "running").length;
     };
 
     it("drops the cycle without running while the account is being deleted", async () => {
@@ -1126,7 +1140,7 @@ describe("claim refusals", () => {
 
         const task = await getTask(taskId);
 
-        // The permanent stop wins: the model's refusal is for one round and keeps the schedule.
+        // The permanent stop wins: the model's refusal alone would keep the schedule for now.
         expect(task).toMatchObject({ lastError: LEFT_ORGANIZATION_MESSAGE, status: "failed" });
         expect("nextRunAt" in task).toBe(false);
     });
@@ -1517,5 +1531,121 @@ describe("checkDueTasks fairness", () => {
         await runInternal(checkDueTasks, {});
 
         expect(roundJobs().map((job) => job.args.taskId)).toStrictEqual([due]);
+    });
+});
+
+describe("a recurring task whose rounds are refused at their start", () => {
+    const START = Date.UTC(2026, 0, 5, 8, 0);
+    const DAY = 24 * 60 * 60_000;
+    const daily = { cronExpression: "0 9 * * *", nextRunAt: START + 60 * 60_000, recurring: true };
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: START, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    /** Serves the slot of day `day` (from 1) as the sweep and the queue do; returns whether the round started. */
+    const serveSlot = async (taskId: string, day: number): Promise<boolean> => {
+        vi.setSystemTime(START + day * DAY);
+        await runInternal(checkDueTasks, {});
+
+        const task = await getTask(taskId);
+
+        if (task.status !== "queued") {
+            return false;
+        }
+
+        return (await runInternal(claimRound, { cycle: task.activeCycle, origin: "schedule", round: 0, taskId })) !== null;
+    };
+
+    const spendDailyRuns = async (): Promise<void> => {
+        for (let index = 0; index < 10; index += 1) {
+            const cycle = `spent-${crypto.randomUUID()}`;
+
+            await claim(await insertTask({ activeCycle: cycle, status: "queued" }), 0, cycle);
+        }
+    };
+
+    const runsOf = async (taskId: string): Promise<{ error?: string; origin: string; status: string }[]> =>
+        await harness.run(async (ctx: any) => {
+            const rows = await ctx.db.query("taskRuns").collect();
+
+            return rows
+                .filter((row: any) => row.taskId === taskId)
+                .map(({ error, origin, status }: any) => {
+                    return { error, origin, status };
+                });
+        });
+
+    it("records each slot, tells the owner once, and pauses the schedule at the third until they turn it back on", async () => {
+        const taskId = await insertTask({ ...daily, model: "not-a-registry-model" });
+
+        await serveSlot(taskId, 1);
+        await serveSlot(taskId, 2);
+
+        const refused = { error: expect.stringMatching(MODEL_GONE_RE), origin: "schedule", status: "error" };
+
+        expect(await runsOf(taskId)).toStrictEqual([refused, refused]);
+        expect(await inbox()).toHaveLength(1);
+        expect(await getTask(taskId)).toHaveProperty("nextRunAt");
+
+        await serveSlot(taskId, 3);
+
+        const paused = await getTask(taskId);
+
+        expect(paused).toMatchObject({ schedulePaused: { at: START + 3 * DAY, reason: expect.stringMatching(MODEL_GONE_RE) }, status: "failed" });
+        expect(paused).not.toHaveProperty("nextRunAt");
+        expect(await inbox()).toHaveLength(2);
+
+        await serveSlot(taskId, 4);
+        expect(await runsOf(taskId)).toHaveLength(3);
+    });
+
+    it("never pauses for a spent daily limit, and says so once until a run starts again", async () => {
+        const taskId = await insertTask({ ...daily, title: "Digest" });
+
+        for (const day of [1, 2, 3, 4]) {
+            vi.setSystemTime(START + day * DAY);
+            await spendDailyRuns();
+            expect(await serveSlot(taskId, day)).toBe(false);
+        }
+
+        expect(await getTask(taskId)).toMatchObject({ lastError: DAILY_LIMIT_MESSAGE, nextRunAt: expect.any(Number) });
+
+        const notices = await inbox();
+
+        expect(notices.filter((notice) => notice.title === "Digest")).toHaveLength(1);
+
+        expect(await serveSlot(taskId, 5)).toBe(true);
+        expect(await getTask(taskId)).not.toHaveProperty("startRefusals");
+    });
+
+    it("lets a suspended owner's slots pass, and ends a round that was already queued without a failure", async () => {
+        suspended.add(USER);
+
+        const taskId = await insertTask(daily);
+
+        expect(await serveSlot(taskId, 1)).toBe(false);
+        expect(await getTask(taskId)).toMatchObject({ lastSkipReason: "account_closed", nextRunAt: expect.any(Number), status: "todo" });
+
+        const queued = await insertTask({ ...daily, activeCycle: "c1", status: "queued" });
+
+        expect(await claim(queued, 0)).toBeNull();
+        expect(await getTask(queued)).toMatchObject({ nextRunAt: daily.nextRunAt, status: "todo" });
+        expect(await runsOf(queued)).toStrictEqual([]);
+        expect(await inbox()).toStrictEqual([]);
+    });
+
+    it("counts nothing and sends nothing for a run the person started", async () => {
+        const taskId = await insertTask({ ...daily, activeCycle: "c1", model: "not-a-registry-model", status: "queued" });
+
+        await claim(taskId, 0);
+
+        expect(await getTask(taskId)).not.toHaveProperty("startRefusals");
+        expect(await inbox()).toStrictEqual([]);
+        expect(await runsOf(taskId)).toMatchObject([{ origin: "manual", status: "error" }]);
     });
 });

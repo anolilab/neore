@@ -88,6 +88,7 @@ import { addCounts, countsOfRows, type RunCounts, type RunEnding } from "../../u
 import type { RunFeature } from "../../usage/run-features";
 import { scheduleReplyUsage } from "../../usage/schedule";
 import { INSTRUCTION_READ_TOOL, renderInstructionList, type RunInstruction } from "../../projects/rule-files";
+import { ACCOUNT_CLOSED_MESSAGE } from "../../tasks/account";
 
 /** No tools, so no permission keys or fingerprints: typed, so the union with the built tools' maps stays a plain record. */
 const NO_PERMISSION_KEYS: Record<string, string> = {};
@@ -385,7 +386,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
 
     // And its owner's access: a suspended account, or one an organization's directory closed, does nothing any more, by itself either.
     if (await ctx.runQuery(internal.organization_security.session_proof.isAccountClosedQuery, { userId })) {
-        throw new AgentRunError("account-closed", "This account is closed, so nothing runs for it.");
+        throw new AgentRunError("account-closed", ACCOUNT_CLOSED_MESSAGE);
     }
 
     // A run outlives its owner's membership (a scheduled trigger, a task, a sub-agent). Refused here, before any thread is

@@ -30,7 +30,7 @@ const setup = async () => {
         await authorizeExtension(store, {
             codeChallenge: await pkceChallenge(VERIFIER),
             redirectUri,
-            session: {},
+            session: { id: String(db.session?.[0]?.id) },
             trustedRedirectUris: [SHIPPED_FIREFOX_REDIRECT_URI, NATIVE_REDIRECT_URI],
             userId: user.id,
         });
@@ -44,7 +44,7 @@ const setup = async () => {
             }),
         );
 
-    return { auth, exchange, issue, user };
+    return { auth, db, exchange, issue, user };
 };
 
 describe("POST /api/auth/client-grant/cookie", () => {
@@ -67,6 +67,22 @@ describe("POST /api/auth/client-grant/cookie", () => {
         const session = await auth.api.getSession({ headers: new Headers({ cookie: cookie.split(";", 1)[0] as string }) });
 
         expect(session?.user.id).toBe(user.id);
+    });
+
+    it.each([
+        ["was signed out", (db: Record<string, Record<string, unknown>[]>) => db.session?.splice(0)],
+        ["has expired", (db: Record<string, Record<string, unknown>[]>) => Object.assign(db.session?.[0] ?? {}, { expiresAt: new Date(0) })],
+    ])("refuses a code whose approving sign-in %s in the meantime, and starts no session", async (_case, end) => {
+        const { db, exchange, issue } = await setup();
+        const { code } = await issue(NATIVE_REDIRECT_URI);
+
+        end(db);
+
+        const before = db.session?.length;
+        const response = await exchange({ code, codeVerifier: VERIFIER, redirectUri: NATIVE_REDIRECT_URI });
+
+        expect(response.status).toBe(400);
+        expect(db.session).toHaveLength(before ?? 0);
     });
 
     it("burns the code: a replay is refused", async () => {

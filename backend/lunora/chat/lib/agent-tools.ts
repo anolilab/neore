@@ -856,7 +856,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         return (
             mcp && {
                 annotations: mcp.annotations,
-                key: toolPermissionKey("mcp", mcp.toolName, mcp.serverName),
+                key: toolPermissionKey("mcp", mcp.toolName, mcp.permissionOwner ?? mcp.serverName),
                 source: "mcp",
                 ...(mcp.url !== undefined && { trustId: mcpTrustId(mcp.serverName, mcp.url) }),
             }

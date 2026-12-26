@@ -3,6 +3,7 @@
  * needs the person's word, and that no credential is in an answer. The server is a fake client; the signature, the session and the chat are real.
  */
 import type { Id } from "../_generated/dataModel";
+import { serverToolDescriptors } from "../chat/lib/tool-permissions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -340,13 +341,24 @@ describe("what a call may do", () => {
         expect(provider.calls).toEqual([]);
     });
 
+    it("neither lists nor runs a tool the server declares for its app only", async () => {
+        const { device } = await ready();
+
+        provider.tools = [READ, { ...READ, _meta: { ui: { visibility: ["app"] } }, name: "refresh_board" }];
+
+        await expect(tools(device).then(({ json }) => json.tools.map((tool: { name: string }) => tool.name))).resolves.toEqual(["search_tickets"]);
+        await expect(call(device, "refresh_board")).resolves.toMatchObject({ json: { outcome: "refused" } });
+        expect(provider.calls).toEqual([]);
+    });
+
     it("asks for a tool that can change something also when a chat was told to always allow it", async () => {
         const { device, preferences } = await ready();
+        const keyOf = await serverToolDescriptors(TRACKER);
 
         await run(
             async (ctx) =>
                 await ctx.db.patch("aiUserPreferences", preferences, {
-                    toolPermissions: { "mcp:Tracker:create_ticket": "auto", "mcp:Tracker:search_tickets": "ask" },
+                    toolPermissions: { [keyOf("create_ticket").key]: "auto", "mcp:Tracker:search_tickets": "ask" },
                 }),
         );
 

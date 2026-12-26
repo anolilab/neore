@@ -66,11 +66,12 @@ import { systemDb } from "../lib/rls/scope";
 import { readLimitState } from "../lib/limit-state";
 import { createRatelimit, type RateLimitKey } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
-import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, roundQuotaKeys } from "../tasks/account";
+import { ACCOUNT_CLOSED_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, roundQuotaKeys } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { threadGateOutcome, throwUnlessGranted } from "../chat/lib/thread-gate";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { isAccountClosed } from "../organization-security/access-rows";
 import type { PendingToolRequest } from "../chat/lib/tool-approval-claim";
 import { findPendingRequestOnLatestTurn, latestTurnRows, openRequestsOfLatestTurn, SUB_AGENT_RUN_ENDED_BY } from "../chat/lib/tool-approval-claim";
 import { denyToolApprovalRun, isToolApprovalRunExpired, PENDING_APPROVAL_TTL_MS, pendingApprovalCutoff } from "../chat/lib/tool-approval-cleanup";
@@ -208,6 +209,10 @@ const admitDelegator = async (
 
     if (!account) {
         return { error: "Your account no longer exists." };
+    }
+
+    if (account.isClosed) {
+        return { error: ACCOUNT_CLOSED_MESSAGE };
     }
 
     if (account.isAnonymous) {
@@ -1214,6 +1219,13 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
 
     // The person paused the reply that delegated this: it waits its turn, and `releaseHeldRuns` starts it again.
     if (await isRunHeld(ctx, run)) {
+        return null;
+    }
+
+    // Closed while it waited: it ends here, on a computer too. Never left queued for a pause to release: none may come.
+    if (await isAccountClosed(ctx, run.userId)) {
+        await finishRun(ctx, run._id, { error: ACCOUNT_CLOSED_MESSAGE, kind: "failed" });
+
         return null;
     }
 

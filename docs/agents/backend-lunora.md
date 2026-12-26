@@ -426,6 +426,11 @@ The rules are in `backend/lunora/agent/AGENTS.md`; the reasoning behind the long
   takes back what it wrote, a raise included. A grant from before the claim stands until the purge, but reads nothing:
   `resolveThreadReadAccess` and the public link answer only the owner once the chat has `deletingAt`. An account's erasure
   stamps every chat (`deleteUserThreadCascade`), and `acceptThreadInvite` refuses while the owner is being erased.
+- An admin grantee's invites last as long as their admin access: `acceptThreadInvite` reads the inviter's grant on the
+  primary before it writes and again after, and a token is answered only by the call that made it. So a person who was
+  removed holds no link back in.
+- An invite outlives its use and holds an address: the purge of a chat deletes every one of its invites, and the account
+  erasure those that name the person in any column (`eraseThreadInvitesForUser`).
 - A delete that takes several passes (`deleteAllForThreadIdAsync`, the erasure's `_deletePageForUserId`, a stream's pages)
   reads from the START on every pass and keeps no cursor: what a pass visits is gone, and a place kept from the pass before
   skips a row that took a place ahead of it since (a message that finished, a chat archived meanwhile). A job's arguments

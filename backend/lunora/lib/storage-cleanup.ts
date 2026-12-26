@@ -15,8 +15,8 @@
  *
  * The trade is that cleanup is no longer synchronous with the row write — an
  * object may briefly outlive its row. Nothing reads objects without their row, so
- * that window is invisible; a leak is only possible if the action itself fails,
- * which is why {@link deleteObjects} logs each failure with its key.
+ * that window is invisible. A delete that fails is recorded with its key
+ * (`chatFileObjectDeletes`), and the sweep repeats it until the object is gone.
  */
 import { v } from "lunorash/server";
 
@@ -24,16 +24,25 @@ import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { storageLogger } from "./logger";
 
+/** Failed keys one mutation records: each is a `.global()` insert, which counts against the invocation's D1 statements. */
+const RECORDED_PER_CALL = 10;
+
 export const deleteObjects = internalAction.input({ keys: v.array(v.string()) }).action(async ({ args, ctx }) => {
-    // Sequential, and each failure swallowed: one missing key must not strand
-    // the rest of the batch. Missing is the common case — a retry of an
-    // already-applied delete — and is not an error worth failing on.
+    const failed: string[] = [];
+
+    // Sequential, and no failure ends the loop: one key must not strand the rest of the batch.
     for (const key of args.keys) {
         try {
             await ctx.storage.delete(key);
         } catch (error) {
-            storageLogger.warn(`Failed to delete storage object ${key}`, error);
+            storageLogger.warn(`Failed to delete storage object ${key}; the sweep retries it`, error);
+            failed.push(key);
         }
+    }
+
+    // The row that named the key is gone, so the record is the only way back to the object.
+    for (let start = 0; start < failed.length; start += RECORDED_PER_CALL) {
+        await ctx.runMutation(internal.agent.files.recordObjectDeletes, { storageIds: failed.slice(start, start + RECORDED_PER_CALL) });
     }
 });
 

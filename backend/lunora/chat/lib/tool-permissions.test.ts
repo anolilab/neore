@@ -205,7 +205,7 @@ describe("a run started with an API key", () => {
 });
 
 describe("resolveToolPermission", () => {
-    const mcpWrite = { key: "mcp:Files:write", source: "mcp" as const };
+    const mcpWrite = { key: `mcp:Files@${"0".repeat(32)}:write`, source: "mcp" as const };
     const builtin = { key: "builtin:webSearch", source: "builtin" as const };
 
     it("uses the default when there is no override", () => {
@@ -216,15 +216,15 @@ describe("resolveToolPermission", () => {
     it("prefers a user override over the default", () => {
         expect(resolveToolPermission(builtin, { "builtin:webSearch": "off" })).toBe("off");
         expect(resolveToolPermission(builtin, { "builtin:webSearch": "ask" })).toBe("ask");
-        expect(resolveToolPermission(mcpWrite, { "mcp:Files:write": "auto" })).toBe("auto");
+        expect(resolveToolPermission(mcpWrite, { [mcpWrite.key]: "auto" })).toBe("auto");
     });
 
     it("lets the user auto-allow a destructive tool explicitly", () => {
-        expect(resolveToolPermission({ ...mcpWrite, annotations: { destructiveHint: true } }, { "mcp:Files:write": "auto" })).toBe("auto");
+        expect(resolveToolPermission({ ...mcpWrite, annotations: { destructiveHint: true } }, { [mcpWrite.key]: "auto" })).toBe("auto");
     });
 
     it("ignores an invalid stored value", () => {
-        expect(resolveToolPermission(mcpWrite, { "mcp:Files:write": "yes" as never })).toBe("ask");
+        expect(resolveToolPermission(mcpWrite, { [mcpWrite.key]: "yes" as never })).toBe("ask");
     });
 
     it("turns ask into off when headless", () => {
@@ -234,7 +234,7 @@ describe("resolveToolPermission", () => {
 
     it("keeps auto and off unchanged when headless", () => {
         expect(resolveToolPermission(builtin, {}, { headless: true })).toBe("auto");
-        expect(resolveToolPermission(mcpWrite, { "mcp:Files:write": "auto" }, { headless: true })).toBe("auto");
+        expect(resolveToolPermission(mcpWrite, { [mcpWrite.key]: "auto" }, { headless: true })).toBe("auto");
         expect(resolveToolPermission(builtin, { "builtin:webSearch": "off" }, { headless: true })).toBe("off");
     });
 
