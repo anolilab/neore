@@ -46,6 +46,8 @@ const state = vi.hoisted(() => {
         /** The next saves of a Stopped reply that throw. */
         failStopSaves: 0,
         harness: undefined as any,
+        /** What each read of the person's sensitive terms was asked with, in order. */
+        maskCalls: [] as Record<string, unknown>[],
         objects: new Map<string, { bytes: Uint8Array; contentType: string }>(),
         /** Hooks: each runs inside the step it is named for. */
         onDownload: undefined as undefined | (() => Promise<void>),
@@ -132,7 +134,8 @@ vi.mock("./lib/organization-model-list", async (importOriginal) => {
 vi.mock("./lib/sensitive-terms-read", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("./lib/sensitive-terms-read")>()),
-        mediaMaskFor: async () => {
+        mediaMaskFor: async (_ctx: unknown, args: Record<string, unknown>) => {
+            state.maskCalls.push(args);
             await state.onMask?.();
 
             return undefined;
@@ -402,6 +405,7 @@ beforeEach(async () => {
     state.failStopSaves = 0;
     state.orgRefusal = undefined;
     state.orgCalls = [];
+    state.maskCalls = [];
     state.objects = new Map([[KEY, { bytes: STORED_BYTES, contentType: "image/png" }]]);
     state.onDownload = undefined;
     state.onMask = undefined;
@@ -452,6 +456,7 @@ beforeEach(async () => {
 afterEach(() => {
     harness.close();
     vi.useRealTimers();
+    vi.unstubAllEnvs();
 });
 
 describe("generateImage with a fal image model", () => {
@@ -517,6 +522,30 @@ describe("a request whose sign-in could not be placed", () => {
 
         expect(state.orgCalls[0]).toMatchObject({ organizationUnknown: true, threadId: expect.any(String) });
         expect(state.orgCalls[1]).not.toHaveProperty("organizationUnknown");
+    });
+});
+
+describe("a music run in a chat with no organization of its own", () => {
+    it("reads the sensitive terms under the organization it was started in, so that organization's media lock applies", async () => {
+        const { generateMusic } = await import("./functions");
+
+        vi.stubEnv("FAL_API_KEY", "test");
+        // Ends the run at this step: nothing is sent to the provider.
+        state.onMask = async () => {
+            throw new Error("terms unavailable");
+        };
+
+        await expect(
+            (generateMusic as unknown as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(fakeContext(), {
+                model: "fal-ai/stable-audio-25",
+                organizationId: "org-1",
+                prompt: "a song",
+                threadId,
+                userId: OWNER,
+            }),
+        ).rejects.toThrow("terms unavailable");
+
+        expect(state.maskCalls).toEqual([{ organizationId: "org-1", threadId, userId: OWNER }]);
     });
 });
 
