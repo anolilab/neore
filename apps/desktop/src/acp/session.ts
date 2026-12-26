@@ -1292,7 +1292,6 @@ export class AgentSession {
             return { status: "lost" };
         }
 
-        // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote guidance it holds
         throw new Error(this.guidanceSent ? STEER_FAILED : cutText(this.options.process.scrub(error.message), MAX_PROCESS_ERROR_CHARS));
     }
 

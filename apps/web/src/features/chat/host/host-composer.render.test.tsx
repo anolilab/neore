@@ -803,12 +803,14 @@ describe("the coding-agent composer", () => {
         const add = async () => await screen.findByRole("button", { name: "Add to this turn" });
 
         it("is offered only while a turn runs and the agent was reported as taking words", async () => {
+            const user = userEvent.setup();
             mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
             await screen.findByLabelText("Message to the coding agent");
             expect(screen.queryByRole("button", { name: "Add to this turn" })).toBeNull();
         });
 
         it("says why a refusal happened when nothing is queued, and shows the queue's line only when something is", async () => {
+            const user = userEvent.setup();
             harness.sendResults = [
                 { error: "offline", ok: false },
                 { error: "offline", ok: false },
@@ -818,8 +820,8 @@ describe("the coding-agent composer", () => {
             const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
             vi.mocked(toast.error).mockClear();
-            fireEvent.change(box, { target: { value: "go left" } });
-            fireEvent.click(await add());
+            await user.type(box, "go left");
+            await user.click(await add());
             await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Your computer is offline. Open Neore on it and try again."));
             // The words stay in the box, and no stale line waits beside a message queued later.
             expect(box.value).toBe("go left");
@@ -827,6 +829,7 @@ describe("the coding-agent composer", () => {
         });
 
         it("keeps one request id for the same words until an answer settles them, and a new one for the same words sent again after they were taken", async () => {
+            const user = userEvent.setup();
             harness.sendResults = [
                 { error: "unreachable", ok: false },
                 { ok: true, steered: true },
@@ -836,17 +839,17 @@ describe("the coding-agent composer", () => {
 
             const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-            fireEvent.change(box, { target: { value: "go left" } });
-            fireEvent.click(await add());
+            await user.type(box, "go left");
+            await user.click(await add());
             await waitFor(() => expect(sendCalls()).toHaveLength(1));
             // The answer was lost: the same words go again under the same id.
             await waitFor(() => expect((screen.getByRole("button", { name: "Add to this turn" }) as HTMLButtonElement).disabled).toBe(false));
-            fireEvent.click(screen.getByRole("button", { name: "Add to this turn" }));
+            await user.click(screen.getByRole("button", { name: "Add to this turn" }));
             await waitFor(() => expect(sendCalls()).toHaveLength(2));
             await waitFor(() => expect(box.value).toBe(""));
             // Taken: the same words typed again on purpose are a new message.
-            fireEvent.change(box, { target: { value: "go left" } });
-            fireEvent.click(await add());
+            await user.type(box, "go left");
+            await user.click(await add());
             await waitFor(() => expect(sendCalls()).toHaveLength(3));
 
             const ids = sendCalls().map(([, input]) => (input as { requestId: string; steer?: boolean }).requestId);
@@ -857,6 +860,7 @@ describe("the coding-agent composer", () => {
         });
 
         it("keeps what was typed while the request was out, and takes no Queue or Enter meanwhile", async () => {
+            const user = userEvent.setup();
             const held = gate();
 
             harness.sendGate = held.promise;
@@ -865,27 +869,28 @@ describe("the coding-agent composer", () => {
 
             const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-            fireEvent.change(box, { target: { value: "go left" } });
-            fireEvent.click(await add());
+            await user.type(box, "go left");
+            await user.click(await add());
             await waitFor(() => expect(sendCalls()).toHaveLength(1));
             // The same text cannot be queued meanwhile.
             expect((screen.getByRole("button", { name: "Queue" }) as HTMLButtonElement).disabled).toBe(true);
-            fireEvent.change(box, { target: { value: "go left, and then run the tests" } });
+            await user.type(box, ", and then run the tests");
             held.release();
             await waitFor(() => expect((screen.getByRole("button", { name: "Add to this turn" }) as HTMLButtonElement).disabled).toBe(false));
             expect(box.value).toBe("go left, and then run the tests");
         });
 
         it("gives the words back when the computer never took the call, in front of what was typed since", async () => {
+            const user = userEvent.setup();
             harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
             running();
 
             const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-            fireEvent.change(box, { target: { value: "go left" } });
-            fireEvent.click(await add());
+            await user.type(box, "go left");
+            await user.click(await add());
             await waitFor(() => expect(box.value).toBe(""));
-            fireEvent.change(box, { target: { value: "and then" } });
+            await user.type(box, "and then");
             harness.data = { ...harness.data, "acp.remote.getHostSteerDelivery": "failed" };
             await harness.client?.invalidateQueries();
 

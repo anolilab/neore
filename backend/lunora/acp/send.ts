@@ -107,12 +107,12 @@ export interface SendToHostInput {
     organizationId?: string;
     plan: "free" | "premium";
     requestId: string;
+    /** Add the text to the turn that runs instead of starting one (`lib/steer-turn.ts`): refused as `turn_not_running` when none does. */
+    steer?: boolean;
     /** Untrusted content the text carries; signed into the call so the computer never offers "Always allow" for the turn. */
     taintedBy?: ReadonlyArray<DeviceTaintSource>;
     text: string;
     threadId: string;
-    /** Add the text to the turn that runs instead of starting one (`lib/steer-turn.ts`): refused as `turn_not_running` when none does. */
-    steer?: boolean;
     /** The owner's passcode proof for a locked chat. */
     unlockProof?: string;
     userId: string;
@@ -223,6 +223,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
 
     if (args.steer === true) {
         return await steerHostFor(ctx, {
+            key,
             organizationId: args.organizationId,
             plan: args.plan,
             taintedBy: args.taintedBy,
@@ -231,7 +232,6 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             threadId,
             unlockProof: args.unlockProof,
             userId,
-            key,
         });
     }
 
