@@ -59,6 +59,17 @@ describe(htmlToText, () => {
         expect(htmlToText("a <> b")).toBe("a <> b");
     });
 
+    it.each([
+        ["a <3 b<br>c", "a <3 b\nc"],
+        ["x <- y</p>z", "x <- y\n\nz"],
+        ["<p>if a < b<br>then c</p>", "if a < b\nthen c"],
+        ["<td>5 < 6</td>", "5 < 6 |"],
+        ["a < b", "a < b"],
+        ["a <", "a <"],
+    ])("keeps a `<` that starts no tag as text: %j", (input, expected) => {
+        expect(htmlToText(input)).toBe(expected);
+    });
+
     it("leaves an entity past the last code point as it is", () => {
         expect(htmlToText("&#65;&#99999999;&#xFFFFFFFF;")).toBe("A&#99999999;&#xFFFFFFFF;");
     });

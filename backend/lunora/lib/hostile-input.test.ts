@@ -43,6 +43,7 @@ const MARKUP: ReadonlyArray<Case> = [
     ["title tags that never end", () => "<title ".repeat(SOME)],
     ["one line of 1 MB", () => "word ".repeat(200_000)],
     ["1 MB of '<'", () => "<".repeat(1_000_000)],
+    ["1 MB of '< '", () => "< ".repeat(500_000)],
     ["entities past the last code point", () => "&#99999999;&#xFFFFFFFF;".repeat(SOME)],
 ];
 

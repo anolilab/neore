@@ -95,6 +95,7 @@ const BLOCK_ENDS: ReadonlySet<string> = new Set([
 const CELL_ENDS: ReadonlySet<string> = new Set(["td", "th"]);
 const HEADING_NAME_RE = /^h([1-6])$/u;
 const WORD_CHAR_RE = /\w/u;
+const TAG_START_RE = /[a-z/!?]/iu;
 const SPACES_THEN_CLOSE_RE = /\s*>/uy;
 const ONLY_SPACES_RE = /^\s*$/u;
 const BREAK_REST_RE = /^\s*\/?$/u;
@@ -178,6 +179,14 @@ export const htmlToText = (html: string, stats?: ReadStats): string => {
 
     for (let open = html.indexOf("<", at); open !== -1; open = html.indexOf("<", at)) {
         note(open - at);
+
+        // As a browser reads it, a `<` opens a tag only before a letter, `/`, `!` or `?`: `a <3 b` and `x < y` are text, and the scan goes on
+        // right after the `<`.
+        if (!TAG_START_RE.test(html.charAt(open + 1))) {
+            note(1);
+            at = open + 1;
+            continue;
+        }
 
         if (hasCommentEnd && html.startsWith("<!--", open)) {
             const end = html.indexOf("-->", open + 4);
