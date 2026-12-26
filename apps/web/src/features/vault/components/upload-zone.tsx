@@ -2,6 +2,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
+import { UPLOAD_ALLOWED_MIME } from "@neore/backend/upload-file-types";
 import cn from "@neore/ui/utils/cn";
 import { useMutation } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -9,6 +10,7 @@ import { useCallback } from "react";
 import { useDropzone } from "react-dropzone";
 
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
+import { uploadAccept, uploadContentType } from "@/lib/upload/upload-accept";
 import { uploadFile } from "@/lib/upload/upload-file";
 
 import { showError, showSuccess } from "../../../lib/toast";
@@ -23,6 +25,9 @@ type Properties = {
         }[],
     ) => void;
 };
+
+/** Everything the server takes, with the extensions a browser may leave untyped. */
+const VAULT_ACCEPT = uploadAccept(UPLOAD_ALLOWED_MIME);
 
 const VaultUploadZone = ({ children, onUpload }: Properties) => {
     const { t } = useLingui();
@@ -40,7 +45,7 @@ const VaultUploadZone = ({ children, onUpload }: Properties) => {
             try {
                 for (const file of acceptedFiles) {
                     // Send the bytes to the upload route, then take the upload into the vault.
-                    const uploadId = await uploadFile(file, { contentType: file.type });
+                    const uploadId = await uploadFile(file, { contentType: uploadContentType(file) });
 
                     await saveVaultFile({ fileName: file.name, uploadId });
 
@@ -68,19 +73,7 @@ const VaultUploadZone = ({ children, onUpload }: Properties) => {
     );
 
     const { getInputProps, getRootProps, isDragActive } = useDropzone({
-        accept: {
-            "application/msword": [".doc"],
-            "application/pdf": [".pdf"],
-            "application/vnd.ms-excel": [".xls"],
-            "application/vnd.ms-powerpoint": [".ppt"],
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
-            "application/zip": [".zip"],
-            "image/*": [".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"],
-            "text/markdown": [".md"],
-            "text/plain": [".txt"],
-        },
+        accept: VAULT_ACCEPT,
         maxFiles: 25,
         maxSize: 5 * 1024 * 1024, // 5MB
         multiple: true,

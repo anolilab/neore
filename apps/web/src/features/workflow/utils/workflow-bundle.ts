@@ -47,10 +47,11 @@ const ZIP_ARCHIVE_OVERHEAD_BYTES = 64 * 1024;
 
 /**
  * The image and PDF types a bundle carries. A deliberate mirror of the image and PDF entries in
- * `UPLOAD_ALLOWED_MIME` (`backend/lunora/vault/lib/file-constants.ts`); the web app does not import
- * that list, so keep the two in step. Audio and video are not on it, so a workflow referencing them skips them.
+ * `UPLOAD_ALLOWED_MIME` (`backend/lunora/vault/lib/file-constants.ts`): the extension of each type is this file's own, so
+ * the table stays here, and its test fails when a type is not on that list. Audio and video are not on it, so a workflow
+ * referencing them skips them.
  */
-const ASSET_TYPE_BY_EXTENSION = new Map<string, string>([
+export const ASSET_TYPE_BY_EXTENSION = new Map<string, string>([
     ["bmp", "image/bmp"],
     ["gif", "image/gif"],
     ["ico", "image/x-icon"],

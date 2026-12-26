@@ -1,3 +1,4 @@
+import { UPLOAD_ALLOWED_MIME } from "@neore/backend/upload-file-types";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 
@@ -7,6 +8,8 @@ import {
     collectFolderDocuments,
     documentMimeType,
     encodeDocument,
+    KNOWLEDGE_ACCEPT,
+    knowledgeFormats,
     MAX_DOCUMENT_BYTES,
     MAX_DOCUMENTS_PER_BATCH,
     MAX_REQUEST_BATCH_BYTES,
@@ -14,6 +17,9 @@ import {
     toBatches,
 } from "./documents";
 import { listArchiveEntries, notionDocuments, stripNotionIds } from "./notion-export";
+
+const ENGLISH_LIST = /^CSV, DOC, DOCX, .*, TXT, XLS, XLSX$/u;
+const JAPANESE_LIST = /^CSV、DOC、DOCX、.*、TXT、XLS、XLSX$/u;
 
 const fakeFile = (webkitRelativePath: string, content: string | Uint8Array, type = "") => {
     const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
@@ -144,5 +150,44 @@ describe("Notion export", () => {
         const { documents } = notionDocuments(await listArchiveEntries(outer, loadJsZip));
 
         expect(documents.map((document) => [document.relativePath, document.mimeType])).toEqual([["Page.html", "text/html"]]);
+    });
+});
+
+describe("KNOWLEDGE_ACCEPT", () => {
+    it("offers only types the upload allowlist takes, so no picked file is refused after the pick", () => {
+        const allowed: ReadonlyArray<string> = UPLOAD_ALLOWED_MIME;
+
+        for (const type of Object.keys(KNOWLEDGE_ACCEPT)) {
+            expect(allowed).toContain(type);
+        }
+    });
+
+    it("names an extension for every type, and each extension is read as that type", () => {
+        for (const [type, extensions] of Object.entries(KNOWLEDGE_ACCEPT)) {
+            expect(extensions.length).toBeGreaterThan(0);
+
+            for (const extension of extensions) {
+                expect(documentMimeType(`a${extension}`, "")).toBe(type);
+            }
+        }
+    });
+
+    it("offers the OpenDocument, RTF, EPUB and delimited-text files, and not the archives", () => {
+        const offered = Object.values(KNOWLEDGE_ACCEPT).flat();
+
+        expect(offered).toStrictEqual(expect.arrayContaining([".odt", ".ods", ".odp", ".rtf", ".epub", ".csv", ".tsv", ".md", ".docx", ".xlsx"]));
+        expect(offered).not.toContain(".zip");
+    });
+
+    it("names, in the label a person reads, the formats it offers", () => {
+        for (const extensions of Object.values(KNOWLEDGE_ACCEPT)) {
+            expect(knowledgeFormats("en")).toContain(extensions[0]!.slice(1).toUpperCase());
+        }
+    });
+
+    it("lists them the way the language does", () => {
+        expect(knowledgeFormats("en")).toMatch(ENGLISH_LIST);
+        expect(knowledgeFormats("ja")).toMatch(JAPANESE_LIST);
+        expect(knowledgeFormats("zh")).toContain("、");
     });
 });
