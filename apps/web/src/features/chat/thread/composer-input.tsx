@@ -108,7 +108,7 @@ import { showError, showInfo } from "@/lib/toast";
 import { hasNativeHeic, isHeicFile } from "@/lib/upload/heic-convert";
 import { originalImageMegabytes } from "@/lib/upload/original-image-limits";
 
-import { AttachmentExtractionNotice, useExtractionNoticeId } from "./attachment-extraction-notice";
+import { AttachmentExtractionNotice, AttachmentReadingAnnouncement, AttachmentReadingProgress, useExtractionNoticeId } from "./attachment-extraction-notice";
 import type { ChatReference } from "./chat-reference";
 import { buildChatTranscript, chatReferenceFileName } from "./chat-reference";
 import CompletionSound from "./completion-sound";
@@ -141,7 +141,7 @@ import TeammateSteerPanel from "./teammate-steer-panel";
 import TurnStepAnnouncement from "./turn-step-announcement";
 import type { UploadWait } from "./upload-send-wait";
 import { settleUploadWait, startUploadWait } from "./upload-send-wait";
-import { useAttachmentExtraction, useRetryExtraction } from "./use-attachment-extraction";
+import { useAttachmentExtraction, useRetryExtraction, useStopExtraction } from "./use-attachment-extraction";
 import type { HeldPress } from "./use-composer-secret-guard";
 import { useComposerSecretGuard } from "./use-composer-secret-guard";
 import { secretChipsOf, useComposerSecretReview } from "./use-composer-secret-review";
@@ -348,6 +348,7 @@ const AttachmentPreviewInner: FC<{
     const hasReadFailed = extraction === "failed";
     const noticeId = useExtractionNoticeId();
     const { isPending: isRetrying, retry: retryReading } = useRetryExtraction(attachment.fileId);
+    const { isPending: isStopping, stop: stopReading } = useStopExtraction(attachment.fileId);
     // Named, so the translators see `{attachmentName}` rather than `{0}`.
     const attachmentName = attachment.name;
 
@@ -376,7 +377,7 @@ const AttachmentPreviewInner: FC<{
             data-extraction-status={extraction}
             role={hasReadFailed ? "group" : undefined}
         >
-            {isReading && <span className="sr-only" role="status">{t`Reading "${attachmentName}"…`}</span>}
+            {isReading && <AttachmentReadingAnnouncement name={attachmentName} progress={extractionState?.progress} />}
             {isText ? (
                 // Text file preview - expanded card with edit capability
                 <div
@@ -535,6 +536,15 @@ const AttachmentPreviewInner: FC<{
                         <TooltipContent>{t`Remove`}</TooltipContent>
                     </Tooltip>
                 </div>
+            )}
+            {extraction === "processing" && !isError && (
+                <AttachmentReadingProgress
+                    cancellable={extractionState?.cancellable}
+                    isStopping={isStopping}
+                    name={attachmentName}
+                    onStop={stopReading}
+                    progress={extractionState?.progress}
+                />
             )}
             {hasReadFailed && !isError && (
                 <AttachmentExtractionNotice

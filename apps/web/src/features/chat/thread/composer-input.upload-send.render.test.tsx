@@ -5,6 +5,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode, Ref } from "react";
 import { useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,8 +18,10 @@ const harness = vi.hoisted(() => {
     return {
         sendMessage: vi.fn(async () => undefined),
         /** What the extraction poll answers for every attachment; `undefined` is a chip still unread. */
-        extraction: undefined as { reason?: string; status: string } | undefined,
+        extraction: undefined as { cancellable?: boolean; progress?: { pagesDone: number; pagesTotal: number }; reason?: string; status: string } | undefined,
+        isStopping: false,
         isStreaming: false,
+        stopReading: vi.fn(),
         showError: vi.fn(),
         session: { data: { user: { id: "user-1" } } as { user: { id: string } } | null, isPending: false },
         showInfo: vi.fn(),
@@ -154,7 +157,13 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 vi.mock("./use-attachment-extraction", async (importOriginal) => {
-    return { ...(await importOriginal<typeof import("./use-attachment-extraction")>()), useAttachmentExtraction: () => harness.extraction };
+    return {
+        ...(await importOriginal<typeof import("./use-attachment-extraction")>()),
+        useAttachmentExtraction: () => harness.extraction,
+        useStopExtraction: () => {
+            return { isPending: harness.isStopping, stop: harness.stopReading };
+        },
+    };
 });
 
 vi.mock("./composer-tiptap/use-composer-autocomplete", () => {
@@ -280,6 +289,64 @@ describe("ComposerInput attachment whose text could not be read", () => {
         await waitFor(() => {
             expect(harness.sendMessage).toHaveBeenCalledWith("see notes", [expect.objectContaining({ fileId: "file-1", id })], { draftFrom: undefined });
         });
+    });
+});
+
+const PAGE_LINE = /page \d/;
+
+describe("ComposerInput attachment being read by a document job", () => {
+    const addDocument = () => {
+        const { addAttachment, updateAttachment } = useChatUIStore.getState();
+        const id = addAttachment(new File(["x"], "plan.pdf", { type: "application/pdf" }));
+
+        updateAttachment(id, { fileId: "file-1", status: "complete" });
+    };
+
+    afterEach(() => {
+        harness.extraction = undefined;
+        harness.isStopping = false;
+        useChatUIStore.getState().clearComposer();
+        useChatUIStore.getState().setIsSubmitting(false);
+        vi.clearAllMocks();
+    });
+
+    it("shows how far the reading is and stops it from the chip", async () => {
+        const user = userEvent.setup();
+
+        harness.extraction = { cancellable: true, progress: { pagesDone: 3, pagesTotal: 12 }, status: "processing" };
+        addDocument();
+        renderComposer();
+
+        expect(screen.getByText("Reading — page 3 of 12")).toBeTruthy();
+
+        await user.click(screen.getByRole("button", { name: "Stop reading plan.pdf" }));
+        expect(harness.stopReading).toHaveBeenCalledOnce();
+    });
+
+    it("disables Stop while its call runs", () => {
+        harness.extraction = { cancellable: true, progress: { pagesDone: 3, pagesTotal: 12 }, status: "processing" };
+        harness.isStopping = true;
+        addDocument();
+        renderComposer();
+
+        expect((screen.getByRole("button", { name: "Stop reading plan.pdf" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("offers no Stop for a read that cannot be stopped, and keeps the plain wording without a length", () => {
+        harness.extraction = { progress: { pagesDone: 0, pagesTotal: 0 }, status: "processing" };
+        addDocument();
+        renderComposer();
+
+        expect(screen.queryByRole("button", { name: "Stop reading plan.pdf" })).toBeNull();
+        expect(screen.queryByText(PAGE_LINE)).toBeNull();
+    });
+
+    it("tells a screen reader the reading by tenths of the document, not by page", () => {
+        harness.extraction = { cancellable: true, progress: { pagesDone: 41, pagesTotal: 100 }, status: "processing" };
+        addDocument();
+        renderComposer();
+
+        expect(screen.getByText('Reading "plan.pdf": 40% done').getAttribute("role")).toBe("status");
     });
 });
 

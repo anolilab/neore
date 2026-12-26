@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { AttachmentExtractionNotice } from "./attachment-extraction-notice";
+import { AttachmentExtractionNotice, AttachmentReadingAnnouncement, AttachmentReadingProgress } from "./attachment-extraction-notice";
 
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -16,6 +16,8 @@ vi.mock("@lingui/react/macro", () => {
         },
     };
 });
+
+const PAGE_WORDING = /page/;
 
 describe("AttachmentExtractionNotice", () => {
     it("says why the document could not be read, under the id the chip describes itself by", () => {
@@ -59,5 +61,72 @@ describe("AttachmentExtractionNotice", () => {
         render(<AttachmentExtractionNotice id="notice" name="plan.docx" reason={undefined} />);
 
         expect(screen.getByText("This document could not be read.")).toBeTruthy();
+    });
+});
+
+describe("AttachmentReadingProgress", () => {
+    it("says which page of how many is being read, in the locale's numbers", () => {
+        render(<AttachmentReadingProgress name="plan.pdf" progress={{ pagesDone: 1200, pagesTotal: 3400 }} />);
+
+        expect(screen.getByText("Reading — page 1,200 of 3,400")).toBeTruthy();
+    });
+
+    it("never says a page past the last", () => {
+        render(<AttachmentReadingProgress name="plan.pdf" progress={{ pagesDone: 15, pagesTotal: 12 }} />);
+
+        expect(screen.getByText("Reading — page 12 of 12")).toBeTruthy();
+    });
+
+    it("keeps the plain wording while the length is not known", () => {
+        render(<AttachmentReadingProgress cancellable name="plan.pdf" onStop={vi.fn()} progress={{ pagesDone: 0, pagesTotal: 0 }} />);
+
+        expect(screen.getByText("Reading…")).toBeTruthy();
+        expect(screen.queryByText(PAGE_WORDING)).toBeNull();
+    });
+
+    it("shows nothing for a read that has no progress and cannot be stopped", () => {
+        const { container } = render(<AttachmentReadingProgress name="plan.pdf" />);
+
+        expect(container.textContent).toBe("");
+    });
+
+    it("offers Stop while the job can be stopped, and asks once while it runs", async () => {
+        const user = userEvent.setup();
+        const stop = vi.fn();
+        const { rerender } = render(<AttachmentReadingProgress cancellable name="plan.pdf" onStop={stop} progress={{ pagesDone: 3, pagesTotal: 12 }} />);
+
+        await user.click(screen.getByRole("button", { name: "Stop reading plan.pdf" }));
+        expect(stop).toHaveBeenCalledOnce();
+
+        rerender(<AttachmentReadingProgress cancellable isStopping name="plan.pdf" onStop={stop} progress={{ pagesDone: 3, pagesTotal: 12 }} />);
+        expect((screen.getByRole("button", { name: "Stop reading plan.pdf" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("offers no Stop when the job cannot be stopped", () => {
+        render(<AttachmentReadingProgress name="plan.pdf" onStop={vi.fn()} progress={{ pagesDone: 3, pagesTotal: 12 }} />);
+
+        expect(screen.getByText("Reading — page 3 of 12")).toBeTruthy();
+        expect(screen.queryByRole("button")).toBeNull();
+    });
+});
+
+describe("AttachmentReadingAnnouncement", () => {
+    it("announces by tenths of the document, so a page turning over is not spoken", () => {
+        const { rerender } = render(<AttachmentReadingAnnouncement name="plan.pdf" progress={{ pagesDone: 41, pagesTotal: 100 }} />);
+        const status = screen.getByRole("status");
+
+        expect(status.textContent).toBe('Reading "plan.pdf": 40% done');
+
+        rerender(<AttachmentReadingAnnouncement name="plan.pdf" progress={{ pagesDone: 49, pagesTotal: 100 }} />);
+        expect(screen.getByRole("status").textContent).toBe('Reading "plan.pdf": 40% done');
+
+        rerender(<AttachmentReadingAnnouncement name="plan.pdf" progress={{ pagesDone: 50, pagesTotal: 100 }} />);
+        expect(screen.getByRole("status").textContent).toBe('Reading "plan.pdf": 50% done');
+    });
+
+    it("keeps the plain wording without a known length", () => {
+        render(<AttachmentReadingAnnouncement name="plan.pdf" progress={{ pagesDone: 0, pagesTotal: 0 }} />);
+
+        expect(screen.getByRole("status").textContent).toBe('Reading "plan.pdf"…');
     });
 });
