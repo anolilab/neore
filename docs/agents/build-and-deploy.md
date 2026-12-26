@@ -271,3 +271,16 @@ scripts/profile-worker-startup.ts <dir> <main>`. Local profiles swing ~100 ms (m
   `embeddings` has no caller: private and unbound, and deployed with no
   `SIGNING_SECRET`, so its HMAC check fails closed. See
   "SERVICE BINDINGS" in `backend/AGENTS.md`; `deploy-env-bindings.test.ts` pins it.
+
+## CI runners
+
+- **The `main` ruleset requires four checks by name:** `Check Test Run`, `Check Lint`, `Semantic Pull Request` and `cla / CLA`.
+  Renaming the job behind one, or giving its workflow a `paths:` filter, leaves the check missing and the pull request
+  waiting forever; change the ruleset with it. Each of the four also runs on `merge_group`, or the merge queue waits for it.
+- **A skipped job counts as passed, but a skipped caller of a reusable workflow reports under the caller's name only**
+  (`cla`, not `cla / CLA`). That is why `cla.yml` writes the shared CLA job out, named `cla / CLA`, instead of calling it
+  with an `if:` that skips members.
+- **Pull request bots share one runner.** `pr-triage.yml` is the title check, the size and path labels and the AlloAllo
+  welcome, in one job named `Semantic Pull Request`; only the title check can fail it. CLA and Vouch skip organization
+  members (the agents' pull requests come from the owner's account) and bots before a runner is asked for, using the
+  event's `author_association`.
