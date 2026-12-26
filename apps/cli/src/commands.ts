@@ -745,6 +745,7 @@ interface Task {
     precheckLookedAt?: number | null;
     resultSummary: string | null;
     runs?: { finalAnswer: string | null; round: number; startedAt: number; status: string }[];
+    schedulePausedReason?: string | null;
     status: string;
     timezone: string | null;
     timezoneMode: "fixed" | "follow" | null;
@@ -854,6 +855,7 @@ export const tasksStatus = async (context: Context, { args, flags }: ParsedComma
         `${task.title}  (${task.status})`,
         task.cronExpression ? `schedule  ${scheduleOf(task)}, next ${formatDate(task.nextRunAt)}` : undefined,
         task.waitAfterRunMinutes ? `schedule  ${scheduleOf(task)}${nextOf(task)}` : undefined,
+        task.schedulePausedReason ? `paused    ${task.schedulePausedReason} Turn it back on in the app.` : undefined,
         task.precheckLookedAt ? `looked    ${formatDate(task.precheckLookedAt)}` : undefined,
         task.lastSkippedAt && task.lastSkipReason ? `skipped   ${formatDate(task.lastSkippedAt)}: ${task.lastSkipReason.replaceAll("_", " ")}` : undefined,
         task.lastRunThreadId ? `thread    ${task.lastRunThreadId}` : undefined,

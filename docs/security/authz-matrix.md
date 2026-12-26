@@ -976,6 +976,7 @@ for a schema table that is neither policed nor listed:
 | `tasks_functions.getTaskBoard` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `tasks_functions.getTaskRuns` | query | authQuery | tasks | owner helper | ok |
 | `tasks_functions.listTaskSkillOptions` | query | authQuery | — | skill access | ok |
+| `tasks_functions.resumeTaskSchedule` | mutation | authMutation + RL | tasks | owner helper; only a paused schedule changes | ok |
 | `tasks_functions.reviewTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.runTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.updateGoal` | mutation | authMutation + RL | goals | owner helper | ok |

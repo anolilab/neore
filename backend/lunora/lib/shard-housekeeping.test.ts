@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { CHECKPOINT_KEEP_MS } from "../acp/lib/constants";
+import { REDRIVE_AFTER_MS } from "../acp/lib/gateway-token";
 import { recordCheckpointEvent } from "../acp/lib/checkpoint-rows";
 import { RATE_LIMIT_RETENTION_MS, RATE_LIMIT_SWEEP_PAGE, sweepDormantShardRateLimits, sweepExpiredRateLimits } from "./rate-limit-sweep";
 import { createRatelimit, getRateLimitKey } from "./rate-limiter";
@@ -23,6 +24,7 @@ import {
     needsHousekeeping,
     noteShardDue,
     retryShardDue,
+    runShardHousekeeping,
     runShardTick,
     settleRateLimitsPending,
 } from "./shard-housekeeping";
@@ -53,6 +55,11 @@ beforeAll(async () => {
     registerModule(registry, "triggers_functions", await import("../triggers/functions"));
     registerModule(registry, "triggers_events", await import("../triggers/events"));
     registerModule(registry, "acp_ingest", await import("../acp/ingest"));
+    const { revokeTokensOfClosedAccount } = await import("../acp/gateway-token-eligibility");
+    const { sweepGatewayRevokes } = await import("../acp/gateway-token");
+
+    registry.set("acp_gateway_token_eligibility:revokeTokensOfClosedAccount", revokeTokensOfClosedAccount);
+    registry.set("acp_gateway_token:sweepGatewayRevokes", sweepGatewayRevokes);
     registerModule(registry, "acp_checkpoints", await import("../acp/checkpoints"));
     registerModule(registry, "usage_gdpr", await import("../usage/gdpr"));
     registerModule(registry, "workflow_engine", await import("../workflow/engine"));
@@ -85,6 +92,95 @@ describe("needsHousekeeping", () => {
 
     it("drops a shard idle past the horizon", () => {
         expect(needsHousekeeping({ lastActiveAt: NOW - HOUSEKEEPING_HORIZON_MS - 1 }, NOW)).toBe(false);
+    });
+});
+
+describe("the gateway tokens of a suspended account", () => {
+    let harness: ReturnType<typeof lunoraTest>;
+
+    beforeEach(async () => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+        harness = lunoraTest(schema as never);
+        enqueued.length = 0;
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert(
+                "user",
+                { _id: "user", banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                { allowExplicitId: true },
+            );
+            await ctx.db.insert("acpGatewayTokens", {
+                budget: 1,
+                createdAt: NOW,
+                deviceId: "device-1",
+                expiresAt: NOW + 60 * 60 * 1000,
+                heldUntil: NOW + 60 * 60 * 1000,
+                hostSessionId: "s1",
+                keyHash: "hash",
+                organizationId: "org-1",
+                state: "active",
+                threadId: "thread-1",
+                userId: "user",
+            });
+        });
+    });
+
+    afterEach(() => {
+        harness.close();
+        vi.useRealTimers();
+    });
+
+    const tokenState = async () =>
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.acpGatewayTokens.findFirst({});
+
+            return row.state;
+        });
+
+    it("are revoked by the shard's tick, which wakes again for the gateway's answer", async () => {
+        await runInShard("user", async () => await harness.run(async (ctx: any) => await ctx.runMutation(runShardTick, {})));
+
+        await expect(tokenState()).resolves.toBe("revoked");
+        expect(enqueued.map(({ path }) => path)).toContain("acp_gateway_token:revokeGatewayToken");
+        await expect(harness.run(async (ctx: any) => await ctx.db.shardActivity.findFirst({ where: { shardKey: "user" } }))).resolves.toMatchObject({
+            nextDueAt: NOW + REDRIVE_AFTER_MS,
+        });
+    });
+
+    it.each([
+        ["revoked in the same tick", {}],
+        ["still owed the gateway's answer", { revokedAt: NOW - REDRIVE_AFTER_MS, revokePendingSince: NOW - REDRIVE_AFTER_MS, state: "revoked" }],
+    ])("keep their next wake when %s, ahead of a task due later, on a shard whose due time has passed", async (_when, token) => {
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.acpGatewayTokens.findFirst({});
+
+            await ctx.db.patch("acpGatewayTokens", row._id, token);
+            // Left in place by a dispatch that read an earlier one, as a suspension's is (`noteShardDue` never moves a passed time).
+            await ctx.db.insert("shardActivity", { lastActiveAt: NOW - 1000, nextDueAt: NOW - 1000, shardKey: "user" });
+            await ctx.db.insert("tasks", {
+                attemptCount: 0,
+                createdAt: 0,
+                cronExpression: "0 9 * * *",
+                dependsOn: [],
+                description: "",
+                nextRunAt: NOW + 24 * 60 * 60 * 1000,
+                recurring: true,
+                status: "todo",
+                title: "T",
+                updatedAt: NOW,
+                userId: "user",
+            });
+        });
+        await runInShard("user", async () => await harness.run(async (ctx: any) => await ctx.runMutation(runShardTick, {})));
+
+        await expect(harness.run(async (ctx: any) => await ctx.db.shardActivity.findFirst({ where: { shardKey: "user" } }))).resolves.toMatchObject({
+            nextDueAt: NOW + REDRIVE_AFTER_MS,
+        });
+    });
+
+    it("are revoked by its housekeeping", async () => {
+        await runInShard("user", async () => await harness.action(async (ctx: any) => await ctx.runAction(runShardHousekeeping, {})));
+
+        await expect(tokenState()).resolves.toBe("revoked");
     });
 });
 

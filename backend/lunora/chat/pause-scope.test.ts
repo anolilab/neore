@@ -5,6 +5,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import { registeredApi } from "../../test/registered-api";
 import schema from "../schema";
 import { claimQueuedRun } from "../sub-agents/functions";
@@ -170,6 +171,15 @@ describe("the sign-ins of a suspended account", () => {
 
         expect(left).toStrictEqual([PAGE + 5, 5, 0]);
         await expect(signIns("someone-else")).resolves.toBe(1);
+    });
+
+    it("cost one run a bounded number of database statements", async () => {
+        await warmGlobalDb(harness);
+
+        const { cost } = await measureDb(stop);
+
+        // The account and the page, then read, delete and history row for each session of it, however many more there are.
+        expect(cost.global).toBe(2 + 3 * PAGE);
     });
 
     it("stay from the moment the suspension is lifted", async () => {

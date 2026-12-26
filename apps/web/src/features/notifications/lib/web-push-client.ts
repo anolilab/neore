@@ -90,6 +90,30 @@ export const subscribeBrowser = async (publicKey: string): Promise<{ payload: Pu
     };
 };
 
+/**
+ * Registers this browser's subscription again when the server knows it from an earlier sign-in of the same account: a push goes only to a
+ * sign-in that is still there, and a new one, or one the server replaced, has another id. Asks nothing of the person: a browser they
+ * never subscribed, or one another account holds, is left alone.
+ */
+export const renewBrowserPush = async (
+    readStatus: (endpoint: string) => Promise<{ current: boolean; subscribed: boolean }>,
+    register: (payload: PushSubscriptionPayload) => Promise<unknown>,
+): Promise<void> => {
+    const subscription = await getCurrentPushSubscription();
+    const { auth, p256dh } = subscription?.toJSON().keys ?? {};
+
+    if (!subscription || !auth || !p256dh) {
+        return;
+    }
+
+    const { endpoint } = subscription;
+    const { current, subscribed } = await readStatus(endpoint);
+
+    if (subscribed && !current) {
+        await register({ endpoint, keys: { auth, p256dh }, userAgent: navigator.userAgent.slice(0, 200) });
+    }
+};
+
 /** Unsubscribes this browser; returns the endpoint that was dropped, if any. */
 export const unsubscribeBrowser = async (): Promise<string | undefined> => {
     const subscription = await getCurrentPushSubscription();

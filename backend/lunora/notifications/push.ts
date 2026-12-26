@@ -5,7 +5,7 @@
  * A subscription is stored per browser (`endpoint`) in the package's D1 store,
  * keyed by `webPushId(endpoint)` and owned by one user. The push itself is
  * {@link sendPushForNotification}, scheduled by `notify()` — a short job, so it
- * runs on the scheduler, not the jobs queue. `ctx.push.broadcast` encrypts per
+ * runs on the scheduler, not the jobs queue. `ctx.push.send` encrypts per
  * subscription (the push service sees only ciphertext; `public/push-sw.js`
  * shows it) and prunes a subscription its push service answers 404/410 for.
  */
@@ -14,6 +14,8 @@ import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { internalAction, internalQuery } from "../_generated/server";
+import { standingOfSignIn } from "../auth/lib/caller-session";
+import { requestSignIn } from "../auth/lib/request-sign-in";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { linksToLockedThread, redactForLockedThread } from "./locked-link";
@@ -40,6 +42,10 @@ const vAnyEndpoint = v.string().check((value) => value.length > 0 && value.lengt
  * `vEndpoint` admits only the public push services.
  */
 const isHeldByAnotherUser = (error: unknown): boolean => error instanceof LunoraError && error.code === "FORBIDDEN";
+
+/** The sign-in a subscription was made in, kept in its metadata: it is sent to only while that sign-in lives. */
+const signInOf = (device: { metadata?: Record<string, unknown> }): string | undefined =>
+    typeof device.metadata?.sessionId === "string" ? device.metadata.sessionId : undefined;
 
 /** Whether push is available, and the key the browser subscribes with. */
 export const getPushConfig = authQuery
@@ -85,9 +91,12 @@ export const subscribePush = authMutation
 
         try {
             await ctx.push.register({
+                metadata: {
+                    sessionId: requestSignIn(await ctx.auth.getIdentity()),
+                    ...(args.userAgent !== undefined && { userAgent: args.userAgent.slice(0, 200) }),
+                },
                 subscription: { endpoint: args.endpoint, keys: args.keys },
                 userId,
-                ...(args.userAgent !== undefined && { metadata: { userAgent: args.userAgent.slice(0, 200) } }),
             });
         } catch (error) {
             if (isHeldByAnotherUser(error)) {
@@ -125,14 +134,18 @@ export const unsubscribePush = authMutation
  * Whether the signed-in user holds this browser's subscription. The settings
  * switch reads it: a browser subscribed under another account (or dropped
  * server-side after a 404/410) is not this account's, and shows as off.
+ * `current` is false when it was made in another sign-in than the request's: the
+ * web app then registers it again, or no push would come once that one ends.
  */
 export const getPushSubscriptionStatus = authQuery
     .input({ endpoint: vAnyEndpoint })
-    .output(v.object({ subscribed: v.boolean() }))
+    .output(v.object({ current: v.boolean(), subscribed: v.boolean() }))
     .query(async ({ args, ctx }) => {
         const devices = await ctx.push.list({ limit: MAX_PUSH_SUBSCRIPTIONS_PER_USER, userId: ctx.user.userId });
 
-        return { subscribed: devices.some((device) => device.endpoint === args.endpoint) };
+        const device = devices.find(({ endpoint }) => endpoint === args.endpoint);
+
+        return { current: device !== undefined && signInOf(device) === requestSignIn(await ctx.auth.getIdentity()), subscribed: device !== undefined };
     });
 
 // ─── Delivery ───────────────────────────────────────────────────────────────
@@ -186,6 +199,27 @@ export const loadPushNotification = internalQuery
         };
     });
 
+/**
+ * The user's subscriptions to send to: those whose sign-in is still there, as for a phone (`phone-delivery.ts`). One ended from elsewhere
+ * (a password reset, a session revoked on another computer) never ran this browser's own sign-out, which is what removes the row. The row
+ * stays, so that the same browser goes on once the person signs in there again (`getPushSubscriptionStatus`).
+ */
+export const listLivePushSubscriptions = internalQuery
+    .input({ userId: v.string() })
+    .output(v.array(v.string()))
+    .query(async ({ args: { userId }, ctx }) => {
+        const devices = await ctx.push.list({ limit: MAX_PUSH_SUBSCRIPTIONS_PER_USER, userId });
+        const standings = await Promise.all(
+            devices.map(async (device) => {
+                const signIn = signInOf(device);
+
+                return signIn === undefined ? null : await standingOfSignIn(ctx, { signIn, userId, viaGrant: false });
+            }),
+        );
+
+        return devices.flatMap(({ id }, index) => (standings[index] === null ? [] : [id]));
+    });
+
 export const sendPushForNotification = internalAction
     .input({ notificationId: v.id("notifications"), userId: v.string() })
     .output(v.null())
@@ -201,16 +235,16 @@ export const sendPushForNotification = internalAction
         }
 
         // `public/push-sw.js` reads `title`/`body` and `data.{link,tag}`.
-        const result = await ctx.push.broadcast(
-            {
-                ...pushHeadline(notification),
-                data: { link: notification.link ?? "/dashboard", tag: args.notificationId },
-                urgency: pushUrgency(notification.type),
-            },
-            { userId: args.userId },
-        );
+        const payload = {
+            ...pushHeadline(notification),
+            data: { link: notification.link ?? "/dashboard", tag: args.notificationId },
+            urgency: pushUrgency(notification.type),
+        };
+        const live = await ctx.runQuery(internal.notifications.push.listLivePushSubscriptions, { userId: args.userId });
+        const receipts = await Promise.allSettled(live.map(async (id) => await ctx.push.send(id, payload)));
+        const delivered = receipts.filter((receipt) => receipt.status === "fulfilled" && receipt.value.successful).length;
 
-        ctx.log.event("notifications.push", { delivered: result.sent, failed: result.failed, gone: result.pruned, type: notification.type });
+        ctx.log.event("notifications.push", { delivered, failed: receipts.length - delivered, type: notification.type });
 
         return null;
     });

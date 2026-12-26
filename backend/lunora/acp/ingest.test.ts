@@ -355,6 +355,29 @@ describe("session_open", () => {
         expect(sessions[0]).toMatchObject({ agentKey: "claude", folderLabel: "neore", status: "idle", threadId });
     });
 
+    it("makes no new chat when the open of a session whose chat was deleted for good arrives again", async () => {
+        const device = await pair(ownerId);
+        const other = await pair(await insertUser());
+        const threadId = await openSession(device);
+
+        // The delete takes the session's row with it: the chat is gone for good.
+        await harness.run(async (ctx: any) => await ctx.runMutation(agentThreads._deletePageForThreadId, { threadId }));
+
+        expect(await sessionRows()).toHaveLength(0);
+
+        const again = await ingest(device, { events: [SESSION_OPEN] });
+
+        // Answered as it was while the row stood, with the chat that is gone; no new chat is made for it.
+        expect(again.json).toMatchObject({ ended: true, threadId });
+        expect(await pageOf(async (ctx) => await ctx.db.threads.findMany({ where: { userId: ownerId } }))).toHaveLength(0);
+        expect(await sessionRows()).toHaveLength(0);
+
+        // Another person's computer opening a session is a new session: only the deleted chat's own session is recorded as gone.
+        const fresh = await ingest(other, { events: [SESSION_OPEN] });
+
+        expect(fresh.json.threadId).toBeTypeOf("string");
+    });
+
     it("accepts a session open an older desktop sends with its options, opens the session, and stores none of the options", async () => {
         const device = await pair(ownerId);
         const options = {
@@ -2748,9 +2771,9 @@ describe("deleting a host thread", () => {
     const softDelete = async (threadId: string) => await harness.run(async (ctx: any) => await ctx.runMutation(agentThreads.softDeleteThread, { threadId }));
 
     it.each([
-        ["soft", softDelete],
-        ["hard", hardDelete],
-    ])("a %s delete during a live turn ends the turn without a reply, asks the host to cancel, and ends the session", async (_kind, remove) => {
+        ["soft", softDelete, 1],
+        ["hard", hardDelete, 0],
+    ])("a %s delete during a live turn ends the turn without a reply, asks the host to cancel, and ends the session", async (_kind, remove, rowsLeft) => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
 
@@ -2763,8 +2786,13 @@ describe("deleting a host thread", () => {
 
         const sessions = await pageOf(async (ctx) => await ctx.db.acpSessions.findMany({ where: { userId: ownerId } }));
 
-        expect(sessions).toHaveLength(1);
-        expect(sessions[0]).toMatchObject({ status: "ended", threadId });
+        // A chat in the trash keeps its session as an ended row; one deleted for good takes the row with it.
+        expect(sessions).toHaveLength(rowsLeft);
+
+        if (rowsLeft > 0) {
+            expect(sessions[0]).toMatchObject({ status: "ended", threadId });
+        }
+
         // The desktop's next post is refused, and a reopen is told the session is over (not given a new thread).
         await expect(turn(device, threadId, "t1", 2, [TEXT("more")])).resolves.toMatchObject({ status: 403 });
         await expect(ingest(device, { events: [SESSION_OPEN] })).resolves.toMatchObject({ json: { ended: true, threadId } });
