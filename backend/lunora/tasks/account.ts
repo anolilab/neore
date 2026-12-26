@@ -33,6 +33,8 @@ export interface TaskAccount {
     tier: "free" | "premium";
 }
 
+export const ACCOUNT_CLOSED_MESSAGE = "Your account is closed.";
+
 export const ANONYMOUS_TASKS_MESSAGE = "Tasks need an account. Sign up to create and run tasks.";
 
 /** The account behind `userId`, or `null` when the user no longer exists. */
@@ -58,7 +60,7 @@ export const taskAccessProblem = (account: TaskAccount | null): string | undefin
     }
 
     if (account.isClosed) {
-        return "Your account is closed.";
+        return ACCOUNT_CLOSED_MESSAGE;
     }
 
     return account.isAnonymous ? ANONYMOUS_TASKS_MESSAGE : undefined;

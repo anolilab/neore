@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import type { WorkerRunArgs } from "./functions";
 import {
     admitSubAgentRun,
@@ -284,6 +285,19 @@ describe("dispatching to a worker", () => {
         expect(result).toMatchObject({ error: expect.stringMatching(LEFT_ORGANIZATION), kind: "forbidden" });
         expect(await runs()).toHaveLength(0);
         expect(await rateLimitKeys()).toHaveLength(0);
+    });
+
+    it("fails a queued run, uncharged, when its owner was suspended while it waited", async () => {
+        const { run } = await create({ toolCallId: "call-suspended" });
+        const keysBefore = await rateLimitKeys();
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("user", userId, { banned: true }));
+
+        expect(await claim(run._id)).toBeNull();
+        const allRuns = await runs();
+
+        expect(allRuns.find((row) => row._id === run._id)).toMatchObject({ error: ACCOUNT_CLOSED_MESSAGE, status: "failed" });
+        expect(await rateLimitKeys()).toStrictEqual(keysBefore);
     });
 
     it("fails a queued worker run, uncharged, when its owner left the organization while it waited", async () => {

@@ -10,7 +10,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import schema from "../schema";
-import { getPushSubscriptionStatus, loadPushNotification, MAX_PUSH_SUBSCRIPTIONS_PER_USER, subscribePush, unsubscribePush } from "./push";
+import {
+    getPushSubscriptionStatus,
+    listLivePushSubscriptions,
+    loadPushNotification,
+    MAX_PUSH_SUBSCRIPTIONS_PER_USER,
+    sendPushForNotification,
+    subscribePush,
+    unsubscribePush,
+} from "./push";
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     const sessionFrom = async (context: { auth: { userId?: string | null } }) =>
@@ -34,8 +42,17 @@ let push: ReturnType<typeof createNotify>["push"];
 
 type Handler<R> = { handler: (ctx: object, args: Record<string, unknown>) => Promise<R> };
 
+/** The session row the caller's token names. */
+let signIn = "session-1";
+
+const identityOf = (userId: string) => {
+    return { sessionId: signIn, userId };
+};
+
 const call = async <R>(procedure: unknown, userId: string, args: Record<string, unknown>): Promise<R> =>
-    await harness.run(async (ctx: object) => await (procedure as Handler<R>).handler({ ...ctx, auth: { userId }, push }, args));
+    await harness.run(
+        async (ctx: object) => await (procedure as Handler<R>).handler({ ...ctx, auth: { getIdentity: async () => identityOf(userId), userId }, push }, args),
+    );
 
 const statusOf = async (userId: string, endpoint: string): Promise<boolean> => {
     const { subscribed } = await call<{ subscribed: boolean }>(getPushSubscriptionStatus, userId, { endpoint });
@@ -105,6 +122,66 @@ describe("push subscriptions", () => {
         expect(devices).toHaveLength(MAX_PUSH_SUBSCRIPTIONS_PER_USER);
         expect(devices.map((device) => device.endpoint)).not.toContain(`${ENDPOINT}-0`);
         expect(devices.map((device) => device.endpoint)).toContain(ENDPOINT);
+    });
+});
+
+describe("which browsers a push goes to", () => {
+    const startSession = async (expiresAt = Date.now() + 60_000): Promise<string> =>
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("session", { createdAt: 1, expiresAt, token: crypto.randomUUID(), updatedAt: 1, userId: USER }),
+        );
+
+    const subscribe = async (endpoint: string, sessionId: string): Promise<void> => {
+        signIn = sessionId;
+        await call(subscribePush, USER, { endpoint, keys: KEYS });
+    };
+
+    const send = async (): Promise<string[]> => {
+        const sent = vi.spyOn(push, "send").mockResolvedValue({ successful: true } as never);
+        const notificationId = await harness.run(
+            async (ctx: any) => await ctx.db.insert("notifications", { createdAt: 1, title: "Salary", type: "tool_approval", userId: USER }),
+        );
+
+        await harness.run(
+            async (ctx: any) =>
+                await (sendPushForNotification as unknown as Handler<null>).handler(
+                    {
+                        ...ctx,
+                        push,
+                        runQuery: async (_reference: unknown, args: Record<string, unknown>) =>
+                            await ("notificationId" in args ? (loadPushNotification as unknown as Handler<unknown>) : listLive).handler({ ...ctx, push }, args),
+                    },
+                    { notificationId, userId: USER },
+                ),
+        );
+
+        const devices = await push.list({ userId: USER });
+
+        return sent.mock.calls.map(([id]) => devices.find((device) => device.id === id)?.endpoint ?? "gone");
+    };
+
+    const listLive = listLivePushSubscriptions as unknown as Handler<string[]>;
+
+    it("goes on only where the sign-in it was turned on in is still there, and again once that browser registers a new one", async () => {
+        const ended = await startSession();
+
+        await subscribe(`${ENDPOINT}-live`, await startSession());
+        await subscribe(`${ENDPOINT}-expired`, await startSession(1));
+        await subscribe(`${ENDPOINT}-ended`, ended);
+        await harness.run(async (ctx: any) => await ctx.db.delete("session", ended));
+
+        expect(await send()).toStrictEqual([`${ENDPOINT}-live`]);
+
+        signIn = await startSession();
+        // The browser signs in again: its subscription is known, but from another sign-in.
+        expect(await call(getPushSubscriptionStatus, USER, { endpoint: `${ENDPOINT}-ended` })).toStrictEqual({ current: false, subscribed: true });
+        await subscribe(`${ENDPOINT}-ended`, signIn);
+        expect(await call(getPushSubscriptionStatus, USER, { endpoint: `${ENDPOINT}-ended` })).toStrictEqual({ current: true, subscribed: true });
+        vi.restoreAllMocks();
+
+        const again = await send();
+
+        expect(again.toSorted((left, right) => left.localeCompare(right))).toStrictEqual([`${ENDPOINT}-ended`, `${ENDPOINT}-live`]);
     });
 });
 

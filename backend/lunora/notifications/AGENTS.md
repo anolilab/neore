@@ -17,7 +17,9 @@
   endpoint is browser-supplied, so `isAllowedPushEndpoint` (`push-endpoint.ts`)
   allow-lists the push services (SSRF) before `ctx.push.register`. Sign-out
   must unregister (`useReleasePushOnSignOut`), or the next account on that
-  browser is refused the endpoint (`taken`). VAPID keys are
+  browser is refused the endpoint (`taken`). A row carries the sign-in it was
+  made in (`metadata.sessionId`) and is sent to only while that one lives; the
+  web app registers it again under a new one (`push-subscription-sync.tsx`). VAPID keys are
   OPTIONAL — unset, push is off. The SW handlers are `public/push-sw.js`,
   pulled in by `generate-sw.mjs` `importScripts`; there is no SW in dev.
   `/dashboard` is the home, one live `getHomeOverview` query; the bell is one

@@ -19,17 +19,17 @@ import type { HttpActionCtx } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { selectionKeeps, selectionServerKey } from "../bots/tool-selectors";
 import { GrantSignedOutError } from "../chat/lib/mcp-auth-retry";
-import type { SDKClient } from "../chat/lib/mcp-client";
+import type { ListedMcpTool, SDKClient } from "../chat/lib/mcp-client";
 import { MAX_TOOL_LIST_PAGES, withOperationTimeout, withServerClient } from "../chat/lib/mcp-client";
-import { descriptorFor } from "../chat/lib/mcp-apps";
 import { fingerprintMcpTool } from "../chat/lib/mcp-tool-fingerprint";
+import { isMcpToolVisibleTo } from "../chat/lib/mcp-tool-visibility";
 import type { MCPServerConfig } from "../chat/lib/mcp-tools";
 import { projectToolFilter, readRunProjectToolChoice } from "../chat/lib/project-tool-choice";
 import { readPermissionCap } from "../chat/lib/run-permission-cap";
 import { threadOffFilter } from "../chat/lib/thread-server-off";
 import type { ThreadPermissionMode } from "../chat/lib/thread-permission-mode";
-import type { ToolPermissionMode, ToolPermissionOverrides } from "../chat/lib/tool-permissions";
-import { resolveToolPermission } from "../chat/lib/tool-permissions";
+import type { ToolDescriptor, ToolPermissionMode, ToolPermissionOverrides } from "../chat/lib/tool-permissions";
+import { resolveToolPermission, serverToolDescriptors } from "../chat/lib/tool-permissions";
 import { levelOfConnection, toolOfferedAt } from "../connectors/access-levels";
 import type { ServerKeep } from "../connectors/lib/user-mcp-servers";
 import { resolveUserMcpServers } from "../connectors/lib/user-mcp-servers";
@@ -58,7 +58,6 @@ const CALL_DEADLINE_MS = 90_000;
 const MIN_SECRET_CHARS = 8;
 
 type ShardContext = Pick<HttpActionCtx, "runMutation" | "runQuery">;
-type ListedTool = Awaited<ReturnType<SDKClient["listTools"]>>["tools"][number];
 type ThreadAccess = Awaited<ReturnType<typeof readThreadAccess>>;
 
 type HostMcpRequest =
@@ -160,14 +159,15 @@ const findServer = async (ctx: ShardContext, userId: string, keep: ServerKeep, i
     return found;
 };
 
-const listTools = async (client: SDKClient): Promise<ListedTool[]> => {
-    const tools: ListedTool[] = [];
+const listTools = async (client: SDKClient): Promise<ListedMcpTool[]> => {
+    const tools: ListedMcpTool[] = [];
     let cursor: string | undefined;
 
     for (let page = 0; page < MAX_TOOL_LIST_PAGES; page += 1) {
         const listed = await withOperationTimeout(client.listTools(cursor ? { cursor } : undefined), LIST_DEADLINE_MS, "MCP listTools");
 
-        tools.push(...listed.tools);
+        // A tool the server declares for its app only is not the agent's to call.
+        tools.push(...listed.tools.filter((tool) => isMcpToolVisibleTo("model", tool)));
         cursor = listed.nextCursor;
 
         if (!cursor) {
@@ -214,6 +214,7 @@ const callOnce = async (client: SDKClient, { arguments: input, tool }: Extract<H
 
 /** What decides a tool's mode for this request, read once. */
 interface Rules {
+    descriptorOf: (toolName: string) => ToolDescriptor;
     kept: (toolName: string) => boolean;
     overrides: ToolPermissionOverrides;
     permissionCap: ToolPermissionMode;
@@ -221,25 +222,26 @@ interface Rules {
 }
 
 const readRules = async (ctx: ShardContext, userId: string, thread: ThreadAccess, server: MCPServerConfig): Promise<Rules> => {
-    const [kept, overrides, permissionCap] = await Promise.all([
+    const [descriptorOf, kept, overrides, permissionCap] = await Promise.all([
+        serverToolDescriptors(server),
         botKeeps(ctx, userId, thread, server),
         ctx.runQuery(internal.chat.tool_permissions.getToolPermissionsQuery, { userId }) as Promise<ToolPermissionOverrides>,
         readPermissionCap(ctx, thread?.organizationId),
     ]);
 
     // `full` lifts what a chat's model may do unasked. An agent on a computer reads files anyone may have written, so its calls keep asking.
-    return { kept, overrides, permissionCap, threadMode: thread?.mode === "full" ? undefined : (thread?.mode ?? undefined) };
+    return { descriptorOf, kept, overrides, permissionCap, threadMode: thread?.mode === "full" ? undefined : (thread?.mode ?? undefined) };
 };
 
 /** The mode of one tool; `off` for one the agent is not offered at all. Time-boxed allows are the chat's own and are not read here. */
-const modeOf = (tool: ListedTool, server: MCPServerConfig, thread: ThreadAccess, rules: Rules): ToolPermissionMode => {
+const modeOf = (tool: ListedMcpTool, server: MCPServerConfig, thread: ThreadAccess, rules: Rules): ToolPermissionMode => {
     const level = server.connectorSlug === undefined ? undefined : levelOfConnection(thread?.connectorAccess ?? [], server.connectorSlug);
 
     if ((level !== undefined && !toolOfferedAt(level, tool.annotations)) || !rules.kept(tool.name)) {
         return "off";
     }
 
-    const descriptor = { ...descriptorFor(server, tool.name), ...(tool.annotations && { annotations: tool.annotations }) };
+    const descriptor = { ...rules.descriptorOf(tool.name), ...(tool.annotations && { annotations: tool.annotations }) };
     const { [descriptor.key]: chosen, ...others } = rules.overrides;
     // "Always allow" was said to a chat, where the person writes. For a tool that can change something it does not hold here.
     const overrides = chosen === "auto" && tool.annotations?.readOnlyHint !== true ? others : rules.overrides;
@@ -348,11 +350,11 @@ export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerC
 };
 
 /** What a tool looks like to the agent. The server's address and its own metadata are left out. */
-const describeTool = ({ annotations, description, inputSchema, name, title }: ListedTool) => {
+const describeTool = ({ annotations, description, inputSchema, name, title }: ListedMcpTool) => {
     return { inputSchema, name, ...(annotations && { annotations }), ...(description && { description }), ...(title && { title }) };
 };
 
-const fingerprintOf = async (tool: ListedTool, server: MCPServerConfig): Promise<string> =>
+const fingerprintOf = async (tool: ListedMcpTool, server: MCPServerConfig): Promise<string> =>
     await fingerprintMcpTool({ inputSchema: jsonSchema(tool.inputSchema as Parameters<typeof jsonSchema>[0]) } as ToolSet[string], {
         ...(tool.annotations && { annotations: tool.annotations }),
         ...(server.connectorSlug !== undefined && { connectorSlug: server.connectorSlug }),

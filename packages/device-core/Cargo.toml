@@ -194,6 +194,11 @@ name = "winconfine_windows"
 path = "tests/winconfine_windows/main.rs"
 required-features = ["windows-confinement-tests"]
 
+# A backtrace keeps its files and lines. With the full debug data a Linux `neore-host` is over the 64 MiB that `install.rs` takes, and
+# `tests/ssh_host.rs` installs the debug build.
+[profile.dev]
+debug = "line-tables-only"
+
 [dev-dependencies]
 device-core = { path = ".", default-features = false, features = ["test-support"] }
 pretty_assertions = "1"

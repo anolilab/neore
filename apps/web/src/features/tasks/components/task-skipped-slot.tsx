@@ -10,6 +10,7 @@ type SkipReason = NonNullable<BoardTask["lastSkipReason"]>;
 const TaskSkippedSlot = ({ at, note, reason }: { at: number; note?: string | null; reason: SkipReason }) => {
     const { i18n, t } = useLingui();
     const reasons: Record<SkipReason, string> = {
+        account_closed: t`skipped: your account was suspended`,
         awaiting_review: t`skipped: waiting for your review`,
         blocked: t`skipped: waiting on its dependencies`,
         check_edited: t`skipped: the task was edited while it was being checked`,

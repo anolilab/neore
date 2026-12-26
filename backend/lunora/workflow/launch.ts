@@ -9,7 +9,7 @@ import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries"
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { throwPaused } from "../chat/lib/pause-scope";
 import { MAX_LENGTH } from "../lib/validators";
-import { loadTaskAccount } from "../tasks/account";
+import { ACCOUNT_CLOSED_MESSAGE, loadTaskAccount } from "../tasks/account";
 import { agentStepErrors } from "./agent-step";
 import { STEP_TYPES, workflowModelRefusals } from "./executor";
 import { graphErrors, inputSchemaOf, runGraphOf, type RunGraph } from "./graph";
@@ -42,7 +42,12 @@ export const getAccountForRun = internalQuery
         v.union(
             v.null(),
             v.object({
-                account: v.object({ isAdmin: v.boolean(), isAnonymous: v.boolean(), tier: v.union(v.literal("free"), v.literal("premium")) }),
+                account: v.object({
+                    isAdmin: v.boolean(),
+                    isAnonymous: v.boolean(),
+                    isClosed: v.boolean(),
+                    tier: v.union(v.literal("free"), v.literal("premium")),
+                }),
                 isMember: v.boolean(),
             }),
         ),
@@ -60,6 +65,10 @@ export const resolveAccountWithoutSession = async (ctx: LaunchContext, owner: { 
 
     if (!found) {
         throw new LunoraError("NOT_FOUND", "Your account no longer exists.");
+    }
+
+    if (found.account.isClosed) {
+        throw new LunoraError("FORBIDDEN", ACCOUNT_CLOSED_MESSAGE);
     }
 
     if (!found.isMember) {

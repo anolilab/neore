@@ -80,13 +80,13 @@ const withoutHeaderValues = (servers: unknown): unknown => {
     });
 };
 
-/** A shallow copy with the secret-shaped fields removed. */
-const redact = (document: Row): Record<string, unknown> | undefined => {
+/** A shallow copy with the secret-shaped fields, and those the table leaves out, removed. */
+const redact = (document: Row, omit: ReadonlyArray<string> = []): Record<string, unknown> | undefined => {
     if (!document) {
         return undefined;
     }
 
-    const kept = Object.fromEntries(Object.entries(document).filter(([key]) => !REDACTED_FIELDS.has(key)));
+    const kept = Object.fromEntries(Object.entries(document).filter(([key]) => !REDACTED_FIELDS.has(key) && !omit.includes(key)));
 
     return "mcpServers" in kept ? { ...kept, mcpServers: withoutHeaderValues(kept.mcpServers) } : kept;
 };
@@ -113,6 +113,8 @@ const asString = (value: unknown): string | undefined => (typeof value === "stri
  * identifier alone.
  */
 export interface Attribution {
+    /** Fields of this table left out of its snapshots: another person's address on a row no erasure finds by user. */
+    omit?: ReadonlyArray<string>;
     organizationId?: (document: Record<string, unknown>) => string | undefined;
     userId?: (document: Record<string, unknown>) => string | undefined;
 }
@@ -134,10 +136,10 @@ const write = async (
         // rolling back the delete itself (account deletion's settings step
         // failed exactly so). `isDeleted` is what readers check; store `{}`,
         // as `recordHistory` does (`lib/document-history.ts`).
-        doc: redact(event.document) ?? {},
+        doc: redact(event.document, attribution.omit) ?? {},
         documentId: event.id,
         isDeleted: event.isDeleted,
-        oldDoc: redact(event.previous),
+        oldDoc: redact(event.previous, attribution.omit),
         organizationId: subject && attribution.organizationId ? attribution.organizationId(subject) : undefined,
         tableName: table,
         ts: Date.now(),
@@ -193,10 +195,12 @@ export const auditTriggersFor = (t: TriggerBuilder, table: string, attribution: 
 export const AUDIT_TABLES: Record<string, Attribution> = {
     account: { userId: (d) => asString(d["userId"]) },
     aiUserPreferences: { userId: (d) => asString(d["userId"]) },
-    files: { organizationId: (d) => asString(d["organizationId"]) },
+    // By its owner too: the account erasure finds the history, which holds the file's name and key, by the user alone.
+    files: { organizationId: (d) => asString(d["organizationId"]), userId: (d) => asString(d["userId"]) },
     folders: { userId: (d) => asString(d["userId"]) },
     gdprConsent: { userId: (d) => asString(d["userId"]) },
-    invitation: { organizationId: (d) => asString(d["organizationId"]) },
+    // The invited person may have no account, so the history never holds their address.
+    invitation: { omit: ["email"], organizationId: (d) => asString(d["organizationId"]) },
     member: { organizationId: (d) => asString(d["organizationId"]), userId: (d) => asString(d["userId"]) },
     memberCredits: { organizationId: (d) => asString(d["organizationId"]), userId: (d) => asString(d["userId"]) },
     organization: { organizationId: (d) => asString(d["_id"]), userId: (d) => asString(d["ownerId"]) },
@@ -212,5 +216,6 @@ export const AUDIT_TABLES: Record<string, Attribution> = {
     twoFactor: { userId: (d) => asString(d["userId"]) },
     user: { userId: (d) => asString(d["_id"]) },
     userSettings: { userId: (d) => asString(d["userId"]) },
-    verification: {},
+    // `identifier` is an address, or a token beside it in `value`.
+    verification: { omit: ["identifier", "value"] },
 };

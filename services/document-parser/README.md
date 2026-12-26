@@ -485,6 +485,21 @@ slice, not per job. The two functions are one-way and off by default: the Worker
 `xml_attacks` tests run on the native build with the same switch (`cargo test --no-default-features
 --features native --profile attack-test xml_attacks -- --test-threads=1`).
 
+#### Threads and address space
+
+`RLIMIT_AS` counts every thread's reserved address space, not only what it touches: a stack
+(2 MiB for a Rust thread, 8 MiB for a C one) and, under glibc, a malloc arena of 64 MiB for each
+thread that allocates (up to 8 per core). A pool sized by the host's core count therefore made the
+same document fit under a 1 GiB limit on 2 cores and not on 8. The child and its helpers no longer
+follow the host: the pools get `min(cores, 4)` threads, the cores being `available_parallelism()` (it reads
+the affinity mask and the cgroup CPU quota). That number is xberg's `max_threads` (rayon, ONNX) and the
+child's `TOKIO_WORKER_THREADS` (xberg's shared tokio runtime exists before it reads `max_threads`, so
+only the variable caps it); the child calls `mallopt(M_ARENA_MAX, 2)` and qpdf gets
+`MALLOC_ARENA_MAX=2`. Tesseract is linked without OpenMP, so `OMP_THREAD_LIMIT` has no effect on the
+child. Measured on the 12-core build host with a 1 GiB limit, the child's peak virtual size fell from
+1.0 GiB (at the limit) to well under half of it. Do not raise the memory
+limit to hide a pool that grew: look at `VmPeak` and `Threads` in `/proc/<pid>/status` of a child first.
+
 ### Test
 
 ```bash
