@@ -9,7 +9,7 @@ import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentRef } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Pressable, Share, Text, View } from "react-native";
+import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Platform, Pressable, Share, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "@/auth/auth-state";
@@ -427,8 +427,23 @@ const Chat = () => {
     }, []);
 
     useEffect(() => {
-        const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardShown(true));
-        const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardShown(false));
+        // The on-screen keyboard went up since the last time it went down: only then does its going down mean anything for focus.
+        let isSoftKeyboardUp = false;
+        const show = Keyboard.addListener("keyboardDidShow", () => {
+            isSoftKeyboardUp = true;
+            setKeyboardShown(true);
+        });
+        const hide = Keyboard.addListener("keyboardDidHide", () => {
+            setKeyboardShown(false);
+
+            // Android's Back closes the keyboard and keeps the focus, so the message box would never fold. A hardware keyboard that types with no
+            // on-screen keyboard never raised one, so no hide follows and it keeps its focus.
+            if (isSoftKeyboardUp && Platform.OS === "android") {
+                TextInput.State.currentlyFocusedInput()?.blur();
+            }
+
+            isSoftKeyboardUp = false;
+        });
 
         return () => {
             show.remove();
@@ -1447,7 +1462,19 @@ const Chat = () => {
             <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={topOffset} style={{ flex: 1 }}>
                 <View
                     onLayout={(event) => {
-                        metrics.current = { ...metrics.current, layoutHeight: event.nativeEvent.layout.height };
+                        const { contentHeight, layoutHeight } = metrics.current;
+                        const { height } = event.nativeEvent.layout;
+                        // Without content there is no end to stay at.
+                        const wasAtEnd = contentHeight > 0 && layoutHeight > 0 && isScrolledToEnd(metrics.current);
+
+                        // The message box opening with the keyboard, or closing, changes this room: a list that was at its end stays there. Its offset
+                        // is set to the end it is moving to, so a second change right behind the first (box, then keyboard) still counts as at the end.
+                        if (wasAtEnd && height !== layoutHeight) {
+                            settleQuietly(listRef.current?.scrollToEnd({ animated: false }));
+                            metrics.current = { ...metrics.current, offsetY: Math.max(0, contentHeight - height) };
+                        }
+
+                        metrics.current = { ...metrics.current, layoutHeight: height };
                         updateIsAtEnd();
                     }}
                     style={{ flex: 1 }}
