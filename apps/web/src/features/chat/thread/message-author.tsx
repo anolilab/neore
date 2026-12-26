@@ -56,17 +56,13 @@ const useUnnamedPerson = (): ((userId: string) => string) => {
  * Who wrote a user row, in one word for a quote the viewer takes elsewhere: themselves, or somebody else, never by name. The quote becomes the
  * viewer's own text, where no erasure of the other person's account reaches it.
  */
-export const useQuotedAuthor = (): ((message: Pick<UIMessage, "status" | "userId">) => string) => {
+export const useQuotedAuthor = (): ((message: Pick<UIMessage, "userId">) => string) => {
     const { t } = useLingui();
-    const people = useChatPeople();
+    const { viewerId } = useChatPeople();
     const unnamed = useUnnamedPerson();
 
-    return (message) => {
-        const { userId } = message;
-
-        // A row naming nobody, and any while the viewer is unknown, is taken for the viewer's, as it always was.
-        return userId === undefined || people.viewerId === undefined || userId === people.viewerId ? t`You` : unnamed(userId);
-    };
+    // A row naming nobody, and any while the viewer is unknown, is taken for the viewer's.
+    return ({ userId }) => (userId === undefined || viewerId === undefined || userId === viewerId ? t`You` : unnamed(userId));
 };
 
 /** The person's name, cut to one line inside a sentence; `dir="auto"` keeps a name in another script from reordering the words around it. */

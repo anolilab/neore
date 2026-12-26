@@ -331,12 +331,16 @@ export const eraseRequestsStartedBy = async (ctx: MutationCtx, userId: string): 
     for (const request of requests) {
         await ctx.db.delete("toolApprovalRuns", request._id);
 
-        const waiting = await ctx.db
+        if (request.status !== "pending") {
+            continue;
+        }
+
+        const stillWaiting = await ctx.db
             .query("toolApprovalRuns")
             .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", request.threadId).eq("status", "pending"))
             .first();
 
-        if (request.status === "pending" && waiting === null) {
+        if (stillWaiting === null) {
             await clearAwaitingInput(ctx.db, request.threadId as Id<"threads">);
         }
     }

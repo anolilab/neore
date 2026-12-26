@@ -660,9 +660,9 @@ export const eraseThreadSuggestionsAndInvites = async (ctx: MutationCtx, threadI
         ...invites.map(async (row) => await ctx.db.delete("threadInvites", row._id)),
     ]);
 
-    const isMadeGone = [await deleteDocumentsOfThread(ctx, threadId), await deleteDecksOfThread(ctx, threadId), await deleteVariablesOfThread(ctx, threadId)];
+    const made = [await deleteDocumentsOfThread(ctx, threadId), await deleteDecksOfThread(ctx, threadId), await deleteVariablesOfThread(ctx, threadId)];
 
-    return full(suggestions) || full(summaries) || full(invites) || isMadeGone.includes(false);
+    return full(suggestions) || full(summaries) || full(invites) || made.includes(false);
 };
 
 /** Invites one {@link eraseThreadInvitesForUser} batch takes, within the invocation's D1 statements: one read, then a write each. */
