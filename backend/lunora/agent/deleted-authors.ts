@@ -8,7 +8,6 @@
  * - once a day each shard in use looks for authors that have no account any more ({@link sweepGoneAuthors}): one erased before the erasure did
  *   this, or a row written after its last pass.
  */
-import { REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -18,7 +17,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { handOverBrowserSessions } from "../browser/gdpr";
 import { eraseRequestsStartedBy, erasePersistentStreamsForUser, pseudonymisePresentationsOf, removeServerNamesFromSnapshots } from "../chat/gdpr";
 import { withoutRunBy } from "../chat/lib/media-run-stamp";
-import { type RemovedCalls, withoutNames, withoutOwnServerNames, withoutOwnServerResults } from "../chat/lib/removed-server-labels";
+import { type RemovedCalls, type RemovedNames, withoutNames, withoutOwnServerNames, withoutOwnServerResults } from "../chat/lib/removed-server-labels";
 import type { BatchResult } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { SWEEP_CALL_BUDGET } from "../gdpr/owner-sweep";
@@ -37,6 +36,8 @@ import { deleteVectorRow } from "./table-writes";
 import { STOPPED_RUN_SETTLE_MS } from "./thread-streaming";
 import type { VectorTableName } from "./vector/tables";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const rowBytes = (row: unknown): number => new TextEncoder().encode(JSON.stringify(row)).byteLength;
 
 /** Messages read at once, and the bytes one batch rewrites before it leaves the rest to the next: a row reaches 2 MB, a transaction reads 32. */
@@ -44,38 +45,31 @@ const MESSAGES_PER_READ = 4;
 const MESSAGE_BATCH_BYTES = 8 * 1024 * 1024;
 
 /** Rows one job of the daily check looks at again for names left behind: a row reaches 2 MB, a transaction reads 32. */
-const LEFT_PAGE = 4;
+const LEFT_PAGE = 2;
 
 /** Rows read after a call for its results, a few at a time: they are saved at later steps of the same turn. */
 const TURN_ROWS = 100;
 const TURN_PAGE = 2;
 const TURN_BYTES = 4 * 1024 * 1024;
 
-/** What a batch took out of the rows of one chat, for what was copied from them (`scrubSnapshotNames`). */
-type RemovedNames = Map<string, { serverNames: Set<string>; toolNames: Set<string> }>;
+/** What a batch took out of the rows of each chat, for what was copied from them (`scrubSnapshotNames`). */
+type RemovedByThread = Map<string, RemovedNames>;
 
-const noteRemovedNames = (removed: RemovedNames, threadId: string, calls: RemovedCalls): void => {
+const removedOf = (removed: RemovedByThread, threadId: string): RemovedNames => {
     const noted = removed.get(threadId) ?? { serverNames: new Set<string>(), toolNames: new Set<string>() };
 
-    for (const { serverNames, toolName } of calls.values()) {
-        for (const name of serverNames) {
-            noted.serverNames.add(name);
-        }
+    removed.set(threadId, noted);
 
-        // A call rewritten earlier has nothing left to copy the removal to.
-        if (toolName.startsWith("mcp_") && toolName !== REMOVED_SERVER_TOOL_NAME) {
-            noted.toolNames.add(toolName);
-        }
-    }
-
-    if (noted.serverNames.size > 0 || noted.toolNames.size > 0) {
-        removed.set(threadId, noted);
-    }
+    return noted;
 };
 
 /** A job a chat: its links alone are up to 34 global statements. */
 const scrubSnapshotsOf = async (ctx: MutationCtx, removed: RemovedNames): Promise<void> => {
     for (const [threadId, { serverNames, toolNames }] of removed) {
+        if (serverNames.size === 0 && toolNames.size === 0) {
+            continue;
+        }
+
         await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.scrubSnapshotNames, {
             serverNames: [...serverNames],
             threadId,
@@ -113,7 +107,7 @@ const dropAnswered = (unanswered: Set<string>, content: unknown): void => {
 };
 
 /** Cleans the results of `calls` in the rows after `row`, also where another person's row holds one. Returns the bytes read. */
-const withoutResultNames = async (ctx: MutationCtx, row: Doc<"messages">, calls: RemovedCalls): Promise<number> => {
+const withoutResultNames = async (ctx: MutationCtx, row: Doc<"messages">, calls: RemovedCalls, removed: RemovedNames): Promise<number> => {
     const unanswered = new Set(calls.keys());
     let after = row.stepOrder;
     let bytes = 0;
@@ -127,7 +121,7 @@ const withoutResultNames = async (ctx: MutationCtx, row: Doc<"messages">, calls:
             .take(TURN_PAGE);
 
         for (const other of later) {
-            const results = withoutOwnServerResults(contentOf(other), calls);
+            const results = withoutOwnServerResults(contentOf(other), calls, removed);
 
             after = other.stepOrder;
             bytes += rowBytes(other);
@@ -153,9 +147,10 @@ const withoutResultNames = async (ctx: MutationCtx, row: Doc<"messages">, calls:
 const withoutServerNames = async (
     ctx: MutationCtx,
     row: Doc<"messages">,
-    removed: RemovedNames,
+    removed: RemovedByThread,
 ): Promise<{ bytes: number; changes: { error?: string; message?: unknown; warnings?: undefined } | undefined }> => {
-    const { calls, content } = withoutOwnServerNames(contentOf(row));
+    const names = removedOf(removed, row.threadId);
+    const { calls, content } = withoutOwnServerNames(contentOf(row), names);
     const serverNames = [...calls.values()].flatMap((call) => call.serverNames);
     const error = row.error === undefined ? undefined : withoutNames(row.error, serverNames);
     // A model call's warnings can name a tool it was offered and never called. Diagnostics: dropped rather than rewritten.
@@ -164,8 +159,7 @@ const withoutServerNames = async (
     let bytes = 0;
 
     if (calls.size > 0) {
-        noteRemovedNames(removed, row.threadId, calls);
-        bytes = await withoutResultNames(ctx, row, calls);
+        bytes = await withoutResultNames(ctx, row, calls, names);
     }
 
     const changes = {
@@ -181,7 +175,7 @@ const withoutServerNames = async (
  * Takes the person out of one message: their id, the mask, the words kept for their own prompt search, what only they were shown, and
  * the names of their servers. Returns the bytes read besides the row.
  */
-const pseudonymiseMessage = async (ctx: MutationCtx, stale: Doc<"messages">, userId: string, removed: RemovedNames): Promise<number> => {
+const pseudonymiseMessage = async (ctx: MutationCtx, stale: Doc<"messages">, userId: string, removed: RemovedByThread): Promise<number> => {
     // Read again: the rewrite of a call earlier in the batch can have changed this row.
     const row = (await ctx.db.get("messages", stale._id)) ?? stale;
     const { bytes, changes } = await withoutServerNames(ctx, row, removed);
@@ -204,7 +198,10 @@ const pseudonymiseMessage = async (ctx: MutationCtx, stale: Doc<"messages">, use
     return bytes;
 };
 
-/** Rewrites the rows `read` answers, a few at a time and always from the start: a rewritten row has left the range. */
+/**
+ * Rewrites the rows `read` answers, a few at a time and always from the start: a rewritten row has left the range. A rewrite can read
+ * more rows than its own, so the budget is looked at after each.
+ */
 const rewriteAll = async (read: () => Promise<Doc<"messages">[]>, rewrite: (row: Doc<"messages">) => Promise<number>): Promise<BatchResult> => {
     let bytes = 0;
 
@@ -214,6 +211,10 @@ const rewriteAll = async (read: () => Promise<Doc<"messages">[]>, rewrite: (row:
         for (const row of rows) {
             bytes += rowBytes(row);
             bytes += await rewrite(row);
+
+            if (bytes >= MESSAGE_BATCH_BYTES) {
+                return { hasMore: true };
+            }
         }
 
         if (rows.length < MESSAGES_PER_READ) {
@@ -225,7 +226,7 @@ const rewriteAll = async (read: () => Promise<Doc<"messages">[]>, rewrite: (row:
 };
 
 const pseudonymiseMessages = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
-    const removed: RemovedNames = new Map();
+    const removed: RemovedByThread = new Map();
     const result = await rewriteAll(
         async () =>
             await ctx.db
@@ -470,7 +471,7 @@ const removeLeftServerNames = async (ctx: MutationCtx, cursor: string | null): P
         .query("messages")
         .withIndex("by_userId", (q) => q.eq("userId", DELETED_USER_MARKER))
         .paginate({ cursor, numItems: LEFT_PAGE });
-    const removed: RemovedNames = new Map();
+    const removed: RemovedByThread = new Map();
 
     for (const stale of page) {
         const row = (await ctx.db.get("messages", stale._id)) ?? stale;
@@ -518,7 +519,10 @@ export const pseudonymiseGoneAuthors = internalMutation
 
             if (userId === undefined) {
                 if (by === "mask") {
-                    await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.pseudonymiseGoneAuthors, { by: "removed" });
+                    // Once a month: it reads every such row, for those rewritten before the server names went and results saved late.
+                    if (await claimOnce(ctx, "gone-authors-server-names", ownerId, 30 * DAY_MS, ownerId)) {
+                        await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.pseudonymiseGoneAuthors, { by: "removed" });
+                    }
 
                     return null;
                 }
@@ -545,8 +549,6 @@ export const pseudonymiseGoneAuthors = internalMutation
 
         return null;
     });
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Once a day per shard in use (`lib/shard-housekeeping.ts`: one idle for a month waits until its owner is back), queues {@link pseudonymiseGoneAuthors}. */
 export const sweepGoneAuthors = internalMutation

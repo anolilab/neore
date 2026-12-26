@@ -76,6 +76,7 @@ describe("formatToolName", () => {
 describe("toolLabel", () => {
     it("words a tool whose name went with a deleted account's server, and formats every other", () => {
         expect(toolLabel("mcp_removed__tool", "Outil")).toBe("Outil");
+        expect(toolLabel("mcp_removed__search_mail", "Outil")).toBe("search mail");
         expect(toolLabel("web_search", "Outil")).toBe("web search");
     });
 });

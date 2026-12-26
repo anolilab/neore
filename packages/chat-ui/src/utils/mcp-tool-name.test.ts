@@ -26,6 +26,10 @@ describe("a tool call of a server whose person deleted their account", () => {
         expect(toolDisplayName(part(REMOVED_SERVER_TOOL_NAME))).toBe(REMOVED_SERVER_TOOL_NAME);
     });
 
+    it("keeps the tool's part of the runtime name where there is no label", () => {
+        expect(resolveMcpToolName(part("mcp_removed__search_mail"))).toStrictEqual({ serverName: "Tool", serverRemoved: true, toolName: "search_mail" });
+    });
+
     it("leaves a server of somebody else who called it Tool alone", () => {
         expect(resolveMcpToolName(part("mcp_Tool__list", { mcpServerName: "Tool", mcpToolName: "list" }))).toStrictEqual({
             serverName: "Tool",

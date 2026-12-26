@@ -1,25 +1,31 @@
 /**
  * Takes the names of a deleted person's own MCP servers out of their saved tool calls and the results of those: a name a person
- * chose ("anna-gmail") can say who they were. The call, its input, its result and the tool's own name stay.
+ * chose ("anna-gmail") can say who they were. The call, its input, what it returned and the tool's own name stay.
  *
  * A server's name is in the runtime name (`mcp_<server>__<tool>`), which the clients parse when nothing else labels a call, so the
- * runtime name becomes one constant; in the stamped label (`lib/mcp-tool-labels.ts`; a paired computer's name is stamped the same
- * way); in the text of a failed call, which is ours or the transport's and can name the server or its address, so it is replaced; in
- * the list `findTools` answers; and in the input and result of the secret tools.
+ * server's part becomes `removed`; in the stamped label (`lib/mcp-tool-labels.ts`; a paired computer's name is stamped the same
+ * way); in the answer of a failed call, which can name the server, its address or the account, so it is replaced whole; in the
+ * reason of an approval; in the list `findTools` answers; and in the input and result of the secret tools.
  *
  * A catalogue connector keeps its name: it is the same for everybody. Pure, and safe to repeat.
  */
-import { REMOVED_SERVER_LABEL, REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
+import { REMOVED_SERVER_LABEL, REMOVED_SERVER_PREFIX, REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 
 import { CONNECTOR_CATALOG } from "../../connectors/seed";
 import { omit } from "../../lib/collections";
 import { REQUEST_SECRET_TOOL_NAME, SET_MCP_SERVER_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
-import { mcpBaseToolName } from "./mcp-tool-name";
-import type { SnapshotMessage } from "./snapshot-validators";
+import { mcpBaseToolName, providerToolName } from "./mcp-tool-name";
+import type { SnapshotMessage, SnapshotPart } from "./snapshot-validators";
 import { FIND_TOOLS } from "./tool-discovery";
 
-/** A call that lost a name here, by its id: what its result, which can be another row, is found and cleaned by. */
-export type RemovedCalls = Map<string, { serverNames: string[]; toolName: string }>;
+/** A call that lost a name, by its id: what its result, which can be another row, is found and cleaned by. */
+export type RemovedCalls = Map<string, { newName: string; serverNames: string[]; toolName: string }>;
+
+/** What a rewrite took out, for the copies that say a call by its runtime name only. */
+export interface RemovedNames {
+    serverNames: Set<string>;
+    toolNames: Set<string>;
+}
 
 export const REMOVED_CALL_ERROR = "The tool call failed.";
 
@@ -28,6 +34,7 @@ interface Part {
     isError?: boolean;
     output?: { reason?: string; type?: string; value?: unknown };
     providerOptions?: Record<string, Record<string, unknown>>;
+    reason?: unknown;
     result?: unknown;
     toolCallId?: unknown;
     toolName?: unknown;
@@ -43,8 +50,53 @@ const RUNTIME_NAMES = /mcp_[\w-]+/gu;
 const isOwnRuntimeName = (name: string): boolean =>
     name.startsWith("mcp_") &&
     name.includes("__") &&
-    name !== REMOVED_SERVER_TOOL_NAME &&
+    !name.startsWith(REMOVED_SERVER_PREFIX) &&
     CATALOGUE_PREFIXES.every((prefix) => !name.startsWith(prefix) || name.slice(prefix.length).includes("__"));
+
+/** Any spelling of a name: "anna-gmail" is also "Anna Gmail" and "anna_gmail". A name of symbols alone is matched as it is. */
+const mentionOf = (name: string): RegExp | undefined => {
+    const words = name.match(/[\p{L}\p{N}]+/gu);
+
+    if (words) {
+        return new RegExp(String.raw`(?<![\p{L}\p{N}])${words.join(String.raw`[^\p{L}\p{N}]*`)}(?![\p{L}\p{N}])`, "giu");
+    }
+
+    return name.trim() === "" ? undefined : new RegExp(name.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`), "gu");
+};
+
+const isMentioned = (text: string, serverName: string): boolean => {
+    const mention = mentionOf(serverName);
+
+    return mention !== undefined && text.search(mention) !== -1;
+};
+
+/** The server's part of a runtime name, sanitised as it is there. */
+const serverPartOf = (runtimeName: string): string => runtimeName.slice("mcp_".length, runtimeName.indexOf("__"));
+
+/**
+ * What an own server's runtime name becomes. The tool's part stays, unless it repeats the server's or the two cannot be told apart.
+ * Read from the name alone, so a call and a result found apart from it get the same one.
+ */
+const removedRuntimeName = (name: string): string => {
+    const [, tool, ...more] = name.split("__");
+
+    return !tool || more.length > 0 || isMentioned(tool, serverPartOf(name)) ? REMOVED_SERVER_TOOL_NAME : providerToolName(`${REMOVED_SERVER_PREFIX}${tool}`);
+};
+
+/** `text` without the person's runtime names, and without any spelling of the server names. */
+export const withoutNames = (text: string, serverNames: Iterable<string>): string => {
+    let result = text.replaceAll(RUNTIME_NAMES, (name) => (isOwnRuntimeName(name) ? removedRuntimeName(name) : name));
+
+    for (const name of serverNames) {
+        const mention = mentionOf(name);
+
+        if (mention) {
+            result = result.replaceAll(mention, () => REMOVED_SERVER_LABEL);
+        }
+    }
+
+    return result;
+};
 
 /** Every string in `value`, changed; `type` and `kind` say what a part is, never what a person wrote. */
 const mapStrings = (value: unknown, change: (text: string) => string): unknown => {
@@ -61,27 +113,6 @@ const mapStrings = (value: unknown, change: (text: string) => string): unknown =
     }
 
     return value;
-};
-
-const withoutRuntimeNames = (text: string): string => text.replaceAll(RUNTIME_NAMES, (name) => (isOwnRuntimeName(name) ? REMOVED_SERVER_TOOL_NAME : name));
-
-/** `text` without the person's runtime names, and without any spelling of the server names: "anna-gmail" is also "Anna Gmail" and "anna_gmail". */
-export const withoutNames = (text: string, serverNames: ReadonlyArray<string>): string => {
-    let result = withoutRuntimeNames(text);
-
-    for (const name of serverNames) {
-        const words = name.match(/[\p{L}\p{N}]+/gu);
-        const mention = words ? new RegExp(String.raw`(?<![\p{L}\p{N}])${words.join(String.raw`[^\p{L}\p{N}]*`)}(?![\p{L}\p{N}])`, "giu") : undefined;
-
-        if (mention) {
-            result = result.replaceAll(mention, () => REMOVED_SERVER_LABEL);
-        } else if (name.trim() !== "") {
-            // A name of symbols alone has no words to match by.
-            result = result.replaceAll(name, () => REMOVED_SERVER_LABEL);
-        }
-    }
-
-    return result;
 };
 
 /** The `server` a secret tool names, wherever it is in its input or result: collected, and replaced. */
@@ -109,7 +140,36 @@ const withoutServerKeys = (value: unknown, found: Set<string>): unknown => {
     );
 };
 
-const rewriteCall = (part: Part, calls: RemovedCalls): Part => {
+/** The tools `findTools` answers: the person's own lose their server, and the description their server wrote. */
+const withoutListedNames = (value: unknown, removed: RemovedNames): unknown => {
+    if (typeof value === "string") {
+        return value.replaceAll(RUNTIME_NAMES, (name) => {
+            if (!isOwnRuntimeName(name)) {
+                return name;
+            }
+
+            removed.toolNames.add(name);
+            removed.serverNames.add(serverPartOf(name));
+
+            return removedRuntimeName(name);
+        });
+    }
+
+    if (Array.isArray(value)) {
+        return value.map((entry) => withoutListedNames(entry, removed));
+    }
+
+    if (typeof value !== "object" || value === null) {
+        return value;
+    }
+
+    const { description, name } = value as { description?: unknown; name?: unknown };
+    const isOwnTool = typeof name === "string" && isOwnRuntimeName(name) && description !== undefined;
+
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, isOwnTool && key === "description" ? "" : withoutListedNames(entry, removed)]));
+};
+
+const rewriteCall = (part: Part, calls: RemovedCalls, removed: RemovedNames): Part => {
     if (typeof part.toolName !== "string" || typeof part.toolCallId !== "string") {
         return part;
     }
@@ -124,16 +184,20 @@ const rewriteCall = (part: Part, calls: RemovedCalls): Part => {
             return part;
         }
 
-        calls.set(toolCallId, { serverNames: [...found], toolName });
+        calls.set(toolCallId, { newName: toolName, serverNames: [...found], toolName });
 
-        return { ...part, input: mapStrings(input, (text) => withoutNames(text, [...found])) };
+        for (const name of found) {
+            removed.serverNames.add(name);
+        }
+
+        return { ...part, input: mapStrings(input, (text) => withoutNames(text, found)) };
     }
 
     const neore = part.providerOptions?.neore;
 
     // Rewritten on an earlier pass: all that can be left is a result saved since.
     if (neore?.mcpServerRemoved === true) {
-        calls.set(toolCallId, { serverNames: [], toolName });
+        calls.set(toolCallId, { newName: toolName, serverNames: [], toolName });
 
         return part;
     }
@@ -145,14 +209,20 @@ const rewriteCall = (part: Part, calls: RemovedCalls): Part => {
         return part;
     }
 
-    // An unlabelled call says its tool only in the runtime name, and only a single `__` says where the server's name ends.
-    const [prefix = "", suffix, ...more] = toolName.split("__");
-    const parsed = label === undefined && suffix && more.length === 0 ? { server: prefix.slice("mcp_".length), tool: suffix } : undefined;
-    const serverNames = [label ?? parsed?.server].filter((name) => name !== undefined);
-    const mcpToolName = neore?.mcpToolName ?? parsed?.tool;
+    const serverNames = [label, isOwn ? serverPartOf(toolName) : undefined].filter((name) => name !== undefined);
+    const newName = isOwn ? removedRuntimeName(toolName) : toolName;
+    const mcpToolName = neore?.mcpToolName;
     const approval = neore?.autoApproval as { reason?: unknown } | undefined;
 
-    calls.set(toolCallId, { serverNames, toolName });
+    calls.set(toolCallId, { newName, serverNames, toolName });
+
+    for (const name of serverNames) {
+        removed.serverNames.add(name);
+    }
+
+    if (isOwn) {
+        removed.toolNames.add(toolName);
+    }
 
     return {
         ...part,
@@ -169,65 +239,71 @@ const rewriteCall = (part: Part, calls: RemovedCalls): Part => {
                 ...(typeof mcpToolName === "string" && withoutNames(mcpToolName, serverNames) === mcpToolName && { mcpToolName }),
             },
         },
-        toolName: toolName.startsWith("mcp_") ? REMOVED_SERVER_TOOL_NAME : toolName,
+        toolName: newName,
     };
 };
 
-const rewriteResult = (part: Part, calls: RemovedCalls, ownRow: boolean): Part => {
+/** A failed call's answer: the transport's error, ours, or the server's own. */
+const isFailure = (part: Part): boolean =>
+    part.isError === true ||
+    part.output?.type === "error-text" ||
+    part.output?.type === "error-json" ||
+    (part.output?.value as { isError?: unknown } | null | undefined)?.isError === true;
+
+const rewriteResult = (part: Part, calls: RemovedCalls, removed: RemovedNames, ownRow: boolean): Part => {
     if (typeof part.toolName !== "string") {
         return part;
     }
 
     const { toolName } = part;
     const call = typeof part.toolCallId === "string" ? calls.get(part.toolCallId) : undefined;
-    // A call that lost its name earlier says its runtime name no more, while a result saved since still does.
-    const isSameTool =
-        call !== undefined &&
-        (toolName === call.toolName || toolName === REMOVED_SERVER_TOOL_NAME || (call.toolName === REMOVED_SERVER_TOOL_NAME && isOwnRuntimeName(toolName)));
-    const answers = isSameTool ? call : undefined;
+    const isOwn = isOwnRuntimeName(toolName);
+    // A call that lost its name earlier no longer says the runtime name, while a result saved since still does.
+    const isAnswer =
+        call !== undefined && (toolName === call.toolName || toolName === call.newName || (isOwn && removedRuntimeName(toolName) === call.newName));
 
     // On somebody else's row only the results of the person's calls are touched: their other results are about their own servers.
-    if (!ownRow && answers === undefined) {
+    if (!ownRow && !isAnswer) {
         return part;
     }
 
     if (toolName === FIND_TOOLS) {
-        const listed = JSON.stringify(part.output ?? part.result ?? null).match(RUNTIME_NAMES) ?? [];
-
-        return listed.every((name) => !isOwnRuntimeName(name)) ? part : { ...omit(part, ["result"]), output: { type: "text", value: REMOVED_SERVER_LABEL } };
+        return {
+            ...part,
+            ...(part.output !== undefined && { output: withoutListedNames(part.output, removed) as Part["output"] }),
+            ...(part.result !== undefined && { result: withoutListedNames(part.result, removed) }),
+        };
     }
 
-    const isRemovedServer = isOwnRuntimeName(toolName) || (answers !== undefined && !SECRET_SERVER_TOOLS.has(toolName));
-    const serverNames = new Set(answers?.serverNames);
+    const isSecretTool = SECRET_SERVER_TOOLS.has(toolName);
+    const isRemovedServer = !isSecretTool && (isOwn || toolName.startsWith(REMOVED_SERVER_PREFIX) || isAnswer);
+    const serverNames = new Set(isAnswer ? call.serverNames : []);
     let { input, output, result } = part;
 
-    if (SECRET_SERVER_TOOLS.has(toolName)) {
+    if (isSecretTool) {
         // A step's result repeats the input of its call.
         input = withoutServerKeys(input, serverNames);
         output = withoutServerKeys(output, serverNames) as Part["output"];
         result = withoutServerKeys(result, serverNames);
     }
 
-    const scrub = (value: unknown): unknown => mapStrings(value, (text) => withoutNames(text, [...serverNames]));
+    const scrub = (value: unknown): unknown => mapStrings(value, (text) => withoutNames(text, serverNames));
 
-    if (SECRET_SERVER_TOOLS.has(toolName)) {
+    if (isSecretTool) {
         input = scrub(input);
     }
 
-    if (output?.type === "error-text" || output?.type === "error-json" || part.isError === true) {
-        output = isRemovedServer ? { type: "error-text", value: REMOVED_CALL_ERROR } : (scrub(output) as Part["output"]);
-
-        if (result !== undefined) {
-            result = isRemovedServer ? REMOVED_CALL_ERROR : scrub(result);
-        }
-    } else if (
-        SECRET_SERVER_TOOLS.has(toolName) ||
-        output?.type === "execution-denied" ||
-        // A server's own error answer. What a successful call returned is the chat's content and stays as it came.
-        (output?.value as { isError?: unknown } | undefined)?.isError === true
-    ) {
+    if (isFailure(part) && isRemovedServer) {
+        output = { type: "error-text", value: REMOVED_CALL_ERROR };
+        result = result === undefined ? undefined : REMOVED_CALL_ERROR;
+    } else if (isFailure(part) || isSecretTool || output?.type === "execution-denied") {
         output = scrub(output) as Part["output"];
         result = scrub(result);
+    }
+
+    if (isOwn) {
+        removed.toolNames.add(toolName);
+        removed.serverNames.add(serverPartOf(toolName));
     }
 
     return {
@@ -235,75 +311,79 @@ const rewriteResult = (part: Part, calls: RemovedCalls, ownRow: boolean): Part =
         ...(input !== undefined && { input }),
         ...(output !== undefined && { output }),
         ...(result !== undefined && { result }),
-        toolName: isRemovedServer && toolName.startsWith("mcp_") ? REMOVED_SERVER_TOOL_NAME : toolName,
+        toolName: isOwn ? removedRuntimeName(toolName) : toolName,
     };
 };
 
-const rewrite = (content: unknown, calls: RemovedCalls, ownRow: boolean): unknown[] | undefined => {
+const rewrite = (content: unknown, calls: RemovedCalls, removed: RemovedNames, ownRow: boolean): unknown[] | undefined => {
     if (!Array.isArray(content)) {
         return undefined;
     }
 
-    let changed = false;
-
-    const next = content.map((part: Part) => {
-        let rewritten = part;
-
+    let next = content.map((part: Part) => {
         if (part?.type === "tool-result") {
-            rewritten = rewriteResult(part, calls, ownRow);
-        } else if (part?.type === "tool-call" && ownRow) {
-            rewritten = rewriteCall(part, calls);
+            return rewriteResult(part, calls, removed, ownRow);
         }
 
-        changed ||= rewritten !== part && JSON.stringify(rewritten) !== JSON.stringify(part);
-
-        return rewritten;
+        return part?.type === "tool-call" && ownRow ? rewriteCall(part, calls, removed) : part;
     });
+    const isAnswering = next.some((part: Part, index) => part !== content[index]);
 
-    return changed ? next : undefined;
+    // The reason of an approval is saved beside the result, and shown on the call again.
+    if (ownRow || isAnswering) {
+        const serverNames = [...calls.values()].flatMap((call) => call.serverNames);
+
+        next = next.map((part: Part) =>
+            part?.type === "tool-approval-response" && typeof part.reason === "string" ? { ...part, reason: withoutNames(part.reason, serverNames) } : part,
+        );
+    }
+
+    return JSON.stringify(next) === JSON.stringify(content) ? undefined : next;
 };
 
 /** A row the deleted person wrote. `content` is unset when nothing changed; `calls` are what results on other rows are found by. */
-export const withoutOwnServerNames = (content: unknown): { calls: RemovedCalls; content: unknown[] | undefined } => {
+export const withoutOwnServerNames = (content: unknown, removed: RemovedNames): { calls: RemovedCalls; content: unknown[] | undefined } => {
     const calls: RemovedCalls = new Map();
 
-    return { calls, content: rewrite(content, calls, true) };
+    return { calls, content: rewrite(content, calls, removed, true) };
 };
 
 /** A row that answers their calls, whoever wrote it: an approved call's result is saved under the chat's owner. */
-export const withoutOwnServerResults = (content: unknown, calls: RemovedCalls): unknown[] | undefined => rewrite(content, calls, false);
+export const withoutOwnServerResults = (content: unknown, calls: RemovedCalls, removed: RemovedNames): unknown[] | undefined =>
+    rewrite(content, calls, removed, false);
 
 /**
- * The frozen messages of a snapshot link, whose tool calls say the runtime name and nothing about who made them: every call under a
- * removed name loses it, and its details lose the server's. `undefined` when nothing changed.
+ * The frozen messages of a snapshot link, whose tool calls say the runtime name and nothing about who made them or whether they
+ * failed: every call under a removed name loses the name and its details, which can hold the server's address. The details of a tool
+ * search or a secret go only when they say one of the names. `undefined` when nothing changed.
  */
 export const withoutSnapshotServerNames = (
     messages: ReadonlyArray<SnapshotMessage>,
     { serverNames, toolNames }: { serverNames: ReadonlyArray<string>; toolNames: ReadonlyArray<string> },
 ): SnapshotMessage[] | undefined => {
     const removed = new Set(toolNames);
+    const saysAName = (details: string): boolean => toolNames.some((name) => details.includes(name)) || serverNames.some((name) => isMentioned(details, name));
     let changed = false;
 
+    const rewritePart = (part: SnapshotPart): SnapshotPart => {
+        if (part.type !== "tool") {
+            return part;
+        }
+
+        const isRemoved = removed.has(part.toolName);
+        const isNaming = (part.toolName === FIND_TOOLS || SECRET_SERVER_TOOLS.has(part.toolName)) && saysAName(`${part.input ?? ""} ${part.output ?? ""}`);
+
+        if (!isRemoved && !isNaming) {
+            return part;
+        }
+
+        changed = true;
+
+        return { toolName: isRemoved ? removedRuntimeName(part.toolName) : part.toolName, type: "tool" };
+    };
+
     const next = messages.map((message) => {
-        return {
-            ...message,
-            parts: message.parts.map((part) => {
-                if (part.type !== "tool" || !(removed.has(part.toolName) || part.toolName === FIND_TOOLS || SECRET_SERVER_TOOLS.has(part.toolName))) {
-                    return part;
-                }
-
-                const rewritten = {
-                    ...part,
-                    ...(part.input !== undefined && { input: withoutNames(part.input, serverNames) }),
-                    ...(part.output !== undefined && { output: withoutNames(part.output, serverNames) }),
-                    toolName: removed.has(part.toolName) ? REMOVED_SERVER_TOOL_NAME : part.toolName,
-                };
-
-                changed ||= JSON.stringify(rewritten) !== JSON.stringify(part);
-
-                return rewritten;
-            }),
-        };
+        return { ...message, parts: message.parts.map((part) => rewritePart(part)) };
     });
 
     return changed ? next : undefined;

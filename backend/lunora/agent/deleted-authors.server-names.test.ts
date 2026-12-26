@@ -28,6 +28,7 @@ const DELETED = "deleted-user";
 /** Every spelling of the person's server: as saved, in a runtime name, in words and in its address. */
 const NAMES = /anna[\s_-]?gmail|anna\.example/iu;
 const RUNTIME = "mcp_anna_gmail__search_mail";
+const REMOVED_RUNTIME = "mcp_removed__search_mail";
 
 let harness: ReturnType<typeof lunoraTest>;
 let OWNER: string;
@@ -119,7 +120,16 @@ const reply = async (author: string, order: number): Promise<void> => {
                 type: "error-text",
                 value: "Sign in to anna-gmail again in Settings → MCP Servers",
             }),
-            result(`find-${String(order)}`, "findTools", { type: "text", value: `names[1]: ${RUNTIME}` }),
+            result(`find-${String(order)}`, "findTools", {
+                type: "json",
+                value: {
+                    found: true,
+                    tools: [
+                        { description: "Mail of anna@example.com", name: RUNTIME },
+                        { description: "Repositories", name: "mcp_GitHub__list_repos" },
+                    ],
+                },
+            }),
         ),
     );
     // An approved call's result is saved by the continuation, under the chat's owner.
@@ -169,6 +179,38 @@ const runSnapshotJobs = async (): Promise<void> => {
     }
 };
 
+/** A snapshot link of the chat, frozen with `parts`. Returns the id of its body. */
+const freeze = async (parts: unknown[]): Promise<string> =>
+    await run(async (ctx) => {
+        const bodyId = await ctx.db.insert("chatSnapshotBodies", {
+            createdBy: OWNER,
+            expiresAt: Date.now() + 60_000,
+            messages: [{ createdAt: 1, id: "0", parts, role: "assistant" }],
+            ownerId: OWNER,
+        });
+
+        await ctx.db.insert("chatSnapshots", {
+            audience: "anyone",
+            bodyId,
+            createdAt: 1,
+            createdBy: OWNER,
+            expiresAt: Date.now() + 60_000,
+            includesToolDetails: true,
+            messageCount: 1,
+            ownerId: OWNER,
+            threadId,
+            tokenHash: "hash",
+        });
+
+        return bodyId;
+    });
+
+const frozenParts = async (bodyId: string): Promise<unknown> => {
+    const body = await run(async (ctx) => await ctx.db.chatSnapshotBodies.findFirst({ where: { _id: bodyId } }));
+
+    return body.messages[0].parts;
+};
+
 const expectNamesGone = async (): Promise<void> => {
     const rows = await messages();
     const theirs = rows.filter((entry) => entry.order === 1);
@@ -182,16 +224,20 @@ const expectNamesGone = async (): Promise<void> => {
         .map((part: any) => [part.toolName, part.providerOptions.neore.mcpServerName, part.providerOptions.neore.mcpToolName]);
 
     expect(stamps).toStrictEqual([
-        [REMOVED_SERVER_TOOL_NAME, REMOVED_SERVER_LABEL, "search_mail"],
-        [REMOVED_SERVER_TOOL_NAME, REMOVED_SERVER_LABEL, "search_mail"],
+        [REMOVED_RUNTIME, REMOVED_SERVER_LABEL, "search_mail"],
+        [REMOVED_RUNTIME, REMOVED_SERVER_LABEL, "search_mail"],
         ["mcp_Google_Drive__list", "Google Drive", "list"],
-        [REMOVED_SERVER_TOOL_NAME, REMOVED_SERVER_LABEL, "send"],
+        ["mcp_removed__send", REMOVED_SERVER_LABEL, undefined],
     ]);
     // The call, its input and what a successful call returned stay.
     expect(calls!.message.content[0].input).toStrictEqual({ query: "invoices" });
-    expect(results!.message.content[0]).toMatchObject({ output: { value: { content: [{ text: "3 invoices" }] } }, toolName: REMOVED_SERVER_TOOL_NAME });
+    expect(results!.message.content[0]).toMatchObject({ output: { value: { content: [{ text: "3 invoices" }] } }, toolName: REMOVED_RUNTIME });
+    expect(results!.message.content[3].output.value.tools).toStrictEqual([
+        { description: "", name: REMOVED_RUNTIME },
+        { description: "Repositories", name: "mcp_GitHub__list_repos" },
+    ]);
     expect(results!.message.content[2].output).toStrictEqual({ type: "error-text", value: REMOVED_CALL_ERROR });
-    expect(approved!.message.content[0]).toMatchObject({ output: { value: REMOVED_CALL_ERROR }, toolName: REMOVED_SERVER_TOOL_NAME });
+    expect(approved!.message.content[0]).toMatchObject({ output: { value: REMOVED_CALL_ERROR }, toolName: REMOVED_RUNTIME });
     expect(approved!.userId).toBe(OWNER);
 };
 
@@ -228,54 +274,70 @@ describe("the MCP server names in a deleted person's tool calls", () => {
         expect(computeTaint([rows[1]!.message] as never)).toContain("mcp");
     });
 
-    it("go from the chat's frozen links too, which say a call by its runtime name only", async () => {
+    it("go from the chat's frozen links too, which say a call by its runtime name only, and only the person's entries change", async () => {
         await reply(WRITER, 1);
 
         const tool = (toolName: string, output?: string) => {
             return { toolName, type: "tool", ...(output !== undefined && { output }) };
         };
-        const bodyId = await run(async (ctx) => {
-            const inserted = await ctx.db.insert("chatSnapshotBodies", {
-                createdBy: OWNER,
-                expiresAt: Date.now() + 60_000,
-                messages: [
-                    {
-                        createdAt: 1,
-                        id: "0",
-                        parts: [tool(RUNTIME, "Anna Gmail said no"), tool("mcp_owner_crm__list"), { text: "Done", type: "text" }],
-                        role: "assistant",
-                    },
-                ],
-                ownerId: OWNER,
-            });
+        const parts = [
+            tool(RUNTIME, "fetch failed: https://mail.anna.example.com/mcp"),
+            tool("findTools", JSON.stringify({ tools: [{ name: RUNTIME }] })),
+            tool("findTools", JSON.stringify({ names: ["mcp_owner_crm__list"] })),
+            tool("mcp_owner_crm__list", "https://crm.example.com for Anna Gmail"),
+            { text: "Done", type: "text" },
+        ];
+        const bodyId = await freeze(parts);
 
-            await ctx.db.insert("chatSnapshots", {
-                audience: "anyone",
-                bodyId: inserted,
-                createdAt: 1,
-                createdBy: OWNER,
-                expiresAt: Date.now() + 60_000,
-                includesToolDetails: true,
-                messageCount: 1,
-                ownerId: OWNER,
-                threadId,
-                tokenHash: "hash",
-            });
+        await drain();
+        await runSnapshotJobs();
 
-            return inserted;
-        });
+        expect(await frozenParts(bodyId)).toStrictEqual([tool(REMOVED_RUNTIME), tool("findTools"), parts[2], parts[3], parts[4]]);
+    });
+
+    it("go from a frozen link also where the reply only searched the tools", async () => {
+        await row(WRITER, 1, 1, toolRow(result("find", "findTools", { type: "json", value: { found: false, names: [RUNTIME] } })));
+
+        const bodyId = await freeze([{ output: JSON.stringify({ names: [RUNTIME] }), toolName: "findTools", type: "tool" }]);
+
+        await drain();
+        await runSnapshotJobs();
+
+        expect(await frozenParts(bodyId)).toStrictEqual([{ toolName: "findTools", type: "tool" }]);
+    });
+
+    it("go from a server's own error answer whole, and from the reason of a denied approval", async () => {
+        const reason = `Tool ${RUNTIME} is no longer available`;
+
+        await row(WRITER, 1, 1, assistant(call("own", RUNTIME, "anna-gmail", "search_mail"), call("denied", RUNTIME, "anna-gmail", "search_mail")));
+        await row(
+            WRITER,
+            1,
+            2,
+            toolRow(
+                result("own", RUNTIME, {
+                    type: "json",
+                    value: { content: [{ text: "401 from https://mail.anna.example.com/mcp for anna@example.com", type: "text" }], isError: true },
+                }),
+            ),
+        );
+        await row(
+            OWNER,
+            1,
+            3,
+            toolRow(
+                { approvalId: "a", approved: false, reason, type: "tool-approval-response" },
+                result("denied", RUNTIME, { reason, type: "execution-denied" }),
+            ),
+        );
 
         await drain();
 
-        await runSnapshotJobs();
+        const rows = await messages();
 
-        const body = await run(async (ctx) => await ctx.db.chatSnapshotBodies.findFirst({ where: { _id: bodyId } }));
-
-        expect(body.messages[0].parts).toStrictEqual([
-            tool(REMOVED_SERVER_TOOL_NAME, "Tool said no"),
-            tool("mcp_owner_crm__list"),
-            { text: "Done", type: "text" },
-        ]);
+        expect(JSON.stringify(rows)).not.toMatch(NAMES);
+        expect(JSON.stringify(rows)).not.toContain("anna@");
+        expect(rows.map((entry) => parse(vMessage, entry.message).role)).toStrictEqual(["assistant", "tool", "tool"]);
     });
 
     it("go from a secret tool's result, which repeats its input, and from the row's error and warnings", async () => {
@@ -312,7 +374,7 @@ describe("the MCP server names in a deleted person's tool calls", () => {
         const rows = await messages();
 
         expect(JSON.stringify(rows)).not.toMatch(NAMES);
-        expect(rows[1]!.message.content[0]).toMatchObject({ output: { value: REMOVED_CALL_ERROR }, toolName: REMOVED_SERVER_TOOL_NAME });
+        expect(rows[1]!.message.content[0]).toMatchObject({ output: { value: REMOVED_CALL_ERROR }, toolName: REMOVED_RUNTIME });
     });
 
     it("go in the daily check for accounts erased before, also from rows that already name nobody, and once is enough", async () => {

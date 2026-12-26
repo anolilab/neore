@@ -6,5 +6,8 @@
 /** The stamped server name (`providerOptions.neore.mcpServerName`), beside `mcpServerRemoved: true`. */
 export const REMOVED_SERVER_LABEL = "Tool";
 
-/** The runtime name of such a call and of its result: one constant, so the two still pair and neither says which server it was. */
-export const REMOVED_SERVER_TOOL_NAME = "mcp_removed__tool";
+/** Starts the runtime name of such a call and of its result, in the server's place; the tool's own part follows. */
+export const REMOVED_SERVER_PREFIX = "mcp_removed__";
+
+/** The runtime name where the tool's own part cannot stay either. */
+export const REMOVED_SERVER_TOOL_NAME = `${REMOVED_SERVER_PREFIX}tool`;

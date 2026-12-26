@@ -1,4 +1,4 @@
-import { REMOVED_SERVER_LABEL, REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
+import { REMOVED_SERVER_LABEL, REMOVED_SERVER_PREFIX, REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 
 import type { ToolPart } from "../types/message";
 
@@ -42,8 +42,12 @@ export const resolveMcpToolName = (part: Pick<ToolPart, "callProviderMetadata" |
     const label = part.callProviderMetadata?.neore;
     const runtimeName = part.type.replace(TOOL_PREFIX_RE, "");
 
-    if (label?.mcpServerRemoved === true || (typeof label?.mcpServerName !== "string" && runtimeName === REMOVED_SERVER_TOOL_NAME)) {
-        const toolName = typeof label?.mcpToolName === "string" ? label.mcpToolName : REMOVED_SERVER_TOOL_NAME;
+    const isRemovedName = runtimeName.startsWith(REMOVED_SERVER_PREFIX);
+
+    if (label?.mcpServerRemoved === true || (typeof label?.mcpServerName !== "string" && isRemovedName)) {
+        // `REMOVED_SERVER_TOOL_NAME` where no name of the tool's own is left.
+        const fromName = isRemovedName && runtimeName !== REMOVED_SERVER_TOOL_NAME ? runtimeName.slice(REMOVED_SERVER_PREFIX.length) : REMOVED_SERVER_TOOL_NAME;
+        const toolName = typeof label?.mcpToolName === "string" ? label.mcpToolName : fromName;
 
         return { serverName: REMOVED_SERVER_LABEL, serverRemoved: true, toolName };
     }
