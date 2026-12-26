@@ -253,8 +253,8 @@ const KnowledgeBaseSettings: FC = () => {
         // The vault cap the upload is saved under (`backend/lunora/vault/lib/file-constants.ts`).
         maxSize: MAX_DOCUMENT_BYTES,
         multiple: true,
-        onDrop: (files) => {
-            void onDrop(files);
+        onDrop: (dropped) => {
+            void onDrop(dropped);
         },
         onDropRejected: (fileRejections) => {
             const rejection = fileRejections[0];

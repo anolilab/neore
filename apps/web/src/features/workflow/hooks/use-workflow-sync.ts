@@ -2,13 +2,13 @@ import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 
+import { guarded } from "@/lib/guarded";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import { withoutHistory } from "../stores/history-store";
 import { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowContent } from "../types";
 import { withoutResolvedImageUrls } from "../utils/resolved-image";
-import { guarded } from "@/lib/guarded";
 
 const SYNC_DEBOUNCE_MS = 1500; // Debounce outgoing saves to 1.5s
 

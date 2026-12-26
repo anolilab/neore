@@ -20,6 +20,8 @@ afterEach(() => {
     harness.close();
 });
 
+const byId = (a: string, b: string): number => a.localeCompare(b);
+
 const TABLES = ["acpSessions", "acpCheckpoints", "acpHandoffWork"] as const;
 
 /** A host chat with a session, `checkpoints` file checkpoints and a hand-off row, for `userId`. */
@@ -85,7 +87,7 @@ const threadIdsLeft = async (): Promise<Record<(typeof TABLES)[number], string[]
         for (const table of TABLES) {
             const rows = await ctx.db.query(table).collect();
 
-            left[table] = rows.map((row: { threadId: string }) => row.threadId).toSorted();
+            left[table] = rows.map((row: { threadId: string }) => row.threadId).toSorted(byId);
         }
 
         return left;
@@ -124,7 +126,7 @@ describe("deleting a chat that ran a coding agent", () => {
         await deleteThread(doomed);
 
         const left = await threadIdsLeft();
-        const kept = [sameOwner, stranger].toSorted();
+        const kept = [sameOwner, stranger].toSorted(byId);
 
         expect(left).toStrictEqual({ acpCheckpoints: kept, acpHandoffWork: kept, acpSessions: kept });
     });

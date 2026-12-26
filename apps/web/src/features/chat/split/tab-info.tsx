@@ -16,12 +16,12 @@ import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
 import { waitOf } from "@/features/chat/thread-list/lib/thread-state-rules";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import type { ThreadStatus } from "@/features/chat/thread-list/thread-status-icon";
+import { guarded } from "@/lib/guarded";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import { useParkedDraftStore } from "./composer-drafts";
 import { activeThreadIds, focusedThreadIdOf, openThreadIds } from "./split-layout";
 import { forgetDeletedChats, useSplitLayoutStore } from "./split-layout-store";
-import { guarded } from "@/lib/guarded";
 
 export type TabInfo = {
     /** The sidebar's thread list holds the chat, so its status is the list's own and current. Without it the status is read, late or never. */
