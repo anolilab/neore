@@ -6,6 +6,7 @@
  * verdict. A check whose requirement could not be read (`null`) counts as required, so
  * a host that withholds its rules can make a pull request look worse, never better.
  */
+import { cutText } from "../lib/cut-text";
 import { matchesGlob } from "./glob";
 import type { CheckRun, CheckState, RequiredChecks } from "./types";
 
@@ -99,6 +100,6 @@ export const rollupOf = (checks: CheckRun[], total: number, required: RequiredCh
         optionalFailing,
         pending,
         state: stateOf(checks.length + waiting.length, failing, pending + waiting.length),
-        waiting: waiting.slice(0, WAITING_MAX).map((name) => name.slice(0, WAITING_NAME_MAX_CHARS)),
+        waiting: waiting.slice(0, WAITING_MAX).map((name) => cutText(name, WAITING_NAME_MAX_CHARS)),
     };
 };
