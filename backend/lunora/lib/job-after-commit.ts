@@ -3,7 +3,7 @@ import { v } from "lunorash/server";
 import { internalAction } from "../_generated/server";
 import { sendJob } from "./job-queue";
 
-/** Puts a job on its queue for a mutation that has committed (`enqueueJobAfterCommit`). A refused send throws, so the scheduler tries again. */
+/** Puts a job on its queue for a mutation that has committed (`enqueueJobAfterCommit`). A refused send throws, so the scheduler tries it again. */
 export const sendCommittedJob = internalAction
     .input({
         message: v.object({ args: v.any(), functionPath: v.string(), shardKey: v.optional(v.string()) }),

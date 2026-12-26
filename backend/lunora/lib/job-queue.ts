@@ -42,6 +42,7 @@ import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import type { JobMessage } from "../queues";
 import { currentUserShard } from "./shard-context";
+import { runAfterWithRetry } from "./shard-scheduler";
 
 /** Each queue of `lunora/queues.ts` this file sends on, by export name. Not imported from there: that module would pull in the dispatcher. */
 const QUEUE_NAMES = { jobs: "neore-backend-jobs", subAgents: "neore-backend-sub-agents" } as const;
@@ -106,7 +107,7 @@ export const enqueueJob = async <F extends FunctionReference>(ref: F, args: Args
 
 /**
  * The {@link enqueueJob} of a mutation: the job goes on the queue once the mutation has committed, and not at all when it
- * fails. `ctx.scheduler` holds it until then, and tries the send again when the queue is down (`lib/job-after-commit.ts`).
+ * fails. `ctx.scheduler` holds it until then, and tries the send again until the queue takes it (`lib/job-after-commit.ts`).
  */
 export const enqueueJobAfterCommit = async <F extends FunctionReference>(
     ctx: Pick<MutationCtx, "scheduler">,
@@ -114,8 +115,12 @@ export const enqueueJobAfterCommit = async <F extends FunctionReference>(
     args: ArgsOf<F>,
     options: Omit<EnqueueOptions, "delayMs"> = {},
 ): Promise<void> => {
-    await ctx.scheduler.runAfter(0, internal.lib.job_after_commit.sendCommittedJob, {
-        message: jobMessage(ref, args, options),
-        ...(options.queue !== undefined && { queue: options.queue }),
-    });
+    // Forever: the mutation has committed, so nothing else would ever send the job again.
+    await runAfterWithRetry(
+        ctx.scheduler,
+        0,
+        internal.lib.job_after_commit.sendCommittedJob,
+        { message: jobMessage(ref, args, options), ...(options.queue !== undefined && { queue: options.queue }) },
+        { forever: true },
+    );
 };

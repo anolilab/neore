@@ -6,7 +6,7 @@
  * refuses a duplicate", `evals/internal.test.ts` "claims the next case once".)
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
 import { canClaimStreamRun, claimStreamRun } from "../chat/streaming/persistent/library";
@@ -53,6 +53,24 @@ describe("enqueueJobAfterCommit", () => {
         await harness.scheduler.runPending();
 
         expect(jobsQueueMessages).toStrictEqual([{ body: { args: review, functionPath: "chat_goals_execute:reviewGoalRound", shardKey: "user-a" } }]);
+    });
+
+    it("keeps trying past the scheduler's usual attempts while the queue is down", async () => {
+        const send = vi.spyOn(env.QUEUE_JOBS as { send: () => Promise<void> }, "send").mockRejectedValue(new Error("the queue is down"));
+
+        await harness.mutation(async (ctx: any) => {
+            await enqueueJobAfterCommit(ctx, internal.chat.goals.execute.reviewGoalRound, review);
+        });
+        // The usual five retries are spent after about 15 minutes.
+        await harness.scheduler.advance(2 * 60 * 60 * 1000, { throwOnError: false });
+
+        expect(harness.scheduler.failures()).toStrictEqual([]);
+        expect(harness.scheduler.list()).toHaveLength(1);
+
+        send.mockRestore();
+        await harness.scheduler.advance(60 * 60 * 1000);
+
+        expect(jobsQueueMessages).toHaveLength(1);
     });
 
     it("sends nothing for a mutation that failed", async () => {
