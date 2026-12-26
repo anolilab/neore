@@ -4506,16 +4506,25 @@ export const softDeleteThread = authMutation
             });
         }
 
-        await context.scheduler.runAfter(24 * 60 * 60 * 1000, internal.chat.functions.hardDeleteThread, { threadId });
+        await context.scheduler.runAfter(24 * 60 * 60 * 1000, internal.chat.functions.hardDeleteThread, {
+            threadId,
+            trashedAt: updatedThread?.deletedAt,
+        });
         context.log.event("chat.soft_delete_thread", { scheduledHardDelete: true });
     });
 
 export const hardDeleteThread = internalMutation
-    .input({ threadId: v.string() })
+    // `trashedAt` is optional for the jobs scheduled before it existed.
+    .input({ threadId: v.string(), trashedAt: v.optional(v.number()) })
     .output(v.null())
-    .mutation(async ({ args: { threadId }, ctx: context }) => {
+    .mutation(async ({ args: { threadId, trashedAt }, ctx: context }) => {
         // Get thread data before deletion for audit history
         const threadBeforeDelete = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
+
+        // A restore does not cancel this job: it ends only the stay in the trash it was scheduled for.
+        if (threadBeforeDelete && (threadBeforeDelete.deleted !== true || (trashedAt !== undefined && threadBeforeDelete.deletedAt !== trashedAt))) {
+            return null;
+        }
 
         // The thread's pins and the collaborator routes that name it go with the chain, one batch per pass (`agent/threads.ts`).
         await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: threadId as Id<"threads"> });
