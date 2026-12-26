@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { useCallback, useId } from "react";
 
-import { formatToolName } from "./public-thread-message";
+import { toolLabel } from "./public-thread-message";
 
 type SnapshotDraft = ReturnOf<typeof api.chat.snapshots.previewSnapshot>;
 type CreateArguments = ArgsOf<typeof api.chat.snapshots.createSnapshot>;
@@ -123,7 +123,7 @@ const SnapshotReview = ({
                                         );
                                     }
                                     case "tool": {
-                                        const toolName = formatToolName(part.toolName);
+                                        const toolName = toolLabel(part.toolName, t`Tool`);
 
                                         return (
                                             <span className="text-muted-foreground flex flex-col gap-1 break-words" key={`p-${String(partIndex)}`}>

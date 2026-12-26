@@ -28,7 +28,7 @@ import env from "@/lib/env";
 
 import { CopyPublicChatButton, CopySnapshotButton } from "./copy-shared-chat-button";
 import type { ShownThread, ToolDetail } from "./public-thread-message";
-import { formatToolName, toPublicThreadRenderable } from "./public-thread-message";
+import { toolLabel, toPublicThreadRenderable } from "./public-thread-message";
 
 /** A shared thread's file parts carry signed URLs on the backend, which its previews may fetch. */
 const FETCHABLE_ORIGINS = originsOf(env.VITE_LUNORA_URL);
@@ -96,13 +96,15 @@ const PlaceholderChips: FC<{ attachments: (string | undefined)[]; tools: string[
         return null;
     }
 
+    const removedLabel = t`Tool`;
+
     return (
         <ul className="flex flex-wrap gap-1.5">
             {tools.map((tool, index) => (
                 <li key={`tool-${String(index)}`}>
                     <Badge variant="outline">
                         <Wrench aria-hidden="true" />
-                        {t`Used ${formatToolName(tool)}`}
+                        {t`Used ${toolLabel(tool, removedLabel)}`}
                     </Badge>
                 </li>
             ))}
@@ -125,13 +127,15 @@ const ToolDetails: FC<{ details: ToolDetail[] }> = ({ details }) => {
         return null;
     }
 
+    const removedLabel = t`Tool`;
+
     return (
         <details className="bg-muted/40 w-full rounded-md border px-3 py-2 text-sm">
             <summary className="cursor-pointer font-medium">{t`Tool details`}</summary>
             <ul className="mt-2 flex flex-col gap-3">
                 {details.map((detail, index) => (
                     <li className="flex flex-col gap-1" key={`detail-${String(index)}`}>
-                        <span className="font-medium">{formatToolName(detail.toolName)}</span>
+                        <span className="font-medium">{toolLabel(detail.toolName, removedLabel)}</span>
                         {detail.input !== undefined && (
                             <pre aria-label={t`Input`} className="overflow-x-auto text-xs whitespace-pre-wrap">
                                 {detail.input}

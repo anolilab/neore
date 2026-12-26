@@ -96,4 +96,4 @@
 - **Archived flag on thread vectors** (`agent/thread-vector-archived.ts`) — title/summary vectors carry `archived`
   (`embeddings-1024` metadata) so a meaning search filters before its top-K cut; set at insert, corrected in
   `commitThreadSearch`, moved by the threads update trigger, backfilled once per shard. Detail: backend-lunora.md. Memory vectors carry the same kind of key, `memory_scope` (`memory/vector-scope.ts`): stamped by every writer, backfilled once per shard; `table-writes.ts#setMemoryVectorScope` is its write.
-- **A message's author can be gone**: `userId` (and `maskOwner`) is then `DELETED_USER_MARKER`, no account and never the owner; never look it up as one (`agent/deleted-authors.ts`).
+- **A message's author can be gone**: `userId` (and `maskOwner`) is then `DELETED_USER_MARKER`, no account and never the owner; never look it up as one (`agent/deleted-authors.ts`). Their own MCP servers' names are gone from their tool calls too, and from the results of those on anybody's row (`chat/lib/removed-server-labels.ts`): a tool result or input that newly names a server is scrubbed there.
