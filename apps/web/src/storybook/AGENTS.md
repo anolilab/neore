@@ -2,7 +2,7 @@
 
 Storybook 10 (`@storybook/react-vite`) for the web app, `packages/ui` and `packages/chat-ui`. Config in
 `apps/web/.storybook/`, the mock backend and fixtures here. `pnpm storybook` (port 6006) and `pnpm test:storybook`
-from the root (the vis target `test:storybook`); CI runs it, and the preview deploy publishes the static build.
+from the root (the vis target `test:storybook`); CI runs light per pull request (every mode on a `visual` change and nightly), and the preview deploy publishes the static build.
 
 ## HOW A STORY GETS ITS DATA
 

@@ -163,12 +163,40 @@ jobs:
               shell: "bash"
               run: "pnpm --filter @neore/web exec playwright install chromium"
 
+    # Pull requests run the stories in light mode unless they change what the other modes differ in.
+    stories:
+        name: "Stories (${{ matrix.mode }} ${{ matrix.shard }})"
+        if: "github.event_name != 'push' && github.repository == 'anolilab/neore'"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 25
+        strategy:
+            fail-fast: false
+            matrix:
+                mode: ["light", "dark-violet", "mobile", "rtl"]
+                shard: ["1/2", "2/2"]
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: "Run the stories"
+              uses: "./.github/actions/run-stories"
+              with:
+                  mode: "${{ matrix.mode }}"
+                  shard: "${{ matrix.shard }}"
+
     # Nobody watches the nightly run, and a red push to main is easy to miss: open an
     # issue, or comment on the one that is already open.
     notify:
         name: "Report a failure"
-        needs: ["full-test", "warm-playwright"]
-        if: "always() && (needs.full-test.result == 'failure' || needs.warm-playwright.result == 'failure') && github.event_name != 'workflow_dispatch'"
+        needs: ["full-test", "warm-playwright", "stories"]
+        if: "always() && contains(needs.*.result, 'failure') && github.event_name != 'workflow_dispatch'"
         runs-on: "ubuntu-24.04"
         timeout-minutes: 5
         permissions:
@@ -182,7 +210,7 @@ jobs:
                       const title = "Full test run is failing";
                       const { owner, repo } = context.repo;
                       const url = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
-                      const what = "${{ needs.full-test.result == 'failure' && 'the full test run' || 'warming the Playwright cache' }}";
+                      const what = "${{ needs.full-test.result == 'failure' && 'the full test run' || needs.stories.result == 'failure' && 'a story mode' || 'warming the Playwright cache' }}";
                       const line = `${context.eventName === "schedule" ? "Nightly run" : `Push ${context.sha.slice(0, 7)}`} (${what} failed): ${url}`;
 
                       const { data: open } = await github.rest.issues.listForRepo({ owner, repo, state: "open", labels: "ci", per_page: 100 });

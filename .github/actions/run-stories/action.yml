@@ -1,0 +1,84 @@
+name: "Run the stories"
+description: >-
+    Every story of one mode (or one shard of it) in Chromium, with its `play` function and the axe check.
+    The caller checks the repository out. `test.yml` runs it per pull request, `full-test.yml` nightly in every mode.
+
+inputs:
+    mode:
+        description: "A project of apps/web/vitest.storybook.config.ts: light, dark-violet, mobile or rtl"
+        required: true
+    shard:
+        description: "Vitest's --shard, such as 1/2"
+        required: true
+
+runs:
+    using: "composite"
+    steps:
+        - name: "Setup resources and environment"
+          uses: "anolilab/workflows/step/setup@253eede9bf0602a89f9ad137fcaacf24c3853419" # v26.1.1
+          with:
+              enable-nx-cache: "false" # no Nx in this repo: the cache never hits
+              node-version: "24.24.0"
+              npm-version: "11"
+              # The browsers come from the cache below (or its miss install), not from setup.
+              skip-playwright: "true"
+        # Stories import `@neore/ai`, whose `dist` is gitignored; without it Vite cannot resolve
+        # `@neore/ai/models` and every story that touches a model fails to load.
+        - name: "Build workspace packages"
+          shell: "bash"
+          run: "pnpm run build:packages"
+        - name: "Generate the Lunora backend code"
+          env:
+              NODE_OPTIONS: "--max-old-space-size=4096"
+          run: "pnpm --filter @neore/backend run codegen"
+
+        - name: "Resolve the Playwright version"
+          id: "playwright"
+          shell: "bash"
+          # Captured first: a failing `playwright --version` must fail the step, not key the cache on an empty version.
+          run: |
+              version="$(pnpm --filter @neore/web exec playwright --version | awk '{print $2}')"
+              if [ -z "${version}" ]; then
+                  echo "could not read the Playwright version" >&2
+                  exit 1
+              fi
+              echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+        - name: "Cache Playwright browsers"
+          id: "playwright-cache"
+          uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9" # v6.1.0
+          with:
+              path: "~/.cache/ms-playwright"
+              key: "playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}"
+
+        - name: "Install Chromium"
+          if: "steps.playwright-cache.outputs.cache-hit != 'true'"
+          shell: "bash"
+          run: "bash .github/scripts/apt-retry.sh pnpm --filter @neore/web exec playwright install --with-deps chromium"
+
+        - name: "Install Chromium system dependencies (browsers cached)"
+          if: "steps.playwright-cache.outputs.cache-hit == 'true'"
+          shell: "bash"
+          run: "bash .github/scripts/apt-retry.sh pnpm --filter @neore/web exec playwright install-deps chromium"
+
+        # Vite's dependency optimizer cache, shared by every leg. The legs' Vitest projects differ only in their
+        # `define` (VITE_STORYBOOK_MODE) and browser settings (viewport, reduced motion). Vite's optimizer applies
+        # only `process.env.NODE_ENV` to dependencies and leaves `define` out of its cache hash, so the pre-bundled
+        # output is the same for every leg. One entry, keyed on the runner OS and the `pnpm-lock.yaml` hash, is shared by all legs and
+        # replaces one identical ~48 MB entry per leg (the repository's
+        # Actions cache is capped at 10 GB, and per-leg entries pushed it over). Legs that finish together race to
+        # save the same key; the first save wins and the others only log a warning.
+        - name: "Cache the Storybook optimizer"
+          uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9" # v6.1.0
+          with:
+              path: "apps/web/node_modules/.cache/storybook"
+              key: "storybook-optimizer-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}"
+              restore-keys: "storybook-optimizer-${{ runner.os }}-"
+
+        # Every story of the web app, packages/ui and packages/chat-ui, in one mode of
+        # `apps/web/vitest.storybook.config.ts` (light, dark + violet, phone, right-to-left).
+        # A story fails on a render error, a failing `play` function or an axe violation; one
+        # that cannot meet axe yet is marked `a11y: { test: "todo" }` in its file, with the reason.
+        - name: "Run the stories (${{ inputs.mode }} ${{ inputs.shard }})"
+          shell: "bash"
+          run: 'pnpm --filter @neore/web exec vitest run --config vitest.storybook.config.ts --project "storybook:${{ inputs.mode }}" --shard="${{ inputs.shard }}"'

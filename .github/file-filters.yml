@@ -126,3 +126,14 @@ document_parser:
     - "services/document-parser/**"
     - ".github/workflows/test.yml"
     - ".github/file-filters.yml"
+
+# A pull request that changes these runs the stories in every mode (dark, phone, right to left), not only light.
+visual:
+    - "packages/ui/**"
+    - "apps/web/.storybook/**"
+    - "apps/web/vitest.storybook.config.ts"
+    - "**/*.css"
+    - "pnpm-lock.yaml"
+    - ".github/actions/run-stories/**"
+    - ".github/workflows/test.yml"
+    - ".github/file-filters.yml"

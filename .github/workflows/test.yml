@@ -41,6 +41,9 @@ jobs:
             desktop: "${{ steps.changes.outputs.desktop }}"
             document-parser: "${{ steps.changes.outputs.document_parser }}"
             eval: "${{ steps.changes.outputs.eval }}"
+            storybook-modes: >-
+                ${{ (github.event_name != 'pull_request' || steps.changes.outputs.visual == 'true')
+                && '["light","dark-violet","mobile","rtl"]' || '["light"]' }}
             timings-key: "${{ steps.timings.outputs.cache-matched-key }}"
         steps:
             - name: "Harden Runner"
@@ -230,11 +233,10 @@ jobs:
     # The Rust Worker is the one project with a `test` target and no `test:coverage`
     # (cargo test has no v8 coverage), so the coverage run in `test` skips it. Its own
     # job, in parallel: it needs no workspace build and was the tail of `test`.
-    # One job per mode and shard (each of light, dark + violet, mobile and RTL in two shards), so each run stays well inside the
-    # runner's limit. Run as one job, the modes took longer than the runner allowed and were cut off mid-suite, and the output only
-    # appears at the end, so a cut-off run reports no story at all. `fail-fast: false` lets every
-    # mode report, not just the first to fail. The `reduced-motion` project of `vitest.storybook.config.ts` (tagged stories only)
-    # is not part of this job.
+    # One job per mode and shard, so each run stays well inside the runner's limit. Run as one job, the modes took longer than
+    # the runner allowed and were cut off mid-suite, and the output only appears at the end, so a cut-off run reports no story at
+    # all. `fail-fast: false` lets every mode report, not just the first to fail. The `reduced-motion` project of
+    # `vitest.storybook.config.ts` (tagged stories only) is not part of this job.
     storybook:
         name: "Storybook (stories, a11y)"
         if: "needs.files-changed.outputs.packages == 'true'"
@@ -244,26 +246,14 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                # Light, dark + violet, mobile and RTL are each split in two: one browser page running a whole mode's files was closed by the runner partway through
-                # ("Browser connection was closed", on a different story each time), and the suite has grown since the modes were
-                # first split. Vitest's --shard divides the files of that mode.
-                include:
-                    - mode: "light"
-                      shard: "1/2"
-                    - mode: "light"
-                      shard: "2/2"
-                    - mode: "dark-violet"
-                      shard: "1/2"
-                    - mode: "dark-violet"
-                      shard: "2/2"
-                    - mode: "mobile"
-                      shard: "1/2"
-                    - mode: "mobile"
-                      shard: "2/2"
-                    - mode: "rtl"
-                      shard: "1/2"
-                    - mode: "rtl"
-                      shard: "2/2"
+                # A pull request runs light only, unless it changes what the other modes differ in (`visual` in
+                # `.github/file-filters.yml`): each mode is two more 10 minute jobs. `full-test.yml` runs every mode
+                # nightly, and so does a merge queue run here.
+                mode: "${{ fromJSON(needs.files-changed.outputs.storybook-modes) }}"
+                # Each mode is split in two: one browser page running a whole mode's files was closed by the runner partway
+                # through ("Browser connection was closed", on a different story each time). Vitest's --shard divides the
+                # files of that mode.
+                shard: ["1/2", "2/2"]
         steps:
             - name: "Harden Runner"
               uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
@@ -277,74 +267,11 @@ jobs:
                   fetch-depth: 0
                   persist-credentials: false
 
-            - name: "Setup resources and environment"
-              uses: "anolilab/workflows/step/setup@253eede9bf0602a89f9ad137fcaacf24c3853419" # v26.1.1
-              with:
-                  enable-nx-cache: "false" # no Nx in this repo: the cache never hits
-                  node-version: "24.24.0"
-                  npm-version: "11"
-                  # The browsers come from the cache below (or its miss install), not from setup.
-                  skip-playwright: "true"
-            # Stories import `@neore/ai`, whose `dist` is gitignored; without it Vite cannot resolve
-            # `@neore/ai/models` and every story that touches a model fails to load.
-            - name: "Build workspace packages"
-              shell: "bash"
-              run: "pnpm run build:packages"
-            - name: "Generate the Lunora backend code"
-              env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
-              run: "pnpm --filter @neore/backend run codegen"
-
-            - name: "Resolve the Playwright version"
-              id: "playwright"
-              shell: "bash"
-              # Captured first: a failing `playwright --version` must fail the step, not key the cache on an empty version.
-              run: |
-                  version="$(pnpm --filter @neore/web exec playwright --version | awk '{print $2}')"
-                  if [ -z "${version}" ]; then
-                      echo "could not read the Playwright version" >&2
-                      exit 1
-                  fi
-                  echo "version=${version}" >> "${GITHUB_OUTPUT}"
-
-            - name: "Cache Playwright browsers"
-              id: "playwright-cache"
-              uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9" # v6.1.0
-              with:
-                  path: "~/.cache/ms-playwright"
-                  key: "playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}"
-
-            - name: "Install Chromium"
-              if: "steps.playwright-cache.outputs.cache-hit != 'true'"
-              shell: "bash"
-              run: "bash .github/scripts/apt-retry.sh pnpm --filter @neore/web exec playwright install --with-deps chromium"
-
-            - name: "Install Chromium system dependencies (browsers cached)"
-              if: "steps.playwright-cache.outputs.cache-hit == 'true'"
-              shell: "bash"
-              run: "bash .github/scripts/apt-retry.sh pnpm --filter @neore/web exec playwright install-deps chromium"
-
-            # Vite's dependency optimizer cache, shared by every leg. The legs' Vitest projects differ only in their
-            # `define` (VITE_STORYBOOK_MODE) and browser settings (viewport, reduced motion). Vite's optimizer applies
-            # only `process.env.NODE_ENV` to dependencies and leaves `define` out of its cache hash, so the pre-bundled
-            # output is the same for every leg. One entry, keyed on the runner OS and the `pnpm-lock.yaml` hash, is shared by all legs and
-            # replaces one identical ~48 MB entry per leg (the repository's
-            # Actions cache is capped at 10 GB, and per-leg entries pushed it over). Legs that finish together race to
-            # save the same key; the first save wins and the others only log a warning.
-            - name: "Cache the Storybook optimizer"
-              uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9" # v6.1.0
-              with:
-                  path: "apps/web/node_modules/.cache/storybook"
-                  key: "storybook-optimizer-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}"
-                  restore-keys: "storybook-optimizer-${{ runner.os }}-"
-
-            # Every story of the web app, packages/ui and packages/chat-ui, in one mode of
-            # `apps/web/vitest.storybook.config.ts` (light, dark + violet, phone, right-to-left).
-            # A story fails on a render error, a failing `play` function or an axe violation; one
-            # that cannot meet axe yet is marked `a11y: { test: "todo" }` in its file, with the reason.
             - name: "Run the stories (${{ matrix.mode }} ${{ matrix.shard }})"
-              shell: "bash"
-              run: 'pnpm --filter @neore/web exec vitest run --config vitest.storybook.config.ts --project "storybook:${{ matrix.mode }}" --shard="${{ matrix.shard }}"'
+              uses: "./.github/actions/run-stories"
+              with:
+                  mode: "${{ matrix.mode }}"
+                  shard: "${{ matrix.shard }}"
 
     rust-worker:
         name: "Rust Worker tests"
