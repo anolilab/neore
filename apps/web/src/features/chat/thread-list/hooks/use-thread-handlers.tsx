@@ -13,6 +13,7 @@ import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager"
 import { useCurrentThreadId, useOptimisticActions, useThreadActions } from "@/features/chat/core/stores/thread-store-hooks";
 import { loadThreadExport } from "@/features/chat/core/utils/thread-export";
 import { forgetDeletedChats, routeIsOn, survivingPaneAfterDelete } from "@/features/chat/split/split-layout-store";
+import { noteChatOpened } from "@/features/chat/thread/composer-autofocus";
 import { focusThreadListEntry } from "@/features/keyboard/lib/thread-search-target";
 import type { DownloadFormat } from "@/lib/download";
 import { handleDownload } from "@/lib/download";
@@ -441,6 +442,10 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
         async (threadIds: string[]) => {
             if (threadIds.length === 0) {
                 return;
+            }
+
+            if (currentThreadId && threadIds.includes(currentThreadId)) {
+                noteChatOpened();
             }
 
             deleteThreadsMutation({ threadIds })
