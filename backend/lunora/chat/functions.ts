@@ -4355,12 +4355,11 @@ export const branchThread = authAction
         // A branch keeps the mode its source thread STORES (never one inferred from a comparison parent): a stricter mode must not
         // drop to the defaults. Only the owner branches, so the owner's `full` stays the owner's.
         try {
-            if (parentThread.permissionMode) {
-                await context.runMutation(internal.chat.thread_state.copyThreadPermissionMode, {
-                    mode: parentThread.permissionMode,
-                    threadId: newThreadId,
-                });
-            }
+            await context.runMutation(internal.chat.thread_state.copyThreadPermissionMode, {
+                ...(parentThread.permissionMode && { mode: parentThread.permissionMode }),
+                sourceThreadId: threadId as Id<"threads">,
+                threadId: newThreadId,
+            });
         } catch (error) {
             // Nothing has been copied into the branch yet: without this it would stay as an empty chat the user never asked for.
             await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: newThreadId as Id<"threads"> });

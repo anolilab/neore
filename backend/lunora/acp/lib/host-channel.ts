@@ -1,3 +1,4 @@
+import { allowSays } from "@neore/ai/utils/permission-options";
 import type { Infer } from "lunorash/server";
 
 import type { vPendingPermission } from "../validators";
@@ -9,32 +10,39 @@ export type HostAnswerChannel = "push-action";
 const proposesPlan = (request: Pick<Infer<typeof vPendingPermission>, "plan" | "toolKind">): boolean =>
     request.plan !== undefined || request.toolKind === "switch_mode";
 
+type AlertRequest = Pick<Infer<typeof vPendingPermission>, "command" | "options" | "plan" | "toolKind">;
+
+/** Whether allowing it would also let later steps through, in words of the agent's that the alert does not show. */
+const reachesFurther = (request: AlertRequest): boolean =>
+    allowSays(request.options, { command: request.command, kind: request.toolKind, plan: request.plan }) !== undefined;
+
 /**
  * Whether a request may be allowed from the phone's alert. The alert shows no tool, command or target, so a request that runs a command
  * is answered where the command is shown: the web card or the computer's window. That is one with a `command`, and one the agent
  * called an `execute` tool, whose command the computer did not find under the keys it reads (`commandOf`). A request from a computer that
  * sent no kind is judged by its `command` alone. A request that proposes a plan is answered where the plan can be read, too. A request
+ * whose allow reaches further than the one step is answered where the agent's words for it are shown. A request
  * with only a target (a file path) may still be allowed from the alert: the alert's stated limit.
  */
-export const allowedFromPhoneAlert = (request: Pick<Infer<typeof vPendingPermission>, "command" | "plan" | "toolKind">): boolean =>
-    request.command === undefined && request.toolKind !== "execute" && !proposesPlan(request);
+export const allowedFromPhoneAlert = (request: AlertRequest): boolean =>
+    request.command === undefined && request.toolKind !== "execute" && !proposesPlan(request) && !reachesFurther(request);
 
 /**
  * Why an answer is refused for coming from `channel`, in words for the person; `undefined` when it may go on. Only an allow can be refused: a decline, by flag or by the request's reject option, always goes on.
  * Like `chat/lib/approved-in-the-chat.ts`, the channel is the client's own word: this keeps the honest phone app from allowing what it
  * cannot show, and is no boundary against the account's own owner.
  */
-export const hostChannelRefusal = (
-    channel: HostAnswerChannel | undefined,
-    allowing: boolean,
-    request: Pick<Infer<typeof vPendingPermission>, "command" | "plan" | "toolKind">,
-): string | undefined => {
+export const hostChannelRefusal = (channel: HostAnswerChannel | undefined, allowing: boolean, request: AlertRequest): string | undefined => {
     if (channel !== "push-action" || !allowing || allowedFromPhoneAlert(request)) {
         return undefined;
     }
 
     if (proposesPlan(request)) {
         return "This request proposes a plan that only the chat or your computer shows. Open it there to read the plan and allow it.";
+    }
+
+    if (reachesFurther(request)) {
+        return "Allowing this request also lets later steps through, which only the chat or your computer shows. Open it there to read it and allow it.";
     }
 
     return "This request runs a command that only the chat or your computer shows. Open it there to read the command and allow it.";

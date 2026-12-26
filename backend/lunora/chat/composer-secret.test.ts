@@ -148,7 +148,8 @@ describe("saveComposerSecret as a provider key", () => {
 
         const stored = (await preferencesOf(OWNER))!.providerApiKeys as Record<string, { enabled: boolean; encryptedKey: string }>;
 
-        expect(await decryptKey(stored.openai!.encryptedKey, "provider-keys")).toBe(KEY);
+        // Exactly as typed, its outer spaces included.
+        expect(await decryptKey(stored.openai!.encryptedKey, "provider-keys")).toBe(` ${KEY} `);
         expect(stored.openai).toMatchObject({ enabled: true, keyVersion: expect.anything() });
         expect(await decryptKey(stored.groq!.encryptedKey, "provider-keys")).toBe("gsk-existing");
         expect(await preferencesOf(OTHER)).toBeUndefined();
@@ -168,7 +169,7 @@ describe("saveComposerSecret as a provider key", () => {
 
     it("refuses an unknown provider, an empty value and an over-long key, and stores nothing", async () => {
         await expect(save(OWNER, { use: { kind: "provider_key", provider: "nowhere" }, value: KEY })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-        await expect(save(OWNER, { use: { kind: "provider_key", provider: "openai" }, value: " ".repeat(3) })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        await expect(save(OWNER, { use: { kind: "provider_key", provider: "openai" }, value: "\n" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
         await expect(save(OWNER, { use: { kind: "provider_key", provider: "openai" }, value: "k".repeat(501) })).rejects.toMatchObject({ code: "BAD_REQUEST" });
         expect(await rows("aiUserPreferences")).toHaveLength(0);
     });
@@ -187,13 +188,17 @@ describe("saveComposerSecret as an MCP header", () => {
             ],
         });
 
-        await expect(save(OWNER, args())).resolves.toStrictEqual({ header: "Authorization", kind: "mcp_header", server: "Files" });
+        await expect(save(OWNER, args({ value: ` Bearer ${KEY}  \n` }))).resolves.toStrictEqual({
+            header: "Authorization",
+            kind: "mcp_header",
+            server: "Files",
+        });
 
         const preferences = (await preferencesOf(OWNER))!;
         const [secret] = preferences.mcpSecretHeaders as { encryptedValue: string; header: string; server: string; url: string }[];
 
         expect(secret).toMatchObject({ header: "Authorization", server: "Files", url: FILES_URL });
-        expect(await decryptKey(secret!.encryptedValue, "mcp-headers")).toBe(`Bearer ${KEY}`);
+        expect(await decryptKey(secret!.encryptedValue, "mcp-headers")).toBe(` Bearer ${KEY}  `);
         expect(preferences.mcpServers[0].headers).toStrictEqual([{ key: "X-Keep", value: "1" }]);
         expect(JSON.stringify(preferences.mcpServers)).not.toContain(KEY);
         expect(await rows("requestedSecrets")).toHaveLength(0);

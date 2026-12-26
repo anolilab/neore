@@ -373,6 +373,21 @@ describe("a member who may no longer run agents for the organization", () => {
         expect(fakes.jobs).toEqual([{ args: { tokenId: (await ledger())[0]?._id }, ref: REVOKE_JOB }]);
     });
 
+    it("ends the tokens of a member the organization's sign-in rule shuts out, and keeps those of one with a second factor", async () => {
+        const device = await pair(state.owner);
+
+        await liveToken(device, "rule");
+        await run(async (ctx) => {
+            await ctx.db.insert("organizationSecurity", { organizationId: state.orgId, revision: 1, signInRule: "strong", updatedAt: 1 });
+        });
+
+        await run(async (ctx) => await ctx.db.patch("user", state.owner, { twoFactorEnabled: true }));
+        await expect(runCheck(state.owner)).resolves.toStrictEqual({ revoked: 0 });
+
+        await run(async (ctx) => await ctx.db.patch("user", state.owner, { twoFactorEnabled: false }));
+        await expect(runCheck(state.owner)).resolves.toStrictEqual({ revoked: 1 });
+    });
+
     it("ends the tokens of every member of a deleted organization, whether or not the member rows are still there", async () => {
         const device = await pair(state.owner);
 

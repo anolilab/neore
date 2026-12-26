@@ -95,6 +95,12 @@ export const OIDC_CLIENT_SECRET = read("OIDC_CLIENT_SECRET");
 /** The button text, e.g. "Acme SSO". Defaults to "Single sign-on". */
 export const OIDC_BUTTON_LABEL = read("OIDC_BUTTON_LABEL");
 
+/**
+ * Which organization security features every organization of this installation may set up without a feature flag: `all`, or a
+ * comma-separated list of names (`organization-security/features.ts`). Unset opens none.
+ */
+export const ORGANIZATION_SECURITY_FEATURES = read("ORGANIZATION_SECURITY_FEATURES");
+
 export const JWKS = read("JWKS");
 
 export const E2B_API_KEY = read("E2B_API_KEY");

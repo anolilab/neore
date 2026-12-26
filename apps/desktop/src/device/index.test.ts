@@ -443,6 +443,16 @@ afterEach(() => {
     rmSync(fake.userData, { force: true, maxRetries: 5, recursive: true, retryDelay: 20 });
 });
 
+const rejectionOf = async (work: unknown): Promise<string> => {
+    try {
+        await (work as Promise<unknown>);
+
+        return "";
+    } catch (error) {
+        return (error as Error).message;
+    }
+};
+
 const OLDER_HOST = /build-box.*older than this app/su;
 const KEPT_ON_BOTH =
     "Saved agent sessions on this computer could not all be deleted; Neore tries again the next time it starts. build-box: its saved agent sessions were not deleted, because the server could not be reached.";
@@ -2004,15 +2014,6 @@ describe("coding agents on a server", () => {
         };
         const unpairAt = (): number => (core.settingsUpdate.mock.calls as unknown[][]).findIndex(([update]) => String(update).includes("unpair"));
         const order = (mock: { mock: { invocationCallOrder: number[] } }, at = 0): number => mock.mock.invocationCallOrder[at] ?? 0;
-        const rejectionOf = async (work: unknown): Promise<string> => {
-            try {
-                await (work as Promise<unknown>);
-
-                return "";
-            } catch (error) {
-                return (error as Error).message;
-            }
-        };
 
         /**
          * Another instance of the module over a list the test wrote: the one the outer setup made has already read an empty file. A server
@@ -2312,6 +2313,111 @@ describe("coding agents on a server", () => {
             const said = await rejectionOf(invoke(LOCAL_CHANNEL.hostSavedSessionsForget, localEvent(), "srv-1"));
 
             expect(said).toMatch(OLDER_HOST);
+        });
+    });
+
+    describe("the browser panel's sign-ins", () => {
+        const PANEL_NOTE = "The browser panel's sign-ins could not all be deleted.";
+
+        const openWithPanel = () => {
+            const takeBack = vi.fn();
+            const browser = { forgetPairing: vi.fn(async (_pairedAs: string | null) => {}), owePairing: vi.fn(() => takeBack), ownedBy: vi.fn(), recordings: { watch: vi.fn() } };
+            const pairing = { epoch: 0 };
+
+            core.pairingEpoch.mockImplementation(() => pairing.epoch);
+            registerDeviceIpc({ ...options, browser: browser as never });
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+            const unpaired = (): string => {
+                pairing.epoch += 1;
+
+                return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+            };
+
+            return { browser, pairing, takeBack, unpaired };
+        };
+
+        it("are written down as owed directly before an unpair and gone before it answers", async () => {
+            const { browser, takeBack, unpaired } = openWithPanel();
+            let isOwedBefore = false;
+            let isGone = false;
+
+            browser.forgetPairing.mockImplementation(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 5);
+                });
+                isGone = true;
+            });
+            core.settingsUpdate.mockImplementationOnce(() => {
+                isOwedBefore = browser.owePairing.mock.calls.length === 1;
+
+                return unpaired();
+            });
+
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+            expect(isOwedBefore).toBe(true);
+            expect(isGone).toBe(true);
+            expect(takeBack).not.toHaveBeenCalled();
+
+            // The core's own word of the same change does it no second time.
+            fake.coreEmit?.(JSON.stringify({ type: "changed" }));
+
+            expect(browser.forgetPairing).toHaveBeenCalledTimes(1);
+        });
+
+        it("are looked at when the app starts: a pairing made just before it ended may have left them", () => {
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: "you", deviceId: "desk-2", platform: "macos" }));
+
+            const { browser } = openWithPanel();
+
+            expect(browser.ownedBy).toHaveBeenCalledExactlyOnceWith("desk-2");
+        });
+
+        it("that stay are said on an unpair, also when something else failed after it", async () => {
+            const { browser, unpaired } = openWithPanel();
+
+            browser.forgetPairing.mockRejectedValue(new Error(PANEL_NOTE));
+            core.settingsUpdate.mockImplementationOnce(unpaired);
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true })).rejects.toThrow(PANEL_NOTE);
+
+            core.settingsUpdate.mockImplementationOnce(unpaired);
+            core.acpView.mockImplementationOnce(() => {
+                throw new Error("the view is gone");
+            });
+
+            const said = await rejectionOf(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }));
+
+            expect(said).toContain("the view is gone");
+            expect(said).toContain(PANEL_NOTE);
+        });
+
+        it("stay when the unpair did not happen", async () => {
+            const { browser, takeBack } = openWithPanel();
+
+            core.settingsUpdate.mockImplementationOnce(() => {
+                throw new Error("refused");
+            });
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true })).rejects.toThrow("refused");
+            expect(takeBack).toHaveBeenCalledTimes(1);
+            expect(browser.forgetPairing).not.toHaveBeenCalled();
+        });
+
+        it("are gone with a new pairing, and a failure is shown to the person", async () => {
+            const { browser, pairing } = openWithPanel();
+
+            browser.forgetPairing.mockRejectedValue(new Error(PANEL_NOTE));
+            core.pair.mockImplementationOnce(async () => {
+                pairing.epoch += 1;
+
+                return true;
+            });
+
+            await expect(invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "you", deviceId: "desk-2", secret: "a".repeat(64) })).resolves.toBe(true);
+            expect(browser.forgetPairing).toHaveBeenCalledTimes(1);
+            expect(dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({ detail: PANEL_NOTE, type: "error" }));
         });
     });
 

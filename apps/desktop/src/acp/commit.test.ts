@@ -1024,8 +1024,12 @@ describe("what the repository can make the commit take", () => {
     it("is refused when the branch's name is not valid UTF-8, since it would be named by another spelling", async () => {
         const folder = await makeRepo();
 
-        // eslint-disable-next-line sonarjs/no-os-command-from-path -- a fixed command, in a temp folder of the test
-        execFileSync("sh", ["-c", String.raw`git checkout -q -b "bad$(printf '\377')name"`], { cwd: folder, env: fixtureEnvironment() });
+        const branch = "refs/heads/bad\u{FF}name";
+        const head = git(folder, "rev-parse", "HEAD").trim();
+
+        // Written as git keeps a packed branch: macOS makes no file with such a name, which `git checkout -b` would need.
+        await writeFile(path.join(folder, ".git", "packed-refs"), `${head} ${branch}\n`, "latin1");
+        await writeFile(path.join(folder, ".git", "HEAD"), `ref: ${branch}\n`, "latin1");
         await writeFile(path.join(folder, "a.txt"), "changed\n");
 
         await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(BRANCH_UNREPORTABLE);

@@ -14,7 +14,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const LUNORA = join(import.meta.dirname, "..");
-const TABLES = new Set(["botOwners", "member", "organizationMembers", "organizationPolicies", "team", "teamMember", "threadAccess"]);
+const TABLES = new Set(["botOwners", "member", "organizationMembers", "organizationPolicies", "organizationSecurity", "team", "teamMember", "threadAccess"]);
 const CHECK_NAME = /^(?:assert|authorize|can|hold|require)|(?:Scope|Access|Permission)$/u;
 const READS = /^find(?:First|Many)$/u;
 const DATABASE = /(?:^|\.)db$/u;

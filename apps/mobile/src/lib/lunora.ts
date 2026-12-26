@@ -1,6 +1,7 @@
 import { createInMemoryPersistence, createInMemoryQueryCache, LunoraClient } from "@lunora/client";
-import { createWsTicketMinter, wireLiveSocket } from "@neore/client-runtime";
+import { createWsTicketMinter, watchAccessRefusal, wireLiveSocket } from "@neore/client-runtime";
 
+import { accessRefused } from "../auth/access-refusal";
 import { loadConfig } from "./config";
 
 /**
@@ -10,14 +11,16 @@ import { loadConfig } from "./config";
  * upgrade path (it is real work, so it is not in this slice).
  */
 export const createAppClient = (url: string): LunoraClient => {
+    const backendFetch = watchAccessRefusal(async (input, init) => await fetch(input, init), accessRefused);
     const lunora = new LunoraClient({
+        fetch: backendFetch,
         persistence: createInMemoryPersistence(),
         queryCache: createInMemoryQueryCache(),
         url,
     });
 
     // Live queries (`client.subscribe`) open a socket, and the socket needs this to be signed in.
-    wireLiveSocket(lunora, createWsTicketMinter(url));
+    wireLiveSocket(lunora, createWsTicketMinter(url, backendFetch));
 
     return lunora;
 };

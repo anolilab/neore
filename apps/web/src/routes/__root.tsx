@@ -42,6 +42,7 @@ import ConnectionProvider from "@/features/connection/components/connection-prov
 import OfflineBanner from "@/features/connection/components/offline-banner";
 import RequestNounSync from "@/features/develop/components/request-noun-sync";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import AccessGate from "@/features/organization-security/components/access-gate";
 import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
 import { isSettingsTab } from "@/features/settings/lib/settings-navigation";
 import usePostHogIdentity from "@/hooks/use-posthog-identity";
@@ -543,7 +544,10 @@ const RootComponent = () => {
                                                         {/* Above every layout and its auth gates: the app stays on screen while offline. */}
                                                         <OfflineBanner />
                                                         <ScreenSizeDebug />
-                                                        <Outlet />
+                                                        {/* One screen in place of every page while the person's organization refuses this sign-in. */}
+                                                        <AccessGate>
+                                                            <Outlet />
+                                                        </AccessGate>
                                                     </ConnectionProvider>
                                                     <Suspense fallback={null}>
                                                         <SettingsModal />

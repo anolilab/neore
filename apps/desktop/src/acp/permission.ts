@@ -2,8 +2,10 @@
  * Who answers an agent's `session/request_permission`.
  *
  * The answer is always one of the agent's own option ids or `cancelled`: the host never invents an id. Nothing
- * here can answer with an "always" option; the real gate (the Rust core) refuses those from any source.
+ * here can answer with an "always" option, or with one that ends the agent's permission checks (`answerableOptions`); the real gate
+ * (the Rust core) refuses those from any source.
  */
+import { answerableOptions, isPlanLike } from "@neore/ai/utils/permission-options";
 
 export interface PermissionRequest {
     agentLabel: string;
@@ -35,19 +37,21 @@ export interface PermissionGate {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The agent's offered options that have a string id and a kind, in the order it listed them. */
+/** The agent's offered options, in the order it listed them. One without an id or a kind makes the list unreadable, and then none is offered: its id may be another's. */
 export const offeredOptions = (params: Record<string, unknown>): { kind: string; name: string; optionId: string }[] => {
     if (!Array.isArray(params.options)) {
         return [];
     }
 
-    return params.options.flatMap((option: unknown) => {
+    const options = params.options.flatMap((option: unknown) => {
         if (!isRecord(option) || typeof option.optionId !== "string" || typeof option.kind !== "string") {
             return [];
         }
 
         return [{ kind: option.kind, name: typeof option.name === "string" ? option.name : option.optionId, optionId: option.optionId }];
     });
+
+    return options.length === params.options.length ? options : [];
 };
 
 /** What the core needs to show a request and to answer it. */
@@ -176,7 +180,8 @@ export const describePermission = (request: PermissionRequest): DescribedRequest
         detailsComplete: (rawInput !== undefined || hasContent) && full.length <= MAX_DETAILS_SENT,
         folder: request.folder,
         localOnly: request.localOnly === true,
-        // Ids are the agent's to match and stay as sent; only the names the user reads are scrubbed.
+        // Ids are the agent's to match and stay as sent; only the names the user reads are scrubbed. All of them: the core judges what the agent
+        // sent, and could not see an id that is used twice in a list already cut down here.
         options: offeredOptions(request.params).map((option) => { return { ...option, name: request.scrub(option.name) }; }),
         plan: shown(plan),
         requestId: request.requestId ?? "",
@@ -188,12 +193,16 @@ export const describePermission = (request: PermissionRequest): DescribedRequest
     };
 };
 
+/** The options a request may be answered with: none that ends the agent's permission checks, and the allow that reaches least first. */
+export const answerableTo = ({ command, options, plan, toolKind }: DescribedRequest): DescribedRequest["options"] =>
+    answerableOptions(options, isPlanLike({ command, kind: toolKind, plan }));
+
 /**
  * The options another device is offered: never an "always" one, and no allow for a local-only request, except a terminal's
  * allow once. The core refuses the same from a remote answer.
  */
 export const remoteOptions = (described: DescribedRequest): DescribedRequest["options"] =>
-    described.options.filter(
+    answerableTo(described).filter(
         (option) =>
             !option.kind.includes("always") && (!described.localOnly || !option.kind.startsWith("allow") || (described.terminal && option.kind === "allow_once")),
     );
@@ -216,7 +225,7 @@ export const coreGate = (core: PermissionCore): PermissionGate => {
                 const described = describePermission(request);
                 const outcome: unknown = JSON.parse(await core.acpPermissionAsk(JSON.stringify(described)));
 
-                if (isRecord(outcome) && outcome.outcome === "selected" && described.options.some((option) => option.optionId === outcome.optionId)) {
+                if (isRecord(outcome) && outcome.outcome === "selected" && answerableTo(described).some((option) => option.optionId === outcome.optionId)) {
                     return { optionId: outcome.optionId as string, outcome: "selected" };
                 }
             } catch {

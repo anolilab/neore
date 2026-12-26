@@ -474,6 +474,8 @@ export const RATE_LIMIT_CONFIGS = {
     "organization/rejectInvite:premium": Ratelimit.fixedWindow(30, MINUTE),
     "organization/removeMember:free": Ratelimit.fixedWindow(5, MINUTE),
     "organization/removeMember:premium": Ratelimit.fixedWindow(15, MINUTE),
+    "organization/security:free": Ratelimit.fixedWindow(20, MINUTE),
+    "organization/security:premium": Ratelimit.fixedWindow(60, MINUTE),
     "organization/setActive:free": Ratelimit.fixedWindow(10, MINUTE),
     "organization/setActive:premium": Ratelimit.fixedWindow(30, MINUTE),
     "organization/update:free": Ratelimit.fixedWindow(10, MINUTE),

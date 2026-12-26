@@ -837,6 +837,12 @@ msgstr "{0} von {1} Testfällen abgeschlossen"
 msgid "{0} of {1} conversations imported"
 msgstr "{0} von {1} Unterhaltungen importiert"
 
+#. placeholder {0}: missing.length
+#. placeholder {1}: readiness?.total ?? 0
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "{0} of {1} members have no second factor. They are asked to set one up right away, and their API keys and paired computers stop until they do."
+msgstr ""
+
 #. placeholder {0}: progress.done
 #. placeholder {1}: progress.total
 #: src/features/tasks/components/goal-list.tsx
@@ -1997,6 +2003,16 @@ msgstr "{open, plural, one {Mindestens # offener Thread.} other {Mindestens # of
 msgid "{openCount} open comments"
 msgstr "{openCount} offene Kommentare"
 
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
+msgstr ""
+
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "{overflowCount, plural, one {# more user} other {# more users}}"
 msgstr "{overflowCount, plural, one {# weiterer Benutzer} other {# weitere Benutzer}}"
@@ -3127,6 +3143,10 @@ msgstr "Ein Login kann höchstens {MAX_TEAMMATES} Bots nennen."
 msgid "A maintainer hid this comment."
 msgstr "Ein Maintainer hat diesen Kommentar ausgeblendet."
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "A member signs in with an authenticator app, a passkey that checks their face, finger or PIN, or single sign-on. Until they do, Neore asks them to set it up and shows nothing else."
+msgstr ""
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "A menu or a list of choices is open"
 msgstr "Ein Menü oder eine Auswahlliste ist geöffnet"
@@ -3914,6 +3934,10 @@ msgstr "Alarm hinzufügen"
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Add an alert above to be notified when your usage crosses a threshold."
 msgstr "Füge oben einen Alarm hinzu, um benachrichtigt zu werden, wenn deine Nutzung einen Schwellenwert überschreitet."
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Add an authenticator app to your account. You need to have signed in within the last 15 minutes."
+msgstr ""
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
@@ -5127,6 +5151,10 @@ msgstr "Erlaubte Regionen"
 msgid "Allowed tools"
 msgstr "Erlaubte Tools"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Allowing it means, in the agent's words: {allowName}"
+msgstr "Erlauben bedeutet, in den Worten des Agenten: {allowName}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "allowlist"
 msgstr "Zulassungsliste"
@@ -5755,6 +5783,10 @@ msgstr "Gilt für"
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
 msgstr "Gilt für Chats, die zu dieser Organisation gehören, nie für persönliche Chats eines Mitglieds. Hat ein Mitglied eine kürzere Zeit gewählt, bleibt sie bestehen. Jedes Mitglied erhält eine Woche vor dem Löschen eines Chats einen Hinweis."
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Applies to every member's whole account, on the web, in the apps and with API keys."
+msgstr ""
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
@@ -6879,6 +6911,10 @@ msgstr "Hintergrundentfernung"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "backup"
 msgstr "Backup"
+
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Backup code"
+msgstr ""
 
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
 msgid "Backup Code"
@@ -9605,6 +9641,11 @@ msgstr "Codeausführung und Sandbox-Dateien"
 msgid "Code execution failed"
 msgstr "Codeausführung fehlgeschlagen"
 
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Code from your authenticator app"
+msgstr ""
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Code Highlighting Theme"
 msgstr "Code-Hervorhebungsthema"
@@ -10470,6 +10511,15 @@ msgstr "Vor dem Nicht-mehr-Anheften eines Chats bestätigen"
 msgid "Confirm cleanup"
 msgstr "Bereinigung bestätigen"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Confirm code"
+msgstr ""
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/confirm-second-factor-dialog.tsx
+msgid "Confirm it's you"
+msgstr ""
+
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Confirm new password"
@@ -10938,6 +10988,7 @@ msgstr "Kontextbewusste Bearbeitungen, die das Original bewahren"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
 msgstr "Weiter"
@@ -15918,6 +15969,14 @@ msgstr "Enter"
 msgid "Enter {requestNouns} as owner/name#123, or paste their links."
 msgstr "Gib {requestNouns} als owner/name#123 ein oder füge ihre Links ein."
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Enter a code first, so this rule does not lock you out yourself."
+msgstr ""
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Enter a code from your authenticator app to disable two-factor authentication"
+msgstr ""
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a date and time."
 msgstr "Geben Sie Datum und Uhrzeit ein."
@@ -16477,6 +16536,14 @@ msgstr "Jedes Mitglied kann ohne Prüfung ändern, was dieser Skill dem Assisten
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Every member can read this chat. They cannot change it."
 msgstr "Alle Mitglieder können diesen Chat lesen. Ändern können sie ihn nicht."
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member has a second factor."
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member now needs two-factor sign-in"
+msgstr ""
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Every member of an organization"
@@ -23506,6 +23573,10 @@ msgctxt "step with a coding agent"
 msgid "Leave"
 msgstr "Weggehen"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave {organizationName}?"
+msgstr ""
+
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/routes/(public)/guest.tsx
 msgid "Leave a message"
@@ -23538,6 +23609,10 @@ msgstr "Leer lassen, um das gespeicherte Passwort zu behalten"
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Leave empty to use input from connected node"
 msgstr "Leer lassen, um die Eingabe des verbundenen Knotens zu verwenden"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave organization"
+msgstr ""
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
@@ -25546,6 +25621,10 @@ msgstr "Mitglieder der Organisation"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of your active organization can use it."
 msgstr "Mitglieder deiner aktiven Organisation können ihn nutzen."
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Members who are signed in without a second factor are asked for one right away."
+msgstr ""
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "memories"
@@ -28437,6 +28516,14 @@ msgstr "Noch keine Durchläufe. Starte einen, um jeden Testfall zu bewerten."
 msgid "No search"
 msgstr "Ohne Suche"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named}"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named} and {more} more"
+msgstr ""
+
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
 msgstr "Es wurde kein Geheimnis gesendet."
@@ -29594,6 +29681,7 @@ msgid "One-time password is invalid"
 msgstr "Das Einmalpasswort ist ungültig"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "One-time password is required"
 msgstr "Das Einmalpasswort ist erforderlich"
 
@@ -30059,6 +30147,10 @@ msgstr "Chat des Durchlaufs öffnen"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Open search"
 msgstr "Suche öffnen"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Open security settings"
+msgstr ""
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/features/home/components/daily-brief-offer.tsx
@@ -34960,6 +35052,18 @@ msgstr "Anfragen"
 msgid "Requests waiting for you"
 msgstr "Anfragen, die auf dich warten"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require it"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in?"
+msgstr ""
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "erforderlich"
@@ -36277,6 +36381,10 @@ msgstr "Skill speichern"
 msgid "Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device."
 msgstr "Speichere diese Backup-Codes an einem sicheren Ort. Du kannst sie verwenden, um auf dein Konto zuzugreifen, wenn du dein Zwei-Faktor-Authentifizierungsgerät verlierst."
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Save these backup codes now: they are shown once, and each signs you in once if you lose your device."
+msgstr ""
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Save this policy anyway?"
 msgstr "Diese Richtlinie trotzdem speichern?"
@@ -36453,6 +36561,10 @@ msgstr "Skalierung: {scaleLabel}x"
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Scan not working? Copy this code key and enter it manually in your authentication app."
 msgstr "Scan funktioniert nicht? Kopiere diesen Code-Schlüssel und gib ihn manuell in deine Authentifikator-App ein."
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Scan this code with your authenticator app, or enter the key by hand."
+msgstr ""
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "scan this QR code. it will generate a 6 digit code for you to enter below."
@@ -37763,6 +37875,14 @@ msgstr ""
 msgid "Set up triggers to automate tasks on a schedule, via webhooks, or in response to events."
 msgstr "Richte Trigger ein, um Aufgaben nach Zeitplan, über Webhooks oder als Reaktion auf Events zu automatisieren."
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Set up two-factor"
+msgstr ""
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Set up two-factor sign-in"
+msgstr ""
+
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
@@ -38501,6 +38621,7 @@ msgid "Sign in with password"
 msgstr "Mit Passwort anmelden"
 
 #: src/features/devices/components/agent-sign-in.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Sign out"
 msgstr "Abmelden"
 
@@ -38568,6 +38689,10 @@ msgstr "Fortschrittsprüfungen der Anmeldung: {count}"
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Sign-in request"
 msgstr "Anmeldeanfrage"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Sign-in security"
+msgstr ""
 
 #: src/features/layout/components/nav-user.tsx
 msgid "Sign-out failed. Please try again."
@@ -44559,6 +44684,10 @@ msgstr "Dieser Agent kann keine Sitzung forken."
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "Dieser Agent kann seine eigene Sitzung nicht fortsetzen, daher wurde die Unterhaltung übergeben"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This agent offers no safe way to accept the plan once. You can only decline it."
+msgstr "Dieser Agent bietet keinen sicheren Weg, den Plan einmal anzunehmen. Du kannst ihn nur ablehnen."
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is required."
 msgstr "Diese Antwort ist erforderlich."
@@ -46848,6 +46977,7 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
@@ -47066,6 +47196,10 @@ msgstr "Zwei-Faktor-Authentifizierung ist aktiv. Du benötigst deine Authentifik
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Two-factor authentication is currently enabled for your account. This adds an extra layer of security."
 msgstr "Zwei-Faktor-Authentifizierung ist derzeit für dein Konto aktiviert. Dies fügt eine zusätzliche Sicherheitsebene hinzu."
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Two-factor sign-in is no longer required"
+msgstr ""
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -48031,6 +48165,10 @@ msgstr "Nutze {VARIABLE_PLACEHOLDER} für Werte, die beim Ausführen des Skills 
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "Nutze die Syntax {VARIABLE_PLACEHOLDER}, um dynamische Inhalte hinzuzufügen. Beispiel: \"Hallo {EXAMPLE_PLACEHOLDER}!\""
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use a backup code"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Use a time zone name such as Europe/Berlin or UTC."
@@ -48138,6 +48276,10 @@ msgstr "Text des Agenten verwenden"
 #: src/features/marketing/data/tutorials.ts
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "Nutze das KI-Gedächtnis, um Vorlieben, Fakten und Kontext über Unterhaltungen hinweg zu behalten."
+
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use the authenticator app"
+msgstr ""
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
@@ -49247,6 +49389,10 @@ msgstr "Beobachtete Repositories"
 #: src/features/auth/components/device-approval.tsx
 msgid "We could not check that you are signed in. Try again in a moment."
 msgstr "Wir konnten nicht prüfen, ob du angemeldet bist. Versuche es gleich noch einmal."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "We could not check your sign-in"
+msgstr ""
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
@@ -50635,6 +50781,10 @@ msgstr "Du kannst diese Seite kommentieren, aber nicht bearbeiten."
 msgid "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
 msgstr "Du kannst unseren Datenschutzbeauftragten bei Fragen zu deinen personenbezogenen Daten, DSGVO-Rechten oder Datenschutzbedenken kontaktieren."
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You can continue"
+msgstr ""
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "You can edit the optimized prompt before applying it."
 msgstr "Du kannst den optimierten Prompt bearbeiten, bevor du ihn anwendest."
@@ -50674,6 +50824,10 @@ msgstr "Du hast diese Integrationen im Agent-Builder ausgewählt. Jede öffnet s
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You declined this check. The agent will not use this site again in this reply."
 msgstr "Du hast diese Prüfung abgelehnt. Der Agent nutzt diese Website in dieser Antwort nicht mehr."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You do not want this? Leave {organizationName} and keep using Neore on your own."
+msgstr ""
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
@@ -50779,6 +50933,10 @@ msgstr "Du hast die heutigen Nachrichten aufgebraucht. Versuche es später erneu
 #: src/features/chat/translation/message-translation.tsx
 msgid "You have used today's translations. Try again later."
 msgstr "Du hast dein heutiges Kontingent für Übersetzungen aufgebraucht. Versuche es später erneut."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You lose access to what {organizationName} shares with you. An owner has to invite you again to come back."
+msgstr ""
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You marked this check done. The agent looks at the page again before it goes on."
@@ -51311,6 +51469,10 @@ msgstr "Deine Nachrichten konnten nicht geladen werden. Sie sind noch da; versuc
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "Deine alten Unterhaltungen öffnen sich in Neore, und du machst mit jedem Modell weiter, nicht nur mit denen eines Herstellers."
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your organization asks for more before you can continue, but we could not read what."
+msgstr ""
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
 msgstr "Deine Organisation löscht archivierte Chats, die zu ihr gehören, nach {organizationDays} Tagen. Für diese Chats zählt die kürzere Zeit. Deine persönlichen Chats sind nicht betroffen."
@@ -51349,6 +51511,10 @@ msgstr "Deine Übersicht konnte nicht geladen werden."
 msgid "Your own"
 msgstr "Dein eigenes"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Your own account has no second factor, so this would lock you out. Set it up first."
+msgstr ""
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "Dein eigener Anthropic-Schlüssel. Erforderlich, um Arbeit an Claude Code zu delegieren."
@@ -51376,6 +51542,10 @@ msgstr "Dein eigener OpenAI-Schlüssel – wird für OpenAI-Modelle verwendet un
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"
 msgstr "Deine Seiten"
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Your password"
+msgstr ""
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Your personalization"
@@ -51500,6 +51670,10 @@ msgstr "Deine Nebenfrage"
 #: src/features/develop/components/approve-action.tsx
 msgid "Your sign-in changed before the approval was sent. Nothing was posted."
 msgstr "Deine Anmeldung hat sich geändert, bevor die Genehmigung gesendet wurde. Es wurde nichts gesendet."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your sign-in is accepted."
+msgstr ""
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."

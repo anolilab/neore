@@ -19,7 +19,7 @@ fn fixture(name: &str) -> Vec<u8> {
 }
 
 /// Whether Tesseract's data for `eng` and `deu` is installed.
-fn installed() -> bool {
+pub(super) fn installed() -> bool {
     let mut dirs: Vec<PathBuf> = std::env::var_os("TESSDATA_PREFIX")
         .map(PathBuf::from)
         .into_iter()
@@ -343,8 +343,8 @@ fn what_the_bytes_are_decides_and_text_is_still_text() {
 }
 
 #[test]
-fn a_scanned_pdf_gets_an_outcome_per_page_and_the_turned_page_is_degraded() {
-    if !installed() {
+fn a_scanned_pdf_gets_an_outcome_per_page_and_the_turned_page_is_straightened() {
+    if !installed() || !model_installed() {
         return;
     }
 
@@ -359,7 +359,7 @@ fn a_scanned_pdf_gets_an_outcome_per_page_and_the_turned_page_is_degraded() {
                 outcomes.degraded,
                 outcomes.failed
             ),
-            (1, 1, 1, 0),
+            (2, 1, 0, 0),
             "{format:?}"
         );
         assert_eq!(
@@ -368,24 +368,25 @@ fn a_scanned_pdf_gets_an_outcome_per_page_and_the_turned_page_is_degraded() {
                 .iter()
                 .map(|listed| (listed.page, serde_json::to_value(listed.outcome).unwrap()))
                 .collect::<Vec<_>>(),
-            [
-                (2, serde_json::json!("empty")),
-                (3, serde_json::json!("degraded"))
-            ],
+            [(2, serde_json::json!("empty"))],
             "{format:?}"
         );
         assert!(
             text_of(&response).contains("Gemäß § 12 Absatz 3"),
             "{format:?}"
         );
-        // One warning for the many doubtful words, with fixed wording.
+        // Page 3 is page 1 turned a quarter: the paragraph is read from both.
         assert_eq!(
+            text_of(&response).matches("Gemäß § 12 Absatz 3").count(),
+            2,
+            "{format:?}"
+        );
+        // Nothing is doubtful, so no `ocr-confidence` warning.
+        assert!(
             response
                 .warnings
                 .iter()
-                .filter(|warning| warning.source == "ocr-confidence")
-                .count(),
-            1
+                .all(|warning| warning.source != "ocr-confidence")
         );
     }
 }
@@ -646,4 +647,85 @@ fn the_config_renders_at_216_dpi_and_reads_no_picture_of_a_document_as_a_page() 
             .unwrap()
             .include_elements
     );
+}
+
+/// The scan turned by `degrees` (90, 180 or 270, clockwise), as a PNG.
+fn turned_scan(degrees: u32) -> Vec<u8> {
+    let page = image::load_from_memory(&fixture("scan-german.png")).unwrap();
+    let page = match degrees {
+        90 => page.rotate90(),
+        180 => page.rotate180(),
+        270 => page.rotate270(),
+        _ => page,
+    };
+    let mut png = std::io::Cursor::new(Vec::new());
+
+    page.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
+}
+
+/// The page-orientation model is baked into the image (`Dockerfile.ocr`); these tests need it in the
+/// Hugging Face cache (`HF_HOME`). Without it they skip, and fail when `CI` is set.
+pub(super) fn model_installed() -> bool {
+    let found = super::orientation::check(|name| std::env::var(name).ok()).is_ok()
+        && std::env::var("HF_HUB_OFFLINE").is_ok_and(|value| value == "1");
+
+    if !found {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "the orientation model is missing in CI (HF_HOME, HF_HUB_OFFLINE=1)"
+        );
+        eprintln!("skipped: no orientation model (set HF_HOME and HF_HUB_OFFLINE=1)");
+    }
+
+    found
+}
+
+/// xberg's classifier straightens a page turned a quarter, a half or three quarters, offline, and the
+/// page reads like the upright one and is not `degraded`.
+#[test]
+fn a_turned_scan_is_straightened_and_read_like_the_upright_one() {
+    if !installed() || !model_installed() {
+        return;
+    }
+
+    let upright = text_of(&ocr(turned_scan(0), "image/png", ContentFormat::Plain).unwrap());
+
+    assert!(accuracy(&known(), &upright) >= 0.99, "{upright}");
+
+    for degrees in [90, 180, 270] {
+        let response = ocr(turned_scan(degrees), "image/png", ContentFormat::Plain).unwrap();
+        let text = text_of(&response);
+        let got = accuracy(&known(), &text);
+        let outcomes = response.page_outcomes.as_ref().unwrap();
+
+        assert!(got >= 0.97, "{degrees} degrees: {got:.4}\n{text}");
+        assert_eq!(
+            (outcomes.succeeded, outcomes.degraded, outcomes.failed),
+            (1, 0, 0),
+            "{degrees} degrees"
+        );
+        assert!(
+            text.contains("Gemäß § 12 Absatz 3"),
+            "{degrees} degrees\n{text}"
+        );
+    }
+}
+
+/// A page that is already upright reads exactly as it does without rotation.
+#[test]
+fn an_upright_scan_reads_the_same_with_rotation_on() {
+    if !installed() || !model_installed() {
+        return;
+    }
+
+    let response = ocr(
+        fixture("scan-german.png"),
+        "image/png",
+        ContentFormat::Plain,
+    )
+    .unwrap();
+
+    assert!(accuracy(&known(), &text_of(&response)) >= 0.99);
+    assert_eq!(response.metadata["additional"]["orientation_degrees"], 0);
 }

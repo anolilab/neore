@@ -206,6 +206,16 @@ describe("whether a child may pause for its owner", () => {
         expect(await oneShot({})).toMatchObject({ modeThreadId: leadId });
     });
 
+    it("answers to the chat that started it; a worker to its own, which leads there", async () => {
+        expect(await oneShot({})).toMatchObject({ leadThreadId: leadId });
+
+        const worker = await dispatch({ toolCallId: "call-lead" });
+
+        await execute(worker._id);
+
+        expect(runs.at(-1)).toMatchObject({ leadThreadId: worker.childThreadId });
+    });
+
     it("pauses a one-shot child of the owner's own turn, and withholds the dispatch tools at the depth cap", async () => {
         expect(await oneShot({})).toMatchObject({ pauseForApproval: { subAgentRunId: expect.any(String) } });
         expect(runs.at(-1)).not.toHaveProperty("withheldTools");

@@ -55,9 +55,12 @@ native = [
   "dep:libc",
 ]
 # Tesseract for scanned pages (needs libtesseract and libleptonica to build, `tesseract-ocr` to run).
+# `xberg/auto-rotate-tract` straightens a page turned 90, 180 or 270 degrees before it is read: a classifier on
+# tract (pure Rust, no ONNX runtime), whose model the image bakes in (`Dockerfile.ocr`). Not in `native` or the Worker.
 ocr = [
   "native",
-  "xberg/ocr" 
+  "xberg/ocr",
+  "xberg/auto-rotate-tract" 
 ]
 # pdf = xberg's pure-Rust `pdf-native` backend (no pdfium on wasm32).
 pdf = [ "xberg/pdf" ]
@@ -113,6 +116,8 @@ libc = { version = "0.2", optional = true }
 [dev-dependencies]
 # Writes the `.msg` the email tests read (already in xberg's graph, so nothing new is built).
 cfb = "0.16"
+# Turns the scan fixture for the rotation tests (`src/native/ocr_tests.rs`); xberg's own copy, PNG only.
+image = { version = "0.25", default-features = false, features = [ "png" ] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # xberg's graph pulls three getrandom majors; each needs its JS backend on wasm32.
