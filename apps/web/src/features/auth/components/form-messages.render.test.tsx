@@ -210,6 +210,7 @@ describe("a form that refuses input", () => {
 
         await userEvent.setup().type(field, "{Enter}");
         expect(harness.request).not.toHaveBeenCalled();
+        expect(harness.updateUser).not.toHaveBeenCalled();
     });
 
     it("says why at the code of an email sign-in", async () => {
@@ -254,10 +255,33 @@ describe("a form that refuses input", () => {
         });
         expect(harness.updateUser).not.toHaveBeenCalled();
 
+        // Leaving the field with the refused value in it changes nothing.
+        await user.click(field);
+        await user.tab();
+        expect(describedBy(field)).toContain("Handle is invalid");
+
         await enter(field, "grace");
         await user.click(screen.getByRole("button", { name: "Save" }));
         await waitFor(() => {
             expect(harness.updateUser).toHaveBeenCalledExactlyOnceWith({ handle: "grace" });
+        });
+    });
+});
+
+describe("ConvertAnonymousAccount", () => {
+    it("takes a password with a space at its end, sent as it was typed", async () => {
+        harness.request.mockResolvedValue({});
+        const user = userEvent.setup();
+        const spaced = `${"x".repeat(12)} `;
+
+        mount(<ConvertAnonymousAccount />);
+        await user.type(screen.getByLabelText("Email"), "ada@acme.test");
+        await user.type(screen.getByLabelText("Password"), spaced);
+        await user.type(screen.getByLabelText("Confirm Password"), spaced);
+        await user.keyboard("{Enter}");
+
+        await waitFor(() => {
+            expect(harness.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ password: spaced }));
         });
     });
 });
@@ -276,5 +300,35 @@ describe("RecoverAccountForm", () => {
         await waitFor(() => {
             expect(harness.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code }));
         });
+    });
+
+    it("does not count the spaces around a code, and sends none that is only spaces", async () => {
+        const user = userEvent.setup();
+
+        mount(<RecoverAccountForm />);
+
+        const field = screen.getByLabelText("Backup Code");
+
+        await user.type(field, " abc  {Enter}");
+        expect(describedBy(field)).toContain("Backup code is invalid");
+        await user.clear(field);
+        await user.type(field, "      {Enter}");
+        expect(describedBy(field)).toContain("Backup code is required");
+        expect(harness.request).not.toHaveBeenCalled();
+    });
+
+    it("keeps the code that was typed when it could not be sent", async () => {
+        harness.request.mockRejectedValue(new Error("offline"));
+        const user = userEvent.setup();
+
+        mount(<RecoverAccountForm />);
+
+        const field = screen.getByLabelText<HTMLInputElement>("Backup Code");
+
+        await user.type(field, "aB3dE-fG7hJ{Enter}");
+        await waitFor(() => {
+            expect(harness.toast).toHaveBeenCalledOnce();
+        });
+        expect(field.value).toBe("aB3dE-fG7hJ");
     });
 });

@@ -128,4 +128,19 @@ describe("CreateOrganizationDialog", () => {
         expect(await screen.findByRole("textbox", { description: "Organization slug is invalid", name: "Organization Slug" })).toBeTruthy();
         expect(harness.create).not.toHaveBeenCalled();
     });
+
+    it("says at the slug that it is taken", async () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <CreateOrganizationDialog onOpenChange={vi.fn()} open />
+            </QueryClientProvider>,
+        );
+
+        const slug = screen.getByRole("textbox", { name: "Organization Slug" });
+
+        await userEvent.setup().type(slug, "taken");
+
+        expect(await screen.findByRole("textbox", { description: "This slug is already taken", name: "Organization Slug" })).toBe(slug);
+        expect(slug.getAttribute("aria-invalid")).toBe("true");
+    });
 });

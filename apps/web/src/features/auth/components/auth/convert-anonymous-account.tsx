@@ -59,11 +59,9 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
         }),
         email: emailSchema,
         password: (() => {
-            let schema = string()
-                .trim()
-                .min(1, {
-                    message: t`Password is required`,
-                });
+            let schema = string().min(1, {
+                message: t`Password is required`,
+            });
 
             if (passwordValidation?.minLength) {
                 schema = schema.min(passwordValidation.minLength, {

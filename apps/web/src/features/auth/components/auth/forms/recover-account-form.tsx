@@ -38,6 +38,7 @@ const RecoverAccountForm = ({ className, classNames, isSubmitting, redirectTo, s
     const formSchema = z.strictObject({
         code: z
             .string()
+            .trim()
             .min(1, {
                 message: t`Backup code is required`,
             })
@@ -63,8 +64,6 @@ const RecoverAccountForm = ({ className, classNames, isSubmitting, redirectTo, s
                     message: getLocalizedError({ error, t }),
                     variant: "error",
                 });
-
-                form.reset();
             }
         },
         validators: {
@@ -99,7 +98,7 @@ const RecoverAccountForm = ({ className, classNames, isSubmitting, redirectTo, s
                                 {/* Not boxes of a fixed length: a code is longer than the authenticator's, with a hyphen and both cases. */}
                                 <Input
                                     autoCapitalize="none"
-                                    autoComplete="one-time-code"
+                                    autoComplete="off"
                                     autoCorrect="off"
                                     className={classNames?.input}
                                     disabled={isSubmitting}

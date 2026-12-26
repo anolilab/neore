@@ -12751,6 +12751,7 @@ msgstr "Die Sprachnotiz konnte nicht hochgeladen werden"
 msgid "Couldn't load follow state"
 msgstr "Folgestatus konnte nicht geladen werden"
 
+#: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Couldn't load the model list."
 msgstr "Die Modellliste konnte nicht geladen werden."
@@ -44937,6 +44938,18 @@ msgstr "Das Mikrofon wurde getrennt. Was bis dahin aufgenommen wurde, bleibt erh
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "Der Modus, in dem jeder neue Chat mit diesem Bot beginnt. Du kannst ihn pro Chat weiterhin ändern. Geplante Läufe nutzen ihn nur, wenn er mehr Rückfragen verlangt."
 
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” does not support a reasoning effort."
+msgstr "Das Modell „{model}“ unterstützt keinen Reasoning-Aufwand."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” does not support the feature “{feature}”."
+msgstr "Das Modell „{model}“ unterstützt die Funktion „{feature}“ nicht."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” is no longer available. Pick another."
+msgstr "Das Modell „{model}“ ist nicht mehr verfügbar. Wähle ein anderes."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The model asks to use a tool you set to Ask. The run stops before the tool executes."
 msgstr "Das Modell fragt, ob ein Tool verwendet werden darf, das du auf Fragen eingestellt hast. Der Lauf stoppt, bevor das Tool ausgeführt wird."
@@ -45266,6 +45279,10 @@ msgstr "Das Zitat bleibt verborgen, solange du seinen Chat nicht öffnen kannst.
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "Die Begründung ist zu lang. Das Limit beträgt {whyLimit} Byte."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The reasoning effort must be between {EFFORT_MIN} and {EFFORT_MAX}."
+msgstr "Der Reasoning-Aufwand muss zwischen {EFFORT_MIN} und {EFFORT_MAX} liegen."
 
 #: src/features/organization-security/components/domains-card.tsx
 msgid "The record is not there yet. DNS changes can take a while: try again later."

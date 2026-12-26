@@ -107,7 +107,8 @@ const UpdateFieldCard = ({
             }
 
             if (validate && typeof newValue === "string" && !(await validate(newValue))) {
-                form.setErrorMap({ onSubmit: { fields: { [name]: { message: t`${fieldLabel} is invalid` } } } });
+                // Under `onChange`, so it stays until the value changes: an `onSubmit` error goes as soon as the field is left.
+                form.setErrorMap({ onChange: { fields: { [name]: { message: t`${fieldLabel} is invalid` } } } });
 
                 return;
             }

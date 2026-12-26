@@ -140,7 +140,8 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
             }
         },
         validators: {
-            onChange: ({ value }) => {
+            // The annotation lets the form type the errors its fields read.
+            onChange: ({ value }: { value: SkillFormValues }) => {
                 const fields = Object.fromEntries(Object.entries(validateSkillForm(value)).map(([field, key]) => [field, { message: messageFor(key) }]));
 
                 return Object.keys(fields).length > 0 ? { fields } : undefined;
@@ -460,11 +461,7 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
                                                                 conflicting={additionalTools}
                                                                 description={t`Tools the assistant must not use while this skill runs.`}
                                                                 disabled={toolsLocked}
-                                                                errorMessage={
-                                                                    additionalTools.some((tool) => disabledTools.includes(tool))
-                                                                        ? messageFor("toolConflict")
-                                                                        : undefined
-                                                                }
+                                                                errorMessage={field.state.meta.errors[0]?.message}
                                                                 legend={t`Disabled tools`}
                                                                 onChange={field.handleChange}
                                                                 tools={tools}

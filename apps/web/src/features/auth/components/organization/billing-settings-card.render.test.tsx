@@ -25,7 +25,11 @@ const harness = vi.hoisted(() => {
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return {
+                // Zod's own English for a bad address is the same sentence, so the translated one is marked.
+                t: (strings: TemplateStringsArray, ...values: unknown[]) =>
+                    String.raw({ raw: strings }, ...values).replace("Invalid email address", "Ungültige E-Mail-Adresse"),
+            };
         },
     };
 });
@@ -237,7 +241,7 @@ describe("BillingSettingsCard", () => {
 
         await user.type(field, "billing");
 
-        expect(await screen.findByRole("textbox", { description: "Invalid email address", name: "Billing Email" })).toBe(field);
+        expect(await screen.findByRole("textbox", { description: "Ungültige E-Mail-Adresse", name: "Billing Email" })).toBe(field);
 
         await user.click(screen.getByRole("button", { name: "Save" }));
         expect(harness.updateBillingSettings).not.toHaveBeenCalled();

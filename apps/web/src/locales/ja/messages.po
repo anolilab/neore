@@ -12751,6 +12751,7 @@ msgstr "ボイスメモをアップロードできませんでした"
 msgid "Couldn't load follow state"
 msgstr "フォロー状態を読み込めませんでした"
 
+#: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Couldn't load the model list."
 msgstr "モデルの一覧を読み込めませんでした。"
@@ -44937,6 +44938,18 @@ msgstr "マイクの接続が切れました。それまでの録音は保持さ
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "このボットとの新しいチャットが開始するモードです。チャットごとに変更することもできます。スケジュール実行では、確認がより多く求められる場合にのみ使用されます。"
 
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” does not support a reasoning effort."
+msgstr "モデル「{model}」は推論レベルに対応していません。"
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” does not support the feature “{feature}”."
+msgstr "モデル「{model}」は機能「{feature}」に対応していません。"
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” is no longer available. Pick another."
+msgstr "モデル「{model}」はもう利用できません。別のものを選んでください。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The model asks to use a tool you set to Ask. The run stops before the tool executes."
 msgstr "モデルが「確認」に設定したツールの使用を求めています。実行はツールが動作する前に停止します。"
@@ -45266,6 +45279,10 @@ msgstr "このチャットを開けない間、引用は非表示のままです
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "理由が長すぎます。上限は {whyLimit} バイトです。"
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The reasoning effort must be between {EFFORT_MIN} and {EFFORT_MAX}."
+msgstr "推論レベルは {EFFORT_MIN} から {EFFORT_MAX} の間で指定してください。"
 
 #: src/features/organization-security/components/domains-card.tsx
 msgid "The record is not there yet. DNS changes can take a while: try again later."

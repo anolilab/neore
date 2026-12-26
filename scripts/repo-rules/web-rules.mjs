@@ -216,7 +216,7 @@ const returnedValues = (fn) => {
     return found;
 };
 
-/** The values an expression can end as: both sides of `a ? b : c`, `a && b` and `a ?? b`. */
+/** The values an expression can end as, but not the left side of `a && b`: it is returned only when falsy, which a form reads as no error. */
 const outcomes = (node) => {
     const value = unwrap(node);
 
@@ -224,7 +224,11 @@ const outcomes = (node) => {
         return [...outcomes(value.consequent), ...outcomes(value.alternate)];
     }
 
-    return value?.type === "LogicalExpression" ? [...outcomes(value.left), ...outcomes(value.right)] : [value];
+    if (value?.type === "LogicalExpression") {
+        return value.operator === "&&" ? outcomes(value.right) : [...outcomes(value.left), ...outcomes(value.right)];
+    }
+
+    return [value];
 };
 
 /** Zod's own shapes of a failed parse; none of them has `fields`. */
@@ -243,7 +247,7 @@ const isNotFieldErrors = (value) => {
             return memberName(value) === "message" || memberName(value) === "fieldErrors";
         }
         case "ObjectExpression": {
-            return !hasSpread(value) && !property(value, "fields");
+            return Boolean(property(value, "success")) || (!hasSpread(value) && !property(value, "fields"));
         }
         case "TaggedTemplateExpression":
         case "TemplateLiteral": {
