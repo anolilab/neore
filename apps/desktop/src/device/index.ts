@@ -47,6 +47,7 @@ import type { AgentQuotas } from "../acp/quota";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
+import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
@@ -199,6 +200,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         sweep?: WorktreeSweep;
         transport?: HostTransport;
     } = {};
+    /** The pairing and the servers the account removed on the web (`endRemovedPairing`, `ServerAgents`): no agent starts there while they stand here. */
+    const removed = new RemovedDevices(path.join(app.getPath("userData"), "acp-removed-devices.json"), (message) => console.error(message));
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
     const gatewayUrl = gatewayOrigin();
 
@@ -506,6 +509,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return true;
     };
 
+    /** Whether the account removed the pairing that stands now. */
+    const isPairingRemoved = (): boolean => removed.has(requireTransport().status().deviceId ?? "");
+
+    /** An unpair or another pairing is the person's own answer to a removal, and so is a server they removed here. */
+    const forgetUnpairedRemovals = (): void => {
+        const { deviceId } = requireTransport().status();
+
+        removed.retain([...deviceId ? [deviceId] : [], ...requireTransport().settingsGet().hosts.map((host) => host.deviceId)]);
+    };
+
     const onEvent = (event: CoreEvent): void => {
         switch (event.type) {
             case "acpPermission": {
@@ -534,6 +547,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // A review waiting for ticks ends with the switch or the pairing it was opened under.
                 mcpImports.settingsChanged();
                 endAgentsOfOldPairing();
+                forgetUnpairedRemovals();
 
                 for (const site of sites) {
                     send(site, DEVICE_CHANNEL.changed);
@@ -571,6 +585,38 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /**
+     * The account removed this computer, which the backend proved (`HostPoster`): every coding agent of the pairing ends, with what it runs, and so do the
+     * clones, the commits, the shell jobs and a sign-in another device started. Nothing of the person's is deleted and the pairing stays until they unpair
+     * here: a removal from afar must not clear this computer. Servers are removed with it on the web: none starts an agent from now on, and the poster of one
+     * that runs some learns it by itself.
+     */
+    const endRemovedPairing = async (): Promise<void> => {
+        cloneRuns.abortAll();
+        state.signIn?.cancelRemote();
+        send(state.local?.webContents, LOCAL_EVENT.changed);
+
+        const ended = await Promise.allSettled([state.acp?.closeAll(), requireCore().stopShellJobs()]);
+
+        for (const result of ended) {
+            if (result.status === "rejected") {
+                console.error(`[acp-host] not everything of a removed pairing could be stopped: ${(result.reason as Error).message}`);
+            }
+        }
+    };
+
+    /** The settings as the window shows them, with what only this process knows: which pairings the account has removed. */
+    const settingsView = (): SettingsView => {
+        const view = requireTransport().settingsGet();
+        const isRemoved = isPairingRemoved();
+
+        return {
+            ...view,
+            hosts: view.hosts.map((host) => isRemoved || removed.has(host.deviceId) ? { ...host, isRemoved: true } : host),
+            ...isRemoved && { isRemoved: true },
+        };
+    };
+
     /** Saves what the agents do on the backend, from here and not from the page. Without a pairing it posts nothing. */
     const requireHost = (core: DeviceCore): HostPoster => {
         state.host ??= new HostPoster({
@@ -595,6 +641,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     }
                 },
                 sign: (payload) => core.signUpload(payload),
+            },
+            removal: {
+                holds: (deviceId, payload, signature) => core.removalNoticeHolds(deviceId, payload, signature),
+                onRemoved: () => {
+                    void endRemovedPairing();
+                },
+                removed,
             },
             sessionOver: async (sessionId) => await state.acp?.closeIdle(sessionId),
             sign: (payload) => core.signTurn(payload),
@@ -804,6 +857,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
+            isRemoved: isPairingRemoved,
             links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
@@ -879,12 +933,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             gate: coreGate(core),
             ...gatewayUrl !== undefined && { gatewayUrl },
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
+            isComputerRemoved: isPairingRemoved,
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
             onQuota: (source, pools) => options.quotas?.note(source, pools),
+            onRemoved: () => send(state.local?.webContents, LOCAL_EVENT.changed),
             onSavedSession: (deviceId, nativeSessionId) => requireSavedSessions().record(deviceId, nativeSessionId),
             questions: coreQuestionGate(core),
             remote: state.remote,
+            removed,
             servers: () =>
                 (JSON.parse(core.settingsGet()) as SettingsView).hosts.map((host) => {
                     return { acpAgents: host.acpAgents, acpConsents: host.acpConsents, deviceId: host.deviceId, name: host.name };
@@ -1026,11 +1083,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         sweep.runQuietly().catch(() => {});
     };
 
-    // A clone or a commit that reaches here while an unpair is under way began after its sweep of the running ones: it is stopped at once.
+    // A clone, a commit, a move or a handoff that reaches here while an unpair is under way, or once the account removed this computer, began after the sweep
+    // of the running ones (it may have waited for its folder's lock): it is stopped at once.
     const beginRun = (callId: string, folderPath?: string): AbortSignal => {
         const signal = cloneRuns.begin(callId, folderPath);
 
-        if (unpairing) {
+        if (unpairing || isPairingRemoved()) {
             cloneRuns.cancel(callId);
         }
 
@@ -2031,7 +2089,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.loadWarnings, () => load.current());
 
-    local(LOCAL_CHANNEL.settingsGet, () => requireTransport().settingsGet());
+    local(LOCAL_CHANNEL.settingsGet, () => settingsView());
 
     /**
      * Ends the sessions of Neore's own agent whose launch policy moved with a settings update (`shellPolicyChange`): a running one keeps the policy it
@@ -2195,7 +2253,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // The answer is read again: the one the update returned is from before the cleanup above, which can have taken long
                 // enough for a pairing or another update to change a switch, and the window draws what this says.
-                current = requireTransport().settingsGet();
+                current = settingsView();
 
                 // What the unpair could not clean up: the checkpoint copies, and the saved agent sessions (`finishSavedUnpair`).
                 notes = [takeCheckpointNote(), ...unpair === true ? [await state.panelCleared, ...await finishSavedUnpair(keptOnServers)] : []].filter((note) => note !== undefined);

@@ -10040,6 +10040,14 @@ msgstr "Agents de code"
 msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "Agents de code — Claude Code et Codex dans une fenêtre"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."
+msgstr "Les agents de code qui y tournent s'arrêtent en une minute environ si son application de bureau est à jour. S'il est hors ligne, ils continuent jusqu'à ce qu'il se reconnecte."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Coding agents running on it stop within about a minute if the desktop app that connects to it is up to date. If that computer is offline, they go on until it connects again."
+msgstr "Les agents de code qui y tournent s'arrêtent en une minute environ si l'application de bureau qui s'y connecte est à jour. Si cet ordinateur est hors ligne, ils continuent jusqu'à ce qu'il se reconnecte."
+
 #. placeholder {0}: device.name
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents you can start on {0}"
@@ -12751,6 +12759,7 @@ msgstr "Impossible d’importer la note vocale"
 msgid "Couldn't load follow state"
 msgstr "Impossible de charger l’état de suivi"
 
+#: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Couldn't load the model list."
 msgstr "Impossible de charger la liste des modèles."
@@ -22825,9 +22834,14 @@ msgstr "intro"
 msgid "Invalid chat ID"
 msgstr "Identifiant de conversation non valide"
 
+#: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email address"
 msgstr "Adresse e-mail non valide"
+
+#: src/features/auth/hooks/use-email-schema.ts
+msgid "Invalid email format or aliasing not allowed"
+msgstr "Adresse e-mail non valide ou alias non autorisé"
 
 #: src/features/auth/lib/error-messages.ts
 msgid "Invalid email or password"
@@ -44932,6 +44946,18 @@ msgstr "Le micro a été déconnecté. Ce qui a été enregistré jusque-là est
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "Le mode dans lequel démarre chaque nouvelle discussion avec ce bot. Vous pouvez toujours le modifier par discussion. Les exécutions planifiées ne l'utilisent que s'il demande davantage de confirmations."
 
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” does not support a reasoning effort."
+msgstr "Le modèle « {model} » ne prend pas en charge un effort de raisonnement."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” does not support the feature “{feature}”."
+msgstr "Le modèle « {model} » ne prend pas en charge la fonctionnalité « {feature} »."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The model “{model}” is no longer available. Pick another."
+msgstr "Le modèle « {model} » n'est plus disponible. Choisissez-en un autre."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The model asks to use a tool you set to Ask. The run stops before the tool executes."
 msgstr "Le modèle demande à utiliser un outil réglé sur Demander. L’exécution s’arrête avant que l’outil ne s’exécute."
@@ -45261,6 +45287,10 @@ msgstr "La citation reste masquée tant que vous ne pouvez pas ouvrir sa discuss
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "La raison est trop longue. La limite est de {whyLimit} octets."
+
+#: src/features/prompts/lib/prompt-settings-message.ts
+msgid "The reasoning effort must be between {EFFORT_MIN} and {EFFORT_MAX}."
+msgstr "L'effort de raisonnement doit être compris entre {EFFORT_MIN} et {EFFORT_MAX}."
 
 #: src/features/organization-security/components/domains-card.tsx
 msgid "The record is not there yet. DNS changes can take a while: try again later."
@@ -47741,6 +47771,7 @@ msgstr "Titre"
 msgid "Title (optional)"
 msgstr "Titre (facultatif)"
 
+#: src/features/projects/components/project-form-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Title is required"

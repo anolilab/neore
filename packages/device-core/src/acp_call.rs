@@ -274,10 +274,10 @@ pub struct AcpPrepared {
 }
 
 /// Whose secret verifies and signs a call: this computer's pairing, or a server's own.
-struct Signer {
-    device_id: String,
+pub(crate) struct Signer {
+    pub(crate) device_id: String,
     host: Option<Host>,
-    secret: String,
+    pub(crate) secret: String,
 }
 
 /// An agent's own session id under `key`: absent (or null) is `None`, anything but a string of 1 to
@@ -357,9 +357,9 @@ pub(crate) fn refusal(reason: &str) -> Result<AcpCommand, String> {
 }
 
 impl DeviceState {
-    /// The device a call names, if it is one of this computer's servers: only picks the secret to verify with, and
-    /// nothing in the payload is trusted until that secret has verified it.
-    fn signer_for(&self, signed: &Signed) -> Result<Signer, String> {
+    /// The device a signed payload names, if it is one of this computer's servers, else the pairing: only picks the secret to
+    /// verify with, and nothing in the payload is trusted until that secret has verified it.
+    pub(crate) fn signer_for(&self, signed: &Signed) -> Result<Signer, String> {
         if let Some(host) = self.server_named_by(&signed.payload) {
             if host.secret.is_empty() {
                 return Err(

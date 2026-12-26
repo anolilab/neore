@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import emailSchema from "./email-schema";
+import createEmailSchema from "./email-schema";
+
+const emailSchema = createEmailSchema("Invalid email");
 
 describe("emailSchema", () => {
     describe("valid emails", () => {
