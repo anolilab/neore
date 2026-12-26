@@ -10,7 +10,8 @@ on: # yamllint disable-line rule:truthy
         # imports (the Rust device core is not one), the backend modules it imports
         # (`@neore/backend/*`), the dependency set and the budget itself. Tests, stories and
         # docs never ship. It is not a required check: a workflow-level `paths:` filter cannot
-        # leave a pull request waiting. The merge queue ignores `paths:` and always runs it.
+        # leave a pull request waiting, and the merge queue does not run it (it would ignore
+        # `paths:` and build the web app for a check nothing waits on).
         paths:
             - "apps/web/**"
             - "packages/**"
@@ -18,6 +19,9 @@ on: # yamllint disable-line rule:truthy
             - "package.json"
             - "pnpm-lock.yaml"
             - "pnpm-workspace.yaml"
+            - "tsconfig.base.json"
+            - "vis.config.ts"
+            - ".nvmrc"
             - "scripts/check-web-bundle.ts"
             - ".github/workflows/bundle.yml"
             - "!packages/device-core/**"
@@ -26,7 +30,6 @@ on: # yamllint disable-line rule:truthy
             - "!**/*.test.tsx"
             - "!**/*.stories.tsx"
             - "!**/*.md"
-    merge_group: # yamllint disable-line rule:empty-values
 
 concurrency:
     group: "${{ github.workflow }}-${{ github.ref }}"
