@@ -212,7 +212,19 @@ export const connectedWorld = async (person: Person) => {
     world.verifyDomain("acme.com");
     await world.signIn("owner@acme.com");
 
+    // Connecting needs Team while that is asked (`billing/team-plan.ts`); what a test then does without it starts from a connection that is there.
+    const organization = world.db.organization!.find((row) => row.id === ORG)!;
+    const { baseTier } = organization;
+
+    organization.baseTier = "pro";
+
     const connected = await world.send("/organization-sso/connect", { oidc: OIDC, organizationId: ORG });
+
+    if (baseTier === undefined) {
+        delete organization.baseTier;
+    } else {
+        organization.baseTier = baseTier;
+    }
 
     expect(connected.status).toBe(200);
     world.cookies.clear();
