@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import type { ShownRow } from "./chunk-batcher";
+import { deletedUserText } from "./deleted-user-text";
 import type { ChatFile } from "./files/chat-files";
 import { MessageFiles } from "./files/message-files";
 import type { OpenOutcome } from "./files/open-file";
@@ -38,6 +39,7 @@ export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProp
 
     return (
         <View style={{ alignSelf: row.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: 12 }}>
+            {row.isFromDeletedUser === true && row.role === "user" && <Text style={{ fontSize: 12, opacity: 0.6 }}>{deletedUserText()}</Text>}
             {hasOnlyParts ? null : <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>}
             {row.files === undefined ? null : <MessageFiles files={row.files} onOpen={onOpenFile} threadId={row.threadId} />}
             {row.voiceTranscript === undefined ? null : <VoiceTranscript text={row.voiceTranscript} />}

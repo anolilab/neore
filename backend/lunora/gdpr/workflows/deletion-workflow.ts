@@ -429,6 +429,26 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
                 { dedupId: stepDedupId(scope, "delete-user-thread-metadata") },
             ),
     );
+
+    // What they wrote in other people's chats stays there, without them (`agent/deleted-authors.ts`). Their access is gone, so nothing new is
+    // written; a reply that still runs there is stopped, and what it settles is taken by the second pass.
+    const pseudonymiseAuthor = async (name: string): Promise<void> => {
+        let cursor: string | null = null;
+
+        await drain(name, async (round) => {
+            const result = (await context.run(
+                internal.agent.deleted_authors.pseudonymiseAuthorOnOwnerShards,
+                { cursor, userId: args.userId },
+                { dedupId: stepDedupId(scope, name, round) },
+            )) as { cursor: string | null; hasMore: boolean };
+
+            ({ cursor } = result);
+
+            return result;
+        });
+    };
+
+    await pseudonymiseAuthor("pseudonymise-chat-author");
     // The user's pins and tags, one batch per round, before the threads they sit on go.
     await drain(
         "delete-user-pins-and-tags",
@@ -1188,6 +1208,9 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
     await drainEach(beforeThreads);
     await eraseThreads("delete-user-threads-final", MAX_FINAL_THREAD_WALK_STEPS);
     await drainEach(afterThreads);
+
+    // Before the invites, which lead there.
+    await pseudonymiseAuthor("pseudonymise-chat-author-final");
 
     // Every chat invite that names them, on anyone's chat: an invite outlives its use, and the chat it was for.
     await drain(

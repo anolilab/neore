@@ -14226,6 +14226,7 @@ msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is d
 msgstr "削除したチャットは元に戻せません。先に通知が届き、その 1 週間後までは何も削除されません。ピン留めしたチャット、残すと決めたチャット、使用中のチャットは削除されません。"
 
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/chat/thread/message-author.tsx
 msgid "Deleted user"
 msgstr "削除されたユーザー"
 
@@ -52062,9 +52063,9 @@ msgstr "はい。リクエストに冪等キーを付けて送ってください
 msgid "Yesterday"
 msgstr "昨日"
 
-#: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/thread/message-author.tsx
 #: src/features/projects/components/team-note-entry.tsx
 msgid "You"
 msgstr "あなた"

@@ -14226,6 +14226,7 @@ msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is d
 msgstr "Gelöschte Chats lassen sich nicht wiederherstellen. Zuerst kommt ein Hinweis, und bis eine Woche danach wird nichts gelöscht. Angepinnte Chats, Chats, die du behältst, und Chats, die noch genutzt werden, werden nie gelöscht."
 
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/chat/thread/message-author.tsx
 msgid "Deleted user"
 msgstr "Gelöschter Benutzer"
 
@@ -52062,9 +52063,9 @@ msgstr "Ja. Schick mit der Anfrage einen Idempotenzschlüssel. 24 Stunden lang b
 msgid "Yesterday"
 msgstr "Gestern"
 
-#: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/thread/message-author.tsx
 #: src/features/projects/components/team-note-entry.tsx
 msgid "You"
 msgstr "Du"

@@ -31,7 +31,11 @@ This module implements full EU GDPR (General Data Protection Regulation) complia
   (`auth/deletion-sign-in-guard.ts`), and what starts a run from outside (tasks, evals, routines, messenger connections) goes before the chats. A run that was
   already under way can still write, so the chats, their contents and the grants are swept once more after the auth records.
 - **Rows on another person's shard** need a `.global()` row that leads there and that outlives the access: `startClaimRoutes` for sends and held messages,
-  `sharedPinRoutes` for pins, the accepted `pageInvites` for what was written on a page. Remove it only once that shard holds nothing of the person.
+  `sharedPinRoutes` for pins, the accepted `pageInvites` for what was written on a page, the accepted `threadInvites` for what was written in a chat. Remove it only once
+  that shard holds nothing of the person.
+- **Messages in other people's chats stay** (owner's decision, 2026-12-26), with `DELETED_USER_MARKER` as their author: `agent/deleted-authors.ts`. The clients show "Deleted user". A new column
+  that says something about a message's author, or a new table a collaborator's run writes on the chat owner's shard, goes in its `pseudonymiseMessage` or `STEPS`. A daily check on every shard
+  takes out authors whose account is gone and whom no invite led to.
 - **An object whose row is gone** is deleted by `lib/storage-cleanup.ts`; a delete that fails is recorded in `chatFileObjectDeletes` and repeated until it is gone. Never swallow a
   failure to schedule it: the step must fail and run again.
 

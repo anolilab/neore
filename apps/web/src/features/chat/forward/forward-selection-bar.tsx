@@ -14,6 +14,7 @@ import type { FC } from "react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { useChatMessages } from "@/features/chat/core/context/chat-context";
+import { useUserMessageAuthor } from "@/features/chat/thread/message-author";
 
 import type { ForwardableMessage } from "./build-forward-text";
 import { MAX_FORWARD_MESSAGES, selectIsSelectMode, selectSelectedCount, useForwardSelectionStore } from "./forward-selection-store";
@@ -23,6 +24,7 @@ const LazyForwardDialog = lazy(() => import("./forward-dialog"));
 const ActiveBar: FC = () => {
     const { t } = useLingui();
     const { messages } = useChatMessages();
+    const authorOf = useUserMessageAuthor();
     const count = useForwardSelectionStore(selectSelectedCount);
     const clear = useForwardSelectionStore((state) => state.clear);
     const [forwarded, setForwarded] = useState<ForwardableMessage[] | null>(null);
@@ -51,7 +53,7 @@ const ActiveBar: FC = () => {
             .filter((message) => Object.hasOwn(selected, message.id))
             .map((message) => {
                 return {
-                    author: message.role === "user" ? t`You` : (message.agentName ?? t`Assistant`),
+                    author: message.role === "user" ? authorOf(message) : (message.agentName ?? t`Assistant`),
                     text: getVisibleUserText(message),
                 };
             });

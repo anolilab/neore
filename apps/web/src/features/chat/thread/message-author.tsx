@@ -1,6 +1,7 @@
 "use client";
 
 import { Trans, useLingui } from "@lingui/react/macro";
+import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
 import { useUnlockProof } from "@neore/client-runtime";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -44,14 +45,44 @@ const useSharedPersonName = (userId: string): string | undefined => shownName(us
 /** The chat owner's display name, as someone the chat is shared with reads it; `undefined` for the owner and without one. */
 export const useChatOwnerName = (): string | undefined => shownName(useThreadAccess()?.ownerName);
 
+/** The word for a third person: "Deleted user" once their account is gone (their messages stay, under one marker for everybody), else a neutral one. */
+const useUnnamedPerson = (): ((userId: string) => string) => {
+    const { t } = useLingui();
+
+    return (userId) => (userId === DELETED_USER_MARKER ? t`Deleted user` : t`Someone`);
+};
+
+/** Who wrote a user row, in one word for a quote: the viewer, a person the chat is shared with by name, or neither by name. */
+export const useUserMessageAuthor = (): ((message: Pick<UIMessage, "status" | "userId">) => string) => {
+    const { t } = useLingui();
+    const people = useChatPeople();
+    const access = useThreadAccess();
+    const unnamed = useUnnamedPerson();
+
+    return (message) => {
+        const author = otherPersonOf(message.userId, people);
+
+        if (author !== undefined) {
+            return shownName(access?.users.find((user) => user.userId === author)?.name) ?? unnamed(author);
+        }
+
+        // The owner's own prompt, read by somebody the chat is shared with.
+        if (message.userId !== undefined && message.userId === people.ownerId && people.viewerId !== people.ownerId) {
+            return shownName(access?.ownerName) ?? unnamed(message.userId);
+        }
+
+        return t`You`;
+    };
+};
+
 /** The person's name, cut to one line inside a sentence; `dir="auto"` keeps a name in another script from reordering the words around it. */
 export const PersonName: FC<{ userId: string }> = ({ userId }) => {
-    const { t } = useLingui();
     const name = useSharedPersonName(userId);
+    const unnamed = useUnnamedPerson();
 
     return (
         <bdi className="text-foreground inline-block max-w-[18ch] truncate align-bottom font-medium" dir="auto" title={name}>
-            {name ?? t`Someone`}
+            {name ?? unnamed(userId)}
         </bdi>
     );
 };

@@ -3,6 +3,7 @@ import { LegendList } from "@legendapp/list/react-native";
 import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
+import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
@@ -179,7 +180,7 @@ const withFailure = (text: string, { error, status }: { error?: string; status: 
 
 /* eslint-disable no-underscore-dangle -- `_creationTime` is the Lunora document field, not a private one */
 const toRow = (
-    message: { _creationTime: number; error?: string; hostQuestions?: SavedHostQuestion[]; id: string; parts: unknown[]; role: string; status: string },
+    message: { _creationTime: number; error?: string; hostQuestions?: SavedHostQuestion[]; id: string; parts: unknown[]; role: string; status: string; userId?: string },
     threadId: string,
     syncedAt: number,
 ): Row => {
@@ -192,6 +193,7 @@ const toRow = (
         ...message.hostQuestions !== undefined && message.hostQuestions.length > 0 && { hostQuestions: message.hostQuestions },
         id: message.id,
         ...hasClearDivider(message.parts) && { isClear: true as const },
+        ...message.userId === DELETED_USER_MARKER && { isFromDeletedUser: true as const },
         role: message.role,
         shareText: shareTextOf(message.parts),
         status: message.status,

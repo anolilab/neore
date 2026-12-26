@@ -377,6 +377,7 @@ export const USER_REFERENCE_FIELDS: ReadonlySet<string> = new Set([
     // The payment component's customer reference: the paying user's id.
     "referenceId",
     "resolvedBy",
+    "startedBy",
     "userId",
 ]);
 

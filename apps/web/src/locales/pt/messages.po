@@ -14226,6 +14226,7 @@ msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is d
 msgstr "Conversas excluídas não podem ser recuperadas. Primeiro chega um aviso, e nada é excluído até uma semana depois. Conversas fixadas, as que você mantém e as que ainda estão em uso nunca são excluídas."
 
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/chat/thread/message-author.tsx
 msgid "Deleted user"
 msgstr "Usuário excluído"
 
@@ -52062,9 +52063,9 @@ msgstr "Sim. Envie uma chave de idempotência com a solicitação. Por 24 horas,
 msgid "Yesterday"
 msgstr "Ontem"
 
-#: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/thread/message-author.tsx
 #: src/features/projects/components/team-note-entry.tsx
 msgid "You"
 msgstr "Você"

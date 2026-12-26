@@ -637,6 +637,7 @@ export const getThreadInvite = internalQuery
             v.object({
                 _creationTime: v.number(),
                 _id: v.id("threadInvites"),
+                acceptedAs: v.optional(v.string()),
                 acceptedAt: v.optional(v.number()),
                 acceptedBy: v.optional(v.string()),
                 expiresAt: v.number(),
@@ -663,6 +664,7 @@ export const getThreadInviteById = internalQuery
             v.object({
                 _creationTime: v.number(),
                 _id: v.id("threadInvites"),
+                acceptedAs: v.optional(v.string()),
                 acceptedAt: v.optional(v.number()),
                 acceptedBy: v.optional(v.string()),
                 expiresAt: v.number(),
@@ -688,6 +690,7 @@ export const listThreadInvites = internalQuery
             v.object({
                 _creationTime: v.number(),
                 _id: v.id("threadInvites"),
+                acceptedAs: v.optional(v.string()),
                 acceptedAt: v.optional(v.number()),
                 acceptedBy: v.optional(v.string()),
                 expiresAt: v.number(),
@@ -708,6 +711,7 @@ const vGetThreadInvitesWithAccessCheckOutput = v.union(
         v.object({
             _creationTime: v.number(),
             _id: v.id("threadInvites"),
+            acceptedAs: v.optional(v.string()),
             acceptedAt: v.optional(v.number()),
             acceptedBy: v.optional(v.string()),
             expiresAt: v.number(),
@@ -826,7 +830,7 @@ export const updateThreadInvite = internalMutation
 
         assert(invite, `Thread invite ${args.inviteId} not found`);
 
-        const patch: { acceptedAt?: number; acceptedBy?: string; status?: "accepted" | "expired" | "pending" | "revoked" } = {};
+        const patch: { acceptedAs?: string; acceptedAt?: number; acceptedBy?: string; status?: "accepted" | "expired" | "pending" | "revoked" } = {};
 
         if (args.status !== undefined) {
             patch.status = args.status;
@@ -837,6 +841,7 @@ export const updateThreadInvite = internalMutation
         }
 
         if (args.acceptedBy !== undefined) {
+            patch.acceptedAs = args.acceptedBy;
             patch.acceptedBy = args.acceptedBy;
         }
 

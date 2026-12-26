@@ -14225,6 +14225,7 @@ msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is d
 msgstr "Deleted chats cannot be recovered. A notice comes first, and nothing is deleted until a week after it. Pinned chats, chats you keep and chats still in use are never deleted."
 
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/chat/thread/message-author.tsx
 msgid "Deleted user"
 msgstr "Deleted user"
 
@@ -52061,9 +52062,9 @@ msgstr "Yes. Send an idempotency key with the request. For 24 hours, a repeat wi
 msgid "Yesterday"
 msgstr "Yesterday"
 
-#: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/thread/message-author.tsx
 #: src/features/projects/components/team-note-entry.tsx
 msgid "You"
 msgstr "You"

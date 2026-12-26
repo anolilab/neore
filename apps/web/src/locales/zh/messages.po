@@ -14226,6 +14226,7 @@ msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is d
 msgstr "删除的聊天无法恢复。会先发送通知，并且在通知后一周内不会删除任何内容。已置顶的聊天、你保留的聊天以及仍在使用的聊天绝不会被删除。"
 
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/chat/thread/message-author.tsx
 msgid "Deleted user"
 msgstr "已删除的用户"
 
@@ -52062,9 +52063,9 @@ msgstr "可以。随请求发送一个幂等键。24 小时内，使用相同的
 msgid "Yesterday"
 msgstr "昨天"
 
-#: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/thread/message-author.tsx
 #: src/features/projects/components/team-note-entry.tsx
 msgid "You"
 msgstr "你"

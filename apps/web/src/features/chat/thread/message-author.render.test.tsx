@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UIMessage } from "@/lib/agent";
 
-import { MessageRunByLine, RunByText, UserMessageLead } from "./message-author";
+import { MessageRunByLine, RunByText, UserMessageLead, useUserMessageAuthor } from "./message-author";
 
 const OWNER = "user-owner";
 const WRITER = "user-writer";
@@ -18,6 +18,7 @@ const env = vi.hoisted(() => {
     return {
         ownerId: undefined as string | undefined,
         queryInputs: [] as unknown[],
+        ownerName: undefined as string | undefined,
         users: [] as { email: string; name?: string; userId: string }[],
         viewerId: undefined as string | undefined,
     };
@@ -38,7 +39,7 @@ vi.mock("@tanstack/react-query", () => {
     return {
         skipToken: Symbol("skipToken"),
         useQuery: () => {
-            return { data: { users: env.users } };
+            return { data: { ownerName: env.ownerName, users: env.users } };
         },
     };
 });
@@ -81,6 +82,7 @@ const message = (userId: string | undefined, role: "assistant" | "user" = "user"
 beforeEach(() => {
     env.ownerId = OWNER;
     env.viewerId = OWNER;
+    env.ownerName = "Olga Owner";
     env.queryInputs = [];
     env.users = [
         { email: "ana@example.test", name: "Ana Writer", userId: WRITER },
@@ -123,6 +125,18 @@ describe(UserMessageLead, () => {
 
         expect(screen.getByText(SENT_BY).textContent).toBe("Sent by Someone");
         expect(document.body.textContent).not.toContain("example.test");
+    });
+
+    it("says that the writer's account is gone, for everybody who reads the chat", () => {
+        const { rerender } = render(<UserMessageLead message={message("deleted-user")} />);
+
+        expect(screen.getByText(SENT_BY).textContent).toBe("Sent by Deleted user");
+
+        env.viewerId = WRITER;
+        rerender(<UserMessageLead message={message("deleted-user")} />);
+
+        expect(screen.getByText(SENT_BY).textContent).toBe("Sent by Deleted user");
+        expect(screen.queryByText("Your message:")).toBeNull();
     });
 
     it("claims nothing while the owner or the viewer is not known, and keeps the label for the owner's older row naming nobody", () => {
@@ -202,6 +216,35 @@ describe(MessageRunByLine, () => {
         rerender(<MessageRunByLine message={message(WRITER, "assistant")} />);
 
         expect(container.textContent).toBe("");
+    });
+
+    it("says so when the account a reply ran on is gone", () => {
+        render(<MessageRunByLine message={message("deleted-user", "assistant")} />);
+
+        expect(screen.getByText(RUN_BY).textContent).toBe("Run by Deleted user, on their account");
+    });
+});
+
+describe(useUserMessageAuthor, () => {
+    const Author = ({ userId }: { userId: string | undefined }) => <p>{useUserMessageAuthor()(message(userId))}</p>;
+
+    it("names who wrote a quoted prompt: the viewer, another person, the owner, or one whose account is gone", () => {
+        const { container, rerender } = render(<Author userId={OWNER} />);
+
+        expect(container.textContent).toBe("You");
+
+        rerender(<Author userId={WRITER} />);
+
+        expect(container.textContent).toBe("Ana Writer");
+
+        rerender(<Author userId="deleted-user" />);
+
+        expect(container.textContent).toBe("Deleted user");
+
+        env.viewerId = WRITER;
+        rerender(<Author userId={OWNER} />);
+
+        expect(container.textContent).toBe("Olga Owner");
     });
 });
 

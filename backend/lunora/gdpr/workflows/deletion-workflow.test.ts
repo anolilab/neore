@@ -312,6 +312,11 @@ describe("account deletion workflow: order", () => {
         before("delete-user-threads-final-0", "delete-user-grant-revisions-final");
         before("delete-user-threads-final-0", "delete-user-embeddings-final");
         before("delete-auth-records", "delete-user-thread-invites");
+        // Their messages in other people's chats: once their access is gone, again when no reply of theirs can still settle, and both times while
+        // the invites still lead there.
+        before("delete-user-thread-metadata", "pseudonymise-chat-author");
+        before("delete-user-thread-metadata-final", "pseudonymise-chat-author-final");
+        before("pseudonymise-chat-author-final", "delete-user-thread-invites");
         // The invites that lead to other owners' shards stay until those were swept, and nothing is written there once the grants are gone.
         before("delete-user-pages", "erase-page-traces-on-owner-shards");
         before("kill-user-sandboxes", "delete-user-thread-cascade");
