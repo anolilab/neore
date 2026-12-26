@@ -5549,6 +5549,10 @@ msgstr "ここに表示されていない古いプロジェクト"
 msgid "An opt-in quick check can approve clearly read-only calls from servers you mark as trusted. It is off by default."
 msgstr "オプトインの簡易チェックにより、信頼済みとしてマークしたサーバーからの明らかに読み取り専用の呼び出しを承認できます。既定ではオフです。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "An organization needs an owner. Make another member an owner first."
+msgstr "組織にはオーナーが必要です。先に別のメンバーをオーナーにしてください。"
+
 #: src/features/shared-items/components/shared-items-settings.tsx
 msgid "An organization you left"
 msgstr "あなたが退出した組織"
@@ -7142,6 +7146,7 @@ msgid "Backup Code"
 msgstr "バックアップコード"
 
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Backup code is invalid"
 msgstr "バックアップコードが無効です"
 
@@ -9293,6 +9298,10 @@ msgstr "一意のユーザー名を選んでください"
 msgid "Choose an icon"
 msgstr "アイコンを選択"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Choose an organization first."
+msgstr "先に組織を選択してください。"
+
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Choose at least one permission"
 msgstr "権限を 1 つ以上選択してください"
@@ -10816,6 +10825,10 @@ msgstr "設定済み"
 #: src/components/model-picker/model-picker.tsx
 msgid "Confirm"
 msgstr "確認"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Confirm a two-factor code first."
+msgstr "先に二要素認証のコードを確認してください。"
 
 #: src/features/develop/components/approve-action.tsx
 msgid "Confirm approval"
@@ -12879,6 +12892,10 @@ msgstr "アカウントを作成"
 #: src/components/settings/settings-modal.tsx
 msgid "Create an account"
 msgstr "アカウントを作成"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Create an account before adding a passkey."
+msgstr "パスキーを追加する前にアカウントを作成してください。"
 
 #: src/features/chat/translation/message-translation.tsx
 msgid "Create an account to translate messages."
@@ -16065,6 +16082,7 @@ msgstr "メール"
 #: src/features/auth/components/auth/forms/magic-link-form.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
+#: src/features/auth/components/auth/last-signin-message.tsx
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Email"
 msgstr "メール"
@@ -22807,6 +22825,14 @@ msgstr "はじめに"
 msgid "Invalid chat ID"
 msgstr "無効なチャット ID です"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Invalid email address"
+msgstr "メールアドレスが無効です"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Invalid email or password"
+msgstr "メールアドレスまたはパスワードが正しくありません"
+
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "Invalid file extension. Must be a text-based file."
 msgstr "無効なファイル拡張子です。テキストベースのファイルである必要があります。"
@@ -22832,6 +22858,7 @@ msgstr "無効な OAuth コールバックです"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Invalid password"
 msgstr "パスワードが無効です"
 
@@ -22852,6 +22879,7 @@ msgid "Invalid URL format"
 msgstr "URL の形式が無効です"
 
 #: src/features/auth/components/auth/forms/email-otp-form.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Invalid verification code"
 msgstr "確認コードが無効です"
 
@@ -27943,6 +27971,14 @@ msgstr "Neore はプライベートアドレスやローカルアドレスに接
 msgid "Neore cannot reach the server. It will keep trying to reconnect."
 msgstr "Neore はサーバーに接続できません。再接続を試み続けます。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Neore cannot use this issuer address. It has to be a public https address."
+msgstr "Neore はこの発行者のアドレスを使用できません。公開された https アドレスが必要です。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Neore cannot use this metadata document. It has to name a signing certificate and an https sign-in address."
+msgstr "Neore はこのメタデータ文書を使用できません。署名証明書と https のサインインアドレスが必要です。"
+
 #: src/routes/__root.tsx
 msgid "Neore Chat is a modern AI chat application. Chat with the latest AI models, organise your conversations, and stay productive."
 msgstr "Neore Chat はモダンな AI チャットアプリケーションです。最新の AI モデルとチャットし、会話を整理して、生産性を高めましょう。"
@@ -32301,6 +32337,7 @@ msgstr "パスワードは必須です"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Password is too long"
 msgstr "パスワードが長すぎます"
 
@@ -32309,6 +32346,7 @@ msgstr "パスワードが長すぎます"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Password is too short"
 msgstr "パスワードが短すぎます"
 
@@ -39774,6 +39812,14 @@ msgstr "サインアウト"
 msgid "Sign Out"
 msgstr "サインアウト"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Sign out and in again first, then make this change right away."
+msgstr "先にサインアウトしてからもう一度サインインし、すぐにこの変更を行ってください。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Sign out and in again first, then set up two-factor right away."
+msgstr "先にサインアウトしてからもう一度サインインし、すぐに二要素認証を設定してください。"
+
 #. placeholder {0}: server.name
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Sign out of {0}"
@@ -39854,6 +39900,7 @@ msgid "Sign-out failed. Please try again."
 msgstr "サインアウトに失敗しました。もう一度お試しください。"
 
 #: src/features/auth/components/auth/auth-card.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "Sign-up needs an invitation"
 msgstr "登録には招待が必要です"
 
@@ -40494,6 +40541,10 @@ msgstr "解除するまでスヌーズ中"
 msgid "Snoozed until you wake them"
 msgstr "解除するまでまとめてスヌーズ中"
 
+#: src/features/auth/components/auth/last-signin-message.tsx
+msgid "Social"
+msgstr "ソーシャルアカウント"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Social Announcement"
 msgstr "SNS 告知"
@@ -40610,6 +40661,7 @@ msgstr "当社側で問題が発生しました。しばらくしてからもう
 msgid "Something went wrong. Nothing was changed. Try again."
 msgstr "問題が発生しました。何も変更されていません。もう一度お試しください。"
 
+#: src/features/auth/lib/error-messages.ts
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/skills/components/skill-list.tsx
@@ -43306,6 +43358,10 @@ msgstr "そのコンピューターは一部のプロジェクトでしか使え
 msgid "That did not go through. Try again."
 msgstr "送信できませんでした。もう一度お試しください。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "That did not work with this email address. If you already have an account, sign in or reset your password."
+msgstr "このメールアドレスでは完了できませんでした。すでにアカウントをお持ちの場合は、サインインするかパスワードをリセットしてください。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "That did not work. Please try again."
 msgstr "うまくいきませんでした。もう一度お試しください。"
@@ -45064,6 +45120,14 @@ msgstr "ページ、すべてのサブページ、コメント、バージョン
 msgid "The pairing changed before the commit started, so it was not made."
 msgstr "コミットが始まる前にペアリングが変わったため、コミットは行われませんでした。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "The passkey did not work. Try again."
+msgstr "パスキーを使用できませんでした。もう一度お試しください。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "The passkey request was cancelled."
+msgstr "パスキーの要求はキャンセルされました。"
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "貼り付けたテキストを添付できず、挿入もされませんでした。"
@@ -45158,9 +45222,17 @@ msgstr "プロバイダーのキャッシュ計測値を読み込めませんで
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "プロバイダーのキャッシュ計測値を更新できませんでした。以下の数値は {0} 時点のものです。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "The provider did not answer in time. Try again."
+msgstr "プロバイダーから時間内に応答がありませんでした。もう一度お試しください。"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The provider list does not include {WORKERS_AI_PROVIDER}, which serves {EMBEDDING_MODEL_ID} and {RERANK_MODEL_ID}. Search falls back to keywords."
 msgstr "プロバイダーリストに、{EMBEDDING_MODEL_ID} と {RERANK_MODEL_ID} を提供する {WORKERS_AI_PROVIDER} が含まれていません。検索はキーワード検索に戻ります。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "The provider names another issuer. Copy the issuer address exactly as your provider shows it."
+msgstr "プロバイダーは別の発行者を示しています。発行者のアドレスを、プロバイダーの表示どおりにコピーしてください。"
 
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "The push did not end well, and nobody can say if the branch reached the remote. Check that git on your computer can push to it. This chat stays where it is."
@@ -45413,6 +45485,10 @@ msgstr "シークレットを保存できませんでした。もう一度お試
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "The secret could not be saved. Type it again and retry."
 msgstr "シークレットを保存できませんでした。もう一度入力してやり直してください。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "The security check did not go through. Try again."
+msgstr "セキュリティチェックを完了できませんでした。もう一度お試しください。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The server did not accept this policy"
@@ -45785,6 +45861,10 @@ msgstr "この一覧に表示しきれない項目があります。残りを見
 msgid "There is no finished reply to fork from yet."
 msgstr "フォーク元になる完了した返信がまだありません。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "There is no OpenID configuration at this issuer address."
+msgstr "この発行者のアドレスには OpenID の設定がありません。"
+
 #: src/components/not-found.tsx
 msgid "There is no page here"
 msgstr "ここにページはありません"
@@ -45800,6 +45880,10 @@ msgstr "このターンには保存された状態がありません。"
 #: src/features/auth/lib/sso-sign-in.ts
 msgid "There is no single sign-on for this address."
 msgstr "このアドレスのシングルサインオンはありません。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "There is no single sign-on here."
+msgstr "ここではシングルサインオンを利用できません。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There is not enough free disk space for another worktree."
@@ -46003,6 +46087,7 @@ msgstr "このアカウントは承認できるホストの上限に達しまし
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "このアカウントは削除中のため、ホストを変更できません。"
 
+#: src/features/auth/lib/error-messages.ts
 #: src/features/auth/lib/sso-sign-in.ts
 msgid "This account is being deleted."
 msgstr "このアカウントは削除中です。"
@@ -46420,6 +46505,10 @@ msgstr "このコードはここでは承認できません。"
 msgid "This code has already been answered."
 msgstr "このコードにはすでに回答済みです。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "This code has expired. Request a new one."
+msgstr "このコードの有効期限が切れています。新しいコードをリクエストしてください。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "This code has expired. Run `neore login --device` or `neore-host pair` again to get a new one."
 msgstr "このコードは期限切れです。`neore login --device` または `neore-host pair` をもう一度実行して、新しいコードを取得してください。"
@@ -46813,6 +46902,18 @@ msgstr "この画像のモデルは利用できなくなりました。チャッ
 msgid "This invitation has expired"
 msgstr "この招待は有効期限が切れています"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "This invitation is for another email address."
+msgstr "この招待は別のメールアドレス宛てです。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This invitation is no longer valid."
+msgstr "この招待は無効になりました。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This invitation link is invalid or has expired"
+msgstr "この招待リンクは無効か、有効期限が切れています"
+
 #: src/features/pages/components/page-invite-accept.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "This invite is not valid"
@@ -46837,6 +46938,10 @@ msgstr "{maxPasteChars} 文字を超えています。複数回に分けて貼�
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "This is more than one plain line. Check it before you copy it, above all for a terminal."
 msgstr "単純な 1 行ではありません。特にターミナルに貼り付ける場合は、コピーする前に確認してください。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This is no longer there. Reload the page."
+msgstr "これはもう存在しません。ページを再読み込みしてください。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
@@ -46899,6 +47004,10 @@ msgstr "このリンクはすでに別のブラウザーで使用されていま
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "This link is incomplete."
 msgstr "このリンクは不完全です。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This link is invalid or has expired. Request a new one."
+msgstr "このリンクは無効か、有効期限が切れています。新しいリンクをリクエストしてください。"
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link is not complete. Ask for the full link."
@@ -47069,6 +47178,10 @@ msgstr "このページは古い可能性があるため、コメントは追加
 msgid "This page stopped responding, so its preview was stopped."
 msgstr "このページが応答しなくなったため、プレビューを停止しました。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "This passkey is already registered."
+msgstr "このパスキーはすでに登録されています。"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
 msgstr "スキルとその履歴が完全に削除されます。インストールしたユーザーは利用できなくなります。"
@@ -47076,6 +47189,14 @@ msgstr "スキルとその履歴が完全に削除されます。インストー
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "This permanently deletes your account and all associated data. It cannot be undone or cancelled."
 msgstr "アカウントと関連するすべてのデータが完全に削除されます。元に戻したり取り消したりすることはできません。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This person is already a member of the organization."
+msgstr "この人はすでに組織のメンバーです。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This person is already invited to the organization."
+msgstr "この人はすでに組織に招待されています。"
 
 #: src/features/shared-items/lib/shared-item.ts
 msgid "This person's own access ends. They can still open the chat if it is also shared by a public link or with their organization."
@@ -47149,6 +47270,10 @@ msgstr "このプロンプトはすべてのメッセージで使用されます
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "This prompt will configure:"
 msgstr "このプロンプトで設定される内容："
+
+#: src/features/auth/lib/error-messages.ts
+msgid "This provider's OpenID configuration lacks something Neore needs."
+msgstr "このプロバイダーの OpenID 設定には、Neore に必要な項目が不足しています。"
 
 #: src/features/chat/host/host-questions.tsx
 msgid "This question was already answered."
@@ -47310,6 +47435,10 @@ msgstr "このシートは空のようです。"
 msgid "This sign-in could not be connected to your Neore account. Its address has to be verified and belong to one of your organization's domains."
 msgstr "このサインインを Neore アカウントに接続できませんでした。アドレスが確認済みで、組織のドメインのいずれかに属している必要があります。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "This sign-in is already linked."
+msgstr "このサインイン方法はすでに連携されています。"
+
 #: src/routes/auth/extension.tsx
 msgid "This sign-in link is incomplete. Start signing in from the extension again."
 msgstr "このサインインリンクは不完全です。拡張機能からもう一度サインインを始めてください。"
@@ -47340,6 +47469,7 @@ msgid "This skill sets the search mode."
 msgstr "このスキルが検索モードを設定します。"
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
+#: src/features/auth/lib/error-messages.ts
 msgid "This slug is already taken"
 msgstr "このスラッグは既に使用されています"
 
@@ -47838,6 +47968,10 @@ msgstr "JSON として確認するには長すぎます"
 msgid "Too many {requestNouns} were opened lately. The branch is pushed; try again in a while."
 msgstr "最近開かれた{requestNouns}が多すぎます。ブランチはプッシュ済みです。しばらくしてからもう一度お試しください。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Too many attempts. Request a new code."
+msgstr "試行回数が多すぎます。新しいコードをリクエストしてください。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "試行回数が多すぎます。数秒待ってから、もう一度お試しください。"
@@ -47903,6 +48037,7 @@ msgstr "リクエストが多すぎます"
 msgid "Too many requests right now. Try again in a moment."
 msgstr "現在リクエストが多すぎます。しばらくしてからもう一度お試しください。"
 
+#: src/features/auth/lib/error-messages.ts
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
@@ -47925,6 +48060,10 @@ msgstr "行数が多すぎてプレビューできません · クリックし�
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "Too many wrong attempts. Try again in {0} min."
 msgstr "間違いが多すぎます。{0} 分後にもう一度お試しください。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Too many wrong codes. Try again in 15 minutes."
+msgstr "間違ったコードの入力が多すぎます。15 分後にもう一度お試しください。"
 
 #: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
 msgid "Tool call failed"
@@ -48592,6 +48731,10 @@ msgstr "二要素認証が有効です。サインインには認証アプリま
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Two-factor authentication is currently enabled for your account. This adds an extra layer of security."
 msgstr "お使いのアカウントでは現在、二要素認証が有効になっています。これによりセキュリティが強化されます。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Two-factor authentication is not turned on for this account."
+msgstr "このアカウントでは二要素認証が有効になっていません。"
 
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "two-factor or single sign-on"
@@ -49846,6 +49989,7 @@ msgstr "ユーザーのロール"
 
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
+#: src/features/auth/components/auth/last-signin-message.tsx
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Username"
 msgstr "ユーザー名"
@@ -50080,6 +50224,10 @@ msgstr "先に上でドメインを確認してください。プロビジョニ
 msgid "Verify a domain first."
 msgstr "先にドメインを確認してください。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Verify a domain of your organization first."
+msgstr "先に組織のドメインを確認してください。"
+
 #: src/features/auth/components/auth/forms/email-otp-form.tsx
 msgid "Verify Code"
 msgstr "コードを確認"
@@ -50091,6 +50239,14 @@ msgstr "次の主張を検証して：「万里の長城は宇宙から見える
 #: src/features/auth/components/settings/security/change-email-card.tsx
 msgid "Verify Your Email"
 msgstr "メールアドレスを認証"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Verify your email address before you answer the invitation."
+msgstr "招待に返答する前にメールアドレスを認証してください。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Verify your email address first: we have sent you a new verification link."
+msgstr "先にメールアドレスを認証してください。新しい認証リンクを送信しました。"
 
 #: src/components/settings/session-freshness-dialog.tsx
 msgid "Verify Your Identity"
@@ -52204,6 +52360,10 @@ msgstr "このチャットの組織のメンバーではなくなったため、
 msgid "You are not a member of this chat's organization."
 msgstr "あなたはこのチャットの組織のメンバーではありません。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "You are not allowed to do this."
+msgstr "この操作を行う権限がありません。"
+
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "You are not at one of these addresses yourself, so the list would lock you out. Add the address you are at now."
 msgstr "あなた自身の接続元がこれらのアドレスに含まれていないため、この一覧では締め出されてしまいます。現在のアドレスを追加してください。"
@@ -52313,6 +52473,10 @@ msgstr "このチャットではサイドクエスチョンはできません。
 msgid "You cannot end this one from here. It is still shared."
 msgstr "ここからは停止できません。まだ共有されています。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "You cannot remove your only way to sign in."
+msgstr "唯一のサインイン方法は削除できません。"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "You cannot see that {requestNoun} on the host."
 msgstr "その{requestNoun}はホスト上で表示できません。"
@@ -52356,6 +52520,10 @@ msgstr "この変更のレビューが進行中です。先に完了するか破
 #: src/features/projects/lib/team-note-messages.ts
 msgid "You have as many suggestions waiting as you can. Withdraw one first."
 msgstr "保留中の提案が上限に達しています。先にどれかを取り下げてください。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "You have been banned from this application"
+msgstr "このアプリケーションの利用が禁止されています"
 
 #: src/features/settings/connectors/git-servers.tsx
 msgid "You have connected as many servers as is allowed. Remove one first."
@@ -52424,6 +52592,10 @@ msgstr "スキルはまだありません。"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "You have no tags yet."
 msgstr "タグはまだありません。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "You have reached the maximum number of organizations"
+msgstr "組織数の上限に達しました"
 
 #: src/features/admin/components/impersonation-banner.tsx
 msgid "You have returned to your admin account"
@@ -53030,9 +53202,17 @@ msgstr "メッセージを読み込めませんでした。メッセージは残
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "以前の会話が Neore で開き、1 社だけでなく、どのモデルでも続けられます。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Your organization allows access only from its own addresses. As its owner you need two-factor or a passkey to get in from elsewhere. Add another one first."
+msgstr "組織は自組織のアドレスからのアクセスのみを許可しています。オーナーが別の場所からアクセスするには、二要素認証またはパスキーが必要です。先に別の方法を追加してください。"
+
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Your organization asks for more before you can continue, but we could not read what."
 msgstr "続行する前に組織が追加の対応を求めていますが、その内容を読み取れませんでした。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Your organization asks for more before you can continue. Reload the page to see what."
+msgstr "続行する前に、組織が追加の手続きを求めています。ページを再読み込みして内容を確認してください。"
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
@@ -53055,6 +53235,14 @@ msgstr "組織の設定により、このチャットを別のコンピュータ
 #: src/features/chat/move/move-copy.ts
 msgid "Your organization does not allow this chat to move."
 msgstr "お使いの組織では、このチャットの移動は許可されていません。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Your organization has reached its limit for this."
+msgstr "組織の上限に達しました。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Your organization requires two-factor sign-in, so it cannot be turned off."
+msgstr "組織が二要素認証でのサインインを必須にしているため、無効にできません。"
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Your organization's policy could not be read, so this setting may not apply."
@@ -53218,6 +53406,7 @@ msgstr "サーバー、コネクタ、コンピュータを読み込めません
 msgid "Your session has expired"
 msgstr "セッションの有効期限が切れました"
 
+#: src/features/auth/lib/error-messages.ts
 #: src/features/develop/components/failure-notice.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
@@ -53244,9 +53433,17 @@ msgstr "承認を送信する前にサインインが変わりました。何も
 msgid "Your sign-in is accepted."
 msgstr "サインインが受け付けられました。"
 
+#: src/features/auth/lib/error-messages.ts
+msgid "Your sign-in provider did not confirm this email address, so it cannot redeem an invitation."
+msgstr "サインインプロバイダーがこのメールアドレスを確認していないため、招待を利用できません。"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."
 msgstr "{host} へのサインインの有効期限が切れました。設定でもう一度接続してください。"
+
+#: src/features/auth/lib/error-messages.ts
+msgid "Your sign-in took too long. Start again."
+msgstr "サインインに時間がかかりすぎました。最初からやり直してください。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your skills could not be loaded."

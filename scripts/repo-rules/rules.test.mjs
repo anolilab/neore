@@ -287,6 +287,19 @@ const cases = {
         good: [`it("reads a large chat", async () => { await run(); });`, `describe("a", () => { it("b", () => {}); });`],
         path: "backend/lunora/a/b.test.ts",
     },
+    "translate-template-from-argument": {
+        bad: [
+            `const label = (method, t) => { if (method === "email") { return t\`Email\`; } return method; };`,
+            `const LABELS = { EMAIL: (t) => t\`Email\` };`,
+            `const say = ({ error, t }) => error ?? t\`Request failed\`;`,
+        ],
+        good: [
+            `const A = () => { const { t } = useLingui(); return items.map((item) => t\`Remove \${item}\`); };`,
+            `const say = ({ error, t }) => t(messageOf(error));`,
+            `import { t } from "@lingui/core/macro"; const a = () => t\`Email\`;`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "unlisted-claim-scope": {
         bad: [
             [

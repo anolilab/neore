@@ -244,3 +244,51 @@ export const formValidatorReturnsResult = {
         "A form reads whatever a validator returns as an error, so a `safeParse` result blocks it even when the input is good. Pass the schema itself (`onChange: formSchema`): it also puts each message at its field.",
     needs: "validators",
 };
+
+/** The names a parameter declares: `t`, `{ t }`, `t = fallback`. */
+const declaredNames = (pattern) => {
+    switch (pattern?.type) {
+        case "AssignmentPattern": {
+            return declaredNames(pattern.left);
+        }
+        case "Identifier": {
+            return [pattern.name];
+        }
+        case "ObjectPattern": {
+            return pattern.properties.flatMap((entry) => declaredNames(entry.value ?? entry.argument));
+        }
+        default: {
+            return [];
+        }
+    }
+};
+
+/** Lingui lowers t`…` only where it sees where `t` comes from: `useLingui()` or an import. */
+export const translateTemplateFromArgument = {
+    enter: (node, parents, file) => {
+        if (node.type !== "TaggedTemplateExpression" || node.tag.name !== "t") {
+            return;
+        }
+
+        const owner = parents.findLast(
+            (entry) =>
+                isFunction(entry) &&
+                (entry.params.some((parameter) => declaredNames(parameter).includes("t")) ||
+                    (entry.body.type === "BlockStatement" &&
+                        entry.body.body.some(
+                            (statement) =>
+                                statement.type === "VariableDeclaration" &&
+                                statement.declarations.some((declaration) => declaredNames(declaration.id).includes("t")),
+                        ))),
+        );
+
+        if (owner?.params.some((parameter) => declaredNames(parameter).includes("t"))) {
+            file.report(node);
+        }
+    },
+    files: isSource,
+    id: "translate-template-from-argument",
+    message:
+        "A template given to a `t` that came as an argument is not extracted and is an empty string once compiled. Keep the message as `msg`…`` (`@lingui/core/macro`) and pass it: `t(descriptor)` or `i18n._(descriptor)`.",
+    needs: "t`",
+};

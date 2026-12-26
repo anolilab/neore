@@ -75,8 +75,8 @@ const ComposerTrailingControls: FC<ComposerTrailingControlsProps> = ({ disabled,
         () =>
             defaultLanguage === undefined || language === defaultLanguage
                 ? undefined
-                : (createLanguageList(i18n, t).find((item) => item.value === language)?.label ?? language),
-        [defaultLanguage, i18n, language, t],
+                : (createLanguageList(i18n).find((item) => item.value === language)?.label ?? language),
+        [defaultLanguage, i18n, language],
     );
 
     return (

@@ -27,7 +27,7 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 vi.mock("@lingui/core/macro", () => {
-    return { plural: String };
+    return { msg: String.raw, plural: String };
 });
 
 vi.mock("../lib/use-review", () => {

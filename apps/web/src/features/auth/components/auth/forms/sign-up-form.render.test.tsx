@@ -23,7 +23,11 @@ const harness = vi.hoisted(() => {
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return {
+                // An error's words come as a descriptor (`getLocalizedError`), every other text as a template.
+                t: (text: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+                    "message" in text ? text.message : String.raw({ raw: text }, ...values),
+            };
         },
     };
 });
@@ -227,7 +231,10 @@ describe("SignUpForm", () => {
         submit();
 
         await waitFor(() => {
-            expect(harness.toast).toHaveBeenCalledWith({ message: "User already exists", variant: "error" });
+            expect(harness.toast).toHaveBeenCalledWith({
+                message: "That did not work with this email address. If you already have an account, sign in or reset your password.",
+                variant: "error",
+            });
         });
 
         expect(harness.resetCaptcha).toHaveBeenCalledTimes(1);
