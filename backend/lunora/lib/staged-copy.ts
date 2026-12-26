@@ -69,13 +69,21 @@ export const readRange = async (ctx: Pick<ActionCtx, "storage">, key: string, of
     return bytes;
 };
 
-/** All of `body`, refused as soon as it passes `maxBytes`. */
-const readBounded = async (body: ReadableStream<Uint8Array>, maxBytes: number): Promise<Uint8Array> => {
+/**
+ * All of `body`, which must be `size` bytes long, in one buffer of that size. A
+ * body that runs past `size` is only counted from there on, so it is refused
+ * (over `maxBytes`) or answered as expired without holding more than `size`.
+ */
+const readBounded = async (body: ReadableStream<Uint8Array>, size: number, maxBytes: number): Promise<Uint8Array> => {
     const reader = body.getReader();
-    const chunks: Uint8Array[] = [];
+    const bytes = new Uint8Array(size);
     let seen = 0;
 
     for (let next = await reader.read(); !next.done; next = await reader.read()) {
+        if (seen < size) {
+            bytes.set(next.value.subarray(0, size - seen), seen);
+        }
+
         seen += next.value.byteLength;
 
         if (seen > maxBytes) {
@@ -83,16 +91,10 @@ const readBounded = async (body: ReadableStream<Uint8Array>, maxBytes: number): 
 
             throw tooLarge(maxBytes);
         }
-
-        chunks.push(next.value);
     }
 
-    const bytes = new Uint8Array(seen);
-    let offset = 0;
-
-    for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
+    if (seen !== size) {
+        throw expired();
     }
 
     return bytes;
@@ -224,11 +226,7 @@ export const storeStagedFile = async (
         throw expired();
     }
 
-    const whole = size <= R2_PART_SIZE ? await readBounded(object.body, maxBytes) : undefined;
-
-    if (whole && whole.byteLength !== size) {
-        throw expired();
-    }
+    const whole = size <= R2_PART_SIZE ? await readBounded(object.body, size, maxBytes) : undefined;
 
     let hash: string;
 

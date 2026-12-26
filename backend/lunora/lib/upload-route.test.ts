@@ -8,6 +8,7 @@ import { R2_PART_SIZE } from "@lunora/storage/upload";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
+import { DigestStreamShim } from "../../test/digest-stream-shim";
 import { fakeBucket } from "../../test/fake-upload-bucket";
 import { stagingKeyFor, stagingPrefixFor, uploadStatePrefixFor } from "./chat-upload-staging";
 import { finalizeStagedReferenceMedia } from "./reference-media-upload";
@@ -249,22 +250,6 @@ describe(handleUploadRequest, () => {
     });
 });
 
-/** `DigestStream` as the finalize reads it: a writable whose `digest` is the SHA-256 of what was written. Node has none. */
-const digestStreamShim = function (algorithm: string) {
-    const chunks: Uint8Array[] = [];
-    const stream = new WritableStream<Uint8Array>({
-        write(chunk) {
-            chunks.push(chunk);
-        },
-    });
-
-    Object.defineProperty(stream, "digest", {
-        get: async () => crypto.subtle.digest(algorithm, Buffer.concat(chunks)),
-    });
-
-    return stream;
-};
-
 /** The storage calls finalize makes, over the same fake bucket the TUS chunks were written to. */
 const finalizeContext = (
     bucket: R2UploadBucket,
@@ -314,7 +299,7 @@ const finalizeContext = (
 
 describe("a reference-media upload, from its create to finalize", () => {
     beforeAll(() => {
-        Object.defineProperty(crypto, "DigestStream", { configurable: true, value: digestStreamShim });
+        Object.defineProperty(crypto, "DigestStream", { configurable: true, value: DigestStreamShim });
     });
 
     it.each([

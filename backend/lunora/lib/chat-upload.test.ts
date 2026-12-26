@@ -350,7 +350,10 @@ describe(finalizeStagedUpload, () => {
         expect(objects.has(staged)).toBe(false);
     });
 
-    it("refuses an object whose streamed bytes pass the cap although R2's size says it is under", async () => {
+    it.each([
+        ["within one part", 1024],
+        ["past one part", 6 * MB],
+    ])("refuses an object whose streamed bytes pass the cap although R2's size says it is under (%s)", async (_, reported) => {
         const ctx = actionContext();
         const big = new Uint8Array(25 * MB + 1);
 
@@ -362,11 +365,12 @@ describe(finalizeStagedUpload, () => {
         ctx.storage.download.mockImplementation(async (key: string, options?: { range?: { length: number; offset: number } }) => {
             const found = await download(key, options);
 
-            return found && { ...found, size: 1024 };
+            return found && { ...found, size: reported };
         });
 
         expect(await codeOf(finalize(ctx, ALICE, UPLOAD))).toBe(CHAT_UPLOAD_TOO_LARGE);
         expect(ctx.storage.store).not.toHaveBeenCalled();
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
         expect(objects.has(staged)).toBe(false);
     });
 
