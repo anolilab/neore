@@ -10,7 +10,7 @@ import { DocumentJobError } from "./document-job-error";
 import { EXTRACTED_TEXT_PREVIEW_BYTES, MAX_EXTRACTED_TEXT_BYTES, utf8Prefix } from "./extracted-text";
 
 /** One multipart part: 8 MiB, over R2's 5 MiB minimum, and the same for every part but the last. */
-export const EXTRACTED_TEXT_PART_BYTES = 8 * 1024 * 1024;
+const EXTRACTED_TEXT_PART_BYTES = 8 * 1024 * 1024;
 
 /** Characters encoded at a time, so a piece of megabytes is never encoded into one buffer. */
 const ENCODE_CHARS = 256 * 1024;

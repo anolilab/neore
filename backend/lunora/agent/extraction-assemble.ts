@@ -37,7 +37,7 @@ export const jobTextKey = (fileId: string, jobId: string): string => `${jobOutpu
 
 export const jobManifestKey = (fileId: string, jobId: string): string => `${jobOutputPrefix(fileId, jobId)}manifest.json`;
 
-export type AssembleStorage = StorageReader & TextObjectStore;
+type AssembleStorage = StorageReader & TextObjectStore;
 
 interface SliceRef {
     from: number;

@@ -20,7 +20,7 @@ export const documentJobIdOf = (file: { extractionJobId?: string }): string | un
 export const JOB_ID_PATTERN = /^[\w-]{1,64}$/u;
 
 /** A file id is a path segment of the Worker's R2 layout (`^[\w:.-]{1,128}$`, and no `..`). */
-export const FILE_ID_PATTERN = /^[\w:.-]{1,128}$/u;
+const FILE_ID_PATTERN = /^[\w:.-]{1,128}$/u;
 
 /**
  * Whether the two ids a message names are safe to build `extracted/<fileId>/<jobId>/` from. A message comes off a queue, so its ids are checked

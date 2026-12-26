@@ -54,12 +54,12 @@ export const JOB_MAX_AGE_MS = 2 * 60 * 60 * 1000 + 30 * 60 * 1000;
  * The lease on the assembly of one job's text, the claim's own expiry: long past any run of it. A run that dies leaves the claim to lapse by itself,
  * and the next check (`reconcileDocumentJob`) asks the Worker again and takes it, so no lapse handler is needed.
  */
-export const DONE_SCOPE = "document-extraction-done";
+const DONE_SCOPE = "document-extraction-done";
 export const DONE_LEASE_MS = 10 * 60 * 1000;
 
 /** A message for an orphan job tells the Worker to stop it at most this often per job (the Worker's `failed: cancelled` then empties its output). */
-export const ORPHAN_SCOPE = "document-job-orphan";
-export const ORPHAN_CANCEL_TTL_MS = 10 * 60 * 1000;
+const ORPHAN_SCOPE = "document-job-orphan";
+const ORPHAN_CANCEL_TTL_MS = 10 * 60 * 1000;
 
 const vMessage = {
     fileId: v.string(),
@@ -559,7 +559,7 @@ export const cancelDocumentJob = internalAction
         return null;
     });
 
-export interface SubmitArgs {
+interface SubmitArgs {
     fileId: Id<"chatFiles">;
     /** The person the flag is read for: the uploader, or whoever asked for the retry. Absent: the gate is closed. */
     userId?: string;
