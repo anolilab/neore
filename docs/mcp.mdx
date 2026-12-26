@@ -72,6 +72,13 @@ Tool names in Neore follow the format `mcp_<ServerName>__<toolName>`, where
 non-alphanumeric characters in the server name are replaced with underscores.
 You don't need to use this format directly — it's handled internally.
 
+## Allowing a tool
+
+A tool that asks first can be allowed for good (**Always allow**), for an hour or for
+today. The permission belongs to the server's name and address. When you rename a
+server, change its address or remove it, its tools ask again. A tool you set to
+**Ask** or **Off** keeps that setting when only the address changes.
+
 ## Which task a call comes from
 
 When a scheduled or manual **task** runs, every tool call it makes to your server, from the task itself or from a sub-agent it started, says so in the request's metadata:
@@ -106,6 +113,9 @@ as regular tool calls.
 
 An app that has nothing to show takes no space: its card collapses to the tool call's row, and opens again if
 the app draws something later.
+
+An app can call only the tools its server offers to apps. A tool a server marks for
+its app only (`_meta.ui.visibility`) is not offered to the AI.
 
 No configuration is required. If an MCP server supports MCP Apps, the UI
 appears automatically when the AI calls a compatible tool.

@@ -22,7 +22,7 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
 - **Off until the person allows a server.** The allow is stored by the server's key (its address, or the connector's slug), so an edited address or
   another server under the same name is not allowed by itself. Two saved servers at one address, or with one name, are both left out.
 - **It only narrows.** On top of the allow: the chat's project choice, the servers turned off for the chat, a teammate's level on a connection, a bot's
-  tools, the person's tool permissions and the organization's cap. A read that fails leaves out, never lets in.
+  tools, the person's tool permissions, the organization's cap and the tools the server declares for its app only. A read that fails leaves out, never lets in.
 - **A tool that is not read-only asks, every time.** An "Always allow" given in a chat, `full` mode and time-boxed allows do not lift that: they were said to
   a chat the person writes in, and an agent on a computer reads files anyone may have written. The person's Ask and Off hold for every tool.
 - **The question is the agent's kind of question** (`session.ts#decide`): in the device window, and on the web and the phone, allow once or reject. The whole

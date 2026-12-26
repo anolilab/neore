@@ -619,8 +619,8 @@ export const schema = defineSchema({
         // Mask the person's sensitive terms in image and video prompts too (`chat/sensitive-terms-store.ts`). Absent = off.
         sensitiveTermsInMedia: v.optional(v.boolean()),
         showTimestamps: v.optional(v.boolean()),
-        // Per-tool permission overrides, keyed `builtin:<tool>` / `mcp:<server>:<tool>`
-        // (see chat/lib/tool-permissions.ts). Absent key = the tool's default mode.
+        // Per-tool permission overrides, keyed as chat/lib/tool-permissions.ts says; a tool of an added server also by its
+        // address for an allow (chat/lib/mcp-tool-key.ts). Absent key = the tool's default mode.
         // Time-boxed allows: permission key -> the epoch ms it lapses (chat/lib/tool-permission-grants.ts).
         // Server-written only; `auth/fields.ts` deliberately omits it, so no client input can set one.
         toolPermissionGrants: v.optional(v.record(v.string(), v.number())),

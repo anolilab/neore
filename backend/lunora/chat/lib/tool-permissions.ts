@@ -32,6 +32,7 @@ import type { MaxThreadMode } from "../../auth/lib/organization-policy";
 import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { LowRiskCheck } from "./low-risk-approval";
 import { lowRiskIneligibleReason } from "./low-risk-approval";
+import { mcpPermissionOwner, storedToolMode } from "./mcp-tool-key";
 import { isSendOrPayKey, isSendOrPayTool } from "./send-pay-tools";
 import type { ToolPermissionGrants } from "./tool-permission-grants";
 import { BUILTIN_TOOLS_NEEDING_A_PERSON, BUILTIN_TOOLS_NOT_HEADLESS } from "./person-tools";
@@ -75,7 +76,7 @@ export const clampToolPermission = (mode: ToolPermissionMode, cap: ToolPermissio
  * Stable preference key for a tool.
  *
  * - built-in:  `builtin:<toolName>`
- * - MCP:       `mcp:<serverName>:<toolName>`
+ * - MCP:       `mcp:<serverName>@<address hash>:<toolName>` (`mcp-tool-key.ts`, which also says how a choice is read back)
  * - connector: `connector:<slug>:<toolName>`
  * - device:    `device:<deviceId>:<toolName>`
  */
@@ -85,6 +86,16 @@ export const toolPermissionKey = (source: ToolSource, toolName: string, owner?: 
     }
 
     return `${source}:${owner ?? ""}:${toolName}`;
+};
+
+/** Describes the tools of one server, a connector or one the person added, by name. */
+export const serverToolDescriptors = async (server: { connectorSlug?: string; name: string; url: string }): Promise<(toolName: string) => ToolDescriptor> => {
+    const source = server.connectorSlug ? "connector" : "mcp";
+    const owner = server.connectorSlug || (await mcpPermissionOwner(server.name, server.url));
+
+    return (toolName) => {
+        return { key: toolPermissionKey(source, toolName, owner), source };
+    };
 };
 
 /**
@@ -348,7 +359,7 @@ export const resolveToolPermissionWithGrant = (
 ): ResolvedToolPermission => {
     const cap = options.permissionCap ?? "auto";
     // A stored "always" for a tool that sends or pays no longer counts: it falls back to the default, which asks.
-    const stored = overrides?.[descriptor.key];
+    const stored = storedToolMode(overrides, descriptor.key);
     const sendsOrPays = isSendOrPayKey(descriptor.key);
     const override = stored === "auto" && sendsOrPays ? undefined : stored;
     const builtinName = descriptor.source === "builtin" ? descriptor.key.slice("builtin:".length) : undefined;
@@ -562,7 +573,7 @@ export const applyToolPermissions = (
         const check =
             options.lowRiskCheck &&
             (options.permissionCap ?? "auto") === "auto" &&
-            lowRiskIneligibleReason(descriptor, isToolPermissionMode(overrides?.[descriptor.key]), options) === null
+            lowRiskIneligibleReason(descriptor, isToolPermissionMode(storedToolMode(overrides, descriptor.key)), options) === null
                 ? options.lowRiskCheck
                 : undefined;
 

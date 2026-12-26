@@ -7,7 +7,6 @@ import type { jsonSchemaValidator, JsonSchemaValidatorResult } from "@modelconte
 import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
 import type { MCPServerConfig } from "./mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./mcp-tools";
-import type { ToolAnnotationHints } from "./tool-permissions";
 
 const CONNECT_TIMEOUT_MS = 10_000;
 
@@ -107,11 +106,13 @@ export const withServerClient = async <T>(config: MCPServerConfig, operation: (c
     return config.oauth ? await retryOnUnauthorized(config.oauth, config, run, renewBearer(config.oauth)) : await run(config);
 };
 
-/** Pages of `tools/list` read while looking for one tool's annotations. */
+/** Pages of `tools/list` read while looking for one tool. */
 export const MAX_TOOL_LIST_PAGES = 10;
 
-/** The annotations the server declares for `toolName`, or undefined when it does not list the tool. */
-export const readToolAnnotations = async (client: SDKClient, toolName: string): Promise<ToolAnnotationHints | undefined> => {
+export type ListedMcpTool = Awaited<ReturnType<SDKClient["listTools"]>>["tools"][number];
+
+/** `toolName` as the server lists it, or undefined when it does not. */
+export const readListedTool = async (client: SDKClient, toolName: string): Promise<ListedMcpTool | undefined> => {
     let cursor: string | undefined;
 
     for (let page = 0; page < MAX_TOOL_LIST_PAGES; page += 1) {
@@ -119,7 +120,7 @@ export const readToolAnnotations = async (client: SDKClient, toolName: string): 
         const tool = listed.tools.find((candidate) => candidate.name === toolName);
 
         if (tool) {
-            return tool.annotations ?? {};
+            return tool;
         }
 
         cursor = listed.nextCursor;
