@@ -2,6 +2,7 @@
 
 import type { DiffLineKind } from "@neore/client-runtime";
 import { diffLineTarget, numberDiffLines } from "@neore/client-runtime";
+import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
@@ -161,27 +162,30 @@ const DiffView = ({
             <pre className="group/diff overflow-x-auto font-mono text-xs leading-5" data-wrap={wrapLines ? "" : undefined}>
                 {/* As wide as the longest line, so a tint does not end where the panel does. */}
                 <code className="block w-max min-w-full group-data-wrap/diff:w-auto">
-                    {rows.map((row, index) => {
-                        const own = copiedUrl !== undefined && fileLink !== undefined && row.target !== null && diffLineUrl(fileLink, row.target) === copiedUrl;
+                    <DiffBlocks as="span" className="block" gutter={3.25} lines={rows}>
+                        {rows.map((row, index) => {
+                            const own =
+                                copiedUrl !== undefined && fileLink !== undefined && row.target !== null && diffLineUrl(fileLink, row.target) === copiedUrl;
 
-                        return (
-                            <DiffRow
-                                alwaysRevealed={coarse}
-                                copiedUrl={own ? copiedUrl : undefined}
-                                fileLink={fileLink}
-                                // A line's position within one comparison is its identity there; another comparison's row at the same position is
-                                // another line, so it is a new row (a focused control on it is not carried over to mean something else).
+                            return (
+                                <DiffRow
+                                    alwaysRevealed={coarse}
+                                    copiedUrl={own ? copiedUrl : undefined}
+                                    fileLink={fileLink}
+                                    // A line's position within one comparison is its identity there; another comparison's row at the same position is
+                                    // another line, so it is a new row (a focused control on it is not carried over to mean something else).
 
-                                index={index}
-                                key={`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}\u{0}${row.target === null ? `#${String(index)}` : `${row.target.side}:${String(row.target.line)}:${row.text}`}`}
-                                onCopy={copy}
-                                onFocusLost={onLinkFocusLost}
-                                onStop={setStop}
-                                row={row}
-                                tabStop={index === stop}
-                            />
-                        );
-                    })}
+                                    index={index}
+                                    key={`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}\u{0}${row.target === null ? `#${String(index)}` : `${row.target.side}:${String(row.target.line)}:${row.text}`}`}
+                                    onCopy={copy}
+                                    onFocusLost={onLinkFocusLost}
+                                    onStop={setStop}
+                                    row={row}
+                                    tabStop={index === stop}
+                                />
+                            );
+                        })}
+                    </DiffBlocks>
                 </code>
             </pre>
             <CopyLinkStatus outcome={outcome} />

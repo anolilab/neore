@@ -11,6 +11,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
@@ -233,48 +234,50 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                 </Button>
             </div>
             <ul aria-label={t`Lines of ${file.path}`} aria-multiselectable="true" className="grid overflow-x-auto font-mono text-xs leading-5" role="listbox">
-                {file.lines.map((line, index) => {
-                    if (!line.selectable) {
+                <DiffBlocks className="grid" gutter={1.5} lines={file.lines}>
+                    {file.lines.map((line, index) => {
+                        if (!line.selectable) {
+                            return (
+                                <li className={cn("px-3 whitespace-pre", LINE_CLASS[line.kind])} key={line.id} role="presentation">
+                                    {line.text}
+                                </li>
+                            );
+                        }
+
+                        const number = line.newNumber ?? line.oldNumber ?? 0;
+                        const isSelected = index >= lo && index <= hi;
+
                         return (
-                            <li className={cn("px-3 whitespace-pre", LINE_CLASS[line.kind])} key={line.id} role="presentation">
-                                {line.text}
+                            <li
+                                aria-label={t`Line ${number}, ${kindWord[line.kind]}: ${line.text}`}
+                                aria-selected={isSelected}
+                                className={cn(
+                                    "focus-visible:ring-ring cursor-pointer scroll-mt-6 px-3 whitespace-pre focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+                                    LINE_CLASS[line.kind],
+                                    isSelected && "bg-linear-to-r from-primary/10 to-primary/10 shadow-[inset_4px_0_0_var(--primary)]",
+                                    commented.has(`${file.path}\u{0}${line.id}`) && "border-l-primary border-l-2",
+                                )}
+                                data-line={line.id}
+                                data-review-hunk={isHunkStart(file, index) ? "" : undefined}
+                                key={line.id}
+                                onClick={(event) => onClick(event, index)}
+                                onFocus={() => setStop(index)}
+                                onKeyDown={(event) => onKeyDown(event, index)}
+                                ref={(element) => {
+                                    if (element) {
+                                        elements.current.set(index, element);
+                                    } else {
+                                        elements.current.delete(index);
+                                    }
+                                }}
+                                role="option"
+                                tabIndex={index === stop ? 0 : -1}
+                            >
+                                <DiffLineContent text={line.text} tokens={tokens.get(line.id)} />
                             </li>
                         );
-                    }
-
-                    const number = line.newNumber ?? line.oldNumber ?? 0;
-                    const isSelected = index >= lo && index <= hi;
-
-                    return (
-                        <li
-                            aria-label={t`Line ${number}, ${kindWord[line.kind]}: ${line.text}`}
-                            aria-selected={isSelected}
-                            className={cn(
-                                "focus-visible:ring-ring cursor-pointer scroll-mt-6 px-3 whitespace-pre focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-                                LINE_CLASS[line.kind],
-                                isSelected && "bg-linear-to-r from-primary/10 to-primary/10 shadow-[inset_4px_0_0_var(--primary)]",
-                                commented.has(`${file.path}\u{0}${line.id}`) && "border-l-primary border-l-2",
-                            )}
-                            data-line={line.id}
-                            data-review-hunk={isHunkStart(file, index) ? "" : undefined}
-                            key={line.id}
-                            onClick={(event) => onClick(event, index)}
-                            onFocus={() => setStop(index)}
-                            onKeyDown={(event) => onKeyDown(event, index)}
-                            ref={(element) => {
-                                if (element) {
-                                    elements.current.set(index, element);
-                                } else {
-                                    elements.current.delete(index);
-                                }
-                            }}
-                            role="option"
-                            tabIndex={index === stop ? 0 : -1}
-                        >
-                            <DiffLineContent text={line.text} tokens={tokens.get(line.id)} />
-                        </li>
-                    );
-                })}
+                    })}
+                </DiffBlocks>
             </ul>
             {mine && range && !mine.composing && (
                 <div className="border-border border-t p-2">
@@ -323,20 +326,23 @@ DiffFileView.displayName = "DiffFileView";
 
 const PlainPatch: FC<{ patch: string }> = ({ patch }) => {
     const tokens = useDiffHighlight(patch);
+    const lines = classifyPatch(patch);
 
     return (
         <pre className="grid overflow-x-auto font-mono text-xs leading-5" data-testid="host-changes-patch">
-            {classifyPatch(patch).map((line, index) => (
-                <span
-                    className={LINE_CLASS[line.kind]}
-                    data-diff-file={line.text.startsWith("diff --git ") ? line.text.split(" b/").at(-1) : undefined}
-                    key={line.id}
-                    tabIndex={line.text.startsWith("diff --git ") ? -1 : undefined}
-                >
-                    <DiffLineContent text={line.text} tokens={tokens[index]} />
-                    {"\n"}
-                </span>
-            ))}
+            <DiffBlocks as="span" className="grid" gutter={0} lines={lines}>
+                {lines.map((line, index) => (
+                    <span
+                        className={LINE_CLASS[line.kind]}
+                        data-diff-file={line.text.startsWith("diff --git ") ? line.text.split(" b/").at(-1) : undefined}
+                        key={line.id}
+                        tabIndex={line.text.startsWith("diff --git ") ? -1 : undefined}
+                    >
+                        <DiffLineContent text={line.text} tokens={tokens[index]} />
+                        {"\n"}
+                    </span>
+                ))}
+            </DiffBlocks>
         </pre>
     );
 };
