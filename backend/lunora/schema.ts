@@ -995,7 +995,7 @@ export const schema = defineSchema({
      * (`agent/files.ts#discardFileRow`), and before a store uploads to its own new key (`useExistingFile`'s `uploadKey`), which
      * the row that store writes takes back (`addFile`). It goes once the object delete returned (`deleteStoredObjects`); the sweep
      * deletes again every record past `deleteAfter` (`retryObjectDeletes`), so a failed delete or a store that died never leaves
-     * bytes behind.
+     * bytes behind. Any other object whose delete failed is recorded here too (`lib/storage-cleanup.ts#deleteObjects`).
      */
     chatFileObjectDeletes: defineTable({
         /** The sweep takes the record up after this; a store's claim sets it beyond any sweep. */
@@ -3115,6 +3115,12 @@ export const schema = defineSchema({
         .index("by_page", ["pageId"]),
 
     pageInvites: defineTable({
+        /**
+         * The id the person accepted under, which what they write on the page carries: a guest's merge re-points `acceptedBy` and not those
+         * rows. A spent invite is the lasting record of who may have written on whose shard, also once the grant is gone: the account
+         * erasure finds those shards by it (`pages/gdpr.ts`).
+         */
+        acceptedAs: v.optional(v.string()),
         acceptedAt: v.optional(v.number()),
         acceptedBy: v.optional(v.string()),
         createdAt: v.number(),
@@ -3132,7 +3138,9 @@ export const schema = defineSchema({
         .index("by_tokenHash", ["tokenHash"])
         .index("by_page", ["pageId"])
         // The open invites to a person's pages (`shared-items/sources.ts`).
-        .index("by_owner", ["ownerId"]),
+        .index("by_owner", ["ownerId"])
+        // The pages of others a person joined (`pages/gdpr.ts`).
+        .index("by_accepted_by", ["acceptedBy"]),
 
     pagePresence: defineTable({
         isEditing: v.boolean(),
@@ -5427,6 +5435,10 @@ export const schema = defineSchema({
         .index("by_invite_token", ["inviteToken"])
         // An owner's pending invites, for the share card pass that finds a chat whose card never got its gate (`agent/share-card-jobs.ts#discoverShareCards`).
         .index("by_owner", ["ownerId"])
+        // Every other way an invite names a person, for the account erasure (`agent/gdpr.ts#eraseThreadInvitesForUser`).
+        .index("by_accepted_by", ["acceptedBy"])
+        .index("by_invited_by", ["invitedBy"])
+        .index("by_invited_email", ["invitedEmail"])
         .relations((r) => {
             return {
                 thread: r.one("threads", { field: "threadId" }),

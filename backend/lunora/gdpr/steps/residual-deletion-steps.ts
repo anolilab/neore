@@ -50,6 +50,7 @@ import {
     eraseChatFileThreadsForUser,
     eraseStreamingMessagesForUser,
     eraseGrantRevisionsForUser,
+    eraseThreadInvitesForUser,
     eraseThreadSummariesForUser,
 } from "../../agent/gdpr";
 import { eraseSubAgentRunsForUser } from "../../sub-agents/gdpr";
@@ -399,6 +400,26 @@ export const deleteUserIntegrations = internalMutation
                 sessions.hasMore,
         };
     });
+
+/**
+ * What starts a run from outside: routines (a schedule, a webhook, a watched event) and messenger connections. Early in the erasure, as tasks are,
+ * so none makes a chat behind the walk that deletes them; {@link deleteUserIntegrations} takes what is written meanwhile.
+ */
+export const stopUserInboundRuns = internalMutation
+    .input({ userId: v.string() })
+    .output(vBatchResult)
+    .mutation(async ({ args: { userId }, ctx: context }): Promise<BatchResult> => {
+        const triggers = await eraseTriggersForUser(context, userId);
+        const connections = await eraseMessengerConnectionsForUser(context, userId);
+
+        return { hasMore: triggers.hasMore || connections.hasMore };
+    });
+
+/** One batch of the chat invites that name the user, on anyone's chat (`agent/gdpr.ts`). */
+export const deleteUserThreadInvites = internalMutation
+    .input({ userEmail: v.string(), userId: v.string() })
+    .output(vBatchResult)
+    .mutation(async ({ args, ctx: context }): Promise<BatchResult> => await eraseThreadInvitesForUser(context, args));
 
 /**
  * Workflow-builder data. By `userId` for what the user did anywhere, and by

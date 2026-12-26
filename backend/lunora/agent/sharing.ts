@@ -468,7 +468,7 @@ export const undoInviteGrant = internalMutation
     });
 
 /**
- * Revokes a page of a thread's pending invites, then removes its share grants, then (`purge`) its grant revisions, within
+ * Revokes a page of a thread's pending invites (`purge`: deletes every invite, whose address outlives its use), then removes its share grants, then (`purge`) its grant revisions, within
  * {@link GRANT_PAGE_STATEMENTS} of the invocation's D1 queries: each page read is one, a removal
  * {@link REMOVE_GRANT_STATEMENTS}, a purged grant, a revision or an invite {@link WRITE_STATEMENTS}. `true` when none of them is left. A
  * trashed chat's grants advance their revisions as any removal does, so a grant given again after a restore continues
@@ -477,7 +477,7 @@ export const undoInviteGrant = internalMutation
  * replica that lags a fresh grant would leave it behind.
  *
  * The invites go first: an accept writes its grant and then marks the invite used. Marked before this revoked it, its grant is there for the
- * read below; marked after, the mark is refused and the accept takes its grant back (`chat/sharing.ts#acceptThreadInvite`).
+ * read below; marked after, or with the invite gone, the mark is refused and the accept takes its grant back (`chat/sharing.ts#acceptThreadInvite`).
  */
 export const revokeThreadGrantsPage = async (ctx: Pick<MutationCtx, "db" | "now">, threadId: Id<"threads">, purge: boolean): Promise<boolean> => {
     const cost = purge ? WRITE_STATEMENTS : REMOVE_GRANT_STATEMENTS;
@@ -490,18 +490,26 @@ export const revokeThreadGrantsPage = async (ctx: Pick<MutationCtx, "db" | "now"
     }
 
     const inviteRoom = Math.floor((left - 1) / WRITE_STATEMENTS);
-    const invites = await ctx.db.threadInvites.findMany({ consistency: "primary", limit: inviteRoom + 1, where: { status: "pending", threadId } });
-    const pending = invites.page.slice(0, inviteRoom);
+    const invites = await ctx.db.threadInvites.findMany({
+        consistency: "primary",
+        limit: inviteRoom + 1,
+        where: { threadId, ...(!purge && { status: "pending" }) },
+    });
+    const ended = invites.page.slice(0, inviteRoom);
 
-    for (const invite of pending) {
-        await ctx.db.patchIf("threadInvites", invite._id, { patch: { status: "revoked" }, where: { status: "pending" } });
+    for (const invite of ended) {
+        if (purge) {
+            await ctx.db.delete("threadInvites", invite._id);
+        } else {
+            await ctx.db.patchIf("threadInvites", invite._id, { patch: { status: "revoked" }, where: { status: "pending" } });
+        }
     }
 
     if (invites.page.length > inviteRoom) {
         return false;
     }
 
-    left -= 1 + WRITE_STATEMENTS * pending.length;
+    left -= 1 + WRITE_STATEMENTS * ended.length;
 
     const grantRoom = Math.floor((left - 1) / cost);
 
@@ -733,11 +741,9 @@ export const getThreadInvitesWithAccessCheckHandler = async (
     context: QueryContext,
     args: { threadId: Id<"threads">; unlockProof?: string | null; userId: string },
 ) => {
-    // Pending invites carry their bearer `inviteToken`, and redeeming one grants
-    // its permission — so listing them is an ADMIN capability (owner or live
-    // admin grant), exactly like `createThreadInvite`. It used to admit any
-    // grantee and, via `isPublic`, any signed-in caller, which let a read-only
-    // viewer lift a pending admin token and escalate.
+    // Invites hold the addresses they were sent to and their bearer `inviteToken` (which `chat/sharing.ts#getThreadInvites`
+    // leaves out of its answer), so listing them is an ADMIN capability (owner or live admin grant), exactly like
+    // `createThreadInvite`.
     const access = await resolveThreadReadAccess(context, args.threadId, args.userId, args.unlockProof);
 
     if (access?.kind !== "full" || !meetsThreadPermission(access.permission, "admin")) {
@@ -814,6 +820,11 @@ export const updateThreadInvite = internalMutation
     .output(v.object({ acceptedBy: v.optional(v.string()), applied: v.boolean(), status: v.from(vInviteStatus) }))
     .mutation(async ({ args, ctx }) => {
         const invite = storedRow(await ctx.db.threadInvites.findFirst({ where: { _id: args.inviteId } }));
+
+        // Deleted with its chat since the caller read it: as good as revoked, and an accept must hear so to take its grant back.
+        if (!invite && args.onlyPending === true) {
+            return { applied: false, status: "revoked" as const };
+        }
 
         assert(invite, `Thread invite ${args.inviteId} not found`);
 

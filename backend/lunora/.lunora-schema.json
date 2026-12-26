@@ -19483,6 +19483,12 @@
     "pageInvites": {
       "commitOrdered": false,
       "fields": {
+        "acceptedAs": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "acceptedAt": {
           "kind": "number",
           "nullable": false,
@@ -19599,6 +19605,12 @@
         }
       },
       "indexes": {
+        "by_accepted_by": {
+          "fields": [
+            "acceptedBy"
+          ],
+          "unique": false
+        },
         "by_owner": {
           "fields": [
             "ownerId"
@@ -40127,9 +40139,27 @@
         }
       },
       "indexes": {
+        "by_accepted_by": {
+          "fields": [
+            "acceptedBy"
+          ],
+          "unique": false
+        },
         "by_invite_token": {
           "fields": [
             "inviteToken"
+          ],
+          "unique": false
+        },
+        "by_invited_by": {
+          "fields": [
+            "invitedBy"
+          ],
+          "unique": false
+        },
+        "by_invited_email": {
+          "fields": [
+            "invitedEmail"
           ],
           "unique": false
         },

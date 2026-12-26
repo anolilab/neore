@@ -53,6 +53,7 @@ import { systemDb } from "../lib/rls/scope";
 import { readPasscodeRow } from "./thread-passcode";
 import { deleteKnowledgeLinksOfThread } from "../knowledge/gdpr";
 import { deleteDocumentsOfThread } from "./thread-documents";
+import { deleteSuggestionsOfThread } from "./thread-suggestions";
 import { deleteDecksOfThread } from "../chat/slides/thread-decks";
 import { deleteVariablesOfThread } from "../prompts/thread-variables";
 import { deleteSandboxSessionsOfThread } from "../sandbox/gdpr";
@@ -914,13 +915,14 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             return { cursor: CONTINUED, isDone: false };
         }
 
-        // Its canvas documents, slide decks and the variable values typed into its prompts: what the person made in it, one batch of each
-        // per call as the rows above. Then what its runs left in other modules: browser and sandbox sessions with their logs, the links to
-        // knowledge collections and the log of skills run in it.
+        // Its canvas documents, slide decks, the variable values typed into its prompts and the replies suggested from its text, one batch
+        // of each per call as the rows above. Then what its runs left in other modules: browser and sandbox sessions with their logs, the
+        // links to knowledge collections and the log of skills run in it.
         const work = [
             await deleteDocumentsOfThread(context, args.threadId),
             await deleteDecksOfThread(context, args.threadId),
             await deleteVariablesOfThread(context, args.threadId),
+            await deleteSuggestionsOfThread(context, args.threadId),
             await deleteBrowserSessionsOfThread(context, args.threadId),
             await deleteSandboxSessionsOfThread(context, args.threadId),
             await deleteKnowledgeLinksOfThread(context, args.threadId),
