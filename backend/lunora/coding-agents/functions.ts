@@ -447,6 +447,11 @@ const insertRun = async (ctx: MutationCtx, args: NewRun): Promise<{ error: strin
         return { error: problem };
     }
 
+    // A run that outlived its chat's deletion starts nothing: the delete has passed, and nothing would delete this run.
+    if (args.threadId !== undefined && (await threadIsGone(ctx, args.threadId))) {
+        return { error: "This chat was deleted" };
+    }
+
     const { now } = ctx;
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: every caller passes the run's owner from the server side (startSetupFix: ctx.user.userId; a task: its owner from the claim; the chat tool: the authenticated user). createRun is internal.
     const runId = await ctx.db.insert("codingAgentRuns", {
@@ -473,6 +478,19 @@ const insertRun = async (ctx: MutationCtx, args: NewRun): Promise<{ error: strin
     await ctx.scheduler.runAfter(RUN_TIMEOUT_MS + REAPER_GRACE_MS, internal.coding_agents.execute.reapRun, { runId });
 
     return { runId };
+};
+
+/** Whether the chat a run names is deleted or being deleted; an id that names no chat at all is left to the caller. */
+const threadIsGone = async (ctx: Pick<MutationCtx, "db">, threadId: string): Promise<boolean> => {
+    const id = ctx.db.normalizeId("threads", threadId);
+
+    if (id === null) {
+        return false;
+    }
+
+    const thread = await ctx.db.get("threads", id);
+
+    return thread === null || thread.deletingAt !== undefined;
 };
 
 export const createRun = internalMutation

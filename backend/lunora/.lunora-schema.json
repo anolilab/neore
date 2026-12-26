@@ -9412,6 +9412,12 @@
           ],
           "unique": false
         },
+        "by_threadId": {
+          "fields": [
+            "threadId"
+          ],
+          "unique": false
+        },
         "by_user_and_createdAt": {
           "fields": [
             "userId",
