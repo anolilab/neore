@@ -70,6 +70,7 @@ import { eraseProjectRepositories, eraseProjectRepositoriesForUser } from "../..
 import { eraseBotsForUser } from "../../bots/gdpr";
 import { eraseFeedbackForUser } from "../../feedback/gdpr";
 import { eraseTriggersForUser } from "../../triggers/gdpr";
+import { anonymiseAuditLogOf } from "../../admin/gdpr";
 import { eraseSandboxSessionsForUser } from "../../sandbox/gdpr";
 import { eraseMessengerConnectionsForUser } from "../../messenger/gdpr";
 import { queueOrganizationBillingCancel, teamBillingOnAccountDeletion } from "../../billing/gdpr";
@@ -476,6 +477,12 @@ export const anonymiseGatewayUsageDeductions = internalMutation
     .input({ userId: v.string() })
     .output(vBatchResult)
     .mutation(async ({ args: { userId }, ctx: context }): Promise<BatchResult> => await anonymiseGatewayUsage(context, userId));
+
+/** The admin audit log keeps its entries and loses who they name: one batch of the entries about the person or by them (`admin/gdpr.ts`). */
+export const anonymiseAdminAuditLog = internalMutation
+    .input({ userId: v.string() })
+    .output(vBatchResult)
+    .mutation(async ({ args: { userId }, ctx: context }): Promise<BatchResult> => await anonymiseAuditLogOf(context, userId));
 
 /**
  * The identity side in D1 that `deleteAuthRecords` leaves behind: 2FA,

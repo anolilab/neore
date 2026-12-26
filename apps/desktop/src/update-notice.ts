@@ -137,19 +137,20 @@ export const clearPendingUpdate = (file: string): void => {
 };
 
 /**
- * The record of one start. Only its first outcome counts: the updater reports one failure both as an `error` event and as a
- * rejected promise. `failed` answers whether to tell the person now; `succeeded` ends the streak.
+ * The record of one start, which can look for updates many times. It counts as failed once, however many looks fail (the updater also reports
+ * one failure both as an `error` event and as a rejected promise), and as good from the first look that works. `failed` answers
+ * whether to tell the person now; `succeeded` ends the streak.
  */
 export const createUpdateStart = (file: string): { failed: () => boolean; succeeded: () => void } => {
-    let settled = false;
+    let outcome: "failed" | "good" | undefined;
 
     return {
         failed: () => {
-            if (settled) {
+            if (outcome !== undefined) {
                 return false;
             }
 
-            settled = true;
+            outcome = "failed";
 
             const { next, notify } = countFailedStart(parseUpdateFailures(read(file)));
 
@@ -158,11 +159,11 @@ export const createUpdateStart = (file: string): { failed: () => boolean; succee
             return notify;
         },
         succeeded: () => {
-            if (settled) {
+            if (outcome === "good") {
                 return;
             }
 
-            settled = true;
+            outcome = "good";
             rmSync(file, { force: true });
         },
     };
