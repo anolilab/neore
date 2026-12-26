@@ -110,7 +110,7 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acp_worktrees: Vec<AcpWorktree>,
     /// The folders with worktrees that an agent's update took the approval of. It approves nothing: it only keeps those worktrees
-    /// registered until a folder is approved again (`acp_worktree.rs`).
+    /// registered until that agent is approved for the folder again (`acp_worktree.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acp_updated_folders: Vec<UpdatedFolder>,
     /// What the person switched on for each approved folder, by folder id. Off unless set in the local window; a

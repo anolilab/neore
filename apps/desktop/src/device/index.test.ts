@@ -3247,6 +3247,33 @@ describe("registry channels (the device window)", () => {
         expect(JSON.parse(String(core.acpInstall.mock.calls[0]?.[0]))).toMatchObject({ key: "amp-acp", sha256: SHA, version: "0.10.0" });
     });
 
+    it("take the rows of a folder that lost its approval off the cleanup card", async () => {
+        const worktree = { branch: "neore/0a1b2c3d", containerDev: "1", containerIno: "2", createdAt: 1, folderId: "f1", id: "0a1b2c3d", path: "/code/repo.neore-worktrees/0a1b2c3d", threadId: "t1" };
+        const viewWith = (consents: object[]): string => JSON.stringify({ agents: [], consents, envNames: [], worktrees: [worktree] });
+
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "desk-1", platform: "macos" }));
+        registryFetch.mockImplementation(async (input: URL | string) => {
+            if (String(input) === REGISTRY_URL) {
+                return registryBody();
+            }
+
+            return String(input).endsWith("hosts/worktree-state") ? Response.json({ answers: [{ id: worktree.id, state: "unknown" }] }) : new Response("archive bytes");
+        });
+        // The look at launch would clear the rows as well: it is over before the install.
+        await Promise.all(startCleanups);
+        core.acpView.mockReturnValue(viewWith([{ agentKey: "amp-acp", folderId: "f1", folderLabel: "repo", folderPath: "/code/repo" }]));
+
+        await expect(invoke(LOCAL_CHANNEL.acpWorktreeRunCleanup, localEvent(), Date.UTC(2027, 0, 5))).resolves.toMatchObject({ unlinked: [{ id: worktree.id }] });
+
+        await invoke(LOCAL_CHANNEL.acpRegistrySearch, localEvent(), "");
+        core.acpView.mockReturnValue(viewWith([]));
+        await invoke(LOCAL_CHANNEL.acpRegistryInstall, localEvent(), "amp-acp", "0.10.0");
+
+        await vi.waitFor(() => {
+            expect(invoke(LOCAL_CHANNEL.acpWorktreeCleanup, localEvent())).toMatchObject({ unlinked: [] });
+        });
+    });
+
     it("install nothing on a no, for a version the registry does not list, or before a search", async () => {
         await expect(invoke(LOCAL_CHANNEL.acpRegistryInstall, localEvent(), "amp-acp", "0.10.0")).rejects.toThrow("Search the registry again");
 

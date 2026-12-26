@@ -11,6 +11,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -83,6 +84,15 @@ pub struct AcpWorktree {
 pub struct UpdatedFolder {
     pub agent_key: String,
     pub folder_id: String,
+    /// Canonical, from the approval that went: an entry goes when the folder is no longer there.
+    pub folder_path: String,
+}
+
+/// Forgets what an update of `agent_key` had kept for the folder: the person withdrew the agent from it.
+pub(crate) fn forget_updated_folder(settings: &mut Settings, agent_key: &str, folder_id: &str) {
+    settings
+        .acp_updated_folders
+        .retain(|folder| !(folder.agent_key == agent_key && folder.folder_id == folder_id));
 }
 
 /// What the main process says about a worktree git just made. No path: [`worktree_path`] makes it.
@@ -552,7 +562,8 @@ fn start_handoff(value: &Value) -> Result<StartHandoff, String> {
 
 /// Drops every approval of an agent whose program an update replaced. The person did not withdraw the folders, and a worktree
 /// that is forgotten is a folder on disk nobody can use or remove, so a folder that has some is remembered: [`prune`] keeps
-/// its worktrees until it is approved again. They cover no session meanwhile, since [`covered`] asks for an approval.
+/// its worktrees until this agent is approved for it again. They cover no session meanwhile, since [`covered`] asks for an
+/// approval.
 pub(crate) fn drop_updated_approvals(settings: &mut Settings, agent_key: &str) {
     let Settings {
         acp_consents,
@@ -573,6 +584,7 @@ pub(crate) fn drop_updated_approvals(settings: &mut Settings, agent_key: &str) {
             acp_updated_folders.push(UpdatedFolder {
                 agent_key: consent.agent_key.clone(),
                 folder_id: consent.folder_id.clone(),
+                folder_path: consent.folder_path.clone(),
             });
         }
 
@@ -590,10 +602,19 @@ pub(crate) fn drop_agent_approvals(settings: &mut Settings, agent_key: &str) {
         .retain(|folder| folder.agent_key != agent_key);
 }
 
+/// Whether the folder is still the one that was approved. One that cannot be looked at (no access) is taken to be.
+fn still_there(folder_path: &str) -> bool {
+    match fs::canonicalize(folder_path) {
+        Ok(found) => found.is_dir() && found == Path::new(folder_path),
+        Err(error) => !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory),
+    }
+}
+
 /// Drops what the approvals no longer back: switches and worktrees of a folder no agent is approved for. Called by every
-/// change of the approvals, so the registry never names a folder the person withdrew. A switch that is only turned off
-/// keeps its worktrees: they are still on disk, and the local window lists and removes them. The worktrees of a folder
-/// whose approval went with an agent's update stay too ([`drop_updated_approvals`]); its switches do not.
+/// change of the approvals. A switch that is only turned off keeps its worktrees: they are still on disk, and the local
+/// window lists and removes them. The worktrees of a folder an agent's update took the approval of stay too, whatever other
+/// agent is withdrawn from it ([`drop_updated_approvals`]), until that agent is approved for the folder again or the folder
+/// is gone; its switches do not.
 pub(crate) fn prune(settings: &mut Settings) {
     let approved = |folder_id: &str| {
         settings
@@ -612,7 +633,11 @@ pub(crate) fn prune(settings: &mut Settings) {
     let updated: Vec<UpdatedFolder> = settings
         .acp_updated_folders
         .iter()
-        .filter(|folder| !approved(&folder.folder_id))
+        .filter(|folder| {
+            !settings.acp_consents.iter().any(|consent| {
+                consent.agent_key == folder.agent_key && consent.folder_id == folder.folder_id
+            }) && still_there(&folder.folder_path)
+        })
         .cloned()
         .collect();
     let worktrees: Vec<AcpWorktree> = settings

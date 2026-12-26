@@ -2519,6 +2519,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             await state.acp?.closeUnapproved(view);
             // Only now, with nothing running from it, does the old version's folder go.
             requireCore().acpInstallPrune(key);
+            // The cleanup lists no worktree of a folder that lost its approval: the window's rows follow.
+            runCleanup();
         }
 
         return view;

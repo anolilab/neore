@@ -27,8 +27,8 @@ use crate::acp_question::{
     PendingView as QuestionView, QuestionRequest, Waiting as QuestionWaiting,
 };
 use crate::acp_worktree::{
-    consent_for, consent_for_id, drop_agent_approvals, project_trusted, prune, trust_project,
-    AcpWorktree, FolderFeatures,
+    consent_for, consent_for_id, drop_agent_approvals, forget_updated_folder, project_trusted,
+    prune, trust_project, AcpWorktree, FolderFeatures,
 };
 pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
@@ -687,6 +687,7 @@ impl DeviceState {
                     settings
                         .acp_consents
                         .retain(|c| !(c.agent_key == agent_key && c.folder_id == folder_id));
+                    forget_updated_folder(settings, &agent_key, &folder_id);
                 }
                 AcpUpdate::SetEnv {
                     agent_key,
