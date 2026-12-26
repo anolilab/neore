@@ -1,0 +1,10 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ESNext", "DOM"],
+        "moduleResolution": "bundler",
+        "noEmit": true,
+        "types": []
+    },
+    "include": ["src"]
+}

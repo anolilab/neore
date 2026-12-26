@@ -33,6 +33,8 @@ export const requireOwnSession = async (
     return {
         impersonated: false,
         kind: "session",
+        startedAt: session.authenticatedAt ?? session.createdAt,
+        ...(session.secondFactorAt !== undefined && { secondFactorAt: session.secondFactorAt }),
         ...((session.secondFactorKind === "passkey" || session.secondFactorKind === "totp") && { secondFactorKind: session.secondFactorKind }),
         ...(session.signInMethod && { signInMethod: session.signInMethod }),
         ...(session.ssoOrganizationId && { ssoOrganizationId: session.ssoOrganizationId }),

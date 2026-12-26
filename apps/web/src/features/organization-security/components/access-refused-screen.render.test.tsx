@@ -210,6 +210,42 @@ describe("the screen of a refused sign-in", () => {
         expect(state.navigate).toHaveBeenCalledWith("/auth/sign-out");
     });
 
+    it("signs a person whose sign-in is too old out, and back to their page", async () => {
+        const user = userEvent.setup();
+
+        vi.stubGlobal("location", { hash: "", pathname: "/chat/t1", reload, search: "" });
+        state.standing.current = refused("session_expired");
+        renderScreen();
+
+        await user.click(await screen.findByRole("button", { name: "Sign in again" }));
+        expect(state.navigate).toHaveBeenCalledWith("/auth/sign-out?redirectTo=%2Fchat%2Ft1");
+    });
+
+    it("tells a person outside the network where they are, with no way out of the organization and no code to enter", async () => {
+        const user = userEvent.setup();
+
+        state.standing.current = refused("ip_address", { address: "198.51.100.24", twoFactorEnabled: true });
+        renderScreen();
+
+        await screen.findByText("you are at 198.51.100.24", { exact: false });
+        expect(screen.getAllByRole("button").map((button) => button.textContent)).toStrictEqual(["Sign out", "Try again"]);
+        await user.click(screen.getByRole("button", { name: "Try again" }));
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets an owner in from outside with a code", async () => {
+        const user = userEvent.setup();
+        const refusal = { acceptsSecondFactor: true, organizationId: "org-1", organizationName: "Acme", reason: "ip_address" };
+
+        state.standing.current = refused("ip_address", { address: null, refusals: [refusal], twoFactorEnabled: true });
+        state.verifyTotp.mockResolvedValue({});
+        renderScreen();
+
+        await user.type(await screen.findByLabelText("Code from your authenticator app"), "123456");
+        await user.click(screen.getByRole("button", { name: "Confirm code" }));
+        await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    });
+
     it("lets an owner use a code instead, for when the provider is down", async () => {
         const user = userEvent.setup();
         const refusal = { acceptsSecondFactor: true, organizationId: "org-1", organizationName: "Acme", providerId: "org-sso-org-1", reason: "sso" };

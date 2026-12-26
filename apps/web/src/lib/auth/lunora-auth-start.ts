@@ -4,6 +4,8 @@ import type { SessionAuthStatus } from "@neore/client-runtime";
 import { installBearer, isRetryableStatus } from "@neore/client-runtime";
 import React from "react";
 
+import { sendForVisitor, visitorFetch } from "./visitor-fetch";
+
 /**
  * Deadline for one proxied auth call. Without one a single stuck upstream
  * connection hung the request forever (a `has-permission` call never answered,
@@ -259,7 +261,7 @@ export const fetchSessionToken = async (siteUrl: string, headers: Headers, optio
 
         try {
             // Same deadline as the proxy: a hung token fetch would stall every SSR render.
-            response = await fetch(url, { headers, signal: AbortSignal.timeout(AUTH_PROXY_TIMEOUT_MS) });
+            response = await sendForVisitor(url, { headers, signal: AbortSignal.timeout(AUTH_PROXY_TIMEOUT_MS) }, headers);
         } catch {
             return failed(cacheKey);
         }
@@ -317,7 +319,7 @@ export const fetchSessionToken = async (siteUrl: string, headers: Headers, optio
 };
 
 const setupClient = (options: ClientOptions): LunoraClient => {
-    const client = new LunoraClient({ url: options.lunoraUrl });
+    const client = new LunoraClient({ fetch: visitorFetch, url: options.lunoraUrl });
 
     if (options.token !== undefined) {
         installBearer(client, options.token);
@@ -343,15 +345,19 @@ const proxyHandler = async (request: Request, options: { lunoraSiteUrl: string }
     headers.set("host", new URL(options.lunoraSiteUrl).host);
 
     try {
-        return await fetch(nextUrl, {
-            body: request.body,
-            // @ts-expect-error - duplex is required for streaming request bodies in modern fetch
-            duplex: "half",
-            headers,
-            method: request.method,
-            redirect: "manual",
-            signal: AbortSignal.timeout(AUTH_PROXY_TIMEOUT_MS),
-        });
+        return await sendForVisitor(
+            nextUrl,
+            {
+                body: request.body,
+                // @ts-expect-error - duplex is required for streaming request bodies in modern fetch
+                duplex: "half",
+                headers,
+                method: request.method,
+                redirect: "manual",
+                signal: AbortSignal.timeout(AUTH_PROXY_TIMEOUT_MS),
+            },
+            request.headers,
+        );
     } catch (error) {
         if (error instanceof DOMException && error.name === "TimeoutError") {
             return Response.json({ code: "AUTH_UPSTREAM_TIMEOUT", message: "The auth service did not answer in time." }, { status: 504 });

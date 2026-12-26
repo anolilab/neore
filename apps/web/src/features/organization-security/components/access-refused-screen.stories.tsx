@@ -11,8 +11,9 @@ import AccessRefusedScreen from "./access-refused-screen";
 
 const { getMySignInStanding } = api.organization_security.functions;
 
-const refused = (reason: "two_factor" | "two_factor_setup", hasPassword = true): LunoraFixture =>
+const refused = (reason: "ip_address" | "session_expired" | "two_factor" | "two_factor_setup", hasPassword = true): LunoraFixture =>
     lunora(getMySignInStanding, {
+        address: "198.51.100.24",
         email: "ada@example.com",
         hasPassword,
         refusals: [{ organizationId: ORGANIZATION.id, organizationName: ORGANIZATION.name, reason }],
@@ -47,6 +48,7 @@ export const EnterCode: Story = {
 export const SingleSignOn: Story = {
     parameters: handlersFor(
         lunora(getMySignInStanding, {
+            address: "198.51.100.24",
             email: "ada@example.com",
             hasPassword: true,
             refusals: [{ organizationId: ORGANIZATION.id, organizationName: ORGANIZATION.name, providerId: "org-sso-acme", reason: "sso" }],
@@ -55,6 +57,38 @@ export const SingleSignOn: Story = {
     ),
     play: async ({ canvasElement }) => {
         await within(canvasElement).findByRole("button", { name: "Continue to sign-in" }, WAIT);
+    },
+};
+
+/** Outside the organization's network. */
+export const OtherNetwork: Story = {
+    parameters: handlersFor(refused("ip_address")),
+    play: async ({ canvasElement }) => {
+        await within(canvasElement).findByRole("heading", { name: "Not from this network" }, WAIT);
+    },
+};
+
+/** The same for an owner, who has a way in to correct the list. */
+export const OtherNetworkAsOwner: Story = {
+    parameters: handlersFor(
+        lunora(getMySignInStanding, {
+            address: "198.51.100.24",
+            email: "ada@example.com",
+            hasPassword: true,
+            refusals: [{ acceptsSecondFactor: true, organizationId: ORGANIZATION.id, organizationName: ORGANIZATION.name, reason: "ip_address" }],
+            twoFactorEnabled: true,
+        }),
+    ),
+    play: async ({ canvasElement }) => {
+        await within(canvasElement).findByRole("button", { name: "Confirm code" }, WAIT);
+    },
+};
+
+/** Signed in longer ago than the organization allows. */
+export const TooLongAgo: Story = {
+    parameters: handlersFor(refused("session_expired")),
+    play: async ({ canvasElement }) => {
+        await within(canvasElement).findByRole("button", { name: "Sign in again" }, WAIT);
     },
 };
 

@@ -317,6 +317,25 @@ With a [verified domain](#company-domains-and-single-sign-on), an owner can turn
   alias you set up for them is another address to Neore.
 - If the domain is no longer verified, nobody new can join. Members stay.
 
+### Session Length and Allowed Addresses
+
+An owner can limit how long a sign-in lasts and where members work from: Settings → Organization → **Session length and network**. If you do not see it, the feature
+is not available for your organization yet. Both apply to a member's whole account.
+
+**Sign in again after**: from 8 hours to 30 days after signing in, a member has to sign in again, on every device and in every app, however much they used it. It
+starts with the next click: whoever signed in longer ago is asked right away. API keys, paired computers and work that is running go on.
+
+**Allowed IP addresses**: a list of public addresses or ranges, such as `203.0.113.0/24` or `2001:db8:1::/48`. From anywhere else Neore opens nothing, also with an API key or
+from a paired computer. The phone app and the browser extension sign the member out there.
+
+- You can save a list only from an address that is in it. **Add this address** adds the one you are at. Use the address your network has on the internet, not a private one such
+  as `192.168.0.1`.
+- **If the list is wrong**, an owner can still get in from anywhere for an hour with a two-factor code. Set two-factor up on your own account first: from outside the list you
+  cannot do it any more. Without it, our support can reset the rules.
+- From outside, a member cannot leave the organization. An owner can remove them.
+- What goes on: a reply that is already being written, a view that is already open (up to 15 minutes), model calls of a coding agent that is running (up to 8 hours), scheduled tasks, and
+  messages from a connected messenger.
+
 ### User Provisioning (SCIM)
 
 Your company directory (Okta, Microsoft Entra, or any other that speaks SCIM 2.0) can tell Neore who works for you. An owner connects it in Settings → Organization →

@@ -15,7 +15,8 @@ minutes. The reader needs the session row for the rules anyway, so it now also e
 
 Membership grants nothing by itself, and a chat of an organization lives on its author's shard among that person's other chats. A rule that held only
 while the organization is active would be passed by switching to the personal space and opening the same chat. So a member's whole account is held to
-the rule, the refused screen says so, and leaving the organization is always possible from it.
+the rule, the refused screen says so, and leaving the organization is possible from it. Not when it is refused for its address or its age: whoever holds a stolen
+sign-in would leave first and then read the chats. The person can sign in again, connect to the network, or ask an owner to remove them.
 
 ## Why credentials are judged by the account
 
@@ -27,6 +28,25 @@ link to the installation's identity provider. New ones can only be made from a s
 `/two-factor/verify-totp` with a session cookie confirms a code without a challenge, and better-auth neither counts nor locks there. Someone with a stolen
 magic link could guess codes against it. The guard counts the attempt before the code is checked (so parallel guesses cannot share one count), locks after ten for 15
 minutes on the same row better-auth's own lockout uses, and clears the count on success.
+
+## How the address is known
+
+Cloudflare writes the caller's address in `cf-connecting-ip`, and a browser, a phone, a computer and an API client call the backend directly. Two of our Workers stand in
+between: the web Worker (the `/api/auth/*` proxy, server-side rendering) and the LLM gateway (starting a chat). For the backend their requests come from the Worker: in another
+zone from `2a06:98c0:3600::103`, the same address for every Worker of every customer, and in the same zone from whatever `x-real-ip` says, which a browser can send. So both sign
+the address they were called from, for one method and path and one minute, and drop what the caller claimed. The key is derived from `LLM_GATEWAY_SIGNING_SECRET`; the web Worker is
+bound the derived key only, because it renders pages and should not hold the gateway's secret.
+
+A header that does not verify answers "unknown", not the Worker's own address. A shared Worker address in a list would let in the whole of Cloudflare, so `canonicalRange` refuses
+a range that holds it, as it refuses private ranges: nobody ever comes from one, and the list would shut everyone out.
+
+What the rule does not reach: a reply that is already streaming, a live view that is open (it signs in again within 15 minutes), a coding agent's gateway token (8 hours, model calls only), messages
+from a connected messenger (they come from the platform's servers), and work that runs by itself.
+
+## Why the owner's way back in is an hour
+
+A wrong list, or an office whose provider changed its address, would shut the owner out of the one screen that corrects it. A second factor within the last hour lets an owner in
+from anywhere; without two-factor, an administrator of the installation resets the rules. Setting two-factor up is closed from outside, or a stolen password would open this door.
 
 ## Accounts without a password
 

@@ -15,8 +15,9 @@ import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 
 import type { AccessReader } from "../organization-security/access-reader";
+import { addressOfRequest } from "../organization-security/request-address";
 import { accessRefusalMessage, INSTALLATION_SSO_METHOD, ORGANIZATION_ACCESS_REFUSED } from "../organization-security/rules";
-import type { SecondFactorKind } from "../organization-security/rules";
+import type { AccessRefusalReason, SecondFactorKind } from "../organization-security/rules";
 import { organizationOfProvider, SSO_OIDC_CALLBACK_PATH, SSO_SAML_CALLBACK_PATH, ssoProviderOf } from "./organization-sso";
 
 /** Setting up two-factor without a password asks for a sign-in this recent: a session left open somewhere cannot do it. */
@@ -49,6 +50,10 @@ export interface SessionProof {
 }
 
 const SECOND_FACTOR_PATHS: ReadonlySet<string> = new Set(["/two-factor/verify-backup-code", "/two-factor/verify-otp", "/two-factor/verify-totp"]);
+
+const LEAVE_PATH = "/organization/leave";
+
+const TWO_FACTOR_SETUP_PATH = "/two-factor/enable";
 
 const PASSKEY_SIGN_IN_PATH = "/passkey/verify-authentication";
 
@@ -153,7 +158,7 @@ const OPEN_PATHS: ReadonlyArray<string> = [
     "/magic-link/verify",
     "/oauth2/callback/",
     "/ok",
-    "/organization/leave",
+    LEAVE_PATH,
     "/passkey/generate-authenticate-options",
     "/passkey/verify-authentication",
     "/request-password-reset",
@@ -168,13 +173,21 @@ const OPEN_PATHS: ReadonlyArray<string> = [
     "/sso/saml2/sp/acs/",
     // The token itself opens nothing: the Worker judges the session it names on every use (`src/server.ts`).
     "/token",
-    "/two-factor/enable",
+    TWO_FACTOR_SETUP_PATH,
     "/two-factor/verify-backup-code",
     "/two-factor/verify-totp",
     "/verify-email",
 ];
 
 export const isOpenToRefusedSession = (path: string): boolean => OPEN_PATHS.some((open) => (open.endsWith("/") ? path.startsWith(open) : path === open));
+
+/**
+ * Open to a refused session, unless it is refused for where it is used or how old it is: a member who leaves is held to nothing, and an owner with
+ * a second factor may come in from anywhere, so whoever holds a stolen sign-in would do the one or set up the other.
+ */
+const WAYS_AROUND: ReadonlySet<string> = new Set([LEAVE_PATH, TWO_FACTOR_SETUP_PATH]);
+
+const isAboutUse = (reason: AccessRefusalReason): boolean => reason === "ip_address" || reason === "session_expired";
 
 /** What a password protects on an account that has one. */
 const TWO_FACTOR_SECRET_PATHS: ReadonlySet<string> = new Set([
@@ -205,6 +218,9 @@ interface GuardAdapter {
     findOne: (input: { model: string; where: Condition[] }) => Promise<unknown>;
     incrementOne: (input: { increment: Record<string, number>; model: string; set?: Record<string, unknown>; where: Condition[] }) => Promise<unknown>;
 }
+
+/** A call our own code makes in process has no request: the door it came through has asked already. */
+const addressOf = async (request: Request | undefined): Promise<string | null | undefined> => request && (await addressOfRequest(request));
 
 const refuse = (code: string, message: string): APIError => new APIError("FORBIDDEN", { code, message });
 
@@ -368,7 +384,7 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                             throw refuse(RECENT_SIGN_IN_REQUIRED, "Sign in again to set up two-factor authentication.");
                         }
                     }),
-                    matcher: (ctx) => ctx.path === "/two-factor/enable",
+                    matcher: (ctx) => ctx.path === TWO_FACTOR_SETUP_PATH,
                 },
                 {
                     handler: createAuthMiddleware(async (ctx) => {
@@ -387,7 +403,13 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
 
                         // Turning it off would shut the person out of the organization on their next request.
                         if (ctx.path === "/two-factor/disable" && read) {
-                            const verdict = await read({ kind: "session", sessionId: session.session.id, twoFactorEnabled: false, userId: session.user.id });
+                            const verdict = await read({
+                                address: await addressOf(ctx.request),
+                                kind: "session",
+                                sessionId: session.session.id,
+                                twoFactorEnabled: false,
+                                userId: session.user.id,
+                            });
 
                             if (verdict.status === "refused") {
                                 throw refuse(
@@ -407,7 +429,16 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                             return;
                         }
 
-                        const verdict = await read({ kind: "session", sessionId: session.session.id, userId: session.user.id });
+                        const verdict = await read({
+                            address: await addressOf(ctx.request),
+                            kind: "session",
+                            sessionId: session.session.id,
+                            userId: session.user.id,
+                        });
+
+                        if (WAYS_AROUND.has(ctx.path ?? "") && !(verdict.status === "refused" && verdict.refusals.some(({ reason }) => isAboutUse(reason)))) {
+                            return;
+                        }
 
                         if (verdict.status === "refused" && verdict.refusals[0]) {
                             throw refuse(ORGANIZATION_ACCESS_REFUSED, accessRefusalMessage(verdict.refusals[0]));
@@ -417,7 +448,7 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                             throw refuse("BANNED_USER", verdict.reason ?? "Your account has been suspended");
                         }
                     }),
-                    matcher: (ctx) => ctx.path !== undefined && !isOpenToRefusedSession(ctx.path),
+                    matcher: (ctx) => ctx.path !== undefined && (WAYS_AROUND.has(ctx.path) || !isOpenToRefusedSession(ctx.path)),
                 },
             ],
         },

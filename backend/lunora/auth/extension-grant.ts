@@ -359,7 +359,11 @@ export const mintExtensionAccessToken = async (
     const verdict = await input.access?.(found.session.id, user.id);
 
     if (verdict?.status === "refused" && verdict.refusals[0]) {
-        throw new ExtensionGrantError("access_denied", `${accessRefusalMessage(verdict.refusals[0])} Sign in again.`, EXTENSION_GRANT_ORGANIZATION_RULE);
+        const [refusal] = verdict.refusals;
+        // The app ends its session on this answer; the message for an old sign-in says it already.
+        const advice = refusal.reason === "session_expired" ? "" : " Sign in again.";
+
+        throw new ExtensionGrantError("access_denied", `${accessRefusalMessage(refusal)}${advice}`, EXTENSION_GRANT_ORGANIZATION_RULE);
     }
 
     if (found.session.expiresAt.getTime() - now < SESSION_TTL_MS - SESSION_UPDATE_AGE_MS) {

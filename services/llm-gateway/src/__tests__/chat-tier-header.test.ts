@@ -2,6 +2,7 @@
  * POST /v1/chat does not forward `x-gateway-tier`. The backend never reads it
  * on `/chat/start`, so passing it on would only look like an override.
  */
+import { clientAddressKey, readClientAddress } from "@neore/client-address";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -55,5 +56,16 @@ describe("POST /v1/chat x-gateway-tier", () => {
         expect(await res.json()).toEqual({ gatewayUrl: "https://gateway.test", threadId: "t1" });
         expect(forwardedHeaders().get("authorization")).toBe("Bearer jwt");
         expect(forwardedHeaders().has("x-signature")).toBe(true);
+    });
+});
+
+describe("POST /v1/chat and the address of the person", () => {
+    it("hands on where the request came from, signed, and never what it claims", async () => {
+        await startChat({ "cf-connecting-ip": "203.0.113.7", "x-neore-client-address": "1,198.51.100.1,00" });
+
+        const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+        const key = await clientAddressKey(createMockEnv().SIGNING_SECRET);
+
+        await expect(readClientAddress(new Request(url, init), key)).resolves.toBe("203.0.113.7");
     });
 });

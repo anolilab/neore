@@ -129,6 +129,48 @@ const AccessRefusedScreen = () => {
         );
     }
 
+    if (reason === "session_expired") {
+        const signInAgain = () => {
+            const { hash, pathname, search } = globalThis.location;
+
+            navigate(`${basePath}/${viewPaths.SIGN_OUT}?${new URLSearchParams({ redirectTo: outboundDestination(`${pathname}${search}${hash}`) }).toString()}`);
+        };
+
+        return (
+            <PlainPage>
+                <PlainMessage action={<Button onClick={signInAgain}>{t`Sign in again`}</Button>} title={t`Sign in again`}>
+                    {t`${organizationName} asks its members to sign in again regularly, and your last sign-in is too long ago.`}
+                </PlainMessage>
+            </PlainPage>
+        );
+    }
+
+    if (reason === "ip_address") {
+        return (
+            <PlainPage action={<Button onClick={signOut} variant="ghost">{t`Sign out`}</Button>}>
+                <PlainMessage
+                    action={
+                        // An owner's way in is the code below.
+                        <Button onClick={startAgain} variant={acceptsSecondFactor ? "outline" : "default"}>{t`Try again`}</Button>
+                    }
+                    title={t`Not from this network`}
+                >
+                    {data.address === null
+                        ? t`${organizationName} allows access only from its own network. Connect to it, for example with the company's VPN, and try again.`
+                        : t`${organizationName} allows access only from its own network, and you are at ${data.address}. Connect to it, for example with the company's VPN, and try again.`}
+                </PlainMessage>
+                {acceptsSecondFactor && (
+                    <div className="mt-8 flex flex-col gap-4">
+                        <p className="text-muted-foreground max-w-[52ch] text-sm">
+                            {t`As an owner you can get in from anywhere for an hour with a two-factor code, for example to correct the list of addresses.`}
+                        </p>
+                        <SecondFactorCodeForm onConfirmed={startAgain} />
+                    </div>
+                )}
+            </PlainPage>
+        );
+    }
+
     // What to do about a second factor: a code, or setting one up first. Nothing, where only the provider will do.
     const forOwner = data.twoFactorEnabled ? "two_factor" : "two_factor_setup";
     const forSso = acceptsSecondFactor ? forOwner : undefined;

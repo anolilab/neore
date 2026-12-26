@@ -1,3 +1,4 @@
+/* eslint-disable sonarjs/no-hardcoded-ip -- public addresses are what is judged here, and the ranges kept for examples are refused */
 import { createHmac } from "node:crypto";
 
 import type { BetterAuthPlugin } from "better-auth";
@@ -60,7 +61,7 @@ const createWorld = () => {
         user: [],
         verification: [],
     };
-    const rule: { current?: SignInRule } = {};
+    const rule: { current?: SignInRule; ipRanges?: string[] } = {};
     const links: string[] = [];
     const changes: boolean[] = [];
     let cookies = new Map<string, string>();
@@ -78,9 +79,15 @@ const createWorld = () => {
             kind: "session",
             secondFactorKind: session.secondFactorKind as SessionSignIn["secondFactorKind"],
             signInMethod: session.signInMethod as string | undefined,
+            startedAt: Date.now(),
         } satisfies SessionSignIn;
         const twoFactorEnabled = subject.kind === "session" && subject.twoFactorEnabled === false ? false : Boolean(user?.twoFactorEnabled);
-        const refusals = judgeSignIn([{ organizationId: "org-1", organizationName: "Acme", signInRule: rule.current }], signIn, { twoFactorEnabled });
+        const refusals = judgeSignIn(
+            [{ organizationId: "org-1", organizationName: "Acme", signInRule: rule.current, ...(rule.ipRanges && { ipRanges: rule.ipRanges }) }],
+            signIn,
+            { twoFactorEnabled },
+            { address: subject.address, now: Date.now() },
+        );
 
         return refusals.length > 0 ? { refusals, status: "refused" } : { status: "ok" };
     };
@@ -396,6 +403,23 @@ describe("the organization access guard", () => {
         world.rule.current = "strong";
 
         await expect(world.post("/organization/leave", { organizationId: world.database.organization![0]!.id })).resolves.toMatchObject({ status: 200 });
+    });
+
+    it("leaves a session refused for its address no way around the rule: not out of the organization, nor to a new second factor", async () => {
+        const inside = { "cf-connecting-ip": "8.8.8.8" };
+        const outside = { "cf-connecting-ip": "9.9.9.9" };
+        const refused = { body: { code: "ORGANIZATION_ACCESS_REFUSED" }, status: 403 };
+
+        await world.signUp();
+        world.rule.ipRanges = ["8.8.8.0/24"];
+
+        await expect(world.post("/organization/leave", { organizationId: "org-1" }, outside)).resolves.toMatchObject(refused);
+        await expect(world.post("/two-factor/enable", { password: PASSWORD }, outside)).resolves.toMatchObject(refused);
+        await expect(world.post("/organization/create", { name: "A", slug: "a" }, outside)).resolves.toMatchObject(refused);
+        await expect(world.post("/sign-out", {}, outside)).resolves.toMatchObject({ status: 200 });
+
+        await world.signInByLink();
+        await expect(world.post("/two-factor/enable", { password: PASSWORD }, inside)).resolves.toMatchObject({ status: 200 });
     });
 });
 
