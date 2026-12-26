@@ -15,7 +15,7 @@ import { projectToolFilter } from "./project-tool-choice";
 import { threadOffFilter } from "./thread-server-off";
 import { checkRateLimit } from "../../lib/rate-limiter";
 import { threadShardFor } from "../../lib/thread-shard";
-import { OPERATION_TIMEOUT_MS, readListedTool, withOperationTimeout, withServerClient } from "./mcp-client";
+import { callServerTool, OPERATION_TIMEOUT_MS, readListedTool, withOperationTimeout, withServerClient } from "./mcp-client";
 import { storedToolMode } from "./mcp-tool-key";
 import { isMcpToolVisibleTo } from "./mcp-tool-visibility";
 import type { MCPServerConfig } from "./mcp-tools";
@@ -23,7 +23,7 @@ import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { ToolAnnotationHints, ToolDescriptor, ToolPermissionMode, ToolPermissionOverrides } from "./tool-permissions";
 import { isSendOrPayKey } from "./send-pay-tools";
-import { clampToolPermission, isToolPermissionMode, resolveToolPermission, serverToolDescriptors, toolPermissionKey } from "./tool-permissions";
+import { clampToolPermission, isToolPermissionMode, resolveToolPermission, serverToolDescriptors } from "./tool-permissions";
 import type { RequestPermissionCap } from "./run-permission-cap";
 import { readPermissionCap, readRequestPermissionCap, readRunCeiling } from "./run-permission-cap";
 
@@ -486,10 +486,9 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
         }
 
         const capOverrides = (await context.runQuery(internal.chat.tool_permissions.getToolPermissionsQuery, { userId: user._id })) as ToolPermissionOverrides;
-        // Off is kept under the server's name, so the address is not needed here.
-        const key = toolPermissionKey(identity.connectorSlug ? "connector" : "mcp", toolName, identity.connectorSlug || identity.name);
+        const descriptorOf = await serverToolDescriptors(identity);
         // Only a tool the member switched off is refused for their own setting; any other mode is held below `auto` by the cap.
-        const member = storedToolMode(capOverrides, key) === "off" ? "off" : permissionCap;
+        const member = storedToolMode(capOverrides, descriptorOf(toolName).key) === "off" ? "off" : permissionCap;
 
         return Response.json({ error: refusalFor(clampToolPermission(member, permissionCap), toolName, { member, permissionCap }) }, { status: 403 });
     }
@@ -601,7 +600,7 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
             }
 
             return {
-                result: await withOperationTimeout(client.callTool({ arguments: toolArgs, name: toolName }), OPERATION_TIMEOUT_MS, "MCP callTool"),
+                result: await withOperationTimeout(callServerTool(client, { arguments: toolArgs, name: toolName }), OPERATION_TIMEOUT_MS, "MCP callTool"),
             };
         });
 

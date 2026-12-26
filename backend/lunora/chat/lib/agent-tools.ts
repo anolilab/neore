@@ -844,23 +844,13 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
 
         const mcp = mcpResult.descriptors.get(runtimeName);
 
-        if (mcp?.connectorSlug) {
-            return {
-                annotations: mcp.annotations,
-                key: toolPermissionKey("connector", mcp.toolName, mcp.connectorSlug),
-                source: "connector",
-                trustId: connectorTrustId(mcp.connectorSlug),
-            };
+        if (!mcp) {
+            return undefined;
         }
 
-        return (
-            mcp && {
-                annotations: mcp.annotations,
-                key: toolPermissionKey("mcp", mcp.toolName, mcp.permissionOwner ?? mcp.serverName),
-                source: "mcp",
-                ...(mcp.url !== undefined && { trustId: mcpTrustId(mcp.serverName, mcp.url) }),
-            }
-        );
+        const trustId = mcp.connectorSlug ? connectorTrustId(mcp.connectorSlug) : mcp.url !== undefined && mcpTrustId(mcp.serverName, mcp.url);
+
+        return { annotations: mcp.annotations, key: mcp.key, source: mcp.source, ...(trustId && { trustId }) };
     };
 
     // Built per run: the approvals it records belong to this run's tool calls.

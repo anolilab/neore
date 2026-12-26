@@ -2023,6 +2023,7 @@ msgid "{names} could not be added to the comparison."
 msgstr "Nie udało się dodać do porównania: {names}."
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}, +{more} więcej"
 
@@ -28955,6 +28956,10 @@ msgstr "Nie wybrano obiektywu"
 #: src/features/develop/components/files-tab.tsx
 msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "Żadne wiersze się nie zmieniły: plik jest pusty albo tylko zmieniono jego nazwę."
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgstr "Nie są już zawsze dozwolone, ponieważ zmieniła się nazwa lub adres serwera: {tools}. Zadania i wyzwalacze działają bez narzędzia, które najpierw pyta. Zezwól na nie ponownie w sekcji Uprawnienia narzędzi."
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"

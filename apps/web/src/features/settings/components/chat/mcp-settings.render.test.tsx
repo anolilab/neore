@@ -18,7 +18,9 @@ const calls = vi.hoisted(() => {
         removeClient: vi.fn(async (_variables: object) => {
             return { deleted: true };
         }),
-        save: vi.fn(async () => undefined),
+        save: vi.fn(async () => {
+            return { endedAllows: [] as string[] };
+        }),
         saveClient: vi.fn(async (_variables: object) => {
             return { hasSecret: false, updatedAt: 1 };
         }),
@@ -30,6 +32,7 @@ const calls = vi.hoisted(() => {
         }),
         startReference: {},
         success: vi.fn(),
+        warning: vi.fn(),
     };
 });
 
@@ -52,7 +55,7 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 vi.mock("sonner", () => {
-    return { toast: { error: calls.error, success: calls.success } };
+    return { toast: { error: calls.error, success: calls.success, warning: calls.warning } };
 });
 
 vi.mock("@neore/backend/api", () => {
@@ -206,6 +209,26 @@ describe("saving an edited MCP server", () => {
             expect(calls.signOut).toHaveBeenCalledTimes(1);
         });
         expect(calls.save).toHaveBeenCalledTimes(1);
+    });
+
+    it("names the tools whose allow ended with the old address, which tasks and triggers now go without", async () => {
+        const user = userEvent.setup();
+
+        calls.save.mockResolvedValueOnce({ endedAllows: ["create_page", "delete_page"] });
+        await openEditor(user);
+        await typeUrl(user, "https://other.example/mcp");
+        await user.click(screen.getByRole("button", { name: "Update Server" }));
+
+        await waitFor(() => {
+            expect(calls.warning).toHaveBeenCalledWith(
+                "MCP server updated",
+                expect.objectContaining({
+                    description: expect.stringContaining("create_page, delete_page. Tasks and triggers run without"),
+                    duration: Infinity,
+                }),
+            );
+        });
+        expect(calls.success).not.toHaveBeenCalled();
     });
 
     it("saves an unrelated edit of an older entry whose saved address already carries a login", async () => {

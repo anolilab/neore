@@ -76,15 +76,17 @@ export const findUserMcpServerIdentity = async (
     ctx: Pick<ActionCtx, "runQuery">,
     userId: string,
     serverName: string,
-): Promise<Pick<MCPServerConfig, "connectorSlug" | "name"> | null> => {
+): Promise<Pick<MCPServerConfig, "connectorSlug" | "name" | "url"> | null> => {
     const saved = (await ctx.runQuery(internal.auth.functions.getMCPServersQuery, { userId })) as MCPServerConfig[];
 
-    if (saved.some((server) => server.name === serverName)) {
-        return { name: serverName };
+    const own = saved.find((server) => server.name === serverName);
+
+    if (own) {
+        return { name: own.name, url: own.url };
     }
 
     const grants = (await ctx.runQuery(internal.connectors.store.listConnectorGrants, { userId })) as ConnectorGrant[];
     const grant = grants.find((candidate) => candidate.name === serverName);
 
-    return grant ? { connectorSlug: grant.slug, name: grant.name } : null;
+    return grant ? { connectorSlug: grant.slug, name: grant.name, url: grant.mcpUrl } : null;
 };

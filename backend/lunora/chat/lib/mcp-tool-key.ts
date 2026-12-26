@@ -36,6 +36,30 @@ export const storedToolMode = <Mode extends string>(stored: Readonly<Record<stri
     return byName;
 };
 
+/**
+ * `stored` with the person's choice for one tool, `null` to go back to its default: what {@link storedToolMode} then reads. An allow takes the place
+ * of an Ask or Off and leaves the allows of the tool's other addresses; any other choice ends those too.
+ */
+export const withToolMode = <Mode extends string>(
+    stored: Readonly<Record<string, Mode>> | null | undefined,
+    key: string,
+    mode: Mode | null,
+): Record<string, Mode> => {
+    const nameKey = mcpNameKey(key);
+    // Only an allow is stored with an address, so only its key is read without one.
+    const isReplaced = ([other, held]: [string, Mode]): boolean => other === nameKey || (mode !== "auto" && held === "auto" && mcpNameKey(other) === nameKey);
+    const kept = Object.fromEntries(Object.entries(stored ?? {}).filter((entry) => !isReplaced(entry)));
+
+    return mode === null ? kept : { ...kept, [mode === "auto" ? key : nameKey]: mode };
+};
+
+/** The tool an address-bound key is of, by its server's own name for it; `undefined` for any other key. */
+export const boundToolName = (key: string): string | undefined => {
+    const [server] = BOUND_KEY_RE.exec(key) ?? [];
+
+    return server === undefined ? undefined : key.slice(server.length + 1);
+};
+
 /** Whether `key` is that of a server in `saved`, by its name and address. True for every key that is not of an added server. */
 export const savedServerKeys = async (saved: ReadonlyArray<{ name: string; url: string }> | undefined): Promise<(key: string) => boolean> => {
     const owners = await Promise.all((saved ?? []).map(async ({ name, url }) => `mcp:${await mcpPermissionOwner(name, url)}:`));

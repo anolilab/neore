@@ -2023,6 +2023,7 @@ msgid "{names} could not be added to the comparison."
 msgstr "Nicht zum Vergleich hinzugefügt: {names}."
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}, +{more} weitere"
 
@@ -28955,6 +28956,10 @@ msgstr "Kein Objektiv ausgewählt"
 #: src/features/develop/components/files-tab.tsx
 msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "Keine Zeilen geändert: Die Datei ist leer oder wurde nur umbenannt."
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgstr "Nicht mehr immer erlaubt, weil sich der Name oder die Adresse des Servers geändert hat: {tools}. Aufgaben und Trigger laufen ohne ein Tool, das zuerst fragt. Erlaube es unter „Tool-Berechtigungen“ erneut."
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"

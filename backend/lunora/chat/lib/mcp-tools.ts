@@ -18,12 +18,11 @@ import type { ToolProgressSink } from "./mcp-progress";
 import { attachProgressTokens, attachTaskMeta } from "./mcp-progress-transport";
 import type { McpTaskMeta } from "./mcp-task-meta";
 import { fingerprintMcpTool } from "./mcp-tool-fingerprint";
-import { mcpPermissionOwner } from "./mcp-tool-key";
 import { mcpRuntimeToolName } from "./mcp-tool-name";
 import { isMcpToolVisibleTo } from "./mcp-tool-visibility";
 import { mcpTransport } from "./mcp-transport";
-import type { ToolAnnotationHints } from "./tool-permissions";
-import { readMcpAnnotations } from "./tool-permissions";
+import type { ToolAnnotationHints, ToolDescriptor } from "./tool-permissions";
+import { readMcpAnnotations, serverToolDescriptors } from "./tool-permissions";
 
 /**
  * MCP server configuration from user preferences
@@ -57,8 +56,8 @@ export interface MCPServerOAuth {
     refresh: () => Promise<string | null>;
 }
 
-/** Where an MCP runtime tool came from. The runtime name alone cannot say. */
-export interface MCPToolDescriptor {
+/** Where an MCP runtime tool came from, and its permission key (`serverToolDescriptors`). The runtime name alone cannot say. */
+export interface MCPToolDescriptor extends Pick<ToolDescriptor, "key" | "source"> {
     /** Untrusted hints the server declared (`metadata.annotations`). */
     annotations?: ToolAnnotationHints;
     /** The connector this tool came through, if any. */
@@ -70,8 +69,6 @@ export interface MCPToolDescriptor {
      * Absent when it could not be hashed: a pause then does not pin the tool, and a continuation finding it absent does not run the call.
      */
     fingerprint?: string;
-    /** The server's part of the tool's permission key, for a server that is not a connector (`mcp-tool-key.ts`). */
-    permissionOwner?: string;
     /** How the calls travel (`mcpToolOrigin`): the same address over another transport is another server. */
     protocol: MCPServerConfig["protocol"];
     serverName: string;
@@ -284,7 +281,7 @@ export const getMCPTools = async (servers: MCPServerConfig[], { progress, task }
 
             clients.push(client);
 
-            const permissionOwner = server.connectorSlug ? undefined : await mcpPermissionOwner(server.name, server.url);
+            const descriptorOf = await serverToolDescriptors(server);
 
             // What a tool of this server is, hashed from the tool as its server listed it (`mcp-tool-fingerprint.ts`).
             const identify = async (toolName: string, tool: Tool): Promise<string> => {
@@ -346,10 +343,10 @@ export const getMCPTools = async (servers: MCPServerConfig[], { progress, task }
                     fingerprint: async () => await firstPrint(toolName, tool),
                     runtimeName,
                     source: {
+                        ...descriptorOf(toolName),
                         ...(annotations && { annotations }),
                         ...(server.connectorSlug && { connectorSlug: server.connectorSlug }),
                         endpoint: server.url,
-                        ...(permissionOwner !== undefined && { permissionOwner }),
                         protocol: server.protocol,
                         serverName: server.name,
                         toolName,

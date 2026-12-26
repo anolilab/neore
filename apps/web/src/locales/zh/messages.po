@@ -2023,6 +2023,7 @@ msgid "{names} could not be added to the comparison."
 msgstr "无法将 {names} 添加到比较中。"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}，另有 {more} 项"
 
@@ -28955,6 +28956,10 @@ msgstr "未选择镜头"
 #: src/features/develop/components/files-tab.tsx
 msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "没有更改任何行：该文件为空，或仅被重命名。"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgstr "由于服务器的名称或地址已更改，以下工具不再始终允许：{tools}。任务和触发器运行时不会使用需要先询问的工具。请在“工具权限”中重新允许。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"

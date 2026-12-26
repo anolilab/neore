@@ -55,7 +55,7 @@ import { checkRateLimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
 import type { MCPServerConfig } from "./lib/mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./lib/mcp-tools";
-import { mcpNameKey, savedServerKeys, storedToolMode } from "./lib/mcp-tool-key";
+import { mcpNameKey, savedServerKeys, storedToolMode, withToolMode } from "./lib/mcp-tool-key";
 import { mcpTransport } from "./lib/mcp-transport";
 import type { ToolPermissionGrants } from "./lib/tool-permission-grants";
 import { activeGrants, grantExpiry, isGrantableKey, MAX_GRANT_KEY_LENGTH, MAX_TOOL_GRANTS } from "./lib/tool-permission-grants";
@@ -721,17 +721,7 @@ const writeToolPermission = async (ctx: PreferenceCtx, key: string, mode: ToolPe
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
 
-    const nameKey = mcpNameKey(key);
-    const next: Record<string, ToolPermissionMode> = Object.fromEntries(
-        // Only an allow is stored with an address, so only its key is read without one.
-        Object.entries(prefs?.toolPermissions ?? {}).filter(
-            ([stored, storedMode]) => (mode !== "auto" && storedMode === "auto" ? mcpNameKey(stored) : stored) !== nameKey,
-        ),
-    );
-
-    if (mode !== null) {
-        next[mode === "auto" ? key : nameKey] = mode;
-    }
+    const next = withToolMode<ToolPermissionMode>(prefs?.toolPermissions, key, mode);
 
     if (Object.keys(next).length > MAX_OVERRIDES) {
         throw new LunoraError("BAD_REQUEST", "Too many tool permission overrides");
