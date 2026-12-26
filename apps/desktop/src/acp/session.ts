@@ -174,7 +174,7 @@ export type SendResult = { position: number; status: "queued" } | { status: "sta
 /** What {@link AgentSession.send} is given when words sent into a running turn become an ordinary prompt. */
 interface SteerFallback {
     beforeRun?: () => Promise<void>;
-    onDropped?: () => void;
+    onDropped?: (reason: StopReason | "failed") => void;
     onTurn?: (turnId: string | undefined) => void;
     turnId?: string;
 }
@@ -198,8 +198,8 @@ interface QueuedPrompt {
     context?: string;
     /** In front of `prompt` for the agent only ({@link AgentSession.send}). */
     handoff?: string;
-    /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. */
-    onDropped?: () => void;
+    /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. Told why. */
+    onDropped?: (reason: StopReason | "failed") => void;
     /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
     onTurn?: (turnId: string | undefined) => void;
     prompt: string;
@@ -859,7 +859,7 @@ export class AgentSession {
         turnId?: string,
         onTurn?: (turnId: string | undefined) => void,
         beforeRun?: () => Promise<void>,
-        onDropped?: () => void,
+        onDropped?: (reason: StopReason | "failed") => void,
         handoff?: string,
         context?: string,
     ): SendResult {
@@ -1598,7 +1598,7 @@ export class AgentSession {
         this.queueDrops += 1;
 
         for (const entry of dropped) {
-            entry.onDropped?.();
+            entry.onDropped?.(reason);
             this.dropEntry(entry, reason, error, resetAt);
         }
     }

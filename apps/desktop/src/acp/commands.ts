@@ -227,8 +227,11 @@ export const ACCEPTED = "accepted";
 export const CONTEXT_OFF = "context_off";
 /** What a redelivered option change is refused with when the app went down before the agent answered it. */
 const INTERRUPTED = "the app restarted before the agent answered, so the change may or may not have been made";
-/** What a redelivered steer is refused with after a restart: the words ran apart from the call, and nobody can say the agent took them. */
-const STEER_INTERRUPTED = "the app restarted before the message was added to the turn, so it was not";
+/**
+ * What a redelivered steer is refused with after a restart: the words ran apart from the call, so the computer cannot tell whether the agent took them. It begins
+ * with the word the backend reads (`STEER_INTERRUPTED_REASON`), which keeps the words out of the person's box, since the agent may have them.
+ */
+const STEER_INTERRUPTED = "interrupted: the app restarted before it could tell whether the agent took the message";
 /** What a redelivered clone is refused with when the app went down before the clone ended: the new folder may be there, whole or not. */
 const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the folder may or may not be there";
 

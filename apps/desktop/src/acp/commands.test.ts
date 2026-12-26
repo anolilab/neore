@@ -374,7 +374,8 @@ describe("a command held until its session opens", () => {
 
         const restarted = make([], { apply: () => "accepted" });
 
-        expect(await deliverHeld(restarted, "c1", steer)).not.toBe("accepted");
+        // Said as the backend reads it: the agent may have the words, so they are not given back.
+        expect(await deliverHeld(restarted, "c1", steer)).toMatch(/^interrupted: /u);
     });
 
     it("tells apply the call's id, thread and expiry", async () => {

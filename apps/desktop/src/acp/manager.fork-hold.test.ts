@@ -1042,6 +1042,35 @@ describe("a prompt typed here that waits behind a running turn", () => {
         expect(manager.snapshot(id).refused).toEqual([{ at: expect.any(Number), id: expect.any(Number), text: "second" }]);
     });
 
+    it("keeps words added to a turn for the window when they were handed back, queued behind a running turn and then refused", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await manager.steerRemote(id, "go left instead", "turn-gone");
+        expect(manager.snapshot(id).queued).toHaveLength(1);
+
+        answer = "held";
+
+        await expect.poll(() => logged.some((line) => line.includes("a queued prompt was not sent")), { timeout: 8000 }).toBe(true);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(manager.snapshot(id).refused?.map((entry) => entry.text)).toEqual(["go left instead"]);
+    });
+
+    it("does not run words added to a turn that a Stop named after they were queued behind a later turn", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await manager.steerRemote(id, "go left instead", "turn-gone");
+        expect(manager.snapshot(id).queued).toHaveLength(1);
+
+        manager.cancelTurn(id, "turn-gone");
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
+        expect(manager.snapshot(id).refused ?? []).toEqual([]);
+    });
+
     it("keeps each refused prompt for the window, in order, until the session is forgotten", async () => {
         const id = await start();
 
