@@ -196,13 +196,16 @@ export const revokeTokensOfSession = async (
     return await revokeAll(ctx, page, now);
 };
 
-/** Every live token of one device (a computer, or a server), revoked: the device was unpaired or removed. */
-export const revokeTokensOfDevice = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, now: number): Promise<number> => {
+const revokeEvery = async (
+    ctx: Pick<MutationCtx, "db">,
+    whose: { deviceId: Id<"devices"> } | { organizationId?: string; userId: string },
+    now: number,
+): Promise<number> => {
     let revoked = 0;
 
     // Each pass revokes what it read, so the next one reads what is left: no cursor over a set that shrinks as it is walked.
     for (;;) {
-        const { page } = await ctx.db.acpGatewayTokens.findMany({ limit: MAX_LIVE_ROWS, where: { deviceId, state: { in: ["active", "pending"] } } });
+        const { page } = await ctx.db.acpGatewayTokens.findMany({ limit: MAX_LIVE_ROWS, where: { ...whose, state: { in: ["active", "pending"] } } });
 
         if (page.length === 0) {
             return revoked;
@@ -211,24 +214,17 @@ export const revokeTokensOfDevice = async (ctx: Pick<MutationCtx, "db">, deviceI
         revoked += await revokeAll(ctx, page, now);
     }
 };
+
+/** Every live token of one device (a computer, or a server), revoked: the device was unpaired or removed. */
+export const revokeTokensOfDevice = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, now: number): Promise<number> =>
+    await revokeEvery(ctx, { deviceId }, now);
 
 /** Every live token a member holds in one organization, revoked: they are no longer allowed to run agents there. */
-export const revokeTokensOfMember = async (ctx: Pick<MutationCtx, "db">, userId: string, organizationId: string, now: number): Promise<number> => {
-    let revoked = 0;
+export const revokeTokensOfMember = async (ctx: Pick<MutationCtx, "db">, userId: string, organizationId: string, now: number): Promise<number> =>
+    await revokeEvery(ctx, { organizationId, userId }, now);
 
-    for (;;) {
-        const { page } = await ctx.db.acpGatewayTokens.findMany({
-            limit: MAX_LIVE_ROWS,
-            where: { organizationId, state: { in: ["active", "pending"] }, userId },
-        });
-
-        if (page.length === 0) {
-            return revoked;
-        }
-
-        revoked += await revokeAll(ctx, page, now);
-    }
-};
+/** Every live token a person holds, in any organization, revoked: the account was suspended. */
+export const revokeTokensOfUser = async (ctx: Pick<MutationCtx, "db">, userId: string, now: number): Promise<number> => await revokeEvery(ctx, { userId }, now);
 
 /**
  * The usage report of a call a token made was applied: adds what was deducted to that token's tally (`reportedCredits`). The reference comes from

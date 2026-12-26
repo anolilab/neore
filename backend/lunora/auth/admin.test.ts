@@ -249,44 +249,6 @@ describe("bans and sessions", () => {
         await expect(harness.run(async (ctx: any) => await judgeAccount(ctx, memberId))).resolves.toMatchObject({ status: closed ? "banned" : "ok" });
     });
 
-    it("ends every sign-in of the banned user, and no other person's", async () => {
-        await seed(async (db) => {
-            for (const [token, userId] of [
-                ["t1", memberId],
-                ["t2", memberId],
-                ["t3", otherAdminId],
-            ]) {
-                await db.insert("session", { createdAt: 1, expiresAt: 9_999_999_999_999, token, updatedAt: 1, userId });
-            }
-        });
-
-        await as(adminId).mutation(banUser as never, { userId: memberId } as never);
-
-        const { page: left } = await seed(async (db) => await db.session.findMany({}));
-        const audit = await seed(async (db) => await db.auditLog.findFirst({ where: { action: "user.ban" } }));
-
-        expect(left.map((session: { token: string }) => session.token)).toStrictEqual(["t3"]);
-        expect(JSON.parse(audit.details)).toMatchObject({ sessionCount: 2 });
-    });
-
-    it("has the gateway tokens of the banned user's computers judged again, in each of their organizations", async () => {
-        await seed(async (db) => {
-            for (const organizationId of ["org-1", "org-2"]) {
-                await db.insert("member", { createdAt: 1, organizationId, role: "member", userId: memberId });
-            }
-        });
-        jobsQueueMessages.length = 0;
-
-        await as(adminId).mutation(banUser as never, { userId: memberId } as never);
-
-        const checks = jobsQueueMessages.map((message) => message.body).filter((job) => job.functionPath.includes("revokeIneligibleHostTokens"));
-
-        expect(checks).toMatchObject([
-            { args: { organizationId: "org-1", userId: memberId }, shardKey: memberId },
-            { args: { organizationId: "org-2", userId: memberId }, shardKey: memberId },
-        ]);
-    });
-
     it("refuses to ban oneself or another admin", async () => {
         await expect(as(adminId).mutation(banUser as never, { userId: adminId } as never)).rejects.toMatchObject(forbidden);
         await expect(as(adminId).mutation(banUser as never, { userId: otherAdminId } as never)).rejects.toMatchObject(forbidden);
@@ -296,16 +258,16 @@ describe("bans and sessions", () => {
         expect(row.banned).toBeUndefined();
     });
 
-    it("has the replies the banned user is still getting stopped, on their own shard", async () => {
-        const { jobsQueueMessages: queued } = await import("../../test/stubs/cloudflare-workers");
-
-        queued.length = 0;
+    it("writes the ban and its audit entry, and leaves the rest to one job on the banned user's shard", async () => {
+        jobsQueueMessages.length = 0;
 
         await as(adminId).mutation(banUser as never, { userId: memberId } as never);
 
-        expect(queued.map((message) => message.body)).toContainEqual(
+        expect(await readUser(memberId)).toMatchObject({ banned: true });
+        expect(await auditActions()).toEqual(["user.ban"]);
+        expect(jobsQueueMessages.map((message) => message.body)).toEqual([
             expect.objectContaining({ args: { userId: memberId }, functionPath: expect.stringContaining("stopSuspendedAccount"), shardKey: memberId }),
-        );
+        ]);
     });
 
     it("revokes every session of another user, never the caller's own", async () => {

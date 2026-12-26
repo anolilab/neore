@@ -99,7 +99,6 @@ import { policyOrganizationOf } from "../auth/lib/run-settings";
 import { agentPromptKinds, REFUSED_SERVERS_NOTE, resumedSystemContext } from "./lib/system-context-kinds";
 import { vAskUserAnswers } from "./tools/ask-user-validators";
 import { INSTRUCTION_READ_TOOL, renderInstructionList } from "../projects/rule-files";
-import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import { PROCEDURE_READ_TOOL } from "./lib/person-tools";
 import { READ_DOCUMENT_NOTE, READ_DOCUMENT_TOOL } from "../lib/extracted-text";
 import { pauseOnRateLimit } from "./lib/pause-run";
@@ -113,6 +112,9 @@ import { toUserFacingError } from "./lib/user-facing-error";
 import { isTeammateSteerPrompt } from "../lib/guest-text";
 import { TEAMMATE_STEERING } from "../env";
 import { recordingsIn, statelessPromptWithNote, textBesideNote, voiceNoteTextOf } from "./lib/voice-note";
+
+/** True for whoever reads it: the reply may stand in another person's chat. */
+const RUNNER_CLOSED_MESSAGE = "This reply cannot go on: the account it runs for is closed.";
 
 const LATCHED_GROUP_MESSAGE = "This message was added by another person and cannot be answered by a group. Send your own message instead.";
 
@@ -294,7 +296,7 @@ export const runStreamingAgent = internalAction
                 const [thread, groupConfig, sseMessages, agentModulePrefs, isClosed] = await reads;
 
                 if (isClosed) {
-                    throw new AgentRunError("account-closed", ACCOUNT_CLOSED_MESSAGE);
+                    throw new AgentRunError("account-closed", RUNNER_CLOSED_MESSAGE);
                 }
 
                 // The thread, read with the caller's access checked.
@@ -1582,9 +1584,13 @@ export const continueAfterToolApproval = internalAction
                 return;
             }
 
-            // The answer may have waited in the queue while the account was suspended.
-            if (await ctx.runQuery(internal.organization_security.session_proof.isAccountClosedQuery, { userId })) {
-                throw new AgentRunError("account-closed", ACCOUNT_CLOSED_MESSAGE);
+            // It goes on for the person whose turn it continues, with the chat owner's tools: neither may be suspended.
+            const runners = new Set([config.startedBy ?? userId, userId]);
+
+            for (const runner of runners) {
+                if (await ctx.runQuery(internal.organization_security.session_proof.isAccountClosedQuery, { userId: runner })) {
+                    throw new AgentRunError("account-closed", RUNNER_CLOSED_MESSAGE);
+                }
             }
 
             // A locked chat resumes only under a stream started after its lock (`streamRunThread`).

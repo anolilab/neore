@@ -55,6 +55,7 @@ const eligibility = await import("./gateway-token-eligibility");
 const { applyHostEvents } = await import("./ingest");
 const { deleteSessionsOfThread } = await import("./functions");
 const { deleteSessionRow, endSessionRow } = await import("./lib/sessions");
+const { stopSuspendedAccount } = await import("../chat/pause-scope");
 const { REDRIVE_AFTER_MS, redriveOwedRevokes, SETTLE_WINDOW_MS } = await import("./lib/gateway-token");
 
 /** What the queue was asked to run, by the key the procedure is registered under. */
@@ -83,6 +84,40 @@ beforeEach(async () => {
 });
 
 afterEach(teardown);
+
+describe("a suspended account", () => {
+    it("has the tokens of all its computers refused at the gateway, and only while it is suspended", async () => {
+        const laptop = await pair(state.owner);
+        const desktop = await pair(state.owner);
+        const elsewhere = await pair(state.other);
+        const suspend = async () => await run(async (ctx) => await ctx.runMutation(stopSuspendedAccount, { userId: state.owner }));
+        const isLive = async (sessionId: string) => {
+            const row = (await ledgerRowOf(sessionId)) as { keyHash: string; state: string };
+
+            return { atGateway: fakes.spend[row.keyHash]?.isActive ?? true, state: row.state };
+        };
+
+        await liveToken(laptop, "s1");
+        await liveToken(desktop, "s2");
+        await liveToken(elsewhere, "s3");
+
+        await suspend();
+        expect(fakes.jobs).toEqual([]);
+
+        await run(async (ctx) => await ctx.db.patch("user", state.owner, { banned: true }));
+        await suspend();
+
+        for (const sessionId of ["s1", "s2"]) {
+            const row = (await ledgerRowOf(sessionId)) as { _id: string };
+
+            await revokeJob(row._id);
+            await expect(isLive(sessionId)).resolves.toEqual({ atGateway: false, state: "revoked" });
+        }
+
+        expect(fakes.jobs).toHaveLength(2);
+        await expect(isLive("s3")).resolves.toEqual({ atGateway: true, state: "active" });
+    });
+});
 
 describe("the revoke job", () => {
     const revokedRow = async (device: Awaited<ReturnType<typeof pair>>, sessionId: string) => {
