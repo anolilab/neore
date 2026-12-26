@@ -4,6 +4,8 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { pickSourceText } from "./deep-research";
+
 vi.mock("../../_generated/internal", () => {
     return { internal: {} };
 });
@@ -119,5 +121,20 @@ describe("researchSearch", () => {
             },
         ]);
         expect(results.map((r) => r.url)).toStrictEqual(["https://ok.org/b"]);
+    });
+});
+
+describe(pickSourceText, () => {
+    const note = "cut";
+
+    it.each([
+        ["the page, when it was read to its end", "x".repeat(900), { content: "page" }, { text: "page" }],
+        ["the excerpt, when there is no page", "excerpt", null, { text: "excerpt" }],
+        ["the excerpt, when the page is empty", "excerpt", { content: "", note }, { text: "excerpt" }],
+        ["the excerpt, when a cut page gave less", "x".repeat(900), { content: "page", note }, { text: "x".repeat(900) }],
+        ["the cut page and its note, when the excerpt is shorter", "excerpt", { content: "y".repeat(900), note }, { note, text: "y".repeat(900) }],
+        ["the cut page, when it gave all a report takes", "x".repeat(9000), { content: "y".repeat(4000), note }, { note, text: "y".repeat(4000) }],
+    ])("picks %s", (_case, excerpt, page, picked) => {
+        expect(pickSourceText(excerpt, page)).toStrictEqual(picked);
     });
 });

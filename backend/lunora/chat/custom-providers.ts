@@ -31,7 +31,7 @@ import { lastFour } from "../auth/lib/byok-keys";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { chatLogger } from "../lib/logger";
-import { readTextWithin } from "../lib/sign-request";
+import { readTextWithin } from "../lib/read-body";
 import {
     buildModelsRequestHeaders,
     buildModelsUrl,

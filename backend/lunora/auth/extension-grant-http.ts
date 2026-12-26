@@ -21,7 +21,7 @@ import { getAuth } from "../auth";
 import { PUBLIC_ORIGIN, TRUSTED_EXTENSION_REDIRECT_URIS } from "../env";
 import { parseTrustedExtensionRedirectUris } from "../lib/extension-origins";
 import { authLogger } from "../lib/logger";
-import { readTextWithin } from "../lib/sign-request";
+import { readTextWithin } from "../lib/read-body";
 import {
     authorizeExtension,
     createExtensionGrantStore,

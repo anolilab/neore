@@ -4,13 +4,23 @@
  * never closes one (25 s for 1 MiB of `<script>`).
  */
 
-import { codeAt, endOfComment, endOfElement, endOfTag, isSpace, titleText, type UnclosedQuotes } from "./html-tag";
+import { codeAt, endOfElement, endOfTag, isSpace, titleText, type UnclosedQuotes } from "./html-tag";
 
 const noNote = (): void => {};
 
+/** At most this much of a page someone else names is taken into memory. */
+export const PAGE_MAX_BYTES = 1024 * 1024;
+
 /** Their content is neither text nor markup. One that is never closed runs to the end of the page, as in a browser. */
 const RAW_ELEMENTS: ReadonlySet<string> = new Set(["script", "style"]);
+/** Their content is text, also where it looks like a tag: `<title>The <script> tag</title>`. */
+const TEXT_ELEMENTS: ReadonlySet<string> = new Set(["textarea", "title", "xmp"]);
+/** What stands inside follows the rules of XML: a tag that ends in `/>` is empty, and a CDATA section is text. */
+const FOREIGN_ELEMENTS: ReadonlySet<string> = new Set(["math", "svg"]);
 
+const CDATA_START = "<![CDATA[";
+const CDATA_END = "]]>";
+const CDATA_MARK_RE = /<!\[CDATA\[|\]\]>/gu;
 const ATTRIBUTE_NAME_CHAR_RE = /[\w:-]/u;
 const LETTER_RE = /[a-z]/iu;
 const SPACE_CHAR_RE = /\s/u;
@@ -21,7 +31,7 @@ const WHITESPACE_RE = /\s+/gu;
  * single-pass scanner rather than a regex: an attribute regex over hostile
  * markup backtracks super-linearly, and this runs on arbitrary pages.
  */
-export const parseAttributes = (source: string): Map<string, string> => {
+const parseAttributes = (source: string): Map<string, string> => {
     const attributes = new Map<string, string>();
     const { length } = source;
     let index = 0;
@@ -74,24 +84,46 @@ export const parseAttributes = (source: string): Map<string, string> => {
     return attributes;
 };
 
+/** Where the comment that starts at `open` is over, or -1. Browsers end one at `--!>` too. */
+const endOfComment = (html: string, open: number): number => {
+    const pattern = /--!?>/gu;
+
+    // `<!-->` is a whole comment.
+    pattern.lastIndex = open + 2;
+
+    return pattern.test(html) ? pattern.lastIndex : -1;
+};
+
 interface HtmlPage {
-    description?: string;
+    /** The attributes of each `<link>`. */
+    links: Map<string, string>[];
+    /** The `<meta>` tags that say something, by `property` or `name` in lower case. The first of a name wins. */
+    meta: Map<string, string>;
     /** The visible text on one line, from `<body>` on when the page has one. */
     text: string;
     title?: string;
 }
 
+interface ReadHtmlOptions {
+    /** The page is XML: XHTML, or a feed, whose CDATA sections hold the HTML of its entries. */
+    isXml?: boolean;
+    /** Elements left out of the text. One that is never closed loses only its tag: what follows can be the page itself. */
+    without?: ReadonlyArray<string>;
+}
+
 /**
- * Reads a page, whole or cut. Left out of the text: comments, scripts, styles and the elements named in `without`, and a tag, comment, script
- * or style the page ends in. One of `without` that is never closed loses only its tag: what follows can be the page itself.
+ * Reads a page, whole or cut. Left out of the text: comments, scripts, styles, frames, the elements named in `without`, and a tag, comment,
+ * script or style the page ends in.
  */
-export const readHtmlPage = (html: string, without: ReadonlyArray<string> = []): HtmlPage => {
+export const readHtmlPage = (html: string, { isXml = false, without = [] }: ReadHtmlOptions = {}): HtmlPage => {
     // A quote with no closing quote in one tag must not end the read: once the page has shown one, every later tag ends at its first `>`.
-    const unclosedQuotes: UnclosedQuotes = { hasUnclosedQuote: false, note: noNote };
+    const quotes: UnclosedQuotes = { hasUnclosedQuote: false, hasUnquotedValues: true, note: noNote };
     // An element whose end tag the page does not have is looked for once.
     const neverClosed = new Set<string>();
+    const links: Map<string, string>[] = [];
     const meta = new Map<string, string>();
     let parts: string[] = [];
+    let foreignDepth = 0;
     let hasBody = false;
     let title: string | undefined;
     let index = 0;
@@ -107,14 +139,29 @@ export const readHtmlPage = (html: string, without: ReadonlyArray<string> = []):
         parts.push(html.slice(index, open));
 
         if (html.startsWith("<!--", open)) {
-            const end = endOfComment(html, open, noNote);
+            const end = endOfComment(html, open);
 
             if (end === -1) {
                 break;
             }
 
             parts.push(" ");
-            index = end + 3;
+            index = end;
+            continue;
+        }
+
+        if ((isXml || foreignDepth > 0) && html.startsWith(CDATA_START, open)) {
+            const end = html.indexOf(CDATA_END, open);
+            const content = html.slice(open + CDATA_START.length, end === -1 ? undefined : end);
+
+            // Read as HTML, not as XML again: a section holds no section, so this goes one level deep.
+            parts.push(isXml ? readHtmlPage(content, { without }).text : content);
+
+            if (end === -1) {
+                break;
+            }
+
+            index = end + CDATA_END.length;
             continue;
         }
 
@@ -135,62 +182,75 @@ export const readHtmlPage = (html: string, without: ReadonlyArray<string> = []):
             nameEnd += 1;
         }
 
-        const close = endOfTag(html, nameEnd, unclosedQuotes);
+        const close = endOfTag(html, nameEnd, quotes);
 
         if (close === -1) {
             break;
         }
 
+        const name = html.slice(nameStart, nameEnd).toLowerCase();
+        const isForeign = FOREIGN_ELEMENTS.has(name);
+
         index = close + 1;
+        parts.push(" ");
 
         if (isClosing) {
-            parts.push(" ");
+            foreignDepth = Math.max(0, foreignDepth - (isForeign ? 1 : 0));
             continue;
         }
 
-        const name = html.slice(nameStart, nameEnd).toLowerCase();
+        const isEmpty = (isXml || isForeign || foreignDepth > 0) && html.charAt(close - 1) === "/";
 
-        if ((RAW_ELEMENTS.has(name) || without.includes(name)) && !neverClosed.has(name)) {
-            const end = endOfElement(html, name, index, noNote);
-
-            if (end) {
-                // Its end tag is read next, as any other.
-                index = end.start;
-                continue;
-            }
-
-            if (RAW_ELEMENTS.has(name)) {
-                break;
-            }
-
-            neverClosed.add(name);
-        }
-
-        if (name === "title" && title === undefined && !neverClosed.has(name)) {
-            const end = endOfElement(html, name, index, noNote);
-
-            if (end) {
-                title = titleText(html.slice(index, end.start));
-            } else {
-                neverClosed.add(name);
-            }
+        if (isForeign && !isEmpty) {
+            foreignDepth += 1;
         } else if (name === "meta") {
             const attributes = parseAttributes(html.slice(nameEnd, close));
             const key = (attributes.get("property") ?? attributes.get("name"))?.toLowerCase();
-            const content = attributes.get("content");
+            const content = attributes.get("content")?.trim();
 
             if (key && content && !meta.has(key)) {
                 meta.set(key, content);
             }
+        } else if (name === "link") {
+            links.push(parseAttributes(html.slice(nameEnd, close)));
         } else if (name === "body" && !hasBody) {
             hasBody = true;
             parts = [];
-        }
+        } else if (!isEmpty && !neverClosed.has(name)) {
+            const isText = TEXT_ELEMENTS.has(name) && !isXml && foreignDepth === 0;
+            const isDropped = RAW_ELEMENTS.has(name) || name === "iframe" || without.includes(name);
+            const isTitle = name === "title" && title === undefined;
 
-        parts.push(" ");
+            if (!isText && !isDropped && !isTitle) {
+                continue;
+            }
+
+            const end = endOfElement(html, name, index, noNote);
+
+            if (!end) {
+                if (RAW_ELEMENTS.has(name)) {
+                    break;
+                }
+
+                neverClosed.add(name);
+                continue;
+            }
+
+            const content = html.slice(index, end.start);
+
+            if (isTitle) {
+                title = titleText(content.replaceAll(CDATA_MARK_RE, ""));
+            }
+
+            if (isText) {
+                parts.push(content);
+            }
+
+            if (isText || isDropped) {
+                index = end.start;
+            }
+        }
     }
 
-    const description = meta.get("og:description") ?? meta.get("description");
-
-    return { ...(description && { description }), text: parts.join("").replaceAll(WHITESPACE_RE, " ").trim(), ...(title && { title }) };
+    return { links, meta, text: parts.join("").replaceAll(WHITESPACE_RE, " ").trim(), ...(title && { title }) };
 };
