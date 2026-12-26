@@ -34,6 +34,8 @@ import { meetsPagePermission } from "./logic";
 import { MAX_LENGTH } from "../lib/validators";
 
 const MAX_GRANTS_PER_PAGE = 50;
+/** Grants of one person on one page read for a removal: nothing makes a grant unique, so two accepts at once can leave two. */
+const GRANT_COPIES = 10;
 const MAX_PENDING_INVITES_PER_PAGE = 20;
 const MAX_INVITE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -209,7 +211,17 @@ export const revokePageInvite = authMutation
         }
 
         await requirePageAccess(ctx, pageId as Id<"pages">, ctx.user.userId, "admin");
-        await ctx.db.patch("pageInvites", args.inviteId, { status: "revoked" });
+
+        // Only while it is still pending, in the very write: one used at the same moment gave access, which revoking the link does not end.
+        const { applied } = await ctx.db.patchIf("pageInvites", args.inviteId, { patch: { status: "revoked" }, where: { status: "pending" } });
+
+        if (!applied) {
+            const invite = await ctx.db.pageInvites.findFirst({ consistency: "primary", where: { _id: args.inviteId } });
+
+            if (invite?.status === "accepted") {
+                throw new LunoraError("CONFLICT", "This invite was already used. Remove the person's access instead.", { data: { code: "INVITE_USED" } });
+            }
+        }
 
         ctx.log.event("pages.revoke_page_invite", { revoked: true });
 
@@ -288,7 +300,16 @@ export const redeemPageInvite = internalMutation
         const { page } = inviterAccess;
 
         admitPageInvite(ctx, invite._id);
-        await ctx.db.patch("pageInvites", invite._id, { acceptedAt: ctx.now, acceptedBy: userId, status: "accepted" });
+
+        const { applied } = await ctx.db.patchIf("pageInvites", invite._id, {
+            patch: { acceptedAt: ctx.now, acceptedBy: userId, status: "accepted" },
+            where: { status: "pending" },
+        });
+
+        // Revoked, or spent by someone else, since it was read above.
+        if (!applied) {
+            throw new LunoraError("NOT_FOUND", "This invite is not valid");
+        }
 
         // The owner opening their own link spends it and changes nothing.
         if (page.userId === userId) {
@@ -358,9 +379,14 @@ export const removePageGrant = authMutation
             await requirePageAccess(ctx, args.pageId, userId, "admin");
         }
 
-        const grant = await ctx.db.pageAccess.findFirst({ where: { pageId: args.pageId, userId: args.targetUserId } });
+        // On the primary, and every copy: a grant a replica misses, or a second one, would keep the person in while this call succeeds.
+        const { page: grants } = await ctx.db.pageAccess.findMany({
+            consistency: "primary",
+            limit: GRANT_COPIES,
+            where: { pageId: args.pageId, userId: args.targetUserId },
+        });
 
-        if (grant) {
+        for (const grant of grants) {
             await ctx.db.delete("pageAccess", grant._id);
         }
 
@@ -374,7 +400,7 @@ export const removePageGrant = authMutation
             await ctx.db.delete("pageFavorites", favorite._id);
         }
 
-        ctx.log.event("pages.remove_page_grant", { removedFavorite: favorite !== null, removedGrant: grant !== null });
+        ctx.log.event("pages.remove_page_grant", { removedFavorite: favorite !== null, removedGrant: grants.length > 0 });
 
         return null;
     });

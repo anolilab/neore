@@ -6,6 +6,7 @@
  * nothing, so it gets one forced token renewal and one more try. The caller decides what
  * a person may do after anything else.
  */
+import { cutText } from "../lib/cut-text";
 import type { HostDriver } from "./driver";
 import type { HostTokenOutcome } from "./host-token";
 import type { BoundRequesterConfig, HostRequest } from "./origin-fetch";
@@ -33,7 +34,7 @@ export const outcomeOfFailure = (error: HostApiError): Exclude<WriteOutcome<obje
     }
 
     if (!error.rateLimited && REFUSAL_STATUSES.has(error.status)) {
-        return { reason: error.detail?.slice(0, REASON_MAX_CHARS) ?? null, status: "rejected" };
+        return { reason: error.detail === undefined ? null : cutText(error.detail, REASON_MAX_CHARS), status: "rejected" };
     }
 
     // A gateway timeout or a 5xx can come after the host acted: a retry may post the same thing twice.

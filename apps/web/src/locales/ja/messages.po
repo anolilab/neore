@@ -938,7 +938,7 @@ msgstr "要レビュー {0} 件"
 msgid "{0} tok/s"
 msgstr "{0} トークン/秒"
 
-#. placeholder {0}: tokPerSec.toFixed(1)
+#. placeholder {0}: formatFixed(tokPerSec, i18n.locale, 1)
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{0} tokens/s"
 msgstr "{0} トークン/秒"
@@ -1255,6 +1255,10 @@ msgstr "{count, plural, other {実行中の#件のコマンドが停止します
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
 msgstr "{count, plural, other {# 件のステアリング: 返信は次のステップで読み取ります}}"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "{count, plural, one {# thing shared} other {# things shared}}"
+msgstr "{count, plural, other {共有中: #件}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
@@ -3070,6 +3074,10 @@ msgstr "目標が固定されています：完了まで続けます"
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "グループチャットです。所有者の質問には、セキュリティレビュアー、パフォーマンスレビュアー、そして要点をまとめるリードの 3 つのエージェントが順番に答えます。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "A guest left messages you have not answered. Open the chat to read them, then revoke the link there."
+msgstr "ゲストからの未対応のメッセージがあります。チャットを開いて読んでから、そこでリンクを取り消してください。"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "A guest's message cannot be sent as a goal."
 msgstr "ゲストのメッセージは目標として送信できません。"
@@ -3660,6 +3668,10 @@ msgstr "Tab で提案された次のプロンプトを受け入れる"
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Accepted"
 msgstr "承認済み"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "access"
+msgstr "アクセス"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
@@ -4380,6 +4392,7 @@ msgstr ""
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/routes/admin/route.tsx
 msgid "Admin"
@@ -5160,6 +5173,10 @@ msgstr "許可されたリージョン"
 msgid "Allowed tools"
 msgstr "許可するツール"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Allowing it means, in the agent's words: {allowName}"
+msgstr "許可した場合の意味（エージェントの表現）：{allowName}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "allowlist"
 msgstr "許可リスト"
@@ -5409,6 +5426,10 @@ msgstr "ここに表示されていない古いプロジェクト"
 msgid "An opt-in quick check can approve clearly read-only calls from servers you mark as trusted. It is off by default."
 msgstr "オプトインの簡易チェックにより、信頼済みとしてマークしたサーバーからの明らかに読み取り専用の呼び出しを承認できます。既定ではオフです。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "An organization you left"
+msgstr "あなたが退出した組織"
+
 #: src/lib/errors/index.ts
 msgid "An unexpected error occurred."
 msgstr "予期しないエラーが発生しました。"
@@ -5517,6 +5538,10 @@ msgstr "別の移動がすでに進行中でした。"
 #: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "Another of your servers has the same address, so coding agents can use neither. Remove one of them first."
 msgstr "同じアドレスのサーバーがほかにもあるため、コーディングエージェントはどちらも使用できません。先にどちらかを削除してください。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Another person's chat"
+msgstr "ほかの人のチャット"
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
@@ -5687,6 +5712,10 @@ msgstr "リンクを知っている人は誰でもこのページを閲覧でき
 msgid "Anyone with the link can view this chat"
 msgstr "リンクを知っている人は誰でもこのチャットを閲覧できます"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Anyone with the link, or everyone"
+msgstr "リンクを知っている人、またはすべての人"
+
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Anything else I should know?"
 msgstr "ほかに知っておくことはありますか？"
@@ -5723,6 +5752,10 @@ msgstr "API キー"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "API key (optional)"
 msgstr "API キー（任意）"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "API key changed"
+msgstr ""
 
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "API key created"
@@ -7928,6 +7961,7 @@ msgid "Camera Type"
 msgstr "カメラの種類"
 
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/shared-items/lib/shared-item.ts
 msgid "Can comment"
 msgstr "コメント可"
 
@@ -8748,6 +8782,30 @@ msgstr "チャット、画像、動画、文書、コード。1 つのワーク�
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Chat: {title}"
 msgstr "チャット: {title}"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: a person's access"
+msgstr "チャット: 個人のアクセス"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: guest link"
+msgstr "チャット: ゲストリンク"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: invite"
+msgstr "チャット: 招待"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: public link"
+msgstr "チャット: 公開リンク"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: shared with an organization"
+msgstr "チャット: 組織と共有"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: snapshot link"
+msgstr "チャット: スナップショットのリンク"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "chatgpt"
@@ -11679,6 +11737,10 @@ msgstr "このデバイスの提供先を変更できませんでした。"
 msgid "Could not check"
 msgstr "確認できませんでした"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Could not check for changes. This list may be out of date."
+msgstr "変更を確認できませんでした。この一覧は最新でない可能性があります。"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
 msgstr "カスタムエンドポイントを確認できなかったため、このメッセージは送信されませんでした。「次を送信」でチャットのモデルを使って送信できます。"
@@ -11982,6 +12044,10 @@ msgstr "ツールを読み込めませんでした：{error}"
 #: src/features/chat/host/host-guidance.tsx
 msgid "Could not load what the agent was told."
 msgstr "エージェントに伝えた内容を読み込めませんでした。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Could not load what you share."
+msgstr "共有中の項目を読み込めませんでした。"
 
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Could not load where this memory came from."
@@ -13934,8 +14000,9 @@ msgid "Deleted {0, plural, one {# prompt} other {# prompts}}"
 msgstr "{0, plural, other {# 件のプロンプトを削除しました}}"
 
 #: src/features/organization-security/lib/describe-audit.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Deleted account"
-msgstr ""
+msgstr "削除されたアカウント"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Deleted chat"
@@ -15943,6 +16010,10 @@ msgstr "エンドポイントを更新しました"
 msgid "Endpoint URL is required"
 msgstr "エンドポイント URL は必須です"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Ends {until}"
+msgstr "終了: {until}"
+
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Ends soon"
 msgstr "まもなく期限切れ"
@@ -16595,6 +16666,10 @@ msgstr "平日の {from} から {to} まで 1 時間ごと ({zone})"
 msgid "Every hour in a time window"
 msgstr "時間帯の中で 1 時間ごと"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Every link, invite and person that can reach something of yours, and what you published. Projects and prompts in an organization's space are not listed: every member can open them."
+msgstr "あなたのものにアクセスできるすべてのリンク、招待、人と、公開したものです。組織のスペースにあるプロジェクトとプロンプトは、メンバー全員が開けるため表示されません。"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Every maker’s models"
 msgstr "あらゆる提供元のモデル"
@@ -16703,6 +16778,10 @@ msgstr "全員が回答"
 #: src/features/marketing/search-pages/compare-page.tsx
 msgid "Everyone gets the same words, and the same files. Not every model can read pictures."
 msgstr "すべてのモデルに同じ文章と同じファイルが届きます。画像を読めないモデルもあります。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Everyone in an organization"
+msgstr "組織の全員"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Everyone who can read the repository can read the branch. It stays until you delete it."
@@ -22472,6 +22551,10 @@ msgstr ""
 msgid "Invitations waiting for a response"
 msgstr "返答待ちの招待"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "invite"
+msgstr "招待"
+
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Invite a new member to join your organization"
 msgstr "新しいメンバーを組織に招待します"
@@ -22535,6 +22618,10 @@ msgstr ""
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Invites"
 msgstr "招待"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Invites not used yet"
+msgstr "まだ使われていない招待"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Invoke a skill"
@@ -22715,6 +22802,10 @@ msgstr "全員から削除され、元に戻すことはできません。"
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "It is saved encrypted in your settings and used from your next message. The message carries a short note, never the secret."
 msgstr "設定に暗号化して保存され、次のメッセージから使われます。メッセージには短いメモだけが入り、シークレットは含まれません。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "It is still shared: ending it did not work. Try again in a moment."
+msgstr "まだ共有されています。共有を停止できませんでした。少し待ってからもう一度お試しください。"
 
 #: src/features/pages/components/page-view.tsx
 msgid "It may have been deleted, or you no longer have access."
@@ -23160,6 +23251,10 @@ msgstr "ナレッジベース"
 #: src/features/knowledge/components/knowledge-source-group.tsx
 msgid "Knowledge base sources"
 msgstr "ナレッジベースのソース"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Knowledge collection"
+msgstr "ナレッジコレクション"
 
 #: src/features/knowledge/components/project-knowledge-collections.tsx
 msgid "Knowledge collections"
@@ -24592,6 +24687,10 @@ msgstr "Webhook ホストを読み込み中…"
 msgid "Loading what it will do…"
 msgstr "実行する内容を読み込んでいます…"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Loading what you share"
+msgstr "共有中の項目を読み込んでいます"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 #: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Loading workflow..."
@@ -25742,6 +25841,14 @@ msgstr "メンバーのデフォルト"
 #: src/features/skills/components/skill-item.tsx
 msgid "Members can edit"
 msgstr "メンバーが編集可"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Members can no longer read its files, and their chats stop using them."
+msgstr "メンバーはファイルを読めなくなり、メンバーのチャットでも使われなくなります。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Members can no longer read this chat. People you invited keep their access."
+msgstr "メンバーはこのチャットを読めなくなります。招待した人のアクセスは残ります。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members can offer changes. You or an organization admin approve them."
@@ -27739,6 +27846,10 @@ msgstr "今週の新着"
 msgid "New Trigger"
 msgstr "新しいトリガー"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "New two-factor backup codes made"
+msgstr ""
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "New user registrations per day"
 msgstr "1 日あたりの新規ユーザー登録数"
@@ -28356,6 +28467,7 @@ msgid "no longer available"
 msgstr "利用できなくなりました"
 
 #: src/features/chat/shared/shared-thread-list.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "No longer shared"
 msgstr "共有は終了しました"
 
@@ -29321,6 +29433,10 @@ msgstr "覚えていることはもうありません。"
 msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
 msgstr "返信、タスク、ルーティン、メッセンジャーの応答など、新しい処理は始まりません。実行中の返信は、可能な場合は現在のステップの後で停止します。グループチャットの返信、ツール承認後の返信、途中でメッセージを送った返信、他の人のチャットでのあなたの返信、すでに実行中のタスクやルーティンは最後まで実行されます。デイリーブリーフ、メモリの振り返り、サイドの質問、コンピューター上のコーディングエージェントへのメッセージは一時停止されません。"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Nothing of yours is shared by a link, an invite or a person's access. Projects and prompts you made in an organization's space are open to its members."
+msgstr "リンク、招待、個人のアクセスで共有しているものはありません。組織のスペースで作ったプロジェクトとプロンプトは、そのメンバーが開けます。"
+
 #: src/features/organization-security/components/audit-log-list.tsx
 msgid "Nothing recorded yet."
 msgstr ""
@@ -30053,6 +30169,10 @@ msgstr "含む場合のみ（任意）"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Only when:"
 msgstr "条件:"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Only you can find and use this skill from now on. Copies others already made stay theirs."
+msgstr "今後、このスキルを見つけて使えるのはあなただけになります。ほかの人がすでに作ったコピーはそのまま残ります。"
 
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "Only you can read it, until {until}. It is not in the chat."
@@ -31347,6 +31467,18 @@ msgstr "Page Up"
 msgid "Page: {0}"
 msgstr "ページ: {0}"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: a person's access"
+msgstr "ページ: 個人のアクセス"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: invite link"
+msgstr "ページ: 招待リンク"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: public link"
+msgstr "ページ: 公開リンク"
+
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/pages/components/pages-layout.tsx
 #: src/features/pages/components/pages-sidebar.tsx
@@ -31583,10 +31715,6 @@ msgstr "パスワードが長すぎます"
 msgid "Password is too short"
 msgstr "パスワードが短すぎます"
 
-#: src/features/organization-security/lib/describe-audit.ts
-msgid "Password reset"
-msgstr ""
-
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Password reset email sent"
 msgstr "パスワードリセットのメールを送信しました"
@@ -31598,6 +31726,10 @@ msgstr "パスワードをリセットしました"
 #: src/features/vault/components/site-logins.tsx
 msgid "Password set"
 msgstr "パスワード設定済み"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Password was reset"
+msgstr ""
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
@@ -31807,6 +31939,10 @@ msgstr "人物"
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "People with access"
 msgstr "アクセスできるユーザー"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "People you gave access"
+msgstr "アクセスを許可した人"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Per tool, choose Ask, Auto or Off. Off blocks the tool, and Auto runs it without a card."
@@ -33416,6 +33552,10 @@ msgstr "公開アクセス"
 msgid "Public key from the Discord Developer Portal for signature verification"
 msgstr "署名検証用の Discord Developer Portal の公開鍵"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "public link"
+msgstr "公開リンク"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Public link"
 msgstr "公開リンク"
@@ -33443,6 +33583,10 @@ msgstr "公開"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Publish to Gallery"
 msgstr "ギャラリーに公開"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "published"
+msgstr "公開済み"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Published"
@@ -33913,6 +34057,7 @@ msgid "Read"
 msgstr "読む"
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Read & Write"
 msgstr "読み取りと書き込み"
@@ -33946,6 +34091,7 @@ msgid "Read only"
 msgstr "読み取り専用"
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Read Only"
 msgstr "読み取り専用"
@@ -35649,7 +35795,7 @@ msgid "Retrieval · {0} cases"
 msgstr "検索 · {0} ケース"
 
 #. placeholder {0}: formatPercent(result.retrieval.hitAtK)
-#. placeholder {1}: result.retrieval.mrr.toFixed(2)
+#. placeholder {1}: formatFixed(result.retrieval.mrr, i18n.locale, 2)
 #. placeholder {2}: formatPercent(result.retrieval.contextPrecision)
 #. placeholder {3}: formatPercent(result.retrieval.contextRecall)
 #: src/features/evals/components/run-detail.tsx
@@ -35835,6 +35981,10 @@ msgstr "レビュアー: {reviewers}"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Reviews"
 msgstr "レビュー"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "revoke"
+msgstr "取り消し"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
@@ -38205,6 +38355,10 @@ msgstr "測定中のシャード: {0}。完了させるには、さらにシャ�
 msgid "Shards that could not be measured are left out of the totals: {0}."
 msgstr "測定できなかったシャードは合計から除外されています: {0}。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "share"
+msgstr "共有"
+
 #: src/features/pages/components/page-view.tsx
 msgid "Share"
 msgstr "共有"
@@ -38257,6 +38411,11 @@ msgstr "共有"
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "shared by guest link"
 msgstr "ゲストリンクで共有中"
+
+#: src/features/settings/lib/settings-navigation.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Shared by you"
+msgstr "あなたが共有中"
 
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "Shared chat"
@@ -39012,6 +39171,10 @@ msgstr "簡潔にする"
 msgid "Simulator screen on {device}"
 msgstr "{device} のシミュレーター画面"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Since {since}"
+msgstr "開始: {since}"
+
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "since replaced"
 msgstr "置き換え済み"
@@ -39074,6 +39237,7 @@ msgstr "最大のシャードのサイズ"
 #: src/features/chat/forward/forward-dialog.tsx
 #: src/features/chat/host/host-guidance.tsx
 #: src/features/evals/components/run-dialog.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Skill"
 msgstr "スキル"
@@ -39395,6 +39559,10 @@ msgstr "なめらかな動き"
 msgid "Smooth transitions"
 msgstr "滑らかなトランジション"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "snapshot"
+msgstr "スナップショット"
+
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Snapshot link"
 msgstr "スナップショットのリンク"
@@ -39588,6 +39756,10 @@ msgstr "保存した後に誰かがこのチャットの作業のブランチに
 #: src/features/chat/thread/message-author.tsx
 msgid "Someone"
 msgstr "誰か"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Someone already used this invite and has access now. Find them under the people to end it."
+msgstr "この招待はすでに使われ、その人は現在アクセスできます。終了するには「人」の一覧から探してください。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
@@ -40553,8 +40725,22 @@ msgid "Stop reading"
 msgstr "読み上げを停止"
 
 #: src/features/chat/host/host-preview.tsx
+#: src/features/settings/lib/settings-keywords.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Stop sharing"
 msgstr "共有を停止"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {askedTitle}?"
+msgstr "{askedTitle}の共有を停止しますか？"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {title} ({kind})"
+msgstr "{title}の共有を停止（{kind}）"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {title} with {person}"
+msgstr "{person}との{title}の共有を停止"
 
 #. placeholder {0}: watched.repository
 #: src/features/develop/components/watched-repositories.tsx
@@ -43537,6 +43723,10 @@ msgstr "モデルに送信する完全なシステムプロンプト..."
 msgid "The goal is removed; its tasks stay, without a goal."
 msgstr "目標は削除されます。タスクは目標なしの状態で残ります。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The guest can no longer open the link or leave a message."
+msgstr "ゲストはリンクを開くことも、メッセージを残すこともできなくなります。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "The guest link could not be loaded."
 msgstr "ゲストリンクを読み込めませんでした。"
@@ -43662,6 +43852,14 @@ msgstr "インポートしたファイルは空のようです。"
 msgid "The improved prompt will appear here..."
 msgstr "改善されたプロンプトがここに表示されます..."
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The invite can no longer be used."
+msgstr "この招待は使えなくなります。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The invite link can no longer be used."
+msgstr "この招待リンクは使えなくなります。"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "The invoice total is a cent off when an item has a discount. Find out why and fix it."
 msgstr "割引商品があると、請求書の合計が 1 セントずれます。原因を見つけて直してください。"
@@ -43713,6 +43911,14 @@ msgstr "リンクが間違っているか、所有者が会話を非公開にし
 #: src/features/pages/components/public-page-view.tsx
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "リンクが間違っているか、所有者がページの公開を停止したか削除した可能性があります。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The link stops working for everyone. Publishing the page again makes a new link."
+msgstr "このリンクは誰も使えなくなります。ページをもう一度公開すると新しいリンクが作られます。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The link stops working for everyone. Sharing the chat again makes a new link."
+msgstr "このリンクは誰も使えなくなります。チャットをもう一度共有すると新しいリンクが作られます。"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -44436,6 +44642,10 @@ msgstr "スキルは保存されましたが、編集できる人の設定は変
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "このボットのチャットが一覧に表示し、スラッシュコマンドで実行できるスキルと、新しいチャットが始まるプロジェクトです。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The snapshot link stops working for everyone. It cannot be brought back."
+msgstr "このスナップショットのリンクは誰も使えなくなります。元に戻すことはできません。"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
 msgstr "このページを開いてからスタックが変わったため、何もマージされませんでした。一覧をもう一度確認してください。"
@@ -44640,6 +44850,10 @@ msgstr "ワークフローファイルが大きすぎます。"
 msgid "The workflow has too many nodes."
 msgstr "ワークフローのノード数が多すぎます。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The workflow leaves the gallery and its link stops working. Copies others already made stay theirs. Publishing it again brings back the same link."
+msgstr "ワークフローはギャラリーから外れ、リンクは使えなくなります。ほかの人がすでに作ったコピーはそのまま残ります。もう一度公開すると同じリンクが戻ります。"
+
 #: src/features/settings/components/chat/trigger-workflow-fields.tsx
 msgid "The workflow no longer takes the input “{name}”."
 msgstr "ワークフローは入力「{name}」を受け付けなくなりました。"
@@ -44707,6 +44921,10 @@ msgstr "下書きのコメントが多すぎるため、このレビューを一
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "ワークツリーが多すぎます。先に1つ削除してください。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "There is more than this list can show. End some of these to see the rest."
+msgstr "この一覧に表示しきれない項目があります。残りを見るには、いくつかの共有を停止してください。"
 
 #: src/features/chat/fork/use-fork-chat.ts
 #: src/features/chat/host/host-composer.tsx
@@ -44950,6 +45168,10 @@ msgstr "このエージェントはセッションをフォークできません
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "このエージェントは自身のセッションを再開できないため、会話を引き継ぎました"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This agent offers no safe way to accept the plan once. You can only decline it."
+msgstr "このエージェントには、計画を今回だけ安全に承認する方法がありません。拒否のみできます。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is required."
@@ -45985,6 +46207,14 @@ msgstr "スキルとその履歴が完全に削除されます。インストー
 msgid "This permanently deletes your account and all associated data. It cannot be undone or cancelled."
 msgstr "アカウントと関連するすべてのデータが完全に削除されます。元に戻したり取り消したりすることはできません。"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "This person's own access ends. They can still open the chat if it is also shared by a public link or with their organization."
+msgstr "この人自身のアクセスは終了します。公開リンクやその人の組織とも共有されている場合は、引き続きチャットを開けます。"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "This person's own access ends. They can still read the page if it also has a public link."
+msgstr "この人自身のアクセスは終了します。ページに公開リンクもある場合は、引き続き読めます。"
+
 #: src/features/marketing/components/landing-footer.tsx
 msgid "This platform is an independent product and is not affiliated with, endorsed by, or officially connected to any AI model provider. All model names, trademarks, and brand identities are the property of their respective owners."
 msgstr "本プラットフォームは独立した製品であり、いかなる AI モデルプロバイダーとも提携、承認、または公式な関係はありません。すべてのモデル名、商標、ブランドは各所有者に帰属します。"
@@ -46308,6 +46538,10 @@ msgstr "この動画は {0} MB を超えているため、トリミングが必�
 #: src/features/projects/lib/team-note-messages.ts
 msgid "This was changed meanwhile. Check it and try again."
 msgstr "この間に変更されました。内容を確認して、もう一度お試しください。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "This was no longer shared."
+msgstr "これはすでに共有されていませんでした。"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 msgid "This Week"
@@ -47266,6 +47500,7 @@ msgstr "再試行"
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Try Again"
 msgstr "もう一度試す"
 
@@ -48008,6 +48243,7 @@ msgstr "{requestNoun}に変更があるまで"
 #: src/features/pages/components/pages-sidebar.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/thread-select.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Untitled"
 msgstr "無題"
 
@@ -49667,6 +49903,14 @@ msgstr "この部分のみ監視（任意）"
 msgid "Watched repositories"
 msgstr "監視中のリポジトリ"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Way to sign in added"
+msgstr ""
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Way to sign in removed"
+msgstr ""
+
 #: src/features/auth/components/device-approval.tsx
 msgid "We could not check that you are signed in. Try again in a moment."
 msgstr "サインインしているかを確認できませんでした。しばらくしてからもう一度お試しください。"
@@ -50592,6 +50836,10 @@ msgstr "ワークフローの実行が完了しました"
 msgid "Workflow Templates"
 msgstr "ワークフローテンプレート"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Workflow: in the gallery"
+msgstr "ワークフロー: ギャラリーに公開"
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/routes/(chat)/workflow/index.tsx
@@ -51093,6 +51341,10 @@ msgstr "このページは閲覧できますが、編集はできません。"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "You cannot ask a side question in this chat."
 msgstr "このチャットではサイドクエスチョンはできません。"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "You cannot end this one from here. It is still shared."
+msgstr "ここからは停止できません。まだ共有されています。"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "You cannot see that {requestNoun} on the host."

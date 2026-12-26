@@ -124,7 +124,7 @@ export const useComposerSecrets = ({ draft, isShown, onSend }: { draft: DraftSto
             } else if (decision !== "typed") {
                 // Added by hand: it stands nowhere in the draft, unless the person also typed it there.
                 held.keep(decision);
-                draft.set(withSecretLine(draft.get(), containsSecret(value) ? [value] : [], decision.line));
+                draft.set(withSecretLine(draft.get(), containsSecret(value) ? [value, value.trim()] : [], decision.line));
             }
         },
         /** The draft as it may be written to disk: tokens for every secret, no value. */

@@ -762,3 +762,7 @@ patchedDependencies:
   # whole share. The package ships compiled, so `apps/mobile/package.json` has Android build it from source. Drop both once
   # expo-sharing reads EXTRA_TEXT for ACTION_SEND_MULTIPLE and catches a failed query itself.
   expo-sharing@58.0.25: patches/expo-sharing@58.0.25.patch
+  # Dictation (Windows voice typing) can shorten the composer's text in the page before ProseMirror has read the edit. Placing the caret, or
+  # measuring it to scroll there, then uses an offset past the end of the text node, and the browser throws (`IndexSizeError`), which takes the
+  # app down. The patch holds such an offset at the node's end. `composer-tiptap-editor.unread-edit.render.test.tsx` fails without it.
+  prosemirror-view@1.44.4: patches/prosemirror-view@1.44.4.patch

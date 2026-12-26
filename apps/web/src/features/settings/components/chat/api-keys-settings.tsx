@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { trackEvent } from "@/lib/analytics";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import CustomProvidersSettings from "./custom-providers-settings";
@@ -418,7 +419,7 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
                             className="font-mono text-sm"
                             onChange={(e) => setInputValue(e.target.value)}
                             onKeyDown={(e) => {
-                                if (e.key === "Enter") {
+                                if (e.key === "Enter" && !isImeKey(e.nativeEvent)) {
                                     handleSave();
                                 } else if (e.key === "Escape") {
                                     setShowInput(false);

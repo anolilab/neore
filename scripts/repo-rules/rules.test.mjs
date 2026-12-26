@@ -78,6 +78,20 @@ const cases = {
         ],
         path: "backend/lunora/a/b.ts",
     },
+    "enter-without-composition-check": {
+        bad: [
+            `const a = <Input onKeyDown={(e) => { if (e.key === "Enter") { save(); } }} />;`,
+            `const onEnter = (e) => { if (e.key !== "Enter") { return; } add(); }; const a = <input onKeyDown={onEnter} />;`,
+            `const a = <Textarea onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()} />;`,
+        ],
+        good: [
+            `const a = <Input onKeyDown={(e) => { if (e.key === "Enter" && !isImeKey(e.nativeEvent)) { save(); } }} />;`,
+            `const a = <Input onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { save(); } }} />;`,
+            `const a = <Input onKeyDown={(e) => { if (e.key === "ArrowDown") { next(); } }} />;`,
+            `const a = <button onKeyDown={(e) => { if (e.key === "Enter") { open(); } }} />;`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "error-without-status": {
         bad: [`throw new LunoraError("INVALID_ARGUMENT", "Unknown tool");`],
         good: [
@@ -125,6 +139,21 @@ const cases = {
         ],
         path: "apps/web/src/a.tsx",
     },
+    "live-region-mounted-with-its-message": {
+        bad: [
+            `const a = <div>{failed && <p role="status">Could not load.</p>}</div>;`,
+            `const a = <div>{ready && stale && <p aria-live="polite">Out of date.</p>}</div>;`,
+            `const a = <div>{failed ? <p role="status">Could not load.</p> : null}</div>;`,
+        ],
+        good: [
+            `const a = <p role="status">{failed ? "Could not load." : null}</p>;`,
+            `const a = <div>{failed && <p role="alert">Could not load.</p>}</div>;`,
+            `const a = <div role="status">{failed && <p>Could not load.</p>}</div>;`,
+            `const a = <div aria-live="polite">{failed && <p role="status">Could not load.</p>}</div>;`,
+            `const a = <div>{failed && <p aria-live="off">Quiet.</p>}</div>;`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "long-agents-md-item": {
         bad: [`# Chat\n\n- ${"a long story, ".repeat(120)}\n- short`],
         good: [`# Chat\n\n- short\n\n\`\`\`\n${"x".repeat(3000)}\n\`\`\`\n\n| a |\n| ${"y".repeat(2000)} |`],
@@ -142,6 +171,21 @@ const cases = {
     "missing-rate-limit-tier": {
         bad: [[{ "backend/lunora/lib/rate-limiter.ts": `const LIMITS = {\n    "a/b:free": 1,\n};` }]],
         good: [[{ "backend/lunora/lib/rate-limiter.ts": `const LIMITS = {\n    "a/b:free": 1,\n    "a/b:premium": 2,\n    "admin/c": 3,\n};` }]],
+    },
+    "number-shown-with-to-fixed": {
+        bad: [
+            `const a = <span>{Math.abs(change).toFixed(2)}%</span>;`,
+            `const a = <span>{t\`\${speed.toFixed(1)} tokens/s\`}</span>;`,
+            `const a = <span>{units === "metric" ? \`\${(meters / 1000).toFixed(1)} km\` : "-"}</span>;`,
+            `const a = <span>{values.map((value) => value.toFixed(2))}</span>;`,
+        ],
+        good: [
+            `const a = <span>{formatFixed(change, i18n.locale, 2)}%</span>;`,
+            `const a = <span>{(share * 100).toFixed(0)}%</span>;`,
+            `const a = <rect rx={size.toFixed(2)} strokeWidth={size.toFixed(1)} width={size.toFixed(2)} x1={size.toFixed(2)} />; const label = value.toFixed(2);`,
+            `const a = <button onClick={() => copy(value.toFixed(2))} />;`,
+        ],
+        path: "apps/web/src/a.tsx",
     },
     "pipe-to-quiet-grep": {
         bad: [
@@ -198,6 +242,20 @@ const cases = {
             `const names = detail.labels.slice(0, LABELS_MAX).map((label) => label.name);`,
         ],
         path: "backend/lunora/a/b.ts",
+    },
+    "small-icon-button-without-coarse-area": {
+        bad: [
+            `const a = <Button aria-label="Edit" onClick={edit} size="icon-sm" variant="ghost" />;`,
+            `const a = <Button className="size-6 shrink-0" size="icon-xs" />;`,
+            `const a = <Button className={cn("opacity-0", open && "bg-accent")} size="icon-sm" />;`,
+        ],
+        good: [
+            `const a = <Button className="pointer-coarse:size-11" size="icon-sm" />;`,
+            `const a = <Button className={cn("any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11", open && "bg-accent")} size="icon-xs" />;`,
+            `const a = <Button className={TOUCH_TARGET} size="icon-sm" />;`,
+            `const a = <Button size="icon" />; const b = <button size="icon-sm" />;`,
+        ],
+        path: "apps/web/src/a.tsx",
     },
     "test-accepts-any-rejection": {
         bad: [`await expect(run()).rejects.toThrow();`, `const result = await run().then(() => "ok", () => "refused");`],

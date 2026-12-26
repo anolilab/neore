@@ -15,6 +15,7 @@ import type { ChangeEvent, FC, KeyboardEvent } from "react";
 import { useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import isImeKey from "@/lib/is-ime-key";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { loadJsZip } from "@/lib/zip";
 
@@ -129,7 +130,7 @@ const SkillImportDialogBody: FC<Omit<SkillImportDialogProps, "open">> = ({ onClo
     };
 
     const handleLinkKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key !== "Enter" || !link.trim() || isFetching) {
+        if (event.key !== "Enter" || !link.trim() || isFetching || isImeKey(event.nativeEvent)) {
             return;
         }
 

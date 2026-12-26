@@ -11,6 +11,7 @@ import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import { serverAddressOf } from "../repo-address";
 import type { InboxPage, InboxSection, PullRequestDetail, PullRequestRef, PullRequestSummary, RepoPoll } from "../types";
+import { cutText } from "../../lib/cut-text";
 import { createCheckCalls } from "./azure-checks";
 import type { AzureServer, Me, Pull } from "./azure-context";
 import { AZURE_HEADERS, azureAuthorization, branchOf, createAzureContext, loginOf, pullSchema, refOf, sameId } from "./azure-context";
@@ -209,7 +210,7 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
             authorLogin: loginOf(pull.createdBy),
             baseBranch: branchOf(pull.targetRefName),
             ...(base !== undefined && { baseSha: base }),
-            body: body.slice(0, BODY_MAX_CHARS),
+            body: cutText(body, BODY_MAX_CHARS),
             bodyTruncated: body.length > BODY_MAX_CHARS,
             changedFiles: counted.files,
             commitCount: counted.commits,

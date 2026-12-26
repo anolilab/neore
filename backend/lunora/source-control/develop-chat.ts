@@ -10,6 +10,7 @@ import { notTypedMarksOfStanding, signInStanding } from "../auth/lib/sign-in-sta
 import { ownerNewChatMode } from "../chat/lib/new-chat-mode";
 import { hasNotTypedMarks } from "../lib/not-typed-text";
 import { MAX_LENGTH } from "../lib/validators";
+import { cutText } from "../lib/cut-text";
 
 const MAX_TITLE_CHARS = 200;
 
@@ -76,7 +77,7 @@ export const openDevelopChat = async (ctx: MutationCtx, caller: Caller, chat: Ne
         ...(permissionMode && { permissionMode }),
         status: "active",
         tags: ["chat", "develop"],
-        title: chat.title.slice(0, MAX_TITLE_CHARS),
+        title: cutText(chat.title, MAX_TITLE_CHARS),
         updatedAt: now,
         userId,
     });

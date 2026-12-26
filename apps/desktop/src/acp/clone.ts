@@ -17,7 +17,7 @@ import { execFile } from "node:child_process";
 import { lstat, mkdir, mkdtemp, readdir, realpath, rename, rm, rmdir, stat } from "node:fs/promises";
 import path from "node:path";
 
-import { gitEnvironment } from "./git-env";
+import { gitEnvironment, withoutConfigHooks } from "./git-env";
 
 export { gitEnvironment } from "./git-env";
 
@@ -57,7 +57,8 @@ export const gitArguments = (url: string, destination: string): string[] => [
     "protocol.https.allow=always",
     "-c",
     "core.fsmonitor=false",
-    // No hook from the computer's own templates or hooks path runs for a clone the backend asked for, and a redirect from the named host is not followed.
+    // No hook from the computer's own templates or hooks path runs for a clone the backend asked for (`runGit` switches off the ones its config
+    // names), and a redirect from the named host is not followed.
     "-c",
     "core.hooksPath=",
     "-c",
@@ -105,17 +106,17 @@ export const gitFailure = (stderr: string): string => {
     return UNREACHABLE_LINES.test(verdict) ? UNREACHABLE : GIT_FAILED;
 };
 
-export const runGit: RunGit = async (args, env, timeoutMs, signal) =>
-    await new Promise<void>((resolve, reject) => {
+const gitOutput = async (args: ReadonlyArray<string>, env: NodeJS.ProcessEnv, timeoutMs: number, signal?: AbortSignal): Promise<string> =>
+    await new Promise<string>((resolve, reject) => {
         // `git` is the person's own, found on their PATH like the agents they run; the arguments are fixed flags and a checked address.
         execFile(
             // eslint-disable-next-line sonarjs/no-os-command-from-path -- see above
             "git",
             [...args],
-            { env, killSignal: "SIGKILL", maxBuffer: 64 * 1024, signal, timeout: timeoutMs, windowsHide: true },
-            (error, _stdout, stderr) => {
+            { env, killSignal: "SIGKILL", maxBuffer: 1024 * 1024, signal, timeout: timeoutMs, windowsHide: true },
+            (error, stdout, stderr) => {
                 if (error === null) {
-                    resolve();
+                    resolve(stdout);
 
                     return;
                 }
@@ -144,6 +145,14 @@ export const runGit: RunGit = async (args, env, timeoutMs, signal) =>
             },
         );
     });
+
+export const runGit: RunGit = async (args, env, timeoutMs, signal) => {
+    const started = Date.now();
+    const quiet = await withoutConfigHooks(env, async (listing) => await gitOutput(listing, env, timeoutMs, signal));
+
+    // At least a millisecond: a timeout of 0 is none at all.
+    await gitOutput(args, quiet, Math.max(1, timeoutMs - (Date.now() - started)), signal);
+};
 
 /** The shared folder's real path, or a thrown phrase when it is gone or is not a folder. */
 const sharedFolderRoot = async (folderPath: string): Promise<string> => {

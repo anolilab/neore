@@ -3055,7 +3055,9 @@ export const schema = defineSchema({
         // `.global()`, not `.shardBy("userId")`: read across users.
         .global()
         .index("by_page_and_user", ["pageId", "userId"])
-        .index("by_user_and_owner", ["userId", "ownerId"]),
+        .index("by_user_and_owner", ["userId", "ownerId"])
+        // Everyone a person's pages are shared with (`shared-items/sources.ts`).
+        .index("by_owner", ["ownerId"]),
 
     // A root comment carries `commentId` (the anchor mark's id) and `anchorText`;
     // a reply carries `parentId` and neither. `userId` is the AUTHOR.
@@ -3105,7 +3107,9 @@ export const schema = defineSchema({
         // `.global()`, not `.shardBy("userId")`: read across users.
         .global()
         .index("by_tokenHash", ["tokenHash"])
-        .index("by_page", ["pageId"]),
+        .index("by_page", ["pageId"])
+        // The open invites to a person's pages (`shared-items/sources.ts`).
+        .index("by_owner", ["ownerId"]),
 
     pagePresence: defineTable({
         isEditing: v.boolean(),
@@ -3145,6 +3149,8 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_user", ["userId"])
+        // The person's own public pages (`shared-items/sources.ts`).
+        .index("by_user_and_isPublic", ["userId", "isPublic"])
         .index("by_parent", ["parentPageId"])
         .index("by_publicAccessToken", ["publicAccessToken"]),
 
@@ -5689,6 +5695,8 @@ export const schema = defineSchema({
         .index("by_user_and_status_createdAt", ["userId", "status", "deleted", "createdAt"])
         .index("by_user_and_pinned", ["userId", "pinnedAt"])
         .index("by_publicAccessToken", ["publicAccessToken"])
+        // The person's own public chats, for the list of what they share (`shared-items/sources.ts`).
+        .index("by_user_and_isPublic", ["userId", "isPublic"])
         .index("by_user_and_pinned_deleted", ["userId", "deleted", "pinnedAt"])
         .index("by_projectId", ["projectId"])
         .index("by_user_and_organization", ["userId", "organizationId"])

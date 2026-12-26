@@ -324,6 +324,10 @@ describe("the phone alert for a host-run thread's pause", () => {
         await request(4, "file", { target: "/work/notes.txt" });
         expect(await names(stream._id, threadId)).toStrictEqual({ canApprove: true, requestId: "file", teammate: "Neore" });
 
+        // An allow that lets later steps through as well, in words the alert does not show.
+        await request(7, "wide", { options: [{ kind: "allow_once", name: "Yes, and approve later steps automatically", optionId: "yes" }], toolKind: "other" });
+        expect(await names(stream._id, threadId)).toStrictEqual({ canApprove: false, requestId: "wide", teammate: "Neore" });
+
         // The computer found no command under the keys it reads, but the agent called the tool an execute one.
         await request(5, "exec", { toolKind: "execute" });
         expect(await names(stream._id, threadId)).toStrictEqual({ canApprove: false, requestId: "exec", teammate: "Neore" });

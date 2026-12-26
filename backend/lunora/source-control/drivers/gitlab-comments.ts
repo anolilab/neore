@@ -10,6 +10,7 @@ import { HostApiError } from "../origin-fetch";
 import { discard, parse, readJson } from "../response";
 import type { CursorPage, Discussion, PullRequestRef, ReviewThread, ThreadComment } from "../types";
 import { COMMENT_CHANGED_REASON } from "../types";
+import { cutText } from "../../lib/cut-text";
 import type { GitlabHost, MergeRequest } from "./gitlab-host";
 import { byId, hasNextPage, headOf, isBotAccount, isSameText, pageInfoSchema, plainText, readable, readList, readWritten, userSchema } from "./gitlab-host";
 import { clampPage, newestAfter, toMs } from "./shared";
@@ -181,7 +182,7 @@ export const gitlabComments = (host: GitlabHost): GitlabComments => {
         notes.map((note) => {
             return {
                 authorLogin: note.author?.username ?? "ghost",
-                body: note.body.slice(0, COMMENT_MAX_CHARS),
+                body: cutText(note.body, COMMENT_MAX_CHARS),
                 ...(note.body.length > COMMENT_MAX_CHARS && { bodyTruncated: true as const }),
                 // GitLab also lets a maintainer rewrite other people's comments.
                 ...(note.author?.username === login && { canEdit: true }),

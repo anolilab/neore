@@ -1,6 +1,6 @@
 import type { LunoraClient } from "@lunora/client";
 import { api } from "@neore/backend/api";
-import { SECRET_SERVER_MOVED } from "@neore/backend/request-secret-limits";
+import { asTypedSecret, SECRET_SERVER_MOVED } from "@neore/backend/request-secret-limits";
 import type { SecretDestination } from "@neore/backend/secret-destination";
 import { MCP_DESTINATION, uniquelyNamed } from "@neore/backend/secret-destination";
 
@@ -41,7 +41,7 @@ export const saveSecret = async (
             {
                 ...isHeader && { expectedUrl: servers.find((candidate) => candidate.name === server)?.url },
                 use: isHeader ? { header: header.trim(), kind: "mcp_header", server } : { kind: "provider_key", provider: kind },
-                value: value.trim(),
+                value: asTypedSecret(value),
             },
             { onlineOnly: true },
         );

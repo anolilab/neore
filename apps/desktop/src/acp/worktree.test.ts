@@ -122,6 +122,26 @@ const setup = async () => {
     return { fixture, request: requestOf(fixture, result.container), root: result.path };
 };
 
+describe("the hooks of the person's own config", () => {
+    it("are not run by a worktree that is made and removed", async () => {
+        const fixture = await makeRepo();
+        const marker = path.join(fixture.parent, "hook-ran");
+        const events = ["post-checkout", "post-index-change", "reference-transaction"].map((event) => `\tevent = ${event}\n`).join("");
+
+        await writeFile(path.join(home, ".gitconfig"), `[hook "a=b.c"]\n${events}\tcommand = touch '${marker}'\n`);
+
+        try {
+            const { container } = await created(fixture);
+
+            await removeWorktree(requestOf(fixture, container), roomy);
+
+            expect(existsSync(marker)).toBe(false);
+        } finally {
+            await rm(path.join(home, ".gitconfig"));
+        }
+    });
+});
+
 describe("names", () => {
     it("makes the branch from the prefix and the id, with one slash and a counter after the first try", () => {
         expect(branchName("neore/", ID)).toBe(`neore/${ID}`);

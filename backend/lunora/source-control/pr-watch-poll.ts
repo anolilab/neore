@@ -21,6 +21,7 @@ import type { Doc } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
 import { currentUserShard } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
+import { cutText } from "../lib/cut-text";
 import { rollupOf } from "./checks-logic";
 import type { HostDriver } from "./driver";
 import type { HostTokenOutcome } from "./host-token";
@@ -646,7 +647,7 @@ export const observeWatched = async (
             checks: status,
             ...(summary.finishedAt !== undefined && { checksFinishedAt: summary.finishedAt }),
             checksSettled: settled,
-            failingCheckNames: failing.slice(0, MAX_FAILING_NAMES).map((check) => check.name.slice(0, MAX_NAME_LENGTH)),
+            failingCheckNames: failing.slice(0, MAX_FAILING_NAMES).map((check) => cutText(check.name, MAX_NAME_LENGTH)),
             headSha: detail.headSha,
             mergeable: mergeableOf(detail.mergeState),
             ...(noteAt !== undefined && { noteAt }),

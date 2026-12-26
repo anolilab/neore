@@ -5,6 +5,10 @@ detail. Paths are relative to `backend/lunora/`.
 
 ## WHO A CHILD WAITS FOR
 
+- **A supervised chat supervises what it starts.** A child used to take only its bot's mode, so in a supervised chat one approved delegation let
+  its automatic tools (search, shell, code) run unasked. The mode is read from the chain each time tools are built, not stamped at the start: a
+  lead switched to supervised holds its running children at their next resume, and one switched back releases them. A failed read is
+  supervised. A lead in the trash still counts. A copy the owner makes of a held child (a branch, a side chat) starts supervised, since a copy has no lead to read.
 - **A one-shot child pauses for approval** when the owner's chat or a task started its chain (`sub-agents/execute.ts`,
   `pauseForApproval` for every non-worker run outside an eval's chain). The task round itself still drops its own `ask`
   tools: only the child it delegated to can wait, because the parent's delegate call returned at admission. A task round

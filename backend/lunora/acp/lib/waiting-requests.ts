@@ -2,6 +2,8 @@
  * The permission requests a host turn is waiting on, shared by the web and phone answers (`remote.ts`) and by the phone alert
  * for a pause (`notifications/phone-content.ts`), so the alert offers exactly what the answer will accept.
  */
+import { answerableOptions, isPlanLike } from "@neore/ai/utils/permission-options";
+
 import type { SessionTaint } from "./session-taint";
 import { taintOfSession } from "./session-taint";
 import type { Infer } from "lunorash/server";
@@ -38,7 +40,7 @@ const REQUEST_SCAN_CHUNKS = 400;
 
 /**
  * The permission requests a live host stream is waiting on, as the agent offered them. Only allow-once and
- * reject-once options are listed, in the agent's own order: an "always" option can neither be shown nor sent.
+ * reject-once options are listed, the one that allows least first: an "always" option can neither be shown nor sent.
  * `localOnly`: the computer allows this session's requests only in its own window and refuses a remote allow itself
  * (`device-core/src/acp_permission.rs`), so none is listed; a decline stays.
  */
@@ -71,7 +73,8 @@ export const waitingRequests = async (
 
         found.set(event.requestId, {
             // A request that was cut, or whose plan did not come with it, is declined or answered on the computer, never allowed from here.
-            options: event.options.filter(
+            // Nor one that ends the agent's permission checks: this computer's core refuses it too, an older one's may not. The one that allows least is first.
+            options: answerableOptions(event.options, isPlanLike({ command: event.command, kind: event.toolKind, plan: event.plan })).filter(
                 (option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && !planMissing && localOnly === undefined),
             ),
             requestId: event.requestId,

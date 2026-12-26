@@ -2,7 +2,13 @@
  * Where a secret from the composer can be saved: a provider key, or a header on one of the person's MCP servers. The rules a client offers
  * and checks a destination by, shared by the web app and the phone (`@neore/backend/secret-destination`); `chat/composer-secret.ts` judges again.
  */
-import { SECRET_HEADER_VALUE_FORBIDDEN_RE, SECRET_HEADER_VALUE_MAX, SECRET_PROVIDER_KEY_MAX, SECRET_PROVIDERS } from "../tools/request-secret-constants";
+import {
+    asTypedSecret,
+    SECRET_HEADER_VALUE_FORBIDDEN_RE,
+    SECRET_HEADER_VALUE_MAX,
+    SECRET_PROVIDER_KEY_MAX,
+    SECRET_PROVIDERS,
+} from "../tools/request-secret-constants";
 
 export const MCP_DESTINATION = "mcp";
 
@@ -23,7 +29,8 @@ const isProvider = (kind: string): boolean => (SECRET_PROVIDERS as ReadonlyArray
 export const savesSecret = ({ kind }: SecretDestination): boolean => kind === MCP_DESTINATION || isProvider(kind);
 
 /** Whether the secret can be stored at all: a private key block has line breaks, which neither a key nor a header takes. */
-export const isSavableSecret = (value: string): boolean => value.length <= SECRET_HEADER_VALUE_MAX && !SECRET_HEADER_VALUE_FORBIDDEN_RE.test(value.trim());
+export const isSavableSecret = (value: string): boolean =>
+    value.length <= SECRET_HEADER_VALUE_MAX && !SECRET_HEADER_VALUE_FORBIDDEN_RE.test(asTypedSecret(value));
 
 /** The servers a header can go to. A name two servers share cannot say which one gets the value, so it is not offered. */
 export const uniquelyNamed = <SERVER extends { name: string }>(servers: ReadonlyArray<SERVER>): SERVER[] =>
@@ -31,17 +38,17 @@ export const uniquelyNamed = <SERVER extends { name: string }>(servers: Readonly
 
 /** Whether `value` can be stored at `destination`, as the server will judge it. */
 export const fitsDestination = (value: string, destination: SecretDestination, servers: ReadonlyArray<{ name: string }>): boolean => {
-    const trimmed = value.trim();
+    const typed = asTypedSecret(value);
 
-    if (trimmed.length === 0 || SECRET_HEADER_VALUE_FORBIDDEN_RE.test(trimmed)) {
+    if (typed.length === 0 || SECRET_HEADER_VALUE_FORBIDDEN_RE.test(typed)) {
         return false;
     }
 
     if (destination.kind !== MCP_DESTINATION) {
-        return isProvider(destination.kind) && trimmed.length <= SECRET_PROVIDER_KEY_MAX;
+        return isProvider(destination.kind) && typed.length <= SECRET_PROVIDER_KEY_MAX;
     }
 
-    return servers.some((candidate) => candidate.name === destination.server) && destination.header.trim() !== "" && trimmed.length <= SECRET_HEADER_VALUE_MAX;
+    return servers.some((candidate) => candidate.name === destination.server) && destination.header.trim() !== "" && typed.length <= SECRET_HEADER_VALUE_MAX;
 };
 
 /** Two secrets with the same place key would overwrite each other there. */
