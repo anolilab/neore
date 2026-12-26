@@ -8,6 +8,7 @@ import {
     editQueuedPrompt,
     EMPTY_PROMPT_QUEUE,
     enqueuePrompt,
+    HELD_FOR_MS,
     moveQueuedPrompt,
     prependPrompt,
     removeQueuedPrompt,
@@ -116,6 +117,17 @@ describe("prompt queue persistence", () => {
             id: "a",
             text: "go left",
         });
+    });
+
+    it("keeps that a message is held by the server across a reload, but not for a later day", () => {
+        const heldFor = (ms: number) => {
+            const held: PromptQueueState<never> = { items: [{ attachments: [], heldAt: Date.now() - ms, id: "a", text: "go" }], paused: false };
+
+            return restorePromptQueue(serializePromptQueue(held))?.items[0]?.heldAt !== undefined;
+        };
+
+        expect(heldFor(1000)).toBe(true);
+        expect(heldFor(HELD_FOR_MS)).toBe(false);
     });
 
     it("keeps whether a send may have been taken across a reload, and an edit, a new message, drops it", () => {

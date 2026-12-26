@@ -32,7 +32,7 @@ import {
     hostResultText,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
-import { isUnreceived } from "./unreceived-prompt";
+import { isUnreceived, recordReceipt } from "./unreceived-prompt";
 import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend } from "./withdraw";
 import { recordWorkCheckpoint } from "./work-checkpoint";
 
@@ -183,10 +183,7 @@ const saveHostReply = async (
         await patchThread(ctx.db, threadId, { activeLeafMessageId: promptMessageId });
     }
 
-    const saved = isUnreceived(stream.hostState, reason)
-        ? { ...reply, providerMetadata: { neore: { ...reply.providerMetadata.neore, unreceived: true } } }
-        : reply;
-    const { messages } = await addMessagesHandler(ctx, { failPendingSteps: regenerate, messages: [saved], promptMessageId, threadId, userId: stream.userId });
+    const { messages } = await addMessagesHandler(ctx, { failPendingSteps: regenerate, messages: [reply], promptMessageId, threadId, userId: stream.userId });
 
     return { replyId: messages[0]?._id, text: hostResultText(transcript, true) };
 };
@@ -267,6 +264,10 @@ export const endHostTurn = async (
 
     // A pull request's guide written by this turn is finished, or failed, by how the turn ended. A turn the agent began itself wrote none.
     const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
+
+    if (opener) {
+        await recordReceipt(ctx, opener, isUnreceived(stream.hostState, end.reason));
+    }
 
     if (!opener || !isOwnTurnRow(opener)) {
         await settleHostGuide(ctx, stream, end.reason);

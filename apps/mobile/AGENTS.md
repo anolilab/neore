@@ -23,7 +23,7 @@
   web (`recent-searches.ts` in client-runtime). A search is kept when it is submitted, run again, or a chat is opened from it.
 - **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`):
     - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
-    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure. 409 `session_starting` (a computer's agent is still opening, perhaps because of this send; nothing was taken): the same.
+    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure. 409 `session_starting` (a computer's agent is still opening, perhaps because of this send; nothing was taken): the same, told in the row above the box, whose Cancel ends the tries (`tries` in the chat screen, apart from the send's own abort, so a try the server took first goes on) and gives the prompt back.
     - A try with no answer (timeout, dropped connection, 5xx) is resent a bounded number of times under the same id.
     - 200 with `duplicate: true`: the first send's ids. Open that chat like any start.
     - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.

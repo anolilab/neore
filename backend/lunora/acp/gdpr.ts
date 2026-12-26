@@ -145,7 +145,7 @@ const vExportSession = v.object({
         }),
     ),
     nativeSessionId: v.optional(v.string()),
-    // The session ended before its agent opened (the chat goes on with a new one), and the mark that a reopen runs in the folder, not the worktree.
+    // The session ended before its agent opened (`lib/sessions.ts#isReopenMarked`), and the mark that a reopen runs in the folder, not the worktree.
     openFailed: v.optional(v.boolean()),
     // The last option change the person made on this session, and how it ended (`acp/lib/calls.ts`).
     optionResult: v.optional(vAcpOptionResult),

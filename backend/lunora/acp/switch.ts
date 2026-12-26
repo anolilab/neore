@@ -77,8 +77,9 @@ import { endSessionRow, sessionOfThread } from "./lib/sessions";
 import type { AcpCallResult } from "../devices/lib/acp-call";
 import { offerOf, startFailureMessage, webSessionId } from "./lib/start";
 import { activeMove, moveHandoffOf, movingError } from "./lib/move-marker";
-import { openHostSession } from "./lib/start-session";
+import { openHostSessionOrNone } from "./lib/start-session";
 import type { WorktreeAsk } from "./lib/worktree";
+import type { StoppedBy } from "./validators";
 import { worktreeOptionFor } from "./lib/worktree-option";
 import { readableProject } from "../projects/functions";
 import { liveHostStream } from "./lib/waiting-requests";
@@ -229,7 +230,17 @@ const handoffFor = async (
     const workState = await workStateFor(ctx, { leaf, session: options.session, target, thread });
 
     try {
-        return composeTailHandoff(source.turns, maxBytes, source.omittedEarlier, "portable", workState);
+        const told = composeTailHandoff(source.turns, maxBytes, source.omittedEarlier, "portable", workState);
+
+        if (source.opening === undefined) {
+            return told;
+        }
+
+        // A chat that took over from another holds what came before only in its first divider. It goes along when it fits beside the turns said here, which
+        // come first; when it does not, the new agent is told that earlier turns are missing.
+        const whole = `${source.opening}\n\n${told}`;
+
+        return jsonBytes(whole) <= maxBytes ? whole : composeTailHandoff(source.turns, maxBytes, true, "portable", workState);
     } catch (error) {
         if (error instanceof HandoffTooLargeError) {
             return options.lenient ? OMITTED_HANDOFF : refuse(error.code, error.message);
@@ -287,6 +298,13 @@ const receivedItsHandoff = async (
 };
 
 /**
+ * Whether the saved session of the agent's last stay, ending at `lastSeen`, holds the whole conversation up to there: its last prompt reached it, and so did
+ * whatever it was handed when it came in.
+ */
+const sawEverythingUpTo = async (ctx: MutationCtx, args: Parameters<typeof receivedItsHandoff>[1]): Promise<boolean> =>
+    !(await isLastPromptUnreceived(ctx, args.threadId, args.lastSeen)) && (await receivedItsHandoff(ctx, args));
+
+/**
  * The reattach of a host-to-host switch (harness switch S4): the same agent, folder and computer as an earlier session of this
  * thread that can load itself again. That session has seen the thread up to where the agent left and nothing after, so
  * whatever another agent did since goes with the first prompt as a delta. Nothing to reattach to, or what it missed
@@ -318,10 +336,9 @@ const nativePlanFor = async (
         return undefined;
     }
 
-    // The agent's session just ended, with nobody else having run since: it has seen everything, except a last prompt that never reached it.
+    // The agent's session just ended, with nobody else having run since: there is nothing it was away for.
     if (sameAgent(current.agent, to)) {
-        return !(await isLastPromptUnreceived(ctx, thread._id, leaf)) &&
-            (await receivedItsHandoff(ctx, { agent: to, lastSeen: leaf, sessions: earlier, threadId: thread._id }))
+        return (await sawEverythingUpTo(ctx, { agent: to, lastSeen: leaf, sessions: earlier, threadId: thread._id }))
             ? { catchUp: "", nativeSessionId: saved.nativeSessionId }
             : undefined;
     }
@@ -335,11 +352,7 @@ const nativePlanFor = async (
     const lastSeenId = ctx.db.normalizeId("messages", departure.part.startMessageId);
     const lastSeen = lastSeenId ? await ctx.db.get("messages", lastSeenId) : null;
 
-    if (
-        !lastSeen ||
-        (await isLastPromptUnreceived(ctx, thread._id, lastSeen)) ||
-        !(await receivedItsHandoff(ctx, { agent: to, lastSeen, sessions: earlier, threadId: thread._id }))
-    ) {
+    if (!lastSeen || !(await sawEverythingUpTo(ctx, { agent: to, lastSeen, sessions: earlier, threadId: thread._id }))) {
         return undefined;
     }
 
@@ -660,6 +673,8 @@ export interface WriteArgs {
     move?: { branch: string; copied: number };
     native: NativePlan | undefined;
     now: number;
+    /** Host to host only: the switch reopens a session the app's stop ended, for this reason, which the agent's first prompt begins with. */
+    stoppedBy?: StoppedBy;
     taintedBy: DeviceTaintSource[];
     target: ResolvedTarget;
     thread: Doc<"threads">;
@@ -679,7 +694,10 @@ export class HostStartRefused extends LunoraError {
     }
 }
 
-/** Throws the refusal an `acp_start` the computer cannot take is, so the transaction's writes are rolled back. */
+/**
+ * Throws the refusal an `acp_start` the computer cannot take is, so the transaction's writes are rolled back. A caller that catches it and goes on finds no
+ * session row of the refused start.
+ */
 const startOn = async (
     ctx: MutationCtx,
     args: {
@@ -705,7 +723,7 @@ const startOn = async (
         throw new LunoraError("CONFLICT", "That switch was already made. Reload the chat and switch again.");
     }
 
-    const call = await openHostSession(
+    const call = await openHostSessionOrNone(
         ctx,
         {
             device: args.device,
@@ -738,6 +756,7 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
             mode: native ? ("native" as const) : ("portable" as const),
             ...(args.move !== undefined && { move: { branch: args.move.branch, copied: args.move.copied, outcome: "moved" as const } }),
             startMessageId: leaf?._id ?? "first",
+            ...(args.stoppedBy !== undefined && { stoppedBy: args.stoppedBy }),
             to,
             ...(handoff && { handoff }),
         };
@@ -779,7 +798,7 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
 
         await patchThread(ctx.db, thread._id, {
             // What the new agent is owed rides its first prompt, and a prompt typed on the computer asks first (`fork-hold.ts` answers only for a marked chat).
-            ...((handoff || native?.catchUp) && { hasHandoff: true }),
+            ...((handoff || native?.catchUp || args.stoppedBy !== undefined) && { hasHandoff: true }),
             model: target.offer.agentKey,
             updatedAt: now,
             ...(thread.activeLeafMessageId && { activeLeafMessageId: messageId }),
@@ -909,37 +928,28 @@ export const switchForMove = async (
  * The switch a chat that went on after its session was stopped (`acpSessions.stoppedBy`: the app stopped, or an unanswered Stop) ends in
  * (`lib/session-resume.ts`, which has made every check): the same agent, computer and folder, a new session that asks for the thread's worktree as every
  * later session does (`worktreeStartFor`), and a divider that hands the conversation over as any host to host switch does: the agent's saved session when
- * `nativePlanFor` allows it, else the whole conversation. The fixed notice of why goes first. The taint is the stopped session's, plus what a handoff
- * carries, so a session that read outside content never comes back clean. The session id is keyed on the stopped session, so a repeat opens no second
- * one. Throws what a start throws (`startOn`). `leaf` is null for a chat with no message yet, which has nothing to hand over: the caller starts it plain.
+ * `nativePlanFor` allows it, else the whole conversation, which is stored beside a saved session too, for the load that fails (`markReattachFailed`). The taint
+ * is the stopped session's, plus what a handoff carries, so a session that read outside content never comes back clean. The session id is keyed on the stopped
+ * session, so none is resumed twice. Throws what a start throws (`startOn`). Answers whether the new session was asked to load the agent's saved one.
  */
 export const switchForResume = async (
     ctx: MutationCtx,
-    args: { device: Device; now: number; offer: Offer; session: Session; thread: Doc<"threads"> },
-): Promise<{ native: boolean; result: SwitchResult } | null> => {
-    const { device, now, offer, session, thread } = args;
-    const leaf = await leafRowOf(ctx, thread);
-
-    if (!leaf || session.stoppedBy === undefined) {
-        return null;
-    }
-
+    args: { device: Device; leaf: Doc<"messages">; now: number; offer: Offer; session: Session; stoppedBy: StoppedBy; thread: Doc<"threads"> },
+): Promise<{ native: boolean }> => {
+    const { device, leaf, now, offer, session, stoppedBy, thread } = args;
     const target: ResolvedTarget = { device, kind: "host", offer };
     const current = { agent: sessionRefOf(session), session };
     const to = hostRefOf(device._id as string, offer);
-    const notice = STOPPED_NOTICES[session.stoppedBy];
-    const plan = await nativePlanFor(ctx, { current, leaf, target, thread, to });
-    const told = await handoffFor(ctx, thread, leaf, target, { lenient: true, reserved: jsonBytes(`${notice}\n\n`), session });
-    // A saved session is told what happened in its first prompt, as a switch back tells what it missed (`catchUp`); the whole conversation is stored beside it
-    // for the load that fails (`markReattachFailed`), so it begins with the same notice.
-    const native = plan && { ...plan, catchUp: plan.catchUp === "" ? notice : `${notice}\n\n${plan.catchUp}` };
-    const result = await writeSwitch(ctx, {
+    const native = await nativePlanFor(ctx, { current, leaf, target, thread, to });
+
+    await writeSwitch(ctx, {
         clientId: `resume:${session._id}`,
         current,
-        handoff: `${notice}\n\n${told}`.trim(),
+        handoff: await handoffFor(ctx, thread, leaf, target, { lenient: true, reserved: jsonBytes(`${STOPPED_NOTICES[stoppedBy]}\n\n`), session }),
         leaf,
         native,
         now,
+        stoppedBy,
         taintedBy: await takeoverTaint(ctx, { current, fromHost: true, leaf, thread }),
         target,
         thread,
@@ -947,7 +957,7 @@ export const switchForResume = async (
         userId: session.userId,
     });
 
-    return { native: native !== undefined, result };
+    return { native: native !== undefined };
 };
 
 /**

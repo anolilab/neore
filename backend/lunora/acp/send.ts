@@ -46,7 +46,7 @@ import { reopenableSession, sessionOfThread } from "./lib/sessions";
 import { forkStartLapsed, hasUndecidedFork } from "./lib/undecided-fork";
 import { FORK_CLAIM_TTL_MS } from "./lib/constants";
 import { settleForkFallback } from "./lib/fork-fallback";
-import { reopenUnopenedSession } from "./lib/session-reopen";
+import { reopenEndedSession } from "./lib/session-reopen";
 
 /** How many of a thread's latest streams a retry looks through for its own; a turn is one stream, and a day holds few. */
 const DUPLICATE_SCAN_STREAMS = 50;
@@ -178,9 +178,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: "session_starting" as const };
     }
 
-    // A session that ended before its agent opened - a fork still waiting on the agent's report, or any start (a switch, a clear, a first start) that
-    // was refused, failed or lapsed (`openFailed`) - leaves the chat with no live session, so this message opens a fresh one (`reopenUnopenedSession`).
-    // A fork's chat holds none of the copied history in any session, so its new session carries it. That waits for the turn guards below, so a send
+    // A session that ended with a mark that lets its chat go on (`sessions.ts#isReopenMarked`) leaves the chat with no live session, so this message opens a
+    // fresh one (`reopenEndedSession`). A fork's chat holds none of the copied history in any session, so its new session carries it. That waits for the turn guards below, so a send
     // answered `turn_running` or `rate_limited` queues no start and settles nothing. A session whose computer was removed is not reopenable and is
     // refused below as ended.
     const reopens = await reopenableSession(ctx, session);
@@ -255,7 +254,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // new session and its queued start: the failed session's id is in the new session's key, so if that start fails too, a retry of the same request
     // opens another session instead of being told this one is still starting.
     if (reopens) {
-        const reopened = await reopenUnopenedSession(ctx, { requestId, session, thread }, now);
+        const reopened = await reopenEndedSession(ctx, { requestId, session, thread }, now);
 
         if ("outcome" in reopened) {
             return { outcome: reopened.outcome };

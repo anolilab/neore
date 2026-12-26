@@ -15,6 +15,7 @@ import type { SecretClient } from "./secrets/save-secret";
 import { SecretReview } from "./secrets/secret-review";
 import { secretText } from "./secrets/text";
 import { useComposerSecrets } from "./secrets/use-composer-secrets";
+import type { StopText } from "./stop-text";
 import { stopText } from "./stop-text";
 import { SuggestedPrompt } from "./suggested-prompt/suggested-prompt";
 import { suggestionText } from "./suggested-prompt/text";
@@ -43,8 +44,13 @@ interface ChatComposerProps {
     savedDraft?: SavedDraftSource;
     /** Why sending waits, if it does; shown under the composer and given as the send control's hint. */
     sendReason: string | undefined;
-    /** Set while a reply runs in the chat: the Stop, its write control, and whether a press is still out. */
-    stop?: { control: { disabled: boolean; reason: string | undefined }; isStopping: boolean; onStop: () => void };
+    /** Set while a reply runs in the chat: the Stop, its write control, and whether a press is still out. `words`: something else that can be ended has the row. */
+    stop?: {
+        control: { disabled: boolean; reason: string | undefined };
+        isStopping: boolean;
+        onStop: () => void;
+        words?: Pick<StopText, "label" | "replying" | "stop">;
+    };
     /** The next prompt suggested for the chat: offered while the box has been empty since it came. */
     suggestion?: Suggestion;
 }
@@ -163,7 +169,7 @@ const useIsBoxOpen = ({ hasFiles, isFocused, isReviewing, secretCount, text, voi
 
 /** What runs, on top of the tray, with its Stop. */
 const ReplyRow = ({ stop }: { stop: NonNullable<ChatComposerProps["stop"]> }) => {
-    const words = stopText();
+    const words = stop.words ?? stopText();
     const isOff = stop.control.disabled || stop.isStopping;
 
     return (

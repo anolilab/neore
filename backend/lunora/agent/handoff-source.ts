@@ -71,6 +71,8 @@ export interface HandoffSource {
     authorIds: string[];
     /** Rows older than the ones read exist, so the summary does not cover the whole thread. */
     omittedEarlier: boolean;
+    /** The handoff of the divider a thread that took over from another begins with, when the walk read up to it: the conversation of before, in no turn of its own. */
+    opening?: string;
     /** A user or assistant message (text or not) sits on the rows read, after the newest context reset. */
     sawMessage: boolean;
     /** Newest first. */
@@ -100,6 +102,7 @@ export const collectHandoffSource = async (
     // The newest context reset (`/clear`) on the path ends what is handed over, whatever `stopAtId` says: nothing the
     // person cleared reaches another agent or a computer. Stopping there is not leaving turns out.
     let reachedReset = false;
+    let opening: string | undefined;
     let pages = 0;
     let sawMessage = false;
     const { meter } = options;
@@ -120,6 +123,14 @@ export const collectHandoffSource = async (
             if (isContextResetRow(row)) {
                 reachedReset = true;
                 break;
+            }
+
+            const divider = agentSwitchOf(row);
+
+            // The first row of a thread that took over names itself as the row it follows, between a model and a coding agent. A move or a switch in a chat
+            // with no message yet names itself too, but hands nothing over.
+            if (divider?.startMessageId === row._id && divider.from.kind !== divider.to.kind) {
+                opening = divider.handoff;
             }
 
             const role = (row.message as { role?: string } | undefined)?.role;
@@ -151,6 +162,7 @@ export const collectHandoffSource = async (
     return {
         authorIds: [...authorIds],
         omittedEarlier: !reachedReset && (cutShort || (cursor !== null && cursor._id !== options.stopAtId)),
+        ...(opening && { opening }),
         sawMessage,
         turns: joinSameRole(turns),
     };

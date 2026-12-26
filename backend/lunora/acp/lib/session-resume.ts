@@ -2,14 +2,14 @@ import { LunoraError } from "lunorash/server";
 
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { AGENT_SWITCH_UNSUPPORTED } from "../../chat/agent-switch";
 import { HostStartRefused, switchForResume } from "../switch";
-import { webSessionId } from "./start";
+import type { StoppedBy } from "../validators";
+import { sessionOfThread } from "./sessions";
 import { WORKTREE_UNAVAILABLE_CODE } from "./worktree";
 
 type Device = Doc<"devices">;
 type Offer = NonNullable<Device["acpOffers"]>[number];
-
-export type ResumeOutcome = "busy" | "offline" | "outdated" | "session_ended" | "session_starting";
 
 /** What a send answers when the computer refuses the start of the session it reopens: one that is outdated or offline is said to be so. */
 export const START_REFUSALS = {
@@ -22,62 +22,47 @@ export const START_REFUSALS = {
     outdated: "outdated",
 } as const;
 
+/** The refusals the switch makes before it writes anything, by their code, as a send answers them. */
+const SWITCH_REFUSALS: Readonly<Record<string, "outdated" | "session_ended">> = {
+    // The conversation holds what someone else wrote, so it cannot be handed to a computer: the chat cannot go on.
+    [AGENT_SWITCH_UNSUPPORTED]: "session_ended",
+    // A computer whose app was downgraded below the worktree protocol, for a thread that has had a worktree.
+    [WORKTREE_UNAVAILABLE_CODE]: "outdated",
+};
+
 /**
  * The chat of a session that opened and was then stopped without a person's wish (`acpSessions.stoppedBy`) goes on in a new session
  * (`session-reopen.ts` has made the guards, and none of them wrote anything). It is the switch to the same agent, so it shares the switch's code
  * (`switch.ts#switchForResume`): the saved session of the agent is loaded when `nativePlanFor` allows it, else the conversation is handed over;
  * the taint, the work checkpoint and the thread's worktree go as they do for a switch.
  *
- * `null`: the chat has no message to hand over, so the caller starts it as any session that never opened. `awaitingLoad`: the new session was asked to
- * load the agent's saved one and has not said whether it did. A prompt taken before that answer would be saved ahead of the handoff a failed load needs
- * (`pendingHandoffOf` stops at the first prompt), so the send is answered `session_starting` and the person's message waits in the client's queue, as it
- * does while any session opens.
+ * `awaitingLoad`: the new session was asked to load the agent's saved one and has not said whether it did. A prompt taken before that answer would be saved
+ * ahead of the handoff a failed load needs (`pendingHandoffOf` stops at the first prompt), so the send is answered `session_starting` and the person's message
+ * waits in the client's queue, as it does while any session opens.
  *
- * A refused start takes the new row back and leaves the chat as it was, so the next message tries again.
+ * A refused start leaves the chat as it was, so the next message tries again. Any other error is a bug: it is thrown, and rolls the transaction back.
  */
 export const resumeStoppedSession = async (
     ctx: MutationCtx,
-    args: { device: Device; offer: Offer; session: Doc<"acpSessions">; thread: Doc<"threads"> },
+    args: { device: Device; leaf: Doc<"messages">; offer: Offer; session: Doc<"acpSessions">; stoppedBy: StoppedBy; thread: Doc<"threads"> },
     now: number,
-): Promise<{ awaitingLoad: boolean; session: Doc<"acpSessions"> | null } | { outcome: ResumeOutcome } | null> => {
-    const { device, offer, session, thread } = args;
-    const hostSessionId = await webSessionId(session.userId, `resume:${session._id}`, { kind: "switch", threadId: thread._id });
-
-    // The same stopped session was resumed already: its successor is on its way.
-    if (await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } })) {
-        return { outcome: "session_starting" };
-    }
-
+): Promise<{ awaitingLoad: boolean; session: Doc<"acpSessions"> | null } | { outcome: "busy" | "offline" | "outdated" | "session_ended" }> => {
     try {
-        const resumed = await switchForResume(ctx, { device, now, offer, session, thread });
+        const { native } = await switchForResume(ctx, { ...args, now });
 
-        if (resumed === null) {
-            return null;
-        }
-
-        return { awaitingLoad: resumed.native, session: await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } }) };
+        return { awaitingLoad: native, session: await sessionOfThread(ctx, args.thread._id) };
     } catch (error) {
-        // A start the computer cannot take throws after `openHostSession` wrote its row: the row goes and the chat stays as it was.
         if (error instanceof HostStartRefused) {
-            const orphan = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
-
-            if (orphan) {
-                await ctx.db.delete("acpSessions", orphan._id);
-            }
-
             return { outcome: START_REFUSALS[error.refusal] };
         }
 
-        // A computer whose app was downgraded below the worktree protocol, for a thread that has had a worktree: refused before any row was written.
-        if (error instanceof LunoraError && (error.data as { code?: string } | undefined)?.code === WORKTREE_UNAVAILABLE_CODE) {
-            return { outcome: "outdated" };
+        const code = error instanceof LunoraError ? (error.data as { code?: string } | undefined)?.code : undefined;
+        const outcome = code === undefined ? undefined : SWITCH_REFUSALS[code];
+
+        if (outcome === undefined) {
+            throw error;
         }
 
-        // A conversation that cannot be handed to a computer (it holds what someone else wrote): the chat cannot go on.
-        if (error instanceof LunoraError) {
-            return { outcome: "session_ended" };
-        }
-
-        throw error;
+        return { outcome };
     }
 };

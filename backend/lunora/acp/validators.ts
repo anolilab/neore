@@ -175,11 +175,12 @@ export const vStoppedBy = v.union(v.literal("app_stopped"), v.literal("stop_unan
 
 export type StoppedBy = Infer<typeof vStoppedBy>;
 
-/** The words of {@link vStoppedBy}. */
-const STOPPED_BY_WORDS: ReadonlyArray<StoppedBy> = ["app_stopped", "stop_unanswered"];
-
 /** The reason a close post names, or `undefined` for a word that is not on the list or is not a string: a newer desktop's close is taken as a plain close, never refused. */
-export const readStoppedBy = (value: unknown): StoppedBy | undefined => STOPPED_BY_WORDS.find((word) => word === value);
+export const readStoppedBy = (value: unknown): StoppedBy | undefined => {
+    const known = vStoppedBy.safeParse(value);
+
+    return known.ok ? known.value : undefined;
+};
 
 /** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
 export const vWorktreeState = v.union(v.literal("active"), v.literal("removed"), v.literal("kept"), v.literal("failed"));

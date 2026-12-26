@@ -30,7 +30,7 @@ const observed = (live: string | undefined, end?: [string, string]): HostQueueEv
     return { end: end && { reason: end[1], streamId: end[0] }, live, starting: false, type: "observed" };
 };
 
-const gates = { blocked: false, editing: false, headId: "a", paused: false, running: false, starting: false };
+const gates = { blocked: false, editing: false, headId: "a", held: false, paused: false, running: false, starting: false };
 
 /** Idle, with turn `stream-0` ended as finished. */
 const IDLE = run([observed(undefined, ["stream-0", "finished"])]).state;
@@ -286,7 +286,7 @@ describe("an accepted send that names its turn", () => {
         const running = run([observed("stream-1")], IDLE).state;
         const step = run([{ duplicate: true, itemId: undefined, streamId: "stream-1", type: "accepted" }], {
             ...running,
-            phase: { endedDuring: false, itemId: undefined, kind: "sending", seenLive: [], wasReleased: false },
+            phase: { endedDuring: false, itemId: undefined, kind: "sending", seenLive: [] },
         });
 
         expect(step.state.phase).toEqual({ kind: "awaiting-turn-end", streamId: "stream-1" });
@@ -295,23 +295,25 @@ describe("an accepted send that names its turn", () => {
 
 describe("a refused send", () => {
     it.each([
-        ["session_starting", true],
-        ["moving", true],
-        ["rate_limited", false],
-    ])("of a message sent with Send now goes past the paused queue again after %s: %s", (error, goes) => {
-        const { state } = run(
+        ["session_starting", "held"],
+        ["moving", "held"],
+        ["rate_limited", "send-refused"],
+    ])("that only came too early is held, not refused (%s: %s)", (error, type) => {
+        const step = run(
             [
-                { itemId: "a", type: "released" },
                 { itemId: "a", type: "send" },
                 { error, itemId: "a", live: undefined, type: "refused" },
             ],
             IDLE,
         );
-        const whilePaused = { blocked: false, editing: false, paused: true, running: false, starting: false };
 
-        expect(canSendQueueHead(state, { ...whilePaused, headId: "a" })).toBe(goes);
-        // The message behind it was not released.
-        expect(canSendQueueHead(state, { ...whilePaused, headId: "b" })).toBe(false);
+        expect(step.state.phase.kind).toBe("idle");
+        expect(step.effects).toEqual([{ error, itemId: "a", type }]);
+    });
+
+    it("goes past a paused queue while the server holds it, but not past a session that is still opening", () => {
+        expect(canSendQueueHead(IDLE, { ...gates, held: true, paused: true })).toBe(true);
+        expect(canSendQueueHead(IDLE, { ...gates, held: true, paused: true, starting: true })).toBe(false);
     });
 
     it("reports why, for the composer to pause the queue behind it", () => {

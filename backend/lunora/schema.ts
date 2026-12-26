@@ -430,7 +430,7 @@ export const schema = defineSchema({
         nativeSessionId: v.optional(v.string()),
         // The session ended while it was still `starting`: its start was refused, failed or lapsed, or the computer closed it, before its agent ever opened
         // (`acp/lib/calls.ts#endStartingSession`). The chat can go on: the next message opens a fresh session for the same agent, computer and folder
-        // (`acp/lib/session-reopen.ts`). Unset on a session that opened, so one that ended later stays ended.
+        // (`acp/lib/session-reopen.ts`). Unset on a session that opened: `stoppedBy` alone lets one of those go on.
         openFailed: v.optional(v.boolean()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),

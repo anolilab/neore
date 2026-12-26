@@ -7,7 +7,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_DEVICE_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { MIN_DEVICE_PROTOCOL } from "../devices/lib/constants";
 import { checkRateLimit } from "../lib/rate-limiter";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -41,17 +41,17 @@ vi.stubEnv("ENCRYPTION_KEY", btoa(String.fromCodePoint(...keyBytes)));
 
 const { registerModule } = await import("../../test/registered-api");
 const { default: schema } = await import("../schema");
-const devices = await import("../devices/functions");
-const { signDevicePayload } = await import("../devices/lib/signing");
 const { applyHostEvents } = await import("./ingest");
 const { leafRowOf } = await import("../agent/agent-switch");
 const { agentSwitchOf } = await import("../agent/agent-switch-logic");
-const { hostFixtures } = await import("../../test/acp-host-fixtures");
+const { CLAUDE, CODEX, hostChatFixtures, hostFixtures } = await import("../../test/acp-host-fixtures");
 const calls = await import("./calls");
-const functions = await import("./functions");
 const remote = await import("./remote");
-const send = await import("./send");
+const { HOST_HANDOFF_MAX_BYTES } = await import("./lib/pending-handoff");
+const { webSessionId } = await import("./lib/start");
 const { restoreHostThread } = await import("./lib/thread-removed");
+const { usageLimitOfferHandler } = await import("./usage-limit-offer");
+const { insertAgentSwitchRow, patchAgentSwitchRow } = await import("../agent/table-writes");
 
 registerModule(registry, "acp_calls", calls);
 registerModule(registry, "acp_ingest", await import("./ingest"));
@@ -66,96 +66,12 @@ type Row = Record<string, any>;
 let harness: ReturnType<typeof lunoraTest>;
 let ownerId: string;
 
-const CLAUDE = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" };
-const CODEX = { agentKey: "codex", agentLabel: "Codex", folderId: "f1", folderLabel: "neore" };
-
 const fixtures = hostFixtures({ harness: () => harness, ownerId: () => ownerId });
 const { as, rows, run } = fixtures;
-
-interface Device {
-    deviceId: string;
-    secret: string;
-}
-
-let manifestAt = 0;
-
-/** A paired, online computer that offers both agents and reports the worktree protocol. */
-const pairedDevice = async (): Promise<Device> => {
-    const { deviceId, secret } = (await as(ownerId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
-
-    manifestAt += 1;
-
-    const payload = JSON.stringify({
-        acpOffers: [CLAUDE, CODEX],
-        deviceId,
-        issuedAt: Date.now() + manifestAt,
-        kind: "manifest",
-        protocol: MIN_WORKTREE_PROTOCOL,
-        tools: [],
-        v: 1,
-    });
-
-    await as(ownerId).mutation(
-        devices.updateDeviceManifest as never,
-        { deviceId, payload, signature: await signDevicePayload(secret, "manifest", payload) } as never,
-    );
-
-    return { deviceId, secret };
-};
-
-const addTurn = async (threadId: string, order: number, role: "assistant" | "user", text: string, parentMessageId?: string) =>
-    await run(
-        async (ctx) =>
-            await ctx.db.insert("messages", {
-                message: role === "user" ? { content: text, role } : { content: [{ text, type: "text" as const }], role },
-                order,
-                ...(parentMessageId !== undefined && { parentMessageId }),
-                status: "success",
-                stepOrder: role === "user" ? 0 : 1,
-                text,
-                threadId,
-                tool: false,
-                userId: ownerId,
-            }),
-    );
-
-/** A host thread whose agent is open and idle, with two turns of history. */
-const hostThread = async (device: Device): Promise<string> => {
-    const result = await run(
-        async (ctx) =>
-            await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events: [{ ...CLAUDE, kind: "session_open" }], sessionId: "host-s1" }),
-    );
-    const threadId = result.threadId as string;
-
-    // Linked as a chat's rows are, with the thread's leaf on the last, so a divider follows it and the path reaches the first prompt.
-    let parent: string | undefined;
-
-    for (let order = 0; order < 2; order += 1) {
-        parent = (await addTurn(threadId, order, "user", `question ${String(order)}`, parent)) as string;
-        parent = (await addTurn(threadId, order, "assistant", `answer ${String(order)}`, parent)) as string;
-    }
-
-    await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { activeLeafMessageId: parent as never }));
-
-    return threadId;
-};
-
-const sessionsOf = async (threadId: string): Promise<Row[]> => (await rows("acpSessions", { threadId })).toSorted((a, b) => a._creationTime - b._creationTime);
-
-const newest = async (threadId: string): Promise<Row> => (await sessionsOf(threadId)).at(-1) as Row;
-
-const startCalls = async (): Promise<Row[]> => (await rows("deviceCalls", { toolName: "acp_start" })).toSorted((a, b) => a._creationTime - b._creationTime);
-
-const acpSends = async (): Promise<Row[]> => (await rows("deviceCalls", { toolName: "acp_send" })).toSorted((a, b) => a._creationTime - b._creationTime);
-
-const sendOutcome = async (threadId: string, text = "carry on", requestId = crypto.randomUUID(), extra: Row = {}) =>
-    (await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId, text, threadId, userId: ownerId, ...extra })))
-        .outcome as string;
-
-const readSession = async (threadId: string) => (await as(ownerId).query(functions.getHostSession as never, { threadId } as never)) as Row | null;
-
-const post = async (device: Device, hostSessionId: string, events: Row[], extra: Row = {}) =>
-    await run(async (ctx) => await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events, sessionId: hostSessionId, ...extra }));
+const { acpSends, hostThread, newest, pairedDevice, post, readSession, sendOutcome, sessionsOf, startCalls } = hostChatFixtures(
+    { ownerId: () => ownerId },
+    fixtures,
+);
 
 const CAN_LOAD = {
     groups: { sessions: { listNative: { degradation: "none", supported: true }, load: { degradation: "none", supported: true } } },
@@ -295,16 +211,6 @@ describe("a chat whose session was stopped", () => {
         expect(sent).not.toContain(NOTICES.app_stopped);
     });
 
-    it("sends nothing by itself: the session opens, and no prompt is queued until the person writes one", async () => {
-        const device = await pairedDevice();
-        const threadId = await hostThread(device);
-
-        await closeWith(device, threadId, "app_stopped");
-
-        expect(await acpSends()).toHaveLength(0);
-        expect(await startCalls()).toHaveLength(0);
-    });
-
     // `mcp` is a source no switch adds by itself: only the stopped session's own mark can bring it along.
     it.each([
         ["hands the conversation over", {}],
@@ -343,7 +249,7 @@ describe("a chat whose session was stopped", () => {
         expect(JSON.parse(((await startCalls()).at(-1) as Row).input as string).worktree).toMatchObject({ id: "0123abcd" });
     });
 
-    it("opens one session for two sends: the second finds the first's session", async () => {
+    it("keys the new session on the stopped one, and takes a second message behind the first one's turn", async () => {
         const device = await pairedDevice();
         const threadId = await hostThread(device);
 
@@ -351,11 +257,15 @@ describe("a chat whose session was stopped", () => {
 
         expect(await sendOutcome(threadId, "first")).toBe("sent");
         expect(await sendOutcome(threadId, "second")).toBe("turn_running");
-        expect(await sessionsOf(threadId)).toHaveLength(2);
+
+        const [stopped, resumed, ...others] = await sessionsOf(threadId);
+
+        expect(others).toHaveLength(0);
+        expect(resumed?.hostSessionId).toBe(await webSessionId(ownerId, `resume:${String(stopped?._id)}`, { kind: "switch", threadId }));
         expect(await startCalls()).toHaveLength(1);
     });
 
-    it("keys the new session on the stopped one: a retry of the same send is not a second session", async () => {
+    it("answers a retry of a send that was taken as a duplicate, and opens nothing for it", async () => {
         const device = await pairedDevice();
         const threadId = await hostThread(device);
 
@@ -367,6 +277,94 @@ describe("a chat whose session was stopped", () => {
         expect(await sendOutcome(threadId, "carry on", requestId)).toBe("duplicate");
         expect(await sessionsOf(threadId)).toHaveLength(2);
         expect(await acpSends()).toHaveLength(1);
+    });
+
+    describe("that took over from a cloud chat", () => {
+        /** The chat's first row is the divider that holds the conversation of the chat before it, as a switch across the runner writes it. */
+        const takenOver = async (device: Device, handoff: string) => {
+            const threadId = await hostThread(device);
+
+            await run(async (ctx) => {
+                const to = { ...CLAUDE, hostId: device.deviceId, kind: "host" as const };
+                const part = { from: { kind: "model" as const, model: "a-model" }, handoff, mode: "portable" as const, to };
+                const id = await insertAgentSwitchRow(ctx.db, {
+                    // Before the first prompt, which `hostThread` saved at 0.
+                    order: -1,
+                    part: { ...part, startMessageId: "first" },
+                    threadId: threadId as never,
+                    userId: ownerId,
+                });
+
+                await patchAgentSwitchRow(ctx.db, id, { ...part, startMessageId: id });
+            });
+            await closeWith(device, threadId, "app_stopped");
+
+            return threadId;
+        };
+
+        it("hands over the conversation of before too, ahead of the turns said here", async () => {
+            const threadId = await takenOver(await pairedDevice(), "RECORD OF THE CLOUD CHAT");
+
+            expect(await sendOutcome(threadId, "carry on")).toBe("sent");
+
+            const [sent] = await sendTexts();
+
+            expect(sent?.indexOf(NOTICES.app_stopped)).toBe(0);
+            expect(sent?.indexOf("RECORD OF THE CLOUD CHAT")).toBeGreaterThan(0);
+            expect(sent?.indexOf("question 0")).toBeGreaterThan(sent?.indexOf("RECORD OF THE CLOUD CHAT") ?? Infinity);
+        });
+
+        it("says that earlier turns are missing when that conversation does not fit beside them", async () => {
+            const threadId = await takenOver(await pairedDevice(), `RECORD ${"x".repeat(HOST_HANDOFF_MAX_BYTES - 100)}`);
+
+            expect(await sendOutcome(threadId, "carry on")).toBe("sent");
+
+            const [sent] = await sendTexts();
+
+            expect(sent).not.toContain("RECORD x");
+            expect(sent).toContain("Earlier turns are not included.");
+            expect(sent).toContain("question 0");
+        });
+    });
+
+    it("throws an error it does not know, and never tells it as an ended session", async () => {
+        const device = await pairedDevice();
+        const threadId = await hostThread(device);
+
+        await closeWith(device, threadId, "app_stopped");
+
+        // Another chat's session already holds the id the new one would take: no send gets here, so it is a bug, not an answer.
+        const stopped = await newest(threadId);
+        const hostSessionId = await webSessionId(ownerId, `resume:${String(stopped._id)}`, { kind: "switch", threadId });
+        const elsewhere = await hostThread(device);
+
+        await run(async (ctx) => {
+            const { page } = await ctx.db.acpSessions.findMany({ where: { threadId: elsewhere } });
+
+            await ctx.db.patch("acpSessions", page[0]._id, { hostSessionId });
+        });
+
+        await expect(sendOutcome(threadId)).rejects.toThrow("That switch was already made");
+        expect(await sessionsOf(threadId)).toHaveLength(1);
+    });
+
+    it("still offers another agent after a usage-limit stop: nobody switched away, the app only started again", async () => {
+        const device = await pairedDevice();
+        const threadId = await openThread(device, { capabilities: CAN_LOAD, nativeSessionId: "native-1" });
+
+        await run(async (ctx) => {
+            const thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
+
+            await ctx.db.patch("messages", thread.activeLeafMessageId, { providerMetadata: { neore: { runtime: "acp-host", usageLimit: { resetAt: 5 } } } });
+        });
+        await closeWith(device, threadId, "app_stopped");
+        expect(await sendOutcome(threadId)).toBe("session_starting");
+
+        expect(await run(async (ctx) => await usageLimitOfferHandler(ctx, { threadId: threadId as never, userId: ownerId }))).toMatchObject({
+            agentKey: "claude",
+            kind: "switch",
+            resetAt: 5,
+        });
     });
 
     it("a chat with no message yet starts a plain new session", async () => {
@@ -491,7 +489,7 @@ describe("a stopped session whose agent can load its saved session", () => {
 
         const divider = (await rows("messages", { threadId })).find((message) => agentSwitchOf(message));
 
-        expect(agentSwitchOf(divider as never)).toMatchObject({ catchUp: NOTICES.app_stopped, mode: "native" });
+        expect(agentSwitchOf(divider as never)).toMatchObject({ mode: "native", stoppedBy: "app_stopped" });
         // The same message sent again while the session opens is still held, not a second session.
         expect(await sendOutcome(threadId, "carry on")).toBe("session_starting");
         expect(await sessionsOf(threadId)).toHaveLength(2);
@@ -512,6 +510,32 @@ describe("a stopped session whose agent can load its saved session", () => {
         expect(sent).toContain(NOTICES.app_stopped);
         expect(sent).not.toContain("question 0");
         expect(sent?.endsWith("carry on")).toBe(true);
+    });
+
+    it("sends nothing by itself once the session is open: the note waits for a message the person writes", async () => {
+        const { device, threadId } = await stoppedLoadable();
+
+        await sendOutcome(threadId, "carry on");
+        await post(device, (await newest(threadId)).hostSessionId, [
+            { ...CLAUDE, kind: "session_open", nativeSessionId: "native-1", reattach: { loaded: true } },
+        ]);
+
+        expect((await newest(threadId)).status).toBe("idle");
+        expect(await acpSends()).toHaveLength(0);
+    });
+
+    it("loads the saved session again when the app stopped a second time before any message reached it", async () => {
+        const { device, threadId } = await stoppedLoadable();
+
+        await sendOutcome(threadId, "carry on");
+        await post(device, (await newest(threadId)).hostSessionId, [
+            { ...CLAUDE, capabilities: CAN_LOAD, kind: "session_open", nativeSessionId: "native-1", reattach: { loaded: true } },
+        ]);
+        await closeWith(device, threadId, "app_stopped");
+
+        expect(await sendOutcome(threadId, "carry on")).toBe("session_starting");
+        expect(await sessionsOf(threadId)).toHaveLength(3);
+        expect(await newest(threadId)).toMatchObject({ nativeSessionId: "native-1", status: "starting" });
     });
 
     it("hands the whole conversation to an agent whose load failed: the first prompt carries it", async () => {
@@ -564,6 +588,17 @@ describe("a stopped session whose agent can load its saved session", () => {
 
             expect(sent).toContain("add the tests");
             expect(sent?.endsWith("Continue where you left off.")).toBe(true);
+        });
+
+        it("that the person stopped before the computer took it is handed over too, though no reply says so", async () => {
+            const { device, threadId } = await prompted();
+
+            await as(ownerId).mutation(remote.cancelHostTurn as never, { threadId } as never);
+            await closeWith(device, threadId, "app_stopped");
+
+            expect(await sendOutcome(threadId, "go on")).toBe("sent");
+            expect(await startedFrom()).toBeUndefined();
+            expect(JSON.parse((await acpSends()).at(-1)?.input as string).text).toContain("add the tests");
         });
 
         it("that the computer held when its app stopped is told as one that never reached the agent", async () => {

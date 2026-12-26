@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { onComposerRestore, requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
+import { restorePromptQueue } from "@/features/chat/core/utils/prompt-queue";
 import { scrollToMessageChannel } from "@/features/chat/core/utils/scroll-to-message";
 import { clearDraftsForSessionSwitch, peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
@@ -748,6 +749,25 @@ describe("the coding-agent composer", () => {
         expect(sendCalls().map(([, args]: [string, unknown]) => (args as { text: string }).text)).toEqual(["first message"]);
     });
 
+    it("takes the text of a held message out of the box, and keeps a prompt the header added while it was sent", async () => {
+        harness.sendResults = [{ error: "session_starting", ok: false }];
+        harness.onSend = () => {
+            act(() => {
+                prefillComposer("thread-1", "Fix checks on octo/hello#7");
+            });
+        };
+        mount(session());
+
+        const user = userEvent.setup();
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        await user.type(box, "first message");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(box.value).toBe("Fix checks on octo/hello#7"));
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items.map((item) => item.text)).toEqual(["first message"]);
+    });
+
     it("does not send an empty message", async () => {
         mount(session());
 
@@ -874,6 +894,9 @@ describe("the coding-agent composer", () => {
         expect(box.value).toBe("");
         expect(screen.queryByRole("button", { name: "Send next" })).toBeNull();
         expect(toast.error).not.toHaveBeenCalled();
+        // What is told is that the agent starts, not that the chat moves, and another message may be typed behind this one.
+        expect(screen.getByText("Starting the agent on your computer. A message you send now goes out once it is up.")).toBeTruthy();
+        expect(screen.queryByText("This chat is moving to its worktree. You can send in a moment.")).toBeNull();
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]).toMatchObject({
             id: (sendCalls()[0]?.[1] as { requestId: string }).requestId,
             text: "carry on",
@@ -881,8 +904,8 @@ describe("the coding-agent composer", () => {
         expect(usePromptQueueStore.getState().queues["thread-1"]?.paused).not.toBe(true);
     });
 
-    it("sends a message that was held when the page was loaded again, under its id, once the session is open", async () => {
-        const starting = session();
+    it("sends a message that was held when the page was loaded again, under its id, once the session is open, also after a turn that was cut off", async () => {
+        const starting = session({ lastEndReason: "interrupted" });
 
         harness.sendResults = [{ error: "session_starting", ok: false }];
 
@@ -894,12 +917,19 @@ describe("the coding-agent composer", () => {
         await screen.findByText("carry on");
         unmount();
 
+        // What a page load does: the queue is read back from the tab's storage, paused.
+        const restored = restorePromptQueue(sessionStorage.getItem("neore:prompt-queue:thread-1"));
+
+        expect(restored?.paused).toBe(true);
+        usePromptQueueStore.setState({ queues: { "thread-1": restored as never } });
+
         (starting["acp.functions.getHostSession"] as { status: string }).status = "starting";
         mount(starting);
         await screen.findByText("carry on");
         expect(sendCalls()).toHaveLength(1);
+        expect(screen.queryByRole("button", { name: "Send next" })).toBeNull();
 
-        harness.data = { ...harness.data, ...session() };
+        harness.data = { ...harness.data, ...session({ lastEndReason: "interrupted" }) };
         await harness.client?.invalidateQueries();
 
         await waitFor(() => expect(sendCalls()).toHaveLength(2));
