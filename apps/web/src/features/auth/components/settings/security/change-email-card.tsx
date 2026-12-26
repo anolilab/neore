@@ -131,7 +131,7 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
                     onSubmit={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        form.handleSubmit();
+                        void form.handleSubmit();
                     }}
                 >
                     <SettingsCard
@@ -186,7 +186,7 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
                         onSubmit={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            resendForm.handleSubmit();
+                            void resendForm.handleSubmit();
                         }}
                     >
                         <SettingsCard

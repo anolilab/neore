@@ -216,7 +216,7 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
             >
                 <DialogContent className="max-w-2xl">

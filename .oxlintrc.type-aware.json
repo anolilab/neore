@@ -32,6 +32,15 @@
     ],
     "overrides": [
         {
+            // An `async` handler in a JSX prop is how React is written: its rejection is the handler's own to show, so the web app does not
+            // check attributes. Every other place a promise is passed where nothing waits for it is still checked.
+            "files": ["apps/web/**/*.{ts,tsx}"],
+            "rules": {
+                "typescript/no-floating-promises": "error",
+                "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false } }]
+            }
+        },
+        {
             "files": ["backend/**/*.{ts,tsx}", "services/llm-gateway/**/*.{ts,tsx}", "apps/desktop/**/*.{ts,tsx,js,mjs}"],
             "rules": {
                 "typescript/no-floating-promises": "error",

@@ -83,7 +83,7 @@ const UsersManagementCard = ({
     });
 
     const handleUserUpdated = () => {
-        refetch();
+        void refetch();
         onUserUpdated?.();
     };
 

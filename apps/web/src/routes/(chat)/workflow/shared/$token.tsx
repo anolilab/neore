@@ -65,7 +65,7 @@ const SharedWorkflowPage = () => {
             sourceProjectId: workflow._id,
         });
 
-        navigate({
+        void navigate({
             to: "/workflow/$workflowId",
             params: { workflowId: result.projectId },
         });

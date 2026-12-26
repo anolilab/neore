@@ -500,7 +500,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
     })();
 
     const handleNavigateToSettings = () => {
-        navigate({
+        void navigate({
             search: (previous: Record<string, unknown>) => {
                 return {
                     ...previous,
@@ -513,12 +513,12 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
     };
 
     const handleNavigateToChat = () => {
-        navigate({ search: {}, to: "/chat" });
+        void navigate({ search: {}, to: "/chat" });
         close();
     };
 
     const handleNavigateToPrompts = () => {
-        navigate({ to: "/prompts" });
+        void navigate({ to: "/prompts" });
         close();
     };
 
@@ -530,7 +530,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
     };
 
     const handleNavigateToVault = () => {
-        navigate({ to: "/vault" });
+        void navigate({ to: "/vault" });
         close();
     };
 
@@ -539,7 +539,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             return;
         }
 
-        switchToBranch(threadId);
+        void switchToBranch(threadId);
         close();
     };
 
@@ -574,7 +574,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             return;
         }
 
-        handleCreateBranch(currentThreadId);
+        void handleCreateBranch(currentThreadId);
         close();
     };
 
@@ -601,7 +601,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         if (currentThread?.isPinned && handleUnpinThread) {
             handleUnpinThread(currentThreadId, { onCancel: reopenPaletteWith(snapshotPalette()) });
         } else if (!currentThread?.isPinned && handlePinThread) {
-            handlePinThread(currentThreadId);
+            void handlePinThread(currentThreadId);
         }
 
         close();
@@ -1175,7 +1175,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                                                                                 return;
                                                                             }
 
-                                                                            handleDeleteThread(item.threadId!);
+                                                                            void handleDeleteThread(item.threadId!);
                                                                         }}
                                                                         type="button"
                                                                     >

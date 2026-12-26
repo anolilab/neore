@@ -98,7 +98,7 @@ const OrganizationSlugForm = ({ className, classNames, ...properties }: Settings
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
             >
                 <SettingsCard

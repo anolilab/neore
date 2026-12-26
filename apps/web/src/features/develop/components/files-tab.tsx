@@ -642,7 +642,7 @@ const FilesTabContent = ({
     // Keep loading until the host has nothing more to list: the pages are bounded by the host's own ceiling.
     useEffect(() => {
         if (hasNextPage && !isFetchingNextPage && !failure) {
-            fetchNextPage();
+            void fetchNextPage();
         }
     }, [failure, fetchNextPage, hasNextPage, isFetchingNextPage]);
 

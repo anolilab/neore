@@ -84,7 +84,7 @@ const CreateTeamDialog = ({ className: _className, classNames, onOpenChange, ref
                         onSubmit={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            form.handleSubmit();
+                            void form.handleSubmit();
                         }}
                     >
                         <form.AppField name="name">

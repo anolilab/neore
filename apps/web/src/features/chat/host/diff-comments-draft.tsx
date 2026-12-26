@@ -109,7 +109,7 @@ const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ tak
                         <Button
                             disabled={!composed.ok || sending || running || ended}
                             onClick={() => {
-                                send();
+                                void send();
                             }}
                             size="sm"
                             type="button"

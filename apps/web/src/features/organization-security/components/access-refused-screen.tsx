@@ -87,7 +87,7 @@ const AccessRefusedScreen = () => {
                         <div className="flex flex-wrap gap-2">
                             <Button
                                 onClick={() => {
-                                    refetch();
+                                    void refetch();
                                 }}
                             >{t`Try again`}</Button>
                             <Button onClick={signOut} variant="outline">{t`Sign out`}</Button>

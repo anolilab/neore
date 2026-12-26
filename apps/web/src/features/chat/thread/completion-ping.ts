@@ -49,7 +49,9 @@ const playCompletionPing = (): void => {
         return;
     }
 
-    setTimeout(() => context.close().catch(() => {}), CLOSE_AFTER_MS);
+    setTimeout(() => {
+        context.close().catch(() => {});
+    }, CLOSE_AFTER_MS);
 };
 
 export default playCompletionPing;

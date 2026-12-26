@@ -63,6 +63,7 @@ import { PostHogBearerPageGuard, PostHogConsentSync } from "@/providers/analytic
 import MeasurementConsentRecord from "@/providers/measurement-consent-record";
 import type { AppContext } from "@/router";
 import appCss from "@/styles.css?url";
+import { guarded } from "@/lib/guarded";
 
 const TRAILING_SLASH_RE = /\/$/;
 
@@ -206,39 +207,42 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
         let timer: ReturnType<typeof setTimeout> | undefined;
 
         const scheduleRenewal = (wait: number) => {
-            timer = setTimeout(async () => {
-                try {
-                    // The status tells an ended session apart from a failed read: only the first
-                    // stops renewal. A `unknown` read (network, 429, 5xx) must be retried.
-                    const { status, token } = await getSessionAuthState();
+            timer = setTimeout(
+                guarded(async () => {
+                    try {
+                        // The status tells an ended session apart from a failed read: only the first
+                        // stops renewal. A `unknown` read (network, 429, 5xx) must be retried.
+                        const { status, token } = await getSessionAuthState();
 
-                    if (isCancelled) {
-                        return;
-                    }
+                        if (isCancelled) {
+                            return;
+                        }
 
-                    if (status === "unauthenticated") {
-                        // The session has ended: drop the bearer and stop renewing it.
-                        lunoraClient.setAuthToken(null, null);
+                        if (status === "unauthenticated") {
+                            // The session has ended: drop the bearer and stop renewing it.
+                            lunoraClient.setAuthToken(null, null);
 
-                        return;
-                    }
+                            return;
+                        }
 
-                    // The server can answer the token it already minted (it caches for a minute).
-                    // Setting the same string changes nothing, so the effect would never re-run
-                    // and renewal would stop for this session. Treat it as a failed attempt.
-                    if (token && token !== rpcToken) {
-                        installBearer(lunoraClient, token);
+                        // The server can answer the token it already minted (it caches for a minute).
+                        // Setting the same string changes nothing, so the effect would never re-run
+                        // and renewal would stop for this session. Treat it as a failed attempt.
+                        if (token && token !== rpcToken) {
+                            installBearer(lunoraClient, token);
 
-                        return;
-                    }
+                            return;
+                        }
 
-                    scheduleRenewal(TOKEN_RETRY_DELAY_MS);
-                } catch {
-                    if (!isCancelled) {
                         scheduleRenewal(TOKEN_RETRY_DELAY_MS);
+                    } catch {
+                        if (!isCancelled) {
+                            scheduleRenewal(TOKEN_RETRY_DELAY_MS);
+                        }
                     }
-                }
-            }, wait);
+                }),
+                wait,
+            );
         };
 
         scheduleRenewal(delay);
@@ -311,7 +315,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
 
             // Small delay to let auth token propagate
             postLoginRefetchRef.current = setTimeout(() => {
-                queryClient.refetchQueries({
+                void queryClient.refetchQueries({
                     type: "active",
                 });
             }, 100);
@@ -453,14 +457,14 @@ const RootComponent = () => {
     // Memoize navigation callbacks to prevent AuthUIProviderTanstack re-renders
     const handleNavigate = useCallback(
         (href: string) => {
-            router.navigate(toRouteTarget(href));
+            void router.navigate(toRouteTarget(href));
         },
         [router],
     );
 
     const handleReplace = useCallback(
         (href: string) => {
-            router.navigate({ ...toRouteTarget(href), replace: true });
+            void router.navigate({ ...toRouteTarget(href), replace: true });
         },
         [router],
     );
