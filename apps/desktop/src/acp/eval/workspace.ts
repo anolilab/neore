@@ -218,6 +218,11 @@ const infrastructureOf = (status: number | null, output: string, errorCode: stri
         return "the tool the check runs is not installed";
     }
 
+    // `real/check.mjs` ends with 6 when its container did not see the working copy as the check had put it (the mount, not the agent's work).
+    if (status === 6) {
+        return "the check's container did not see the working copy as the check put it";
+    }
+
     return output.includes("xcode-select: note") ? "the developer tools the check needs are not installed" : undefined;
 };
 

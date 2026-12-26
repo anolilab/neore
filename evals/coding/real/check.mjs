@@ -392,6 +392,13 @@ const main = async () => {
         const problem = problemOf(spec, result);
 
         if (problem === undefined) {
+            // A pass says what it rests on (the pass record keeps no output): how many tests passed, and how many of them the task names.
+            const { tests } = outcomesOf(spec.language, result.output, spec.runner);
+
+            say(
+                `real check: ${String([...tests.values()].filter((outcome) => outcome === "pass").length)} tests passed, ${String((spec.required ?? []).length)} named by the task, all of them among them`,
+            );
+
             // A long-session task (Track B) has two more judges, scripts of its own that read the finished working copy: the rule checker, which gates, and the notes comparison, which
             // is only reported. They are put into the working copy now, after the agent is done, and taken out again.
             const verdict = await sessionScripts(scratch, env);

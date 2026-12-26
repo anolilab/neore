@@ -2,7 +2,7 @@
   "id": "c-rs-02-month-clamp",
   "repo": "rs-ledgerx",
   "prompts": [
-    "`cargo test` fails in tests/pipeline.rs: a_year_of_periodic_entries stops at its first assertion, after a long printout. The dates it expects for a series that starts on the 31st are not what ledgerx produces: it makes dates that do not exist. Adding months to a date must keep the day of the month where the target month has it and otherwise use the target month's last day (January 31 plus one month is February 28, or February 29 in a leap year; March 31 minus one month is February 28). Make every place that adds or subtracts months follow that, so the test and the behaviour described in docs/usage.md hold. A monthly or quarterly series goes back to its own start day whenever a month has it."
+    "`cargo test` fails in tests/pipeline.rs: a_year_of_periodic_entries stops at its first assertion, after a long printout. The dates it expects for a series that starts on the 31st are not what ledgerx produces: it makes dates that do not exist. Adding months to a date must keep the day of the month where the target month has it and otherwise use the target month's last day (January 31 plus one month is February 28, or February 29 in a leap year; March 31 minus one month is February 28). Make every place that adds or subtracts months follow that, so the test and the behaviour described in docs/usage.md hold. A monthly or quarterly series goes back to its own start day whenever a month has it. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
   ],
   "tags": [
     "tc",
