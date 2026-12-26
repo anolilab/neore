@@ -102,7 +102,7 @@ const InviteMemberDialog = ({ classNames, onOpenChange, ...properties }: InviteM
                         onSubmit={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            form.handleSubmit();
+                            void form.handleSubmit();
                         }}
                     >
                         <form.AppField name="email">

@@ -21,6 +21,7 @@ import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { useParkedDraftStore } from "./composer-drafts";
 import { activeThreadIds, focusedThreadIdOf, openThreadIds } from "./split-layout";
 import { forgetDeletedChats, useSplitLayoutStore } from "./split-layout-store";
+import { guarded } from "@/lib/guarded";
 
 export type TabInfo = {
     /** The sidebar's thread list holds the chat, so its status is the list's own and current. Without it the status is read, late or never. */
@@ -149,7 +150,7 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
             }
 
             timer = setTimeout(
-                async () => {
+                guarded(async () => {
                     attempt += 1;
 
                     const resolved = await retryShardLookup();
@@ -166,7 +167,7 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
                     }
 
                     schedule();
-                },
+                }),
                 SHARD_RETRY_MS * 2 ** attempt,
             );
         };

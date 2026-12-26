@@ -75,8 +75,8 @@ versions in the `lint` catalog match the ones `@anolilab/eslint-config` loads, s
 Rules that need type information live in the hand-written `.oxlintrc.type-aware.json`, run by `pnpm lint:oxlint:types`
 (oxlint with tsgolint, about 2 s) and in the `eslint` CI job after the package build and the backend codegen. ESLint
 with the same two rules took 6 min 15 s on the backend alone and ran out of memory, so ESLint keeps them off. Today
-that is `no-floating-promises` and `no-misused-promises` for non-test source of `backend/`, `services/llm-gateway/` and
-the `apps/desktop` main process (`overrides[0].files`; the desktop windows' own scripts sit in `ignorePatterns` until they
+that is `no-floating-promises` and `no-misused-promises` for non-test source of `backend/`, `services/llm-gateway/`,
+`apps/web` (an `async` handler in a JSX prop is allowed) and the `apps/desktop` main process (`overrides`; the desktop windows' own scripts sit in `ignorePatterns` until they
 are clean); widen that list when another project is clean, since oxlint has no baseline.
 In the desktop main process a promise nobody awaits is an unhandled rejection: pass an async callback to a timer, an
 emitter or a server through `guarded` (`apps/desktop/src/guarded.ts`) and a page load through `reportLoadFailure`. Without the

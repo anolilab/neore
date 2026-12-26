@@ -115,7 +115,9 @@ const SwUpdatePrompt = () => {
         toast.info(t`A new version of the app is available.`, {
             action: {
                 label: t`Reload`,
-                onClick: () => updateServiceWorker(),
+                onClick: () => {
+                    void updateServiceWorker();
+                },
             },
             duration: Infinity,
             id: SW_UPDATE_TOAST_ID,

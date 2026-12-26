@@ -156,7 +156,7 @@ const TextEditComposer: FC<EditComposerProps & { isHostPrompt: boolean }> = ({ i
 
         if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
-            handleSubmit();
+            void handleSubmit();
         } else if (e.key === "Escape") {
             e.preventDefault();
             handleCancel();

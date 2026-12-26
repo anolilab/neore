@@ -227,7 +227,7 @@ const ChangePasswordCardContent = ({
                     onSubmit={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        setPasswordForm.handleSubmit();
+                        void setPasswordForm.handleSubmit();
                     }}
                 >
                     <SettingsCard
@@ -252,7 +252,7 @@ const ChangePasswordCardContent = ({
                 onSubmit={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    form.handleSubmit();
+                    void form.handleSubmit();
                 }}
             >
                 <SettingsCard

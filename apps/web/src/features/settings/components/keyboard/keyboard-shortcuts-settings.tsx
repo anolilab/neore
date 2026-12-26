@@ -622,7 +622,7 @@ const KeyboardShortcutsSettings: FC = () => {
                     onSubmit={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        form.handleSubmit();
+                        void form.handleSubmit();
                     }}
                 >
                     <div className="@container py-3">

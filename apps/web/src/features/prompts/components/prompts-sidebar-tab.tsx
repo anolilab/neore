@@ -734,7 +734,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             aria-label={t`Copy ${prompt.name} to clipboard`}
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
-                                                                                handleCopy(prompt);
+                                                                                void handleCopy(prompt);
                                                                             }}
                                                                             size="icon-xs"
                                                                             variant="ghost"
@@ -775,7 +775,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                     <DropdownMenuItem
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
-                                                                            handleToggleFavorite(prompt._id);
+                                                                            void handleToggleFavorite(prompt._id);
                                                                         }}
                                                                     >
                                                                         <Star className="mr-2 size-3 fill-current" />
@@ -873,7 +873,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             aria-label={t`Copy ${prompt.name} to clipboard`}
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
-                                                                                handleCopy(prompt);
+                                                                                void handleCopy(prompt);
                                                                             }}
                                                                             size="icon-xs"
                                                                             variant="ghost"
@@ -914,7 +914,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                     <DropdownMenuItem
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
-                                                                            handleToggleFavorite(prompt._id);
+                                                                            void handleToggleFavorite(prompt._id);
                                                                         }}
                                                                     >
                                                                         <Star className="mr-2 size-3" />

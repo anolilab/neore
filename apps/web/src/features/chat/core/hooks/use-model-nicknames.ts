@@ -17,7 +17,7 @@ const useModelNicknames = () => {
             const trimmed = nickname.trim();
 
             // Built from the stored map when this write's turn comes, so an earlier write to another model survives.
-            updateLatest((current) => {
+            void updateLatest((current) => {
                 const others = Object.fromEntries(Object.entries(current?.modelNicknames ?? {}).filter(([id]) => id !== modelId));
 
                 return { modelNicknames: trimmed === "" ? others : { ...others, [modelId]: trimmed } };

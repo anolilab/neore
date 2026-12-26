@@ -8,6 +8,7 @@ import { withoutHistory } from "../stores/history-store";
 import { useWorkflowStore } from "../stores/workflow-store";
 import type { WorkflowContent } from "../types";
 import { withoutResolvedImageUrls } from "../utils/resolved-image";
+import { guarded } from "@/lib/guarded";
 
 const SYNC_DEBOUNCE_MS = 1500; // Debounce outgoing saves to 1.5s
 
@@ -94,49 +95,52 @@ const useWorkflowSync = (projectId: string | undefined) => {
             clearTimeout(saveTimerRef.current);
         }
 
-        saveTimerRef.current = setTimeout(async () => {
-            if (!projectId || isSavingRef.current) {
-                return;
-            }
-
-            const content = getContent();
-            const fingerprint = computeContentFingerprint(content);
-            const contentJson = JSON.stringify(content);
-
-            // Quick check: if fingerprint matches, skip expensive comparison
-            if (
-                fingerprint === lastSavedFingerprintRef.current && // Double-check with full JSON for edge cases
-                contentJson === lastSavedJsonRef.current
-            ) {
-                return;
-            }
-
-            isSavingRef.current = true;
-
-            try {
-                await saveMutateAsyncRef.current({
-                    projectId: projectId as Id<"projects">,
-                    workflowContent: content,
-                });
-                lastSavedFingerprintRef.current = fingerprint;
-                lastSavedJsonRef.current = contentJson;
-
-                // An edit made while the request was in flight (an undo, say) is not saved yet.
-                if (JSON.stringify(getContent()) === contentJson) {
-                    setDirty(false);
-                } else {
-                    isSavingRef.current = false;
-                    scheduleSaveRef.current();
-
+        saveTimerRef.current = setTimeout(
+            guarded(async () => {
+                if (!projectId || isSavingRef.current) {
                     return;
                 }
-            } catch (error) {
-                console.error("Failed to save workflow:", error);
-                // Keep dirty state so user knows save failed
-            }
 
-            isSavingRef.current = false;
-        }, SYNC_DEBOUNCE_MS);
+                const content = getContent();
+                const fingerprint = computeContentFingerprint(content);
+                const contentJson = JSON.stringify(content);
+
+                // Quick check: if fingerprint matches, skip expensive comparison
+                if (
+                    fingerprint === lastSavedFingerprintRef.current && // Double-check with full JSON for edge cases
+                    contentJson === lastSavedJsonRef.current
+                ) {
+                    return;
+                }
+
+                isSavingRef.current = true;
+
+                try {
+                    await saveMutateAsyncRef.current({
+                        projectId: projectId as Id<"projects">,
+                        workflowContent: content,
+                    });
+                    lastSavedFingerprintRef.current = fingerprint;
+                    lastSavedJsonRef.current = contentJson;
+
+                    // An edit made while the request was in flight (an undo, say) is not saved yet.
+                    if (JSON.stringify(getContent()) === contentJson) {
+                        setDirty(false);
+                    } else {
+                        isSavingRef.current = false;
+                        scheduleSaveRef.current();
+
+                        return;
+                    }
+                } catch (error) {
+                    console.error("Failed to save workflow:", error);
+                    // Keep dirty state so user knows save failed
+                }
+
+                isSavingRef.current = false;
+            }),
+            SYNC_DEBOUNCE_MS,
+        );
     }, [projectId, getContent, setDirty]);
 
     useEffect(() => {
