@@ -17,6 +17,7 @@ const state = vi.hoisted(() => {
         domains: { current: [] as object[] },
         features: { current: { sso: true } as object | undefined },
         fetch: vi.fn(),
+        isTeamPlan: { current: true },
         rule: { current: null as null | string },
         showError: vi.fn(),
         standing: { current: { twoFactorEnabled: true } },
@@ -60,7 +61,7 @@ vi.mock("../hooks/use-organization-security", () => {
                 features: state.features.current,
                 organizationId: "org-1",
                 refresh: vi.fn(),
-                rules: { domainJoin: state.domainJoin.current, revision: 3, signInRule: state.rule.current },
+                rules: { domainJoin: state.domainJoin.current, isTeamPlan: state.isTeamPlan.current, revision: 3, signInRule: state.rule.current },
             };
         },
     };
@@ -115,6 +116,7 @@ describe("company domains and single sign-on", () => {
         document.elementFromPoint = () => null;
         state.standing.current = { twoFactorEnabled: true };
         state.features.current = { sso: true };
+        state.isTeamPlan.current = true;
         state.rule.current = null;
         state.domainJoin.current = false;
         state.connection.current = null;
@@ -361,5 +363,20 @@ describe("company domains and single sign-on", () => {
         await waitFor(() =>
             expect(state.fetch).toHaveBeenCalledWith("/organization-sso/remove", { body: { organizationId: "org-1" }, method: "POST", throw: true }),
         );
+    });
+
+    it("steps down to two-factor sign-in without Team, instead of to no rule at all, and asks first", async () => {
+        const user = userEvent.setup();
+
+        state.isTeamPlan.current = false;
+        state.rule.current = "sso";
+        state.connection.current = OIDC;
+        renderCards();
+        await user.click(await screen.findByRole("switch", { name: "Require single sign-on" }));
+
+        expect(state.actions.setSignInRule).not.toHaveBeenCalled();
+
+        await user.click(await screen.findByRole("button", { name: "Require two-factor instead" }));
+        await waitFor(() => expect(state.actions.setSignInRule).toHaveBeenCalledWith({ expectedRevision: 3, organizationId: "org-1", signInRule: "strong" }));
     });
 });

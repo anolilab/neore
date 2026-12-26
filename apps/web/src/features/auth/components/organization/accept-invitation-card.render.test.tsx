@@ -189,6 +189,25 @@ describe("AcceptInvitationCard", () => {
         expect(reject().hasAttribute("disabled")).toBe(false);
     });
 
+    it("tells somebody who accepts while the organization cannot add people that it cannot at the moment and the invitation stays", async () => {
+        const user = userEvent.setup();
+
+        harness.acceptInvitation.mockRejectedValue({ error: { code: "TEAM_PLAN_REQUIRED" } });
+        render(<AcceptInvitationCard />);
+
+        await user.click(await screen.findByRole("button", { name: "Accept" }));
+
+        await waitFor(() => {
+            expect(harness.toast).toHaveBeenCalledWith({
+                message:
+                    "This organization cannot add people at the moment. Your invitation stays valid: try again later, or ask an owner of the organization.",
+                variant: "error",
+            });
+        });
+        expect(harness.replace).not.toHaveBeenCalled();
+        expect(accept().hasAttribute("disabled")).toBe(false);
+    });
+
     it("says an expired invitation is expired and leaves without accepting it", async () => {
         harness.invitation = pendingInvitation({ expiresAt: PAST });
         render(<AcceptInvitationCard />);

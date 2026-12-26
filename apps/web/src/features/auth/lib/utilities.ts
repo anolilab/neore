@@ -1,5 +1,7 @@
 import type { useLingui } from "@lingui/react/macro";
 
+import { isTeamPlanRequired, TEAM_PLAN_REQUIRED } from "@/features/team-plan/lib/team-plan-error";
+
 import { errorMessageOf, GENERAL_ERROR, TOO_MANY_REQUESTS } from "./error-messages";
 
 const EMAIL_ADDRESS_RE = /^[^\s@]+@[^\s@][^\s.@]*\.[^\s@]+$/;
@@ -41,6 +43,11 @@ export const getLocalizedError = ({ error, t }: { error: unknown; t: ReturnType<
     // An error of the browser itself (a failed `fetch`, a bug) has words for a developer.
     if (typeof error !== "object" || error === null || error instanceof TypeError) {
         return t(GENERAL_ERROR);
+    }
+
+    // A Lunora refusal carries its code in `data.code`, which is not read below, and an English text.
+    if (isTeamPlanRequired(error)) {
+        return t(errorMessageOf(TEAM_PLAN_REQUIRED) ?? GENERAL_ERROR);
     }
 
     const outer = error as ErrorFields;

@@ -24,6 +24,7 @@ import { resolveUserPlan } from "./lib/plan";
 import { computeGatewayCredits, vBillingMode } from "./lib/gateway-credits";
 import { applyGatewayDeduction } from "./lib/gateway-deduction";
 import { creemTierPatch } from "../billing/plans";
+import { queueTeamEndedMail, teamEndingPatch } from "../billing/team-ended";
 import { authLogger } from "../lib/logger";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -262,13 +263,19 @@ export const setOrganizationBillingTier = adminMutation
             throw new LunoraError("NOT_FOUND", "Organization not found");
         }
 
-        const updates = withoutUndefined({ baseTier: args.baseTier, creditsPerUser: args.creditsPerUser });
+        const tierChange = args.baseTier !== undefined && args.baseTier !== org.baseTier ? { after: args.baseTier, before: org.baseTier } : undefined;
+        const updates = withoutUndefined({
+            baseTier: args.baseTier,
+            creditsPerUser: args.creditsPerUser,
+            ...(tierChange && teamEndingPatch(tierChange, context.now)),
+        });
 
         if (Object.keys(updates).length > 0) {
             await patchBetterAuthRow(context.db, "organization", org, updates);
         }
 
-        if (args.baseTier !== undefined && args.baseTier !== org.baseTier) {
+        if (args.baseTier !== undefined && tierChange) {
+            await queueTeamEndedMail(context, org, tierChange, context.now);
             await recordAuditEvent(context, args.organizationId, {
                 actorId: AUDIT_SUPPORT_ACTOR,
                 from: org.baseTier ?? "free",
@@ -318,9 +325,15 @@ export const applyCreemSubscription = internalMutation
             if (subject === "user") {
                 await patchBetterAuthRow(context.db, "user", row as Doc<"user">, patch);
             } else {
-                await patchBetterAuthRow(context.db, "organization", row as Doc<"organization">, patch);
+                const tierChange = { after: update.baseTier, before: row.baseTier };
+
+                await patchBetterAuthRow(context.db, "organization", row as Doc<"organization">, {
+                    ...patch,
+                    ...(row.baseTier !== update.baseTier && teamEndingPatch(tierChange, context.now)),
+                });
 
                 if (row.baseTier !== update.baseTier) {
+                    await queueTeamEndedMail(context, row as Doc<"organization">, tierChange, context.now);
                     await recordAuditEvent(context, referenceId, {
                         actorId: AUDIT_SYSTEM_ACTOR,
                         from: row.baseTier ?? "free",
