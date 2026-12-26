@@ -14,6 +14,11 @@ import { ROOT_SHARD_KEY, runInShard } from "../lib/shard-context";
 import { markerFor } from "./logic";
 import { claimGroupForDelete, finishUninstallRows, SKILLS_PER_CALL, UNINSTALL_BLOCKED_CODE, uninstallRows } from "./uninstall";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
 const HASH = "a".repeat(64);
@@ -22,11 +27,7 @@ const ANALYST = { description: "Analyst", instructions: "Analyse.", name: "Analy
 describe("uninstall", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        // The registry is lazy: a function is registered only once its module has been evaluated.
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

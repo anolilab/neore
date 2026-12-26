@@ -5,6 +5,11 @@ import { api } from "../_generated/api";
 import schema from "../schema";
 import { createPluginTrigger } from "./functions";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 const INSTALL = "install-1";
 const MARKER = `${INSTALL}:trigger:daily`;
@@ -23,11 +28,7 @@ const pluginInput = {
 describe("plugin triggers", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        // The registry is lazy: a function is registered only once its module has been evaluated.
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

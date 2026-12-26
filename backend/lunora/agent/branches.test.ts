@@ -1437,9 +1437,12 @@ describe("copying messages that carry many large files", () => {
 });
 
 describe("forking a chat longer than the fork-end page ceiling", () => {
-    // 25 pages of 200 rows is 5,000: the chat is past it, and the copy and the displayed position still reach the top.
-    const ROWS = 5500;
-    const CEILING_ROWS = 5000;
+    // The search ceiling is `maxPages` pages of `pageSize` rows (25 of 200 in production); smaller pages put the same shape in a fixture of 550 rows.
+    const MAX_PAGES = 25;
+    const PAGE_ROWS = 20;
+    const CEILING_ROWS = MAX_PAGES * PAGE_ROWS;
+    // The chat is past the ceiling, and the copy and the displayed position still reach the top.
+    const ROWS = CEILING_ROWS + 50;
 
     const seedLongPath = async (branched: boolean): Promise<string[]> => {
         threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Long", userId: OWNER }));
@@ -1478,8 +1481,10 @@ describe("forking a chat longer than the fork-end page ceiling", () => {
         return path;
     };
 
-    const fork = async (target: { maxPages?: number; messageId?: string }) =>
-        await harness.action(async (ctx: any) => await forkEndByPaging(ctx, { ...target, threadId: threadId as never }));
+    const fork = async (target: { messageId?: string }) =>
+        await harness.action(
+            async (ctx: any) => await forkEndByPaging(ctx, { ...target, maxPages: MAX_PAGES, pageSize: PAGE_ROWS, threadId: threadId as never }),
+        );
 
     it.each([true, false])(
         "ends a fork at the newest message and with no branch point, past the ceiling, copying every row (branched: %s)",
@@ -1517,25 +1522,24 @@ describe("forking a chat longer than the fork-end page ceiling", () => {
 
             expect(copied).toBe(ROWS);
         },
-        120_000,
     );
 
-    it("counts the display position from the top for a target the search reaches", { timeout: 60_000 }, async () => {
+    it("counts the display position from the top for a target the search reaches", async () => {
         const path = await seedLongPath(true);
 
-        // 600 rows below the top is 4,900 from the newest: inside the ceiling.
-        expect(await fork({ messageId: path[600] })).toStrictEqual({ endId: path[600], index: 600 });
-        expect(await fork({ messageId: path[ROWS - CEILING_ROWS + 100] })).toStrictEqual({
-            endId: path[ROWS - CEILING_ROWS + 100],
-            index: ROWS - CEILING_ROWS + 100,
+        // 60 rows below the top is 489 from the newest: inside the ceiling.
+        expect(await fork({ messageId: path[60] })).toStrictEqual({ endId: path[60], index: 60 });
+        expect(await fork({ messageId: path[ROWS - CEILING_ROWS + 10] })).toStrictEqual({
+            endId: path[ROWS - CEILING_ROWS + 10],
+            index: ROWS - CEILING_ROWS + 10,
         });
     });
 
-    it("refuses a target deeper than the ceiling with the typed error, never 'not on the path'", { timeout: 60_000 }, async () => {
+    it("refuses a target deeper than the ceiling with the typed error, never 'not on the path'", async () => {
         const path = await seedLongPath(true);
 
         await expect(fork({ messageId: path[0] })).rejects.toThrow(TOO_LONG);
-        await expect(fork({ messageId: path[ROWS - CEILING_ROWS - 100] })).rejects.toThrow(TOO_LONG);
+        await expect(fork({ messageId: path[ROWS - CEILING_ROWS - 10] })).rejects.toThrow(TOO_LONG);
     });
 });
 

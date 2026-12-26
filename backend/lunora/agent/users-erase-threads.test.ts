@@ -1,12 +1,17 @@
 /** The account erasure's walk over a person's chats ends, with every chat and its rows gone, whatever happens to them meanwhile. */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { omit } from "../lib/collections";
 import schema from "../schema";
 import { eraseStreamingMessagesForUser } from "./gdpr";
 import { addMessagesHandler } from "./messages";
 import { _deletePageForUserId } from "./users";
+
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
 
 const OWNER = "owner-a";
 /** Far more pages than the chats below take; a walk still going then does not end. */
@@ -21,12 +26,6 @@ const START: Walk = { isDone: false, threadInProgress: null };
 
 describe("_deletePageForUserId", () => {
     let harness: ReturnType<typeof lunoraTest>;
-
-    beforeAll(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
-    });
 
     beforeEach(() => {
         harness = lunoraTest(schema as never);

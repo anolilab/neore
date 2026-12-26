@@ -10,6 +10,11 @@ import { skillRowHash } from "./entry-hash";
 import { LEASE_MS, markerFor } from "./logic";
 import { beginRepairRows } from "./repair-resume";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
 const HASH = "c".repeat(64);
@@ -17,11 +22,7 @@ const HASH = "c".repeat(64);
 describe("repair: taking over a stopped install", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        // The registry is lazy: a function is registered only once its module has been evaluated.
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

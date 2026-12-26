@@ -9,6 +9,11 @@ import { beginUpdate } from "./update-apply";
 import { uninstallRows } from "./uninstall";
 import { uninstallPlugin } from "./uninstall-action";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const sessionFrom = vi.hoisted(() => async (context: { auth: { userId?: string | null } }) => {
     const { userId } = context.auth;
 
@@ -35,10 +40,7 @@ const start = { contentHash: "b".repeat(64), pluginSlug: "daily-brief", userId: 
 describe("plugin steps while the account is erased", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 
@@ -65,10 +67,7 @@ describe("plugin steps while the account is erased", () => {
 describe("plugin claims while a guest merge moves the account", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 
