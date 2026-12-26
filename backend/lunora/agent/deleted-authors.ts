@@ -1,6 +1,7 @@
 /**
  * What a person wrote in other people's chats, once their account goes: the words stay, because they are part of somebody else's chat, and
- * nothing in the row says whose they were (`DELETED_USER_MARKER`; the clients show "Deleted user").
+ * nothing in the row says whose they were (`DELETED_USER_MARKER`; the clients show "Deleted user"). The names of their own MCP servers go
+ * from their tool calls too (`chat/lib/removed-server-labels.ts`; the clients show "Tool").
  *
  * A shared chat lives on its owner's shard, with everything its collaborators write and run there. Two ways lead back to it:
  * - the account erasure follows the invites the person accepted ({@link pseudonymiseAuthorOnOwnerShards}); an invite outlives the access it gave;
@@ -14,8 +15,9 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { handOverBrowserSessions } from "../browser/gdpr";
-import { eraseRequestsStartedBy, erasePersistentStreamsForUser, pseudonymisePresentationsOf } from "../chat/gdpr";
+import { eraseRequestsStartedBy, erasePersistentStreamsForUser, pseudonymisePresentationsOf, removeServerNamesFromSnapshots } from "../chat/gdpr";
 import { withoutRunBy } from "../chat/lib/media-run-stamp";
+import { type RemovedCalls, withoutOwnServerNames, withoutOwnServerResults, withoutRuntimeNames } from "../chat/lib/removed-server-labels";
 import type { BatchResult } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { SWEEP_CALL_BUDGET } from "../gdpr/owner-sweep";
@@ -40,13 +42,143 @@ const rowBytes = (row: unknown): number => new TextEncoder().encode(JSON.stringi
 const MESSAGES_PER_READ = 4;
 const MESSAGE_BATCH_BYTES = 8 * 1024 * 1024;
 
-/** Takes the person out of one message: their id, the mask, the words kept for their own prompt search, and what only they were shown. */
-const pseudonymiseMessage = async (ctx: MutationCtx, row: Doc<"messages">, userId: string): Promise<void> => {
+/** Rows one job of the daily check looks at again for names left behind: a row reaches 2 MB, a transaction reads 32. */
+const LEFT_PAGE = 8;
+
+/** Rows read after a call for its results, a few at a time: they are saved at later steps of the same turn. */
+const TURN_ROWS = 100;
+const TURN_PAGE = 4;
+
+/** What a batch took out of the rows of one chat, for what was copied from them (`scrubSnapshotNames`). */
+type RemovedNames = Map<string, { serverNames: Set<string>; toolNames: Set<string> }>;
+
+const noteRemovedNames = (removed: RemovedNames, threadId: string, calls: RemovedCalls): void => {
+    const noted = removed.get(threadId) ?? { serverNames: new Set<string>(), toolNames: new Set<string>() };
+
+    for (const { serverNames, toolName } of calls.values()) {
+        for (const name of serverNames) {
+            noted.serverNames.add(name);
+        }
+
+        if (toolName.startsWith("mcp_")) {
+            noted.toolNames.add(toolName);
+        }
+    }
+
+    removed.set(threadId, noted);
+};
+
+/** A job a chat: its links alone are up to 41 global statements. */
+const scrubSnapshotsOf = async (ctx: MutationCtx, removed: RemovedNames): Promise<void> => {
+    for (const [threadId, { serverNames, toolNames }] of removed) {
+        await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.scrubSnapshotNames, {
+            serverNames: [...serverNames],
+            threadId,
+            toolNames: [...toolNames],
+        });
+    }
+};
+
+/** {@link removeServerNamesFromSnapshots}, on the chat owner's shard. Safe to repeat. */
+export const scrubSnapshotNames = internalMutation
+    .input({
+        serverNames: v.sensitive(v.array(v.string())),
+        threadId: v.string().max(MAX_LENGTH.id),
+        toolNames: v.sensitive(v.array(v.string())),
+    })
+    .output(v.null())
+    .mutation(async ({ args: { serverNames, threadId, toolNames }, ctx }) => {
+        await removeServerNamesFromSnapshots(ctx, threadId as Id<"threads">, { serverNames, toolNames });
+
+        return null;
+    });
+
+const contentOf = (row: Doc<"messages">): unknown => (row.message as { content?: unknown } | undefined)?.content;
+
+const dropAnswered = (unanswered: Set<string>, content: unknown): void => {
+    if (!Array.isArray(content)) {
+        return;
+    }
+
+    for (const part of content as { toolCallId?: string; type?: string }[]) {
+        if (part.type === "tool-result" && part.toolCallId !== undefined) {
+            unanswered.delete(part.toolCallId);
+        }
+    }
+};
+
+/** Cleans the results of `calls` in the rows after `row`, also where another person's row holds one. Returns the bytes read. */
+const withoutResultNames = async (ctx: MutationCtx, row: Doc<"messages">, calls: RemovedCalls): Promise<number> => {
+    const unanswered = new Set(calls.keys());
+    let after = row.stepOrder;
+    let bytes = 0;
+
+    dropAnswered(unanswered, contentOf(row));
+
+    for (let read = 0; read < TURN_ROWS && unanswered.size > 0; read += TURN_PAGE) {
+        const later = await ctx.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", row.threadId).eq("order", row.order).gt("stepOrder", after))
+            .take(TURN_PAGE);
+
+        for (const other of later) {
+            const results = withoutOwnServerResults(contentOf(other), calls);
+
+            after = other.stepOrder;
+            bytes += rowBytes(other);
+            dropAnswered(unanswered, contentOf(other));
+
+            if (results) {
+                await patchRow(ctx.db, "messages", other, { message: { ...(other.message as { content?: unknown }), content: results } });
+            }
+        }
+
+        if (later.length < TURN_PAGE) {
+            break;
+        }
+    }
+
+    return bytes;
+};
+
+/**
+ * Takes the names of the person's own MCP servers out of one of their rows, and out of the results of its calls (an approved call's
+ * result is saved under the chat's owner). Returns what the row itself has to change, and the bytes read besides it.
+ */
+const withoutServerNames = async (
+    ctx: MutationCtx,
+    row: Doc<"messages">,
+    removed: RemovedNames,
+): Promise<{ bytes: number; changes: { error?: string; message?: unknown } | undefined }> => {
+    const { calls, content } = withoutOwnServerNames(contentOf(row));
+    const error = row.error === undefined ? undefined : withoutRuntimeNames(row.error);
+    let bytes = 0;
+
+    if (calls.size > 0) {
+        noteRemovedNames(removed, row.threadId, calls);
+        bytes = await withoutResultNames(ctx, row, calls);
+    }
+
+    const changes = { ...(content && { message: { ...(row.message as { content?: unknown }), content } }), ...(error !== row.error && { error }) };
+
+    return { bytes, changes: Object.keys(changes).length > 0 ? changes : undefined };
+};
+
+/**
+ * Takes the person out of one message: their id, the mask, the words kept for their own prompt search, what only they were shown, and
+ * the names of their servers. Returns the bytes read besides the row.
+ */
+const pseudonymiseMessage = async (ctx: MutationCtx, stale: Doc<"messages">, userId: string, removed: RemovedNames): Promise<number> => {
+    // Read again: the rewrite of a call earlier in the batch can have changed this row.
+    const row = (await ctx.db.get("messages", stale._id)) ?? stale;
+    const { bytes, changes } = await withoutServerNames(ctx, row, removed);
+
     if (row.embeddingId) {
         await deleteVectorRow(ctx.db, row.embeddingId as Id<VectorTableName>);
     }
 
     await patchRow(ctx.db, "messages", row, {
+        ...changes,
         embeddingId: undefined,
         // The marker, never unset: the row still holds placeholders, and a row with no mask owner is shown as it is stored.
         ...(row.maskOwner === userId && { maskOwner: DELETED_USER_MARKER }),
@@ -55,10 +187,12 @@ const pseudonymiseMessage = async (ctx: MutationCtx, row: Doc<"messages">, userI
         typedText: undefined,
         userId: DELETED_USER_MARKER,
     });
+
+    return bytes;
 };
 
 /** Rewrites the rows `read` answers, a few at a time and always from the start: a rewritten row has left the range. */
-const rewriteAll = async (read: () => Promise<Doc<"messages">[]>, rewrite: (row: Doc<"messages">) => Promise<void>): Promise<BatchResult> => {
+const rewriteAll = async (read: () => Promise<Doc<"messages">[]>, rewrite: (row: Doc<"messages">) => Promise<number>): Promise<BatchResult> => {
     let bytes = 0;
 
     while (bytes < MESSAGE_BATCH_BYTES) {
@@ -66,7 +200,7 @@ const rewriteAll = async (read: () => Promise<Doc<"messages">[]>, rewrite: (row:
 
         for (const row of rows) {
             bytes += rowBytes(row);
-            await rewrite(row);
+            bytes += await rewrite(row);
         }
 
         if (rows.length < MESSAGES_PER_READ) {
@@ -77,17 +211,21 @@ const rewriteAll = async (read: () => Promise<Doc<"messages">[]>, rewrite: (row:
     return { hasMore: true };
 };
 
-const pseudonymiseMessages = async (ctx: MutationCtx, userId: string): Promise<BatchResult> =>
-    await rewriteAll(
+const pseudonymiseMessages = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
+    const removed: RemovedNames = new Map();
+    const result = await rewriteAll(
         async () =>
             await ctx.db
                 .query("messages")
                 .withIndex("by_userId", (q) => q.eq("userId", userId))
                 .take(MESSAGES_PER_READ),
-        async (row) => {
-            await pseudonymiseMessage(ctx, row, userId);
-        },
+        async (row) => await pseudonymiseMessage(ctx, row, userId, removed),
     );
+
+    await scrubSnapshotsOf(ctx, removed);
+
+    return result;
+};
 
 /** The person's mask on rows that are somebody else's: the owner's edit of a masked prompt keeps it (`branches.ts#saveEditedSibling`). */
 const pseudonymiseMasks = async (ctx: MutationCtx, userId: string): Promise<BatchResult> =>
@@ -99,6 +237,8 @@ const pseudonymiseMasks = async (ctx: MutationCtx, userId: string): Promise<Batc
                 .take(MESSAGES_PER_READ),
         async (row) => {
             await ctx.db.patch("messages", row._id, { maskOwner: DELETED_USER_MARKER });
+
+            return 0;
         },
     );
 
@@ -308,14 +448,52 @@ const nextNamed = async (ctx: MutationCtx, by: "author" | "mask", after: string)
     return by === "author" ? row?.userId : row?.maskOwner;
 };
 
-/** One stretch of the people this shard's messages name, authors first and then masks, from `after`. Safe to repeat: a rewritten row names nobody. */
+/**
+ * One page of the rows that already name nobody: those rewritten before the server names went too still hold them. Returns where the
+ * next page starts, or `null` at the end.
+ */
+const removeLeftServerNames = async (ctx: MutationCtx, cursor: string | null): Promise<string | null> => {
+    const { continueCursor, isDone, page } = await ctx.db
+        .query("messages")
+        .withIndex("by_userId", (q) => q.eq("userId", DELETED_USER_MARKER))
+        .paginate({ cursor, numItems: LEFT_PAGE });
+    const removed: RemovedNames = new Map();
+
+    for (const stale of page) {
+        const row = (await ctx.db.get("messages", stale._id)) ?? stale;
+        const { changes } = await withoutServerNames(ctx, row, removed);
+
+        if (changes) {
+            await patchRow(ctx.db, "messages", row, changes);
+        }
+    }
+
+    await scrubSnapshotsOf(ctx, removed);
+
+    return isDone ? null : continueCursor;
+};
+
+/**
+ * One stretch of the people this shard's messages name, authors first and then masks, from `after`; then, a page a job, the rows that
+ * already name nobody. Safe to repeat: a rewritten row names nobody.
+ */
 export const pseudonymiseGoneAuthors = internalMutation
-    .input({ after: v.optional(v.string().max(MAX_LENGTH.id)), by: v.optional(v.union(v.literal("author"), v.literal("mask"))) })
+    .input({ after: v.optional(v.string().max(MAX_LENGTH.cursor)), by: v.optional(v.union(v.literal("author"), v.literal("mask"), v.literal("removed"))) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const ownerId = currentUserShard();
 
         if (ownerId === undefined) {
+            return null;
+        }
+
+        if (args.by === "removed") {
+            const next = await removeLeftServerNames(ctx, args.after ?? null);
+
+            if (next !== null) {
+                await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.pseudonymiseGoneAuthors, { after: next, by: "removed" });
+            }
+
             return null;
         }
 
@@ -327,6 +505,8 @@ export const pseudonymiseGoneAuthors = internalMutation
 
             if (userId === undefined) {
                 if (by === "mask") {
+                    await ctx.scheduler.runAfter(0, internal.agent.deleted_authors.pseudonymiseGoneAuthors, { by: "removed" });
+
                     return null;
                 }
 

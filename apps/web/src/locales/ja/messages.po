@@ -48230,6 +48230,14 @@ msgstr "間違いが多すぎます。{0} 分後にもう一度お試しくだ�
 msgid "Too many wrong codes. Try again in 15 minutes."
 msgstr "間違ったコードの入力が多すぎます。15 分後にもう一度お試しください。"
 
+#: ../../packages/chat-ui/src/chat/message-content.tsx
+#: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Tool"
+msgstr "ツール"
+
 #: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
 msgid "Tool call failed"
 msgstr "ツールの呼び出しに失敗しました"
