@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { clearComposerDrafts } from "../split/composer-drafts";
-import { beginSteer, mergeReturnedSteers, returnSteer, settleSteerRequest, steerRequestId } from "./steer-attempts";
+import { beginSteer, forgetOtherSteerAttempts, heldSteerPrefix, mergeReturnedSteers, returnSteer, settleSteerRequest, steerRequestId } from "./steer-attempts";
 
 describe("the request id of words sent into a running turn", () => {
     it("is the same for a retry of the same words, and another for other words or another thread", () => {
@@ -59,5 +59,21 @@ describe("words given back to the box", () => {
         returnSteer("t6", first);
 
         expect(mergeReturnedSteers("t6", "something else")?.text).toBe("one\n\nsomething else");
+    });
+});
+
+describe("words an earlier try left an id for, held beside a draft", () => {
+    it("are found as the box's first paragraph, kept while the box holds them, and forgotten when it does not", () => {
+        steerRequestId("t8", "go left");
+
+        expect(heldSteerPrefix("t8", "go left")).toBeUndefined();
+        expect(heldSteerPrefix("t8", "go left\n\nmore")).toBe("go left");
+        expect(heldSteerPrefix("t8", "go left more")).toBeUndefined();
+
+        forgetOtherSteerAttempts("t8", "go left\n\nmore");
+        expect(heldSteerPrefix("t8", "go left\n\nmore")).toBe("go left");
+
+        forgetOtherSteerAttempts("t8", "go right\n\nmore");
+        expect(heldSteerPrefix("t8", "go left\n\nmore")).toBeUndefined();
     });
 });

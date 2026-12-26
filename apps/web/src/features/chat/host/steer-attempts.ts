@@ -55,19 +55,35 @@ const NONE: ReadonlyArray<Steer> = [];
 
 const keyOf = (threadId: string, text: string): string => `${threadId}\n${text}`;
 
+/** Whether `box` is `words` or begins with them as a paragraph of its own: words put back beside a draft are still the words of their earlier try. */
+const isHeldIn = (box: string, words: string): boolean => box === words || box.startsWith(`${words}\n\n`);
+
 /**
  * Forgets the ids of the thread's other words, once these are the ones being sent or written: an id outlives only the words it was made for and their
- * immediate retry. Words being sent now are never forgotten here.
+ * immediate retry, also while the box holds them as its first paragraph with a draft after them. Words being sent now are never forgotten here.
  */
-export const forgetOtherSteerAttempts = (threadId: string, keepText?: string): void => {
+export const forgetOtherSteerAttempts = (threadId: string, ...keepTexts: string[]): void => {
     const prefix = `${threadId}\n`;
-    const keep = keepText === undefined ? undefined : keyOf(threadId, keepText);
 
     useSteerStore.setState(({ ids }) => {
-        const kept = Object.entries(ids).filter(([key]) => !key.startsWith(prefix) || key === keep);
+        const kept = Object.entries(ids).filter(([key]) => !key.startsWith(prefix) || keepTexts.some((box) => isHeldIn(box, key.slice(prefix.length))));
 
         return kept.length === Object.keys(ids).length ? {} : { ids: Object.fromEntries(kept) };
     });
+};
+
+/**
+ * The words of an earlier try, never answered as taken or refused, that the box begins with and holds beside more: they go out again under their own id, alone,
+ * and never inside a new message with the draft. Nothing when the box is those words alone (their retry is the box's own send) or no try waits.
+ */
+export const heldSteerPrefix = (threadId: string, box: string): string | undefined => {
+    const prefix = `${threadId}\n`;
+    const held = Object.keys(useSteerStore.getState().ids)
+        .filter((key) => key.startsWith(prefix))
+        .map((key) => key.slice(prefix.length))
+        .filter((words) => words !== box && isHeldIn(box, words));
+
+    return held.toSorted((a, b) => b.length - a.length)[0];
 };
 
 /** The id for sending `text` into the thread's running turn: the one an earlier unanswered try used, else a new one. */
@@ -101,13 +117,6 @@ export const settleSteerRequest = (threadId: string, text: string): void => {
 
         return { ids: Object.fromEntries(Object.entries(ids).filter(([known]) => known !== key)) };
     });
-};
-
-/** The text may be in the turn already (words put back with other text typed since): sending it goes through the same guard as the add did. */
-const markSteerAttempt = (threadId: string, text: string): void => {
-    const key = keyOf(threadId, text);
-
-    useSteerStore.setState(({ ids }) => (ids[key] === undefined ? { ids: { ...ids, [key]: crypto.randomUUID() } } : {}));
 };
 
 const setSteers = (threadId: string, update: (steers: ReadonlyArray<Steer>) => ReadonlyArray<Steer>): void => {
@@ -178,10 +187,6 @@ export const mergeReturnedSteers = (threadId: string, box: string): { reasons: s
     useSteerStore.setState(({ restored }) => {
         return { restored: { ...restored, [threadId]: all } };
     });
-
-    if (returned.some((steer) => steer.mayBeTaken === true) && returned.every((steer) => steer.words !== text)) {
-        markSteerAttempt(threadId, text);
-    }
 
     return { reasons: returned.map((steer) => steer.reason ?? "failed"), text };
 };
