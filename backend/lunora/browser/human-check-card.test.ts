@@ -242,10 +242,22 @@ describe("the card's read", () => {
     it("refuses a site or a reply key longer than any the browser tool names, before reading anything", async () => {
         const checkId = (await claim("r1", "shop.example"))!;
 
-        await expect(read(OWNER, checkId, threadId, "a".repeat(501))).rejects.toThrow();
-        await expect(read(OWNER, checkId, threadId, "shop.example", "r".repeat(1025))).rejects.toThrow();
-        await expect(resolve(OWNER, checkId, "done", threadId, "a".repeat(501))).rejects.toThrow();
-        await expect(resolve(OWNER, checkId, "done", threadId, "shop.example", "r".repeat(1025))).rejects.toThrow();
+        await expect(read(OWNER, checkId, threadId, "a".repeat(501))).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.site"),
+        });
+        await expect(read(OWNER, checkId, threadId, "shop.example", "r".repeat(1025))).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.run"),
+        });
+        await expect(resolve(OWNER, checkId, "done", threadId, "a".repeat(501))).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.site"),
+        });
+        await expect(resolve(OWNER, checkId, "done", threadId, "shop.example", "r".repeat(1025))).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.run"),
+        });
         const stored = await row(checkId);
 
         expect(stored.resolution).toBeUndefined();

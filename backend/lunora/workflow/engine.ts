@@ -203,17 +203,45 @@ const queuedRunsOf = async (ctx: MutationCtx, userId: string, limit: number): Pr
         .order("asc")
         .take(limit);
 
-/** Gives a free place to the run that has waited longest. */
+/** Waiting runs one look takes, and how many looks one call makes, on its way to a run that may start: each run of a deleted workflow is cancelled where it stands. */
+const GONE_PROJECT_LOOKAHEAD = 10;
+const GONE_PROJECT_LOOKS = 5;
+
+/** Gives a free place to the run that has waited longest, other than one whose workflow was deleted while it waited: that one starts nothing. */
 const startNextRun = async (ctx: MutationCtx, userId: string): Promise<void> => {
     if ((await activeRunsOf(ctx, userId)) >= MAX_ACTIVE_RUNS) {
         return;
     }
 
-    const [next] = await queuedRunsOf(ctx, userId, 1);
+    for (let look = 0; look < GONE_PROJECT_LOOKS; look += 1) {
+        const queued = await queuedRunsOf(ctx, userId, GONE_PROJECT_LOOKAHEAD);
 
-    if (next) {
-        await ctx.db.patch("workflowExecutions", next._id, { deadlineAt: ctx.now + RUN_LIFETIME_MS, startedAt: ctx.now, status: "running" });
-        await advanceRun(ctx, next._id);
+        for (const next of queued) {
+            if ((await ctx.db.projects.findFirst({ where: { _id: next.projectId } })) === null) {
+                await ctx.db.patch("workflowExecutions", next._id, { completedAt: ctx.now, status: "cancelled" });
+
+                continue;
+            }
+
+            await ctx.db.patch("workflowExecutions", next._id, { deadlineAt: ctx.now + RUN_LIFETIME_MS, startedAt: ctx.now, status: "running" });
+            await advanceRun(ctx, next._id);
+
+            return;
+        }
+
+        if (queued.length < GONE_PROJECT_LOOKAHEAD) {
+            return;
+        }
+    }
+};
+
+/**
+ * Stops a run whose workflow was deleted, before its rows go (`gdpr.ts`): the steps it never came to are cancelled, a run that is still
+ * going ends, and no run waiting for a place starts in its place. Running steps are left to finish; their result finds no run and is dropped.
+ */
+export const stopRunOfDeletedWorkflow = async (ctx: MutationCtx, execution: Doc<"workflowExecutions">): Promise<void> => {
+    if (execution.status === "pending" || execution.status === "running") {
+        await endRun(ctx, execution, await stepsOf(ctx.db, execution._id), { status: "cancelled" });
     }
 };
 

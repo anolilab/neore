@@ -11,6 +11,9 @@ import SettingsCard from "@/components/settings/settings-card";
 import { useOpenSettings } from "@/components/settings/settings-link";
 import { useActiveOrganization, useHasPermission } from "@/features/auth/hooks/organization-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import TeamEndedNotice from "@/features/team-plan/components/team-ended-notice";
+import TeamLine from "@/features/team-plan/components/team-line";
+import { useTeamPlan } from "@/features/team-plan/hooks/use-team-plan";
 
 import InviteMemberDialog from "./invite-member-dialog";
 import MemberCell from "./member-cell";
@@ -38,7 +41,10 @@ const OrganizationMembersContent = ({ className, classNames, ...properties }: Se
 
     const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
 
-    const canAddMembers = hasPermissionInvite?.success;
+    const { hadTeam, isOwner, isTeamPlan } = useTeamPlan();
+    // Without Team nobody is invited: the button makes way for the line that says what Team adds. An owner whose Team has ended is told so at the top instead.
+    const canAddMembers = hasPermissionInvite?.success && isTeamPlan;
+    const showsTeamLine = hasPermissionInvite?.success === true && !isTeamPlan && !(isOwner && hadTeam);
 
     // Members join only by accepting an invitation, so there is no direct add.
     const addMemberButton = canAddMembers ? (
@@ -49,6 +55,8 @@ const OrganizationMembersContent = ({ className, classNames, ...properties }: Se
 
     return (
         <>
+            <TeamEndedNotice />
+
             <SettingsCard
                 className={className}
                 classNames={classNames}
@@ -73,6 +81,10 @@ const OrganizationMembersContent = ({ className, classNames, ...properties }: Se
                     </CardContent>
                 )}
             </SettingsCard>
+
+            {showsTeamLine && (
+                <TeamLine actionLabel={t`Get Team`} description={t`Invite people, share chats and projects, and make teams.`} title={t`Work with others`} />
+            )}
 
             <InviteMemberDialog classNames={classNames} onOpenChange={setInviteDialogOpen} open={inviteDialogOpen} />
         </>

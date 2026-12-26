@@ -203,3 +203,22 @@ export const sendOrganizationInvite = async ({
         { shardKey: ROOT_SHARD_KEY },
     );
 };
+
+/** Tells an owner that their organization's Team plan has ended, what is paused and what keeps working. An account notice: no opt-out, like the other account mails. */
+export const sendTeamEnded = async ({
+    locale,
+    members,
+    organizationName,
+    teamUrl,
+    to,
+}: {
+    locale: EmailLocale;
+    members: number;
+    organizationName: string;
+    teamUrl: string;
+    to: string;
+}) => {
+    const { default: TeamEndedEmail, subject } = await import("./templates/team-ended");
+
+    await queueEmail({ react: createElement(TeamEndedEmail, { locale, members, organizationName, teamUrl }), subject: subject(locale, organizationName), to });
+};

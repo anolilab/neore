@@ -165,8 +165,8 @@ describe("collection CRUD and ownership", () => {
     });
 
     it("validates names and refuses sharing outside an organization", async () => {
-        await expect(create(OWNER, " ".repeat(3))).rejects.toThrow();
-        await expect(create(OWNER, "x".repeat(81))).rejects.toThrow();
+        await expect(create(OWNER, " ".repeat(3))).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Collection names are 1-80 characters" });
+        await expect(create(OWNER, "x".repeat(81))).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Collection names are 1-80 characters" });
         await expect(create(STRANGER, "Shared", true)).rejects.toThrow("organization");
     });
 
@@ -176,7 +176,10 @@ describe("collection CRUD and ownership", () => {
         await expect(
             as(MATE).mutation(procedureAt("knowledge_collections", "updateCollection"), { collectionId: id, name: "Mine now" } as never),
         ).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
-        await expect(as(MATE).mutation(procedureAt("knowledge_collections", "deleteCollection"), { collectionId: id } as never)).rejects.toThrow();
+        await expect(as(MATE).mutation(procedureAt("knowledge_collections", "deleteCollection"), { collectionId: id } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Collection not found",
+        });
 
         await as(OWNER).mutation(procedureAt("knowledge_collections", "updateCollection"), {
             collectionId: id,
@@ -254,10 +257,10 @@ describe("filing files", () => {
 
         await expect(
             as(MATE).mutation(procedureAt("knowledge_collections", "setFileCollection"), { collectionId: mine, fileIds: [ownersFile] } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Knowledge file not found" });
         await expect(
             as(MATE).mutation(procedureAt("knowledge_collections", "setFileCollection"), { collectionId: shared, fileIds: [matesFile] } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Collection not found" });
         await expect(
             as(MATE).mutation(procedureAt("knowledge_functions", "addFile"), {
                 collectionId: shared,
@@ -266,7 +269,7 @@ describe("filing files", () => {
                 size: 1,
                 vaultFileId: "nope",
             } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "File not found" });
     });
 });
 
@@ -287,14 +290,20 @@ describe("attaching collections", () => {
         await expect(attach(MATE, shared, thread)).resolves.toEqual({ alreadyAttached: false });
         await expect(attach(MATE, shared, thread)).resolves.toEqual({ alreadyAttached: true });
         await expect(attach(MATE, privateOne, thread)).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
-        await expect(attach(MATE, own, ownersThread)).rejects.toThrow();
+        await expect(attach(MATE, own, ownersThread)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Thread not found or you do not have access to it.",
+        });
 
         const attached = (await as(MATE).query(procedureAt("knowledge_collections", "getThreadCollections"), { threadId: thread } as never)) as {
             name: string;
         }[];
 
         expect(attached.map((row) => row.name).toSorted((a, b) => a.localeCompare(b))).toEqual(["Own", "Shared"]);
-        await expect(as(STRANGER).query(procedureAt("knowledge_collections", "getThreadCollections"), { threadId: thread } as never)).rejects.toThrow();
+        await expect(as(STRANGER).query(procedureAt("knowledge_collections", "getThreadCollections"), { threadId: thread } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Thread not found or you do not have access to it.",
+        });
 
         await as(MATE).mutation(procedureAt("knowledge_collections", "detachCollectionFromThread"), { collectionId: shared, threadId: thread } as never);
         expect(await as(MATE).query(procedureAt("knowledge_collections", "getThreadCollections"), { threadId: thread } as never)).toHaveLength(1);
@@ -306,10 +315,13 @@ describe("attaching collections", () => {
 
         await as(OWNER).mutation(procedureAt("knowledge_collections", "attachCollectionToProject"), { collectionId, projectId } as never);
         expect(await as(OWNER).query(procedureAt("knowledge_collections", "getProjectCollections"), { projectId } as never)).toMatchObject([{ name: "Docs" }]);
-        await expect(as(STRANGER).query(procedureAt("knowledge_collections", "getProjectCollections"), { projectId } as never)).rejects.toThrow();
+        await expect(as(STRANGER).query(procedureAt("knowledge_collections", "getProjectCollections"), { projectId } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Project not found",
+        });
         await expect(
             as(MATE).mutation(procedureAt("knowledge_collections", "attachCollectionToProject"), { collectionId, projectId } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Project not found" });
     });
 });
 
@@ -435,7 +447,10 @@ describe("adding a URL", () => {
         expect(row).toMatchObject({ collectionId, name: "example.com/docs", sourceUrl: "https://example.com/docs", userId: OWNER });
 
         for (const url of ["http://169.254.169.254/latest", "http://localhost:8788/", "ftp://example.com/x"]) {
-            await expect(as(OWNER).mutation(procedureAt("knowledge_documents", "addUrl"), { url } as never)).rejects.toThrow();
+            await expect(as(OWNER).mutation(procedureAt("knowledge_documents", "addUrl"), { url } as never)).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: "Only public http(s) URLs can be added",
+            });
         }
 
         await expect(

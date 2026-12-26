@@ -13,6 +13,7 @@ import MagicLink, { copy as magicLinkCopy, subject as magicLinkSubject } from ".
 import OrganizationInvite, { copy as inviteCopy, subject as inviteSubject } from "./organization-invite";
 import ResetPassword, { copy as resetCopy, subject as resetSubject } from "./reset-password";
 import TaskOutcome, { copy as taskCopy, subject as taskSubject } from "./task-outcome";
+import TeamEnded, { copy as teamEndedCopy, subject as teamEndedSubject } from "./team-ended";
 import TwoFactorChanged, { copy as twoFactorCopy, subject as twoFactorSubject } from "./two-factor-changed";
 import VerifyEmail, { copy as verifyEmailCopy, subject as verifyEmailSubject } from "./verify-email";
 import VerifyOTP, { copy as verifyOtpCopy, subject as verifyOtpSubject } from "./verify-otp";
@@ -109,5 +110,13 @@ export const CASES: EmailCase[] = [
         other: "ja",
         props: { downloadUrl: "https://ex.test/d", expiresAt: NEW_YEAR },
         subject: dataExportSubject,
+    },
+    {
+        Component: TeamEnded,
+        copy: teamEndedCopy,
+        name: "team-ended",
+        other: "it",
+        props: { members: 12, organizationName: "Acme", teamUrl: "https://ex.test/team" },
+        subject: (locale) => teamEndedSubject(locale, "Acme"),
     },
 ];

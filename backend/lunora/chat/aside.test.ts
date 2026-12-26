@@ -406,9 +406,9 @@ describe("askAside", () => {
         const before = await remainingText(OWNER);
 
         getAgent.mockRejectedValueOnce(new Error("no provider key"));
-        await expect(ask()).rejects.toThrow();
+        await expect(ask()).rejects.toThrow("no provider key");
         await expect(ask(" ")).rejects.toThrow("Ask a question first");
-        await expect(ask(QUESTION, OTHER)).rejects.toThrow();
+        await expect(ask(QUESTION, OTHER)).rejects.toMatchObject({ code: "UNAUTHORIZED", message: "Access denied to this thread" });
 
         expect(generateText).not.toHaveBeenCalled();
         expect(await remainingText(OWNER)).toBe(before);
@@ -572,7 +572,10 @@ describe("askAside", () => {
             await saveEndpoints({ "my-endpoint": { enabled: true, endpoint: "https://llm.example.com", name: "Mine", type: "openai" } });
             await grantRead();
 
-            await expect(ask(QUESTION, OTHER)).rejects.toThrow();
+            await expect(ask(QUESTION, OTHER)).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: "This chat runs on a custom endpoint you cannot reach, so side questions are not available for it.",
+            });
             expect(generateText).not.toHaveBeenCalled();
             expect(getUtilityModel).not.toHaveBeenCalled();
         });
@@ -674,7 +677,7 @@ describe("askAside", () => {
     it("refuses someone with no access to the thread, before any model call or charge", async () => {
         const before = await remainingText(OTHER);
 
-        await expect(ask(QUESTION, OTHER)).rejects.toThrow();
+        await expect(ask(QUESTION, OTHER)).rejects.toMatchObject({ code: "UNAUTHORIZED", message: "Access denied to this thread" });
 
         expect(generateText).not.toHaveBeenCalled();
         expect(await remainingText(OTHER)).toBe(before);
@@ -685,14 +688,14 @@ describe("askAside", () => {
             await harness.run(async (ctx: any) => await ctx.runQuery(readAsideSnapshot as never, { threadId, userId } as never));
 
         await expect(snapshotFor(OWNER)).resolves.toHaveProperty("rows");
-        await expect(snapshotFor(OTHER)).rejects.toThrow();
+        await expect(snapshotFor(OTHER)).rejects.toMatchObject({ code: "UNAUTHORIZED", message: "Access denied to this thread" });
 
         const grantId = await grantRead(OTHER);
 
         await expect(snapshotFor(OTHER)).resolves.toHaveProperty("rows");
 
         await harness.run(async (ctx: any) => await ctx.db.delete("threadAccess", grantId));
-        await expect(snapshotFor(OTHER)).rejects.toThrow();
+        await expect(snapshotFor(OTHER)).rejects.toMatchObject({ code: "UNAUTHORIZED", message: "Access denied to this thread" });
     });
 
     it("refuses an empty question", async () => {
@@ -703,7 +706,7 @@ describe("askAside", () => {
     it("signs nothing, and asks nothing, when the server has no signing secret", async () => {
         delete process.env.STORAGE_SIGNING_SECRET;
 
-        await expect(ask()).rejects.toThrow();
+        await expect(ask()).rejects.toMatchObject({ code: "INTERNAL", message: "Side questions are not configured on this server." });
         expect(generateText).not.toHaveBeenCalled();
     });
 });
@@ -903,7 +906,7 @@ describe("addAsideToThread", () => {
     it("refuses someone with no write access to the thread", async () => {
         await finishReply();
 
-        await expect(addToThread(OTHER)).rejects.toThrow();
+        await expect(addToThread(OTHER)).rejects.toMatchObject({ code: "UNAUTHORIZED", message: "Access denied to this thread" });
 
         expect(await rows("messages")).toHaveLength(2);
     });

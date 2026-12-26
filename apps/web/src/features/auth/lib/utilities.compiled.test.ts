@@ -82,6 +82,7 @@ afterAll(async () => {
 });
 
 const GENERAL = "Something went wrong. Try again.";
+const NEEDS_TEAM = "This needs an organization on the Team plan.";
 
 /** An error as better-auth's client throws it. */
 const answered = (body: { code?: string; message?: string }, status = 400) =>
@@ -93,6 +94,9 @@ describe("getLocalizedError, compiled", () => {
         ["a code on the error itself", { code: "INVALID_OTP", message: "Invalid OTP", status: 400 }, "Invalid verification code"],
         ["a bare code", "SIGN_UP_INVITE_REQUIRED", "Sign-up needs an invitation"],
         ["a refusal of the organization plugin", answered({ code: "YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_TEAM" }), "You are not allowed to do this."],
+        ["a refusal without Team", answered({ code: "TEAM_PLAN_REQUIRED" }), NEEDS_TEAM],
+        ["a refusal without Team, from the backend", Object.assign(new Error("English text"), { data: { code: "TEAM_PLAN_REQUIRED" } }), NEEDS_TEAM],
+        ["a bare code of a refusal without Team", "TEAM_PLAN_REQUIRED", NEEDS_TEAM],
         ["the rate limit, which has no code", answered({ message: "Too many requests." }, 429), "Too many requests. Please try again in a moment."],
         ["a code without words of ours", answered({ code: "NEW_CODE", message: "Pick another name." }), "Pick another name."],
         ["an error of the backend", Object.assign(new Error("Only the owner can do this."), { code: "FORBIDDEN" }), "Only the owner can do this."],

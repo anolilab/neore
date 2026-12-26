@@ -45,7 +45,11 @@ const OwnedScimCard = ({
     }
 
     // A directory that is connected stays in reach when the feature is taken away, so the owner can end it.
-    if (!data || (data.connection === null && !data.isEnding && token === undefined && security.features?.scim !== true)) {
+    // Without Team a directory that is not connected is offered in the Security card instead (`security-card.tsx`).
+    if (
+        !data ||
+        (data.connection === null && !data.isEnding && token === undefined && (security.features?.scim !== true || security.rules.isTeamPlan === false))
+    ) {
         return null;
     }
 
@@ -100,7 +104,7 @@ const OwnedScimCard = ({
                     control={
                         connection === null ? (
                             <>
-                                {security.features?.scim === true && (
+                                {security.features?.scim === true && security.rules.isTeamPlan !== false && (
                                     <Button disabled={isBusy} onClick={issue} size="sm" variant="outline">{t`Connect a directory`}</Button>
                                 )}
                                 {isEnding && (

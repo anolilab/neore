@@ -18736,6 +18736,26 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "teamEndedAt": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "null",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          ]
         }
       },
       "indexes": {

@@ -198,7 +198,7 @@ describe("where the reviews stand", () => {
 
         vi.spyOn(DEVELOP_DRIVER.view, "capabilities", "get").mockReturnValue({ groups: {}, reportedAt: 0, version: 1 });
 
-        await expect(readStanding()).rejects.toThrow();
+        await expect(readStanding()).rejects.toMatchObject({ code: "BAD_REQUEST", message: "This host does not offer that" });
         expect(listReviews).not.toHaveBeenCalled();
     });
 });
@@ -235,7 +235,7 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
             await beforeWrite?.();
         });
 
-        await expect(mark({ ...seen, baseSha: "" })).rejects.toThrow();
+        await expect(mark({ ...seen, baseSha: "" })).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.expected") });
         expect(setViewed).not.toHaveBeenCalled();
     });
 
@@ -293,7 +293,7 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
             harness
                 .withIdentity({ userId: "user-a" })
                 .action(setFileViewed as never, { number: 7, path: "a.ts", repository: "octo/hello", viewed: true } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.expected") });
 
         expect(setViewed).not.toHaveBeenCalled();
         expect(comparison).not.toHaveBeenCalled();
@@ -360,7 +360,12 @@ describe("a review posted against the comparison the reviewer confirmed", () => 
     it("is refused before any host call when it carries no comparison, as a post queued by an earlier client does", async () => {
         const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
 
-        await expect(harness.withIdentity({ userId: "user-a" }).action(submitReview as never, pull as never)).rejects.toThrow();
+        await expect(
+            harness.withIdentity({ userId: "user-a" }).action(submitReview as never, { ...pull, confirmedBy: "user-a" } as never),
+        ).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.expected"),
+        });
         expect(comparison).not.toHaveBeenCalled();
     });
 

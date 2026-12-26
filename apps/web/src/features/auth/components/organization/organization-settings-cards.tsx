@@ -10,9 +10,11 @@ import AccessLimitsCard from "@/features/organization-security/components/access
 import AuditLogCard from "@/features/organization-security/components/audit-log-card";
 import DomainsCard from "@/features/organization-security/components/domains-card";
 import ScimCard from "@/features/organization-security/components/scim-card";
+import SecurityCard from "@/features/organization-security/components/security-card";
 import SignInRuleCard from "@/features/organization-security/components/sign-in-rule-card";
 import SsoCard from "@/features/organization-security/components/sso-card";
 import SharingHistoryCard from "@/features/sharing-history/components/sharing-history-card";
+import TeamEndedNotice from "@/features/team-plan/components/team-ended-notice";
 
 import type { AuthCardProps } from "../../types/ui-config-types";
 import DeleteOrganizationCard from "../organization/delete-organization-card";
@@ -44,6 +46,8 @@ const OrganizationSettingsCards = ({ className, classNames }: AuthCardProps) => 
 
     return (
         <div className={cn("flex w-full flex-col gap-4 md:gap-6", className, classNames?.card)}>
+            <TeamEndedNotice />
+
             {organization?.logo && <OrganizationLogoCard classNames={classNames} />}
 
             <OrganizationNameCard classNames={classNames} />
@@ -53,6 +57,8 @@ const OrganizationSettingsCards = ({ className, classNames }: AuthCardProps) => 
             <OrganizationPolicyCard classNames={classNames} />
 
             <OrganizationRetentionCard classNames={classNames} />
+
+            <SecurityCard classNames={classNames} />
 
             <SignInRuleCard classNames={classNames} />
 

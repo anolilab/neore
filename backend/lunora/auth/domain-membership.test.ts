@@ -161,6 +161,13 @@ describe("joining an organization by a company address", () => {
             await expect(members()).resolves.toMatchObject({ page: [{ userId: ADA }] });
         });
 
+        it("makes no offer without Team, so nobody outside learns of the plan by being refused", async () => {
+            await tier("free");
+            await expect(offer()).resolves.toBeNull();
+            await tier("pro");
+            await expect(offer()).resolves.toMatchObject({ organizationId: ORG });
+        });
+
         it("takes an enterprise organization", async () => {
             await tier("enterprise");
             await expect(join()).resolves.toBeNull();

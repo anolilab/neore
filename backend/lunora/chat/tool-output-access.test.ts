@@ -81,7 +81,7 @@ describe("getToolOutput access", () => {
 
         await expect(
             harness.withIdentity({ userId: STRANGER }).query(getToolOutput as never, { messageId: resultId, threadId, toolCallId: "call-1" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
     });
 
     it("refuses a public (redacted) view, which never carries tool output", async () => {
@@ -90,7 +90,7 @@ describe("getToolOutput access", () => {
 
         await expect(
             harness.withIdentity({ userId: STRANGER }).query(getToolOutput as never, { messageId: resultId, threadId, toolCallId: "call-1" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "UNAUTHORIZED", message: "Access denied to this thread" });
     });
 
     it("refuses a locked thread when the owner has no unlock proof", async () => {
@@ -99,7 +99,7 @@ describe("getToolOutput access", () => {
 
         await expect(
             harness.withIdentity({ userId: OWNER }).query(getToolOutput as never, { messageId: resultId, threadId, toolCallId: "call-1" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "This chat is locked." });
     });
 
     it("refuses a row that belongs to another thread the owner also holds", async () => {
@@ -111,7 +111,7 @@ describe("getToolOutput access", () => {
             harness
                 .withIdentity({ userId: OWNER })
                 .query(getToolOutput as never, { messageId: resultId, threadId: otherThreadId, toolCallId: "call-1" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
     });
 
     it("returns nothing for a tool call id the row does not hold", async () => {
