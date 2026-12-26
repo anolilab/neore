@@ -24,6 +24,7 @@ import DiffCommentForm from "@/features/chat/host/diff-comment-form";
 import type { DiffFile, DiffLine } from "@/features/chat/host/diff-comments";
 import { describeRange, parsePatchFiles, rangeOf, sameHunk } from "@/features/chat/host/diff-comments";
 import { useDiffCommentStore, useDiffDraft, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
+import { boxKey, useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import { handleReviewKey } from "@/features/keyboard/lib/review-keys";
 
 import DiffFileNote from "./diff-file-note";
@@ -40,7 +41,6 @@ const LINE_CLASS: Record<PatchLineKind, string | undefined> = {
 
 interface Selection {
     anchor: number;
-    composing: boolean;
     file: number;
     head: number;
 }
@@ -90,16 +90,24 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
     const mine = selection?.file === fileIndex ? selection : undefined;
     const [stop, setStop] = useState(() => selectableAt(file, 0, 1) ?? 0);
     const elements = useRef(new Map<number, HTMLLIElement>());
-    const [fileForm, setFileForm] = useState(false);
+    // Named by its place as well: a patch can hold the same file twice.
+    const linesBox = boxKey(threadId, messageId, `lines-${String(fileIndex)}`, file.path);
+    const fileBox = boxKey(threadId, messageId, `file-${String(fileIndex)}`, file.path);
+    const boxLines = useUnfinishedCommentsStore((state) => state.boxes[linesBox]?.lines);
+    const isFileBoxOpen = useUnfinishedCommentsStore((state) => state.boxes[fileBox] !== undefined);
+    const { close, open } = useUnfinishedCommentsStore.getState();
     const fileFormOpener = useRef<HTMLButtonElement>(null);
 
     const closeFileForm = (): void => {
-        setFileForm(false);
+        close(fileBox);
         fileFormOpener.current?.focus();
     };
     const selected = mine ? linesBetween(file, mine) : [];
     const range = rangeOf(selected);
     const kindWord: Record<PatchLineKind, string> = { add: t`added`, context: t`unchanged`, header: "", hunk: "", remove: t`removed` };
+    const boxRange = boxLines && rangeOf(linesBetween(file, boxLines));
+    const boxLabelOf = (rangeLabel: string): string => t`Comment on ${file.path}, lines ${rangeLabel}`;
+    const isSelectionInBox = mine !== undefined && boxLines?.anchor === mine.anchor && boxLines.head === mine.head;
     const rangeLabel = range ? describeRange(range, kindWord.remove) : "";
     const full = useDiffDraftFull(threadId);
     const lo = mine ? Math.min(mine.anchor, mine.head) : -1;
@@ -117,7 +125,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
         elements.current.get(index)?.focus();
 
         if (extend) {
-            setSelection({ anchor, composing: false, file: fileIndex, head: index });
+            setSelection({ anchor, file: fileIndex, head: index });
         }
     };
 
@@ -125,7 +133,10 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
     const startComment = (index: number) => {
         const inside = mine !== undefined && index >= lo && index <= hi;
 
-        setSelection({ anchor: inside ? mine.anchor : index, composing: true, file: fileIndex, head: inside ? mine.head : index });
+        const lines = { anchor: inside ? mine.anchor : index, head: inside ? mine.head : index };
+
+        setSelection({ ...lines, file: fileIndex });
+        open(linesBox, lines);
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLLIElement>, index: number) => {
@@ -135,7 +146,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
         switch (event.key) {
             case " ": {
                 event.preventDefault();
-                setSelection({ anchor: index, composing: false, file: fileIndex, head: index });
+                setSelection({ anchor: index, file: fileIndex, head: index });
 
                 return;
             }
@@ -191,20 +202,24 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
         // Shift-click extends the selection within its hunk; in another hunk it starts a new one.
         setSelection({
             anchor: event.shiftKey && mine && sameHunk(file, mine.anchor, index) ? mine.anchor : index,
-            composing: false,
             file: fileIndex,
             head: index,
         });
     };
 
+    const closeLinesBox = (): void => {
+        close(linesBox);
+        setSelection(undefined);
+        elements.current.get(stop)?.focus();
+    };
+
     const addLineComment = (text: string): boolean => {
         // A full draft keeps the box open with the text in it.
-        if (range && !useDiffCommentStore.getState().add(threadId, { messageId, path: file.path, range, text })) {
+        if (boxRange && !useDiffCommentStore.getState().add(threadId, { messageId, path: file.path, range: boxRange, text })) {
             return false;
         }
 
-        setSelection(undefined);
-        elements.current.get(stop)?.focus();
+        closeLinesBox();
 
         return true;
     };
@@ -221,14 +236,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
             <div className="border-border/50 flex flex-wrap items-center justify-between gap-x-2 border-b px-3 py-1">
                 <h3 className="min-w-0 truncate font-mono text-xs font-medium">{file.path}</h3>
                 <DiffFileNote path={file.path} />
-                <Button
-                    aria-label={t`Comment on file ${file.path}`}
-                    onClick={() => setFileForm(true)}
-                    ref={fileFormOpener}
-                    size="xs"
-                    type="button"
-                    variant="ghost"
-                >
+                <Button aria-label={t`Comment on file ${file.path}`} onClick={() => open(fileBox)} ref={fileFormOpener} size="xs" type="button" variant="ghost">
                     <MessageSquarePlusIcon aria-hidden="true" className="size-3.5" />
                     <Trans>Comment on file</Trans>
                 </Button>
@@ -279,7 +287,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                     })}
                 </DiffBlocks>
             </ul>
-            {mine && range && !mine.composing && (
+            {mine && range && !isSelectionInBox && (
                 <div className="border-border border-t p-2">
                     <Button onClick={() => startComment(mine.head)} size="sm" type="button" variant="outline">
                         <MessageSquarePlusIcon aria-hidden="true" className="size-4" />
@@ -287,22 +295,21 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                     </Button>
                 </div>
             )}
-            {mine?.composing && range && (
+            {boxRange && (
                 <div className="border-border border-t">
                     <DiffCommentForm
+                        box={linesBox}
                         full={full}
-                        label={t`Comment on ${file.path}, lines ${rangeLabel}`}
-                        onCancel={() => {
-                            setSelection(undefined);
-                            elements.current.get(stop)?.focus();
-                        }}
+                        label={boxLabelOf(describeRange(boxRange, kindWord.remove))}
+                        onCancel={closeLinesBox}
                         onSubmit={addLineComment}
                     />
                 </div>
             )}
-            {fileForm && (
+            {isFileBoxOpen && (
                 <div className="border-border border-t">
                     <DiffCommentForm
+                        box={fileBox}
                         full={full}
                         label={t`Comment on the whole file ${file.path}`}
                         onCancel={closeFileForm}

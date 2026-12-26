@@ -37538,6 +37538,7 @@ msgstr "Zapisz login"
 msgid "Save or cancel your team note first."
 msgstr "Najpierw zapisz lub anuluj notatkę zespołu."
 
+#: src/features/chat/host/diff-comment-form.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Save or discard your earlier comment on this file before you start another."
 msgstr "Zapisz lub odrzuć swój wcześniejszy komentarz do tego pliku, zanim zaczniesz kolejny."

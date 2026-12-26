@@ -37538,6 +37538,7 @@ msgstr "ログインを保存"
 msgid "Save or cancel your team note first."
 msgstr "先にチームメモを保存するかキャンセルしてください。"
 
+#: src/features/chat/host/diff-comment-form.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Save or discard your earlier comment on this file before you start another."
 msgstr "別のコメントを始める前に、このファイルへの前のコメントを保存するか破棄してください。"
