@@ -108,4 +108,30 @@ describe("HostDiffViewer: the review keys", () => {
         expect(box.isConnected).toBe(true);
         expect(box.value).toBe("jk np");
     });
+
+    it("goes from block to block in a large diff, whose lines are drawn in blocks of 100", async () => {
+        const user = userEvent.setup();
+        // The second change starts right after the first block's last line.
+        const hunk = (start: number, count: number) => [
+            `@@ -${String(start)},${String(count)} +${String(start)},${String(count)} @@`,
+            ...Array.from({ length: count }, (_, index) => ` row ${String(start + index)}`),
+        ];
+        const patch = ["--- a/src/big.ts", "+++ b/src/big.ts", ...hunk(1, 98), ...hunk(200, 500)].join("\n");
+
+        render(<HostDiffViewer comment={{ messageId: "m1", threadId: "t1" }} patch={patch} />);
+
+        await user.click(line("row 97"));
+        await user.keyboard("{ArrowDown}{ArrowDown}");
+        expect(focused()).toBe(line("row 200"));
+
+        await user.keyboard("{Home}j");
+        expect(focused()).toBe(line("row 200"));
+
+        await user.keyboard("{Shift>}{ArrowDown}{ArrowDown}{/Shift}{End}");
+        expect(screen.getAllByRole("option", { selected: true })).toHaveLength(3);
+        expect(focused()).toBe(line("row 699"));
+
+        await user.keyboard("k");
+        expect(focused()).toBe(line("row 1"));
+    });
 });

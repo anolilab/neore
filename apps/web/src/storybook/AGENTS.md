@@ -75,3 +75,4 @@ ThreadRoute }`, `{ id: "(chat)", route: ChatLayoutRoute }` for a pathless group.
 - `.storybook/public/mockServiceWorker.js` must be the installed `msw`'s worker (`mock-service-worker.guard.test.ts`);
   msw 3 has no postinstall. After an msw bump: `pnpm --filter @neore/web exec msw init` (no path: it writes every
   `package.json#msw.workerDirectory`, no prompt).
+- Timing a page in a built Storybook: turn `features.highlight` off first. That tool reads the style of every element after each change.

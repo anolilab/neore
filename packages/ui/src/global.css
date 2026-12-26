@@ -827,3 +827,23 @@ html.dark [data-streamdown="code-block-body"] pre {
 [data-streamdown="code-block-body"] {
     color: var(--foreground);
 }
+
+/* ── Large diffs ───────────────────────────────────────── */
+/* A block of rows (`diff-blocks.tsx`). Off screen it skips style, layout and paint, and stays in find in page and the accessibility tree.
+   It tells its size before it is drawn: one line high per line, and as wide as the longest line of the whole diff, so the panel's width
+   does not depend on which blocks are drawn. `auto` keeps the real height once drawn (comments, wrapped lines). */
+.diff-block {
+    min-width: var(--diff-width);
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(var(--diff-lines) * 1lh);
+}
+
+[data-wrap] > * > .diff-block {
+    min-width: 0;
+}
+
+@media print {
+    .diff-block {
+        content-visibility: visible;
+    }
+}

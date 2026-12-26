@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DiffView from "./diff-view";
@@ -438,5 +439,35 @@ describe("DiffView with a pointer that can hover", () => {
 
         expect(writeText).toHaveBeenCalledTimes(2);
         vi.unstubAllGlobals();
+    });
+
+    it("goes on to the next block of a large diff with the arrow keys", async () => {
+        const user = userEvent.setup();
+        const lines = Array.from({ length: 600 }, (_, index) => ` row ${String(index + 1)}`);
+
+        render(
+            <DiffView
+                baseBranch="main"
+                baseSha="s"
+                headSha={SHA}
+                patch={["@@ -1,600 +1,600 @@", ...lines].join("\n")}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={SHA}
+                path="src/a.ts"
+                pullUrl={PULL}
+            />,
+        );
+
+        const last = await screen.findByRole("button", { name: "Copy link to the new file, line 99:  row 99" });
+
+        act(() => last.focus());
+        await user.keyboard("{ArrowDown}");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement?.getAttribute("aria-label")).toContain("line 100:");
+
+        await user.keyboard("{ArrowUp}");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(last);
     });
 });
