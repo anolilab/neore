@@ -192,6 +192,17 @@ export const sweepOrphanedOrganizationSecurity = internalMutation
             }
         }
 
+        // What a disconnected directory left when its own job never ran: it still keeps accounts closed.
+        if (table === "scimUsers" && organizationIds.length > 0) {
+            const { page: connected } = await ctx.db.scimTokens.findMany({ consistency: "primary", where: { organizationId: { in: organizationIds } } });
+
+            const disconnected = organizationIds.filter((id) => connected.every((token) => token.organizationId !== id));
+
+            for (const organizationId of disconnected) {
+                await enqueueJob(internal.scim.functions.forgetDirectory, { organizationId }, { shardKey: ROOT_SHARD_KEY });
+            }
+        }
+
         const gone = await goneOrganizations(ctx.db, organizationIds);
         const now = gone.slice(0, SWEEP_ERASES);
         let hasMore = gone.length > now.length;

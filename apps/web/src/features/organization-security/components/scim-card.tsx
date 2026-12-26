@@ -45,11 +45,11 @@ const OwnedScimCard = ({
     }
 
     // A directory that is connected stays in reach when the feature is taken away, so the owner can end it.
-    if (!data || (data.connection === null && security.features?.scim !== true)) {
+    if (!data || (data.connection === null && !data.isEnding && token === undefined && security.features?.scim !== true)) {
         return null;
     }
 
-    const { baseUrl, connection } = data;
+    const { baseUrl, connection, isEnding } = data;
 
     const run = async (work: () => Promise<void>) => {
         setAsks(undefined);
@@ -78,18 +78,35 @@ const OwnedScimCard = ({
         ? t`Last heard from on ${i18n.date(new Date(connection.lastUsedAt), { dateStyle: "medium" })}.`
         : t`Your directory has not called yet.`;
 
+    const state = (): string => {
+        if (connection !== null) {
+            return t`${connection.people} people listed, ${connection.closed} accounts closed. ${lastUsed}`;
+        }
+
+        return isEnding
+            ? t`Accounts your directory closed are being opened again. If this does not end within a few minutes, disconnect again.`
+            : t`Verify a domain above first. Only people with an address of a verified domain can be provisioned.`;
+    };
+
     return (
         <SettingsCard
             className={className}
             classNames={classNames}
-            description={t`Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away.`}
+            description={t`Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore within seconds.`}
             title={t`User provisioning (SCIM)`}
         >
             <CardContent>
                 <SettingsRow
                     control={
                         connection === null ? (
-                            <Button disabled={isBusy} onClick={issue} size="sm" variant="outline">{t`Connect a directory`}</Button>
+                            <>
+                                {security.features?.scim === true && (
+                                    <Button disabled={isBusy} onClick={issue} size="sm" variant="outline">{t`Connect a directory`}</Button>
+                                )}
+                                {isEnding && (
+                                    <Button disabled={isBusy} onClick={() => setAsks("disconnect")} size="sm" variant="ghost">{t`Disconnect again`}</Button>
+                                )}
+                            </>
                         ) : (
                             <>
                                 <Button disabled={isBusy} onClick={() => setAsks("renew")} size="sm" variant="outline">{t`New token`}</Button>
@@ -97,14 +114,11 @@ const OwnedScimCard = ({
                             </>
                         )
                     }
-                    description={
-                        connection === null
-                            ? t`Verify a domain above first. Only people with an address of a verified domain can be provisioned.`
-                            : t`${connection.people} people listed, ${connection.closed} accounts closed. ${lastUsed}`
-                    }
+                    description={state()}
                     title={connection === null ? t`No directory connected` : t`Directory connected`}
                 >
-                    {connection !== null && (
+                    {/* The token on its own as well: it is made, and shown only here, whether or not the connection could be read after it. */}
+                    {(connection !== null || token !== undefined) && (
                         <dl className="flex flex-col gap-3">
                             <CopyField label={t`SCIM address (base URL)`} value={baseUrl} />
                             {token !== undefined && <CopyField label={t`Token. Copy it now: it is shown only once.`} value={token} />}

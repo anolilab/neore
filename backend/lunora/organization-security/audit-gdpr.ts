@@ -149,28 +149,20 @@ export const listAuditEventsForExport = internalQuery
         };
     });
 
-/** The other rows of an organization that name the person, in the shape of its log. A person is in few organizations: one page is all. */
+/** The other rows of an organization that name the person, in the shape of its log, but for the directory's. A person is in few organizations: one page is all. */
 export const listOrganizationRecordsForExport = internalQuery
     .input({ userId: v.string().max(MAX_LENGTH.id) })
     .output(
         v.array(
             v.object({
                 at: v.optional(v.number()),
-                kind: v.union(v.literal("member.kept_out"), v.literal("scim.listed"), v.literal("sso.connected")),
+                kind: v.union(v.literal("member.kept_out"), v.literal("sso.connected")),
                 organizationId: v.string(),
                 role: v.union(v.literal("actor"), v.literal("subject")),
-                /** What the organization's directory sent about them. */
-                sent: v.optional(v.object({ active: v.boolean(), address: v.string(), displayName: v.optional(v.string()), userName: v.string() })),
             }),
         ),
     )
     .query(async ({ args: { userId }, ctx }) => {
-        const user = await ctx.db.user.findFirst({ where: { _id: ctx.db.asId("user", userId) } });
-        const { page: listed } = await ctx.db.scimUsers.findMany({
-            consistency: "primary",
-            limit: EXPORT_PAGE,
-            where: user ? { OR: [{ userId }, { address: canonicalEmail(user.email) }] } : { userId },
-        });
         const [exclusions, providers] = await Promise.all([
             ctx.db.organizationExclusions.findMany({ consistency: "primary", limit: EXPORT_PAGE, where: { userId } }),
             ctx.db.ssoProvider.findMany({ consistency: "primary", limit: EXPORT_PAGE, where: { userId } }),
@@ -180,7 +172,50 @@ export const listOrganizationRecordsForExport = internalQuery
             ...exclusions.page.map((row) => {
                 return { at: row.createdAt, kind: "member.kept_out" as const, organizationId: row.organizationId, role: "subject" as const };
             }),
-            ...listed.map((row) => {
+            ...providers.page.map((row) => {
+                return { kind: "sso.connected" as const, organizationId: row.organizationId ?? "", role: "actor" as const };
+            }),
+        ];
+    });
+
+/** One page of what the directories of organizations sent about the person: by the account they closed, or by its address. */
+export const listDirectoryRecordsForExport = internalQuery
+    .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            page: v.array(
+                v.object({
+                    at: v.number(),
+                    kind: v.literal("scim.listed"),
+                    organizationId: v.string(),
+                    role: v.literal("subject"),
+                    sent: v.object({
+                        active: v.boolean(),
+                        address: v.string(),
+                        displayName: v.optional(v.string()),
+                        externalId: v.optional(v.string()),
+                        userName: v.string(),
+                    }),
+                }),
+            ),
+        }),
+    )
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const user = await ctx.db.user.findFirst({ where: { _id: ctx.db.asId("user", userId) } });
+        const result = await ctx.db.scimUsers.findMany({
+            consistency: "primary",
+            limit: EXPORT_PAGE,
+            orderBy: [{ _id: "asc" }],
+            where: user ? { OR: [{ userId }, { address: canonicalEmail(user.email) }] } : { userId },
+            ...(cursor !== null && { cursor }),
+        });
+
+        return {
+            continueCursor: result.continueCursor,
+            isDone: result.isDone,
+            page: result.page.map((row) => {
                 return {
                     at: row.createdAt,
                     kind: "scim.listed" as const,
@@ -191,11 +226,9 @@ export const listOrganizationRecordsForExport = internalQuery
                         address: row.address,
                         userName: row.userName,
                         ...(row.displayName !== undefined && { displayName: row.displayName }),
+                        ...(row.externalId !== undefined && { externalId: row.externalId }),
                     },
                 };
             }),
-            ...providers.page.map((row) => {
-                return { kind: "sso.connected" as const, organizationId: row.organizationId ?? "", role: "actor" as const };
-            }),
-        ];
+        };
     });
