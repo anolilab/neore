@@ -19,6 +19,11 @@ import schema from "../../schema";
 import { POLICY_TABLES, UNPOLICED_TABLES } from "./policies";
 import { ADMITTED_THREAD_INDEXES } from "./scope";
 
+// The registry is lazy: an entry carries only its metadata until its module is evaluated.
+const { loadAllFunctions, LUNORA_FUNCTIONS } = await import("../../_generated/functions");
+
+const { checked, failures } = await loadAllFunctions();
+
 const byName = (a: string, b: string): number => a.localeCompare(b);
 const IMPORTS_BYPASS = /import \{[^}]*\b(?:parentKeyOf|readerForAdmittedThread|systemDb)\b[^}]*\} from "[./]+(?:lib\/)?rls\/scope"/u;
 const NEXT_TOP_LEVEL = /\n(?![\s.)\]}])/u;
@@ -157,11 +162,6 @@ const sourceFiles = (directory: string): string[] =>
 
 describe("row-level security wiring", () => {
     it("guards every client-reachable query and mutation", async () => {
-        const { loadAllFunctions, LUNORA_FUNCTIONS } = await import("../../_generated/functions");
-
-        // The registry is lazy: an entry carries only its metadata until its module is evaluated, and `rls` comes from the builder chain.
-        const { checked, failures } = await loadAllFunctions();
-
         expect(failures, "every function module evaluates").toEqual([]);
         expect(checked).toBeGreaterThan(300);
 
@@ -174,7 +174,7 @@ describe("row-level security wiring", () => {
         // Sanity: an empty registry would make this vacuous.
         expect(reachable.length).toBeGreaterThan(300);
         expect(unguarded, "Build client-reachable procedures on a guarded builder from lib/crpc.ts").toEqual([]);
-    }, 60_000);
+    });
 
     it("decides every schema table: policies, or a listed reason for none", () => {
         const tables = Object.keys((schema as unknown as { tables: Record<string, unknown> }).tables).toSorted(byName);

@@ -30,8 +30,8 @@ type File = {
  * Absolute ceiling on a single stored object, applied when a caller names no
  * tighter `maxSize`.
  *
- * A backstop, not a policy: the untrusted entry point (`finalizeChatUpload` in
- * `lunora/file.ts`, via `lib/chat-upload.ts`) passes the per-kind chat limit. This exists
+ * A backstop, not a policy: the untrusted entry points that store a buffer pass the per-kind
+ * limit of what they take (a chat upload does not come through here: `lib/staged-copy.ts`). This exists
  * so that a path which forgets to say anything still cannot push an unbounded body
  * into R2. Sized to clear the largest model-generated image comfortably.
  *
@@ -45,7 +45,7 @@ export const STORE_MAX_BYTES = 25 * 1024 * 1024;
  * @param ctx A ctx object from an action.
  * @param blob The bytes to store: a `Blob`, or an already-read buffer with its
  * type (`{ bytes, type }`) so a caller holding a large buffer stores it without
- * another copy (`file.ts#finalizeChatUpload`).
+ * another copy.
  * @param args.filename The filename to store.
  * @param args.sha256 The sha256 hash of the file. If not provided, it will be
  * computed. However, to ensure no corruption during transfer, you can

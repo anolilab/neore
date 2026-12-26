@@ -18,7 +18,7 @@ const gate: PermissionGate = {
     cancelSession: () => {},
 } as never;
 
-const SCRUBBED_MESSAGE = /^unknown session \[secret removed\] x+$/u;
+const SCRUBBED_MESSAGE = /^unknown session \[secret removed\] x+…$/u;
 
 const frameFor = async (agent: MemoryAgent, method: string): Promise<Record<string, unknown>> => {
     await expect.poll(() => agent.written.some((frame) => frame.method === method)).toBe(true);
@@ -118,6 +118,14 @@ describe("the list", () => {
 
         expect(request.params).toEqual({ sessionId: "sess_1" });
         expect(await listing).toEqual([{ command: "echo [secret removed]", id: "p1", outputBytes: 4, runtimeMs: 2000, startedAt: 1_700_000_000_000, state: "running" }]);
+    });
+
+    it("cuts the agent's words without splitting an emoji at the limit", async () => {
+        const { agent, session } = await open({ firstParty: true, meta: { "neore/processes": true } });
+        const failing = session.backgroundProcesses();
+
+        await answer(agent, "neore/processes", { error: { code: -32_602, message: `${"x".repeat(198)}\u{1F600} more` } });
+        await expect(failing).rejects.toThrow(`${"x".repeat(198)}…`);
     });
 
     it("fails with the agent's words, scrubbed and short, and refuses what is not a list", async () => {

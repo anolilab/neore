@@ -199,3 +199,15 @@ export const RESUMES_AT_CURSOR = agentReply(
         ]),
     ]),
 );
+
+/** A reply that changed several files, one of them deep in the folders. */
+export const SEVERAL_FILES = agentReply(
+    "The reconciliation resumes where it stopped, and the billing docs say so.",
+    3,
+    filePatch(`${LONG_FOLDER}/reconcile-subscription-invoices-with-provider-events.ts`, [
+        hunk(84, ["-let cursor: string | undefined;", "+let cursor = await savedCursor(subscription.id);", " ", " for (;;) {"]),
+    ]) +
+        filePatch(INVOICE, [hunk(12, [" export interface InvoiceLine {", "     amount: number;", "+    cursor?: string;", " }"])]) +
+        filePatch("src/billing/saved-cursor.ts", [hunk(1, ["+export const savedCursor = async (id: string) => await store.get(`cursor:${id}`);"])], "created") +
+        filePatch(DOCS, [hunk(20, [" ## Reconciliation", " ", "+A retry goes on from the last saved page."])]),
+);
