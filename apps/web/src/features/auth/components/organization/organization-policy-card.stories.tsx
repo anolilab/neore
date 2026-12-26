@@ -380,6 +380,8 @@ const openDocument = async (canvas: ReturnType<typeof within>) => {
 
     const dialog = await screen.findByRole("dialog");
 
+    // It is in the page a frame before its fade starts, when there is no animation to wait for yet.
+    await waitFor(() => expect(dialog).toBeVisible(), WAIT);
     await animationsEnded(dialog);
 
     return within(dialog);
