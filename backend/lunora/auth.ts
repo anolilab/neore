@@ -359,6 +359,9 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             // reaches an inbox, a password sign-up gets no session until the address is verified. A stage that cannot
             // deliver mail (dev capture, no transport) would lock every sign-up out, so it keeps the link as the check.
             requireEmailVerification: deliversMail(),
+            // A reset ends every sign-in of the account (browser, desktop, phone and extension grants are all `session` rows), as
+            // a password change from the settings does. Someone who held a session before the reset must not keep it.
+            revokeSessionsOnPasswordReset: true,
             sendResetPassword: async ({ url, user }) => {
                 await sendResetPassword({
                     to: user.email,
