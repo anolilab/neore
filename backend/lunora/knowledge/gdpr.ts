@@ -7,7 +7,7 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { eraseEmbeddingRow } from "../agent/gdpr";
-import { BATCH, type BatchResult, full } from "../gdpr/batch";
+import { BATCH, type BatchResult, deleteOneByOne, full } from "../gdpr/batch";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 
 /**
@@ -91,6 +91,18 @@ export const eraseKnowledgeForUser = async (ctx: MutationCtx, userId: string): P
     ]);
 
     return { hasMore: hasMore || full(orphans) || full(links) || full(collections) };
+};
+
+/** Deletes one batch of a deleted thread's links to knowledge collections. `true` when none are left; `false` means the page runs again. */
+export const deleteKnowledgeLinksOfThread = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
+    const links = await ctx.db
+        .query("knowledgeCollectionLinks")
+        .withIndex("by_threadId", (q) => q.eq("threadId", threadId))
+        .take(BATCH);
+
+    await deleteOneByOne(links, (link) => ctx.db.delete("knowledgeCollectionLinks", link._id));
+
+    return !full(links);
 };
 
 /** A project's knowledge links (`projectKnowledge`), one batch. Runs with the project's other rows. */

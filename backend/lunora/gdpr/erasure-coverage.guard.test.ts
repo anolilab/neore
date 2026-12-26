@@ -337,11 +337,7 @@ const THREAD_KEPT: Record<string, string> = {
 
 /** Keyed by a chat and kept after it is deleted until the account is erased: not decided whether the chat's deletion should take them. */
 const THREAD_PENDING: Record<string, string> = {
-    browserSessions: "a cloud browser session of the chat, with the last address it had open",
     codingAgentRuns: "a coding agent's runs for the chat",
-    knowledgeCollectionLinks: "the links from the chat to knowledge collections",
-    sandboxSessions: "a sandbox the chat used: ended, and the row stays",
-    skillInvocations: "the log of skills run in the chat",
 };
 
 describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_TIMEOUT_MS }, () => {
