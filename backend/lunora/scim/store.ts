@@ -13,6 +13,8 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { allowAddress, closeMembership, findMembership, isOnlyOwner, reopenMembership } from "../auth/account-access";
+import { createRatelimit } from "../lib/rate-limiter";
+import { applyLimit } from "../lib/rate-limiter-mutations";
 import { MAX_LENGTH } from "../lib/validators";
 import { AUDIT_SYSTEM_ACTOR } from "../organization-security/audit-kinds";
 import { recordAuditEvent } from "../organization-security/audit-record";
@@ -66,25 +68,39 @@ const viewOf = (row: Row) => {
 /** How often the token's last use is written. */
 const LAST_USED_STEP_MS = 60 * 60 * 1000;
 
-/** The organization a token speaks for. Found by its hash alone: the token itself is stored nowhere. */
+/** Failed tokens per caller: a full count refuses before the database is asked, and only a failure is counted. */
+const ATTEMPT_LIMIT = "scim/attempt:free";
+
+/**
+ * The organization a token speaks for. Found by its hash alone: the token itself is stored nowhere. `caller` is where the request came from:
+ * directories share addresses, so a token that is valid never counts against the others there.
+ */
 export const authenticate = internalMutation
-    .input({ tokenHash: v.string().max(MAX_LENGTH.id) })
-    .output(v.union(v.string(), v.null()))
-    .mutation(async ({ args: { tokenHash }, ctx }) => {
+    .input({ caller: v.string().max(MAX_LENGTH.id), tokenHash: v.string().max(MAX_LENGTH.id) })
+    .output(v.union(v.object({ organizationId: v.string() }), v.object({ refusal: v.union(v.literal("limited"), v.literal("unknown")) })))
+    .mutation(async ({ args: { caller, tokenHash }, ctx }) => {
+        const { remaining } = await createRatelimit(ATTEMPT_LIMIT, ctx.db).getRemaining(caller);
+
+        if (remaining < 1) {
+            return { refusal: "limited" as const };
+        }
+
         const token = await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { tokenHash } });
 
         const organization =
             token && (await ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", token.organizationId) } }));
 
         if (!token || !organization) {
-            return null;
+            await applyLimit(ctx, { identifier: caller, key: ATTEMPT_LIMIT });
+
+            return { refusal: "unknown" as const };
         }
 
         if (ctx.now - (token.lastUsedAt ?? 0) > LAST_USED_STEP_MS) {
             await ctx.db.patch("scimTokens", token._id, { lastUsedAt: ctx.now });
         }
 
-        return token.organizationId;
+        return { organizationId: token.organizationId };
     });
 
 const isOwnDomain = async (ctx: Pick<MutationCtx, "db">, organizationId: string, domain: string | undefined): Promise<boolean> =>

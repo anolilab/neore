@@ -10,6 +10,7 @@ import { internal } from "../_generated/internal";
 import { PUBLIC_ORIGIN } from "../env";
 import { sha256Hex } from "../lib/crypto";
 import { httpLogger } from "../lib/logger";
+import { clientBucket } from "../lib/rate-limiter";
 import { readTextWithin } from "../lib/sign-request";
 import { parseUserFilter } from "./filter";
 import {
@@ -50,13 +51,7 @@ const answer = (body: object | null, status = 200, headers: Record<string, strin
 
 const baseUrlOf = (request: Request): string => `${PUBLIC_ORIGIN || new URL(request.url).origin}${SCIM_PREFIX}`;
 
-const charge = async (ctx: HttpActionCtx, key: "scim/attempt:free" | "scim/request:free", identifier: string): Promise<void> => {
-    const result = await ctx.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, { identifier, key });
-
-    if (!result.ok) {
-        throw new ScimError(429, "Too many requests. Try again shortly.");
-    }
-};
+const tooMany = (): ScimError => new ScimError(429, "Too many requests. Try again shortly.");
 
 const authenticate = async (ctx: HttpActionCtx, request: Request): Promise<string> => {
     const token = BEARER.exec(request.headers.get("authorization") ?? "")?.[1];
@@ -65,18 +60,25 @@ const authenticate = async (ctx: HttpActionCtx, request: Request): Promise<strin
         throw new ScimError(401, "Send the organization's provisioning token as a bearer token.");
     }
 
-    const organizationId = await ctx.runMutation(internal.scim.store.authenticate, { tokenHash: await sha256Hex(token) });
+    const answered = await ctx.runMutation(internal.scim.store.authenticate, {
+        caller: clientBucket(request.headers.get("cf-connecting-ip") ?? "unknown"),
+        tokenHash: await sha256Hex(token),
+    });
 
-    if (organizationId === null) {
-        // Failures only: directories call from addresses that many companies share, and one of them must not hold up the others.
-        await charge(ctx, "scim/attempt:free", request.headers.get("cf-connecting-ip") ?? "unknown");
-
-        throw new ScimError(401, "This provisioning token is not valid any more.");
+    if ("refusal" in answered) {
+        throw answered.refusal === "limited" ? tooMany() : new ScimError(401, "This provisioning token is not valid any more.");
     }
 
-    await charge(ctx, "scim/request:free", organizationId);
+    const { ok } = await ctx.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, {
+        identifier: answered.organizationId,
+        key: "scim/request:free",
+    });
 
-    return organizationId;
+    if (!ok) {
+        throw tooMany();
+    }
+
+    return answered.organizationId;
 };
 
 const readBody = async (request: Request): Promise<unknown> => {

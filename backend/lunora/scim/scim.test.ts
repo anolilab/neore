@@ -4,10 +4,12 @@ import type { HttpActionCtx } from "lunorash/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { sha256Hex } from "../lib/crypto";
 import schema from "../schema";
 import { isAccountClosed, judgeAccount } from "../organization-security/access-rows";
 import { createScimToken, disconnectScim, getScim } from "./functions";
 import { createScimRouter } from "./http";
+import { authenticate } from "./store";
 
 const ORG = "org-1";
 const RIVAL = "org-2";
@@ -177,6 +179,25 @@ describe("user provisioning", () => {
 
         it.each(["", "scim_wrong", "nk_a-key-of-the-public-api"])("refuses %j", async (bearer) => {
             await expect(call("GET", "/ServiceProviderConfig", undefined, bearer)).resolves.toMatchObject({ status: 401 });
+        });
+
+        it("is not looked up any more for a caller whose failures have used up the count, and a valid one uses none", async () => {
+            const attempt = async (guess: string) =>
+                await run(async (ctx) => await ctx.runMutation(authenticate, { caller: "192.0.2.1", tokenHash: await sha256Hex(guess) }));
+
+            for (let index = 0; index < 130; index += 1) {
+                await expect(attempt(token)).resolves.toStrictEqual({ organizationId: ORG });
+            }
+
+            const answers: unknown[] = [];
+
+            for (let index = 0; index < 130; index += 1) {
+                answers.push(await attempt(`guess-${index}`));
+            }
+
+            expect(answers[0]).toStrictEqual({ refusal: "unknown" });
+            expect(answers.at(-1)).toStrictEqual({ refusal: "limited" });
+            await expect(attempt(token)).resolves.toStrictEqual({ refusal: "limited" });
         });
 
         it("is an owner's to make, from a recent sign-in of theirs, with the feature and a proved domain", async () => {
