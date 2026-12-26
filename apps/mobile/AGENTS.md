@@ -23,7 +23,7 @@
   web (`recent-searches.ts` in client-runtime). A search is kept when it is submitted, run again, or a chat is opened from it.
 - **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`):
     - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
-    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure.
+    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure. 409 `session_starting` (a computer's agent is still opening, perhaps because of this send; nothing was taken): the same.
     - A try with no answer (timeout, dropped connection, 5xx) is resent a bounded number of times under the same id.
     - 200 with `duplicate: true`: the first send's ids. Open that chat like any start.
     - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.
@@ -41,7 +41,7 @@
       the next sign-in (a send begun mid-teardown is stopped at once). A stopped send moves no route, leaves its retry
       delay at once (`abortableSleep`), and changes nothing on the screen if its start answers anyway (`afterStart`).
     - A start with `streaming: false` (no `streamToken`) follows no stream: the chat's saved reply is read instead.
-    - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case. Nothing is polled for or resent by the app on its own: a returned prompt waits for its person, and its resend is idempotent.
+    - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case. No returned prompt is polled for or resent by the app on its own: it waits for its person, and its resend is idempotent.
 - **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`, [reference](../../docs/agents/mobile.md#receiving-a-share)) — a share opens a NEW chat with its
   text and files at the message box; nothing is sent. The native payload is taken once and waits in memory for its account; a sign-out drops it. The route
   names it by id, never by content, and the draft carries `draftFrom: "shellLink"` until it is sent or emptied. expo-sharing is patched and built from source

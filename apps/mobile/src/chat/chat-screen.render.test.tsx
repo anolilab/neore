@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttachmentList } from "@/chat/attachments/attachment-list";
 import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
+import { START_IN_PROGRESS_RETRY_MS, START_IN_PROGRESS_WAIT_MS } from "@/chat/start-send";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
 import { incomingShares } from "@/share-in/share-store";
 
@@ -2246,6 +2247,58 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(content()).not.toContain("may have been sent");
         expect(posted).toHaveLength(1);
         expect(harness.startedIds).toStrictEqual([]);
+    });
+
+    describe("whose agent is opening its session again", () => {
+        const starting = () => Response.json({ error: "session_starting" }, { status: 409 });
+        const pause = async (ms: number) => {
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(ms);
+            });
+        };
+
+        beforeEach(async () => {
+            vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+            answer = starting;
+            await open({ canReopen: true, status: "ended" });
+            type("Fix the build");
+            await press("Send", () => expect(posted).toHaveLength(1));
+        });
+
+        it("keeps the message on screen and sends it by itself, once, when the session is ready", async () => {
+            expect(content()).toContain("Fix the build");
+            expect(content()).not.toContain("Try again");
+            expect(button("Resend")).toBeUndefined();
+
+            answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            await pause(START_IN_PROGRESS_RETRY_MS);
+            await pause(START_IN_PROGRESS_WAIT_MS);
+
+            expect(posted.map(({ body }) => body)).toStrictEqual([
+                { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
+                { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
+            ]);
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        it("gives the message back with the reason when the session cannot start", async () => {
+            answer = () => Response.json({ error: "offline" }, { status: 409 });
+            await pause(START_IN_PROGRESS_RETRY_MS);
+
+            expect(button("Resend")).toBeDefined();
+            expect(content()).toContain("Your computer is offline.");
+            expect(content()).not.toContain("may have been sent");
+        });
+
+        it("stops waiting when the chat is left, and keeps the message for that chat alone", async () => {
+            act(() => {
+                mounted.root?.unmount();
+            });
+            await pause(START_IN_PROGRESS_WAIT_MS);
+
+            expect(posted).toHaveLength(1);
+            expect(returnedPrompts.list("t1")).toMatchObject([{ clientMessageId: "client-message-id-1", prompt: "Fix the build", threadId: "t1" }]);
+        });
     });
 
     it("says why the computer never answered, from the saved failure", async () => {

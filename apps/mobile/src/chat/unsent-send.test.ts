@@ -112,6 +112,8 @@ describe(failedSendMessage, () => {
 
         expect(failedSendMessage(aborted, "before-request", true)).toBe(STOPPED_BEFORE_SENDING_MESSAGE);
         expect(failedSendMessage(aborted, "requested", true)).toBe(`The send was stopped. ${MAY_HAVE_BEEN_SENT_NOTICE}`);
+        // Stopped while it waited for the agent to open: every try so far was refused, so nothing was taken.
+        expect(failedSendMessage(new ChatError("Still opening.", { code: "session_starting", isRefusal: true }), "requested", true)).toBe(STOPPED_BEFORE_SENDING_MESSAGE);
     });
 
     it("does not call a send still being saved a failure", () => {

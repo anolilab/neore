@@ -69,9 +69,11 @@ export const hasPromptPossiblySaved = (error: unknown): boolean => !(error insta
  * the prompt keeps its `clientMessageId`, unless the request was refused.
  */
 export const failedSendMessage = (error: unknown, stage: SendStage, isAborted = false): string => {
-    // A stopped send's error is the abort, not a failure of the request: say only whether a try went out.
+    const isRefusal = error instanceof ChatError && error.isRefusal;
+
+    // A stopped send's error is the abort, not a failure of the request: say only whether a try that may have been taken went out.
     if (isAborted) {
-        return stage === "requested" ? `${STOPPED_MESSAGE} ${MAY_HAVE_BEEN_SENT_NOTICE}` : STOPPED_BEFORE_SENDING_MESSAGE;
+        return stage === "requested" && !isRefusal ? `${STOPPED_MESSAGE} ${MAY_HAVE_BEEN_SENT_NOTICE}` : STOPPED_BEFORE_SENDING_MESSAGE;
     }
 
     if (isStartInProgress(error)) {
@@ -79,7 +81,7 @@ export const failedSendMessage = (error: unknown, stage: SendStage, isAborted = 
     }
 
     const message = error instanceof Error ? error.message : "Could not send.";
-    const isPossiblySent = stage === "requested" && !(error instanceof ChatError && error.isRefusal);
+    const isPossiblySent = stage === "requested" && !isRefusal;
 
     return isPossiblySent ? `${message} ${MAY_HAVE_BEEN_SENT_NOTICE}` : message;
 };
