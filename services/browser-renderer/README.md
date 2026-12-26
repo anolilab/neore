@@ -19,8 +19,17 @@ it through the typed client in `@neore/service-sdk/browser-renderer` and
 The SSRF guard for the URL the model supplies sits in two places: `validateDomain`
 in the backend's `chat/tools/utilities.ts`, and `validateUrl` here, which blocks
 metadata hosts, loopback, private, link-local, CGNAT and reserved IPv4 and IPv6
-ranges. In this Worker every request the page makes (redirects, subresources,
-popups) passes the same check, and a redirect to a blocked URL closes the browser.
+ranges. While a call is connected to the browser, every request the page makes
+(each hop of a redirect, subresources, workers, popups) passes the same check
+(`src/request-guard.ts`), and a page it refuses is not loaded; the browser stays open.
+Not judged: WebSockets, what a page loads between two calls, and a public name that
+resolves to a private address.
+
+If the browser takes no interception (`Fetch.enable` on its CDP session is refused, or not
+answered within 5 seconds), a call with the person's site lists runs nothing. Any other call
+goes on with Playwright's `route()`, which misses redirects, and answers with the header
+`x-browser-unguarded` once per browser. The backend writes it as the error
+`browser.interception_refused`.
 
 ## API
 

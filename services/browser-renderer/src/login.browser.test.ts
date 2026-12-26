@@ -1608,26 +1608,29 @@ describe(signIn, () => {
             });`,
         );
 
+        // What was decided of each guess, not which ones reached the site: the cleanup cuts the requests that are under way, any number of
+        // rounds, and the more of them the longer the guard holds each to judge it.
+        const passed: string[] = [];
+        const stopped: string[] = [];
+        const guessOf = (route: Route): string[] => PROBE_RE.exec(route.request().url().slice(login.origin.length))?.slice(2, 3) ?? [];
+
+        await aroundRoutes({
+            abort: (route) => {
+                stopped.push(...guessOf(route));
+            },
+            fallback: async (next, options, route) => {
+                passed.push(...guessOf(route));
+
+                return next(options);
+            },
+        });
+
         const result = await run();
 
         expect(result).toMatchObject({ error: expect.stringContaining("changed the password field"), submitted: false, success: false });
 
-        // The rounds each guess reached the site in. The cleanup can cut the last round between its two requests: that round
-        // is left out, whichever guess it reached with.
-        const rounds = (guess: string): number[] =>
-            login.hits.flatMap((hit) => {
-                const found = PROBE_RE.exec(hit.url);
-
-                return found?.[2] === guess ? [Number(found[1])] : [];
-            });
-        const last = Math.max(...rounds("wrong-guess"), ...rounds(SAVED_SECRET));
-        const before = (guess: string): number[] =>
-            rounds(guess)
-                .filter((round) => round < last)
-                .toSorted((a, b) => a - b);
-
-        expect(before("wrong-guess").length).toBeGreaterThan(0);
-        expect(before(SAVED_SECRET)).toStrictEqual(before("wrong-guess"));
+        expect(new Set(passed)).toStrictEqual(new Set([SAVED_SECRET, "wrong-guess"]));
+        expect(stopped).toStrictEqual([]);
     });
 
     /** The bodies `route.fallback` hands on with the password; `handled` is told of every route handed on or aborted. */

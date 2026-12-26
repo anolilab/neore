@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import app from "./index";
 import { signIn } from "./login";
+import { INTERCEPTION_MS } from "./request-guard";
 import { SessionLock } from "./session-lock";
 
 /** The fake binding's RPCs, which the real launcher calls: `launch` to start a browser, `connectSession` to reconnect. */
@@ -924,6 +925,7 @@ describe("the session hold every isolate shares", () => {
 
 describe("the sites a call may open", () => {
     interface Paused {
+        frameId: string;
         request: { url: string };
         requestId: string;
         resourceType: string;
@@ -935,24 +937,54 @@ describe("the sites a call may open", () => {
         success: boolean;
     }
 
-    /** A browser on `at` whose guard is asked about `requests` while the page loads or is clicked. */
-    const guardedBrowser = (at: string, requests: { type: string; url: string }[], answers: string[]) => {
+    interface Asked {
+        /** The frame asking: the page's own unless it says another. */
+        frameId?: string;
+        type: string;
+        url: string;
+    }
+
+    let sessions = 0;
+
+    beforeEach(() => {
+        sessions += 1;
+    });
+
+    /** A browser on `at` whose guard is asked about `requests` while the page loads or is clicked. A click opens the `windows`. */
+    const guardedBrowser = (at: string, requests: Asked[], answers: string[] = [], windows: string[] = []) => {
+        const sessionId = `sites-${String(sessions)}`;
         let onPaused: ((event: Paused) => void) | undefined;
         let current = at;
+        let tabs = ["main"];
         const ask = () => {
-            for (const { type, url } of requests) {
-                onPaused?.({ request: { url }, requestId: url, resourceType: type });
+            for (const { frameId = "main", type, url } of requests) {
+                onPaused?.({ frameId, request: { url }, requestId: url, resourceType: type });
             }
+        };
+        const context = {
+            newCDPSession: async () => {
+                return {
+                    on: () => undefined,
+                    send: async () => {
+                        return { targetInfo: { targetId: "main" } };
+                    },
+                };
+            },
+            pages: () => [page],
+            route: async () => undefined,
         };
         const page = {
             click: async () => {
                 ask();
-                current = "chrome-error://chromewebdata/";
+                tabs = ["main", ...windows];
+
+                if (windows.length === 0) {
+                    current = "chrome-error://chromewebdata/";
+                }
             },
-            context: () => {
-                return { route: async () => undefined };
-            },
+            context: () => context,
             evaluate: async () => "text",
+            frames: () => [],
             goto: async () => {
                 ask();
 
@@ -969,35 +1001,46 @@ describe("the sites a call may open", () => {
         return {
             close: async () => undefined,
             contexts: () => [{ pages: () => [page] }],
-            newBrowserCDPSession: async () => {
+            newBrowserCDPSession: async (): Promise<unknown> => {
                 return {
                     on: (_event: string, listener: (event: Paused) => void) => {
                         onPaused = listener;
                     },
-                    send: async (method: string, { requestId }: { requestId?: string }) => {
+                    send: async (method: string, { requestId }: { requestId?: string } = {}) => {
                         if (requestId !== undefined) {
                             answers.push(`${method} ${requestId}`);
                         }
+
+                        return {
+                            targetInfos: tabs.map((targetId) => {
+                                return { targetId, type: "page", url: "https://good.example/" };
+                            }),
+                        };
                     },
                 };
             },
-            sessionId: () => "sites",
+            sessionId: () => sessionId,
         };
     };
 
-    const send = async (body: Body, browser: Partial<ReturnType<typeof guardedBrowser>>): Promise<Answer> => {
+    const respond = async (body: Body, browser: ReturnType<typeof guardedBrowser>): Promise<Response> => {
         const { env, pending } = binding();
-        const answer = post(env, "/action", { sessionId: "sites", ...body });
+        const answer = post(env, "/action", { sessionId: browser.sessionId(), ...body });
 
         await vi.waitFor(() => expect(pending).toHaveLength(1));
         pending[0]?.(browser as never);
 
-        const response = await answer;
+        return await answer;
+    };
+
+    const send = async (body: Body, browser: ReturnType<typeof guardedBrowser>): Promise<Answer> => {
+        const response = await respond(body, browser);
 
         return await response.json();
     };
 
     const sites = { allow: ["*.good.example"], block: ["ads.good.example"] };
+    const elsewhere = 'Domain "elsewhere.example" is not in your allowed domains list';
 
     it("holds each page and frame to the lists, and every request to the private-address check, and says why a page did not open", async () => {
         const answers: string[] = [];
@@ -1005,7 +1048,7 @@ describe("the sites a call may open", () => {
             { type: "Document", url: "https://good.example/" },
             { type: "Image", url: "https://cdn.example/logo.png" },
             { type: "Image", url: "http://169.254.169.254/latest" },
-            { type: "Document", url: "https://ads.good.example/" },
+            { frameId: "frame", type: "Document", url: "https://ads.good.example/" },
             { type: "Document", url: "https://elsewhere.example/" },
         ];
         const answer = await send({ action: "navigate", sites, url: "https://good.example/" }, guardedBrowser("about:blank", requests, answers));
@@ -1017,33 +1060,92 @@ describe("the sites a call may open", () => {
             "Fetch.failRequest https://ads.good.example/",
             "Fetch.failRequest https://elsewhere.example/",
         ]);
-        expect(answer).toMatchObject({ error: 'Redirected to blocked URL: Domain "elsewhere.example" is not in your allowed domains list', success: false });
+        expect(answer).toMatchObject({ error: `Redirected to blocked URL: ${elsewhere}`, success: false });
     });
 
-    it("does not call a click done that led to a page that was not opened", async () => {
-        const browser = guardedBrowser("https://good.example/", [{ type: "Document", url: "https://elsewhere.example/" }], []);
+    it("does not take a refused frame for the reason the page itself did not load", async () => {
+        const browser = guardedBrowser("about:blank", [{ frameId: "frame", type: "Document", url: "https://elsewhere.example/" }]);
 
-        await expect(send({ action: "click", selector: "#go", sites }, browser)).resolves.toMatchObject({
-            error: expect.stringContaining("elsewhere.example"),
+        await expect(send({ action: "navigate", sites, url: "https://good.example/" }, browser)).resolves.toMatchObject({
+            error: expect.not.stringContaining("elsewhere.example"),
             success: false,
         });
     });
 
-    it("runs nothing on a page the browser moved to between two calls", async () => {
-        const browser = guardedBrowser("https://elsewhere.example/", [], []);
+    it.each([
+        ["the page", "main", []],
+        ["a window of its own", "window", ["window"]],
+    ])("does not call a click done that led to a page that was not opened, in %s", async (_where, frameId, windows) => {
+        const browser = guardedBrowser("https://good.example/", [{ frameId, type: "Document", url: "https://elsewhere.example/" }], [], windows);
 
-        await expect(send({ action: "extract", sites }, browser)).resolves.toMatchObject({ error: expect.stringContaining("nothing was run"), success: false });
+        await expect(send({ action: "click", selector: "#go", sites }, browser)).resolves.toMatchObject({
+            error: expect.stringContaining(elsewhere),
+            success: false,
+        });
+    });
+
+    it("runs nothing on a page the browser moved to between two calls, and says so for the charge", async () => {
+        const browser = guardedBrowser("https://elsewhere.example/", []);
+        const refused = await respond({ action: "extract", sites }, browser);
+
+        expect(refused.status).toBe(403);
+        expect(refused.headers.get("x-browser-action")).toBe("not-run");
+        await expect(refused.json()).resolves.toMatchObject({ error: expect.stringContaining("nothing was run"), success: false });
         // Without lists only a private address is refused there.
         await expect(send({ action: "extract" }, browser)).resolves.toMatchObject({ content: "text", success: true });
     });
 
-    it("runs nothing when the browser cannot be held to the lists", async () => {
-        const browser = { ...guardedBrowser("https://good.example/", [], []), newBrowserCDPSession: undefined };
+    it.each(["https://localhost/", "https://foo.localhost/", "https://a.b.localhost./", "https://LOCALHOST../"])(
+        "refuses this machine's own name (%s)",
+        async (url) => {
+            const { env } = binding();
+            const response = await post(env, "/action", { action: "navigate", url });
 
-        await expect(send({ action: "extract", sites }, browser)).resolves.toMatchObject({
-            error: expect.stringContaining("could not be held"),
-            success: false,
-        });
-        await expect(send({ action: "extract" }, browser)).resolves.toMatchObject({ success: true });
+            await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("is blocked for security reasons"), success: false });
+        },
+    );
+
+    it("goes on without lists in a browser that takes no interception, tells of it once, and runs nothing with them", async () => {
+        const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+        const browser = {
+            ...guardedBrowser("https://good.example/", []),
+            newBrowserCDPSession: async () => {
+                throw new Error("Not allowed: é");
+            },
+        };
+        const first = await respond({ action: "extract" }, browser);
+        const second = await respond({ action: "extract" }, browser);
+
+        await expect(first.json()).resolves.toMatchObject({ success: true });
+        expect(decodeURIComponent(first.headers.get("x-browser-unguarded") ?? "")).toBe("Error: Not allowed: é");
+        expect(second.headers.has("x-browser-unguarded")).toBe(false);
+        expect(logged).toHaveBeenCalledOnce();
+
+        const held = await respond({ action: "extract", sites }, browser);
+
+        expect(held.status).toBe(403);
+        expect(held.headers.get("x-browser-action")).toBe("not-run");
+        await expect(held.json()).resolves.toMatchObject({ error: expect.stringContaining("could not be held"), success: false });
+        logged.mockRestore();
+    });
+
+    it("does not wait for a browser that never answers the interception", async () => {
+        const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+        const browser = { ...guardedBrowser("https://good.example/", []), newBrowserCDPSession: async () => await new Promise<never>(() => {}) };
+
+        const { env, pending } = binding();
+        const answer = post(env, "/action", { action: "extract", sessionId: browser.sessionId() });
+
+        await vi.waitFor(() => expect(pending).toHaveLength(1));
+        vi.useFakeTimers();
+        pending[0]?.(browser);
+        await vi.advanceTimersByTimeAsync(INTERCEPTION_MS);
+        vi.useRealTimers();
+
+        const response = await answer;
+
+        await expect(response.json()).resolves.toMatchObject({ success: true });
+        expect(decodeURIComponent(response.headers.get("x-browser-unguarded") ?? "")).toContain("did not answer within");
+        logged.mockRestore();
     });
 });

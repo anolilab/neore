@@ -288,6 +288,8 @@ export const executeBrowserAction = internalAction
                     ({ data, error, response } = await browserAction({ body: { ...sent, sessionId: undefined }, client, signal: callSignal }));
                 }
 
+                reportUnguardedBrowser(ctx, response);
+
                 if (response?.status === 410) {
                     await ctx.runMutation(internal.browser.functions.logAction, {
                         action: sent.action,
@@ -310,8 +312,9 @@ export const executeBrowserAction = internalAction
                     return returned === undefined ? retired : handedBackResult(retired, returned);
                 }
 
-                // A sign-in with a saved login holds the browser: the renderer ran nothing, so the hold ends here.
-                if (response?.status === 409) {
+                // A sign-in with a saved login holds the browser, or the page it is on may not be opened: the renderer ran nothing, so the
+                // hold ends here.
+                if (response?.status === 409 || response?.status === 403) {
                     await ctx.runMutation(internal.browser.functions.endSessionUse, held);
                     await refund();
 
@@ -328,9 +331,13 @@ export const executeBrowserAction = internalAction
                             .catch(() => undefined);
                     }
 
-                    const busy = { error: BROWSER_BUSY_SIGNING_IN, success: false };
+                    const reason = (error as { error?: unknown } | undefined)?.error;
+                    const unrun = {
+                        error: response.status === 403 && typeof reason === "string" ? sanitizeBrowserError(reason) : BROWSER_BUSY_SIGNING_IN,
+                        success: false,
+                    };
 
-                    return returned === undefined ? busy : handedBackResult(busy, returned);
+                    return returned === undefined ? unrun : handedBackResult(unrun, returned);
                 }
 
                 // The renderer lost the session's hold during the action: it may have run, so its charge is kept, the browser
@@ -593,6 +600,23 @@ export const sanitizeBrowserError = (error: unknown): string => {
             // Hex-looking tokens >= 24 chars
             .replaceAll(/\b[a-f0-9]{24,}\b/gi, "[redacted-token]")
     );
+};
+
+/**
+ * An error line, which reaches our error reports, when the renderer says that a browser took no request interception: it says so once per
+ * browser. Redirects to a private address are not judged there.
+ */
+export const reportUnguardedBrowser = (
+    ctx: { log: { error: (event: string, data: Record<string, unknown>) => void } },
+    response: Pick<Response, "headers"> | undefined,
+): void => {
+    const reason = response?.headers?.get?.("x-browser-unguarded");
+
+    if (typeof reason === "string") {
+        ctx.log.error("browser.interception_refused", {
+            error: new Error(`The cloud browser takes no request interception: ${sanitizeBrowserError(decodeURIComponent(reason))}`),
+        });
+    }
 };
 
 export const closeBrowserSession = internalAction

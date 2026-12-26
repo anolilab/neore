@@ -32,6 +32,7 @@ import {
     BROWSER_SESSION_RETIRED,
     executeBrowserAction,
     PERSON_HAS_CONTROL,
+    reportUnguardedBrowser,
 } from "./browser-node";
 
 const { registry, renderer, rendererStart } = vi.hoisted(() => {
@@ -292,7 +293,42 @@ describe("a browser action on a running browser", () => {
         expect(after.inUseHolds).toBeUndefined();
     });
 
+    it("tells the agent why nothing was run on a page that may not be opened", async () => {
+        await addSession(NOW - 1000);
+        renderer.mockResolvedValueOnce({
+            data: undefined,
+            error: { error: "so nothing was run: Domain is blocked", success: false },
+            response: { headers: new Headers({ "x-browser-action": "not-run" }), ok: false, status: 403 },
+        });
+
+        await expect(act("extract")).resolves.toStrictEqual({ error: "so nothing was run: Domain is blocked", success: false });
+        await expect(row()).resolves.not.toHaveProperty("inUseHolds");
+    });
+
+    it("reports a browser that takes no interception, without what its reason can give away", () => {
+        const error = vi.fn();
+
+        reportUnguardedBrowser({ log: { error } }, { headers: new Headers() });
+        expect(error).not.toHaveBeenCalled();
+
+        reportUnguardedBrowser(
+            { log: { error } },
+            { headers: new Headers({ "x-browser-unguarded": encodeURIComponent("Error: refused at wss://browser.example/secret") }) },
+        );
+        expect(error).toHaveBeenCalledExactlyOnceWith("browser.interception_refused", {
+            error: new Error("The cloud browser takes no request interception: Error: refused at [redacted-cdp-url]"),
+        });
+    });
+
     it.each([
+        [
+            "the page it is on may not be opened",
+            {
+                data: undefined,
+                error: { error: "nothing was run", success: false },
+                response: { headers: new Headers({ "x-browser-action": "not-run" }), ok: false, status: 403 },
+            },
+        ],
         ["a sign-in holds the browser", { data: undefined, error: { error: "signing in", success: false }, response: { ok: false, status: 409 } }],
         [
             "its session lock did not answer",

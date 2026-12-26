@@ -1794,13 +1794,18 @@ export const signIn = async (page: Page, options: SignInOptions): Promise<SignIn
         }
 
         if (guard.submitted() && !guard.attempt()) {
-            if (!(await nextPage)) {
-                return failed("The site did not answer the sign-in in time");
-            }
+            const hasNextPage = await nextPage;
 
-            // A page loaded with no answer to the form: the browser's error page.
-            if (!guard.answered()) {
-                return failed("The site's answer to the sign-in did not load");
+            // The guard can have stopped the answer while this waited for it: then that is the reason, below.
+            if (!guard.attempt()) {
+                if (!hasNextPage) {
+                    return failed("The site did not answer the sign-in in time");
+                }
+
+                // A page loaded with no answer to the form: the browser's error page.
+                if (!guard.answered()) {
+                    return failed("The site's answer to the sign-in did not load");
+                }
             }
         }
 

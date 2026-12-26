@@ -252,6 +252,10 @@ export type BrowserActionErrors = {
      */
     401: ErrorResponse;
     /**
+     * The page the browser is on may not be opened, or the browser could not be held to the allowed and blocked sites; nothing was run (`x-browser-action: not-run`)
+     */
+    403: ErrorResponse;
+    /**
      * The browser session is signing in with a saved login; nothing was run, and the action can be tried again once that is done
      */
     409: ErrorResponse;

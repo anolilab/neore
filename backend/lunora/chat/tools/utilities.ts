@@ -441,7 +441,8 @@ export const isSafeUrl = (url: string): boolean => {
 
     const stripped = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
 
-    if (BLOCKED_HOSTNAMES.has(stripped)) return false;
+    // Every name under `localhost` is this machine too.
+    if (BLOCKED_HOSTNAMES.has(stripped) || stripped.endsWith(".localhost")) return false;
 
     // IPv4 literal — block private/reserved ranges. Accepts the inet_aton
     // shorthand forms (dotless-decimal, octal, hex) so loopback bypasses

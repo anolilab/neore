@@ -23,6 +23,7 @@ import { fetchWithDeadline } from "../lib/fetch-timeout";
 import { getRateLimitKey, getUserTier, rateLimitGuard } from "../lib/rate-limiter";
 import { systemDb } from "../lib/rls/scope";
 import { isServiceBound, serviceFetch } from "../lib/services";
+import { reportUnguardedBrowser } from "../chat/tools/browser-node";
 import { siteRulesOf, validateDomain } from "../chat/tools/utilities";
 import { lastGrantRevision } from "../agent/grant-revision";
 import { activeThreadSession } from "./functions";
@@ -1070,6 +1071,9 @@ export const navigateInControl = authAction
                   }).catch(() => {
                       return { data: undefined, error: undefined, response: undefined };
                   });
+
+        reportUnguardedBrowser(ctx, response);
+
         const result = data as BrowserActionResponse | undefined;
         // The renderer retired the browser for good: the row forgets it, so the next action opens a new one.
         const isRetired = response?.status === 410;

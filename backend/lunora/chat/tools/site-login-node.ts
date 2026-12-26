@@ -28,6 +28,7 @@ import {
     browserReplacedResult,
     handedBackResult,
     PERSON_HAS_CONTROL,
+    reportUnguardedBrowser,
     sanitizeBrowserError,
 } from "./browser-node";
 import { toolLimitKey } from "./tool-limits";
@@ -411,6 +412,9 @@ export const fillSavedLogin = internalAction
             }
 
             const { data: answered, error: failure, response } = call;
+
+            reportUnguardedBrowser(ctx, response);
+
             // A refusal comes back with the same shape as an answer; its words are read like one.
             const data = (answered ?? failure) as (BrowserLoginResponse & { code?: string }) | undefined;
 

@@ -20,7 +20,7 @@ import { z } from "zod";
 import type { SecretScan } from "./login";
 import { originOf, ownMessage, secretScan, signIn, TYPE_RESERVE_MS } from "./login";
 import type { Judge, RequestGuard, SiteRules } from "./request-guard";
-import { guardRequests, siteRefusal } from "./request-guard";
+import { guardRequests, siteRefusal, UnheldError } from "./request-guard";
 import type { HoldKind, SessionHold } from "./session-lock";
 import { holdSession, LEASE_MS } from "./session-lock";
 import { readTarget, TARGET_READ_OPTIONS } from "./target-read";
@@ -239,13 +239,14 @@ const validateUrl = (url: string): string | null => {
 
         let hostname = parsed.hostname.toLowerCase();
 
-        // Strip a trailing dot (FQDN form) and bracket notation for IPv6
-        if (hostname.endsWith(".")) hostname = hostname.slice(0, -1);
+        // Strip the trailing dots (FQDN form; the URL parser keeps each) and bracket notation for IPv6
+        while (hostname.endsWith(".")) hostname = hostname.slice(0, -1);
 
         const isBracketed = hostname.startsWith("[") && hostname.endsWith("]");
         const stripped = isBracketed ? hostname.slice(1, -1) : hostname;
 
-        if (BLOCKED_HOSTNAMES.has(stripped)) {
+        // Every name under `localhost` is this machine too.
+        if (BLOCKED_HOSTNAMES.has(stripped) || stripped.endsWith(".localhost")) {
             return `Access to ${stripped} is blocked for security reasons`;
         }
 
@@ -320,31 +321,54 @@ const judgeWith =
     (url, isDocument) =>
         validateUrl(url) ?? (isDocument && sites !== undefined ? siteRefusal(url, sites) : null);
 
-/**
- * Holds every request of the page's browser to `judge`. Where the browser takes no interception of its own, Playwright's `route()` stands
- * in, which misses redirects: enough to go on with for the private addresses alone, and never for the person's own lists.
- */
-const guardPage = async (page: Page, browser: Browser, judge: Judge, sites: SiteRules | undefined): Promise<RequestGuard> => {
-    try {
-        return await guardRequests(browser, judge);
-    } catch (error) {
-        if (sites !== undefined) {
-            throw new Error("This browser could not be held to your allowed and blocked sites, so nothing was run", { cause: error });
-        }
+/** Tells the backend, which reports it, that a browser took no interception, so its redirects are not judged (`src/request-guard.ts`). */
+const UNGUARDED_HEADER = "x-browser-unguarded";
+const MAX_REASON_CHARS = 300;
 
-        console.warn("[browser-renderer] The browser takes no request interception; redirects are not checked", error);
+/** The browsers {@link UNGUARDED_HEADER} went out for: once each, as far as this isolate knows. */
+const toldUnguarded = new Set<string>();
+const MAX_TOLD = 1000;
+
+/** What {@link UNGUARDED_HEADER} says of a browser, the first time only. */
+const unguardedReason = (sessionId: string, error: unknown): string | undefined => {
+    if (toldUnguarded.has(sessionId)) {
+        return undefined;
     }
 
-    await page.context().route("**/*", async (route) => {
-        if (judge(route.request().url(), false) === null) {
-            await route.continue();
-        } else {
-            await route.abort("blockedbyclient");
-        }
-    });
+    if (toldUnguarded.size >= MAX_TOLD) {
+        toldUnguarded.clear();
+    }
 
-    return { refusal: () => undefined };
+    toldUnguarded.add(sessionId);
+    console.error("[browser-renderer] The browser takes no request interception; redirects are not checked", error);
+
+    return encodeURIComponent(String(error).slice(0, MAX_REASON_CHARS));
 };
+
+/**
+ * Holds every request of the page's browser to `judge`. A browser that takes no interception of its own is good enough to go on with for
+ * the private addresses alone, by `route()`, which misses redirects; never for the person's own lists.
+ */
+const guardPage = async (page: Page, browser: Browser, sites: SiteRules | undefined, onUnguarded: OnUnguarded): Promise<RequestGuard> => {
+    const guard = await guardRequests(browser, page, judgeWith(sites));
+
+    if (guard.unguarded !== undefined) {
+        const reason = unguardedReason(browser.sessionId(), guard.unguarded);
+
+        if (reason !== undefined) {
+            onUnguarded(reason);
+        }
+
+        if (sites !== undefined) {
+            throw new UnheldError("This browser could not be held to your allowed and blocked sites, so nothing was run", { cause: guard.unguarded });
+        }
+    }
+
+    return guard;
+};
+
+/** Hears {@link unguardedReason} for the answer's {@link UNGUARDED_HEADER}. */
+type OnUnguarded = (reason: string) => void;
 
 /**
  * Connect to an existing session or launch a new browser. keepAlive keeps the browser alive between requests so
@@ -411,19 +435,19 @@ interface GuardedPage {
 }
 
 /** The session's page as {@link pageOf} sets it up, or `undefined` when it has none: none is opened. */
-const existingPageOf = async (browser: Browser, sites: SiteRules | undefined): Promise<GuardedPage | undefined> => {
+const existingPageOf = async (browser: Browser, sites: SiteRules | undefined, onUnguarded: OnUnguarded): Promise<GuardedPage | undefined> => {
     const page = browser.contexts()[0]?.pages()[0];
 
-    return page === undefined ? undefined : await pageOf(browser, sites);
+    return page === undefined ? undefined : await pageOf(browser, sites, onUnguarded);
 };
 
 /** The session's page (a reconnected session keeps its page), guarded and with the default timeout. */
-const pageOf = async (browser: Browser, sites: SiteRules | undefined): Promise<GuardedPage> => {
+const pageOf = async (browser: Browser, sites: SiteRules | undefined, onUnguarded: OnUnguarded): Promise<GuardedPage> => {
     const page = browser.contexts()[0]?.pages()[0] ?? (await browser.newPage());
 
     page.setDefaultTimeout(PAGE_TIMEOUT);
 
-    return { guard: await guardPage(page, browser, judgeWith(sites), sites), page };
+    return { guard: await guardPage(page, browser, sites, onUnguarded), page };
 };
 
 const BUSY_SIGNING_IN = "The browser session is signing in with a saved login; try again once that is done";
@@ -526,9 +550,12 @@ const act = async (env: Env, body: z.infer<typeof actionSchema>, keep?: (work: P
     }
 
     let response: Response | undefined;
+    let unguarded: string | undefined;
 
     try {
-        response = await actHeld(env, body, holds);
+        response = await actHeld(env, body, holds, (reason) => {
+            unguarded = reason;
+        });
     } finally {
         const isHeld = await holds.release();
 
@@ -554,6 +581,10 @@ const act = async (env: Env, body: z.infer<typeof actionSchema>, keep?: (work: P
         }
     }
 
+    if (unguarded !== undefined) {
+        response.headers.set(UNGUARDED_HEADER, unguarded);
+    }
+
     return response;
 };
 
@@ -576,6 +607,7 @@ const actHeld = async (
         visibleOnly,
     }: z.infer<typeof actionSchema>,
     holds: ReturnType<typeof holdsOf>,
+    onUnguarded: OnUnguarded,
 ): Promise<Response> => {
     if (reconnectOnly === true && !sessionId) {
         return Response.json({ error: "A reconnect-only action needs the session it reconnects to", success: false }, { headers: NOT_RUN, status: 400 });
@@ -656,7 +688,7 @@ const actHeld = async (
         }
 
         // A person's view of the page never opens one: a browser with no page has nothing to show.
-        const guarded = reconnectOnly === true ? await existingPageOf(browser, sites) : await pageOf(browser, sites);
+        const guarded = reconnectOnly === true ? await existingPageOf(browser, sites, onUnguarded) : await pageOf(browser, sites, onUnguarded);
 
         if (guarded === undefined) {
             return Response.json({ error: "The browser has no page open; nothing was run", success: false }, { headers: NOT_RUN, status: 422 });
@@ -671,7 +703,7 @@ const actHeld = async (
             if (pageError !== null) {
                 return Response.json(
                     { error: `The browser is on a page that may not be opened, so nothing was run: ${pageError}`, sessionId: activeSessionId, success: false },
-                    { headers: NOT_RUN },
+                    { headers: NOT_RUN, status: 403 },
                 );
             }
         }
@@ -975,8 +1007,17 @@ const actHeld = async (
         }
 
         // A click (or a script it ran) led the page somewhere it may not go: it shows the browser's own error page now.
-        if (result.success && guard.refusal() !== undefined && page.url().startsWith(ERROR_PAGE)) {
-            result = { error: `The action ran, and led to a page that was not opened: ${guard.refusal() ?? ""}`, success: false };
+        if (result.success && page.url().startsWith(ERROR_PAGE)) {
+            const refusal = guard.refusal();
+
+            result = refusal === undefined ? result : { error: `The action ran, and led to a page that was not opened: ${refusal}`, success: false };
+        }
+
+        // Or in a window of its own, which the page behind it shows nothing of.
+        if (action === "click" && result.success) {
+            const refusal = await guard.refusedWindow();
+
+            result = refusal === undefined ? result : { error: `The click ran, and the window it opened was not loaded: ${refusal}`, success: false };
         }
 
         // Include sessionId so the caller can reconnect for follow-up actions
@@ -987,7 +1028,7 @@ const actHeld = async (
                 error: error instanceof Error ? error.message : String(error),
                 success: false,
             },
-            { status: 500 },
+            error instanceof UnheldError ? { headers: NOT_RUN, status: 403 } : { status: 500 },
         );
     } finally {
         // Don't close the browser — keepAlive will handle cleanup after idle timeout.
@@ -1113,7 +1154,7 @@ const settledWithin = async <T>(promise: Promise<T>, ms: number): Promise<T | nu
  * `sessionClosed`, also on the error it throws: the session the caller named is gone (its reconnect failed and a new
  * browser was launched instead).
  */
-const setUpWithin = async (env: Env, sessionId: string | undefined, sites: SiteRules | undefined, deadline: number) => {
+const setUpWithin = async (env: Env, sessionId: string | undefined, sites: SiteRules | undefined, deadline: number, onUnguarded: OnUnguarded) => {
     let isLate = false;
     let opened: { browser: Browser; isLaunched: boolean; sessionId: string } | undefined;
     // The caller's session could not be reconnected: it is gone, whether or not a new browser opens in time.
@@ -1137,7 +1178,7 @@ const setUpWithin = async (env: Env, sessionId: string | undefined, sites: SiteR
     const isSessionClosed = (): boolean => Boolean(sessionId && (isSessionGone || opened?.isLaunched));
     const setting = opening.then(async (result) => {
         try {
-            const { page } = await pageOf(result.browser, sites);
+            const { page } = await pageOf(result.browser, sites, onUnguarded);
 
             return { ...result, page };
         } catch (error) {
@@ -1269,6 +1310,9 @@ app.post("/login", async (c) => {
                 closing = before ? Promise.all([before, pending]).then((closed) => closed.some(Boolean)) : pending;
             },
             holds,
+            onUnguarded: (reason) => {
+                c.header(UNGUARDED_HEADER, reason);
+            },
             origin,
             password,
             sessionId,
@@ -1310,6 +1354,7 @@ const logIn = async (
         deadline,
         hold,
         holds,
+        onUnguarded,
         origin,
         password,
         sessionId,
@@ -1320,6 +1365,7 @@ const logIn = async (
         deadline: number;
         hold: (closing: Promise<boolean>) => void;
         holds: ReturnType<typeof holdsOf>;
+        onUnguarded: OnUnguarded;
         origin: string;
         password: string;
         sessionId: string | undefined;
@@ -1334,7 +1380,7 @@ const logIn = async (
     let setup: Awaited<ReturnType<typeof setUpWithin>>;
 
     try {
-        setup = await setUpWithin(env, sessionId, sites, deadline);
+        setup = await setUpWithin(env, sessionId, sites, deadline, onUnguarded);
     } catch (error) {
         const isSessionClosed = (error as { sessionClosed?: boolean }).sessionClosed === true;
 
