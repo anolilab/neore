@@ -53,7 +53,7 @@ export const edgeAddressOf = (headers: Headers): string | null => {
  * Without a key or an address nothing is said of it, and what the caller claimed is dropped either way.
  */
 export const withClientAddress = async (
-    headers: HeadersInit | undefined,
+    headers: ConstructorParameters<typeof Headers>[0],
     request: { address: string | null; key: string | undefined; method: string; now?: number; url: string },
 ): Promise<Headers> => {
     const { address, key, method, now = Date.now(), url } = request;
