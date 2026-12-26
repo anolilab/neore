@@ -209,7 +209,12 @@ const files = lunoraFiles();
 
 /** Where account erasure lives: each module's `gdpr.ts`, the `gdpr/` folder, and the files its steps call into. */
 const ERASURE_FILES = files.filter(
-    (file) => file.endsWith("/gdpr.ts") || file.startsWith("gdpr/") || file === "agent/users.ts" || file === "auth/organization-policy-erase.ts",
+    (file) =>
+        file.endsWith("/gdpr.ts") ||
+        file.startsWith("gdpr/") ||
+        file === "agent/users.ts" ||
+        file === "auth/organization-policy-erase.ts" ||
+        file === "organization-security/erase.ts",
 );
 
 /** Roots of a chat's deletion: every path that removes one ends in these (`agent/threads.ts`). */
