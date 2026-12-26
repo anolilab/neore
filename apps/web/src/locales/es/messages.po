@@ -469,6 +469,11 @@ msgstr "{0, plural, one {# prompt seleccionado} other {# prompts seleccionados}}
 msgid "{0, plural, one {# record} other {# records}}"
 msgstr "{0, plural, one {# registro} other {# registros}}"
 
+#. placeholder {0}: turns.length
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "{0, plural, one {# reply after the review changed files. Its diff is shown as it was when the reply ended.} other {# replies after the review changed files. Each diff is shown as it was when that reply ended.}}"
+msgstr "{0, plural, one {# respuesta posterior a la revisión modificó archivos. Su diff se muestra tal como estaba al terminar la respuesta.} other {# respuestas posteriores a la revisión modificaron archivos. Cada diff se muestra tal como estaba al terminar esa respuesta.}}"
+
 #. placeholder {0}: cell.replies
 #. placeholder {0}: model.totalReplies
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
@@ -1190,6 +1195,14 @@ msgstr "{columnCount, plural, one {# columna} other {# columnas}}"
 #: src/features/develop/components/review-panel.tsx
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
 msgstr "{commentCount, plural, one {# comentario está esperando a enviarse} other {# comentarios están esperando a enviarse}}"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "{commented, plural, one {{changed} of # commented file changed so far} other {{changed} of # commented files changed so far}}"
+msgstr "{commented, plural, one {{changed} de # archivo comentado con cambios hasta ahora} other {{changed} de # archivos comentados con cambios hasta ahora}}"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "{commented, plural, one {{changed} of # commented file changed} other {{changed} of # commented files changed}}"
+msgstr "{commented, plural, one {{changed} de # archivo comentado con cambios} other {{changed} de # archivos comentados con cambios}}"
 
 #: src/features/develop/lib/fix-prompts.ts
 msgid "{comments, plural, one {# unresolved comment} other {# unresolved comments}}"
@@ -8602,6 +8615,10 @@ msgstr "Cambio: {text}"
 msgid "Changed"
 msgstr "Modificado"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Changed after the review"
+msgstr "Modificado después de la revisión"
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "Changed by a git filter, such as encryption"
 msgstr "Modificado por un filtro de git, como un cifrado"
@@ -8655,6 +8672,10 @@ msgstr "Cambios en este turno"
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Changes requested by {reviewers}"
 msgstr "Cambios solicitados por {reviewers}"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Changes since this review"
+msgstr "Cambios desde esta revisión"
 
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-diff-viewer.tsx
@@ -10255,6 +10276,11 @@ msgstr "Comentar en {0}, líneas {rangeLabel}"
 msgid "Comment on file"
 msgstr "Comentar en el archivo"
 
+#. placeholder {0}: file.path
+#: src/features/chat/thread/host-diff-viewer.tsx
+msgid "Comment on file {0}"
+msgstr "Comentar en el archivo {0}"
+
 #. placeholder {0}: strandedComposer.line
 #. placeholder {0}: target.line
 #: src/features/develop/components/review-diff.tsx
@@ -10274,6 +10300,10 @@ msgstr "Comentar en las líneas {rangeLabel}"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on the whole file {0}"
 msgstr "Comentar en todo el archivo {0}"
+
+#: src/features/chat/thread/review-file-note.tsx
+msgid "Commented in the review"
+msgstr "Comentado en la revisión"
 
 #: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/page-comments-panel.tsx
@@ -14224,6 +14254,10 @@ msgstr "Chat eliminado"
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is deleted until a week after it. Pinned chats, chats you keep and chats still in use are never deleted."
 msgstr "Los chats eliminados no se pueden recuperar. Primero llega un aviso y no se elimina nada hasta una semana después. Los chats fijados, los que conservas y los que siguen en uso nunca se eliminan."
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Deleted or moved after the review"
+msgstr "Eliminado o movido después de la revisión"
 
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
@@ -28632,6 +28666,14 @@ msgstr "Aún no hay casos. Añade uno a mano, importa un archivo CSV o JSONL, o 
 msgid "No ceiling"
 msgstr "Sin límite máximo"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "No change recorded since"
+msgstr "Ningún cambio registrado desde entonces"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "No change reported yet"
+msgstr "Aún no se ha informado de ningún cambio"
+
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "No chat has worked on this {requestNoun} yet."
 msgstr "Ningún chat ha trabajado aún en este {requestNoun}."
@@ -30893,6 +30935,10 @@ msgstr "Enlaces de invitación abiertos"
 msgid "Open it again"
 msgstr "Ábrelo de nuevo"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Open later changes"
+msgstr "Abrir los cambios posteriores"
+
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Open links"
 msgstr "Abrir enlaces"
@@ -31020,6 +31066,10 @@ msgstr "Abrir el chat del agente"
 #: src/features/develop/components/guide-tab.tsx
 msgid "Open the agent's conversation"
 msgstr "Abrir la conversación del agente"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Open the change to {place}"
+msgstr "Abrir el cambio en {place}"
 
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/marketing/components/landing-footer.tsx
@@ -35737,6 +35787,7 @@ msgstr "Quitar: {address}"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/chat/thread/review-follow-up.tsx
 msgid "removed"
 msgstr "eliminado"
 
@@ -35932,6 +35983,14 @@ msgstr "Respuestas, tokens y gasto por habilidad o agente en el período selecci
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
 msgstr "Responder"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Reply {number}"
+msgstr "Respuesta {number}"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Reply {number} after the review"
+msgstr "Respuesta {number} después de la revisión"
 
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
@@ -44228,6 +44287,10 @@ msgstr "El diff tal como estaba cuando terminó el turno. Las ediciones posterio
 #: src/features/chat/thread/host-changes.tsx
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "El diff es demasiado grande para conservarlo. Se muestran los archivos y su número de líneas."
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "The diff of this reply is not available. Its files and their line counts are shown."
+msgstr "El diff de esta respuesta no está disponible. Se muestran sus archivos y su número de líneas."
 
 #: src/features/organization-security/components/scim-card.tsx
 msgid "The directory is disconnected"

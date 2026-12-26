@@ -254,8 +254,11 @@ const block = (comment: DiffComment, index: number, body: string[] | undefined, 
     return `${heading}\n${fence}diff\n${body.join("\n")}\n${fence}\n${comment.text}`;
 };
 
+/** Starts every review message: whether a message can be one is told by this before any parse. */
+export const REVIEW_MESSAGE_START = "I reviewed the changes you made and have ";
+
 const intro = (count: number): string =>
-    `I reviewed the changes you made and have ${String(count)} ${count === 1 ? "comment" : "comments"} on the diff. Please address ${count === 1 ? "it" : "each one"}.`;
+    `${REVIEW_MESSAGE_START}${String(count)} ${count === 1 ? "comment" : "comments"} on the diff. Please address ${count === 1 ? "it" : "each one"}.`;
 
 /** Keeps the first lines of a quote that fit `budget` (weighed, newlines included), then says how many were left out. */
 const shorten = (lines: ReadonlyArray<string>, budget: number): string[] => {
