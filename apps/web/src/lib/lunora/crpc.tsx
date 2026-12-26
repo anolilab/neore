@@ -158,6 +158,8 @@ const NEVER_LIVE: ReadonlySet<string> = new Set<ApiPath>([
     // `.global()` suggestion rows written from other people's shards: the panel and review refetch.
     "projects_rule_file_proposals:getRuleFileProposal",
     "projects_rule_file_proposals:listRuleFileProposals",
+    // `.global()` grants and invites other people use and end from their shards: the list refetches (`features/shared-items`).
+    "shared_items_functions:listSharedItems",
     // `.global()` rows written from other people's shards: the history views read again each time they open.
     "sharing_history_functions:listSharingHistory",
     "skills_marketplace:browseSkills",

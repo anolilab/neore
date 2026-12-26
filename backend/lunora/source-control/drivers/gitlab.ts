@@ -16,6 +16,7 @@ import { HostApiError } from "../origin-fetch";
 import { pathOnServer } from "../repo-address";
 import { discard, parse, readJson } from "../response";
 import type { FileStatus, PullRequestDetail, PullRequestFile, PullRequestRef } from "../types";
+import { cutText } from "../../lib/cut-text";
 import { GITLAB_MAX_REVIEWERS_PER_CALL, gitlabChanges } from "./gitlab-changes";
 import { gitlabChecks } from "./gitlab-checks";
 import { gitlabComments } from "./gitlab-comments";
@@ -258,7 +259,7 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
             authorLogin: mergeRequest.author?.username ?? "ghost",
             baseBranch: mergeRequest.target_branch,
             ...(mergeRequest.diff_refs?.start_sha != null && { baseSha: mergeRequest.diff_refs.start_sha }),
-            body: body.slice(0, BODY_MAX_CHARS),
+            body: cutText(body, BODY_MAX_CHARS),
             bodyTruncated: body.length > BODY_MAX_CHARS,
             changedFiles: counted.diffStatsSummary?.fileCount ?? 0,
             commitCount: counted.commitCount ?? 0,

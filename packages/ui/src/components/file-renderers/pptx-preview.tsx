@@ -203,19 +203,33 @@ const PptxPreview: FC<PptxPreviewProps> = memo(({ className, data, fileName }) =
     }
 
     useEffect(() => {
+        // A deck that finishes reading after the person moved to another one must not replace it.
+        let superseded = false;
         const parse = async () => {
             try {
                 const parsed = await parsePptxSlides(data);
 
+                if (superseded) {
+                    return;
+                }
+
                 setSlides(parsed);
                 setLoading(false);
             } catch (error_) {
+                if (superseded) {
+                    return;
+                }
+
                 setError(error_ instanceof Error ? error_.message : t`Failed to parse PPTX`);
                 setLoading(false);
             }
         };
 
         parse();
+
+        return () => {
+            superseded = true;
+        };
     }, [data, t]);
 
     const goToSlide = useCallback(

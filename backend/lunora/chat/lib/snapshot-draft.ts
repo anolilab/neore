@@ -45,6 +45,13 @@ export const snapshotRefusal = (
 };
 
 /**
+ * Whether a link made at `createdAt` may still show `thread`: the chat is one a link may show, and the link was made after the last time the
+ * chat's sharing ended (`threads.snapshotsEndedAt`, stamped by the lock, trash and make-temporary writes).
+ */
+export const snapshotStillShows = (thread: Parameters<typeof snapshotRefusal>[0] & Pick<Doc<"threads">, "snapshotsEndedAt">, createdAt: number): boolean =>
+    snapshotRefusal(thread) === null && (thread.snapshotsEndedAt === undefined || createdAt > thread.snapshotsEndedAt);
+
+/**
  * Whether the maker's or the chat owner's account is being erased (`lib/account-moves.ts#isErasing`, the marker the deletion sets before
  * it removes grants and drains the snapshot rows). A create asks it before it writes and again once its rows are in
  * (`chat/snapshots.ts#createSnapshot`): the marker is set before the drain, so a create that sees none is either before the drain,

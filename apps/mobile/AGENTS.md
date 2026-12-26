@@ -5,7 +5,8 @@
 - **Mobile offline cache** (`src/offline/`; read [the reference](../../docs/agents/mobile.md#offline-cache) before a change) — a read-only copy, bound to one
   account and emptied at sign-out BEFORE the server is asked. No outbox: offline, `write-gate.ts` disables every write control. Any Lunora `.mutation(` call
   must pass `onlineOnly: true` (`reconnect.test.ts` scans for it). Locked chats are never cached, and a chat the server refuses is forgotten. A row absent
-  from a read proves no deletion, except in a COMPLETE first-page list read. A read stamps its rows with the moment it STARTED. `canWrite` stays false after
+  from a read proves no deletion, except in a COMPLETE first-page list read: after every list read, and when an open chat is no longer shown, the phone asks
+  about what it has saved and was not listed (`chat/gone-chats.ts`, `getGoneChats`) and forgets what is deleted, locked or in the trash. A read stamps its rows with the moment it STARTED. `canWrite` stays false after
   a reconnect until a request has answered. The file lives in the cache directory, which no backup copies. Bump `SCHEMA_VERSION` with any `SCHEMA` change.
 - **Collections** (`src/chat/collections/`, [reference](../../docs/agents/mobile.md#collections)) — a person's own chats filed under a name. A chat renders
   once, inside its section. The header's state shows only after a live read, never from the saved copy. Every collection write is one `onlineOnly: true` call;

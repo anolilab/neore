@@ -6,7 +6,7 @@
  * days in the user's timezone (UTC when unset or unknown, as everywhere in memory); the fact dates are stored as local
  * days already and are printed as they are. Evidence quotes are never included.
  */
-import { codePointBoundary } from "../chat/lib/past-chat-snippet";
+import { codePointBoundary } from "../lib/cut-text";
 import type { ImportApp } from "./import-logic";
 import { isExpired } from "./dates";
 import { localDayOf, resolveTimeZone } from "./reflection-logic";

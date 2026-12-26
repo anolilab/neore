@@ -164,6 +164,14 @@ describe(applyThreadAction, () => {
         expect(result.deletedCount).toBe(28);
     });
 
+    it("confirms exactly the chats the server names as deleted", async () => {
+        const { client } = fakeClient({ mutation: answers({ deletedCount: 2, deletedIds: ["a", "c"], success: true }) });
+
+        const result = await applyThreadAction(client, { kind: "delete" }, ["a", "b", "c"]);
+
+        expect(result).toStrictEqual({ done: ["a", "c"], failed: ["b"], skipped: [], unsent: [] });
+    });
+
     it("stops a large delete at the request limit and reports the requests it did not send", async () => {
         const ids = Array.from({ length: 60 }, (_, index) => `t${String(index)}`);
         let call = 0;

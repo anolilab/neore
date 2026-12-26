@@ -50,6 +50,7 @@ const SubAgentRolesSettings = lazy(() => import("@/features/settings/components/
 const DefaultModelsSettings = lazy(() => import("@/features/settings/components/chat/default-models-settings"));
 const ModelsSettings = lazy(() => import("@/features/settings/components/chat/models-settings"));
 const PrivacySettings = lazy(() => import("@/features/settings/components/privacy/privacy-settings"));
+const SharedItemsSettings = lazy(() => import("@/features/shared-items/components/shared-items-settings"));
 const KeyboardShortcutsSettings = lazy(() => import("@/features/settings/components/keyboard/keyboard-shortcuts-settings"));
 const PersonalizationSettings = lazy(() => import("@/features/settings/components/personalization/personalization-settings"));
 const ArchivedRetentionCard = lazy(() => import("@/features/settings/components/chat/archived-retention-card"));
@@ -109,6 +110,7 @@ const preloadTab: Record<string, () => Promise<unknown>> = {
     connectors: () => import("@/features/settings/connectors/connectors-page"),
     "connectors-messenger": () => import("@/features/settings/connectors/messenger/messenger-page"),
     privacy: () => import("@/features/settings/components/privacy/privacy-settings"),
+    "privacy-shared": () => import("@/features/shared-items/components/shared-items-settings"),
 };
 
 // Preload all tab chunks in parallel so switching tabs is instant.
@@ -648,6 +650,9 @@ export const SettingsModal: FC = () => {
             }
             case "privacy": {
                 return <PrivacySettings />;
+            }
+            case "privacy-shared": {
+                return <SharedItemsSettings />;
             }
             default: {
                 return <AppCustomizationSettings />;
