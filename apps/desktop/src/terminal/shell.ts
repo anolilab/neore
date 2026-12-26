@@ -1,4 +1,4 @@
-import { accessSync, constants, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs";
 import { release as osRelease, userInfo } from "node:os";
 import path from "node:path";
 
@@ -93,13 +93,33 @@ export const resolveShell = (
 };
 
 /** Names the app itself runs under. A shell inheriting them would run its own Node or Electron tools as the app. */
-const APP_ONLY = /^(?:ELECTRON_.*|NEORE_.*|NODE_OPTIONS|NODE_CHANNEL_FD|ORIGINAL_XDG_CURRENT_DESKTOP|CHROME_.*)$/u;
+const APP_ONLY = /^(?:APPIMAGE|ELECTRON_.*|NEORE_.*|NODE_OPTIONS|NODE_CHANNEL_FD|ORIGINAL_XDG_CURRENT_DESKTOP|CHROME_.*)$/u;
+
+const REGION = /^[A-Z]{2}$/u;
+
+/** Where macOS keeps its locales. */
+const hasLocale = (name: string): boolean => existsSync(path.join("/usr/share/locale", name, "LC_CTYPE"));
+
+/**
+ * The `LANG` of a person on macOS, as the system's own terminal sets it: their language and region where the system has such a locale, else English.
+ * An app started from the Dock has none, and programs then take every letter beyond ASCII for unknown bytes.
+ */
+export const systemLang = (locale: string, has: (name: string) => boolean = hasLocale): string | undefined => {
+    // `zh-Hans-CN` is `zh_CN`.
+    const [language = "", ...rest] = locale.split("-");
+    const region = rest.find((part) => REGION.test(part)) ?? "";
+
+    return [`${language}_${region}.UTF-8`, "en_US.UTF-8"].find((name) => has(name));
+};
+
+/** What says which characters a program writes. An empty one says nothing. */
+const LOCALE_NAMES = ["LC_ALL", "LC_CTYPE", "LANG"] as const;
 
 /**
  * The environment the shell would have when started from the app, minus what only the app needs. No secret is added. `browser` is the script that hands a page
- * to this terminal (`open-page.ts`); one the person has set themselves stays.
+ * to this terminal (`open-page.ts`); `lang` is the locale (`systemLang`). One the person has set themselves stays.
  */
-export const shellEnvironment = (env: NodeJS.ProcessEnv = process.env, browser?: string): Record<string, string> => {
+export const shellEnvironment = (env: NodeJS.ProcessEnv = process.env, browser?: string, lang?: string): Record<string, string> => {
     const result: Record<string, string> = {};
 
     for (const [key, value] of Object.entries(env)) {
@@ -121,6 +141,10 @@ export const shellEnvironment = (env: NodeJS.ProcessEnv = process.env, browser?:
 
     if (browser !== undefined) {
         result.BROWSER ??= browser;
+    }
+
+    if (lang !== undefined && LOCALE_NAMES.every((name) => (result[name] ?? "") === "")) {
+        result.LANG = lang;
     }
 
     return result;

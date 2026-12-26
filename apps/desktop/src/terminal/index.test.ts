@@ -82,7 +82,7 @@ vi.mock("electron", async () => {
     BrowserWindow.getFocusedWindow = () => null;
 
     return {
-        app: { accessibilitySupportEnabled: false, on: (event: string, listener: (event?: unknown, payload?: unknown) => void) => fake.appListeners.set(event, listener) },
+        app: { accessibilitySupportEnabled: false, getSystemLocale: () => "en-US", on: (event: string, listener: (event?: unknown, payload?: unknown) => void) => fake.appListeners.set(event, listener) },
         BrowserWindow,
         clipboard: {
             readText: () => fake.clipboardText,

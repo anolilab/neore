@@ -23,7 +23,7 @@ import type { HostEvent, HostRequest } from "./protocol";
 import type { HostHandle, TerminalSession } from "./session";
 import { startSession } from "./session";
 import type { Availability } from "./shell";
-import { readFolder, resolveShell, resolveSsh, shellEnvironment, sshEnvironment, sshTerminalAvailability, terminalAvailability } from "./shell";
+import { readFolder, resolveShell, resolveSsh, shellEnvironment, sshEnvironment, sshTerminalAvailability, systemLang, terminalAvailability } from "./shell";
 import { readAck, readCopy, readInput, readSize } from "./validate";
 
 const WINDOW_DIR = path.join(__dirname, "terminal-window");
@@ -453,8 +453,9 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
     /** What to run on the pseudo-terminal: the user's login shell, or `ssh` to a server. */
     const localLaunch = (): Launch => {
         const shell = resolveShell();
+        const lang = process.platform === "darwin" ? systemLang(app.getSystemLocale()) : undefined;
 
-        return { args: shell.args, env: shellEnvironment(process.env, browserScript.path()), file: shell.file, name: path.basename(shell.file) };
+        return { args: shell.args, env: shellEnvironment(process.env, browserScript.path(), lang), file: shell.file, name: path.basename(shell.file) };
     };
 
     const sshLaunch = async (ssh: SshEntry): Promise<Launch> => {
