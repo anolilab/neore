@@ -14,9 +14,13 @@ import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./cron";
 import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { withoutUndefined } from "../lib/patch";
 import { zoneAfterSlot } from "../lib/schedule-zone";
+import { isAccountClosed } from "../organization-security/access-rows";
 
 /** What a routine shows for a slot a pause skipped; the next run that happens clears it. */
 const PAUSED_SKIP_REASON = "Skipped: paused";
+
+/** The same for a slot of a suspended account. */
+const CLOSED_SKIP_REASON = "Skipped: your account is closed";
 
 // Max triggers to process per cron run to avoid mutation limits
 const TRIGGER_BATCH_SIZE = 25;
@@ -75,10 +79,12 @@ export const checkDueTriggers = internalMutation
             const advanced = step.nextTime === undefined ? undefined : await zoneAfterSlot(ctx, trigger, step.nextTime, now);
             const advance = advanced && withoutUndefined({ nextTriggerAt: advanced.next, timezone: advanced.timezone });
 
-            // A slot that falls in a pause is skipped, never run later.
-            if ((await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId })) !== undefined) {
+            const isPaused = (await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId })) !== undefined;
+
+            // A slot that falls in a pause or a suspension is skipped, never run later.
+            if (isPaused || (await isAccountClosed(ctx, trigger.userId))) {
                 await ctx.db.patch("triggers", triggerId, {
-                    lastError: PAUSED_SKIP_REASON,
+                    lastError: isPaused ? PAUSED_SKIP_REASON : CLOSED_SKIP_REASON,
                     ...advance,
                     updatedAt: now,
                 });

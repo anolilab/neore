@@ -31,7 +31,7 @@ import { patchById, patchRow } from "../lib/patch";
 import { createRatelimit, type RateLimitKey } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
 import { pullRequestAccessOf, serversOf } from "../source-control/host-drivers";
-import { loadTaskAccount } from "../tasks/account";
+import { ACCOUNT_CLOSED_MESSAGE, loadTaskAccount } from "../tasks/account";
 import type { CommitAuthor } from "./commands";
 import {
     approvalRepoKey,
@@ -319,6 +319,10 @@ const startStanding = async (ctx: QueryCtx, userId: string): Promise<{ limitKey:
 
     if (!account) {
         return { problem: "Your account no longer exists." };
+    }
+
+    if (account.isClosed) {
+        return { problem: ACCOUNT_CLOSED_MESSAGE };
     }
 
     if (account.isAnonymous) {

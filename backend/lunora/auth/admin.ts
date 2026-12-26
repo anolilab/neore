@@ -27,6 +27,8 @@ import type { Where } from "lunorash/server/data-model";
 
 import type { Doc } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
+import { enqueueJob } from "../lib/job-queue";
+import { internal } from "../_generated/internal";
 
 /**
  * Ceiling for the admin user-search scan. Admin-only, and the search is a
@@ -681,6 +683,8 @@ export const banUser = adminMutation
             targetUserEmail: targetUser.email,
             targetUserId: input.userId,
         });
+
+        await enqueueJob(internal.chat.pause_scope.stopSuspendedAccount, { userId: input.userId }, { shardKey: input.userId });
 
         ctx.log.event("admin.ban_user", { hasExpiry: banExpires !== null, targetUserId: input.userId });
 

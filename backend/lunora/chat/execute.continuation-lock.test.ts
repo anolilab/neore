@@ -61,6 +61,7 @@ beforeAll(async () => {
     registerModule(registry, "chat_goals_internal", await import("./goals/internal"));
     registerModule(registry, "chat_streaming", await import("./streaming"));
     registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
+    registerModule(registry, "organization_security_session_proof", await import("../organization-security/session-proof"));
     registerModule(registry, "sub_agents_functions", await import("../sub-agents/functions"));
 });
 
@@ -154,6 +155,31 @@ describe("continueAfterToolApproval and the chat lock", () => {
             const rows = await readRows(harness, ids);
 
             expect(rows.streamStatus).toBe("pending");
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("continueAfterToolApproval and a suspended account", () => {
+    it("does not go on, and finishes the stream and the thread", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const ids = await seedPausedRun(harness, undefined);
+
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert(
+                        "user",
+                        { _id: OWNER, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                        { allowExplicitId: true },
+                    ),
+            );
+            await resume(harness, ids);
+
+            expect(resumeApprovedRun).not.toHaveBeenCalled();
+            await expect(readRows(harness, ids)).resolves.toStrictEqual({ status: "active", streamStatus: "done" });
         } finally {
             harness.close();
         }

@@ -13,7 +13,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { enqueueJob } from "../lib/job-queue";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
-import { isClosedByDirectory } from "../organization-security/access-rows";
+import { isAccountClosed, isClosedByDirectory } from "../organization-security/access-rows";
 import { loadTaskAccount } from "../tasks/account";
 import { patchThread } from "../agent/table-writes";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
@@ -115,6 +115,27 @@ export const pauseClosedAccount = internalMutation
         if (await isClosedByDirectory(ctx, userId)) {
             await markEverything(ctx, userId, true);
             await stopReplies(ctx, userId, await holdReplies(ctx, userId));
+        }
+
+        return null;
+    });
+
+/**
+ * Stops the replies a suspended account is still getting (`auth/admin.ts#banUser`), on its own shard. One that waits is left as it is:
+ * nothing resumes it while the suspension stands (`execute.ts`).
+ */
+export const stopSuspendedAccount = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { userId }, ctx }) => {
+        if (await isAccountClosed(ctx, userId)) {
+            const streams = await liveStreams(ctx);
+
+            await stopReplies(
+                ctx,
+                userId,
+                streams.filter((stream) => stream.userId === userId && stream.pause === undefined),
+            );
         }
 
         return null;

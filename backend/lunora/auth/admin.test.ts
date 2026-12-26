@@ -245,6 +245,18 @@ describe("bans and sessions", () => {
         expect(row.banned).toBeUndefined();
     });
 
+    it("has the replies the banned user is still getting stopped, on their own shard", async () => {
+        const { jobsQueueMessages: queued } = await import("../../test/stubs/cloudflare-workers");
+
+        queued.length = 0;
+
+        await as(adminId).mutation(banUser as never, { userId: memberId } as never);
+
+        expect(queued.map((message) => message.body)).toContainEqual(
+            expect.objectContaining({ args: { userId: memberId }, functionPath: expect.stringContaining("stopSuspendedAccount"), shardKey: memberId }),
+        );
+    });
+
     it("revokes every session of another user, never the caller's own", async () => {
         await seed(async (db) => {
             for (const token of ["t1", "t2"]) {
