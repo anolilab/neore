@@ -203,9 +203,13 @@ const judgeSsoLink = (ctx: HookContext, link: { idToken?: unknown }): { data: Re
         return undefined;
     }
 
-    // The callback checked the token's signature; only what it says is read here.
-    if (typeof link.idToken === "string" && decodeJwt(link.idToken).email_verified === false) {
-        throw refuse(SSO_EMAIL_UNVERIFIED, "Your identity provider has not verified your email address.");
+    if (ctx?.path === SSO_OIDC_CALLBACK_PATH) {
+        // The callback checked the token's signature; only what it says is read here. Some providers send the claim as text.
+        const claims = typeof link.idToken === "string" ? decodeJwt(link.idToken) : undefined;
+
+        if (claims === undefined || String(claims.email_verified) === "false") {
+            throw refuse(SSO_EMAIL_UNVERIFIED, "Your identity provider has not verified your email address.");
+        }
     }
 
     return {
@@ -429,6 +433,15 @@ const discover = async (issuer: string, isTrusted: (url: string) => boolean) => 
     }
 };
 
+const provedDomains = async (adapter: SsoAdapter, organizationId: string): Promise<string[]> => {
+    const rows = (await adapter.findMany({ model: "organizationDomains", where: [{ field: "organizationId", value: organizationId }] })) as {
+        domain: string;
+        verifiedDomain?: string | null;
+    }[];
+
+    return rows.filter((row) => row.verifiedDomain).map((row) => row.domain);
+};
+
 const pairOf = <T>(oidc: T | undefined, saml: T | undefined): boolean => (oidc === undefined) === (saml === undefined);
 
 export const organizationSso = (options: OrganizationSsoOptions) => {
@@ -478,11 +491,7 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                     }
 
                     const adapter = ctx.context.adapter as unknown as SsoAdapter;
-                    const domains = (await adapter.findMany({
-                        model: "organizationDomains",
-                        where: [{ field: "organizationId", value: organizationId }],
-                    })) as { domain: string; verifiedDomain?: string | null }[];
-                    const verified = domains.filter((row) => row.verifiedDomain).map((row) => row.domain);
+                    const verified = await provedDomains(adapter, organizationId);
 
                     if (verified.length === 0) {
                         throw new APIError("BAD_REQUEST", { code: "SSO_NEEDS_A_DOMAIN", message: "Verify a domain of your organization first." });
@@ -521,10 +530,12 @@ export const organizationSso = (options: OrganizationSsoOptions) => {
                             },
                         }),
                     });
-                    // The domains were proved by the organization itself, so this provider needs no proof of its own.
+                    // The domains were proved by the organization itself, so this provider needs no proof of its own. Read again: one may have gone meanwhile.
+                    const current = await provedDomains(adapter, organizationId);
+
                     await adapter.update({
                         model: "ssoProvider",
-                        update: { domainVerified: true },
+                        update: current.length === 0 ? { domainVerified: false } : { domain: current.join(","), domainVerified: true },
                         where: [{ field: "providerId", value: providerId }],
                     });
                     await onChanged?.({ actorId: userId, kind: "sso.added", organizationId, protocol: oidc ? "oidc" : "saml" });

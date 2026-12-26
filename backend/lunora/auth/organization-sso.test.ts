@@ -301,7 +301,7 @@ describe("an organization's single sign-on", { timeout: 30_000 }, () => {
             world.cookies.clear();
             await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ pathname: "/chat" });
 
-            person.claims = { email_verified: false };
+            person.claims = { email_verified: "false" };
             world.db.session = [];
             world.cookies.clear();
             await expect(signInThrough(world, world.providerId)).resolves.toMatchObject({ search: expect.stringContaining("SSO_EMAIL_UNVERIFIED") });

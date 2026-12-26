@@ -113,7 +113,13 @@ export const saveRules = internalMutation
             throw new LunoraError("FORBIDDEN", "Create an account to change the organization's security settings");
         }
 
-        if (judgeSignIn([next], signIn, { emailDomain: domainOfEmail(user?.email ?? ""), twoFactorEnabled: user?.twoFactorEnabled === true }).length > 0) {
+        if (
+            judgeSignIn([next], signIn, {
+                emailDomain: domainOfEmail(user?.email ?? ""),
+                isInstallationAdmin: user?.role === "admin",
+                twoFactorEnabled: user?.twoFactorEnabled === true,
+            }).length > 0
+        ) {
             throw new LunoraError("BAD_REQUEST", "Your own sign-in does not meet this rule yet, so it would lock you out. Confirm two-factor first.", {
                 data: { code: WOULD_LOCK_OUT },
             });

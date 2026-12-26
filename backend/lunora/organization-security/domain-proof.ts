@@ -26,6 +26,8 @@ export type ProofResult = "found" | "missing" | "unknown";
 interface DnsAnswer {
     Answer?: { data?: unknown; type?: unknown }[];
     Status?: unknown;
+    /** The answer was cut off: what is missing from it may still be there. */
+    TC?: unknown;
 }
 
 /** A TXT value as DNS-over-HTTPS spells it: one or more quoted parts, which belong together. */
@@ -62,9 +64,11 @@ export const checkDomainProof = async (domain: string, token: string, via?: type
 
         const expected = proofValue(token);
 
-        return (answer.Answer ?? []).some((record) => record.type === TYPE_TXT && typeof record.data === "string" && textOf(record.data) === expected)
-            ? "found"
-            : "missing";
+        if ((answer.Answer ?? []).some((record) => record.type === TYPE_TXT && typeof record.data === "string" && textOf(record.data) === expected)) {
+            return "found";
+        }
+
+        return answer.TC === true ? "unknown" : "missing";
     } catch {
         return "unknown";
     }
