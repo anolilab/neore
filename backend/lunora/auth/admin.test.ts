@@ -11,6 +11,8 @@ import type { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { harnessWithSqlite, storeDatesAsText } from "../../test/better-auth-dates";
+import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
+import { isAccountClosed, judgeAccount } from "../organization-security/access-rows";
 import schema from "../schema";
 
 const { admins, sessionFrom } = vi.hoisted(() => {
@@ -234,6 +236,55 @@ describe("bans and sessions", () => {
         expect(unbanned).toMatchObject({ banned: false });
         expect(unbanned.banReason).toBeUndefined();
         expect(await auditActions()).toEqual(["user.ban", "user.unban"]);
+    });
+
+    it.each([
+        ["without an end", {}, true],
+        ["until a time to come", { banExpiresIn: 60 }, true],
+        ["whose end has passed", { banExpiresIn: -60 }, false],
+    ])("closes the account to work of its own on a ban %s", async (_name, end, closed) => {
+        await as(adminId).mutation(banUser as never, { ...end, userId: memberId } as never);
+
+        await expect(harness.run(async (ctx: any) => await isAccountClosed(ctx, memberId))).resolves.toBe(closed);
+        await expect(harness.run(async (ctx: any) => await judgeAccount(ctx, memberId))).resolves.toMatchObject({ status: closed ? "banned" : "ok" });
+    });
+
+    it("ends every sign-in of the banned user, and no other person's", async () => {
+        await seed(async (db) => {
+            for (const [token, userId] of [
+                ["t1", memberId],
+                ["t2", memberId],
+                ["t3", otherAdminId],
+            ]) {
+                await db.insert("session", { createdAt: 1, expiresAt: 9_999_999_999_999, token, updatedAt: 1, userId });
+            }
+        });
+
+        await as(adminId).mutation(banUser as never, { userId: memberId } as never);
+
+        const { page: left } = await seed(async (db) => await db.session.findMany({}));
+        const audit = await seed(async (db) => await db.auditLog.findFirst({ where: { action: "user.ban" } }));
+
+        expect(left.map((session: { token: string }) => session.token)).toStrictEqual(["t3"]);
+        expect(JSON.parse(audit.details)).toMatchObject({ sessionCount: 2 });
+    });
+
+    it("has the gateway tokens of the banned user's computers judged again, in each of their organizations", async () => {
+        await seed(async (db) => {
+            for (const organizationId of ["org-1", "org-2"]) {
+                await db.insert("member", { createdAt: 1, organizationId, role: "member", userId: memberId });
+            }
+        });
+        jobsQueueMessages.length = 0;
+
+        await as(adminId).mutation(banUser as never, { userId: memberId } as never);
+
+        const checks = jobsQueueMessages.map((message) => message.body).filter((job) => job.functionPath.includes("revokeIneligibleHostTokens"));
+
+        expect(checks).toMatchObject([
+            { args: { organizationId: "org-1", userId: memberId }, shardKey: memberId },
+            { args: { organizationId: "org-2", userId: memberId }, shardKey: memberId },
+        ]);
     });
 
     it("refuses to ban oneself or another admin", async () => {

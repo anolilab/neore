@@ -19,13 +19,15 @@ import type { Infer } from "lunorash/server";
  */
 import { LunoraError, v } from "lunorash/server";
 
+import { queueMemberHostTokenCheck } from "../acp/gateway-token-eligibility";
 import { createAuditLogEntry } from "../admin/audit-log";
 import { adminMutation, adminQuery, authQuery, rateLimit } from "../lib/crpc";
 import { patchBetterAuthRow } from "../lib/better-auth-dates";
 import { checkUserBanStatus } from "../lib/crpc-auth-helpers";
 import type { Where } from "lunorash/server/data-model";
 
-import type { Doc } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import type { Doc, MutationCtx } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
 
 /**
@@ -558,6 +560,18 @@ export const listUserSessions = adminQuery
         });
     });
 
+/** Ends every session of a user, and answers how many there were. */
+const endSessions = async (ctx: Pick<MutationCtx, "db">, userId: Id<"user">): Promise<number> => {
+    // Unbounded deliberately: a capped read would leave sessions alive past the cap and under-report the count in the audit entry.
+    const { page: sessions } = await ctx.db.session.findMany({ where: { userId } });
+
+    for (const session of sessions) {
+        await ctx.db.delete("session", session._id);
+    }
+
+    return sessions.length;
+};
+
 /**
  * Revoke all sessions for a user.
  * Admin-only mutation for security incidents.
@@ -576,28 +590,21 @@ export const revokeAllUserSessions = adminMutation
 
         const targetUser = await ctx.db.user.findFirst({ where: { _id: input.userId } });
 
-        // Unbounded deliberately: a capped read would leave sessions alive past
-        // the cap and under-report `sessionCount` in the audit entry below.
-        const { page: sessions } = await ctx.db.session.findMany({ where: { userId: input.userId } });
-
-        // Delete all sessions
-        for (const session of sessions) {
-            await ctx.db.delete("session", session._id);
-        }
+        const sessionCount = await endSessions(ctx, input.userId);
 
         // Audit log
         await createAuditLogEntry(ctx, {
             action: "user.sessions.revoke",
             adminEmail: ctx.user.email,
             adminId: ctx.user.userId,
-            details: { sessionCount: sessions.length },
+            details: { sessionCount },
             targetUserEmail: targetUser?.email,
             targetUserId: input.userId,
         });
 
-        ctx.log.event("admin.revoke_all_user_sessions", { revokedCount: sessions.length, targetUserId: input.userId });
+        ctx.log.event("admin.revoke_all_user_sessions", { revokedCount: sessionCount, targetUserId: input.userId });
 
-        return { revokedCount: sessions.length };
+        return { revokedCount: sessionCount };
     });
 
 // =============================================================================
@@ -668,6 +675,16 @@ export const banUser = adminMutation
             banReason: input.banReason || "No reason provided",
         });
 
+        // After the ban is written, which refuses a new sign-in: the web and every app sign out, and stay so when the suspension ends.
+        const sessionCount = await endSessions(ctx, input.userId);
+
+        // A paired computer's gateway token outlives the sign-in: each organization it may be billed to judges the account again.
+        const { page: memberships } = await ctx.db.member.findMany({ consistency: "primary", where: { userId: input.userId } });
+
+        for (const { organizationId } of memberships) {
+            await queueMemberHostTokenCheck(organizationId, input.userId);
+        }
+
         // Audit log
         await createAuditLogEntry(ctx, {
             action: "user.ban",
@@ -677,6 +694,7 @@ export const banUser = adminMutation
                 banExpires,
                 banReason: input.banReason || "No reason provided",
                 duration: input.banExpiresIn ? `${input.banExpiresIn} seconds` : "permanent",
+                sessionCount,
             },
             targetUserEmail: targetUser.email,
             targetUserId: input.userId,
