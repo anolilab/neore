@@ -82,6 +82,7 @@
         "@neore/ai": "workspace:*",
         "@neore/backend": "workspace:*",
         "@neore/chat-ui": "workspace:*",
+        "@neore/client-address": "workspace:*",
         "@neore/client-runtime": "workspace:*",
         "@neore/html-to-markdown": "workspace:*",
         "@neore/ui": "workspace:*",

@@ -343,6 +343,11 @@ msgstr "{0, plural, one {# check is still running} other {# checks are still run
 msgid "{0, plural, one {# comment} other {# comments}}"
 msgstr "{0, plural, one {# comment} other {# comments}}"
 
+#. placeholder {0}: hours / 24
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "{0, plural, one {# day} other {# days}}"
+msgstr "{0, plural, one {# day} other {# days}}"
+
 #. placeholder {0}: suggestions.length
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "{0, plural, one {# emoji} other {# emoji}} found"
@@ -751,6 +756,11 @@ msgstr "{0} is no longer in the company directory of {organizationName}, so it c
 #: src/features/organization-security/components/access-refused-screen.tsx
 #~ msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data."
 #~ msgstr "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data."
+
+#. placeholder {0}: refusal.entry
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "{0} is not a public IP address or range. Private addresses such as 192.168.0.0/16 never reach Neore: enter the address your network has on the internet."
+msgstr "{0} is not a public IP address or range. Private addresses such as 192.168.0.0/16 never reach Neore: enter the address your network has on the internet."
 
 #. placeholder {0}: chosen.name
 #: src/features/projects/components/computer-rule-file-import.tsx
@@ -1232,6 +1242,10 @@ msgstr "{count, plural, one {# chat deleted.} other {# chats deleted.}}"
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "{count, plural, one {# hour} other {# hours}}"
+msgstr "{count, plural, one {# hour} other {# hours}}"
+
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# ignored item stays in the project folder} other {# ignored items stay in the project folder}}"
 msgstr "{count, plural, one {# ignored item stays in the project folder} other {# ignored items stay in the project folder}}"
@@ -1614,6 +1628,10 @@ msgstr "{hostLabel} shows the new title and description to everyone who can see 
 #: src/features/develop/components/merge-panel.tsx
 msgid "{hostLabel} will merge this {requestNoun} with “{0}” once its rules are met. It is turned on for the commit {1}: if the branch has changed since you opened this page, {hostLabel} refuses. You can turn this off until then."
 msgstr "{hostLabel} will merge this {requestNoun} with “{0}” once its rules are met. It is turned on for the commit {1}: if the branch has changed since you opened this page, {hostLabel} refuses. You can turn this off until then."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "{hours, plural, one {# hour} other {# hours}}"
+msgstr "{hours, plural, one {# hour} other {# hours}}"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "{hours} hours"
@@ -2026,6 +2044,19 @@ msgstr "{open, plural, one {At least # unresolved thread.} other {At least # unr
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "{openCount} open comments"
 msgstr "{openCount} open comments"
+
+#. placeholder {0}: data.address
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} allows access only from its own network, and you are at {0}. Connect to it, for example with the company's VPN, and try again."
+msgstr "{organizationName} allows access only from its own network, and you are at {0}. Connect to it, for example with the company's VPN, and try again."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} allows access only from its own network. Connect to it, for example with the company's VPN, and try again."
+msgstr "{organizationName} allows access only from its own network. Connect to it, for example with the company's VPN, and try again."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} asks its members to sign in again regularly, and your last sign-in is too long ago."
+msgstr "{organizationName} asks its members to sign in again regularly, and your last sign-in is too long ago."
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} has closed this account"
@@ -3800,6 +3831,10 @@ msgstr "Account deletion started. You will be signed out."
 msgid "Accounts"
 msgstr "Accounts"
 
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Accounts your directory closed are being opened again. If this does not end within a few minutes, disconnect again."
+msgstr "Accounts your directory closed are being opened again. If this does not end within a few minutes, disconnect again."
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Action"
 msgstr "Action"
@@ -4251,6 +4286,10 @@ msgstr "Add the search models"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Add the tool you typed, or clear the field, before saving."
 msgstr "Add the tool you typed, or clear the field, before saving."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Add this address"
+msgstr "Add this address"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
@@ -5178,6 +5217,10 @@ msgstr "Allow for today"
 msgid "Allow once"
 msgstr "Allow once"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Allow only these addresses?"
+msgstr "Allow only these addresses?"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Allow the microphone if your browser asks."
 msgstr "Allow the microphone if your browser asks."
@@ -5195,6 +5238,14 @@ msgstr "Allowed AI Models"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Allowed for a limited time"
 msgstr "Allowed for a limited time"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Allowed IP addresses"
+msgstr "Allowed IP addresses"
+
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Allowed IP addresses changed"
+msgstr "Allowed IP addresses changed"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Allowed model ids, one per line"
@@ -5888,6 +5939,10 @@ msgstr "Applies to"
 msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
 msgstr "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Applies to every member's whole account, on the web and in the apps."
+msgstr "Applies to every member's whole account, on the web and in the apps."
+
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Applies to every member's whole account, on the web, in the apps and with API keys."
 msgstr "Applies to every member's whole account, on the web, in the apps and with API keys."
@@ -6354,6 +6409,18 @@ msgstr "Artistic quality for detailed compositions"
 #: src/features/marketing/data/models-data.ts
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "Artists who want Krea's aesthetic quality in an open-source, accessible model"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "As an owner you can get in from anywhere for an hour with a two-factor code, for example to correct the list of addresses."
+msgstr "As an owner you can get in from anywhere for an hour with a two-factor code, for example to correct the list of addresses."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "As an owner you can get in from anywhere for an hour, for example to correct the list of addresses: sign out, and sign in with a passkey that checks your face, finger or PIN."
+msgstr "As an owner you can get in from anywhere for an hour, for example to correct the list of addresses: sign out, and sign in with a passkey that checks your face, finger or PIN."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "As long as it is used"
+msgstr "As long as it is used"
 
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "As the agent said on {at}"
@@ -14646,6 +14713,7 @@ msgstr "Disabling..."
 
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/review-panel.tsx
+#: src/features/organization-security/components/access-limits-card.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/pages/components/page-kept-draft.tsx
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
@@ -14696,6 +14764,10 @@ msgstr "Disconnect {0}?"
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Disconnect {name}"
 msgstr "Disconnect {name}"
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Disconnect again"
+msgstr "Disconnect again"
 
 #: src/features/organization-security/components/scim-card.tsx
 msgid "Disconnect your directory?"
@@ -16261,6 +16333,10 @@ msgstr "Enter a code to change how your directory is connected."
 #: src/features/organization-security/components/sso-connection-form.tsx
 msgid "Enter a code to change how your members sign in."
 msgstr "Enter a code to change how your members sign in."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Enter a code to leave {organizationName} from here."
+msgstr "Enter a code to leave {organizationName} from here."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a date and time."
@@ -21394,6 +21470,10 @@ msgstr "How does smart routing work?"
 msgid "How it works"
 msgstr "How it works"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "How long after signing in a member has to sign in again, on every device and app. API keys and paired computers go on."
+msgstr "How long after signing in a member has to sign in again, on every device and app. API keys and paired computers go on."
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "How long temporary chats are kept before being automatically deleted. Default: 24 hours."
 msgstr "How long temporary chats are kept before being automatically deleted. Default: 24 hours."
@@ -21581,6 +21661,10 @@ msgstr "If it kept the review as pending, submit or delete it there first."
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
 msgstr "If no link comes within about 30 seconds, the sign-in stops by itself."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first."
+msgstr "If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first."
 
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
@@ -24084,6 +24168,10 @@ msgstr "Legal"
 msgid "Length"
 msgstr "Length"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "Length of sign-ins changed"
+msgstr "Length of sign-ins changed"
+
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx
 #: src/features/chat/components/cinema-studio/cinema-toggle-button.tsx
 msgid "Lens"
@@ -24229,6 +24317,10 @@ msgstr "Lightweight reasoning tasks with Alibaba's small model and thinking capa
 msgid "Like General, but also specifies output format, validation rules, and examples."
 msgstr "Like General, but also specifies output format, validation rules, and examples."
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Limit addresses"
+msgstr "Limit addresses"
+
 #: src/features/tasks/components/task-scope-fields.tsx
 msgid "Limit files"
 msgstr "Limit files"
@@ -24240,6 +24332,10 @@ msgstr "Limit height of long code blocks"
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "Limit reached"
 msgstr "Limit reached"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Limit sign-ins"
+msgstr "Limit sign-ins"
 
 #: src/features/tasks/components/task-scope-fields.tsx
 msgid "Limit skills"
@@ -25499,6 +25595,10 @@ msgstr "Make default"
 msgid "Make longer"
 msgstr "Make longer"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Make members sign in again?"
+msgstr "Make members sign in again?"
+
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "Make my own copy"
 msgstr "Make my own copy"
@@ -26072,6 +26172,10 @@ msgstr "Members can no longer read its files, and their chats stop using them."
 msgid "Members can no longer read this chat. People you invited keep their access."
 msgstr "Members can no longer read this chat. People you invited keep their access."
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Members can now work only from these addresses"
+msgstr "Members can now work only from these addresses"
+
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members can offer changes. You or an organization admin approve them."
 msgstr "Members can offer changes. You or an organization admin approve them."
@@ -26083,6 +26187,15 @@ msgstr "Members can suggest changes"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members can use it. Organization owners and admins can still edit it."
 msgstr "Members can use it. Organization owners and admins can still edit it."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Members can work from anywhere"
+msgstr "Members can work from anywhere"
+
+#. placeholder {0}: hoursLabel(hours)
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Members now sign in again after {0}"
+msgstr "Members now sign in again after {0}"
 
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Members of {organizationName} can attach this collection and the AI can cite it for them. Only you can change it."
@@ -26112,6 +26225,14 @@ msgstr "Members who are signed in another way have to sign in again right away. 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Members who are signed in without a second factor are asked for one right away."
 msgstr "Members who are signed in without a second factor are asked for one right away."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Members who are somewhere else are stopped right away, and so are their API keys and paired computers there. The phone app and the browser extension sign them out."
+msgstr "Members who are somewhere else are stopped right away, and so are their API keys and paired computers there. The phone app and the browser extension sign them out."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Members who signed in longer ago have to sign in again right away. Work they have running goes on."
+msgstr "Members who signed in longer ago have to sign in again right away. Work they have running goes on."
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Members with an address of a verified domain can sign in no other way. Everyone else needs two-factor sign-in. An owner can still use two-factor, in case your identity provider is down."
@@ -29502,6 +29623,10 @@ msgstr "Not everything could be read"
 msgid "Not found"
 msgstr "Not found"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Not from this network"
+msgstr "Not from this network"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Not in your account"
 msgstr "Not in your account"
@@ -30283,6 +30408,10 @@ msgstr "Only if your provider sends the email address under another name than \"
 msgid "Only in one run"
 msgstr "Only in one run"
 
+#: src/features/organization-security/lib/describe-audit.ts
+msgid "only listed addresses"
+msgstr "only listed addresses"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Only listed tools"
 msgstr "Only listed tools"
@@ -30710,6 +30839,7 @@ msgstr "Open run chat"
 msgid "Open search"
 msgstr "Open search"
 
+#: src/features/organization-security/components/access-limits-card.tsx
 #: src/features/organization-security/components/own-sign-in-first.tsx
 msgid "Open security settings"
 msgstr "Open security settings"
@@ -33861,6 +33991,10 @@ msgstr "Public"
 msgid "Public Access"
 msgstr "Public Access"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Public IP addresses or ranges, one per line, such as 203.0.113.0/24. Requests from anywhere else are refused, also with API keys and from paired computers. Leave it empty to allow every address."
+msgstr "Public IP addresses or ranges, one per line, such as 203.0.113.0/24. Requests from anywhere else are refused, also with API keys and from paired computers. Leave it empty to allow every address."
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Public key from the Discord Developer Portal for signature verification"
 msgstr "Public key from the Discord Developer Portal for signature verification"
@@ -36976,6 +37110,10 @@ msgstr "Save 25%"
 msgid "Save a copy"
 msgstr "Save a copy"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Save addresses"
+msgstr "Save addresses"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
 msgstr "Save Alert"
@@ -38504,6 +38642,10 @@ msgstr "Servers over SSH"
 msgid "Service"
 msgstr "Service"
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Session length and network"
+msgstr "Session length and network"
+
 #: src/features/admin/components/audit-log-card.tsx
 msgid "Session Revocations"
 msgstr "Session Revocations"
@@ -39259,12 +39401,17 @@ msgid "Sign In"
 msgstr "Sign In"
 
 #: src/features/auth/components/auth/signed-out.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Sign in again"
 msgstr "Sign in again"
 
 #: src/lib/toast.ts
 msgid "Sign In Again"
 msgstr "Sign In Again"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Sign in again after"
+msgstr "Sign in again after"
 
 #: src/features/chat/host/host-send-errors.ts
 msgid "Sign in again to send."
@@ -39453,6 +39600,10 @@ msgstr "Sign-in security"
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "Sign-ins and credentials"
 msgstr "Sign-ins and credentials"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Sign-ins last as long as they are used"
+msgstr "Sign-ins last as long as they are used"
 
 #: src/features/layout/components/nav-user.tsx
 msgid "Sign-out failed. Please try again."
@@ -51717,6 +51868,10 @@ msgstr "You are acting as this account, so saving changes the text without locki
 msgid "You are adding documents too quickly. Wait a moment and try again."
 msgstr "You are adding documents too quickly. Wait a moment and try again."
 
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "You are at {place} now."
+msgstr "You are at {place} now."
+
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 msgid "You are browsing as a guest. Sign in with the email address this invitation was sent to."
 msgstr "You are browsing as a guest. Sign in with the email address this invitation was sent to."
@@ -51745,6 +51900,10 @@ msgstr "You are no longer a member of this chat's organization, so its agent can
 #: src/features/chat/sharing/organization-share.tsx
 msgid "You are not a member of this chat's organization."
 msgstr "You are not a member of this chat's organization."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "You are not at one of these addresses yourself, so the list would lock you out. Add the address you are at now."
+msgstr "You are not at one of these addresses yourself, so the list would lock you out. Add the address you are at now."
 
 #: src/features/auth/lib/sso-sign-in.ts
 msgid "You are not in this organization. Ask one of its owners to invite you."
@@ -51870,6 +52029,10 @@ msgstr "You declined this check. The agent will not use this site again in this 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "You do not want this? Leave {organizationName} and keep using Neore on your own."
 msgstr "You do not want this? Leave {organizationName} and keep using Neore on your own."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You do not want this? Leave {organizationName} from inside its network, or ask one of its owners to remove you."
+msgstr "You do not want this? Leave {organizationName} from inside its network, or ask one of its owners to remove you."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
@@ -52019,6 +52182,10 @@ msgstr "You see how many chats were found, and the first ten. You can close the 
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "You see how many chats would be deleted, never whose they are or what they are called."
 msgstr "You see how many chats would be deleted, never whose they are or what they are called."
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "You signed in longer ago than that, so your own sign-in would end now. Sign out, sign in again and set it then."
+msgstr "You signed in longer ago than that, so your own sign-in would end now. Sign out, sign in again and set it then."
 
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
@@ -52267,8 +52434,12 @@ msgid "Your comments were written on an earlier version of this change. They are
 msgstr "Your comments were written on an earlier version of this change. They are posted against that version, and the lines shown below may have moved."
 
 #: src/features/organization-security/components/scim-card.tsx
-msgid "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away."
-msgstr "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away."
+#~ msgid "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away."
+#~ msgstr "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore right away."
+
+#: src/features/organization-security/components/scim-card.tsx
+msgid "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore within seconds."
+msgstr "Your company directory, such as Okta or Microsoft Entra, tells Neore who works for you. People it lists can join; people it removes lose access to Neore within seconds."
 
 #: src/features/organization-security/components/join-offer-card.tsx
 msgid "Your company is on Neore"
@@ -52593,6 +52764,10 @@ msgstr "Your overview could not be loaded."
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Your own"
 msgstr "Your own"
+
+#: src/features/organization-security/components/access-limits-card.tsx
+msgid "Your own account has no second factor, so a wrong list would lock you out. Set it up first."
+msgstr "Your own account has no second factor, so a wrong list would lock you out. Set it up first."
 
 #: src/features/organization-security/components/own-sign-in-first.tsx
 msgid "Your own account has no second factor, so this would lock you out. Set it up first."

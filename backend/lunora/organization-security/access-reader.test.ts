@@ -4,8 +4,8 @@ import { ACCESS_DDL, createSqliteD1 } from "../../test/sqlite-d1";
 import type { AccessReader } from "./access-reader";
 import { accessReaderFor, AccessUnavailableError, createAccessReader, FACTS_TTL_MS } from "./access-reader";
 
-const SESSION = { kind: "session", sessionId: "s1", userId: "u1" } as const;
-const CREDENTIAL = { kind: "credential", userId: "u1" } as const;
+const SESSION = { address: "203.0.113.7", kind: "session", sessionId: "s1", userId: "u1" } as const;
+const CREDENTIAL = { address: "203.0.113.7", kind: "credential", userId: "u1" } as const;
 
 describe("the access reader", () => {
     let now: number;
@@ -14,7 +14,7 @@ describe("the access reader", () => {
 
     const joinWithRule = (rule: string | null = "strong") => {
         database.sqlite.exec(`INSERT INTO "member" VALUES ('m1', 'u1', 'org-1', 'member')`);
-        database.sqlite.prepare(`INSERT INTO "organizationSecurity" VALUES ('r1', 'org-1', ?)`).run(rule);
+        database.sqlite.prepare(`INSERT INTO "organizationSecurity" ("_id", "organizationId", "signInRule") VALUES ('r1', 'org-1', ?)`).run(rule);
     };
 
     beforeEach(() => {
@@ -93,6 +93,60 @@ describe("the access reader", () => {
         await expect(read(SESSION)).resolves.toStrictEqual({ status: "gone" });
     });
 
+    describe("the rules about where and when", () => {
+        const limit = (fields: { ipRanges?: string; sessionMaxHours?: number }) => {
+            joinWithRule(null);
+            database.sqlite
+                .prepare(`UPDATE "organizationSecurity" SET "ipRanges" = ?, "sessionMaxHours" = ?`)
+                .run(fields.ipRanges ?? null, fields.sessionMaxHours ?? null);
+        };
+
+        it("judges the address of each request, also while the rows are remembered", async () => {
+            limit({ ipRanges: `["203.0.113.0/24"]` });
+            await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
+
+            const reads = database.log.length;
+
+            await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
+            expect(database.log).toHaveLength(reads);
+            await expect(read({ ...SESSION, address: "198.51.100.1" })).resolves.toStrictEqual({
+                refusals: [{ organizationId: "org-1", organizationName: "Acme", reason: "ip_address" }],
+                status: "refused",
+            });
+            await expect(read({ ...CREDENTIAL, address: "198.51.100.1" })).resolves.toMatchObject({ status: "refused" });
+        });
+
+        it("lets an owner in from outside with the second factor the session holds", async () => {
+            limit({ ipRanges: `["8.8.8.0/24"]` });
+            database.sqlite.exec(`UPDATE "member" SET "role" = 'owner'; UPDATE "user" SET "twoFactorEnabled" = 1`);
+            await expect(read(SESSION)).resolves.toMatchObject({ refusals: [{ acceptsSecondFactor: true, reason: "ip_address" }] });
+
+            database.sqlite.prepare(`UPDATE "session" SET "secondFactorKind" = 'totp', "secondFactorAt" = ?`).run(now);
+            await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
+        });
+
+        it.each(["nonsense", "{}", "null", "[1]"])("lets nobody in by a list it cannot read (%s)", async (ipRanges) => {
+            limit({ ipRanges });
+
+            await expect(read(SESSION)).resolves.toMatchObject({ status: "refused" });
+        });
+
+        it("ends a sign-in by its own time, else by its session's start, also while the rows are remembered", async () => {
+            limit({ sessionMaxHours: 8 });
+            database.sqlite.prepare(`UPDATE "session" SET "createdAt" = ?, "expiresAt" = ?`).run(now, now + 100 * 3_600_000);
+            await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
+
+            database.sqlite.prepare(`UPDATE "session" SET "authenticatedAt" = ?`).run(now - 8 * 3_600_000 + 5);
+            now += FACTS_TTL_MS;
+            await expect(read(SESSION)).resolves.toMatchObject({ refusals: [{ reason: "session_expired" }] });
+
+            database.sqlite.prepare(`UPDATE "session" SET "authenticatedAt" = ?`).run(now - 8 * 3_600_000 + 5);
+            await expect(read(SESSION)).resolves.toStrictEqual({ status: "ok" });
+            now += 6;
+            await expect(read(SESSION)).resolves.toMatchObject({ status: "refused" });
+        });
+    });
+
     it("asks for the most it can check when a newer build stored a rule it does not know", async () => {
         joinWithRule("retina_scan");
 
@@ -123,7 +177,7 @@ describe("the access reader", () => {
             database.sqlite.exec(`UPDATE "session" SET "secondFactorKind" = 'totp'`);
             await expect(read(SESSION)).resolves.toStrictEqual(refusal);
             await expect(read(CREDENTIAL)).resolves.toStrictEqual(refusal);
-            await expect(read({ kind: "credential", userId: "u2" })).resolves.toStrictEqual({ status: "ok" });
+            await expect(read({ ...CREDENTIAL, userId: "u2" })).resolves.toStrictEqual({ status: "ok" });
         });
 
         it.each([

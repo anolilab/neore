@@ -128,6 +128,8 @@ const ERROR_TRANSLATIONS: Record<string, (t: TranslateFunction) => string> = {
     TOTP_NOT_ENABLED: (t) => t`TOTP not enabled`,
     TWO_FACTOR_CODE_EXPIRED: (t) => t`Two-factor code expired`,
     ORGANIZATION_ACCESS_REFUSED: (t) => t`Your organization asks for more before you can continue. Reload the page to see what.`,
+    OWNER_NEEDS_SECOND_FACTOR: (t) =>
+        t`Your organization allows access only from its own addresses. As its owner you need two-factor or a passkey to get in from elsewhere. Add another one first.`,
     RECENT_SIGN_IN_REQUIRED: (t) => t`Sign out and in again first, then set up two-factor right away.`,
     SECOND_FACTOR_REQUIRED: (t) => t`Confirm a two-factor code first.`,
     TWO_FACTOR_NOT_ENABLED: (t) => t`Two factor authentication is not enabled`,

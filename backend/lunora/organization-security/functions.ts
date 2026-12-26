@@ -19,6 +19,7 @@ import { AUDIT_SUPPORT_ACTOR } from "./audit-kinds";
 import { recordAuditEvent } from "./audit-record";
 import type { SecurityFeature } from "./features";
 import { isSecurityFeatureOn } from "./features";
+import { MAX_IP_RANGES } from "./ip-ranges";
 import type { AccessRefusal, SignInRule } from "./rules";
 import { INSTALLATION_SSO_METHOD } from "./rules";
 
@@ -28,6 +29,9 @@ const vSignInRule = v.union(v.literal("strong"), v.literal("sso"), v.null());
 const refusalsOf = (identity: Record<string, unknown> | null): AccessRefusal[] =>
     Array.isArray(identity?.accessRefusals) ? (identity.accessRefusals as AccessRefusal[]) : [];
 
+/** The address the Worker saw the caller's own web sign-in come from (`src/server.ts`), or `null`. */
+const addressIn = (identity: Record<string, unknown> | null): string | null => (typeof identity?.clientAddress === "string" ? identity.clientAddress : null);
+
 /**
  * Why the caller's sign-in may not use the account, and what they have to comply with. One of the few procedures a refused sign-in
  * can call (`REFUSED_CALLER_FUNCTIONS`, `refused-caller.ts`); an accepted one gets no refusals.
@@ -36,17 +40,26 @@ export const getMySignInStanding = authQuery
     .input({})
     .output(
         v.object({
+            /** Where this request came from: what an administrator has to add for the person to get in. */
+            address: v.union(v.string(), v.null()),
             email: v.string(),
             hasPassword: v.boolean(),
             refusals: v.array(
                 v.object({
-                    /** For `sso`: an owner may use a second factor instead. */
+                    /** For `sso` and `ip_address`: an owner may use a second factor instead. */
                     acceptsSecondFactor: v.optional(v.literal(true)),
                     organizationId: v.string(),
                     organizationName: v.string(),
                     /** The identity provider to sign in with, for `sso`. */
                     providerId: v.optional(v.string()),
-                    reason: v.union(v.literal("closed"), v.literal("sso"), v.literal("two_factor"), v.literal("two_factor_setup")),
+                    reason: v.union(
+                        v.literal("closed"),
+                        v.literal("ip_address"),
+                        v.literal("session_expired"),
+                        v.literal("sso"),
+                        v.literal("two_factor"),
+                        v.literal("two_factor_setup"),
+                    ),
                 }),
             ),
             twoFactorEnabled: v.boolean(),
@@ -59,10 +72,13 @@ export const getMySignInStanding = authQuery
             ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", userId) } }),
         ]);
 
+        const identity = await ctx.auth.getIdentity();
+
         return {
+            address: addressIn(identity),
             email: ctx.user.email,
             hasPassword: Boolean(account?.password),
-            refusals: refusalsOf(await ctx.auth.getIdentity()).map(({ acceptsSecondFactor, organizationId, organizationName, providerId, reason }) => {
+            refusals: refusalsOf(identity).map(({ acceptsSecondFactor, organizationId, organizationName, providerId, reason }) => {
                 return {
                     organizationId,
                     organizationName,
@@ -85,8 +101,13 @@ export const getOrganizationSecurity = authQuery
             canEdit: v.boolean(),
             /** People with an address of a proved domain may join by themselves; `false` for anyone but an owner. */
             domainJoin: v.boolean(),
+            /** The address ranges members may work from; empty when any will do, and for anyone but an owner. */
+            ipRanges: v.array(v.string()),
+            /** Whether members may work from certain addresses only. */
+            isAddressLimited: v.boolean(),
             organizationId: v.union(v.string(), v.null()),
             revision: v.number(),
+            sessionMaxHours: v.union(v.number(), v.null()),
             signInRule: vSignInRule,
         }),
     )
@@ -94,7 +115,17 @@ export const getOrganizationSecurity = authQuery
         const organization = ctx.user.activeOrganization;
 
         if (!organization) {
-            return { auditLogSince: null, canEdit: false, domainJoin: false, organizationId: null, revision: 0, signInRule: null };
+            return {
+                auditLogSince: null,
+                canEdit: false,
+                domainJoin: false,
+                ipRanges: [],
+                isAddressLimited: false,
+                organizationId: null,
+                revision: 0,
+                sessionMaxHours: null,
+                signInRule: null,
+            };
         }
 
         const row = await ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId: organization.id } });
@@ -105,8 +136,11 @@ export const getOrganizationSecurity = authQuery
             auditLogSince: canEdit ? (row?.auditLogSince ?? null) : null,
             canEdit,
             domainJoin: canEdit && row?.domainJoin === true,
+            ipRanges: canEdit ? (row?.ipRanges ?? []) : [],
+            isAddressLimited: row?.ipRanges !== undefined,
             organizationId: organization.id,
             revision: row?.revision ?? 0,
+            sessionMaxHours: row?.sessionMaxHours ?? null,
             signInRule: row?.signInRule ?? null,
         };
     });
@@ -115,16 +149,26 @@ export const getOrganizationSecurity = authQuery
 export const getSecurityFeatures = authAction
     .use(rateLimit("organization/security"))
     .input({})
-    .output(v.object({ auditLog: v.boolean(), domainJoin: v.boolean(), scim: v.boolean(), signInRule: v.boolean(), sso: v.boolean() }))
+    .output(
+        v.object({
+            accessLimits: v.boolean(),
+            auditLog: v.boolean(),
+            domainJoin: v.boolean(),
+            scim: v.boolean(),
+            signInRule: v.boolean(),
+            sso: v.boolean(),
+        }),
+    )
     .action(async ({ ctx }) => {
         const organization = ctx.user.activeOrganization;
 
         if (organization?.role !== "owner") {
-            return { auditLog: false, domainJoin: false, scim: false, signInRule: false, sso: false };
+            return { accessLimits: false, auditLog: false, domainJoin: false, scim: false, signInRule: false, sso: false };
         }
 
         const caller = { organizationId: organization.id, userId: ctx.user.userId };
-        const [auditLog, domainJoin, scim, signInRule, sso] = await Promise.all([
+        const [accessLimits, auditLog, domainJoin, scim, signInRule, sso] = await Promise.all([
+            isSecurityFeatureOn("accessLimits", caller),
             isSecurityFeatureOn("auditLog", caller),
             isSecurityFeatureOn("domainJoin", caller),
             isSecurityFeatureOn("scim", caller),
@@ -132,7 +176,7 @@ export const getSecurityFeatures = authAction
             isSecurityFeatureOn("sso", caller),
         ]);
 
-        return { auditLog, domainJoin, scim, signInRule, sso };
+        return { accessLimits, auditLog, domainJoin, scim, signInRule, sso };
     });
 
 /** The members who could not pass the sign-in rule today: no authenticator app, passkey or single sign-on on their account. */
@@ -182,6 +226,8 @@ const RULE_FEATURE: Readonly<Record<SignInRule, SecurityFeature>> = { sso: "sso"
 interface RuleChange {
     auditLog?: boolean;
     domainJoin?: boolean;
+    ipRanges?: string[];
+    sessionMaxHours?: number | null;
     signInRule?: SignInRule | null;
 }
 
@@ -206,6 +252,7 @@ const saveRuleChange = async (
     const identity = await ctx.auth.getIdentity();
 
     return await ctx.runMutation(internal.organization_security.settings.saveRules, {
+        address: addressIn(identity),
         expectedRevision: args.expectedRevision,
         organizationId: args.organizationId,
         rules,
@@ -226,6 +273,38 @@ export const setSignInRule = authAction
     .action(
         async ({ args, ctx }): Promise<{ revision: number }> =>
             await saveRuleChange(ctx, args, { signInRule: args.signInRule }, args.signInRule === null ? null : RULE_FEATURE[args.signInRule]),
+    );
+
+/**
+ * How long a sign-in of the active organization's members lasts, or `null` for as long as the session lives. Owner only. Sign-ins that are
+ * older end with it.
+ */
+export const setSessionLength = authAction
+    .use(refuseImpersonated("An organization's security rules cannot be changed while impersonating"))
+    .use(rateLimit("organization/security"))
+    .input({ expectedRevision: v.number(), organizationId: v.string().max(MAX_LENGTH.id), sessionMaxHours: v.union(v.number(), v.null()) })
+    .output(v.object({ revision: v.number() }))
+    .action(
+        async ({ args, ctx }): Promise<{ revision: number }> =>
+            await saveRuleChange(ctx, args, { sessionMaxHours: args.sessionMaxHours }, args.sessionMaxHours === null ? null : "accessLimits"),
+    );
+
+/**
+ * The address ranges the active organization's members may work from; an empty list lets them in from anywhere. Owner only, and only a list the
+ * owner's own request comes from: they cannot shut themselves out.
+ */
+export const setIpRanges = authAction
+    .use(refuseImpersonated("An organization's security rules cannot be changed while impersonating"))
+    .use(rateLimit("organization/security"))
+    .input({
+        expectedRevision: v.number(),
+        ipRanges: v.array(v.string().max(100)).max(MAX_IP_RANGES),
+        organizationId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(v.object({ revision: v.number() }))
+    .action(
+        async ({ args, ctx }): Promise<{ revision: number }> =>
+            await saveRuleChange(ctx, args, { ipRanges: args.ipRanges }, args.ipRanges.length === 0 ? null : "accessLimits"),
     );
 
 /** Start or stop keeping the active organization's audit log. Owner only. What was written stays readable until its 12 months are over. */
@@ -262,7 +341,13 @@ export const resetOrganizationSecurity = adminMutation
         }
 
         // The rules go; the audit log stays on and says that they went.
-        await ctx.db.patch("organizationSecurity", row._id, { revision: row.revision + 1, signInRule: null as never, updatedAt: ctx.now });
+        await ctx.db.patch("organizationSecurity", row._id, {
+            ipRanges: null as never,
+            revision: row.revision + 1,
+            sessionMaxHours: null as never,
+            signInRule: null as never,
+            updatedAt: ctx.now,
+        });
         await recordAuditEvent(ctx, args.organizationId, { actorId: AUDIT_SUPPORT_ACTOR, kind: "security.reset_by_support" });
         await createAuditLogEntry(ctx as never, {
             action: "organization.update",

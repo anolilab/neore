@@ -15,6 +15,7 @@ import { ssoRefusal, startSso } from "@/features/auth/lib/sso-sign-in";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import ConfirmSecondFactorDialog from "./confirm-second-factor-dialog";
 import SecondFactorCodeForm from "./second-factor-code-form";
 import SecondFactorSetup from "./second-factor-setup";
 
@@ -71,6 +72,7 @@ const AccessRefusedScreen = () => {
     const crpc = useCRPC();
     const { data, isError, refetch } = useQuery(crpc.organization_security.functions.getMySignInStanding.queryOptions({}, { live: false }));
     const [isLeaving, setIsLeaving] = useState(false);
+    const [isProving, setIsProving] = useState(false);
     const [error, setError] = useState<string>();
 
     const signOut = () => {
@@ -129,10 +131,21 @@ const AccessRefusedScreen = () => {
         );
     }
 
-    // What to do about a second factor: a code, or setting one up first. Nothing, where only the provider will do.
-    const forOwner = data.twoFactorEnabled ? "two_factor" : "two_factor_setup";
-    const forSso = acceptsSecondFactor ? forOwner : undefined;
-    const secondFactor = reason === "sso" ? forSso : reason;
+    if (reason === "session_expired") {
+        const signInAgain = () => {
+            const { hash, pathname, search } = globalThis.location;
+
+            navigate(`${basePath}/${viewPaths.SIGN_OUT}?${new URLSearchParams({ redirectTo: outboundDestination(`${pathname}${search}${hash}`) }).toString()}`);
+        };
+
+        return (
+            <PlainPage>
+                <PlainMessage action={<Button onClick={signInAgain}>{t`Sign in again`}</Button>} title={t`Sign in again`}>
+                    {t`${organizationName} asks its members to sign in again regularly, and your last sign-in is too long ago.`}
+                </PlainMessage>
+            </PlainPage>
+        );
+    }
 
     const leave = async () => {
         setError(undefined);
@@ -141,9 +154,94 @@ const AccessRefusedScreen = () => {
             await authClient.organization.leave({ fetchOptions: { throw: true }, organizationId });
             startAgain();
         } catch (error_) {
+            // From outside the organization's network a stolen sign-in could leave too: a code shows that it is the person.
+            if ((error_ as { error?: { code?: unknown } } | null)?.error?.code === "SECOND_FACTOR_REQUIRED") {
+                setIsProving(true);
+
+                return;
+            }
+
             setError(getLocalizedError({ error: error_, t }));
         }
     };
+
+    const leaving = (
+        <>
+            <div className="flex flex-col items-start gap-3">
+                <p className="text-muted-foreground max-w-[52ch] text-sm">
+                    {t`You do not want this? Leave ${organizationName} and keep using Neore on your own.`}
+                </p>
+                {error && (
+                    <Alert variant="destructive">
+                        <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                )}
+                <Button onClick={() => setIsLeaving(true)} variant="outline">{t`Leave organization`}</Button>
+            </div>
+            <ConfirmDialog
+                confirmLabel={t`Leave organization`}
+                description={t`You lose access to what ${organizationName} shares with you. An owner has to invite you again to come back.`}
+                destructive
+                onConfirm={() => {
+                    setIsLeaving(false);
+                    void leave();
+                }}
+                onOpenChange={setIsLeaving}
+                open={isLeaving}
+                title={t`Leave ${organizationName}?`}
+            />
+            <ConfirmSecondFactorDialog
+                description={t`Enter a code to leave ${organizationName} from here.`}
+                onConfirmed={async () => {
+                    setIsProving(false);
+                    await leave();
+                }}
+                onOpenChange={setIsProving}
+                open={isProving}
+            />
+        </>
+    );
+
+    if (reason === "ip_address") {
+        return (
+            <PlainPage action={<Button onClick={signOut} variant="ghost">{t`Sign out`}</Button>}>
+                <PlainMessage
+                    action={
+                        // An owner's way in is the code below.
+                        <Button onClick={startAgain} variant={acceptsSecondFactor && data.twoFactorEnabled ? "outline" : "default"}>{t`Try again`}</Button>
+                    }
+                    title={t`Not from this network`}
+                >
+                    {data.address === null
+                        ? t`${organizationName} allows access only from its own network. Connect to it, for example with the company's VPN, and try again.`
+                        : t`${organizationName} allows access only from its own network, and you are at ${data.address}. Connect to it, for example with the company's VPN, and try again.`}
+                </PlainMessage>
+                <div className="mt-8 flex flex-col gap-10">
+                    {acceptsSecondFactor && (
+                        <div className="flex flex-col gap-4">
+                            <p className="text-muted-foreground max-w-[52ch] text-sm">
+                                {data.twoFactorEnabled
+                                    ? t`As an owner you can get in from anywhere for an hour with a two-factor code, for example to correct the list of addresses.`
+                                    : t`As an owner you can get in from anywhere for an hour, for example to correct the list of addresses: sign out, and sign in with a passkey that checks your face, finger or PIN.`}
+                            </p>
+                            {data.twoFactorEnabled && <SecondFactorCodeForm onConfirmed={startAgain} />}
+                        </div>
+                    )}
+                    {!acceptsSecondFactor && data.twoFactorEnabled && leaving}
+                    {!acceptsSecondFactor && !data.twoFactorEnabled && (
+                        <p className="text-muted-foreground max-w-[52ch] text-sm">
+                            {t`You do not want this? Leave ${organizationName} from inside its network, or ask one of its owners to remove you.`}
+                        </p>
+                    )}
+                </div>
+            </PlainPage>
+        );
+    }
+
+    // What to do about a second factor: a code, or setting one up first. Nothing, where only the provider will do.
+    const forOwner = data.twoFactorEnabled ? "two_factor" : "two_factor_setup";
+    const forSso = acceptsSecondFactor ? forOwner : undefined;
+    const secondFactor = reason === "sso" ? forSso : reason;
 
     return (
         <PlainPage action={<Button onClick={signOut} variant="ghost">{t`Sign out`}</Button>}>
@@ -167,30 +265,8 @@ const AccessRefusedScreen = () => {
                 )}
                 {secondFactor === "two_factor" && <SecondFactorCodeForm onConfirmed={startAgain} />}
                 {secondFactor === "two_factor_setup" && <SecondFactorSetup hasPassword={data.hasPassword} onDone={startAgain} />}
-                <div className="flex flex-col items-start gap-3">
-                    <p className="text-muted-foreground max-w-[52ch] text-sm">
-                        {t`You do not want this? Leave ${organizationName} and keep using Neore on your own.`}
-                    </p>
-                    {error && (
-                        <Alert variant="destructive">
-                            <AlertDescription>{error}</AlertDescription>
-                        </Alert>
-                    )}
-                    <Button onClick={() => setIsLeaving(true)} variant="outline">{t`Leave organization`}</Button>
-                </div>
+                {leaving}
             </div>
-            <ConfirmDialog
-                confirmLabel={t`Leave organization`}
-                description={t`You lose access to what ${organizationName} shares with you. An owner has to invite you again to come back.`}
-                destructive
-                onConfirm={() => {
-                    setIsLeaving(false);
-                    void leave();
-                }}
-                onOpenChange={setIsLeaving}
-                open={isLeaving}
-                title={t`Leave ${organizationName}?`}
-            />
         </PlainPage>
     );
 };

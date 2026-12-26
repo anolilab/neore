@@ -10,7 +10,7 @@ import type { D1DatabaseLike } from "@lunora/d1";
 
 import { isOwnerRole } from "../auth/lib/owner-role";
 import { domainOfEmail } from "./domain-name";
-import type { AccessRefusal, OrganizationRules, SignIn } from "./rules";
+import type { AccessRefusal, OrganizationRules, SignIn, Use } from "./rules";
 import { INSTALLATION_SSO_METHOD, judgeSignIn, SIGN_IN_RULES } from "./rules";
 import { SSO_PROVIDER_PREFIX } from "./sso-provider";
 
@@ -40,11 +40,16 @@ export type AccessVerdict =
     | { status: "gone" }
     | { status: "ok" };
 
-/** Who asks: a session (a web sign-in, or an app's grant) by its row id, or a credential of the account that has none. */
-export type AccessSubject =
-    | { kind: "credential"; userId: string }
-    /** `twoFactorEnabled: false` asks how the sign-in would stand once the person turned two-factor off. */
-    | { kind: "session"; sessionId: string; twoFactorEnabled?: false; userId: string };
+/**
+ * Who asks: a session (a web sign-in, or an app's grant) by its row id, or a credential of the account that has none. And from where, by
+ * `Use["address"]` (`rules.ts`): there is no default, so a new caller has to say.
+ */
+export type AccessSubject = Pick<Use, "address"> &
+    (
+        | { kind: "credential"; userId: string }
+        /** `twoFactorEnabled: false` asks how the sign-in would stand once the person turned two-factor off. */
+        | { kind: "session"; sessionId: string; twoFactorEnabled?: false; userId: string }
+    );
 
 interface AccountRow {
     banExpires: number | string | null;
@@ -58,8 +63,11 @@ interface AccountRow {
 }
 
 interface SessionRow extends AccountRow {
+    authenticatedAt: number | null;
+    createdAt: number | string;
     expiresAt: number | string;
     impersonatedBy: string | null;
+    secondFactorAt: number | null;
     secondFactorKind: string | null;
     signInMethod: string | null;
     ssoOrganizationId: string | null;
@@ -72,9 +80,12 @@ interface CredentialRow extends AccountRow {
 }
 
 interface RulesRow {
+    /** A JSON array. */
+    ipRanges: string | null;
     organizationId: string;
     organizationName: string;
     role: string;
+    sessionMaxHours: number | null;
     signInRule: string | null;
     ssoDomains: string | null;
     ssoProviderId: string | null;
@@ -107,11 +118,11 @@ const CLOSED_BY_SQL = `(SELECT json_object('id', o."id", 'name', o."name") FROM 
 
 const ACCOUNT_COLUMNS = `${CLOSED_BY_SQL}, u."banned", u."banExpires", u."banReason", u."email", u."role", u."twoFactorEnabled"`;
 
-const SESSION_SQL = `SELECT s."expiresAt", s."impersonatedBy", s."signInMethod", s."secondFactorKind", s."ssoOrganizationId", ${ACCOUNT_COLUMNS} FROM "session" s JOIN "user" u ON u."id" = s."userId" WHERE s."id" = ? AND s."userId" = ? LIMIT 1`;
+const SESSION_SQL = `SELECT s."expiresAt", s."createdAt", s."authenticatedAt", s."impersonatedBy", s."signInMethod", s."secondFactorAt", s."secondFactorKind", s."ssoOrganizationId", ${ACCOUNT_COLUMNS} FROM "session" s JOIN "user" u ON u."id" = s."userId" WHERE s."id" = ? AND s."userId" = ? LIMIT 1`;
 
 const CREDENTIAL_SQL = `SELECT ${ACCOUNT_COLUMNS}, EXISTS (SELECT 1 FROM "passkey" p WHERE p."userId" = u."id") AS "hasPasskey", EXISTS (SELECT 1 FROM "account" a WHERE a."userId" = u."id" AND a."providerId" = '${INSTALLATION_SSO_METHOD}') AS "hasInstallationSso", (SELECT group_concat(a."providerId") FROM "account" a WHERE a."userId" = u."id" AND a."providerId" LIKE '${SSO_PROVIDER_PREFIX}%') AS "ssoProviderIds" FROM "user" u WHERE u."id" = ? LIMIT 1`;
 
-const RULES_SQL = `SELECT r."organizationId", r."signInRule", o."name" AS "organizationName", m."role", p."providerId" AS "ssoProviderId", p."domain" AS "ssoDomains" FROM "member" m JOIN "organizationSecurity" r ON r."organizationId" = m."organizationId" JOIN "organization" o ON o."id" = m."organizationId" LEFT JOIN "ssoProvider" p ON p."organizationId" = m."organizationId" AND p."domainVerified" = 1 WHERE m."userId" = ?`;
+const RULES_SQL = `SELECT r."organizationId", r."signInRule", r."ipRanges", r."sessionMaxHours", o."name" AS "organizationName", m."role", p."providerId" AS "ssoProviderId", p."domain" AS "ssoDomains" FROM "member" m JOIN "organizationSecurity" r ON r."organizationId" = m."organizationId" JOIN "organization" o ON o."id" = m."organizationId" LEFT JOIN "ssoProvider" p ON p."organizationId" = m."organizationId" AND p."domainVerified" = 1 WHERE m."userId" = ?`;
 
 const closedByOf = (stored: string): { organizationId: string; organizationName: string } => {
     const { id, name } = JSON.parse(stored) as { id: string; name: string };
@@ -140,6 +151,17 @@ export const ruleOf = (stored: string | null): OrganizationRules["signInRule"] =
     return SIGN_IN_RULES.find((rule) => rule === stored) ?? "strong";
 };
 
+/** A stored list this build cannot read lets nobody in. */
+const rangesOf = (stored: string): string[] => {
+    try {
+        const ranges = JSON.parse(stored) as unknown;
+
+        return Array.isArray(ranges) ? ranges.filter((range) => typeof range === "string") : [];
+    } catch {
+        return [];
+    }
+};
+
 const readFacts = async (database: AccessDatabase, subject: AccessSubject): Promise<Facts | null> => {
     const rules = database.prepare(RULES_SQL).bind(subject.userId).all<RulesRow>();
 
@@ -155,6 +177,9 @@ const readFacts = async (database: AccessDatabase, subject: AccessSubject): Prom
                   signIn: {
                       impersonated: Boolean(row.impersonatedBy),
                       kind: "session",
+                      // An older session has no time of its own: its row's start is when it was made.
+                      startedAt: row.authenticatedAt ?? timeOf(row.createdAt),
+                      ...(row.secondFactorAt !== null && { secondFactorAt: row.secondFactorAt }),
                       ...((row.secondFactorKind === "passkey" || row.secondFactorKind === "totp") && { secondFactorKind: row.secondFactorKind }),
                       ...(row.signInMethod !== null && { signInMethod: row.signInMethod }),
                       ...(row.ssoOrganizationId !== null && { ssoOrganizationId: row.ssoOrganizationId }),
@@ -185,6 +210,8 @@ const rulesOf = (row: RulesRow): OrganizationRules => {
         isOwner: isOwnerRole(row.role),
         organizationId: row.organizationId,
         organizationName: row.organizationName,
+        ...(row.ipRanges !== null && { ipRanges: rangesOf(row.ipRanges) }),
+        ...(row.sessionMaxHours !== null && { sessionMaxHours: row.sessionMaxHours }),
         ...(signInRule !== undefined && { signInRule }),
         ...(row.ssoProviderId !== null && row.ssoDomains !== null && { sso: { domains: row.ssoDomains.split(","), providerId: row.ssoProviderId } }),
     };
@@ -196,7 +223,9 @@ const isLive = (expiresAt: number | undefined, now: number): boolean => expiresA
 /** A suspension without an end, or with one that cannot be read, holds. */
 const hasEnded = (end: number | undefined, now: number): boolean => end !== undefined && end < now;
 
-export const judgeFacts = (facts: Facts | null, now: number): AccessVerdict => {
+export const judgeFacts = (facts: Facts | null, use: Use): AccessVerdict => {
+    const { now } = use;
+
     if (facts === null || !isLive(facts.expiresAt, now)) {
         return { status: "gone" };
     }
@@ -207,7 +236,7 @@ export const judgeFacts = (facts: Facts | null, now: number): AccessVerdict => {
         return { status: "banned", ...(account.banReason !== undefined && { reason: account.banReason }) };
     }
 
-    const refusals = judgeSignIn(facts.rules, facts.signIn, account);
+    const refusals = judgeSignIn(facts.rules, facts.signIn, account, use);
 
     return refusals.length > 0 ? { refusals, status: "refused" } : { status: "ok" };
 };
@@ -219,12 +248,16 @@ export const createAccessReader = (database: AccessDatabase, now: () => number =
     const cache = new Map<string, { facts: Facts; readAt: number }>();
 
     return async (subject) => {
+        // The rows are remembered, the address is not: it is another question with every request.
+        const useNow = (): Use => {
+            return { address: subject.address, now: now() };
+        };
         const key = subject.kind === "session" ? `s\n${subject.sessionId}\n${subject.userId}` : `c\n${subject.userId}`;
         const supposed = subject.kind === "session" && subject.twoFactorEnabled === false;
         const hit = supposed ? undefined : cache.get(key);
 
         if (hit !== undefined && hit.readAt + FACTS_TTL_MS > now()) {
-            const verdict = judgeFacts(hit.facts, now());
+            const verdict = judgeFacts(hit.facts, useNow());
 
             if (verdict.status === "ok") {
                 return verdict;
@@ -240,10 +273,10 @@ export const createAccessReader = (database: AccessDatabase, now: () => number =
         }
 
         if (supposed) {
-            return judgeFacts(facts && { ...facts, account: { ...facts.account, twoFactorEnabled: false } }, now());
+            return judgeFacts(facts && { ...facts, account: { ...facts.account, twoFactorEnabled: false } }, useNow());
         }
 
-        const verdict = judgeFacts(facts, now());
+        const verdict = judgeFacts(facts, useNow());
 
         cache.delete(key);
 

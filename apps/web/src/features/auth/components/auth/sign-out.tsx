@@ -44,8 +44,11 @@ const SignOut = () => {
         // A full load of sign-in, not a reload: reloading `/auth/sign-out` would
         // mount this view again and sign out in a loop. A full load (rather than
         // a router navigation) also drops every client cache of the old session.
-        const signInPath = `${basePath}/${viewPaths.SIGN_IN}`;
-        const wasChosen = new URLSearchParams(globalThis.location.search).has(SIGN_OUT_CHOSEN);
+        const query = new URLSearchParams(globalThis.location.search);
+        // Whoever has to sign in again goes back to their page. The sign-in form judges the destination, as in any link to it.
+        const destination = query.get("redirectTo");
+        const signInPath = `${basePath}/${viewPaths.SIGN_IN}${destination ? `?${new URLSearchParams({ redirectTo: destination }).toString()}` : ""}`;
+        const wasChosen = query.has(SIGN_OUT_CHOSEN);
 
         // An error leaves too: after account deletion the server may already
         // have dropped the session, and a spinner forever helps nobody.

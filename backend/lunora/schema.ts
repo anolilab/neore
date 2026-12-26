@@ -3026,9 +3026,13 @@ export const schema = defineSchema({
         auditLogSince: v.optional(v.number()),
         /** People with an address of a proved domain may join by themselves (`auth/domain-join.ts`). */
         domainJoin: v.optional(v.boolean()),
+        /** The address ranges members may work from, as `organization-security/ip-ranges.ts#canonicalRange` writes them. */
+        ipRanges: v.optional(v.array(v.string())),
         organizationId: v.string(),
         // Moves on every write, so a screen never overwrites a change it did not see.
         revision: v.number(),
+        /** How many hours a sign-in is good for. */
+        sessionMaxHours: v.optional(v.number()),
         /** `strong`: a second factor or single sign-on. `sso`: the organization's own identity provider. */
         signInRule: v.optional(v.union(v.literal("strong"), v.literal("sso"))),
         updatedAt: v.number(),

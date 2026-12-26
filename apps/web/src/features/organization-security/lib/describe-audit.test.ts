@@ -36,10 +36,11 @@ describe("what an audit event says", () => {
     });
 
     it("tells what it was and became, and how a sign-in was proved", () => {
-        expect(auditDetail({ from: "member", to: "admin" }, translate)).toBe("member → admin");
-        expect(auditDetail({ to: "password+second_factor+app:mobile" }, translate)).toBe("password, second factor, phone app");
-        expect(auditDetail({ to: "permissionCap,models" }, translate)).toBe("permissionCap, models");
-        expect(auditDetail({}, translate)).toBeUndefined();
+        expect(auditDetail({ from: "member", kind: "member.role_changed", to: "admin" }, translate)).toBe("member → admin");
+        expect(auditDetail({ kind: "session.started", to: "password+second_factor+app:mobile" }, translate)).toBe("password, second factor, phone app");
+        expect(auditDetail({ kind: "policy.changed", to: "permissionCap,models" }, translate)).toBe("permissionCap, models");
+        expect(auditDetail({ kind: "sso.added" }, translate)).toBeUndefined();
+        expect(auditDetail({ from: "none", kind: "security.ip_ranges_changed", to: "listed" }, translate)).toBe("not set → only listed addresses");
     });
 
     it("names people, support, the system and an erased account", () => {

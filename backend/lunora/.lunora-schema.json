@@ -19019,6 +19019,18 @@
           "optional": true,
           "unique": false
         },
+        "ipRanges": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
         "organizationId": {
           "kind": "string",
           "nullable": false,
@@ -19029,6 +19041,12 @@
           "kind": "number",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "sessionMaxHours": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "signInRule": {

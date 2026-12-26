@@ -134,6 +134,7 @@ export const judgeAccount = async (ctx: Pick<QueryCtx, "db" | "now">, userId: st
                 ssoProviderIds: providerIds,
             },
         },
-        ctx.now,
+        // Nobody is asking from anywhere: this is work for a person who is not there.
+        { address: undefined, now: ctx.now },
     );
 };

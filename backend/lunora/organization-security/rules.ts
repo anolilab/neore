@@ -5,6 +5,7 @@
  * The rules hold for the whole account, not only while the organization is the active one: a member's own chats of the
  * organization live among their other chats, so a sign-in that may read the account may read them.
  */
+import { isInRanges } from "./ip-ranges";
 
 /** `strong`: a second factor, or single sign-on. `sso`: the organization's own single sign-on, for the addresses it covers. */
 export const SIGN_IN_RULES = ["strong", "sso"] as const;
@@ -13,10 +14,14 @@ export type SignInRule = (typeof SIGN_IN_RULES)[number];
 
 /** The rules of one organization the person belongs to. */
 export interface OrganizationRules {
+    /** Where requests may come from (`ip-ranges.ts`). Unset: anywhere. */
+    ipRanges?: ReadonlyArray<string>;
     /** The person owns the organization: what lets them in with a second factor when its identity provider is out of order. */
     isOwner?: boolean;
     organizationId: string;
     organizationName: string;
+    /** How long a sign-in is good for, in hours, whatever is done with it. Unset: as long as its session lives. */
+    sessionMaxHours?: number;
     signInRule?: SignInRule;
     /** The organization's working identity provider, and the domains it signs in. Unset: it has none, and `sso` asks for `strong` instead. */
     sso?: { domains: ReadonlyArray<string>; providerId: string };
@@ -32,10 +37,13 @@ export const INSTALLATION_SSO_METHOD = "oidc";
 export interface SessionSignIn {
     impersonated: boolean;
     kind: "session";
+    secondFactorAt?: number;
     secondFactorKind?: SecondFactorKind;
     signInMethod?: string;
     /** The organization whose own identity provider made it. */
     ssoOrganizationId?: string;
+    /** When the person signed in. An app's grant has the time of the sign-in that approved it. */
+    startedAt: number;
 }
 
 /**
@@ -54,11 +62,27 @@ export interface CredentialSignIn {
 
 export type SignIn = CredentialSignIn | SessionSignIn;
 
-/** `closed`: the organization's directory closed the account, and nothing the person does opens it. `sso`: sign in through the organization's identity provider. `two_factor`: enter a code. `two_factor_setup`: no second factor is set up yet. */
-export type AccessRefusalReason = "closed" | "sso" | "two_factor" | "two_factor_setup";
+/**
+ * Where and when it is used. `address`: where the request came from; `null` when that cannot be known, which no address rule lets in; `undefined`
+ * when there is no request of the person's to ask about (a message from a messenger, a check in the background).
+ */
+export interface Use {
+    address: string | null | undefined;
+    now: number;
+}
+
+/** How long an owner may work from outside the organization's addresses after a second factor: enough to correct a wrong list. */
+export const OWNER_AWAY_MS = 60 * 60 * 1000;
+
+/**
+ * `closed`: the organization's directory closed the account, and nothing the person does opens it. `ip_address`: not from here.
+ * `session_expired`: sign in again. `sso`: sign in through the organization's identity provider. `two_factor`: enter a code. `two_factor_setup`:
+ * no second factor is set up yet.
+ */
+export type AccessRefusalReason = "closed" | "ip_address" | "session_expired" | "sso" | "two_factor" | "two_factor_setup";
 
 export interface AccessRefusal {
-    /** For `sso`: a second factor does as well, because the person owns the organization and its provider may be down. */
+    /** A second factor lets the person in all the same, because they own the organization: for `sso` its provider may be down, for `ip_address` its list may be wrong. */
     acceptsSecondFactor?: true;
     organizationId: string;
     organizationName: string;
@@ -72,6 +96,8 @@ export const ORGANIZATION_ACCESS_REFUSED = "ORGANIZATION_ACCESS_REFUSED";
 
 const REFUSAL_MESSAGES: Record<AccessRefusalReason, (organization: string) => string> = {
     closed: (organization) => `${organization} has closed this account. Ask its administrator.`,
+    ip_address: (organization) => `${organization} allows access only from its own network. Connect to it to continue.`,
+    session_expired: (organization) => `${organization} asks its members to sign in again regularly. Sign in again to continue.`,
     sso: (organization) => `${organization} requires its own single sign-on. Sign in with it to continue.`,
     two_factor: (organization) => `${organization} requires two-factor sign-in. Confirm it with a code to continue.`,
     two_factor_setup: (organization) => `${organization} requires two-factor sign-in. Set it up on your account to continue.`,
@@ -115,8 +141,40 @@ const isThroughSsoOf = (signIn: SignIn, rules: OrganizationRules, account: Judge
 const isInstallationSso = (signIn: SignIn): boolean =>
     signIn.kind === "session" ? signIn.signInMethod === INSTALLATION_SSO_METHOD : signIn.hasInstallationSso;
 
-/** What one organization's rule still asks of the sign-in, or `null`. */
-const judgeRule = (rules: OrganizationRules, signIn: SignIn, account: JudgedAccount): Omit<AccessRefusal, "organizationId" | "organizationName"> | null => {
+type Refusal = Omit<AccessRefusal, "organizationId" | "organizationName">;
+
+/** Whether the request comes from where the organization lets its members in from. */
+const judgeAddress = ({ ipRanges, isOwner }: OrganizationRules, signIn: SignIn, account: JudgedAccount, { address, now }: Use): Refusal | null => {
+    if (ipRanges === undefined || address === undefined || (address !== null && isInRanges(address, ipRanges))) {
+        return null;
+    }
+
+    // An owner has a way back in when the list is wrong, or the office has moved. A computer or an API key of theirs has none.
+    if (isOwner !== true || signIn.kind === "credential") {
+        return { reason: "ip_address" };
+    }
+
+    if (hasSecondFactor(signIn, account) && now - (signIn.secondFactorAt ?? 0) <= OWNER_AWAY_MS) {
+        return null;
+    }
+
+    return { acceptsSecondFactor: true, reason: "ip_address" };
+};
+
+/** Whether the sign-in is younger than the organization asks. A key or a computer never signs in, so it has no age. */
+const isTooOld = ({ sessionMaxHours }: OrganizationRules, signIn: SignIn, { now }: Use): boolean => {
+    if (sessionMaxHours === undefined || signIn.kind === "credential") {
+        return false;
+    }
+
+    const isYoung = now - signIn.startedAt <= sessionMaxHours * 60 * 60 * 1000;
+
+    // Asked this way round, a start that cannot be read is too old.
+    return !isYoung;
+};
+
+/** What one organization's sign-in rule still asks of the sign-in, or `null`. */
+const judgeRule = (rules: OrganizationRules, signIn: SignIn, account: JudgedAccount): Refusal | null => {
     const { signInRule, sso } = rules;
 
     if (signInRule === undefined || isThroughSsoOf(signIn, rules, account)) {
@@ -140,7 +198,7 @@ const judgeRule = (rules: OrganizationRules, signIn: SignIn, account: JudgedAcco
 };
 
 /** Why this sign-in may not use the account, one entry per organization that refuses it; empty when none does. */
-export const judgeSignIn = (rules: ReadonlyArray<OrganizationRules>, signIn: SignIn, account: JudgedAccount): AccessRefusal[] => {
+export const judgeSignIn = (rules: ReadonlyArray<OrganizationRules>, signIn: SignIn, account: JudgedAccount, use: Use): AccessRefusal[] => {
     // An administrator of the installation acting as the person: their own access, not a sign-in of the member's.
     if (signIn.kind === "session" && signIn.impersonated) {
         return [];
@@ -151,7 +209,9 @@ export const judgeSignIn = (rules: ReadonlyArray<OrganizationRules>, signIn: Sig
     }
 
     return rules.flatMap((organization) => {
-        const refusal = judgeRule(organization, signIn, account);
+        const refusal =
+            judgeAddress(organization, signIn, account, use) ??
+            (isTooOld(organization, signIn, use) ? { reason: "session_expired" as const } : judgeRule(organization, signIn, account));
 
         return refusal === null ? [] : [{ organizationId: organization.organizationId, organizationName: organization.organizationName, ...refusal }];
     });
