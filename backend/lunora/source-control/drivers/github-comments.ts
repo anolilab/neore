@@ -12,6 +12,7 @@ import { HostApiError } from "../origin-fetch";
 import { discard, parse, readJson } from "../response";
 import type { CursorPage, Discussion, PullRequestRef, ThreadComment } from "../types";
 import { COMMENT_CHANGED_REASON } from "../types";
+import { cutText } from "../../lib/cut-text";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
 import { newestAfter, toMs } from "./shared";
 
@@ -49,7 +50,7 @@ export const commentsOf = (nodes: unknown[], prefix = ""): ThreadComment[] =>
         return [
             {
                 authorLogin: data.author?.login ?? "ghost",
-                body: data.body.slice(0, COMMENT_MAX_CHARS),
+                body: cutText(data.body, COMMENT_MAX_CHARS),
                 ...(data.body.length > COMMENT_MAX_CHARS && { bodyTruncated: true as const }),
                 // The host also lets a maintainer rewrite other people's comments.
                 ...(data.viewerDidAuthor === true && data.viewerCanUpdate === true && { canEdit: true }),

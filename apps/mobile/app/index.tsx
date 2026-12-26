@@ -14,7 +14,8 @@ import { fill } from "@/chat/collections/text";
 import type { CollectionChange } from "@/chat/collections/use-collection-controls";
 import { useCollectionControls } from "@/chat/collections/use-collection-controls";
 import { useExpiring } from "@/chat/collections/use-expiring";
-import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
+import { forgetDeletedChats, forgetGoneChats, forgetUnlistedGoneChats } from "@/chat/gone-chats";
+import { lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import type { ListChanges } from "@/chat/list-changes";
 import { withListChanges, withRowsBack } from "@/chat/list-changes";
@@ -231,6 +232,16 @@ const ThreadList = () => {
     // Moves on with every first-page read: a page still coming from before it belongs to a list that is gone.
     const listRead = useRef(0);
 
+    /** Chats that are deleted leave the list, and a read that began before does not bring them back. */
+    const dropRows = useCallback((ids: ReadonlyArray<string>) => {
+        if (ids.length === 0) {
+            return;
+        }
+
+        markRemoved(removedAt.current, ids);
+        setThreads((current) => current.filter((thread) => !ids.includes(thread.id)));
+    }, []);
+
     useEffect(() => {
         if (status !== "signed-in") {
             return undefined;
@@ -321,6 +332,17 @@ const ThreadList = () => {
                     setIsDone(result.page.isDone);
                     reportRead("succeeded");
 
+                    // A chat deleted elsewhere is missing from the list, which proves it only for a list read to its end: the server is asked.
+                    settleQuietly(async () =>
+                        dropRows(
+                            await forgetUnlistedGoneChats(
+                                getClient(),
+                                { cache, userId },
+                                result.page.rows.map((thread) => thread.id),
+                            ),
+                        ),
+                    );
+
                     // Last, so the list paints without it: until it answers, no chat has settled.
                     const inputs = await settleRead;
 
@@ -348,7 +370,7 @@ const ThreadList = () => {
         return () => {
             isCancelled = true;
         };
-    }, [cache, hasToken, refreshTick, reportRead, rereadTick, setReadAt, status]);
+    }, [cache, dropRows, hasToken, refreshTick, reportRead, rereadTick, setReadAt, status, userId]);
 
     // The list is in front on launch, so this is where the last chat reopens: once per launch. A chat opened from a link
     // claims the launch first (see the chat screen), so the list does not reopen one after it.
@@ -521,30 +543,6 @@ const ThreadList = () => {
         settleQuietly(cache?.saveThreads(saved));
     };
 
-    // Nothing of a deleted chat stays to reopen. A cache that cannot forget is pruned by the next complete list read.
-    const forgetDeleted = async (ids: ReadonlyArray<string>) => {
-        await withCatch(
-            async () => {
-                // Refused first: a cache write that fails must not leave the deleted chat's prompts to reopen.
-                for (const id of ids) {
-                    returnedPrompts.forget(id, undefined, { isGone: true });
-                }
-
-                await cache?.forgetThreads(ids);
-            },
-            () => undefined,
-        );
-
-        if (userId) {
-            await withCatch(
-                async () => {
-                    await Promise.all(ids.map((threadId) => forgetLastThread({ threadId, userId })));
-                },
-                () => undefined,
-            );
-        }
-    };
-
     const settleSnooze = (ids: ReadonlyArray<string>, until: SnoozeEnd | undefined) => {
         const at = Date.now();
         const snooze = { ...snoozeColumnsOf(until, at), snoozeWake: undefined };
@@ -600,10 +598,13 @@ const ThreadList = () => {
 
         if (action.kind === "snooze" || action.kind === "unsnooze") {
             settleSnooze(done, action.kind === "snooze" ? action.until : undefined);
-        }
+        } else if (action.kind === "delete") {
+            if (done.length > 0) {
+                await forgetDeletedChats({ cache, userId }, done);
+            }
 
-        if (action.kind === "delete" && done.length > 0) {
-            await forgetDeleted(done);
+            // A chat it could not delete may be gone already, deleted elsewhere: then it leaves this phone as well.
+            settleQuietly(async () => dropRows(await forgetGoneChats(getClient(), { cache, userId }, result.failed)));
         }
 
         // Which chats a short delete left is not known: the server's list is read again.

@@ -174,4 +174,10 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         { keywords: [msg`cookies`, msg`tracking`, msg`analytics`], label: msg`Consent Preferences` },
         { keywords: [msg`terms`, msg`legal`], label: msg`Privacy Policy` },
     ],
+    "privacy-shared": [
+        {
+            keywords: [msg`public link`, msg`share`, msg`revoke`, msg`invite`, msg`access`, msg`published`, msg`snapshot`],
+            label: msg`Stop sharing`,
+        },
+    ],
 };

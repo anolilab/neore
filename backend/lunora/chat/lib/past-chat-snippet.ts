@@ -1,5 +1,6 @@
 import { neutraliseMemoryText } from "@neore/ai/prompts";
 
+import { codePointBoundary } from "../../lib/cut-text";
 import { firstTermIndex } from "./search-terms";
 
 /** Most hits one past-chat search returns; the tool's `limit` is clamped to it. */
@@ -19,19 +20,6 @@ const BREAK_AT_END_RE = /[\s\p{Cc}]$/u;
 const INVISIBLE_RE = /\p{Cf}/gu;
 // Characters the cut may end on without halving a word, read from the window's edge inwards.
 const WORD_EDGE = 24;
-
-/**
- * `index` moved off the middle of a surrogate pair: back before the pair for a cut's end, past it for a cut's start, so an
- * emoji is kept whole or dropped whole. `length` and `slice` count UTF-16 units, so a plain cut can halve one.
- */
-export const codePointBoundary = (text: string, index: number, side: "end" | "start"): number => {
-    // A code point past U+FFFF starting just before `index` is a pair whose second half `index` would cut off.
-    if (index <= 0 || index >= text.length || (text.codePointAt(index - 1) ?? 0) <= 0xff_ff) {
-        return index;
-    }
-
-    return side === "end" ? index - 1 : index + 1;
-};
 
 /** The text on one line, made safe as data by the memory block's sanitiser (`neutraliseMemoryText`), runs of spaces collapsed. */
 const oneLine = (text: string): string => neutraliseMemoryText(text).replaceAll(SPACES_RE, " ");

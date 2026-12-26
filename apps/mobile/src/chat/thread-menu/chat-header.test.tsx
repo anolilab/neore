@@ -35,6 +35,7 @@ vi.mock(import("expo-router"), () => ({
 } as never));
 
 interface Thread {
+    deletingAt?: number;
     lockedAt?: number;
     snoozedUntil?: number;
     snoozePullRequestSince?: number;
@@ -47,6 +48,7 @@ const chat: Thread = { status: "active", title: "Fix the build", userId: "u1" };
 
 describe("a chat's title", () => {
     const mounted: { container: HTMLElement; root: Root } = {} as never;
+    const onGone = vi.fn<(threadId: string) => void>();
     const onPutAway = vi.fn<() => void>();
     const mutation = vi.fn<(...args: unknown[]) => Promise<{ applied: boolean }>>();
     const query = vi.fn<(...args: unknown[]) => Promise<{ count: number; open: number; threadId: string }[]>>();
@@ -66,7 +68,7 @@ describe("a chat's title", () => {
     };
     const show = (thread: Thread | null, canWrite = true) => {
         act(() => {
-            mounted.root.render(createElement(ChatHeader, { accountId: "u1", canWrite, client: () => client as never, onPutAway, threadId: "t1" }));
+            mounted.root.render(createElement(ChatHeader, { accountId: "u1", canWrite, client: () => client as never, onGone, onPutAway, threadId: "t1" }));
         });
         act(() => {
             push(thread);
@@ -81,6 +83,7 @@ describe("a chat's title", () => {
 
     beforeEach(() => {
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        onGone.mockClear();
         onPutAway.mockClear();
         alert.mockClear();
         action.mockReset().mockResolvedValue("ok");
@@ -99,6 +102,20 @@ describe("a chat's title", () => {
         act(() => {
             mounted.root.unmount();
         });
+    });
+
+    it("says so when the chat is deleted elsewhere while it is open, and not while it is there", () => {
+        show(chat);
+
+        expect(onGone).not.toHaveBeenCalled();
+
+        show({ ...chat, deletingAt: 1 });
+
+        expect(onGone).toHaveBeenLastCalledWith("t1");
+
+        show(null);
+
+        expect(onGone).toHaveBeenCalledTimes(2);
     });
 
     it("snoozes the chat until it is woken, tells the list and leaves", async () => {

@@ -44,6 +44,26 @@ const owned = async (cache: OfflineCache, userId = "u1") => {
     return cache.forOwner(userId);
 };
 
+describe("the chats anything is saved of", () => {
+    it("are those of the list, and those only their messages or a status are saved of", async () => {
+        const { cache } = makeCache();
+        const scoped = await owned(cache);
+
+        await scoped.saveThreads([thread("a", 10)]);
+        await scoped.saveMessages("a", [message("m1", "a", 1)]);
+        await scoped.saveMessages("child", [message("m2", "child", 1), message("m3", "child", 2)]);
+        await scoped.saveStatuses([status("s1", 1, { threadId: "followed" }), status("s2", 1)]);
+
+        const saved = await scoped.loadSavedIds();
+
+        expect(saved.toSorted((a, b) => a.localeCompare(b))).toEqual(["a", "child", "followed"]);
+
+        await scoped.forgetThreads(["a", "child", "followed"]);
+
+        expect(await scoped.loadSavedIds()).toEqual([]);
+    });
+});
+
 describe("threads", () => {
     it("stores the list with the time it was synced and reads it back newest first", async () => {
         const { cache, clock } = makeCache();

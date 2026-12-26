@@ -19035,6 +19035,12 @@
         }
       },
       "indexes": {
+        "by_owner": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        },
         "by_page_and_user": {
           "fields": [
             "pageId",
@@ -19334,6 +19340,12 @@
         }
       },
       "indexes": {
+        "by_owner": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        },
         "by_page": {
           "fields": [
             "pageId"
@@ -19634,6 +19646,13 @@
         "by_user": {
           "fields": [
             "userId"
+          ],
+          "unique": false
+        },
+        "by_user_and_isPublic": {
+          "fields": [
+            "userId",
+            "isPublic"
           ],
           "unique": false
         }
@@ -41587,6 +41606,13 @@
           "fields": [
             "userId",
             "inputNeededUntil"
+          ],
+          "unique": false
+        },
+        "by_user_and_isPublic": {
+          "fields": [
+            "userId",
+            "isPublic"
           ],
           "unique": false
         },

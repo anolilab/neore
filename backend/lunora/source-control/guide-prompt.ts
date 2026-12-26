@@ -12,6 +12,7 @@ import { stripHiddenText } from "@neore/ai/utils";
 
 import { MAX_DEVICE_INPUT_BYTES } from "../devices/lib/constants";
 import { utf8Length } from "../devices/lib/signing";
+import { cutText } from "../lib/cut-text";
 import type { GuideFile } from "./guide-logic";
 import { encodePath, isMechanicalFile, showHiddenChar } from "./guide-logic";
 
@@ -128,7 +129,7 @@ const fileEntry = (file: GuideFile, patch: string | undefined): string => {
 const threadEntry = (thread: GuidePromptInput["threads"][number]): string => {
     const comments = thread.comments
         .slice(0, MAX_THREAD_COMMENTS)
-        .map((comment) => `{ "author": ${quote(comment.authorLogin)}, "body": ${quote(comment.body.slice(0, COMMENT_MAX_CHARS))} }`);
+        .map((comment) => `{ "author": ${quote(comment.authorLogin)}, "body": ${quote(cutText(comment.body, COMMENT_MAX_CHARS))} }`);
 
     return `{ "path": ${quote(encodePath(thread.path))}, "comments": [${comments.join(", ")}] }`;
 };
@@ -179,7 +180,7 @@ export const buildCloudGuidePrompt = (given: GuidePromptInput): { prompt: string
 
         return fileEntry(file, patch === "" ? undefined : patch);
     });
-    const commits = input.commits.slice(0, MAX_COMMITS).map((commit) => quote(commit.message.slice(0, COMMIT_MAX_CHARS)));
+    const commits = input.commits.slice(0, MAX_COMMITS).map((commit) => quote(cutText(commit.message, COMMIT_MAX_CHARS)));
     const threads = input.threads.slice(0, MAX_THREADS).map((thread) => threadEntry(thread));
     const evidence = `{\n"pullRequest": ${pullRequestEntry(input, BODY_MAX_CHARS)},\n"commits": [${commits.join(", ")}],\n"files": [\n${files.join(",\n")}\n],\n"threads": [${threads.join(", ")}]\n}`;
 

@@ -131,6 +131,9 @@ const SYSTEM_DB_IMPORTERS = [
     "sharing-history/functions.ts",
     // Which members have no second factor: the owner's role is proved first, and only names come back, never a credential row.
     "organization-security/functions.ts",
+    // What the caller shares now: grants, invites, snapshot links and collections by their owner's (or a link's maker's) id, which is the
+    // caller's; the policies would hide the grants of a chat or page that was not opened first. Built field by field, never a token.
+    "shared-items/sources.ts",
     // The steps of a workflow run, whose rows only the engine writes: read after the caller was found to own the run.
     "workflow/functions.ts",
 ].toSorted(byName);

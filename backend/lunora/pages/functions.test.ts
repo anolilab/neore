@@ -12,7 +12,7 @@ import schema from "../schema";
 import { createPageComment, deletePageComment, listPageComments } from "./comments";
 import { createPage, deletePage, getPage, listPageTree, listPageVersions, movePage, restorePageVersion, savePageContent, setPageFavorite } from "./functions";
 import { deleteUserPages } from "./gdpr";
-import { acceptPageInvite, createPageInvite, getPublicPage, removePageGrant, setPagePublic } from "./sharing";
+import { acceptPageInvite, createPageInvite, getPublicPage, removePageGrant, revokePageInvite, setPagePublic } from "./sharing";
 
 // `acceptPageInvite` / `getPublicPage` are actions that resolve their owner
 // through `ctx.runQuery(internal.pages.sharing.…)`.
@@ -182,6 +182,28 @@ describe("access", () => {
 
         await as(READER).action(acceptPageInvite as never, { token } as never);
         await expect(as(STRANGER).action(acceptPageInvite as never, { token } as never)).rejects.toThrow("not valid");
+    });
+
+    it("refuses to revoke an invite that was used, and removes every copy of a person's grant", async () => {
+        const pageId = await newPage();
+
+        await grant(pageId, READER, "read");
+
+        const [invite] = await harness.run(async (ctx: any) => {
+            const { page } = await ctx.db.pageInvites.findMany({ where: { pageId } });
+
+            return page;
+        });
+
+        await expect(as(OWNER).mutation(revokePageInvite as never, { inviteId: invite._id } as never)).rejects.toMatchObject({ data: { code: "INVITE_USED" } });
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("pageAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, pageId, permission: "write", userId: READER }),
+        );
+        await as(OWNER).mutation(removePageGrant as never, { pageId, targetUserId: READER } as never);
+
+        await expect(as(READER).query(getPage as never, { pageId } as never)).rejects.toThrow("Page not found");
     });
 
     const permissionOf = async (pageId: string, userId: string): Promise<string | undefined> =>

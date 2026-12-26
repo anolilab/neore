@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 
 import { claimThreadPurge } from "../agent/grant-revision";
-import { updateThreadAccess } from "../agent/sharing";
+import { updateThreadAccess, updateThreadInvite } from "../agent/sharing";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import schema from "../schema";
 import { setThreadFollowState } from "./follows/functions";
@@ -534,6 +534,82 @@ describe("acceptThreadInvite", () => {
         const invites = (await harness.run(async (ctx: any) => await ctx.db.threadInvites.findMany({ where: { threadId } }))) as { page: { status: string }[] };
 
         expect(invites.page.map((row) => row.status)).toStrictEqual(["pending"]);
+    });
+});
+
+describe("ending an invite", () => {
+    const invited = async (threadId: string) => {
+        const { inviteToken } = (await as(OWNER).mutation(
+            createThreadInvite as never,
+            { expirationType: "1_day", invitedEmail: "grantee@example.com", permission: "write", threadId } as never,
+        )) as { inviteToken: string };
+        const { _id: inviteId } = await harness.run(async (ctx: any) => await ctx.db.threadInvites.findFirst({ where: { inviteToken } }));
+
+        return { inviteId: inviteId as string, inviteToken };
+    };
+    const statusOf = async (inviteId: string): Promise<string> =>
+        await harness.run(async (ctx: any) => {
+            const invite = await ctx.db.threadInvites.findFirst({ where: { _id: inviteId } });
+
+            return invite.status;
+        });
+
+    it("refuses one that was used, so nobody is told that access ended which goes on", async () => {
+        const threadId = await newThread();
+        const { inviteId, inviteToken } = await invited(threadId);
+
+        await as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never);
+        await expect(as(OWNER).mutation(revokeThreadInvite as never, { inviteId } as never)).rejects.toMatchObject({ data: { code: "INVITE_USED" } });
+        await expect(statusOf(inviteId)).resolves.toBe("accepted");
+    });
+
+    it("lets a revoke that lands while it is being accepted win, and takes the grant back", async () => {
+        const threadId = await newThread();
+        const { inviteId, inviteToken } = await invited(threadId);
+
+        afterFollow.run = async (context) => {
+            await context.runMutation(updateThreadInvite, { inviteId, status: "revoked" });
+        };
+
+        await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("no longer valid");
+        expect(follows.after).toStrictEqual([null]);
+        await expect(permissionOf(threadId)).resolves.toBeUndefined();
+    });
+
+    it("keeps the grant when the same person's other accept marked it first", async () => {
+        const threadId = await newThread();
+        const { inviteId, inviteToken } = await invited(threadId);
+
+        afterFollow.run = async (context) => {
+            await context.runMutation(updateThreadInvite, { acceptedBy: GRANTEE, inviteId, status: "accepted" });
+        };
+
+        await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).resolves.toMatchObject({ permission: "write" });
+        await expect(permissionOf(threadId)).resolves.toBe("write");
+    });
+
+    it("is not made for a chat in the trash, whose shares have ended", async () => {
+        const threadId = await newThread();
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { deleted: true }));
+
+        await expect(invited(threadId)).rejects.toThrow("Restore this chat");
+    });
+
+    it("works for the owner of a locked chat, and so does removing a person, every copy of their grant", async () => {
+        const threadId = await newThread();
+        const { inviteId } = await invited(threadId);
+
+        await giveAccess(threadId, "read");
+        await giveAccess(threadId, "write");
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+
+        await expect(as(GRANTEE).mutation(revokeThreadInvite as never, { inviteId } as never)).rejects.toThrow("Admin access required");
+        await as(OWNER).mutation(revokeThreadInvite as never, { inviteId } as never);
+        await as(OWNER).mutation(removeThreadAccess as never, { targetUserId: GRANTEE, threadId } as never);
+
+        await expect(statusOf(inviteId)).resolves.toBe("revoked");
+        await expect(permissionOf(threadId)).resolves.toBeUndefined();
     });
 });
 

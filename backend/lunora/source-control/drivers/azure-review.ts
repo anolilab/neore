@@ -22,6 +22,7 @@ import type {
     ThreadComment,
 } from "../types";
 import { COMMENT_CHANGED_REASON } from "../types";
+import { cutText } from "../../lib/cut-text";
 import type { AzureContext, Iteration, Me, Pull } from "./azure-context";
 import { identitySchema, inParallel, isServiceAccount, loginOf, sameId, unconfirmed, withLineFeeds } from "./azure-context";
 import { createSubmitCalls } from "./azure-submit";
@@ -165,7 +166,7 @@ export const createReviewCalls = (context: AzureContext) => {
             return [
                 {
                     authorLogin: loginOf(comment.author),
-                    body: body.slice(0, COMMENT_MAX_CHARS),
+                    body: cutText(body, COMMENT_MAX_CHARS),
                     ...(body.length > COMMENT_MAX_CHARS && { bodyTruncated: true as const }),
                     ...(sameId(comment.author?.id, me.id) && { canEdit: true }),
                     createdAt: toMs(comment.publishedDate),

@@ -51,6 +51,13 @@ describe("cachedRequestsOf", () => {
         expect(Object.keys(kept[0]!).toSorted((a, b) => a.localeCompare(b))).toEqual(["authorLogin", "number", "title", "updatedAt", "url"]);
         expect(kept[0]!.title.length).toBeLessThan(400);
     });
+
+    it("cuts a title before an emoji instead of keeping half of it", () => {
+        const [kept] = cachedRequestsOf([{ ...request(1), title: `${"t".repeat(299)}😀 and more` }]);
+
+        expect(kept!.title).toBe("t".repeat(299));
+        expect(kept!.title.isWellFormed()).toBe(true);
+    });
 });
 
 describe("nextPollDelay", () => {

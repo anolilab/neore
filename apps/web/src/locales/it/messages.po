@@ -1256,6 +1256,10 @@ msgstr "{count, plural, one {# comando in esecuzione si fermerà.} other {# coma
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
 msgstr "{count, plural, one {# indicazione: la risposta la legge al passaggio successivo} other {# indicazioni: la risposta le legge al passaggio successivo}}"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "{count, plural, one {# thing shared} other {# things shared}}"
+msgstr "{count, plural, one {# condivisione} other {# condivisioni}}"
+
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
 msgstr "{count, plural, one {e un altro} other {e altri #}}"
@@ -3070,6 +3074,10 @@ msgstr "Un obiettivo è fissato: continua fino alla fine"
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "Una chat di gruppo. Una domanda del proprietario riceve risposta da tre agenti a turno: un revisore della sicurezza, un revisore delle prestazioni e un responsabile che riassume."
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "A guest left messages you have not answered. Open the chat to read them, then revoke the link there."
+msgstr "Un ospite ha lasciato messaggi che non hai gestito. Apri la chat per leggerli, poi revoca lì il link."
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "A guest's message cannot be sent as a goal."
 msgstr "Il messaggio di un ospite non può essere inviato come obiettivo."
@@ -3660,6 +3668,10 @@ msgstr "Accetta con Tab il prossimo prompt suggerito"
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Accepted"
 msgstr "Accettato"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "access"
+msgstr "accesso"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
@@ -4372,6 +4384,7 @@ msgstr "Regola"
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/routes/admin/route.tsx
 msgid "Admin"
@@ -5404,6 +5417,10 @@ msgstr "Un progetto più vecchio non elencato qui"
 msgid "An opt-in quick check can approve clearly read-only calls from servers you mark as trusted. It is off by default."
 msgstr "Un controllo rapido facoltativo può approvare chiamate chiaramente di sola lettura da server che hai contrassegnato come attendibili. È disattivato per impostazione predefinita."
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "An organization you left"
+msgstr "Un'organizzazione che hai lasciato"
+
 #: src/lib/errors/index.ts
 msgid "An unexpected error occurred."
 msgstr "Si è verificato un errore imprevisto."
@@ -5512,6 +5529,10 @@ msgstr "Era già in corso un altro spostamento."
 #: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "Another of your servers has the same address, so coding agents can use neither. Remove one of them first."
 msgstr "Un altro dei tuoi server ha lo stesso indirizzo, quindi gli agenti di programmazione non possono usare nessuno dei due. Rimuovine prima uno."
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Another person's chat"
+msgstr "Chat di un'altra persona"
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
@@ -5681,6 +5702,10 @@ msgstr "Chiunque abbia il link può leggere questa pagina. I commenti non vengon
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Anyone with the link can view this chat"
 msgstr "Chiunque abbia il link può visualizzare questa chat"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Anyone with the link, or everyone"
+msgstr "Chiunque abbia il link, o tutti"
 
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Anything else I should know?"
@@ -7887,6 +7912,7 @@ msgid "Camera Type"
 msgstr "Tipo di videocamera"
 
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/shared-items/lib/shared-item.ts
 msgid "Can comment"
 msgstr "Può commentare"
 
@@ -8707,6 +8733,30 @@ msgstr "Chat, immagini, video, documenti e codice. Uno spazio di lavoro, un abbo
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Chat: {title}"
 msgstr "Chat: {title}"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: a person's access"
+msgstr "Chat: accesso di una persona"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: guest link"
+msgstr "Chat: link ospite"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: invite"
+msgstr "Chat: invito"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: public link"
+msgstr "Chat: link pubblico"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: shared with an organization"
+msgstr "Chat: condivisa con un'organizzazione"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Chat: snapshot link"
+msgstr "Chat: link di istantanea"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "chatgpt"
@@ -11630,6 +11680,10 @@ msgstr "Impossibile cambiare dove viene offerto questo dispositivo."
 msgid "Could not check"
 msgstr "Impossibile verificare"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Could not check for changes. This list may be out of date."
+msgstr "Impossibile controllare le modifiche. Questo elenco potrebbe non essere aggiornato."
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
 msgstr "Impossibile verificare il tuo endpoint personalizzato, quindi questo messaggio non è stato inviato. Usa Invia successivo per inviarlo con il modello della chat."
@@ -11933,6 +11987,10 @@ msgstr "Impossibile caricare gli strumenti: {error}"
 #: src/features/chat/host/host-guidance.tsx
 msgid "Could not load what the agent was told."
 msgstr "Impossibile caricare ciò che è stato comunicato all’agente."
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Could not load what you share."
+msgstr "Impossibile caricare ciò che condividi."
 
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Could not load where this memory came from."
@@ -13883,6 +13941,10 @@ msgstr "Eliminato"
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Deleted {0, plural, one {# prompt} other {# prompts}}"
 msgstr "{0, plural, one {# prompt eliminato} other {# prompt eliminati}}"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Deleted account"
+msgstr "Account eliminato"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Deleted chat"
@@ -15878,6 +15940,10 @@ msgstr "Endpoint aggiornato"
 msgid "Endpoint URL is required"
 msgstr "L'URL dell'endpoint è obbligatorio"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Ends {until}"
+msgstr "Termina il {until}"
+
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Ends soon"
 msgstr "In scadenza"
@@ -16525,6 +16591,10 @@ msgstr "Ogni ora dalle {from} alle {to} nei giorni feriali ({zone})"
 msgid "Every hour in a time window"
 msgstr "Ogni ora in una fascia oraria"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Every link, invite and person that can reach something of yours, and what you published. Projects and prompts in an organization's space are not listed: every member can open them."
+msgstr "Tutti i link, gli inviti e le persone che possono accedere a qualcosa di tuo, e ciò che hai pubblicato. Progetti e prompt nello spazio di un'organizzazione non sono elencati: tutti i membri possono aprirli."
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Every maker’s models"
 msgstr "I modelli di tutti i produttori"
@@ -16632,6 +16702,10 @@ msgstr "Rispondono tutti"
 #: src/features/marketing/search-pages/compare-page.tsx
 msgid "Everyone gets the same words, and the same files. Not every model can read pictures."
 msgstr "Tutti ricevono le stesse parole e gli stessi file. Non tutti i modelli sanno leggere le immagini."
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Everyone in an organization"
+msgstr "Tutti in un'organizzazione"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Everyone who can read the repository can read the branch. It stays until you delete it."
@@ -22372,6 +22446,10 @@ msgstr "Invito inviato"
 msgid "Invitations waiting for a response"
 msgstr "Inviti in attesa di risposta"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "invite"
+msgstr "invito"
+
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Invite a new member to join your organization"
 msgstr "Invita un nuovo membro a unirsi alla tua organizzazione"
@@ -22430,6 +22508,10 @@ msgstr "Invitato a unirti a"
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Invites"
 msgstr "Inviti"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Invites not used yet"
+msgstr "Inviti non ancora usati"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Invoke a skill"
@@ -22610,6 +22692,10 @@ msgstr "Viene rimosso per tutti e non si può recuperare."
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "It is saved encrypted in your settings and used from your next message. The message carries a short note, never the secret."
 msgstr "Viene salvato cifrato nelle tue impostazioni e usato dal tuo prossimo messaggio. Il messaggio contiene solo una breve nota, mai il segreto."
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "It is still shared: ending it did not work. Try again in a moment."
+msgstr "È ancora condiviso: non è stato possibile interrompere la condivisione. Riprova tra un momento."
 
 #: src/features/pages/components/page-view.tsx
 msgid "It may have been deleted, or you no longer have access."
@@ -23050,6 +23136,10 @@ msgstr "Base di conoscenza"
 #: src/features/knowledge/components/knowledge-source-group.tsx
 msgid "Knowledge base sources"
 msgstr "Fonti della base di conoscenza"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Knowledge collection"
+msgstr "Raccolta di conoscenza"
 
 #: src/features/knowledge/components/project-knowledge-collections.tsx
 msgid "Knowledge collections"
@@ -24482,6 +24572,10 @@ msgstr "Caricamento degli host webhook…"
 msgid "Loading what it will do…"
 msgstr "Caricamento di ciò che farà…"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Loading what you share"
+msgstr "Caricamento di ciò che condividi"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 #: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Loading workflow..."
@@ -25596,6 +25690,14 @@ msgstr "Membri per impostazione predefinita"
 #: src/features/skills/components/skill-item.tsx
 msgid "Members can edit"
 msgstr "I membri possono modificare"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Members can no longer read its files, and their chats stop using them."
+msgstr "I membri non potranno più leggere i suoi file e le loro chat smetteranno di usarli."
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Members can no longer read this chat. People you invited keep their access."
+msgstr "I membri non potranno più leggere questa chat. Le persone che hai invitato mantengono l'accesso."
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members can offer changes. You or an organization admin approve them."
@@ -28201,6 +28303,7 @@ msgid "no longer available"
 msgstr "non più disponibile"
 
 #: src/features/chat/shared/shared-thread-list.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "No longer shared"
 msgstr "Non più condivisa"
 
@@ -29162,6 +29265,10 @@ msgstr "Non c’è più nulla da ricordare."
 msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
 msgstr "Non si avvia nulla di nuovo: né risposte, né attività, né routine, né risposte di messaggistica. Le risposte in corso si fermano dopo il passaggio corrente dove possibile. Le risposte nelle chat di gruppo, quelle dopo l’approvazione di uno strumento o dopo un messaggio inviato al loro interno, le tue risposte nelle chat di altri e le attività o routine già in corso vengono completate. I riepiloghi giornalieri, la riflessione della memoria, le domande a margine e i messaggi a un agente di programmazione sul tuo computer non vengono messi in pausa."
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Nothing of yours is shared by a link, an invite or a person's access. Projects and prompts you made in an organization's space are open to its members."
+msgstr "Niente di tuo è condiviso tramite un link, un invito o l'accesso di una persona. I progetti e i prompt che hai creato nello spazio di un'organizzazione sono aperti ai suoi membri."
+
 #: src/features/marketing/landing-chat/places-answer.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Nothing to install"
@@ -29890,6 +29997,10 @@ msgstr "Solo quando contiene (facoltativo)"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Only when:"
 msgstr "Solo quando:"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Only you can find and use this skill from now on. Copies others already made stay theirs."
+msgstr "D'ora in poi solo tu potrai trovare e usare questa skill. Le copie già fatte da altri restano loro."
 
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "Only you can read it, until {until}. It is not in the chat."
@@ -31168,6 +31279,18 @@ msgstr "Pag su"
 msgid "Page: {0}"
 msgstr "Pagina: {0}"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: a person's access"
+msgstr "Pagina: accesso di una persona"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: invite link"
+msgstr "Pagina: link di invito"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Page: public link"
+msgstr "Pagina: link pubblico"
+
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/pages/components/pages-layout.tsx
 #: src/features/pages/components/pages-sidebar.tsx
@@ -31604,6 +31727,10 @@ msgstr "persone"
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "People with access"
 msgstr "Persone con accesso"
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "People you gave access"
+msgstr "Persone a cui hai dato accesso"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Per tool, choose Ask, Auto or Off. Off blocks the tool, and Auto runs it without a card."
@@ -33204,6 +33331,10 @@ msgstr "Accesso pubblico"
 msgid "Public key from the Discord Developer Portal for signature verification"
 msgstr "Chiave pubblica dal Discord Developer Portal per la verifica della firma"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "public link"
+msgstr "link pubblico"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Public link"
 msgstr "Link pubblico"
@@ -33231,6 +33362,10 @@ msgstr "Pubblica"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Publish to Gallery"
 msgstr "Pubblica nella galleria"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "published"
+msgstr "pubblicato"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Published"
@@ -33701,6 +33836,7 @@ msgid "Read"
 msgstr "Leggi"
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Read & Write"
 msgstr "Lettura e scrittura"
@@ -33734,6 +33870,7 @@ msgid "Read only"
 msgstr "Sola lettura"
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Read Only"
 msgstr "Sola lettura"
@@ -35623,6 +35760,10 @@ msgstr "Revisori: {reviewers}"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Reviews"
 msgstr "Revisioni"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "revoke"
+msgstr "revocare"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
@@ -37985,6 +38126,10 @@ msgstr "Shard ancora in misurazione: {0}. Misura altri shard per completarli."
 msgid "Shards that could not be measured are left out of the totals: {0}."
 msgstr "Gli shard che non è stato possibile misurare sono esclusi dai totali: {0}."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "share"
+msgstr "condividere"
+
 #: src/features/pages/components/page-view.tsx
 msgid "Share"
 msgstr "Condividi"
@@ -38037,6 +38182,11 @@ msgstr "Condivise"
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "shared by guest link"
 msgstr "condivisa tramite link ospite"
+
+#: src/features/settings/lib/settings-navigation.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Shared by you"
+msgstr "Condiviso da te"
 
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "Shared chat"
@@ -38778,6 +38928,10 @@ msgstr "Semplifica"
 msgid "Simulator screen on {device}"
 msgstr "Schermo del simulatore su {device}"
 
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Since {since}"
+msgstr "Dal {since}"
+
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "since replaced"
 msgstr "poi sostituito"
@@ -38836,6 +38990,7 @@ msgstr "Dimensioni degli shard più grandi"
 #: src/features/chat/forward/forward-dialog.tsx
 #: src/features/chat/host/host-guidance.tsx
 #: src/features/evals/components/run-dialog.tsx
+#: src/features/shared-items/lib/shared-item.ts
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Skill"
 msgstr "Skill"
@@ -39157,6 +39312,10 @@ msgstr "Movimento fluido"
 msgid "Smooth transitions"
 msgstr "Transizioni fluide"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "snapshot"
+msgstr "istantanea"
+
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Snapshot link"
 msgstr "Link di istantanea"
@@ -39350,6 +39509,10 @@ msgstr "Qualcuno ha inviato modifiche al branch con il lavoro di questa chat dop
 #: src/features/chat/thread/message-author.tsx
 msgid "Someone"
 msgstr "Qualcuno"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Someone already used this invite and has access now. Find them under the people to end it."
+msgstr "Qualcuno ha già usato questo invito e ora ha accesso. Trovalo tra le persone per interromperlo."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
@@ -40315,8 +40478,22 @@ msgid "Stop reading"
 msgstr "Interrompi la lettura"
 
 #: src/features/chat/host/host-preview.tsx
+#: src/features/settings/lib/settings-keywords.ts
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Stop sharing"
 msgstr "Interrompi condivisione"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {askedTitle}?"
+msgstr "Interrompere la condivisione di {askedTitle}?"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {title} ({kind})"
+msgstr "Interrompi la condivisione di {title} ({kind})"
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "Stop sharing {title} with {person}"
+msgstr "Interrompi la condivisione di {title} con {person}"
 
 #. placeholder {0}: watched.repository
 #: src/features/develop/components/watched-repositories.tsx
@@ -43270,6 +43447,10 @@ msgstr "Il prompt di sistema completo da inviare al modello..."
 msgid "The goal is removed; its tasks stay, without a goal."
 msgstr "L'obiettivo viene rimosso; le sue attività restano, senza obiettivo."
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The guest can no longer open the link or leave a message."
+msgstr "L'ospite non potrà più aprire il link né lasciare un messaggio."
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "The guest link could not be loaded."
 msgstr "Impossibile caricare il link ospite."
@@ -43395,6 +43576,14 @@ msgstr "Il file importato sembra vuoto."
 msgid "The improved prompt will appear here..."
 msgstr "Il prompt migliorato comparirà qui..."
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The invite can no longer be used."
+msgstr "L'invito non potrà più essere usato."
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The invite link can no longer be used."
+msgstr "Il link di invito non potrà più essere usato."
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "The invoice total is a cent off when an item has a discount. Find out why and fix it."
 msgstr "Il totale della fattura è sbagliato di un centesimo quando un articolo è scontato. Scopri perché e correggilo."
@@ -43446,6 +43635,14 @@ msgstr "Il link potrebbe essere errato oppure il proprietario ha reso privata la
 #: src/features/pages/components/public-page-view.tsx
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "Il link potrebbe essere errato oppure il proprietario ha annullato la pubblicazione o eliminato la pagina."
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The link stops working for everyone. Publishing the page again makes a new link."
+msgstr "Il link smette di funzionare per tutti. Se pubblichi di nuovo la pagina viene creato un nuovo link."
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The link stops working for everyone. Sharing the chat again makes a new link."
+msgstr "Il link smette di funzionare per tutti. Se condividi di nuovo la chat viene creato un nuovo link."
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -44169,6 +44366,10 @@ msgstr "La competenza è stata salvata, ma non è stato possibile cambiare chi p
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "Le skill che le chat di questo bot elencano e possono eseguire con un comando slash, e il progetto in cui iniziano le sue nuove chat."
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The snapshot link stops working for everyone. It cannot be brought back."
+msgstr "Il link di istantanea smette di funzionare per tutti. Non può essere ripristinato."
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
 msgstr "La pila è cambiata da quando hai aperto questa pagina, quindi non è stato unito nulla. Guarda di nuovo l'elenco."
@@ -44373,6 +44574,10 @@ msgstr "Il file del workflow è troppo grande."
 msgid "The workflow has too many nodes."
 msgstr "Il workflow ha troppi nodi."
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "The workflow leaves the gallery and its link stops working. Copies others already made stay theirs. Publishing it again brings back the same link."
+msgstr "Il workflow esce dalla galleria e il suo link smette di funzionare. Le copie già fatte da altri restano loro. Se lo pubblichi di nuovo torna lo stesso link."
+
 #: src/features/settings/components/chat/trigger-workflow-fields.tsx
 msgid "The workflow no longer takes the input “{name}”."
 msgstr "Il flusso di lavoro non accetta più l’input “{name}”."
@@ -44440,6 +44645,10 @@ msgstr "Ci sono troppi commenti in bozza per aprire questa revisione accanto a l
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "Ci sono troppi worktree; rimuovine prima uno."
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "There is more than this list can show. End some of these to see the rest."
+msgstr "C'è più di quanto questo elenco possa mostrare. Interrompi alcune condivisioni per vedere il resto."
 
 #: src/features/chat/fork/use-fork-chat.ts
 #: src/features/chat/host/host-composer.tsx
@@ -45722,6 +45931,14 @@ msgstr "La skill e la sua cronologia vengono eliminate definitivamente. Chiunque
 msgid "This permanently deletes your account and all associated data. It cannot be undone or cancelled."
 msgstr "Il tuo account e tutti i dati associati vengono eliminati definitivamente. L'operazione non può essere annullata né interrotta."
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "This person's own access ends. They can still open the chat if it is also shared by a public link or with their organization."
+msgstr "L'accesso di questa persona termina. Potrà ancora aprire la chat se è condivisa anche con un link pubblico o con la sua organizzazione."
+
+#: src/features/shared-items/lib/shared-item.ts
+msgid "This person's own access ends. They can still read the page if it also has a public link."
+msgstr "L'accesso di questa persona termina. Potrà ancora leggere la pagina se ha anche un link pubblico."
+
 #: src/features/marketing/components/landing-footer.tsx
 msgid "This platform is an independent product and is not affiliated with, endorsed by, or officially connected to any AI model provider. All model names, trademarks, and brand identities are the property of their respective owners."
 msgstr "Questa piattaforma è un prodotto indipendente e non è affiliata, approvata o ufficialmente collegata ad alcun provider di modelli di IA. Tutti i nomi dei modelli, i marchi e le identità di brand appartengono ai rispettivi proprietari."
@@ -46045,6 +46262,10 @@ msgstr "Questo video supera i {0} MB, quindi va tagliato."
 #: src/features/projects/lib/team-note-messages.ts
 msgid "This was changed meanwhile. Check it and try again."
 msgstr "Nel frattempo è stato modificato. Controlla e riprova."
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "This was no longer shared."
+msgstr "Non era più condiviso."
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 msgid "This Week"
@@ -47002,6 +47223,7 @@ msgstr "Riprova"
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Try Again"
 msgstr "Riprova"
 
@@ -47727,6 +47949,7 @@ msgstr "Finché non cambia la sua {requestNoun}"
 #: src/features/pages/components/pages-sidebar.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/thread-select.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Untitled"
 msgstr "Senza titolo"
 
@@ -50307,6 +50530,10 @@ msgstr "Esecuzione del workflow completata"
 msgid "Workflow Templates"
 msgstr "Modelli di workflow"
 
+#: src/features/shared-items/lib/shared-item.ts
+msgid "Workflow: in the gallery"
+msgstr "Workflow: nella galleria"
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/routes/(chat)/workflow/index.tsx
@@ -50808,6 +51035,10 @@ msgstr "Puoi visualizzare questa pagina ma non modificarla."
 #: src/features/chat/aside/aside-panel.tsx
 msgid "You cannot ask a side question in this chat."
 msgstr "Non puoi fare una domanda a parte in questa chat."
+
+#: src/features/shared-items/components/shared-items-settings.tsx
+msgid "You cannot end this one from here. It is still shared."
+msgstr "Non puoi interromperlo da qui. È ancora condiviso."
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "You cannot see that {requestNoun} on the host."
