@@ -48,6 +48,11 @@ describe("fitText", () => {
 });
 
 describe("fitVariables", () => {
+    const named = (count: number, value: string) =>
+        Array.from({ length: count }, (_unused, index) => {
+            return { name: `variable_${String(index)}`, value };
+        });
+
     it("keeps a short list whole", () => {
         const variables = [
             { name: "client", value: "Ada" },
@@ -57,16 +62,68 @@ describe("fitVariables", () => {
         expect(fitVariables(variables)).toStrictEqual({ truncated: false, variables });
     });
 
-    it("cuts each long value to its share and the list at 100 entries, and says so", () => {
-        const variables = Array.from({ length: 150 }, (_unused, index) => {
-            return { name: `name_${String(index)}`, value: "v".repeat(100_000) };
+    it("keeps every value of a list that fits the row, however many there are and however the values differ", () => {
+        // A hundred values of 300 characters: about 32 KB, a quarter of what a row may take.
+        const hundred = named(100, "v".repeat(300));
+
+        expect(fitVariables(hundred)).toStrictEqual({ truncated: false, variables: hundred });
+
+        // One value of 5,000 characters beside 29 short ones: about 6 KB.
+        const mixed = [...named(29, "short"), { name: "long", value: "L".repeat(5000) }];
+
+        expect(fitVariables(mixed)).toStrictEqual({ truncated: false, variables: mixed });
+
+        // More than a hundred entries, as long as they fit.
+        const many = named(250, "x");
+
+        expect(fitVariables(many)).toStrictEqual({ truncated: false, variables: many });
+    });
+
+    it("cuts only the longest values of a list over the row's bytes, to one common length, so the short ones stay whole", () => {
+        const variables = [
+            ...named(3, "short"),
+            ...Array.from({ length: 20 }, (_unused, index) => ({ name: `long_${String(index)}`, value: "L".repeat(100_000) })),
+        ];
+        const fitted = fitVariables(variables);
+
+        expect(fitted.truncated).toBe(true);
+        expect(jsonBytes(fitted.variables)).toBeLessThanOrEqual(RECORD_ROW_BYTES);
+        expect(fitted.variables.slice(0, 3)).toStrictEqual(variables.slice(0, 3));
+        expect(fitted.variables).toHaveLength(23);
+
+        const lengths = fitted.variables.slice(3).map((variable) => variable.value.length);
+
+        // Every long value was cut, to the same length, and the row is nearly full: nothing was cut more than it had to be.
+        expect(new Set(lengths).size).toBe(1);
+        expect(lengths[0]).toBeGreaterThan(5000);
+        expect(lengths[0]).toBeLessThan(100_000);
+        expect(jsonBytes(fitted.variables)).toBeGreaterThan(RECORD_ROW_BYTES - 2048);
+    });
+
+    it("keeps a value that is longer than its share only up to the share, and one shorter than it whole", () => {
+        const variables = [
+            { name: "medium", value: "m".repeat(20_000) },
+            { name: "huge", value: "h".repeat(500_000) },
+        ];
+        const fitted = fitVariables(variables);
+
+        expect(fitted.truncated).toBe(true);
+        expect(fitted.variables[0]).toStrictEqual(variables[0]);
+        expect(fitted.variables[1]!.value.length).toBeLessThan(500_000);
+        expect(jsonBytes(fitted.variables)).toBeLessThanOrEqual(RECORD_ROW_BYTES);
+    });
+
+    it("drops entries from the end only when the names alone pass the row, and says so", () => {
+        const variables = Array.from({ length: 300 }, (_unused, index) => {
+            return { name: `${String(index)}_${"n".repeat(480)}`, value: "v" };
         });
         const fitted = fitVariables(variables);
 
         expect(fitted.truncated).toBe(true);
-        expect(fitted.variables).toHaveLength(100);
-        // The row stays well under a page's share of a query result (six rows must fit 1 MiB).
-        expect(jsonBytes(fitted.variables)).toBeLessThan(RECORD_ROW_BYTES + 16 * 1024);
+        expect(fitted.variables.length).toBeGreaterThan(0);
+        expect(fitted.variables.length).toBeLessThan(300);
+        expect(fitted.variables[0]).toStrictEqual(variables[0]);
+        expect(jsonBytes(fitted.variables)).toBeLessThanOrEqual(RECORD_ROW_BYTES);
     });
 });
 

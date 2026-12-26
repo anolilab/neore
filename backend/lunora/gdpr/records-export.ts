@@ -63,25 +63,64 @@ export const fitText = (text: string, maxJsonBytes: number): { cut: boolean; tex
     return { cut: true, text: size <= maxJsonBytes ? points.join("") : "" };
 };
 
-/** The most entries of one variable list a row exports, and the longest a name is: the rest of the row's bytes are the values'. */
-const MAX_VARIABLES_PER_ROW = 100;
-const VARIABLE_NAME_BYTES = 1024;
-
-/** A variable list cut to the row's bytes: each value gets an equal share, and the list stops at {@link MAX_VARIABLES_PER_ROW}. */
+/**
+ * A variable list as one row of the export. It is returned whole while it fits {@link RECORD_ROW_BYTES}: nothing that fits is left out.
+ * Above that the longest values are cut to one common length, found so that the row just fits, so every value shorter than it stays whole;
+ * entries are dropped from the end only when the names and the frame of the entries are already more than the row may take.
+ */
 export const fitVariables = (
     variables: ReadonlyArray<{ name: string; value: string }>,
 ): { truncated: boolean; variables: { name: string; value: string }[] } => {
-    const kept = variables.slice(0, MAX_VARIABLES_PER_ROW);
-    const share = Math.floor((RECORD_ROW_BYTES - kept.length * (VARIABLE_NAME_BYTES + 64)) / Math.max(1, kept.length));
-    let truncated = kept.length < variables.length;
+    const whole = variables.map(({ name, value }) => {
+        return { name, value };
+    });
 
-    const fitted = kept.map((variable) => {
-        const name = fitText(variable.name, VARIABLE_NAME_BYTES);
-        const value = fitText(variable.value, Math.max(256, share));
+    if (jsonBytes(whole) <= RECORD_ROW_BYTES) {
+        return { truncated: false, variables: whole };
+    }
 
-        truncated ||= name.cut || value.cut;
+    // What an entry takes with an empty value (`{"name":"…","value":""}`), and what its value takes as JSON, quotes included.
+    const entries = whole.map((entry) => {
+        return { ...entry, fixed: jsonBytes({ name: entry.name, value: "" }), size: jsonBytes(entry.value) };
+    });
+    const kept: typeof entries = [];
+    let used = 2;
 
-        return { name: name.text, value: value.text };
+    for (const entry of entries) {
+        const next = used + entry.fixed + (kept.length > 0 ? 1 : 0);
+
+        if (next > RECORD_ROW_BYTES) {
+            break;
+        }
+
+        used = next;
+        kept.push(entry);
+    }
+
+    // What the values may take beyond their quotes is shared out evenly among the long ones: short values take what they need first.
+    const extras = kept.map((entry) => entry.size - 2).toSorted((a, b) => a - b);
+    let left = RECORD_ROW_BYTES - used;
+    let cap = Number.POSITIVE_INFINITY;
+
+    for (const [index, extra] of extras.entries()) {
+        const share = Math.floor(left / (extras.length - index));
+
+        if (extra > share) {
+            cap = share;
+
+            break;
+        }
+
+        left -= extra;
+    }
+
+    let truncated = kept.length < entries.length;
+    const fitted = kept.map((entry) => {
+        const value = fitText(entry.value, cap + 2);
+
+        truncated ||= value.cut;
+
+        return { name: entry.name, value: value.text };
     });
 
     return { truncated, variables: fitted };
