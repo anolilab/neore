@@ -124,7 +124,10 @@ describe("startGlobalInstructionsCall", () => {
         const { deviceId } = await pairedDesktop(ownerId);
 
         for (const files of [["~/.ssh/id_rsa"], ["claude", "claude"], [], ["/etc/passwd"]]) {
-            await expect(start(ownerId, { deviceId, files })).rejects.toThrow();
+            await expect(start(ownerId, { deviceId, files })).rejects.toMatchObject({
+                code: "VALIDATION_ERROR",
+                message: expect.stringContaining("args.files"),
+            });
         }
 
         await expect(pending(deviceId)).resolves.toEqual([]);

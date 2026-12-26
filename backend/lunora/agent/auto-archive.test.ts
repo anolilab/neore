@@ -158,7 +158,7 @@ describe("autoArchiveContinue cursor", () => {
     it("refuses a cursor longer than the cursor bound", async () => {
         await expect(
             harness.run(async (ctx: any) => await ctx.runMutation(autoArchiveContinue, { cursor: "c".repeat(MAX_LENGTH.cursor + 1) })),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.cursor") });
     });
 
     it("issues pagination cursors well under the bound", async () => {

@@ -154,7 +154,7 @@ describe("readerForAdmittedThread", () => {
         const { threadId } = await seed();
 
         await expect(call("other-table", { threadId })).rejects.toThrow(NOT_THREAD_TABLE);
-        await expect(call("write", { threadId })).rejects.toThrow();
-        await expect(call("orm-write", { threadId })).rejects.toThrow();
+        await expect(call("write", { threadId })).rejects.toThrow(TypeError);
+        await expect(call("orm-write", { threadId })).rejects.toThrow(TypeError);
     });
 });

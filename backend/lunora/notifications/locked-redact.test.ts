@@ -154,7 +154,7 @@ describe("the per-user redaction job", () => {
     it("refuses a cursor longer than the cursor bound", async () => {
         await expect(
             harness.run(async (ctx: any) => await ctx.runMutation(redactLockedLinks, { cursor: "c".repeat(MAX_LENGTH.cursor + 1), threadId, userId: GRANTEE })),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.cursor") });
     });
 
     it("redacts pending outbox mail for the notification but not mail already sent", async () => {

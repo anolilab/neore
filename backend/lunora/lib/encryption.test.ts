@@ -95,7 +95,7 @@ describe("HKDF per-purpose key derivation", () => {
         const encrypted = await encryptKey(plaintext, "provider-keys");
 
         // Decrypting with a different purpose should fail
-        await expect(decryptKey(encrypted, "messenger-keys")).rejects.toThrow();
+        await expect(decryptKey(encrypted, "messenger-keys")).rejects.toMatchObject({ name: "OperationError" });
     });
 
     it("should support all key purposes", async () => {

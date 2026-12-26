@@ -557,7 +557,11 @@ describe("forkHostThread", () => {
         });
         // No longer a member of the chat's organization, in a space of their own.
         activeOrganization.current = { id: "org-b", name: "Other", role: "member", slug: null };
-        await expect(fork(threadId, "fork-gone")).rejects.toThrow();
+        await expect(fork(threadId, "fork-gone")).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message:
+                "You are no longer a member of the organization this was created in, so it has been stopped. Create it again in your personal space to keep it running.",
+        });
 
         // A member again, but the organization's cap is below `auto`.
         await run(async (ctx) => {
@@ -1346,7 +1350,7 @@ describe("forkHostThread", () => {
         await run(async (ctx) => {
             await ctx.db.patch("acpSessions", source!._id, { capabilities: report({ reason: "not_offered", supported: false }) });
         });
-        await expect(fork(threadId, "new")).rejects.toThrow();
+        await expect(fork(threadId, "new")).rejects.toMatchObject({ code: "BAD_REQUEST", message: "This agent cannot fork a session." });
 
         expect(await fork(threadId, "kept")).toEqual({ started: false, threadId: first.threadId });
     });
@@ -2542,7 +2546,10 @@ describe("forkHostThread", () => {
                             userId: ownerId,
                         } as never),
                 ),
-            ).rejects.toThrow();
+            ).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: "That agent is not approved for that folder on this computer. Approve it in the desktop app first.",
+            });
             expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
         });
 
@@ -2861,7 +2868,10 @@ describe("forkHostThread", () => {
                             userId: ownerId,
                         } as never),
                 ),
-            ).rejects.toThrow();
+            ).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: "That agent is not approved for that folder on this computer. Approve it in the desktop app first.",
+            });
             expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
         });
 
