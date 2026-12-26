@@ -2,6 +2,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/
 import { devNull } from "node:os";
 import path from "node:path";
 
+import { guarded } from "../../guarded";
 import type { Git } from "../commit";
 import { runGitCommand, urlScopedFlags } from "../commit";
 import type { MoveGit } from "../move/enumerate";
@@ -9,7 +10,6 @@ import { gitIn, need, recordsOf } from "../move/enumerate";
 import type { GitAddress } from "./remote";
 import { isCommitId } from "./repo";
 import { HandoffRefused } from "./types";
-import { guarded } from "../../guarded";
 
 /** An ssh that asks nothing (no host key, no passphrase) and carries nothing else along. */
 const SSH_COMMAND = "ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oClearAllForwardings=yes -oForwardAgent=no";

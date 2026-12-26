@@ -17,6 +17,7 @@ import type { AddressInfo } from "node:net";
 import type { LocalRefusal } from "@neore/ai/models";
 import { localRefusalOf } from "@neore/ai/models";
 
+import { guarded } from "../guarded";
 import type { ServerEndpoint } from "./client";
 import { lanRequest, readText, rootOf } from "./client";
 import type { FailureCause, RequestEntry } from "./log";
@@ -26,7 +27,6 @@ import { NoServerError, QueueFullError, WaitExpiredError } from "./refusals";
 import type { Dispatched, Router, Wait } from "./router";
 import type { UsageReader } from "./usage";
 import { createUsageReader } from "./usage";
-import { guarded } from "../guarded";
 
 /** A chat with several photos stays far below this. */
 const MAX_BODY_BYTES = 64 * 1024 * 1024;

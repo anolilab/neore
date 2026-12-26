@@ -303,18 +303,19 @@ export class Caller {
                         if (message === undefined) {
                             give(length);
                         } else {
-                            // eslint-disable-next-line unicorn/prefer-await -- a queue: each message goes after the one before
-                            state.passing = state.passing
-                                .then(async () => {
+                            const passAfter = async (before: Promise<unknown>): Promise<void> => {
+                                await before;
+
+                                try {
                                     await sink.message(message, type === "binary");
                                     give(length);
-
-                                    return undefined;
-                                })
-                                // A sink that refused a message ends the stream; the queue goes on, so what waits behind it and the close are not lost.
-                                .catch(() => {
+                                } catch {
+                                    // A sink that refused a message ends the stream; the queue goes on, so what waits behind it and the close are not lost.
                                     fail(RESET.failed, true);
-                                });
+                                }
+                            };
+
+                            state.passing = passAfter(state.passing);
                         }
 
                         return true;

@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, Session, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, session as electronSession, utilityProcess } from "electron";
 
+import { reportLoadFailure } from "../load-failure";
 import { anyShellBusy } from "./busy";
 import { TERMINAL_CHANNEL, TERMINAL_EVENT } from "./channels";
 import { createBrowserScript } from "./open-page";
@@ -24,7 +25,6 @@ import { startSession } from "./session";
 import type { Availability } from "./shell";
 import { readFolder, resolveShell, resolveSsh, shellEnvironment, sshEnvironment, sshTerminalAvailability, terminalAvailability } from "./shell";
 import { readAck, readCopy, readInput, readSize } from "./validate";
-import { reportLoadFailure } from "../load-failure";
 
 const WINDOW_DIR = path.join(__dirname, "terminal-window");
 const TERMINAL_PAGE = path.join(WINDOW_DIR, "terminal.html");

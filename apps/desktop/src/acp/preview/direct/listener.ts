@@ -12,10 +12,10 @@ import { networkInterfaces } from "node:os";
 
 import { MAX_VIEWERS } from "@neore/preview-wire/limits";
 
+import { guarded } from "../../../guarded";
 import { isPrivateAddress } from "../../../inference/address";
 import type { Link } from "../link";
 import { acceptDirect } from "./secure-link";
-import { guarded } from "../../../guarded";
 
 export interface Place {
     address: string;
