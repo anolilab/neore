@@ -85,6 +85,7 @@ export const authorizeExtensionHttpAction = async (context: HttpActionCtx, reque
             placed && userId && typeof sessionId === "string"
                 ? {
                       ...placed,
+                      id: sessionId,
                       proof: (await context.runQuery(internal.organization_security.session_proof.getSessionProof, { sessionId, userId })) as SessionProof,
                   }
                 : null;

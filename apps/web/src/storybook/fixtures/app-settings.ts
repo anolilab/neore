@@ -221,7 +221,7 @@ const pushFixtures = (): LunoraFixture[] => [
         publicKey: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U",
         subscriptionCount: 0,
     }),
-    lunora(api.notifications.push.getPushSubscriptionStatus, { subscribed: false }),
+    lunora(api.notifications.push.getPushSubscriptionStatus, { current: false, subscribed: false }),
 ];
 
 /**
