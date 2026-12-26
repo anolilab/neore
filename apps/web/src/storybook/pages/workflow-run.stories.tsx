@@ -54,7 +54,7 @@ export const WaitingForAnswer: Story = {
 export const Failed: Story = {
     parameters: withRun("failed"),
     play: async ({ canvas }) => {
-        await userEvent.click(await canvas.findByRole("button", { name: /Inputs/u }, PAGE_WAIT));
+        await userEvent.click(await canvas.findByRole("button", { name: /^Inputs/u }, PAGE_WAIT));
         const again = await canvas.findAllByRole("button", { name: "Run again from here" }, PAGE_WAIT);
 
         await expect(again.length).toBeGreaterThan(0);
