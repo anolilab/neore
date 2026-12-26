@@ -57,6 +57,8 @@ export const readRange = async (ctx: Pick<ActionCtx, "storage">, key: string, of
     const object = await ctx.storage.download(key, { range: { length, offset } });
 
     if (!object?.body || (etag !== undefined && object.etag !== etag)) {
+        await object?.body?.cancel();
+
         throw expired();
     }
 

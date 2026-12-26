@@ -374,6 +374,30 @@ describe(finalizeStagedUpload, () => {
         expect(objects.has(staged)).toBe(false);
     });
 
+    it.each([
+        ["shorter", 512],
+        ["longer", 4096],
+    ])("refuses a body %s than the size R2 reports, under the cap, and stores nothing", async (_, actual) => {
+        const ctx = actionContext();
+        const body = new Uint8Array(actual);
+
+        body.set(PDF);
+
+        const staged = stage(ALICE, UPLOAD, body);
+        const download = ctx.storage.download.getMockImplementation()!;
+
+        ctx.storage.download.mockImplementation(async (key: string, options?: { range?: { length: number; offset: number } }) => {
+            const found = await download(key, options);
+
+            return found && { ...found, size: 1024 };
+        });
+
+        expect(await codeOf(finalize(ctx, ALICE, UPLOAD))).toBe(CHAT_UPLOAD_EXPIRED);
+        expect(ctx.storage.store).not.toHaveBeenCalled();
+        expect(ctx.storage.createMultipartUpload).not.toHaveBeenCalled();
+        expect(objects.has(staged)).toBe(false);
+    });
+
     it("deletes the staging object when the write fails", async () => {
         const ctx = actionContext();
         const staged = stage(ALICE, UPLOAD, PDF);

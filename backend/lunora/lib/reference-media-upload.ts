@@ -215,6 +215,8 @@ export const finalizeStagedReferenceMedia = async (
 
         // The bytes hashed and copied are the version whose head was checked.
         if (!object || object.etag !== metadata.etag) {
+            await object?.body?.cancel();
+
             throw expired();
         }
 
