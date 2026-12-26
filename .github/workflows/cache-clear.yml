@@ -3,15 +3,13 @@ name: "Clean up a closed pull request"
 # When a pull request is closed or merged, its runs that are still queued or running
 # are cancelled, so they stop holding runner slots, and its caches are deleted.
 #
-# Only runs of the pull request's head branch and repository, started by a
-# `pull_request` or `pull_request_target` event before the pull request closed, are
-# cancelled. The runs the close itself starts (Preview tearing the stage down, the
-# merge thanks, this one) begin after it and are left alone, and so is every deploy,
-# preview and release workflow. A run still going a while after its cancel (one that
-# ignores it, as about one in four did when this was done by hand) is force-cancelled.
+# `.github/scripts/cancel-pr-runs.sh` picks and cancels the runs; its header says which.
+# This job waits in the same queue as the runs it cancels, so when runners are scarce
+# it comes late: run the script yourself right after a merge to free the slots at once.
 #
 # A pull request from a fork gets a read-only token here: its runs are left alone,
-# and its cache deletes fail and only warn. Nothing is checked out.
+# and its cache deletes fail and only warn. Only the default branch's `.github/scripts`
+# is checked out, never the pull request's code.
 on: # yamllint disable-line rule:truthy
     pull_request:
         types:
@@ -27,11 +25,21 @@ jobs:
         timeout-minutes: 10
         permissions:
             actions: "write" # to cancel the pull request's runs and delete its caches
+            contents: "read" # to check out the cancel script
         steps:
             - name: "Harden Runner"
               uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
+
+            # The script from the default branch, never the pull request's own copy.
+            - name: "Checkout the cancel script"
+              if: "github.event.pull_request.head.repo.full_name == github.repository"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+                  ref: "${{ github.event.repository.default_branch }}"
+                  sparse-checkout: ".github/scripts"
 
             # A fork's pull request gets a read-only token here, so its runs cannot be cancelled.
             - name: "Cancel the pull request's runs"
@@ -40,56 +48,9 @@ jobs:
               env:
                   GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
                   GH_REPO: "${{ github.repository }}"
-                  BRANCH: "${{ github.event.pull_request.head.ref }}"
-                  HEAD_REPO: "${{ github.event.pull_request.head.repo.full_name }}"
-                  CLOSED_AT: "${{ github.event.pull_request.closed_at }}"
                   PR_NUMBER: "${{ github.event.pull_request.number }}"
                   SELF: "${{ github.run_id }}"
-              run: |
-                  set -euo pipefail
-
-                  # Every status a run has before it completes. A run that names pull requests must name this one:
-                  # another open pull request from the same branch keeps its runs.
-                  ids="$(
-                      for status in requested queued pending waiting in_progress; do
-                          gh api -X GET "repos/${GH_REPO}/actions/runs" -f branch="${BRANCH}" -f status="${status}" -F per_page=100 --paginate
-                      done | jq -r --arg repo "${HEAD_REPO}" --arg closed "${CLOSED_AT}" --arg self "${SELF}" --argjson pr "${PR_NUMBER}" '
-                          .workflow_runs[]
-                          | select((.id | tostring) != $self)
-                          | select(.head_repository.full_name == $repo)
-                          | select(.event == "pull_request" or .event == "pull_request_target")
-                          | select(.created_at < $closed)
-                          | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == $pr))
-                          | select(.path | test("^\\.github/workflows/(deploy|preview|release)[^/]*$") | not)
-                          | .id' | sort -u
-                  )"
-
-                  if [[ -z "${ids}" ]]; then
-                      echo "No run of this pull request is still going."
-                      exit 0
-                  fi
-
-                  for id in ${ids}; do
-                      echo "Cancelling run ${id}"
-                      gh api -X POST "repos/${GH_REPO}/actions/runs/${id}/cancel" --silent || echo "::warning::Could not cancel run ${id}"
-                  done
-
-                  # Up to two minutes for the cancels to land, then force the runs that did not stop.
-                  for _ in 1 2 3 4 5 6 7 8; do
-                      sleep 15
-                      left=""
-                      for id in ${ids}; do
-                          status="$(gh api "repos/${GH_REPO}/actions/runs/${id}" --jq '.status')" || status="unknown"
-                          [[ "${status}" == "completed" ]] || left="${left} ${id}"
-                      done
-                      ids="${left}"
-                      [[ -n "${ids}" ]] || break
-                  done
-
-                  for id in ${ids}; do
-                      echo "Force-cancelling run ${id}"
-                      gh api -X POST "repos/${GH_REPO}/actions/runs/${id}/force-cancel" --silent || echo "::warning::Could not force-cancel run ${id}"
-                  done
+              run: 'bash .github/scripts/cancel-pr-runs.sh "${PR_NUMBER}"'
 
             - name: "Delete the pull request's caches"
               if: "!cancelled()"
