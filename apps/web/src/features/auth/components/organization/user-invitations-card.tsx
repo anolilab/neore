@@ -13,6 +13,7 @@ import type { SettingsCardProperties } from "@/components/settings/settings-card
 import SettingsCard from "@/components/settings/settings-card";
 import { useActiveOrganization, useListOrganizations } from "@/features/auth/hooks/organization-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { isTeamPlanRequired } from "@/features/team-plan/lib/team-plan-error";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { getLocalizedError } from "../../lib/utilities";
@@ -66,7 +67,10 @@ const UserInvitationCell = ({ className, invitation, refetchInvitations }: UserI
             });
         } catch (error) {
             toast({
-                message: getLocalizedError({ error, t }),
+                // A refusal for a plan is the organization's business, not the person's: it cannot add people now, and the invitation stays.
+                message: isTeamPlanRequired(error)
+                    ? t`This organization cannot add people at the moment. Your invitation stays valid: try again later, or ask an owner of the organization.`
+                    : getLocalizedError({ error, t }),
                 variant: "error",
             });
         } finally {

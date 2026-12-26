@@ -2931,6 +2931,8 @@ export const schema = defineSchema({
         name: v.string(),
         ownerId: v.optional(v.string()),
         slug: v.optional(v.string()),
+        /** When Team last ended (`billing/team-ended.ts`), whoever ended it; `null` once the organization has Team again. */
+        teamEndedAt: v.optional(v.union(v.number(), v.null())),
     })
         .externallyManaged()
         .global()

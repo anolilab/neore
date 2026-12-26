@@ -4070,6 +4070,10 @@ msgstr "为 {serverName} 添加 OAuth 客户端"
 msgid "Add an SSH server"
 msgstr "添加 SSH 服务器"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Add and remove people from your directory (SCIM)"
+msgstr "从你的目录添加和移除人员 (SCIM)"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Add another backup model"
 msgstr "再添加一个备用模型"
@@ -5116,6 +5120,10 @@ msgstr "我的所有图片"
 #: src/features/workflow/components/canvas/connection-drop-menu.tsx
 msgid "All nodes"
 msgstr "所有节点"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "All of this comes with Team"
+msgstr "这些都包含在 Team 中"
 
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "All Organization"
@@ -6496,6 +6504,10 @@ msgstr "提出旁支问题"
 msgid "Ask all models anything..."
 msgstr "向所有模型提问任何问题..."
 
+#: src/features/team-plan/components/team-line.tsx
+msgid "Ask an owner of the organization to get Team."
+msgstr "请让组织的所有者开通 Team。"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask any text model you can use in the app, start a chat or carry one on, stream the reply, and stop it."
 msgstr "向你在应用中可用的任何文本模型提问，开始或继续聊天，流式接收回复，也可以停止回复。"
@@ -6515,6 +6527,10 @@ msgstr "向 ChatGPT 申请导出"
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Ask Claude one day and Gemini the next, in the same list of chats."
 msgstr "今天问 Claude，明天问 Gemini，都在同一个聊天列表里。"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "Ask everyone for a second factor"
+msgstr "要求所有人使用第二重验证"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "ask first"
@@ -6780,6 +6796,7 @@ msgid "audio-video"
 msgstr "音视频"
 
 #: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/security-card.tsx
 msgid "Audit log"
 msgstr "审计日志"
 
@@ -7112,6 +7129,10 @@ msgstr "返回图库"
 #: src/components/settings/settings-modal.tsx
 msgid "Back to settings sections"
 msgstr "返回设置分区"
+
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "Back to sign-in"
+msgstr "返回登录"
 
 #: src/features/develop/components/issues-page.tsx
 msgid "Back to the list"
@@ -8139,7 +8160,7 @@ msgstr "可评论"
 msgid "Can edit"
 msgstr "可编辑"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Can I go on with one of them?"
 msgstr "我可以用其中一个继续吗？"
 
@@ -8147,11 +8168,11 @@ msgstr "我可以用其中一个继续吗？"
 msgid "Can I safely repeat a request?"
 msgstr "可以放心重复发送请求吗？"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Can I still use ChatGPT’s models?"
 msgstr "我还能用 ChatGPT 的模型吗？"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Can I use my own API key?"
 msgstr "我可以用自己的 API 密钥吗？"
 
@@ -8159,7 +8180,7 @@ msgstr "我可以用自己的 API 密钥吗？"
 msgid "Can I use my own API keys?"
 msgstr "我可以使用自己的 API 密钥吗？"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Can it know what ChatGPT knows about me?"
 msgstr "它能知道 ChatGPT 对我的了解吗？"
 
@@ -8194,7 +8215,6 @@ msgstr "可查看"
 msgid "Canada"
 msgstr "加拿大"
 
-#: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #: ../../packages/ui/src/components/confirm-dialog.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 #: ../../packages/ui/src/components/inline-edit.tsx
@@ -8322,8 +8342,8 @@ msgid "Cancel and remove what was heard"
 msgstr "取消并移除已听到的内容"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Cancel deep work"
-msgstr "取消深度工作"
+#~ msgid "Cancel deep work"
+#~ msgstr "取消深度工作"
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Cancel Export"
@@ -10514,6 +10534,7 @@ msgid "Company directory disconnected"
 msgstr "公司目录已断开连接"
 
 #: src/features/organization-security/components/domains-card.tsx
+#: src/features/organization-security/components/security-card.tsx
 msgid "Company domains"
 msgstr "公司域名"
 
@@ -10731,8 +10752,8 @@ msgid "Compressed perspective"
 msgstr "压缩的透视"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Compressing context..."
-msgstr "正在压缩上下文..."
+#~ msgid "Compressing context..."
+#~ msgstr "正在压缩上下文..."
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "computer"
@@ -13704,16 +13725,16 @@ msgid "Deep visual reasoning with chain-of-thought"
 msgstr "结合思维链的深度视觉推理"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Deep Work"
-msgstr "深度工作"
+#~ msgid "Deep Work"
+#~ msgstr "深度工作"
 
 #: src/features/marketing/data/tutorials.ts
 #~ msgid "Deep Work mode"
 #~ msgstr "深度工作模式"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Deep work progress"
-msgstr "深度工作进度"
+#~ msgid "Deep work progress"
+#~ msgstr "深度工作进度"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Deep, documentary clarity"
@@ -14789,8 +14810,8 @@ msgid "Disable All"
 msgstr "全部停用"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Disable deep work mode"
-msgstr "关闭深度工作模式"
+#~ msgid "Disable deep work mode"
+#~ msgstr "关闭深度工作模式"
 
 #. placeholder {0}: tool.name
 #: src/features/skills/components/skill-builder-review.tsx
@@ -15001,7 +15022,7 @@ msgstr "抖动"
 msgid "Diverted"
 msgstr "改航"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Do I have to close my old account first?"
 msgstr "需要先关闭旧账户吗？"
 
@@ -15012,7 +15033,7 @@ msgstr "需要先关闭旧账户吗？"
 msgid "Do I need a separate {0} account to use {1}?"
 msgstr "使用 {1} 需要单独的 {0} 账号吗？"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Do I need an account with every model maker?"
 msgstr "每家模型厂商都需要单独的账户吗？"
 
@@ -15053,7 +15074,7 @@ msgstr "文档"
 msgid "documents"
 msgstr "文档"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Does every answer count?"
 msgstr "每个回答都计数吗？"
 
@@ -16212,8 +16233,8 @@ msgid "Enable auto-delete for this conversation."
 msgstr "为此对话启用自动删除。"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Enable deep work mode"
-msgstr "开启深度工作模式"
+#~ msgid "Enable deep work mode"
+#~ msgstr "开启深度工作模式"
 
 #: src/features/marketing/data/tutorials.ts
 #~ msgid "Enable Deep Work mode for complex multi-step tasks. The AI will iterate up to 25 times to complete your request."
@@ -17037,12 +17058,17 @@ msgid "Every member has a second factor."
 msgstr "每位成员都已有第二验证因素。"
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/organization-security/components/sso-card.tsx
 msgid "Every member now needs two-factor sign-in"
 msgstr "现在每位成员都必须使用双重验证登录"
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Every member of an organization"
 msgstr "组织的每位成员"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Every member then needs two-factor sign-in. You cannot require single sign-on again without Team."
+msgstr "之后每位成员都需要双重验证登录。没有 Team，你将无法再次要求单点登录。"
 
 #: src/features/marketing/components/models-page.tsx
 msgid "Every model"
@@ -17132,6 +17158,10 @@ msgstr "每个模型都会收到相同的文字和相同的文件。并非每个
 #: src/features/shared-items/lib/shared-item.ts
 msgid "Everyone in an organization"
 msgstr "组织中的所有人"
+
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Everyone keeps access and your security rules keep working. You can repair, loosen or remove what is set up. You cannot invite people, add or tighten rules or see the analytics until you have Team again."
+msgstr "所有人都保留访问权限，你的安全规则继续有效。已设置的内容可以修复、放宽或移除。在重新拥有 Team 之前，你无法邀请成员、添加或收紧规则，也无法查看分析数据。"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Everyone who can read the repository can read the branch. It stays until you delete it."
@@ -17254,8 +17284,8 @@ msgid "Execute workflow"
 msgstr "执行工作流"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Executing tools..."
-msgstr "正在执行工具..."
+#~ msgid "Executing tools..."
+#~ msgstr "正在执行工具..."
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Execution"
@@ -18727,7 +18757,7 @@ msgstr "快速、低成本的模型"
 msgid "Fast, low-cost ones"
 msgstr "快速、低成本的模型"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Fast, low-cost ones, among them small models from OpenAI and Google. Several image models and a few for video are free too."
 msgstr "快速、低成本的模型，包括 OpenAI 和 Google 的小型模型。多个图片模型和少数视频模型也免费。"
 
@@ -19026,7 +19056,7 @@ msgstr "文件名不能为空"
 msgid "Files"
 msgstr "文件"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Files and pictures from the old chats, earlier versions of answers you edited or asked for again, shared links, and which model wrote an answer. Keep your export if you need them."
 msgstr "旧聊天中的文件和图片、你编辑过或重新生成过的回答的早期版本、分享链接，以及回答由哪个模型撰写。如有需要，请保留导出文件。"
 
@@ -19233,8 +19263,8 @@ msgid "Filters, {narrowing, plural, one {# active} other {# active}}"
 msgstr "筛选条件，{narrowing, plural, other {# 个已启用}}"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Finalizing..."
-msgstr "正在收尾..."
+#~ msgid "Finalizing..."
+#~ msgstr "正在收尾..."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Financial data and bank connection APIs"
@@ -19471,12 +19501,12 @@ msgid "Focus chat: {title}"
 msgstr "聚焦聊天：{title}"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun}, or in an agent's diff in your own chats, not in a field"
-msgstr "焦点位于{requestNoun}的文件或你自己聊天里智能体的差异中，且不在输入框中"
-
-#: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
 msgstr "焦点位于{requestNoun}的文件中，且不在输入框中，并且可以标记文件为已查看"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun}, or in an agent's diff in your own chats, not in a field"
+msgstr "焦点位于{requestNoun}的文件或你自己聊天里智能体的差异中，且不在输入框中"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -19601,6 +19631,10 @@ msgstr "例如：重点检查错误处理，跳过生成的文件。"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "For mail, both are at most {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, so no message ages out of the two days that are searched before it is seen."
 msgstr "对于邮件，两者最多均为 {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} 分钟，以免邮件在被看到之前超出搜索的两天范围。"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "For organizations that have to control who gets in"
+msgstr "适合需要控制谁能进入的组织"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "For production applications."
@@ -20228,8 +20262,8 @@ msgid "Generating presentation..."
 msgstr "正在生成演示文稿..."
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Generating response"
-msgstr "正在生成回复"
+#~ msgid "Generating response"
+#~ msgstr "正在生成回复"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/thread/media-gallery-view.tsx
@@ -20324,6 +20358,18 @@ msgstr "在用量达到阈值时收到通知或阻止请求"
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Get started"
 msgstr "开始使用"
+
+#: src/features/auth/components/organization/organization-members-card.tsx
+#: src/features/auth/components/team/teams-card.tsx
+#: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/security-card.tsx
+#: src/features/settings/components/chat/usage-project-breakdown.tsx
+msgid "Get Team"
+msgstr "开通 Team"
+
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Get Team again"
+msgstr "重新开通 Team"
 
 #: src/features/marketing/data/tutorials.ts
 msgid "Getting started"
@@ -21578,7 +21624,7 @@ msgstr "将鼠标悬停在某一天上，或聚焦图表后使用方向键。"
 #~ msgid "How can I help you today?"
 #~ msgstr "今天有什么可以帮你？"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "How do I cancel?"
 msgstr "如何取消？"
 
@@ -21607,6 +21653,10 @@ msgstr "{0} 与其他{1}模型相比如何？"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "How it works"
 msgstr "工作原理"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "How long a sign-in lasts, and from where"
+msgstr "登录的有效时长，以及可以从哪里登录"
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "How long after signing in a member has to sign in again, on every device and app. API keys and paired computers go on."
@@ -21770,7 +21820,6 @@ msgstr "根据你自己最近的消息生成的想法。在你接受之前不会
 msgid "Identity"
 msgstr "身份"
 
-#: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Idle"
@@ -22447,7 +22496,7 @@ msgstr "早上"
 msgid "In the server settings, turn on \"Enable CORS\"."
 msgstr "在服务器设置中开启“Enable CORS”。"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "In the settings, under Billing, “Manage subscription” opens the page where you change or end it. For Team, the owner who subscribed does this."
 msgstr "在设置的“账单”中，“管理订阅”会打开更改或结束订阅的页面。Team 方案由订阅的所有者操作。"
 
@@ -22994,6 +23043,11 @@ msgstr "邀请新成员并更新现有成员的角色"
 msgid "Invite new members. They join once they accept the invitation."
 msgstr "邀请新成员。他们接受邀请后即可加入。"
 
+#: src/features/auth/components/organization/organization-members-card.tsx
+#: src/features/auth/components/team/teams-card.tsx
+msgid "Invite people, share chats and projects, and make teams."
+msgstr "邀请他人，共享聊天和项目，并创建团队。"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Invite revoked"
@@ -23321,8 +23375,8 @@ msgid "iteration"
 msgstr "迭代"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
-msgid "Iteration"
-msgstr "迭代"
+#~ msgid "Iteration"
+#~ msgstr "迭代"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
@@ -23897,6 +23951,7 @@ msgstr "最近 24 小时"
 msgid "Last 30 days"
 msgstr "最近 30 天"
 
+#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/routes/admin/gateway/index.tsx
@@ -28218,6 +28273,9 @@ msgstr "新建预算提醒"
 msgid "New case"
 msgstr "新建用例"
 
+#: ../../packages/chat-ui/src/chat/chat-view.tsx
+#: ../../packages/chat-ui/src/threads/thread-item.tsx
+#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/components/command-palette.tsx
 #: src/components/not-found.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
@@ -28226,9 +28284,6 @@ msgstr "新建用例"
 msgid "New chat"
 msgstr "新聊天"
 
-#: ../../packages/chat-ui/src/chat/chat-view.tsx
-#: ../../packages/chat-ui/src/threads/thread-item.tsx
-#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/header/chat-header.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
@@ -29595,11 +29650,11 @@ msgstr "不兼容。它有自己的端点，因为它不只是回答提示词：
 msgid "No. Neore provides direct API access to {0} and every other model through a single account. One login, one subscription — no need to manage accounts with {1} or any other provider separately."
 msgstr "不需要。Neore 通过一个账号即可直接通过 API 访问 {0} 以及其他所有模型。一次登录，一份订阅——无需另外管理 {1} 或其他提供商的账号。"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "No. One Neore account is enough for all of them. You can add your own API keys if you have some."
 msgstr "不需要。一个 Neore 账户就够了。如果你有自己的 API 密钥，也可以添加。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "No. The import changes nothing at ChatGPT, so you can use both for as long as you like."
 msgstr "不需要。导入不会改变 ChatGPT 中的任何内容，两边你想用多久都可以。"
 
@@ -30082,7 +30137,7 @@ msgstr "没有任何对话被归档，请重试。"
 msgid "Nothing was posted. Try again in a moment."
 msgstr "未发布任何内容。请稍后重试。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
 msgstr "不收费。导入包含在免费方案中，每天有 20 条消息。Pro 每月 $20，有 1,000 条消息和全部模型。"
 
@@ -32950,6 +33005,7 @@ msgstr "粉色"
 msgid "pinned"
 msgstr "已固定"
 
+#: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "Pinned"
 msgstr "已置顶"
@@ -33454,8 +33510,8 @@ msgid "Press Enter to send"
 msgstr "按 Enter 发送"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Press Enter to send, Shift+Enter for new line"
-msgstr "按 Enter 发送，Shift+Enter 换行"
+#~ msgid "Press Enter to send, Shift+Enter for new line"
+#~ msgstr "按 Enter 发送，Shift+Enter 换行"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Press Escape to leave typing mode, then edit with h j k l, w b, 0 $, i a I A, o O, x, dd, D and u. Enter still sends. Off by default."
@@ -34179,6 +34235,10 @@ msgstr "协议"
 msgid "prototyping"
 msgstr "原型设计"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Prove a domain and let colleagues join"
+msgstr "验证域名，让同事自行加入"
+
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Prove that a domain is your organization's. Only people with an address of a verified domain can use single sign-on, or join without an invitation."
 msgstr "证明某个域名属于你的组织。只有拥有已验证域名地址的人才能使用单点登录，或无需邀请加入。"
@@ -34878,6 +34938,10 @@ msgstr "正在读取“{attachmentName}”…"
 #: src/features/develop/components/guide-view.tsx
 msgid "Reading order"
 msgstr "阅读顺序"
+
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "Reading the audit log comes with Team"
+msgstr "查看审计日志包含在 Team 中"
 
 #: src/features/develop/components/readiness-card.tsx
 msgid "Reading the checks…"
@@ -36079,6 +36143,7 @@ msgstr "回复内容"
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "回复工具默认关闭。你可以按连接开启，并选择允许使用的工具组。"
 
+#: ../../packages/chat-ui/src/chat/composer.tsx
 #: src/features/chat/thread/composer-tray.tsx
 msgid "Replying"
 msgstr "正在回复"
@@ -36168,6 +36233,10 @@ msgstr "要求单点登录"
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Require single sign-on?"
 msgstr "要求使用单点登录吗？"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Require two-factor instead"
+msgstr "改为要求双重验证"
 
 #: src/features/organization-security/components/sign-in-rule-card.tsx
 msgid "Require two-factor sign-in"
@@ -38237,6 +38306,7 @@ msgid "Sections"
 msgstr "分区"
 
 #: src/features/layout/lib/dashboard-page-names.ts
+#: src/features/organization-security/components/security-card.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Security"
@@ -38938,6 +39008,10 @@ msgstr "SSH 服务器"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Service"
 msgstr "服务"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "Session and address limits"
+msgstr "会话和地址限制"
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "Session length and network"
@@ -39738,6 +39812,10 @@ msgstr "要在另一个网站登录吗？"
 msgid "Sign in the command line?"
 msgstr "登录命令行？"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Sign in through your company"
+msgstr "通过你的公司登录"
+
 #: src/features/develop/components/failure-notice.tsx
 msgid "Sign in to {label} again"
 msgstr "重新登录 {label}"
@@ -39902,6 +39980,10 @@ msgstr "登录进度检查：{count}"
 msgid "Sign-in request"
 msgstr "登录请求"
 
+#: src/features/organization-security/components/security-card.tsx
+msgid "Sign-in rule"
+msgstr "登录规则"
+
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "Sign-in rule changed"
 msgstr "登录规则已更改"
@@ -40034,6 +40116,7 @@ msgid "single sign-on"
 msgstr "单点登录"
 
 #: src/features/auth/components/auth/sso-sign-in.tsx
+#: src/features/organization-security/components/security-card.tsx
 #: src/features/organization-security/components/sso-card.tsx
 #: src/routes/auth/sso.tsx
 msgid "Single sign-on"
@@ -40403,7 +40486,7 @@ msgstr "Slug 不匹配"
 msgid "Small"
 msgstr "小"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Small models from OpenAI and Google, and open ones such as DeepSeek, Qwen and Llama, are in the free plan. Claude, Grok and the strongest models from OpenAI and Google need Pro, which is $20 a month."
 msgstr "OpenAI 和 Google 的小型模型，以及 DeepSeek、Qwen、Llama 等开放模型都在免费方案中。Claude、Grok 以及 OpenAI 和 Google 最强的模型需要 Pro，每月 $20。"
 
@@ -41548,6 +41631,7 @@ msgid "Stocks"
 msgstr "股票"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
+#: ../../packages/chat-ui/src/chat/composer.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
@@ -41612,6 +41696,10 @@ msgstr "停止预览"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "停止朗读"
+
+#: src/features/organization-security/components/sso-card.tsx
+msgid "Stop requiring single sign-on?"
+msgstr "不再要求单点登录？"
 
 #: src/features/chat/host/host-preview.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -42904,6 +42992,14 @@ msgstr "团队已删除"
 msgid "Team deleted successfully"
 msgstr "团队已删除"
 
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Team ended on {date}"
+msgstr "Team 已于 {date} 结束"
+
+#: src/features/team-plan/components/team-ended-notice.tsx
+msgid "Team has ended"
+msgstr "Team 已结束"
+
 #: src/features/auth/components/team/team-members-dialog.tsx
 msgid "Team Members"
 msgstr "团队成员"
@@ -44089,7 +44185,7 @@ msgstr "聊天列表处于选择模式,且未在输入框中输入"
 msgid "The chat list is on the page, not typing in a field"
 msgstr "页面上显示聊天列表,且未在输入框中输入"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "The chat says so. The count starts again at midnight UTC, or you can upgrade."
 msgstr "聊天会提示你。计数在 UTC 午夜重新开始，你也可以升级方案。"
 
@@ -44907,6 +45003,10 @@ msgstr "本地服务器上没有此模型。请先拉取（Ollama：ollama pull 
 msgid "The local server refused part of the request. Update the server, then try again."
 msgstr "本地服务器拒绝了请求的一部分。请更新服务器后重试。"
 
+#: src/features/organization-security/components/audit-log-card.tsx
+msgid "The log keeps recording. You can read and export it when you have Team again."
+msgstr "日志仍在继续记录。重新开通 Team 后，你可以查看并导出。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "The machine below will become a device of {email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page."
 msgstr "下方设备将成为 {email} 的设备。在你于设置中撤销之前，助手可在你为其选择的项目的聊天中在该设备上运行工具，你也可以自行在其上启动编码智能体。在你选择项目之前，助手不会在任何聊天中使用它。其设备密钥仅发送至该设备，绝不会发送到此页面。"
@@ -45113,6 +45213,10 @@ msgstr "组织的单点登录"
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
 msgstr "无法读取已保存的组织策略，因此不会删除任何聊天。请先在“组织策略”卡片中替换它。"
+
+#: src/features/settings/components/chat/usage-project-breakdown.tsx
+msgid "The organization's usage comes with Team"
+msgstr "组织的用量数据包含在 Team 中"
 
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "The other computer is offline. Open Neore on it and try again."
@@ -45690,7 +45794,7 @@ msgstr "无法保存标题。请重试。"
 msgid "The title is too long. The limit is {titleLimit} bytes."
 msgstr "标题过长。上限为 {titleLimit} 字节。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "The title of every chat, and its messages in order, as you last saw them, with their dates where the export has them."
 msgstr "每个聊天的标题，以及你最后看到的消息和顺序；如果导出文件中有日期，也会保留。"
 
@@ -46073,7 +46177,6 @@ msgstr "Kimi K2.5 的思考版本"
 msgid "Thinking-enabled vision-language model"
 msgstr "支持思考的视觉语言模型"
 
-#: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: src/features/chat/thread/streaming-placeholder.tsx
@@ -46970,6 +47073,10 @@ msgstr "这是你项目的页面，不是 Neore 的页面。它只从你的电�
 msgid "This is already in the chat."
 msgstr "这已经在聊天中了。"
 
+#: src/features/team-plan/components/team-line.tsx
+msgid "This is for {organizationName}."
+msgstr "适用于 {organizationName}。"
+
 #: src/features/auth/components/organization/organization-name-card.tsx
 msgid "This is how your organization appears to members"
 msgstr "这是你的组织向成员显示的名称"
@@ -47175,6 +47282,11 @@ msgstr "此模型没有推理强度"
 msgid "This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats."
 msgstr "此模型服务器通过你电脑上的 Neore 应用访问。请在应用中打开聊天，并在其窗口中确认已向聊天提供服务器。"
 
+#: src/features/auth/lib/error-messages.ts
+#: src/lib/errors/index.ts
+msgid "This needs an organization on the Team plan."
+msgstr "这需要使用 Team 套餐的组织。"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "This needs memory, which is off."
 msgstr "这需要记忆功能，但它目前已关闭。"
@@ -47182,6 +47294,15 @@ msgstr "这需要记忆功能，但它目前已关闭。"
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "This note waits in its own chat. Open that chat to send it."
 msgstr "此消息在其所属的聊天中等待。请打开该聊天以发送。"
+
+#: src/features/organization-security/components/join-offer-card.tsx
+msgid "This organization cannot add people at the moment. Try again later, or ask an owner of it."
+msgstr "该组织目前无法添加成员。请稍后再试，或联系组织的所有者。"
+
+#: src/features/auth/components/organization/accept-invitation-card.tsx
+#: src/features/auth/components/organization/user-invitations-card.tsx
+msgid "This organization cannot add people at the moment. Your invitation stays valid: try again later, or ask an owner of the organization."
+msgstr "这个组织目前无法添加成员。你的邀请仍然有效：请稍后再试，或联系组织的所有者。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "This organization has set no policy: members may use any model, provider and setting."
@@ -47600,8 +47721,8 @@ msgid "This was no longer shared."
 msgstr "此内容已不再共享。"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
-msgid "This Week"
-msgstr "本周"
+#~ msgid "This Week"
+#~ msgstr "本周"
 
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "This will create a new version with this content"
@@ -48658,6 +48779,7 @@ msgid "Turn it on"
 msgstr "开启"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "关闭"
 
@@ -48713,6 +48835,10 @@ msgstr "请在那台电脑的 Neore 桌面应用的“文件夹功能”中，�
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Turn telemetry off for members"
 msgstr "为成员关闭遥测"
+
+#: src/features/organization-security/components/turn-off-for-good-dialog.tsx
+msgid "Turn this off?"
+msgstr "要关闭吗？"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Turned off for this chat"
@@ -49365,8 +49491,8 @@ msgid "Up to 12-second video duration support"
 msgstr "支持最长 12 秒的视频时长"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
-msgid "Up to 25 iterations"
-msgstr "最多 25 次迭代"
+#~ msgid "Up to 25 iterations"
+#~ msgstr "最多 25 次迭代"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Up-to-date docs for any library or framework"
@@ -49974,6 +50100,10 @@ msgstr "已移除用户访问权限"
 #: src/features/admin/components/audit-log-card.tsx
 msgid "User Banned"
 msgstr "用户已封禁"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "User directory"
+msgstr "用户目录"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "User Growth (Last 7 Days)"
@@ -51285,12 +51415,12 @@ msgstr "变化的内容会作为数据放在输入之前提供给运行。如果
 msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
 msgstr "发生的变化会作为数据放在任务之前交给运行。您自己启动任务或退回结果时，绝不会先查看。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"
 msgstr "哪些内容会带过来？"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "What does it cost?"
 msgstr "费用是多少？"
 
@@ -51306,7 +51436,7 @@ msgstr "一天能做多少"
 msgid "What happened?"
 msgstr "发生了什么？"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "What happens when a day is used up?"
 msgstr "一天的额度用完会怎样？"
 
@@ -51407,7 +51537,7 @@ msgstr "AI 应该怎么称呼你？"
 msgid "What should the guide pay attention to?"
 msgstr "指南应该关注什么？"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "What stays behind?"
 msgstr "哪些内容会留下？"
 
@@ -51711,11 +51841,11 @@ msgstr "哪个文件?"
 msgid "Which model for what"
 msgstr "什么用途选哪个模型"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Which models are in the free plan?"
 msgstr "免费方案有哪些模型？"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Which models can I compare for free?"
 msgstr "哪些模型可以免费比较？"
 
@@ -51751,6 +51881,10 @@ msgstr "谁可以打开"
 #: src/features/sharing-history/components/thread-history-dialog.tsx
 msgid "Who changed access to this chat."
 msgstr "谁更改了此对话的访问权限。"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "Who changed what in the organization"
+msgstr "谁在组织中更改了什么"
 
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Who makes Neore?"
@@ -51937,6 +52071,11 @@ msgstr "处理此 Issue"
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Work while you sleep"
 msgstr "你睡觉时它在工作"
+
+#: src/features/auth/components/organization/organization-members-card.tsx
+#: src/features/auth/components/team/teams-card.tsx
+msgid "Work with others"
+msgstr "与他人协作"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Workers"
@@ -52288,7 +52427,7 @@ msgstr "有，并且指出了位置"
 msgid "Yes. A chat started from a script is in your list like any other, and you can go on with it there."
 msgstr "可以。从脚本发起的聊天和其他聊天一样出现在你的列表里，你可以在那里继续。"
 
-#: src/features/marketing/search-pages/pricing-page.tsx
+#: src/features/marketing/search-pages/pricing-questions.ts
 msgid "Yes. Add a key for OpenRouter, Google, Groq or xAI in the settings, and you pay that company for the models it runs. Each message still counts toward your day."
 msgstr "可以。在设置中添加 OpenRouter、Google、Groq 或 xAI 的密钥，由该密钥运行的模型费用付给那家公司。每条消息仍计入你当天的额度。"
 
@@ -52296,19 +52435,19 @@ msgstr "可以。在设置中添加 OpenRouter、Google、Groq 或 xAI 的密钥
 msgid "Yes. Add keys for AI providers, search tools and messenger bots in the settings."
 msgstr "可以。在设置中添加 AI 提供商、搜索工具和即时通讯机器人的密钥。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Yes. Ask your old assistant what it remembers, paste its answer, and choose the facts to keep. Memory is off until you turn it on."
 msgstr "可以。问问你以前的助手记得什么，把回答粘贴进来，选择要保留的内容。记忆功能默认关闭，由你开启。"
 
-#: src/features/marketing/search-pages/switch-page.tsx
+#: src/features/marketing/search-pages/switch-questions.ts
 msgid "Yes. ChatGPT’s own models are here too, beside Claude, Gemini and many more. You pick one for each chat."
 msgstr "可以。ChatGPT 的模型这里也有，还有 Claude、Gemini 等许多模型。每个聊天可以选一个。"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Yes. Each answer counts as one message, so a question to three models uses three of the day’s messages."
 msgstr "是的。每个回答算一条消息，所以向三个模型提问会用掉当天的三条消息。"
 
-#: src/features/marketing/search-pages/compare-page.tsx
+#: src/features/marketing/search-pages/compare-questions.ts
 msgid "Yes. Every answer is a chat of its own. Open the one you like in full and go on from there."
 msgstr "可以。每个回答都是独立的聊天。打开你喜欢的那个，从那里继续。"
 
@@ -52517,6 +52656,10 @@ msgstr "你不能在此聊天中提出旁支问题。"
 msgid "You cannot end this one from here. It is still shared."
 msgstr "你无法在此处结束此共享。它仍处于共享状态。"
 
+#: src/features/auth/components/auth/sso-sign-in.tsx
+msgid "You cannot join this organization right now"
+msgstr "你现在无法加入这个组织"
+
 #: src/features/auth/lib/error-messages.ts
 msgid "You cannot remove your only way to sign in."
 msgstr "你无法移除唯一的登录方式。"
@@ -52701,6 +52844,10 @@ msgstr "你会看到找到了多少个聊天，以及前十个。导入过程中
 #: src/features/auth/components/organization/organization-retention-card.tsx
 msgid "You see how many chats would be deleted, never whose they are or what they are called."
 msgstr "你只能看到将删除多少个聊天，看不到它们属于谁或叫什么。"
+
+#: src/features/organization-security/components/security-card.tsx
+msgid "You set up each part when you need it."
+msgstr "每一部分都可以在需要时再设置。"
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "You signed in longer ago than that, so your own sign-in would end now. Sign out, sign in again and set it then."
@@ -52963,6 +53110,10 @@ msgstr "公司目录（如 Okta 或 Microsoft Entra）告诉 Neore 谁在为你�
 #: src/features/organization-security/components/join-offer-card.tsx
 msgid "Your company is on Neore"
 msgstr "你的公司在使用 Neore"
+
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "Your company sign-in worked, but this organization cannot add new people at the moment. Ask an owner of the organization."
+msgstr "你的公司登录已成功，但这个组织目前无法添加新成员。请联系组织的所有者。"
 
 #: src/features/devices/components/device-tool-call.tsx
 msgid "your computer"
@@ -53284,6 +53435,10 @@ msgstr "你的组织不允许移动此聊天。"
 msgid "Your organization has reached its limit for this."
 msgstr "你的组织已达到此项上限。"
 
+#: src/features/organization-security/components/turn-off-for-good-dialog.tsx
+msgid "Your organization is not on the Team plan, so you cannot turn it on again until it has Team."
+msgstr "你的组织没有 Team 套餐，因此在拥有 Team 之前无法再次开启。"
+
 #: src/features/auth/lib/error-messages.ts
 msgid "Your organization requires two-factor sign-in, so it cannot be turned off."
 msgstr "你的组织要求双重验证登录，因此无法停用。"
@@ -53335,6 +53490,10 @@ msgstr "仅限你自己的聊天"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own OpenAI key — used for OpenAI models and required to delegate work to Codex."
 msgstr "你自己的 OpenAI 密钥——用于 OpenAI 模型，将工作委派给 Codex 时必需。"
+
+#: src/features/settings/components/chat/usage-project-breakdown.tsx
+msgid "Your own usage stays free, under Mine."
+msgstr "你自己的用量仍然免费，在“我的”中查看。"
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"
