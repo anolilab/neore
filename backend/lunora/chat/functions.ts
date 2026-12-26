@@ -3096,7 +3096,14 @@ export const deleteThreads = authMutation
     .input({
         threadIds: v.array(v.string().max(MAX_LENGTH.id)),
     })
-    .output(v.object({ deletedCount: v.number(), success: v.boolean() }))
+    .output(
+        v.object({
+            deletedCount: v.number(),
+            /** The chats that are deleted or on their way out: a device drops its copies of exactly these. */
+            deletedIds: v.array(v.string()),
+            success: v.boolean(),
+        }),
+    )
     .mutation(async ({ args, ctx: context }) => {
         refuseImpersonation(context.user.impersonatedBy, "Chats cannot be deleted");
 
@@ -3104,7 +3111,7 @@ export const deleteThreads = authMutation
         const threadIds = [...new Set(args.threadIds)];
 
         if (threadIds.length === 0) {
-            return { deletedCount: 0, success: true };
+            return { deletedCount: 0, deletedIds: [], success: true };
         }
 
         const { userId } = context.user;
@@ -3119,7 +3126,7 @@ export const deleteThreads = authMutation
         );
 
         // One chat is deleted here and the rest get a job each: a shared, public chat alone takes half of the 50 `.global()` statements a call has.
-        let deletedCount = 0;
+        const deletedIds: string[] = [];
 
         for (const thread of threads) {
             // A suggestion for this chat is being sent to a model: the chat is left out of this batch, as a single delete waits for it
@@ -3128,17 +3135,17 @@ export const deleteThreads = authMutation
                 continue;
             }
 
-            if (deletedCount > 0) {
+            if (deletedIds.length > 0) {
                 await runAfterWithRetry(context.scheduler, 0, internal.chat.functions.deleteThreadOfOwner, { threadId: thread._id, userId }, CLEANUP_RETRY);
-                deletedCount += 1;
+                deletedIds.push(thread._id);
             } else if (await deleteThreadInBatch(context, thread, userId)) {
-                deletedCount += 1;
+                deletedIds.push(thread._id);
             }
         }
 
-        context.log.event("chat.delete_threads", { deletedCount, requested: threadIds.length });
+        context.log.event("chat.delete_threads", { deletedCount: deletedIds.length, requested: threadIds.length });
 
-        return { deletedCount, success: true };
+        return { deletedCount: deletedIds.length, deletedIds, success: true };
     });
 
 export const getAllThreadRelationships = authQuery.input({}).query(async ({ ctx: context }) => {
