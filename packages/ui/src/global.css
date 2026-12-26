@@ -541,6 +541,8 @@ svg:has(~ [data-slot="input-control"]) {
     --tw-prose-captions: var(--muted-foreground);
     --tw-prose-kbd: var(--foreground);
     --tw-prose-code: var(--foreground);
+    /* Typography's own is light text for its dark block, and ours is on `bg-muted` (`pre` below): a block without a colour takes the one around it. */
+    --tw-prose-pre-code: currentColor;
     --tw-prose-th-borders: var(--border);
     --tw-prose-td-borders: var(--border);
     --tw-prose-invert-body: var(--foreground);
@@ -556,6 +558,7 @@ svg:has(~ [data-slot="input-control"]) {
     --tw-prose-invert-captions: var(--muted-foreground);
     --tw-prose-invert-kbd: var(--foreground);
     --tw-prose-invert-code: var(--foreground);
+    --tw-prose-invert-pre-code: currentColor;
     --tw-prose-invert-th-borders: var(--border);
     --tw-prose-invert-td-borders: var(--border);
 }
