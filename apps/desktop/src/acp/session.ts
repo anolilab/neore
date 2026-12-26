@@ -43,7 +43,7 @@ import { isProcessId, readProcessList, readStoppedProcess } from "./processes";
 import type { Handshake } from "./protocol";
 import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode, withTimeout } from "./protocol";
 import type { QuestionGate } from "./question";
-import { mapForm } from "./question";
+import { cutText, mapForm } from "./question";
 import type { QuotaPool } from "./quota";
 import { quotaPoolsOf } from "./quota";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, REQUEST_CANCELLED, RpcError, sessionGone } from "./rpc-error";
@@ -1153,7 +1153,7 @@ export class AgentSession {
             }
 
             // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote guidance it holds
-            throw new Error(this.guidanceSent ? STEER_FAILED : this.options.process.scrub(error.message).slice(0, MAX_PROCESS_ERROR_CHARS));
+            throw new Error(this.guidanceSent ? STEER_FAILED : cutText(this.options.process.scrub(error.message), MAX_PROCESS_ERROR_CHARS));
         }
 
         const verdict = isRecord(answer) && answer.steerId === steerId ? answer : undefined;
@@ -1269,7 +1269,7 @@ export class AgentSession {
             const said = error instanceof Error ? error.message : String(error);
 
             // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
-            throw new Error(this.options.process.scrub(said).slice(0, MAX_PROCESS_ERROR_CHARS));
+            throw new Error(cutText(this.options.process.scrub(said), MAX_PROCESS_ERROR_CHARS));
         }
     }
 

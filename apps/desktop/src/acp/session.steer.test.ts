@@ -3,7 +3,7 @@
  * them (its `s11` arm), on this computer, while a turn of the person's runs that the agent has its prompt of; and what the agent answers decides what
  * becomes of them: taken, sent as an ordinary prompt, dropped with the rest of the queue by a Stop, or lost with the agent.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { reportFromHandshake } from "./capabilities";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
@@ -331,20 +331,50 @@ describe("what the agent answers", () => {
 
     it("has no time limit: a tool can run for minutes before the agent decides", async () => {
         const { agent, session } = await running();
+
+        vi.useFakeTimers();
+
+        try {
+            let settled = false;
+            const steering = (async () => {
+                const result = await session.steer("go left");
+
+                settled = true;
+
+                return result;
+            })();
+            const request = await frameFor(agent, "neore/steer");
+
+            // Far past any time limit a request could carry: the answer is still awaited.
+            await vi.advanceTimersByTimeAsync(60 * 60_000);
+            expect(settled).toBe(false);
+
+            agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
+            await expect(steering).resolves.toEqual({ status: "applied" });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("tells of an error of the agent's in the app's words, cut short without splitting an emoji, scrubbed and with no cause", async () => {
+        const { agent, session } = await running();
         const steering = session.steer("go left");
-        const settled = (async () => {
+        const request = await frameFor(agent, "neore/steer");
+
+        // The emoji's two UTF-16 units straddle the 200-unit limit.
+        agent.say({ error: { code: -32_602, message: `${"x".repeat(198)}\u{1F600} more` }, id: request.id });
+
+        let error = new Error("it was not refused");
+
+        try {
             await steering;
+        } catch (rejected) {
+            error = rejected as Error;
+        }
 
-            return "settled" as const;
-        })();
-        const waited = new Promise<"waiting">((resolve) => {
-            setTimeout(() => {
-                resolve("waiting");
-            }, 150);
-        });
-
-        await frameFor(agent, "neore/steer");
-        expect(await Promise.race([settled, waited])).toBe("waiting");
+        expect(error.message).toBe(`${"x".repeat(198)}…`);
+        expect(error.message.length).toBeLessThanOrEqual(200);
+        expect(error.cause).toBeUndefined();
     });
 
     it("loses the words with the agent, and reads an answer it cannot read as not known", async () => {
