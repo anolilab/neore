@@ -45,6 +45,19 @@ fn prompt(text: &str) -> Record {
     Record::Prompt { text: text.into() }
 }
 
+fn steer(text: &str) -> Record {
+    Record::Steer { text: text.into() }
+}
+
+fn result(id: &str, content: &str) -> Record {
+    Record::Result {
+        handle: None,
+        id: id.into(),
+        content: content.into(),
+        is_error: false,
+    }
+}
+
 fn end() -> Record {
     Record::End {
         why: "end_turn".into(),
@@ -97,6 +110,7 @@ fn every_kind_of_line_goes_through_json_and_back() {
             mode: "plan".into(),
         },
         prompt("p"),
+        steer("s"),
         reply(vec![Block::Text("t".into()), call("c")]),
         start("c"),
         Record::Result {
@@ -653,4 +667,196 @@ fn the_handles_of_a_derived_history_follow_their_results_through_a_splice_and_a_
 
     assert!(!restored.handles.contains_key(&(6, 0)));
     assert_eq!(restored.handles[&(2, 0)], 1);
+}
+
+#[test]
+fn a_steer_after_the_results_joins_their_message_in_both_views() {
+    let restored = restore(&lines(&[
+        header(),
+        prompt("start"),
+        reply(vec![call("c")]),
+        start("c"),
+        result("c", "out"),
+        steer("go left instead"),
+        said("left it is"),
+        end(),
+    ]))
+    .unwrap();
+
+    assert_eq!(restored.history, restored.transcript);
+    assert_eq!(
+        texts(&restored.history),
+        ["start", "use:c", "result:out|go left instead", "left it is"]
+    );
+    assert!(fold::pairs(&restored.history).is_ok());
+    assert!(restored.repairs.is_empty() && !restored.join_next_prompt);
+}
+
+#[test]
+fn a_steer_after_a_reply_with_no_calls_is_a_message_of_its_own() {
+    let restored = restore(&lines(&[
+        header(),
+        prompt("start"),
+        said("done"),
+        steer("one more thing"),
+        said("ok"),
+        end(),
+    ]))
+    .unwrap();
+
+    assert_eq!(restored.history, restored.transcript);
+    assert_eq!(
+        texts(&restored.history),
+        ["start", "done", "one more thing", "ok"]
+    );
+    assert_eq!(restored.history[2].role, Role::User);
+}
+
+#[test]
+fn two_steers_in_a_row_are_one_message_with_two_blocks() {
+    let restored = restore(&lines(&[
+        header(),
+        prompt("start"),
+        reply(vec![call("c")]),
+        start("c"),
+        result("c", "out"),
+        steer("a"),
+        steer("b"),
+        said("ok"),
+        end(),
+    ]))
+    .unwrap();
+
+    assert_eq!(restored.history[2].blocks.len(), 3);
+    assert_eq!(texts(&restored.history)[2], "result:out|a|b");
+}
+
+#[test]
+fn a_steer_moves_nothing_a_turn_counts() {
+    // The turn was cut off after the steer: it is resumed, its opening message is still the first prompt, and the steer is
+    // kept (joined to the message of results the load joins the next prompt to).
+    let restored = restore(&lines(&[
+        header(),
+        prompt("start"),
+        reply(vec![call("c")]),
+        start("c"),
+        result("c", "out"),
+        steer("go left"),
+    ]))
+    .unwrap();
+
+    assert_eq!(restored.repairs, vec![Record::Resume]);
+    assert_eq!(restored.turn_start, 0);
+    assert!(restored.join_next_prompt);
+    assert_eq!(
+        texts(&restored.history),
+        ["start", "use:c", "result:out|go left"]
+    );
+
+    // The count of ends is the prompt's own: a turn that is steered and cut off three times is given up like any other.
+    let mut records = vec![
+        header(),
+        prompt("start"),
+        reply(vec![call("c")]),
+        start("c"),
+        result("c", "out"),
+        steer("go left"),
+    ];
+
+    for (text, id) in [("go on", "d"), ("again", "e")] {
+        records.extend(restore(&lines(&records)).unwrap().repairs);
+        records.extend([prompt(text), reply(vec![call(id)]), start(id)]);
+    }
+
+    let restored = restore(&lines(&records)).unwrap();
+
+    assert!(restored
+        .repairs
+        .iter()
+        .any(|line| matches!(line, Record::Abandon { .. })));
+}
+
+#[test]
+fn a_turn_the_provider_refused_leaves_with_its_steer() {
+    let restored = restore(&lines(&[
+        header(),
+        prompt("one"),
+        said("a"),
+        end(),
+        prompt("two"),
+        reply(vec![call("c")]),
+        start("c"),
+        result("c", "out"),
+        steer("go left"),
+        Record::End {
+            why: "blocked".into(),
+        },
+    ]))
+    .unwrap();
+
+    // The whole turn is cut from what is sent; the host is still shown all of it.
+    assert_eq!(texts(&restored.history), ["one", "a"]);
+    assert!(texts(&restored.transcript).contains(&"result:out|go left".to_owned()));
+}
+
+#[test]
+fn a_turn_given_up_takes_its_steer_with_it() {
+    let mut records = cut_off();
+
+    records.extend(restore(&lines(&records)).unwrap().repairs);
+    records.extend([
+        prompt("go on"),
+        reply(vec![call("d")]),
+        start("d"),
+        result("d", "out"),
+        steer("go left"),
+        reply(vec![call("e")]),
+        start("e"),
+    ]);
+    records.extend(restore(&lines(&records)).unwrap().repairs);
+    records.extend([prompt("again"), reply(vec![call("f")]), start("f")]);
+
+    let restored = restore(&lines(&records)).unwrap();
+
+    assert!(restored
+        .repairs
+        .iter()
+        .any(|line| matches!(line, Record::Abandon { .. })));
+
+    let sent = texts(&restored.history);
+
+    assert!(
+        !sent.iter().any(|text| text.contains("go left")),
+        "{sent:?}"
+    );
+    assert!(restored
+        .transcript
+        .iter()
+        .any(|message| text_of(message).contains("go left")));
+}
+
+#[test]
+fn a_steer_the_record_wrote_before_a_result_closes_the_open_calls_first() {
+    // Not a line the agent writes (a steer follows the results); a record that has one must still pair every call.
+    let restored = restore(&lines(&[
+        header(),
+        prompt("start"),
+        reply(vec![call("c")]),
+        start("c"),
+        steer("go left"),
+        said("ok"),
+        end(),
+    ]))
+    .unwrap();
+
+    assert!(fold::pairs(&restored.history).is_ok());
+    assert_eq!(
+        texts(&restored.history)[2],
+        format!("result:{UNKNOWN_OUTCOME}|go left")
+    );
+}
+
+#[test]
+fn a_steer_line_with_no_text_is_left_out_like_any_line_that_lacks_a_field() {
+    assert_eq!(Record::from_json(&json!({ "t": "steer" })), None);
 }
