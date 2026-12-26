@@ -22,8 +22,9 @@ import schema from "../schema";
 /*
  * What the tests read off the source: which `schema.ts` tables each function deletes, and which functions it calls.
  *
- * A function "deletes" a table when it calls `delete…("<table>", …)`, `db.<table>.delete…(…)` or `.patch("<table>", …)` (an erasure
- * that pseudonymises a row keeps it, so a patch counts). A job named by reference (`internal.chat.snapshots.endThreadSnapshots`)
+ * A function "deletes" a table when it calls `delete…("<table>", …)` or `db.<table>.delete…(…)`. A patch does not count: most only move
+ * a row's status. A table whose rows an erasure strips of the person and keeps is listed below, with where that happens.
+ * A job named by reference (`internal.chat.snapshots.endThreadSnapshots`)
  * counts as a call. Calls are matched by the callee's last name, so the call graph is over-approximate: two functions of one name are
  * one node. That can hide a gap, never invent one.
  */
@@ -64,7 +65,7 @@ const lunoraFiles = (): string[] =>
         .map((path) => relative(LUNORA, path).split(sep).join("/"))
         .toSorted((a, b) => a.localeCompare(b));
 
-const DELETING = /^delete(?:Many)?$|^patch$/u;
+const DELETING = /^delete(?:Many)?$/u;
 
 const calleeName = (node: ts.CallExpression): string | undefined => {
     const { expression } = node;
@@ -234,7 +235,12 @@ const ACCOUNT_KEPT: Record<string, string> = {
     embeddings_768: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_1408: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     embeddings_1536: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
+    embeddings_1024: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
+    gdprAuditLog: "the record that the erasure happened: its details are cut to the listed keys (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
+    gdprRequests:
+        "the record that the erasure happened: address, error text and file are removed (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
     jwks: "the server's signing keys",
+    organizationAuditEvents: "the organization's own log: the person's id is replaced by a marker (`organization-security/audit-gdpr.ts#anonymiseAuditEvents`)",
     payment_events: "the payment provider's event ids, kept to refuse a replay",
     playgroundApiKeys: "a name list of the shared playground's keys",
     rateLimit: "the auth rate limiter's counters, swept on expiry (`auth/rate-limit-sweep.ts`)",
@@ -295,6 +301,13 @@ const THREAD_KEPT: Record<string, string> = {
     embeddings_768: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_1408: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
     embeddings_1536: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
+    deviceCalls: "a call to a paired computer, swept a fixed time after it was made (`devices/internal.ts`)",
+    embeddings_1024: "a vector row is deleted with the message, thread or memory that owns it (`deleteVectorRow`), not by its thread key",
+    evalResults: "a result of an evaluation run, deleted with the run (`evals/functions.ts`)",
+    nodeExecutions: "a step of a workflow's run: it belongs to the run and goes with the account that started it (`workflow/gdpr.ts`)",
+    persistentStreams: "a reply's live stream, swept after it ended (`chat/streaming/persistent/purge.ts`)",
+    pullRequestGuides: "the guide belongs to the pull request; the chat is only where it was written",
+    taskRuns: "a run belongs to its task and is deleted with it (`tasks/functions.ts`)",
 };
 
 /** Keyed by a chat and kept after it is deleted until the account is erased: not decided whether the chat's deletion should take them. */
@@ -302,9 +315,13 @@ const THREAD_PENDING: Record<string, string> = {
     acpCheckpoints: "a coding agent's file checkpoints of the chat's turns",
     acpGatewayTokens: "a coding agent's sign-in tokens for the chat",
     acpHandoffWork: "a coding agent's hand-off state",
+    acpSessions: "a coding agent's session for the chat: ended with it, and the row stays",
+    browserSessions: "a cloud browser session of the chat, with the last address it had open",
     codingAgentRuns: "a coding agent's runs for the chat",
     knowledgeCollectionLinks: "the links from the chat to knowledge collections",
+    sandboxSessions: "a sandbox the chat used: ended, and the row stays",
     skillInvocations: "the log of skills run in the chat",
+    threadInvites: "the chat's invites: a pending one is only revoked, and the row keeps the invited person's e-mail address",
     usageBackfill: "usage rows being counted back for the chat",
 };
 
