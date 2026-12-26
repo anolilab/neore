@@ -42,6 +42,7 @@ import {
     isHandoffCapable,
     isLongRunningAcpCall,
     isMoveCapable,
+    isSteerCapable,
 } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
@@ -213,6 +214,11 @@ export const createAcpCall = async (
 
     // The same for a handoff's plan, capture and delete.
     if (kind === "acp_handoff" && !isHandoffCapable(device)) {
+        return { error: "outdated" };
+    }
+
+    // Words added to a running turn go only to a desktop that reads the key: an older build drops it and would run them as a second prompt behind the turn.
+    if (kind === "acp_send" && Object.hasOwn(args.input, "steer") && !isSteerCapable(device)) {
         return { error: "outdated" };
     }
 

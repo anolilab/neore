@@ -5,7 +5,7 @@ import { forgetAllUnlockProofs, rememberUnlockProof } from "./unlock-proofs";
 
 const INPUT = { requestId: "r1", text: "fix it", threadId: "t1" };
 
-const sendHostMessage = async (input: typeof INPUT & { fromMessageId?: string }, { fetch }: { fetch: never }) =>
+const sendHostMessage = async (input: typeof INPUT & { fromMessageId?: string; steer?: boolean }, { fetch }: { fetch: never }) =>
     await postHostMessage(input, { backendUrl: "https://backend.test", fetch, token: async () => "token-1" });
 
 const answering = (status: number, body: unknown) => vi.fn(async () => Response.json(body, { status }));
@@ -41,6 +41,18 @@ describe("postHostMessage", () => {
         expect(init.method).toBe("POST");
         expect((init.headers as Record<string, string>).authorization).toBe("Bearer token-1");
         expect(JSON.parse(init.body as string)).toEqual(INPUT);
+    });
+
+    it("adds words to the turn that runs when asked to steer, and names the refusal when none does", async () => {
+        const steered = answering(200, { callId: "call-1", steered: true });
+
+        await expect(sendHostMessage({ ...INPUT, steer: true }, { fetch: steered as never })).resolves.toEqual({ callId: "call-1", ok: true, steered: true });
+        expect(JSON.parse((steered.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({ ...INPUT, steer: true });
+
+        await expect(sendHostMessage({ ...INPUT, steer: true }, { fetch: answering(409, { error: "turn_not_running" }) as never })).resolves.toEqual({
+            error: "turn_not_running",
+            ok: false,
+        });
     });
 
     it("sends the prompt a message replaces, and names a refusal to go on from it", async () => {

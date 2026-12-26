@@ -119,7 +119,7 @@ export type AcpCommand =
           selected: number[];
           worktree?: { id: string; path: string };
       }
-      | { context?: string; kind: "send"; sessionId: string; text: string; turnId: string }
+      | { context?: string; kind: "send"; sessionId: string; steerTurnId?: string; text: string; turnId: string }
       | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
       | {
           agentKey: string;
@@ -227,6 +227,13 @@ export const ACCEPTED = "accepted";
 export const CONTEXT_OFF = "context_off";
 /** What a redelivered option change is refused with when the app went down before the agent answered it. */
 const INTERRUPTED = "the app restarted before the agent answered, so the change may or may not have been made";
+
+/**
+ * What a redelivered steer is refused with after a restart: the words ran apart from the call, so the computer cannot tell whether the agent took them. It begins
+ * with the word the backend reads (`STEER_INTERRUPTED_REASON`), which keeps the words out of the person's box, since the agent may have them.
+ */
+const STEER_INTERRUPTED = "interrupted: the app restarted before it could tell whether the agent took the message";
+
 /** What a redelivered clone is refused with when the app went down before the clone ended: the new folder may be there, whole or not. */
 const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the folder may or may not be there";
 
@@ -257,7 +264,8 @@ const detailOf = (outcome: string): string | undefined => (outcome.startsWith(`$
 export const HELD: Held = { held: true };
 
 /** The commands worth running after a restart: the others (a cancel, an answer) belong to a turn or request that did not survive it. */
-const isReplayable = (command: AcpCommand): boolean => command.kind === "start" || command.kind === "send";
+// Words added to a running turn (`steerTurnId`) are not: the turn they were for did not survive a restart, and replayed they would start a prompt.
+const isReplayable = (command: AcpCommand): boolean => command.kind === "start" || (command.kind === "send" && command.steerTurnId === undefined);
 // A `setConfig` and a `clone` are not replayed: a `setConfig` names the option as it stood when the person chose, and the receipt log alone stops a second run.
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -359,6 +367,9 @@ export class HostCommands {
 
     /** The document of a restore that was carried out, until `execute` signs it (callId → JSON). Memory only: it may hold relative paths. */
     private readonly lists = new Map<string, string>();
+
+    /** Steers acknowledged by this run: their receipt keeps `STEER_INTERRUPTED` on disk, and only a redelivery after a restart reads it. */
+    private readonly acknowledgedSteers = new Set<string>();
 
     private loaded: Promise<void> | undefined;
 
@@ -535,7 +546,7 @@ export class HostCommands {
         if (known !== undefined) {
             // A redelivery: the first delivery got as far as its receipt and is not run again. Carried out, it is
             // acknowledged; refused, it is refused the same way, since the call must end as it did the first time.
-            return known.refusal ?? ACCEPTED;
+            return known.refusal === STEER_INTERRUPTED && this.acknowledgedSteers.has(callId) ? ACCEPTED : (known.refusal ?? ACCEPTED);
         }
 
         if (prepared.command === null) {
@@ -566,6 +577,7 @@ export class HostCommands {
             expiresAt: call.expiresAt,
             ...(isReplayable(command) && { held: signed }),
             ...(command.kind === "setConfig" && { refusal: INTERRUPTED }),
+            ...(command.kind === "send" && command.steerTurnId !== undefined && { refusal: STEER_INTERRUPTED }),
             ...(command.kind === "clone" && { refusal: CLONE_INTERRUPTED }),
             ...(command.kind === "commit" && { refusal: COMMIT_INTERRUPTED }),
             ...(["handoff", "move", "restore"].includes(command.kind) && { refusal: RESTORE_INTERRUPTED }),
@@ -617,7 +629,10 @@ export class HostCommands {
 
         delete receipt.held;
 
-        if (outcome === ACCEPTED) {
+        if (outcome === ACCEPTED && receipt.refusal === STEER_INTERRUPTED) {
+            // Acknowledged now, but not replayable: the receipt on disk keeps the refusal for a redelivery after a restart.
+            this.acknowledgedSteers.add(call.callId);
+        } else if (outcome === ACCEPTED) {
             delete receipt.refusal;
         } else {
             receipt.refusal = outcome;
