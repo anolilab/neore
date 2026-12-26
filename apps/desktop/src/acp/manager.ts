@@ -911,19 +911,20 @@ export class AcpManager {
      * against a fork of the chat, as any prompt that did not come from the backend.
      */
     public async steerRemote(sessionId: string, words: string, turnId: string): Promise<void> {
-        const session = this.require(sessionId);
-
         try {
+            const session = this.require(sessionId);
+            // A Stop after this point drops the words, whether the agent hands them back or no turn is left to steer into.
+            const epoch = session.submissionEpoch;
             const result = await session.steer(words, {}, { expectTurnId: turnId, handBack: true });
 
-            if (result.status === "handed_back") {
+            if (result.status === "handed_back" && session.submissionEpoch === epoch) {
                 await this.sendLocal(sessionId, words);
             }
         } catch (error) {
             // Not sent, and nothing else will send it: the words are put back where the person can find them, in this window's own box and in the turn the
             // thread shows, and the failure is told to the caller to log.
             this.keepRefused(sessionId, words);
-            session.showUnsent(words);
+            this.sessions.get(sessionId)?.showUnsent(words);
 
             throw error;
         }

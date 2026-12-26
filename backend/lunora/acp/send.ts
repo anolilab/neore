@@ -13,6 +13,7 @@
 import type { HttpActionCtx, Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
+import { followUpControl } from "@neore/ai/capabilities";
 import { stripHiddenText } from "@neore/ai/utils";
 
 import { internal } from "../_generated/internal";
@@ -164,6 +165,12 @@ const steerHostFor = async (
 
     if (!session || session.status === "ended") {
         return { outcome: "session_ended" as const };
+    }
+
+    // Only an agent the computer reported as taking words into a turn (`followUp: steer`, which its own switch and arm decide): any other is sent the text the
+    // ordinary way, since a steer it cannot take would be queued behind the turn, which `turn_running` exists to prevent.
+    if (followUpControl(session.capabilities) !== "steer") {
+        return { outcome: "turn_not_running" as const };
     }
 
     if (activeMove(session, now) !== undefined) {
@@ -462,7 +469,15 @@ export const sendToHost = internalMutation
     })
     .output(vSendResult)
     // This is the person's own send, from `/hosts/send`: it carries their account guidance, unless an admin is acting as them.
-    .mutation(async ({ args: { impersonated, ...args }, ctx }) => await sendToHostFor(ctx, { ...args, hostContext: impersonated !== true }));
+    .mutation(async ({ args: { impersonated, ...args }, ctx }) => {
+        // Words added to a running turn save no message, so no mark of an admin acting as the person or of text the person did not type can be kept
+        // on them: such a steer is refused, never sent unmarked.
+        if (args.steer === true && (impersonated === true || Object.keys(args.notTyped ?? {}).length > 0)) {
+            return { outcome: "not_allowed" as const };
+        }
+
+        return await sendToHostFor(ctx, { ...args, hostContext: impersonated !== true });
+    });
 
 const json = (body: unknown, status: number): Response => Response.json(body, { status });
 

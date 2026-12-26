@@ -1048,8 +1048,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
+        // The turn is over, or this agent cannot be steered: the text goes the ordinary way, queued or sent, never as an interruption.
         if (result.error === "turn_not_running") {
-            sendOrInterrupt();
+            submit(
+                composed,
+                text,
+                quotes.map((quote) => quote.id),
+            );
 
             return;
         }

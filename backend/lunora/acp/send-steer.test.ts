@@ -78,10 +78,17 @@ const pairedDevice = async (userId: string, protocol: number): Promise<Device> =
     return { deviceId, secret };
 };
 
-const hostThread = async (device: Device): Promise<string> => {
+/** What the desktop reports for a session whose agent takes words into a running turn (`reportFromHandshake`). */
+const STEERS = { groups: { turns: { followUp: { kind: "steer" } } }, reportedAt: 1, version: 1 };
+
+const hostThread = async (device: Device, capabilities: Row | null = STEERS): Promise<string> => {
     const result = await run(
         async (ctx) =>
-            await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events: [{ ...CLAUDE, kind: "session_open" }], sessionId: "host-s1" }),
+            await ctx.runMutation(applyHostEvents, {
+                deviceId: device.deviceId,
+                events: [{ ...CLAUDE, kind: "session_open", ...(capabilities !== null && { capabilities }) }],
+                sessionId: "host-s1",
+            }),
     );
 
     return result.threadId as string;
@@ -163,6 +170,33 @@ describe("words added to the turn that runs", () => {
         expect((await sendAs(ownerId, threadId, "go right")).outcome).toBe("sent");
         expect((await sendAs(ownerId, threadId, "go left", { steer: true })).outcome).toBe("turn_not_running");
         expect(await sentCalls()).toHaveLength(1);
+    });
+
+    it("is refused, and the text goes the ordinary way, for an agent its computer did not report as taking words", async () => {
+        for (const capabilities of [null, { groups: { turns: { followUp: { kind: "queue" } } }, reportedAt: 1, version: 1 }]) {
+            harness.close();
+            harness = lunoraTest(schema as never);
+            ownerId = await insertUser();
+
+            const device = await pairedDevice(ownerId, 15);
+            const threadId = await hostThread(device, capabilities);
+
+            expect((await sendAs(ownerId, threadId, "go right")).outcome).toBe("sent");
+            await report(device, threadId, [{ kind: "turn_start", text: "go right" }]);
+            expect((await sendAs(ownerId, threadId, "go left", { steer: true })).outcome).toBe("turn_not_running");
+            expect(await sentCalls()).toHaveLength(1);
+        }
+    });
+
+    it("is refused for an admin acting as the person and for text the person did not type, and writes nothing", async () => {
+        const { threadId } = await runningTurn();
+
+        expect((await sendAs(ownerId, threadId, "go left", { impersonated: true, steer: true })).outcome).toBe("not_allowed");
+        expect((await sendAs(ownerId, threadId, "go left", { notTyped: { draft: "extension" }, steer: true })).outcome).toBe("not_allowed");
+        expect(await sentCalls()).toHaveLength(1);
+
+        // The same words, typed, are taken.
+        expect((await sendAs(ownerId, threadId, "go left", { steer: true })).outcome).toBe("steered");
     });
 
     it("goes only to a computer whose protocol reads the key", async () => {

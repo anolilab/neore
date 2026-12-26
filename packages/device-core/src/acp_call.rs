@@ -2765,6 +2765,33 @@ mod tests {
     }
 
     #[test]
+    fn a_tainted_steer_marks_its_session_like_any_send() {
+        let (state, _dir, _) = state("taint-steer");
+        let state = Arc::new(state);
+        let input = json!({ "sessionId": "s1", "turnId": "u2", "text": "go left", "steer": { "turnId": "u1" } });
+        let prepared = state
+            .acp_prepare(&tainted_call("acp_send", input, "c1", json!(["files"])))
+            .unwrap();
+
+        assert!(matches!(
+            prepared.command,
+            Some(AcpCommand::Send {
+                steer_turn_id: Some(_),
+                ..
+            })
+        ));
+        assert_eq!(prepared.tainted_by, vec!["files".to_owned()]);
+
+        let _asked = ask_as(&state, "s1", "r1");
+
+        assert!(state
+            .acp_permissions()
+            .iter()
+            .filter(|pending| pending.session_id == "s1")
+            .all(|pending| !pending.batchable));
+    }
+
+    #[test]
     fn a_tainted_start_marks_its_session_before_any_send() {
         let (state, _dir, _) = state("taint-start");
         let state = Arc::new(state);

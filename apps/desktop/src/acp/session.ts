@@ -164,6 +164,7 @@ const STARTUP_FAILED = "the agent could not start the session";
 /** What a prompt fails with once its session has been given account guidance, whatever the agent's own error said. */
 const GUIDED_PROMPT_FAILED = "the agent did not take the prompt";
 /** What a failed message into a running turn says where the agent holds guidance: the agent's own words could quote it. */
+const MAX_STOPPED_TURNS = 16;
 const STEER_FAILED = "the agent did not take the message";
 const FOLDER_BEING_MOVED = "this thread is being moved, so the message was not sent";
 
@@ -494,6 +495,9 @@ export class AgentSession {
 
     /** Counts the messages sent into running turns (`steer`): each carries its own id, which the agent echoes in its answer. */
     private steerCount = 0;
+
+    /** The ids of the last turns a Stop ended, so words sent for one afterwards are dropped and never started as a prompt (`steer`). */
+    private readonly stoppedTurns: string[] = [];
 
     /** The agent turned out not to have `neore/steer` (it answered "method not found"): no later message is sent into a turn. */
     private steerRefused = false;
@@ -957,6 +961,8 @@ export class AgentSession {
         }
 
         this.cancelRequested = true;
+        this.stoppedTurns.push(this.current.id);
+        this.stoppedTurns.splice(0, Math.max(0, this.stoppedTurns.length - MAX_STOPPED_TURNS));
 
         // A prompt the agent was never given is not cancelled in the agent, and the agent's grace period does not run: the turn ends when its
         // folder has been recorded (`recordBefore`), however long that takes.
@@ -1129,6 +1135,11 @@ export class AgentSession {
      * can run for minutes, and the answer comes when the agent has decided. `fallback` is what {@link send} is given when the words become a prompt.
      */
     public async steer(words: string, fallback: SteerFallback = {}, options: SteerOptions = {}): Promise<SteerResult> {
+        // A Stop ended (or is ending) the turn the words are for: they go with it, as the rest of the queue does.
+        if (options.expectTurnId !== undefined && this.stoppedTurns.includes(options.expectTurnId)) {
+            return { status: "dropped" };
+        }
+
         // Not a turn of the person's that runs now, or another turn than the one the words are for: they are not put into it.
         if (!this.steerControl || (options.expectTurnId !== undefined && this.current?.id !== options.expectTurnId)) {
             return options.handBack === true ? { status: "handed_back" } : this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
@@ -1287,7 +1298,9 @@ export class AgentSession {
             return;
         }
 
+        // `![` is escaped: the end-of-turn scan for an image the reply names would otherwise read the person's words as the agent's.
         const quoted = words
+            .replaceAll("![", String.raw`!\[`)
             .split("\n")
             .map((line) => `> ${line}`)
             .join("\n");

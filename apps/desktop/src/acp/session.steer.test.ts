@@ -462,6 +462,17 @@ describe("words the backend names a turn for", () => {
         expect(session.snapshot().queued).toEqual([]);
     });
 
+    it("are dropped, not handed back, for a turn a Stop ended, even once that turn is over", async () => {
+        const { agent, prompt, session } = await runningAs("turn-1");
+
+        session.cancel();
+        agent.say({ id: prompt.id, result: { stopReason: "cancelled" } });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        await expect(session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "dropped" });
+        expect(steerFrames(agent)).toHaveLength(0);
+    });
+
     it("are dropped, not handed back, when a Stop came after they were sent", async () => {
         const { agent, session } = await runningAs("turn-1");
         const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true });
@@ -481,6 +492,15 @@ describe("words that could not be sent", () => {
         session.showUnsent("go left\nnot right");
 
         expect(session.snapshot().turns[0]?.text).toContain("> **Not sent:**\n> go left\n> not right");
+    });
+
+    it("cannot be read by the end-of-turn image scan as the agent's own", async () => {
+        const { session } = await running();
+
+        session.showUnsent("see ![x](secret.png)");
+
+        expect(session.snapshot().turns[0]?.text).toContain(String.raw`see !\[x](secret.png)`);
+        expect(session.snapshot().turns[0]?.text).not.toContain("![x]");
     });
 
     it("are shown nowhere when no turn of the person's runs", async () => {
