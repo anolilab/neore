@@ -32,7 +32,8 @@
  *
  * The code is the only secret that ever appears in a URL, it is useless without
  * the verifier (which never leaves the extension), it dies after one use or a
- * minute, and a failed exchange burns it. The redirect URI must be on the
+ * minute, and a failed exchange burns it. It dies with the web sign-in that approved
+ * it too: a sign-out or a password reset in that minute ends it. The redirect URI must be on the
  * `TRUSTED_EXTENSION_REDIRECT_URIS` list. The extension URIs there are
  * intercepted by the browser for the ONE extension whose id they derive from,
  * so no web page can receive a code. The one exception is the native shell's
@@ -102,6 +103,8 @@ export interface ExtensionGrantStore {
     extendSession: (token: string, expiresAt: Date) => Promise<void>;
     findSession: (token: string) => Promise<null | { session: { expiresAt: Date; id: string }; user: ExtensionGrantUser }>;
     findUser: (userId: string) => Promise<ExtensionGrantUser | null>;
+    /** Whether the session with this row id is there, `userId`'s, and not expired at `now`. */
+    isSessionLive: (sessionId: string, userId: string, now: number) => Promise<boolean>;
     saveCode: (identifier: string, value: string, expiresAt: Date) => Promise<void>;
     /** Sign a JWT with better-auth's JWKS; `iss`/`aud` are already in the payload. */
     signJwt: (payload: Record<string, unknown>) => Promise<string>;
@@ -174,6 +177,8 @@ interface StoredCode {
     /** How the approving web sign-in was proved. The app's session inherits it, so it passes an organization's rule exactly when that one did. */
     proof?: SessionProof;
     redirectUri: string;
+    /** The approving web sign-in's row id: the code is worth nothing once that sign-in has ended. */
+    sessionId: string;
     userId: string;
 }
 
@@ -181,7 +186,7 @@ const parseStoredCode = (value: string): StoredCode | undefined => {
     try {
         const parsed = JSON.parse(value) as Partial<StoredCode>;
 
-        return typeof parsed.userId === "string" && typeof parsed.codeChallenge === "string" && typeof parsed.redirectUri === "string"
+        return [parsed.userId, parsed.codeChallenge, parsed.redirectUri, parsed.sessionId].every((field) => typeof field === "string")
             ? (parsed as StoredCode)
             : undefined;
     } catch {
@@ -232,7 +237,7 @@ export const authorizeExtension = async (
         now?: number;
         redirectUri: string;
         /** The web sign-in approving, as read from its session row; `null` when it is not one, or is gone. */
-        session: null | { impersonating?: boolean; proof?: SessionProof };
+        session: null | { id: string; impersonating?: boolean; proof?: SessionProof };
         trustedRedirectUris: ReadonlyArray<string>;
         userId: null | string | undefined;
     },
@@ -269,6 +274,7 @@ export const authorizeExtension = async (
         codeChallenge: input.codeChallenge,
         ...(input.session.proof && { proof: input.session.proof }),
         redirectUri: input.redirectUri,
+        sessionId: input.session.id,
         userId: input.userId,
     };
 
@@ -308,6 +314,11 @@ export const exchangeExtensionCode = async (
     }
 
     if (!timingSafeEqual(await pkceChallenge(input.codeVerifier), stored.codeChallenge)) {
+        throw invalid;
+    }
+
+    // The person can have signed out, or reset their password, in the minute since approving: that ended every sign-in, this one with it.
+    if (!(await store.isSessionLive(stored.sessionId, stored.userId, input.now ?? Date.now()))) {
         throw invalid;
     }
 
@@ -406,6 +417,9 @@ export const revokeExtensionSession = async (store: ExtensionGrantStore, token: 
  */
 interface BetterAuthLike {
     $context: Promise<{
+        adapter: {
+            findOne: (query: { model: string; where: { field: string; value: string }[] }) => Promise<null | { expiresAt: Date; userId: string }>;
+        };
         internalAdapter: {
             consumeVerificationValue: (identifier: string) => Promise<null | { expiresAt: Date; value: string }>;
             createSession: (userId: string, dontRememberMe?: boolean, override?: Record<string, unknown>) => Promise<{ expiresAt: Date; token: string }>;
@@ -465,6 +479,12 @@ export const createExtensionGrantStore = (auth: unknown): ExtensionGrantStore =>
             const internal = await adapter();
 
             return await internal.findUserById(userId);
+        },
+        isSessionLive: async (sessionId, userId, now) => {
+            const context = await instance.$context;
+            const session = await context.adapter.findOne({ model: "session", where: [{ field: "id", value: sessionId }] });
+
+            return session?.userId === userId && session.expiresAt.valueOf() > now;
         },
         saveCode: async (identifier, value, expiresAt) => {
             const internal = await adapter();
