@@ -75,7 +75,12 @@ to `apps/mobile` unless they start with a top-level folder.
   keeper is bound before the screens read the cache, so the saved draft of the same words is not restored beside its message. They go where the drafts go
   (sign-out, another account, a refused, locked or deleted chat, also one the server saved the message into). A message in which the detector finds a
   secret, or over `MAX_KEPT_PROMPT_CHARS`, is `memoryOnly`: a token would not be the message, so it is not written at all. At most `MAX_UNSENT_PROMPTS`,
-  the oldest go first. Files are kept by the ids of their uploads; a file that was not uploaded yet stays with the message box and is lost with it.
+  the oldest go first, and none past `UNSENT_PROMPT_TTL_MS` (30 days from its first send), far inside the year the server remembers an id. The id is bound to
+  the whole request, its model included, so an item keeps the `model` it was sent with: an update of the app that changes the default would else be refused
+  with `CLIENT_MESSAGE_ID_REUSED`, and the next Resend would save a second message. Files are kept by the ids of their uploads, which the server deletes
+  after a day when no message names them (`UNTOUCHED_FILE_RETENTION_MS`): "Use text only" puts the text in the message box, with its mark, and drops the
+  item. A file that was not uploaded yet stays with the message box and is lost with it; its text is the saved draft. A sent draft is removed only once its
+  message is on the phone, and the new chat's box does not restore words that are a message of any unsaved chat: an app killed in between shows them once.
 
 ## COLLECTIONS
 

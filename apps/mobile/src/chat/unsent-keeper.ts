@@ -45,6 +45,7 @@ const readPrompt = ({ id, value }: StoredPrompt): ReturnedPrompt | undefined => 
         ...Array.isArray(stored.files) && { files: stored.files.filter((file) => isSentFile(file)) },
         id,
         ...stored.mayHaveBeenSent === true && { mayHaveBeenSent: true },
+        ...isText(stored.model) && { model: stored.model },
         prompt: stored.prompt,
         reason: stored.reason,
         ...isText(stored.savedThreadId) && { savedThreadId: stored.savedThreadId },
@@ -61,6 +62,9 @@ const readPrompt = ({ id, value }: StoredPrompt): ReturnedPrompt | undefined => 
  */
 export const keepUnsentPrompts = ({ now = Date.now, storage, store }: { now?: () => number; storage: UnsentStorage; store: ReturnedPrompts }) => {
     const written = new Map<string, StoredPrompt>();
+    // Rows whose removal failed: a message that was sent or dropped must not come back with the next start.
+    const unremoved = new Set<string>();
+    // The last thing asked for of the phone: the read of what is left there, then each write in its turn.
     let tail: Promise<void> = Promise.resolve();
     let unsubscribe: (() => void) | undefined;
     let isStopped = false;
@@ -71,9 +75,13 @@ export const keepUnsentPrompts = ({ now = Date.now, storage, store }: { now?: ()
         try {
             await storage.saveUnsentPrompts({ removedIds, saved });
         } catch {
-            // Still in memory; the next change writes it again.
+            // Still in memory; the next change writes it again, and removes what is still to go.
             for (const { id } of saved) {
                 written.delete(id);
+            }
+
+            for (const id of removedIds) {
+                unremoved.add(id);
             }
         }
     };
@@ -101,7 +109,9 @@ export const keepUnsentPrompts = ({ now = Date.now, storage, store }: { now?: ()
             }
         }
 
-        const removedIds = Array.from(written, ([id]) => id).filter((id) => !kept.has(id));
+        const removedIds = [...unremoved, ...written.keys()].filter((id) => !kept.has(id));
+
+        unremoved.clear();
 
         for (const id of removedIds) {
             written.delete(id);
@@ -112,39 +122,52 @@ export const keepUnsentPrompts = ({ now = Date.now, storage, store }: { now?: ()
         }
     };
 
+    const load = async (): Promise<void> => {
+        let stored: StoredPrompt[] = [];
+
+        try {
+            stored = await storage.loadUnsentPrompts();
+        } catch {
+            // An unreadable cache is an empty one.
+        }
+
+        if (isStopped) {
+            return;
+        }
+
+        const restored = stored.flatMap((row) => {
+            const item = readPrompt(row);
+
+            written.set(row.id, row);
+
+            return item === undefined ? [] : [{ chat: row.chatKey, item }];
+        });
+
+        store.restore(restored);
+        unsubscribe = store.subscribe(sync);
+        sync();
+    };
+
     return {
         /** Shows again what an earlier run left, then follows the store. Resolves when that is done; a failed read leaves the store as it is. */
         start: async (): Promise<void> => {
-            let stored: StoredPrompt[] = [];
-
-            try {
-                stored = await storage.loadUnsentPrompts();
-            } catch {
-                // An unreadable cache is an empty one.
-            }
-
-            if (isStopped) {
-                return;
-            }
-
-            const restored = stored.flatMap((row) => {
-                const item = readPrompt(row);
-
-                written.set(row.id, row);
-
-                return item === undefined ? [] : [{ chat: row.chatKey, item }];
-            });
-
-            store.restore(restored);
-            unsubscribe = store.subscribe(sync);
-            sync();
+            tail = load();
+            await tail;
         },
         stop: (): void => {
             isStopped = true;
             unsubscribe?.();
         },
-        /** Resolves when everything asked for so far was written, or failed to be. */
-        whenWritten: async (): Promise<void> => await tail,
+        /** Resolves when everything asked for so far was written, or failed to be, a message from before the phone was read included. */
+        whenWritten: async (): Promise<void> => {
+            let awaited: Promise<void> | undefined;
+
+            while (awaited !== tail) {
+                awaited = tail;
+                // eslint-disable-next-line no-await-in-loop -- what was asked for meanwhile is waited for in its turn
+                await awaited;
+            }
+        },
     };
 };
 

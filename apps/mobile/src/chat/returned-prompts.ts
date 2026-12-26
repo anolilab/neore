@@ -20,6 +20,8 @@ export interface ReturnedPrompt {
     mayHaveBeenSent?: boolean;
     /** Why it is never written to the phone (`unsent-keeper.ts`), and gone when the app is closed: it holds a secret, or is too long to keep. */
     memoryOnly?: "secret" | "too_long";
+    /** The model its first send named: the server binds the id to it too, and an update of the app may have changed the one new messages use. */
+    model?: string;
     prompt: string;
     /** Why the send failed, and whether it may have reached the server. */
     reason: string;

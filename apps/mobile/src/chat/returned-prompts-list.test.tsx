@@ -49,6 +49,7 @@ describe(ReturnedPromptList, () => {
     const mounted: { container?: HTMLElement; root?: Root } = {};
     const onDiscard = vi.fn();
     const onResend = vi.fn();
+    const onUseText = vi.fn();
     const item: ReturnedPrompt = { clientMessageId: "a", id: "returned-1", prompt: LONG, reason: "Could not send." };
 
     const buttonNamed = (name: string): HTMLButtonElement | undefined => [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === name);
@@ -60,7 +61,7 @@ describe(ReturnedPromptList, () => {
         mounted.container = document.createElement("div");
         mounted.root = createRoot(mounted.container);
         act(() => {
-            mounted.root?.render(createElement(ReturnedPromptList, { isResendBlocked: false, items: [item], onDiscard, onResend, resending: new Set<string>() }));
+            mounted.root?.render(createElement(ReturnedPromptList, { isResendBlocked: false, items: [item], onDiscard, onResend, onUseText, resending: new Set<string>() }));
         });
     });
 
@@ -68,6 +69,23 @@ describe(ReturnedPromptList, () => {
         act(() => {
             mounted.root?.unmount();
         });
+    });
+
+    it("offers the text alone of a message with files, whose uploads the server may have deleted by now", () => {
+        const withFiles: ReturnedPrompt = { ...item, files: [{ id: "f1", name: "plan.pdf" }], id: "returned-2", prompt: "Read this" };
+
+        expect(buttonNamed("Use text only")).toBeUndefined();
+
+        act(() => {
+            mounted.root?.render(
+                createElement(ReturnedPromptList, { isResendBlocked: false, items: [withFiles], onDiscard, onResend, onUseText, resending: new Set<string>() }),
+            );
+        });
+        act(() => {
+            buttonNamed("Use text only")?.click();
+        });
+
+        expect(onUseText).toHaveBeenCalledExactlyOnceWith(withFiles);
     });
 
     it("shows three lines of a long prompt, and the whole of it only in the read-only view", () => {

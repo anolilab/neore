@@ -16,6 +16,12 @@ export const MAX_SAVED_DRAFTS = 50;
 /** Messages that did not go out, kept at once (`chat/unsent-keeper.ts`, which bounds each one's size); the oldest go first. */
 export const MAX_UNSENT_PROMPTS = 50;
 
+/**
+ * How long a message that did not go out is kept from its first send: long enough to come back to a chat, and far inside the year the server remembers the id
+ * of a send it took (`CHAT_START_SAVED_TTL_MS`, the coding agents' `SEND_CLAIM_TTL_MS`), so a late Resend of one is still told so and never saved twice.
+ */
+export const UNSENT_PROMPT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS cache_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cached_threads (
@@ -228,7 +234,7 @@ export interface ScopedCache {
     loadSavedIds: () => Promise<string[]>;
     loadStatuses: () => Promise<StatusRow[]>;
     loadThreads: () => Promise<ThreadRow[]>;
-    /** The messages that did not go out, oldest first. */
+    /** The messages that did not go out, oldest first; one older than {@link UNSENT_PROMPT_TTL_MS} is removed. */
     loadUnsentPrompts: () => Promise<StoredPrompt[]>;
 
     /**
@@ -542,6 +548,8 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                 }),
             loadUnsentPrompts: () =>
                 scoped<StoredPrompt[]>([], async () => {
+                    await database.runAsync("DELETE FROM unsent_prompts WHERE created_at < ?", [now() - UNSENT_PROMPT_TTL_MS]);
+
                     const rows = await database.getAllAsync<{ chat_key: string; created_at: number; id: string; saved_thread_id: string | null; value: string }>(
                         "SELECT * FROM unsent_prompts ORDER BY created_at ASC, rowid ASC",
                     );

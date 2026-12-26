@@ -7,6 +7,8 @@ import { useSyncExternalStore } from "react";
  * send: `get` is always the composer as the last write left it, not as some render saw it.
  */
 export interface DraftStore {
+    /** Puts `text` before what the composer holds, a paragraph apart. A mark it carries is the whole draft's from then on. */
+    addBefore: (text: string, from: DraftFrom | undefined) => void;
     /** Where the draft came from when the person did not type it (a share, a suggestion); a send names it. It ends with the draft: sent or emptied. */
     draftFrom: () => DraftFrom | undefined;
     /** Puts words the person did not type into an empty composer, marked with where they came from. A composer that holds text keeps it. */
@@ -31,6 +33,10 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
     };
 
     return {
+        addBefore: (text, source) => {
+            origin = source ?? origin;
+            write([text, value].filter((part) => part !== "").join("\n\n"));
+        },
         draftFrom: () => origin,
         fill: (text, source) => {
             if (value !== "" || text === "") {

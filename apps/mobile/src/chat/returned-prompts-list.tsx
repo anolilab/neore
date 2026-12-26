@@ -12,6 +12,8 @@ interface ReturnedPromptListProps {
     items: ReadonlyArray<ReturnedPrompt>;
     onDiscard: (id: string) => void;
     onResend: (item: ReturnedPrompt) => void;
+    /** Puts the text of a message that carried files in the message box, without them, and drops the item. */
+    onUseText: (item: ReturnedPrompt) => void;
     /** The items a resend is still settling: their Discard and Resend are off, in whichever screen began it. */
     resending: ReadonlySet<string>;
 }
@@ -79,7 +81,7 @@ const PromptText = ({ prompt }: { prompt: string }) => {
  * The prompts that did not go through, each its own item above the message box. Resend sends the prompt again under its own
  * id; Discard drops it. Nothing here is merged into the composer.
  */
-export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend, resending }: ReturnedPromptListProps) => {
+export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend, onUseText, resending }: ReturnedPromptListProps) => {
     if (items.length === 0) {
         return null;
     }
@@ -114,6 +116,21 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                         >
                             <Text>Discard</Text>
                         </Pressable>
+                        {item.files === undefined || item.prompt === ""
+                            ? null
+                            : (
+                            <Pressable
+                                accessibilityHint="Puts the text in the message box without the files, and removes this message from the list."
+                                accessibilityLabel={`Use text only, ${place}`}
+                                accessibilityRole="button"
+                                accessibilityState={{ disabled: isSettling }}
+                                disabled={isSettling}
+                                onPress={() => onUseText(item)}
+                                style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, opacity: isSettling ? 0.4 : 1, paddingHorizontal: 12 }}
+                            >
+                                <Text>Use text only</Text>
+                            </Pressable>
+                            )}
                         <Pressable
                             accessibilityHint="Sends this message again, unchanged."
                             accessibilityLabel={`Resend, ${place}`}

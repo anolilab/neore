@@ -94,6 +94,7 @@ const harness = vi.hoisted(() => {
         startedFiles: [] as (string[] | undefined)[],
         /** The `clientMessageId` of each start the screen sent, in order. */
         startedIds: [] as string[],
+        startedModels: [] as string[],
         /** The prompt of each start the screen sent, in order. */
         startedPrompts: [] as string[],
         /** The `threadId` each start named, in order: none for a new chat. */
@@ -373,11 +374,12 @@ vi.mock(import("@/chat/chat-api"), async (importOriginal) => {
 
     return {
         ...original,
-        startChat: async ({ body }: { body: { clientMessageId: string; draftFrom?: string; fileIds?: string[]; prompt: string; threadId?: string } }) => {
+        startChat: async ({ body }: { body: { clientMessageId: string; draftFrom?: string; fileIds?: string[]; model: string; prompt: string; threadId?: string } }) => {
             harness.startedPrompts.push(body.prompt);
             harness.startedDrafts.push(body.draftFrom);
             harness.startedFiles.push(body.fileIds);
             harness.startedIds.push(body.clientMessageId);
+            harness.startedModels.push(body.model);
             harness.startedTargets.push(body.threadId);
 
             if (!harness.holdStart) {
@@ -610,6 +612,7 @@ describe("the chat screen's composer", () => {
         harness.settleStart = undefined;
         harness.holdStart = true;
         harness.startedIds = [];
+        harness.startedModels = [];
         harness.startedDrafts = [];
         harness.startedFiles = [];
         harness.startedPrompts = [];
@@ -950,6 +953,61 @@ describe("the chat screen's composer", () => {
         expect(mounted.container?.textContent).toContain("An earlier answer");
         expect(stable.router.setParams).not.toHaveBeenCalled();
         expect(mounted.container?.textContent).toContain("sent to the chat it first reached");
+    });
+
+    it("resends a message an earlier run of the app left as its first send was, and drops it when the server says it has it", async () => {
+        await openChat();
+        act(() => {
+            returnedPrompts.restore([
+                {
+                    chat: "t1",
+                    item: { clientMessageId: "first-id", id: "left-1", mayHaveBeenSent: true, model: "an-earlier-default", prompt: "Left behind", reason: "The app was closed.", threadId: "t1" },
+                },
+            ]);
+        });
+
+        // It is shown, and nothing went out by itself.
+        expect(mounted.container?.textContent).toContain("Left behind");
+        expect(harness.startedIds).toStrictEqual([]);
+
+        harness.startedDuplicate = true;
+        harness.holdStart = false;
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toStrictEqual(["first-id"]);
+            });
+        });
+        await vi.waitFor(() => {
+            expect(returnedPrompts.entries()).toStrictEqual([]);
+        });
+
+        expect(harness.startedModels).toStrictEqual(["an-earlier-default"]);
+        expect(harness.startedTargets).toStrictEqual(["t1"]);
+    });
+
+    it("puts the text of a message with files back in the box, before what is there and with its mark", async () => {
+        await openChat();
+        typeInto("Typed since");
+        act(() => {
+            returnedPrompts.add("t1", { clientMessageId: "a", draftFrom: "shellLink", files: [{ id: "f1", name: "plan.pdf" }], prompt: "Read this", reason: "x" });
+        });
+        act(() => {
+            buttonNamed("Use text only")?.click();
+        });
+
+        expect(messageBox().value).toBe("Read this\n\nTyped since");
+        expect(returnedPrompts.list("t1")).toStrictEqual([]);
+
+        harness.holdStart = false;
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedDrafts).toStrictEqual(["shellLink"]);
+            });
+        });
+
+        expect(harness.startedFiles).toStrictEqual([undefined]);
     });
 
     it("says a resend that made a new chat made one, not that it went back to a chat it reached", async () => {
@@ -2127,6 +2185,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
         vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
         harness.live = [];
         harness.startedIds = [];
+        harness.startedModels = [];
         harness.announcements = [];
         harness.routeThreadId = "t1";
         harness.uuids = 0;
@@ -2249,6 +2308,23 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(content()).not.toContain("may have been sent");
         expect(posted).toHaveLength(1);
         expect(harness.startedIds).toStrictEqual([]);
+    });
+
+    it("resends a message an earlier run left under its id, and drops it when the computer had it already", async () => {
+        await open();
+        act(() => {
+            returnedPrompts.restore([
+                { chat: "t1", item: { clientMessageId: "first-id", id: "left-1", mayHaveBeenSent: true, prompt: "Fix the build", reason: "The app was closed.", threadId: "t1" } },
+            ]);
+        });
+
+        expect(posted).toHaveLength(0);
+
+        answer = () => Response.json({ duplicate: true, messageId: "m2", streamId: "s9", streamToken: "x" });
+        await press("Resend", () => expect(posted).toHaveLength(1));
+
+        expect(posted[0]?.body).toStrictEqual({ requestId: "first-id", text: "Fix the build", threadId: "t1" });
+        expect(returnedPrompts.entries()).toStrictEqual([]);
     });
 
     it("sends nothing before the message is on the phone", async () => {

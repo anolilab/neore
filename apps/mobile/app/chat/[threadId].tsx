@@ -289,6 +289,7 @@ const startSend = async ({
     fileIds,
     isHostSend,
     jwt,
+    model,
     prompt,
     target,
 }: {
@@ -298,6 +299,8 @@ const startSend = async ({
     fileIds: string[] | undefined;
     isHostSend: boolean;
     jwt: string;
+    /** A cloud chat's. */
+    model: string;
     prompt: string;
     target: string | undefined;
 }): Promise<StartedChat> => {
@@ -312,14 +315,14 @@ const startSend = async ({
         return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, draftFrom, fetch, jwt, prompt, text: hostRunText(), threadId: target });
     }
 
-    return await startChat({ body: { clientMessageId, draftFrom, fileIds, model: DEFAULT_CHAT_MODEL, prompt, threadId: target }, fetch, gatewayUrl, jwt });
+    return await startChat({ body: { clientMessageId, draftFrom, fileIds, model, prompt, threadId: target }, fetch, gatewayUrl, jwt });
 };
 
 /** Notes a message for as long as its first send is on its way, and returns what ends the note. A resend is an item already, marked as being resent. */
 const noteSending = (
     chatKey: string,
     isResend: boolean,
-    { clientMessageId, draftFrom, files, prompt, target }: Pick<ReturnedPrompt, "clientMessageId" | "draftFrom" | "prompt"> & { files: ReadonlyArray<SentFile>; target: string | undefined },
+    { clientMessageId, draftFrom, files, model, prompt, target }: Pick<ReturnedPrompt, "clientMessageId" | "draftFrom" | "model" | "prompt"> & { files: ReadonlyArray<SentFile>; target: string | undefined },
 ) => {
     if (isResend) {
         return () => {};
@@ -329,6 +332,7 @@ const noteSending = (
         clientMessageId,
         ...draftFrom !== undefined && { draftFrom },
         ...files.length > 0 && { files },
+        model,
         prompt,
         ...target !== undefined && { threadId: target },
     });
@@ -894,6 +898,7 @@ const Chat = () => {
         ids,
         isAborted,
         mayHaveSaved,
+        model,
         prompt,
         stage,
         target,
@@ -910,6 +915,7 @@ const Chat = () => {
         isAborted: boolean;
         /** An earlier automatic try of this very send got no answer: it may have been saved. */
         mayHaveSaved: boolean;
+        model: string;
         prompt: string;
         stage: SendStage;
         /** The thread the request named: none for a new chat. */
@@ -942,7 +948,7 @@ const Chat = () => {
         if (held) {
             returnedPrompts.update(held.id, kept);
         } else {
-            returnedPrompts.add(chat, { ...kept, ...draftFrom !== undefined && { draftFrom }, ...files.length > 0 && { files }, prompt, ...target !== undefined && { threadId: target } });
+            returnedPrompts.add(chat, { ...kept, ...draftFrom !== undefined && { draftFrom }, ...files.length > 0 && { files }, model, prompt, ...target !== undefined && { threadId: target } });
         }
     };
 
@@ -1099,6 +1105,8 @@ const Chat = () => {
         const sender = accountId;
         const clientMessageId = clientMessageIdFor(resent, randomUUID);
         const draftFrom = resent === undefined ? message.draftFrom : resent.draftFrom;
+        // The server binds the id to the model as well: a resend names the one its first send did, whatever the app uses by now.
+        const model = resent?.model ?? DEFAULT_CHAT_MODEL;
         const fileIds = files.length === 0 ? undefined : files.map(({ id }) => id);
 
         sendAbort.current = controller;
@@ -1121,7 +1129,7 @@ const Chat = () => {
         }
 
         // Kept on the phone from before the message leaves the box, so an app that is killed meanwhile shows it again (`unsent-keeper.ts`).
-        const endSending = noteSending(chatKey, resent !== undefined, { clientMessageId, draftFrom, files, prompt, target });
+        const endSending = noteSending(chatKey, resent !== undefined, { clientMessageId, draftFrom, files, model, prompt, target });
 
         if (composed) {
             clearSent(draft, composed.text);
@@ -1180,7 +1188,7 @@ const Chat = () => {
                     progress.stage = "requested";
 
                     try {
-                        return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, prompt, target });
+                        return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, model, prompt, target });
                     } catch (attemptError) {
                         showHeld(isSessionStarting(attemptError));
 
@@ -1382,6 +1390,7 @@ const Chat = () => {
                 ids: { assistant: assistantId, user: userId },
                 isAborted: tries.signal.aborted,
                 mayHaveSaved: progress.mayHaveSaved,
+                model,
                 prompt,
                 stage: progress.stage,
                 target,
@@ -1458,6 +1467,11 @@ const Chat = () => {
             AccessibilityInfo.announceForAccessibility(SHARE_FAILED_MESSAGE);
         }
     }, []);
+    // The server keeps an upload no message names for a day, so a message kept longer can only go without its files.
+    const takeTextOnly = ({ draftFrom, id, prompt }: ReturnedPrompt) => {
+        draft.addBefore(prompt, draftFrom);
+        returnedPrompts.remove(id);
+    };
     const shownRows = useRestoredOwnText(rows, restoreOwnTexts);
     // Stable, so a memoised row is not re-rendered for a new handler.
     const openFile = useCallback(async (file: ChatFile) => await openThreadFile(threadId ?? routeThreadId, file, () => isFocusedRef.current && !isRefused.current), [routeThreadId, threadId]);
@@ -1606,6 +1620,7 @@ const Chat = () => {
                     items={returned}
                     onDiscard={(id) => returnedPrompts.remove(id)}
                     onResend={(item) => send(item)}
+                    onUseText={takeTextOnly}
                     resending={resending}
                 />
                 <HostQuestionList
