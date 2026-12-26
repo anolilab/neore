@@ -5,7 +5,6 @@
  */
 import type { MutationCtx } from "../_generated/server";
 import { BATCH, type BatchResult } from "../gdpr/batch";
-import { gdprLogger } from "../lib/logger";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 
 /**
@@ -34,9 +33,7 @@ export const eraseVaultForUser = async (ctx: MutationCtx, userId: string): Promi
         await scheduleObjectDeletion(
             ctx,
             files.map((file) => file.key),
-        ).catch((error: unknown) => {
-            gdprLogger.error(`Failed to schedule deletion of ${String(files.length)} vault objects from R2:`, error);
-        });
+        );
 
         // One at a time: `files` carries audit triggers, and a whole batch
         // deleted concurrently counts as one nested trigger chain (the

@@ -659,6 +659,32 @@ export const eraseThreadSuggestionsAndInvites = async (ctx: MutationCtx, threadI
     return full(suggestions) || full(summaries) || full(invites);
 };
 
+/** Invites one {@link eraseThreadInvitesForUser} batch deletes, within the invocation's D1 statements: one read, then each delete. */
+const INVITES_ERASED = Math.floor((GRANT_PAGE_STATEMENTS - 1) / WRITE_STATEMENTS);
+
+/**
+ * One batch of the chat invites that name the user in any way: to their own chats, made by them on another's, accepted by them, or sent to
+ * their address. An invite outlives its use and its chat's grants, so the walk over the user's chats does not reach them all. From the primary, as
+ * {@link eraseGrantRevisionsForUser}.
+ */
+export const eraseThreadInvitesForUser = async (
+    ctx: Pick<MutationCtx, "db">,
+    { userEmail, userId }: { userEmail: string; userId: string },
+): Promise<BatchResult> => {
+    const invitedEmail = userEmail.trim().toLowerCase();
+    const { page } = await ctx.db.threadInvites.findMany({
+        consistency: "primary",
+        limit: INVITES_ERASED,
+        where: { OR: [{ ownerId: userId }, { invitedBy: userId }, { acceptedBy: userId }, ...(invitedEmail === "" ? [] : [{ invitedEmail }])] },
+    });
+
+    for (const invite of page) {
+        await ctx.db.delete("threadInvites", invite._id);
+    }
+
+    return { hasMore: page.length >= INVITES_ERASED };
+};
+
 /**
  * Every context summary and compaction the user owns, whichever thread holds it. The per-thread erase above runs before
  * the threads are deleted, so a compaction that finished in between left a row behind. This runs after the threads are

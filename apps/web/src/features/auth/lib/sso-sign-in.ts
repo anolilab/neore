@@ -25,6 +25,7 @@ export const startSso = async (
 const REASONS: Record<string, MessageDescriptor> = {
     access_denied: msg`Your identity provider did not let you in. Ask your administrator for access to Neore.`,
     "account not linked": msg`This sign-in could not be connected to your Neore account. Its address has to be verified and belong to one of your organization's domains.`,
+    ACCOUNT_BEING_DELETED: msg`This account is being deleted.`,
     BANNED_USER: msg`This account is suspended.`,
     SIGN_UP_INVITE_REQUIRED: msg`You have no Neore account yet, and creating one needs an invitation. Ask one of your organization's owners.`,
     SSO_ACCEPT_INVITATION: msg`Accept your organization's invitation first: open the link in its email and sign in another way.`,

@@ -17,3 +17,6 @@
   `contentRevision` only on real content changes, and a stale `baseRevision`
   is a CONFLICT (`data.code = PAGE_REVISION_CONFLICT`) only if content moved
   past it — comment activity alone never makes a collaborator's save stale.
+- **A spent page invite is kept**: `acceptedBy` / `acceptedAs` are how the account erasure and the export find the
+  owner's shard a collaborator wrote on, also once their grant is gone (`gdpr.ts#listJoinedPageOwners`). A new way to
+  join a page leaves the same row. No new `.global()` table for it: the guest merge has no D1 queries left for one.

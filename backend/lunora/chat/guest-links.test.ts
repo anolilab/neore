@@ -162,12 +162,13 @@ describe("withdrawing a link", () => {
 
 describe("a deleted chat's share grants", () => {
     // 121 grants and an invite: a trashed chat's removal claims revisions, one a batch (121); a purge deletes fourteen (9).
-    const deletions: [string, () => Promise<unknown>, number][] = [
-        ["trashed", async () => await harness.run(async (ctx: any) => await ctx.runMutation(softDeleteThread, { threadId })), 121],
-        ["deleted for good", async () => await harness.run(async (ctx: any) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId })), 9],
+    /** How the chat goes, the batches its revocation takes, and what is left of its pending invite: a chat that can be restored keeps it, revoked. */
+    const deletions: [string, () => Promise<unknown>, number, string[]][] = [
+        ["trashed", async () => await harness.run(async (ctx: any) => await ctx.runMutation(softDeleteThread, { threadId })), 121, ["revoked"]],
+        ["deleted for good", async () => await harness.run(async (ctx: any) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId })), 9, []],
     ];
 
-    it.each(deletions)("are removed when the chat is %s, so no collaborator keeps reading it", async (_label, remove, batches) => {
+    it.each(deletions)("are removed when the chat is %s, so no collaborator keeps reading it", async (_label, remove, batches, invitesLeft) => {
         await harness.run(async (ctx: any) => {
             // More grants than one page reads, so every page must go.
             for (let index = 0; index < 120; index += 1) {
@@ -218,7 +219,7 @@ describe("a deleted chat's share grants", () => {
 
         expect(left.page).toHaveLength(0);
         expect(grants.page.map((grant: any) => grant.threadId)).toEqual(["another-thread"]);
-        expect(invites.page.map((invite: any) => invite.status)).toEqual(["revoked"]);
+        expect(invites.page.map((invite: any) => invite.status)).toEqual(invitesLeft);
     });
 });
 

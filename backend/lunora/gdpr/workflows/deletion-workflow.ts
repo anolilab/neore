@@ -46,7 +46,10 @@ const MAX_DRAIN_ROUNDS = 10_000;
  * the erasure within a run's 1,024 (`MAX_HOST_ERASURE_STEPS`).
  */
 const THREAD_WALK_PAGES_PER_STEP = 200;
-const MAX_THREAD_WALK_STEPS = 600;
+const MAX_THREAD_WALK_STEPS = 550;
+
+/** Steps of the last walk, which takes the few chats a run already under way made after the first one ended. */
+const MAX_FINAL_THREAD_WALK_STEPS = 50;
 
 /** Where the walk stands between two pages (`agent/users.ts#_deletePageForUserId`). */
 interface ThreadWalk {
@@ -215,6 +218,12 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
             "stop-user-evals",
             async (round) =>
                 await context.run(internal.evals.gdpr.deleteUserEvals, { userId: args.userId }, { dedupId: stepDedupId(scope, "stop-user-evals", round) }),
+        );
+        // So do routines and messenger chats: a schedule, a webhook or a message from outside starts a run in a new chat.
+        await drain(
+            "stop-user-inbound-runs",
+            async (round) =>
+                await context.run(steps.stopUserInboundRuns, { userId: args.userId }, { dedupId: stepDedupId(scope, "stop-user-inbound-runs", round) }),
         );
         await context.step.do(
             "kill-user-sandboxes",
@@ -473,28 +482,31 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         // the same workflow instance takes the finished rounds from the cache (their
         // `stepDedupId` is per round) and continues from the round that failed; a
         // fresh instance walks every round again, which is safe: every round only deletes.
-        await context.step.do("delete-user-thread-cascade", async () => {
-            let cursor: string | null = null;
+        const eraseThreadCascade = async (name: string) =>
+            await context.step.do(name, async () => {
+                let cursor: string | null = null;
 
-            for (let round = 0; round < MAX_DRAIN_ROUNDS; round += 1) {
-                const result = (await context.run(
-                    internal.gdpr.steps.deletion_steps.deleteUserThreadCascade,
-                    { cursor, userId: args.userId },
-                    { dedupId: stepDedupId(scope, "delete-user-thread-cascade", round) },
-                )) as {
-                    cursor: string | null;
-                    hasMore: boolean;
-                };
+                for (let round = 0; round < MAX_DRAIN_ROUNDS; round += 1) {
+                    const result = (await context.run(
+                        internal.gdpr.steps.deletion_steps.deleteUserThreadCascade,
+                        { cursor, userId: args.userId },
+                        { dedupId: stepDedupId(scope, name, round) },
+                    )) as {
+                        cursor: string | null;
+                        hasMore: boolean;
+                    };
 
-                if (!result.hasMore) {
-                    return round + 1;
+                    if (!result.hasMore) {
+                        return round + 1;
+                    }
+
+                    ({ cursor } = result);
                 }
 
-                ({ cursor } = result);
-            }
+                throw new Error(`${name}: still had rows after ${String(MAX_DRAIN_ROUNDS)} batches`);
+            });
 
-            throw new Error(`delete-user-thread-cascade: still had rows after ${String(MAX_DRAIN_ROUNDS)} batches`);
-        });
+        await eraseThreadCascade("delete-user-thread-cascade");
 
         await context.run(internal.gdpr.functions.updateRequestProgress, {
             currentStep: "deleting_documents",
@@ -561,33 +573,40 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         // Driven here to its end, not left to a chain of jobs: the word that the erasure is complete needs the chats gone. A walk that keeps
         // failing does not hold back what else is erased; it fails the request before that word is given.
         let walkFailure: unknown;
-        const walkThreads = async (step: number, from: ThreadWalk): Promise<ThreadWalk> =>
-            await context.step.do(`delete-user-threads-${String(step)}`, async () => {
+        const walkThreads = async (name: string, step: number, from: ThreadWalk): Promise<ThreadWalk> =>
+            await context.step.do(`${name}-${String(step)}`, async () => {
                 let at = from;
 
                 for (let page = 0; page < THREAD_WALK_PAGES_PER_STEP && !at.isDone; page += 1) {
                     at = (await context.run(
                         internal.agent.users._deletePageForUserId,
                         { ...omit(at, ["isDone"]), userId: args.userId },
-                        { dedupId: stepDedupId(scope, "delete-user-threads", step * THREAD_WALK_PAGES_PER_STEP + page) },
+                        { dedupId: stepDedupId(scope, name, step * THREAD_WALK_PAGES_PER_STEP + page) },
                     )) as ThreadWalk;
                 }
 
                 return at;
             });
-        let walk: ThreadWalk = { isDone: false, messagesCursor: null, threadInProgress: null, threadsCursor: null };
+        // Each walk starts from the first chat left, so the last one says whether any is.
+        const eraseThreads = async (name: string, maxSteps: number): Promise<void> => {
+            let walk: ThreadWalk = { isDone: false, messagesCursor: null, threadInProgress: null, threadsCursor: null };
 
-        try {
-            for (let step = 0; step < MAX_THREAD_WALK_STEPS && !walk.isDone; step += 1) {
-                walk = await walkThreads(step, walk);
-            }
+            try {
+                for (let step = 0; step < maxSteps && !walk.isDone; step += 1) {
+                    walk = await walkThreads(name, step, walk);
+                }
 
-            if (!walk.isDone) {
-                throw new Error(`delete-user-threads: still had chats after ${String(MAX_THREAD_WALK_STEPS)} steps`);
+                if (!walk.isDone) {
+                    throw new Error(`${name}: still had chats after ${String(maxSteps)} steps`);
+                }
+
+                walkFailure = undefined;
+            } catch (error) {
+                walkFailure = error;
             }
-        } catch (error) {
-            walkFailure = error;
-        }
+        };
+
+        await eraseThreads("delete-user-threads", MAX_THREAD_WALK_STEPS);
 
         // --- Phase 3: Delete remaining user-owned data ---
 
@@ -733,6 +752,16 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
             "delete-user-pages",
             async (round) =>
                 await context.run(internal.pages.gdpr.deleteUserPages, { userId: args.userId }, { dedupId: stepDedupId(scope, "delete-user-pages", round) }),
+        );
+        // What they wrote on other people's pages, on those owners' shards: after their grants went, so nothing new lands behind it.
+        await drain(
+            "erase-page-traces-on-owner-shards",
+            async (round) =>
+                await context.run(
+                    internal.pages.gdpr.erasePageTracesOnOwnerShards,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "erase-page-traces-on-owner-shards", round) },
+                ),
         );
         await drain(
             "delete-user-devices",
@@ -1135,6 +1164,70 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                         userId: args.userId,
                     },
                     { dedupId: stepDedupId(scope, "delete-auth-records") },
+                ),
+        );
+
+        // A run that was already under way when its trigger was stopped, or a request admitted before the sessions were revoked, can make a chat
+        // or accept an invite after the steps above. Nothing new is admitted from here, so the chats, what hangs off them and the grants go once more.
+        await context.step.do(
+            "delete-user-thread-metadata-final",
+            async () =>
+                await context.run(
+                    internal.gdpr.steps.deletion_steps.deleteUserThreadMetadata,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-thread-metadata-final") },
+                ),
+        );
+        await eraseThreadCascade("delete-user-thread-cascade-final");
+
+        const finalDrains = [
+            { call: internal.gdpr.steps.deletion_steps.deleteUserDocuments, name: "delete-user-documents-final" },
+            { call: internal.gdpr.steps.deletion_steps.deleteUserPresentations, name: "delete-user-presentations-final" },
+            { call: internal.gdpr.steps.deletion_steps.deleteUserPersistentStreams, name: "delete-user-persistent-streams-final" },
+            { call: steps.deleteUserSubAgentRuns, name: "delete-user-sub-agent-runs-final" },
+        ];
+
+        for (const { call, name } of finalDrains) {
+            await drain(name, async (round) => await context.run(call, { userId: args.userId }, { dedupId: stepDedupId(scope, name, round) }));
+        }
+
+        await eraseThreads("delete-user-threads-final", MAX_FINAL_THREAD_WALK_STEPS);
+        await drain(
+            "delete-user-integrations-final",
+            async (round) =>
+                await context.run(
+                    steps.deleteUserIntegrations,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-integrations-final", round) },
+                ),
+        );
+        await drain(
+            "delete-user-thread-summaries-final",
+            async (round) =>
+                await context.run(
+                    steps.deleteUserThreadSummaries,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-thread-summaries-final", round) },
+                ),
+        );
+        await drain(
+            "delete-user-grant-revisions-final",
+            async (round) =>
+                await context.run(
+                    steps.deleteUserGrantRevisions,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-grant-revisions-final", round) },
+                ),
+        );
+
+        // Every chat invite that names them, on anyone's chat: an invite outlives its use, and the chat it was for.
+        await drain(
+            "delete-user-thread-invites",
+            async (round) =>
+                await context.run(
+                    steps.deleteUserThreadInvites,
+                    { userEmail: args.userEmail, userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-thread-invites", round) },
                 ),
         );
 

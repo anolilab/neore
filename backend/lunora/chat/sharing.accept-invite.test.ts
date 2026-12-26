@@ -11,10 +11,11 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 
 import { claimThreadPurge } from "../agent/grant-revision";
 import { updateThreadAccess, updateThreadInvite } from "../agent/sharing";
+import { systemDb } from "../lib/rls/scope";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import schema from "../schema";
 import { setThreadFollowState } from "./follows/functions";
-import { acceptThreadInvite, createThreadInvite, removeThreadAccess, revokeThreadInvite } from "./sharing";
+import { acceptThreadInvite, createThreadInvite, getThreadInvites, removeThreadAccess, revokeThreadInvite } from "./sharing";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 /** The invitee's id, for the mocks hoisted above the test's own state. */
@@ -806,5 +807,100 @@ describe("the sharing history of invites and grants", () => {
         await as(OWNER).mutation(removeThreadAccess as never, { targetUserId: GRANTEE, threadId } as never);
 
         expect(await events()).toEqual([]);
+    });
+});
+
+describe("an admin grantee's invites", () => {
+    const inviteFrom = async (inviter: string, threadId: string): Promise<string> =>
+        (
+            (await as(inviter).mutation(
+                createThreadInvite as never,
+                { expirationType: "1_day", invitedEmail: "someone@example.com", permission: "admin", threadId } as never,
+            )) as { inviteToken: string }
+        ).inviteToken;
+
+    it("are no way back in for an admin the owner removed", async () => {
+        const threadId = await newThread();
+
+        await giveAccess(threadId, "admin");
+
+        const inviteToken = await inviteFrom(GRANTEE, threadId);
+
+        await as(OWNER).mutation(removeThreadAccess as never, { targetUserId: GRANTEE, threadId } as never);
+
+        await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("no longer valid");
+        await expect(harness.run(async (ctx: any) => (await ctx.db.threadAccess.findMany({ where: { threadId } })).page)).resolves.toStrictEqual([]);
+    });
+
+    it("work while their maker is an admin, and end when the owner lowers the role", async () => {
+        const threadId = await newThread();
+        const friend = await insertUser();
+
+        await giveAccess(threadId, "admin");
+
+        const [first, second] = [await inviteFrom(GRANTEE, threadId), await insertUser()];
+
+        await expect(as(friend).mutation(acceptThreadInvite as never, { inviteToken: first } as never)).resolves.toMatchObject({ permission: "admin" });
+
+        const later = await inviteFrom(GRANTEE, threadId);
+
+        await harness.run(async (ctx: any) => {
+            const grant = await ctx.db.threadAccess.findFirst({ where: { threadId, userId: GRANTEE } });
+
+            await ctx.db.patch("threadAccess", grant._id, { permission: "write" });
+        });
+
+        await expect(as(second).mutation(acceptThreadInvite as never, { inviteToken: later } as never)).rejects.toThrow("no longer valid");
+    });
+
+    it("are refused, with the grant taken back, when their maker is removed while the accept runs", async () => {
+        const threadId = await newThread();
+        const friend = await insertUser();
+
+        await giveAccess(threadId, "admin");
+
+        const inviteToken = await inviteFrom(GRANTEE, threadId);
+
+        afterFollow.run = async (context) => {
+            const db = systemDb(context) as any;
+            const grant = await db.threadAccess.findFirst({ where: { threadId, userId: GRANTEE } });
+
+            await db.delete("threadAccess", grant._id);
+        };
+
+        await expect(as(friend).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("no longer valid");
+        expect(follows.removed).toHaveLength(1);
+    });
+
+    it("are listed without their token, which only the call that made one answers", async () => {
+        const threadId = await newThread();
+
+        await inviteFrom(OWNER, threadId);
+        await giveAccess(threadId, "admin");
+
+        const listed = (await as(GRANTEE).query(getThreadInvites as never, { threadId } as never)) as Record<string, unknown>[];
+
+        expect(listed).toHaveLength(1);
+        expect(listed[0]).not.toHaveProperty("inviteToken");
+    });
+});
+
+describe("an invite that is gone when the accept marks it", () => {
+    it("answers as revoked, so the accept takes its grant back", async () => {
+        const threadId = await newThread();
+        const { inviteToken } = (await as(OWNER).mutation(
+            createThreadInvite as never,
+            { expirationType: "1_day", invitedEmail: "a@example.com", permission: "read", threadId } as never,
+        )) as { inviteToken: string };
+
+        await expect(
+            harness.run(async (ctx: any) => {
+                const { _id: inviteId } = await ctx.db.threadInvites.findFirst({ where: { inviteToken } });
+
+                await ctx.db.delete("threadInvites", inviteId);
+
+                return await ctx.runMutation(updateThreadInvite, { inviteId, onlyPending: true, status: "accepted" });
+            }),
+        ).resolves.toStrictEqual({ applied: false, status: "revoked" });
     });
 });

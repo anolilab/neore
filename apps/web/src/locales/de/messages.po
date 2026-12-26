@@ -45739,6 +45739,10 @@ msgstr "Dieses Konto hat die Grenze genehmigter Hosts erreicht. Entfernen Sie ei
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "Dieses Konto wird gelöscht, daher können seine Hosts nicht geändert werden."
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is being deleted."
+msgstr "Dieses Konto wird gerade gelöscht."
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This account is being merged, so its hosts can't be changed right now."
 msgstr "Dieses Konto wird gerade zusammengeführt, daher können seine Hosts im Moment nicht geändert werden."

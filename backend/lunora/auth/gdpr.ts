@@ -26,6 +26,15 @@ export const deleteSessionsOf = async (ctx: MutationCtx, userId: string): Promis
     }
 };
 
+/** Every API key of the user. */
+export const deleteApiKeysOf = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    const { page } = await ctx.db.apikey.findMany({ where: { referenceId: userId } });
+
+    for (const row of page) {
+        await ctx.db.delete("apikey", row._id);
+    }
+};
+
 /** Every linked sign-in account of the user (`account.userId` is indexed). */
 export const deleteAccountsOf = async (ctx: MutationCtx, userId: string): Promise<void> => {
     const accounts = await ctx.db.account.findMany({ where: { userId: userId as Id<"user"> } }).then((result) => result.page);

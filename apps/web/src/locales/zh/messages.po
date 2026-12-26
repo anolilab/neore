@@ -45739,6 +45739,10 @@ msgstr "此账户已达到已批准主机的上限。请先移除一个，才能
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "此账户正在删除，因此无法更改其主机。"
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is being deleted."
+msgstr "此账户正在被删除。"
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This account is being merged, so its hosts can't be changed right now."
 msgstr "此账户正在合并，因此暂时无法更改其主机。"

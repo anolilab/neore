@@ -24,6 +24,13 @@ This module implements full EU GDPR (General Data Protection Regulation) complia
   erased and nobody else can read the chats left. Find the cause in the logs of `_deletePageForUserId`, then start `accountDeletionWorkflow` again as a
   NEW instance with the request's id, address and user id (a restarted instance answers from its finished steps). It walks the chats again, and only then
   completes the request and confirms.
+- **Nothing may start behind the erasure.** Sessions and API keys go first, a new sign-in is refused while the request is open
+  (`auth/deletion-sign-in-guard.ts`), and what starts a run from outside (tasks, evals, routines, messenger connections) goes before the chats. A run that was
+  already under way can still write, so the chats, their contents and the grants are swept once more after the auth records.
+- **Rows on another person's shard** need a `.global()` row that leads there and that outlives the access: `startClaimRoutes` for sends and held messages,
+  `sharedPinRoutes` for pins, the accepted `pageInvites` for what was written on a page. Remove it only once that shard holds nothing of the person.
+- **An object whose row is gone** is deleted by `lib/storage-cleanup.ts`; a delete that fails is recorded in `chatFileObjectDeletes` and repeated until it is gone. Never swallow a
+  failure to schedule it: the step must fail and run again.
 
 ## Implementation Overview
 

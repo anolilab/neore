@@ -45739,6 +45739,10 @@ msgstr "Ce compte a atteint sa limite d'hôtes approuvés. Retirez-en un pour en
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "Ce compte est en cours de suppression : ses hôtes ne peuvent pas être modifiés."
 
+#: src/features/auth/lib/sso-sign-in.ts
+msgid "This account is being deleted."
+msgstr "Ce compte est en cours de suppression."
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This account is being merged, so its hosts can't be changed right now."
 msgstr "Ce compte est en cours de fusion : ses hôtes ne peuvent pas être modifiés pour le moment."
