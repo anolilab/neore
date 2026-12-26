@@ -386,6 +386,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     return;
                 }
 
+                // The send opened a new session for the chat (its app had stopped) and the message waits for that session to open: it is not an error,
+                // and the message stays where it is, unpaused and untried, until the session reads `starting` and then `idle`.
+                if (effect.error === "session_starting") {
+                    holdForMove();
+
+                    return;
+                }
+
                 // A refusal of a message that is no longer queued (another composer delivered it, or the person removed it) is not
                 // this queue's to report.
                 if (effect.itemId !== undefined) {
@@ -689,6 +697,20 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // Refused after the person left: the box that is open now, or the next one, has the message back and says why.
         if (draft !== undefined && isGone.current && returnDirectSend(threadId, { error: result.error, text: prompt })) {
             return;
+        }
+
+        // A send that reopened the chat's session is answered "starting" (`acp/lib/session-resume.ts`): the message waits in the queue like one typed while any
+        // session opens, so it goes once the session is open without another press.
+        if (result.error === "session_starting" && queuedId === undefined) {
+            settleDirectSend(threadId, requestId);
+            enqueue(threadId, { attachments: [], id: requestId, text: prompt });
+
+            if (draft !== undefined && boxText.current === draft) {
+                boxText.current = "";
+                setText("");
+            }
+
+            dropQuotes(sentQuotes);
         }
 
         dispatch({ error: result.error, itemId: queuedId, live: liveNow, type: "refused" });

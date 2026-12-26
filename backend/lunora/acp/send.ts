@@ -255,6 +255,12 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             return { outcome: reopened.outcome };
         }
 
+        // The new session was asked to load the agent's saved one and has not said whether it did: a prompt saved now would end the wait for the handoff
+        // a failed load needs. The reopen stays; the message waits in the client's queue as it does for any session that is opening, and goes once it has opened.
+        if (reopened.awaitingLoad === true) {
+            return { outcome: "session_starting" as const };
+        }
+
         // Both rows are read again: the turn is built from the divider, handoff and taint the settlement wrote.
         session = reopened.session;
         thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });

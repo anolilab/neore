@@ -29,6 +29,7 @@ import {
     vMoveMarker,
     vPreviewShare,
     vStartFailure,
+    vStoppedBy,
     vWorktreeState,
 } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
@@ -451,6 +452,10 @@ export const schema = defineSchema({
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
         startFailure: v.optional(vStartFailure),
         status: vAcpSessionStatus,
+        // A session that had opened and ended for want of the app, not by a person's wish: the app on the computer stopped, or the agent did not answer a
+        // Stop (`acp/ingest.ts#closeSession`, the reason the computer's close names). The chat goes on: the next message opens a new session for the same
+        // agent, computer, folder and worktree (`acp/lib/session-resume.ts`). Unset on every other ending, which stays ended.
+        stoppedBy: v.optional(vStoppedBy),
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.
         taintedBy: v.optional(v.array(vDeviceTaintSource)),

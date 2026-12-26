@@ -11,6 +11,7 @@ import { writableProject } from "../../projects/functions";
 import { forkFallbackTaint, planForkFallback, settleForkFallback } from "./fork-fallback";
 import { reopenDeviceOf, reopenDeviceUsable } from "./sessions";
 import { markReattachFailed } from "./reattach";
+import { resumeStoppedSession } from "./session-resume";
 import { offerOf, webSessionId } from "./start";
 import { openHostSession } from "./start-session";
 import { WORKTREE_UNAVAILABLE_CODE } from "./worktree";
@@ -37,13 +38,17 @@ type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "rate_limited" 
  * this. A refusal of the call itself takes the new session row back, so the chat stays as it was and the next message tries again.
  * The old session is settled (a fork's fallback) only once the new one is queued, so a refused open never costs the chat its way back.
  *
+ * A session that opened and was stopped without a person's wish (`stoppedBy`: the app stopped, or an unanswered Stop) goes on through the switch's own code
+ * (`session-resume.ts`): the same guards, then a new session that loads the agent's saved one or takes the conversation over, in the thread's worktree, with the
+ * taint of the stopped session. `awaitingLoad` in the answer: the new session was asked to load the saved one, so the message is not taken yet.
+ *
  * Known gap: a reopened session whose own start fails ends marked `openFailed` too, so the chat can go on again; nothing limits how often.
  */
 export const reopenUnopenedSession = async (
     ctx: MutationCtx,
     args: { requestId: string; session: Doc<"acpSessions">; thread: Doc<"threads"> },
     now: number,
-): Promise<{ outcome: Refusal } | { session: Doc<"acpSessions"> | null }> => {
+): Promise<{ outcome: Refusal } | { awaitingLoad?: boolean; session: Doc<"acpSessions"> | null }> => {
     const { requestId, session, thread } = args;
     const { userId } = session;
 
@@ -83,6 +88,14 @@ export const reopenUnopenedSession = async (
 
     if (!startLimit.ok) {
         return { outcome: "rate_limited" };
+    }
+
+    if (session.stoppedBy !== undefined && session.awaitingForkResult !== true) {
+        const resumed = await resumeStoppedSession(ctx, { device, offer, session, thread }, now);
+
+        if (resumed !== null) {
+            return resumed;
+        }
     }
 
     // Read only, and before the start is signed: the new session is warned about what the copied history carries as the old one now is, and the
@@ -139,7 +152,7 @@ export const reopenUnopenedSession = async (
         await settleForkFallback(ctx, session, now, plan);
     } else {
         // A start that was to load the agent's saved session never did: the divider that asked hands the whole conversation over instead.
-        if (session.nativeSessionId !== undefined) {
+        if (session.openFailed === true && session.nativeSessionId !== undefined) {
             await markReattachFailed(ctx, thread._id, "load_failed");
         }
 

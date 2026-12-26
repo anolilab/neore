@@ -45,12 +45,17 @@ export const reopenDeviceOf = async (ctx: Pick<QueryCtx, "db">, session: Pick<Se
  * start failed (`awaitingForkResult`, still waiting on the agent's report) and any session whose start was refused, failed or lapsed while it was
  * `starting` (`openFailed`, set by `calls.ts#endStartingSession` and the desktop's close). One condition for the send and for what the web is
  * told about the session and its computer (`reopenableSession` adds the project scope), so the composer accepts the message when the send would reopen. A session that opened and ended later has neither mark and is ended
- * for good, as is one whose computer was removed.
+ * for good, as is one whose computer was removed. A session that opened and ended because the app stopped, or an unanswered Stop (`stoppedBy`), is the third kind: it
+ * goes on in a new session that loads the agent's saved one or takes the conversation over (`session-resume.ts`).
  */
 export const canReopenSession = (
-    session: Pick<Session, "agentKey" | "awaitingForkResult" | "deviceId" | "folderId" | "openFailed" | "status" | "userId"> | null | undefined,
+    session: Pick<Session, "agentKey" | "awaitingForkResult" | "deviceId" | "folderId" | "openFailed" | "status" | "stoppedBy" | "userId"> | null | undefined,
     device: ForkDevice | null | undefined,
-): boolean => session?.status === "ended" && (session.awaitingForkResult === true || session.openFailed === true) && reopenDeviceUsable(session, device);
+): boolean => session?.status === "ended" && isReopenMarked(session) && reopenDeviceUsable(session, device);
+
+/** Whether an ended session carries one of the marks that let its chat go on: a fork that never reported, a start that failed, or an app that stopped. */
+export const isReopenMarked = (session: Pick<Session, "awaitingForkResult" | "openFailed" | "stoppedBy">): boolean =>
+    session.awaitingForkResult === true || session.openFailed === true || session.stoppedBy !== undefined;
 
 /**
  * Whether a session read now can be reopened, as {@link canReopenSession} says: the computer is looked up only for an ended session that carries a mark.
@@ -60,7 +65,7 @@ export const canReopenSession = (
  * chat: a composer that was offered a message may still be answered `session_ended` or `not_allowed`.
  */
 export const reopenableSession = async (ctx: Pick<QueryCtx, "db">, session: Session | null | undefined): Promise<boolean> => {
-    if (session?.status !== "ended" || (session.awaitingForkResult !== true && session.openFailed !== true)) {
+    if (session?.status !== "ended" || !isReopenMarked(session)) {
         return false;
     }
 

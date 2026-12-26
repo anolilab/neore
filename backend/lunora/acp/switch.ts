@@ -71,6 +71,7 @@ import { isHostRunThread } from "./lib/host-thread";
 import { hostOrganizationOf, hostOrganizationRefusal, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } from "./lib/pending-handoff";
 import { savedSessionFor } from "./lib/reattach";
+import { STOPPED_NOTICES } from "./lib/stopped-notice";
 import { endSessionRow, sessionOfThread } from "./lib/sessions";
 import { offerOf, startFailureMessage, webSessionId } from "./lib/start";
 import { activeMove, moveHandoffOf, movingError } from "./lib/move-marker";
@@ -891,6 +892,51 @@ export const switchForMove = async (
         userId: session.userId,
         worktree: { branch: args.branch, id: args.worktreeId },
     });
+};
+
+/**
+ * The switch a chat that went on after its session was stopped (`acpSessions.stoppedBy`: the app stopped, or an unanswered Stop) ends in
+ * (`lib/session-resume.ts`, which has made every check): the same agent, computer and folder, a new session that asks for the thread's worktree as every
+ * later session does (`worktreeStartFor`), and a divider that hands the conversation over as any host to host switch does: the agent's saved session when
+ * `nativePlanFor` allows it, else the whole conversation. The fixed notice of why goes first. The taint is the stopped session's, plus what a handoff
+ * carries, so a session that read outside content never comes back clean. The session id is keyed on the stopped session, so a repeat opens no second
+ * one. Throws what a start throws (`startOn`). `leaf` is null for a chat with no message yet, which has nothing to hand over: the caller starts it plain.
+ */
+export const switchForResume = async (
+    ctx: MutationCtx,
+    args: { device: Device; now: number; offer: Offer; session: Session; thread: Doc<"threads"> },
+): Promise<{ native: boolean; result: SwitchResult } | null> => {
+    const { device, now, offer, session, thread } = args;
+    const leaf = await leafRowOf(ctx, thread);
+
+    if (!leaf || session.stoppedBy === undefined) {
+        return null;
+    }
+
+    const target: ResolvedTarget = { device, kind: "host", offer };
+    const current = { agent: sessionRefOf(session), session };
+    const to = hostRefOf(device._id as string, offer);
+    const notice = STOPPED_NOTICES[session.stoppedBy];
+    const plan = await nativePlanFor(ctx, { current, leaf, target, thread, to });
+    const told = await handoffFor(ctx, thread, leaf, target, { lenient: true, reserved: jsonBytes(`${notice}\n\n`), session });
+    // A saved session is told what happened in its first prompt, as a switch back tells what it missed (`catchUp`); the whole conversation is stored beside it
+    // for the load that fails (`markReattachFailed`), so it begins with the same notice.
+    const native = plan && { ...plan, catchUp: plan.catchUp === "" ? notice : `${notice}\n\n${plan.catchUp}` };
+    const result = await writeSwitch(ctx, {
+        clientId: `resume:${session._id}`,
+        current,
+        handoff: `${notice}\n\n${told}`.trim(),
+        leaf,
+        native,
+        now,
+        taintedBy: await takeoverTaint(ctx, { current, fromHost: true, leaf, thread }),
+        target,
+        thread,
+        to,
+        userId: session.userId,
+    });
+
+    return { native: native !== undefined, result };
 };
 
 /**

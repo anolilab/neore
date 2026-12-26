@@ -855,6 +855,29 @@ describe("the coding-agent composer", () => {
         expect(second).toBe(first);
     });
 
+    it("queues a typed message whose send reopened the chat's session, with no error and no second press", async () => {
+        harness.sendResults = [{ error: "session_starting", ok: false }];
+        mount(session());
+
+        const user = userEvent.setup();
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        await user.type(box, "carry on");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        // The text moved from the box to the queue under the id of the send, unpaused and untried, and nothing was reported as an error.
+        await screen.findByText("carry on");
+        expect(box.value).toBe("");
+        expect(screen.queryByRole("button", { name: "Send next" })).toBeNull();
+        expect(toast.error).not.toHaveBeenCalled();
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]).toMatchObject({
+            id: (sendCalls()[0]?.[1] as { requestId: string }).requestId,
+            text: "carry on",
+        });
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.paused).not.toBe(true);
+    });
+
     it("keeps a queued message unpaused and untried when its send is refused because a move began", async () => {
         harness.sendResults = [{ error: "moving", ok: false }];
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
