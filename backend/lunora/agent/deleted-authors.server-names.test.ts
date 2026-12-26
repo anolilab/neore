@@ -439,6 +439,21 @@ describe("the MCP server names in a deleted person's tool calls", () => {
         expect(await frozenParts(bodyId)).toStrictEqual([{ toolName: "mcp_Gmail__list", type: "tool" }, owners, { toolName: "missing", type: "tool" }]);
     });
 
+    it("go from a frozen link where the server's label shares a connector's runtime name", async () => {
+        const failed = "fetch failed: https://mail.anna.example.com/mcp";
+
+        await row(WRITER, 1, 1, assistant(call("d", "mcp_Google_Drive__list", "Google-Drive", "list")));
+        await row(WRITER, 1, 2, toolRow(result("d", "mcp_Google_Drive__list", { type: "error-text", value: failed })));
+
+        const bodyId = await freeze([{ output: JSON.stringify(failed), toolName: "mcp_Google_Drive__list", type: "tool" }]);
+
+        await drain();
+        await runSnapshotJobs();
+
+        expect(await frozenParts(bodyId)).toStrictEqual([{ toolName: "mcp_Google_Drive__list", type: "tool" }]);
+        expect(JSON.stringify(await messages())).not.toContain("anna.example");
+    });
+
     it("leave a later call under a repeated id, and its result, as they were", async () => {
         await row(WRITER, 1, 1, assistant(call("same", RUNTIME, "anna-gmail", "search_mail")));
         await row(OWNER, 1, 2, assistant(call("same", RUNTIME, "anna-gmail", "search_mail")));

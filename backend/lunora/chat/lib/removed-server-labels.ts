@@ -326,7 +326,8 @@ const rewriteResult = (part: Part, calls: RemovedCalls, removed: RemovedNames, o
 
     if (isFailure(part) && (isRemovedServer || toolName.startsWith("mcp_"))) {
         // Noted once: an answer replaced on an earlier pass has no copy left to reach.
-        if (!isRemovedServer && part.output?.value !== REMOVED_CALL_ERROR) {
+        // By whether the name is kept, whoever's server the answer turned out to be: a label such as "Google-Drive" shares a connector's runtime name.
+        if (!isOwn && !toolName.startsWith(REMOVED_SERVER_PREFIX) && part.output?.value !== REMOVED_CALL_ERROR) {
             removed.failedNames.add(toolName);
         }
 
