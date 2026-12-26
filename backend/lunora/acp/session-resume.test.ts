@@ -7,6 +7,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Device } from "../../test/acp-host-fixtures";
 import { MIN_DEVICE_PROTOCOL } from "../devices/lib/constants";
 import { checkRateLimit } from "../lib/rate-limiter";
 
