@@ -918,7 +918,14 @@ export class AcpManager {
             const result = await session.steer(words, {}, { expectTurnId: turnId, handBack: true });
 
             if (result.status === "handed_back" && session.submissionEpoch === epoch) {
-                await this.sendLocal(sessionId, words);
+                // A Stop that names this turn leaves the session's submission epoch alone, so it is judged again after the fork-hold answer.
+                await this.sendLocal(sessionId, async () => {
+                    if (session.wasStopped(turnId)) {
+                        throw new PromptNotSentError(STOPPED_MESSAGE);
+                    }
+
+                    return words;
+                });
             } else if (result.status === "lost" || (result.status === "dropped" && !session.wasStopped(turnId))) {
                 // The agent ended before it answered, or a failed turn dropped the queue: no Stop of the person's meant these words to go, so they are given back.
                 this.keepRefused(sessionId, words);
@@ -926,7 +933,11 @@ export class AcpManager {
             }
         } catch (error) {
             // Not sent, and nothing else will send it: the words are put back where the person can find them, in this window's own box and in the turn the
-            // thread shows, and the failure is told to the caller to log.
+            // thread shows, and the failure is told to the caller to log. A Stop that named the turn meant them not to go: nothing is kept.
+            if (this.sessions.get(sessionId)?.wasStopped(turnId) === true) {
+                return;
+            }
+
             this.keepRefused(sessionId, words);
             this.sessions.get(sessionId)?.showUnsent(words);
 

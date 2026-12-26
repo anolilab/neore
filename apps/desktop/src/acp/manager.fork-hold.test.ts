@@ -257,6 +257,27 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         expect(kept()).toEqual(["lost words", "failed turn words"]);
     });
 
+    it("drops the words of a message that were handed back when a Stop named their turn while the fork question was open", async () => {
+        const id = await start();
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const held = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        questionGates = [held];
+
+        // No turn runs, so the words are handed back and started as a prompt typed here, which waits for the backend's answer.
+        const sent = manager.steerRemote(id, "go left instead", "turn-gone");
+
+        await questionAsked(1);
+        manager.cancelTurn(id, "turn-gone");
+        release?.();
+        await sent;
+
+        expect(manager.snapshot(id).refused ?? []).toEqual([]);
+        expect(manager.snapshot(id).turns).toEqual([]);
+    });
+
     it("is refused the same way when the backend could not be asked", async () => {
         const id = await start();
 

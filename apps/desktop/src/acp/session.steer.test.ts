@@ -489,6 +489,17 @@ describe("words the backend names a turn for", () => {
         expect(steerFrames(agent)).toHaveLength(0);
     });
 
+    it("are dropped for a turn a Stop withdrew while it still waited in the queue", async () => {
+        const { agent, session } = await runningAs("turn-1");
+
+        session.send("then this", "turn-2");
+        expect(session.cancelTurn("turn-2")).toBe(true);
+
+        expect(session.wasStopped("turn-2")).toBe(true);
+        await expect(session.steer("go left", {}, { expectTurnId: "turn-2", handBack: true })).resolves.toEqual({ status: "dropped" });
+        expect(steerFrames(agent)).toHaveLength(0);
+    });
+
     it("are dropped, not handed back, when a Stop came after they were sent", async () => {
         const { agent, session } = await runningAs("turn-1");
         const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true });

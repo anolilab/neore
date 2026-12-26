@@ -163,8 +163,9 @@ const STARTUP_FAILED = "the agent could not start the session";
 
 /** What a prompt fails with once its session has been given account guidance, whatever the agent's own error said. */
 const GUIDED_PROMPT_FAILED = "the agent did not take the prompt";
-/** What a failed message into a running turn says where the agent holds guidance: the agent's own words could quote it. */
+/** How many stopped turn ids a session remembers, so words added to one of them are still dropped. */
 const MAX_STOPPED_TURNS = 16;
+/** What a failed message into a running turn says where the agent holds guidance: the agent's own words could quote it. */
 const STEER_FAILED = "the agent did not take the message";
 const FOLDER_BEING_MOVED = "this thread is being moved, so the message was not sent";
 
@@ -933,6 +934,8 @@ export class AgentSession {
         }
 
         this.queue.splice(waiting, 1);
+        // Words added to this turn are dropped too: it was stopped before it began.
+        this.rememberStopped(turnId);
         this.observe((observer) => observer.turnEnded(this.id, turnId, "cancelled"));
         this.options.onChange();
 

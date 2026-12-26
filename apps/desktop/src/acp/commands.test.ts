@@ -365,6 +365,18 @@ describe("a command held until its session opens", () => {
         expect(open()).toContain("fix it");
     });
 
+    it("acknowledges a steer while the app runs, and refuses its redelivery after a restart, which never applied the words", async () => {
+        const steer: AcpCommand = { kind: "send", sessionId: "s1", steerTurnId: "u0", text: "go left", turnId: "u2" };
+        const commands = make([], { apply: () => "accepted" });
+
+        expect(await deliverHeld(commands, "c1", steer)).toBe("accepted");
+        expect(await deliverHeld(commands, "c1", steer)).toBe("accepted");
+
+        const restarted = make([], { apply: () => "accepted" });
+
+        expect(await deliverHeld(restarted, "c1", steer)).not.toBe("accepted");
+    });
+
     it("tells apply the call's id, thread and expiry", async () => {
         const seen: AppliedCall[] = [];
         const commands = make([], {
