@@ -459,15 +459,13 @@ describe("DiffView with a pointer that can hover", () => {
             />,
         );
 
-        const last = await screen.findByRole("button", { name: "Copy link to the new file, line 99:  row 99" });
+        const last = await screen.findByRole("button", { name: "Copy link to the new file, line 99: row 99" });
 
         act(() => last.focus());
         await user.keyboard("{ArrowDown}");
-        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement?.getAttribute("aria-label")).toContain("line 100:");
 
         await user.keyboard("{ArrowUp}");
-        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(last);
     });
 });

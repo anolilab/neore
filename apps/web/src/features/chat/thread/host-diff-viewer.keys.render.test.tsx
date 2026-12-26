@@ -127,7 +127,8 @@ describe("HostDiffViewer: the review keys", () => {
         await user.keyboard("{Home}j");
         expect(focused()).toBe(line("row 200"));
 
-        await user.keyboard("{Shift>}{ArrowDown}{ArrowDown}{/Shift}{End}");
+        // The selected line is in the first change, and a selection stays in one.
+        await user.keyboard("{Escape}{Shift>}{ArrowDown}{ArrowDown}{/Shift}{End}");
         expect(screen.getAllByRole("option", { selected: true })).toHaveLength(3);
         expect(focused()).toBe(line("row 699"));
 

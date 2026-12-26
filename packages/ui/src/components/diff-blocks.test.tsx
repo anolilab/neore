@@ -1,24 +1,29 @@
-import { render } from "@testing-library/react";
+// @vitest-environment jsdom
+
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import DiffBlocks from "./diff-blocks";
 
-const draw = (texts: ReadonlyArray<string>) =>
-    render(
-        <div data-testid="diff">
-            <DiffBlocks
-                className="block"
-                gutter={1.5}
-                lines={texts.map((text) => {
-                    return { text };
-                })}
-            >
-                {texts.map((text, index) => (
-                    <p key={index}>{text}</p>
-                ))}
-            </DiffBlocks>
-        </div>,
-    ).getByTestId("diff");
+const draw = (texts: ReadonlyArray<string>): HTMLElement => {
+    const diff = document.createElement("div");
+
+    diff.innerHTML = renderToStaticMarkup(
+        <DiffBlocks
+            className="block"
+            gutter={1.5}
+            lines={texts.map((text) => {
+                return { text };
+            })}
+        >
+            {texts.map((text, index) => (
+                <p key={index}>{text}</p>
+            ))}
+        </DiffBlocks>,
+    );
+
+    return diff;
+};
 
 const numbered = (count: number) => Array.from({ length: count }, (_, index) => `line ${String(index)}`);
 
