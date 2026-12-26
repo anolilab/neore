@@ -37,13 +37,14 @@ import SetupFixButton from "./setup-fix-dialog";
 
 export type CodingAgentRun = NonNullable<ReturnOf<typeof api.coding_agents.functions.getRun>>;
 
+// Each kind sets its text colour: in a chat reply the typography styles give a `pre` a light one, for a dark block.
 const DIFF_LINE_CLASS: Record<DiffLineKind, string> = {
-    added: "bg-emerald-500/10",
-    context: "",
+    added: "bg-emerald-500/10 text-foreground",
+    context: "text-foreground",
     file: "mt-2 font-semibold text-foreground first:mt-0",
     hunk: "text-sky-700 dark:text-sky-300",
     meta: "text-muted-foreground/70",
-    removed: "bg-rose-500/10",
+    removed: "bg-rose-500/10 text-foreground",
 };
 
 const DiffViewer: FC<{ diff: string }> = memo(({ diff }) => {
