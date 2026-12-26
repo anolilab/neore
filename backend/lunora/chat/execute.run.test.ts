@@ -25,7 +25,6 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { internalQuery } from "../_generated/server";
 import schema from "../schema";
-import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import { scriptedModel, textStep, toolCallStep } from "./group/test-models";
 import { CAP_WRAP_UP_INSTRUCTION } from "./lib/cap-wrap-up";
 import { REFUSED_SERVERS_NOTE } from "./lib/system-context-kinds";
@@ -486,7 +485,7 @@ describe("runStreamingAgent: an account suspended since its run was queued", () 
 
         expect(modelState.builtAgents).toBe(0);
         await expect(readState()).resolves.toMatchObject({
-            chunkText: expect.stringContaining(ACCOUNT_CLOSED_MESSAGE),
+            chunkText: expect.stringContaining("the account it runs for is closed"),
             streamStatus: "done",
             threadStatus: "error",
         });

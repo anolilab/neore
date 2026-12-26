@@ -30,6 +30,7 @@ import { claimOnce } from "../lib/claim-once";
 import { patchRow } from "../lib/patch";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
+import { isAccountClosed } from "../organization-security/access-rows";
 import {
     budgetFor,
     HOST_TOKEN_SCOPE,
@@ -55,6 +56,7 @@ const MINT_NONCE_SCOPE = "gateway-mint";
 const MINT_NONCE_TTL_MS = 2 * DEVICE_SIGNATURE_WINDOW_MS + 60_000;
 
 const vRefusal = v.union(
+    v.literal("account_closed"),
     v.literal("ended"),
     v.literal("erasing"),
     v.literal("no_budget"),
@@ -101,7 +103,7 @@ const vSpendRow = v.object({ isActive: v.boolean(), keyHash: v.string(), openRes
  * device reported (`by_deviceId_hostSessionId`), never a thread the request names, and the organization is the thread's OWN (`organizationId` only: a
  * temporary chat's `capOrganizationId` is not one, and a thread with none is personal), never one the request names. A session the backend does not
  * know (a prompt typed on the computer opens its row after the agent started), a personal thread, a member with no credit record, an account being
- * erased and an organization that does not allow agents on a computer get no token.
+ * erased, a suspended or closed one, and an organization that does not allow agents on a computer get no token.
  */
 const judgeMint = async (ctx: MutationCtx, args: { deviceId: string; folderId: string; sessionId: string }) => {
     const deviceId = ctx.db.normalizeId("devices", args.deviceId);
@@ -133,6 +135,11 @@ const judgeMint = async (ctx: MutationCtx, args: { deviceId: string; folderId: s
 
     if (await isAccountDeletionUnderway(ctx, userId)) {
         return refused("erasing");
+    }
+
+    // The door's own answer about the account may be a few seconds old (`access-reader.ts`), and the revoke of a suspension runs only once.
+    if (await isAccountClosed(ctx, userId)) {
+        return refused("account_closed");
     }
 
     if ((await hostOrganizationRefusalCode(ctx, organizationId, userId)) !== null) {

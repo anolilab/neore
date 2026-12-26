@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registeredApi } from "../../test/registered-api";
 import schema from "../schema";
 import { claimQueuedRun } from "../sub-agents/functions";
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import { pauseScopeOfThread } from "./lib/pause-scope";
 
 const { enqueued, registry } = vi.hoisted(() => {
@@ -130,6 +131,53 @@ describe("a suspended account", () => {
 
         expect(enqueued).toStrictEqual([{ messageId: "prompt", onlyNamed: true, threadId: plainThread }]);
         await expect(state()).resolves.toStrictEqual({});
+    });
+});
+
+describe("the sign-ins of a suspended account", () => {
+    const PAGE = 10;
+    const signIns = async (userId: string) =>
+        await harness.run(async (ctx: any) => {
+            const { page } = await ctx.db.session.findMany({ where: { userId } });
+
+            return page.length;
+        });
+    /** Runs the job; whether it asked for another run. */
+    const stop = async (): Promise<boolean> => {
+        enqueued.length = 0;
+        await harness.run(async (ctx: any) => await ctx.runMutation(stopSuspendedAccount, { userId: OWNER }));
+
+        return enqueued.length > 0;
+    };
+    const signIn = async (userId: string, count: number) => {
+        for (let index = 0; index < count; index += 1) {
+            await insert("session", { createdAt: 1, expiresAt: 9_999_999_999_999, token: `${userId}-${String(index)}`, updatedAt: 1, userId });
+        }
+    };
+
+    beforeEach(async () => {
+        await signIn(OWNER, 2 * PAGE + 5);
+        await signIn("someone-else", 1);
+        await harness.run(async (ctx: any) => await ctx.db.patch("user", OWNER, { banned: true }));
+    });
+
+    it("end a page a run until none is left, and no other person's do", async () => {
+        const left: number[] = [];
+
+        while (await stop()) {
+            left.push(await signIns(OWNER));
+        }
+
+        expect(left).toStrictEqual([PAGE + 5, 5, 0]);
+        await expect(signIns("someone-else")).resolves.toBe(1);
+    });
+
+    it("stay from the moment the suspension is lifted", async () => {
+        await stop();
+        await harness.run(async (ctx: any) => await ctx.db.patch("user", OWNER, { banned: false }));
+
+        await expect(stop()).resolves.toBe(false);
+        await expect(signIns(OWNER)).resolves.toBe(PAGE + 5);
     });
 });
 
@@ -368,7 +416,7 @@ describe("an account an organization's directory closed", () => {
         });
     });
 
-    it("keeps a queued sub-agent run for when the person is back, also before the pause has been set", async () => {
+    it("ends a queued sub-agent run that no pause holds, since none may come to release it", async () => {
         const runId = await insert("subAgentRuns", {
             createdAt: Date.now(),
             depth: 1,
@@ -380,7 +428,10 @@ describe("an account an organization's directory closed", () => {
         });
 
         await expect(harness.run(async (ctx: any) => await claimQueuedRun(ctx, runId as never))).resolves.toBeNull();
-        await expect(harness.run(async (ctx: any) => await ctx.db.get("subAgentRuns", runId as never))).resolves.toMatchObject({ status: "queued" });
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("subAgentRuns", runId as never))).resolves.toMatchObject({
+            error: ACCOUNT_CLOSED_MESSAGE,
+            status: "failed",
+        });
     });
 
     it("keeps a queued task for when the person is back, also before the pause has been set", async () => {

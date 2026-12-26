@@ -680,8 +680,8 @@ describe("stopping and holding", () => {
         await expect(claim(id, "first")).resolves.toBeTypeOf("string");
     });
 
-    it("fails at the next step once its owner is suspended, whatever the step", async () => {
-        const id = await start(chain.nodes, chain.edges);
+    it("fails at the next step once its owner is suspended, whatever the step, and does not count against its trigger", async () => {
+        const id = await start(chain.nodes, chain.edges, { origin: "schedule", triggerId: "trigger-1" });
 
         await work(id, "first", "one");
         await harness.run(
@@ -695,6 +695,8 @@ describe("stopping and holding", () => {
 
         await expect(claim(id, "second")).resolves.toBeNull();
         await expect(execution(id)).resolves.toMatchObject({ error: ACCOUNT_CLOSED_MESSAGE, status: "failed" });
+        // It says nothing about the trigger that started it, so it does not bring the trigger nearer to its pause.
+        expect(harness.scheduler.list().find((job) => job.args.triggerId === "trigger-1")?.args).toMatchObject({ counts: false, status: "failed" });
     });
 
     it("fails at the next step once its owner has left the organization", async () => {

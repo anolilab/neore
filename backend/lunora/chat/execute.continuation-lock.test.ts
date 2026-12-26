@@ -99,13 +99,13 @@ const seedPausedRun = async (harness: ReturnType<typeof lunoraTest>, lockedAt: n
         return { streamId: String(streamId), threadId: String(threadId) };
     });
 
-const resume = async (harness: ReturnType<typeof lunoraTest>, ids: { streamId: string; threadId: string }) =>
+const resume = async (harness: ReturnType<typeof lunoraTest>, ids: { streamId: string; threadId: string }, extra: { startedBy?: string } = {}) =>
     await harness.action(
         async (ctx: any) =>
             await ctx.runAction(continueAfterToolApproval, {
                 approvalId: "approval-1",
                 approved: true,
-                config,
+                config: { ...config, ...extra },
                 streamId: ids.streamId,
                 threadId: ids.threadId,
                 userId: OWNER,
@@ -162,7 +162,10 @@ describe("continueAfterToolApproval and the chat lock", () => {
 });
 
 describe("continueAfterToolApproval and a suspended account", () => {
-    it("does not go on, and finishes the stream and the thread", async () => {
+    it.each([
+        ["the chat's owner", OWNER],
+        ["the collaborator whose turn it goes on with", "guest-1"],
+    ])("does not go on for %s, and finishes the stream and the thread", async (_whose, suspended) => {
         const harness = lunoraTest(schema as never);
 
         try {
@@ -172,11 +175,11 @@ describe("continueAfterToolApproval and a suspended account", () => {
                 async (ctx: any) =>
                     await ctx.db.insert(
                         "user",
-                        { _id: OWNER, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
+                        { _id: suspended, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
                         { allowExplicitId: true },
                     ),
             );
-            await resume(harness, ids);
+            await resume(harness, ids, { startedBy: "guest-1" });
 
             expect(resumeApprovedRun).not.toHaveBeenCalled();
             await expect(readRows(harness, ids)).resolves.toStrictEqual({ status: "active", streamStatus: "done" });
