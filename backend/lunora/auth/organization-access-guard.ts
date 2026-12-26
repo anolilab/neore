@@ -27,6 +27,7 @@ export const PASSWORDLESS_SETUP_WINDOW_MS = 15 * 60 * 1000;
 export const RECENT_SIGN_IN_REQUIRED = "RECENT_SIGN_IN_REQUIRED";
 export const SECOND_FACTOR_REQUIRED = "SECOND_FACTOR_REQUIRED";
 export const TWO_FACTOR_REQUIRED_BY_ORGANIZATION = "TWO_FACTOR_REQUIRED_BY_ORGANIZATION";
+export const OWNER_NEEDS_SECOND_FACTOR = "OWNER_NEEDS_SECOND_FACTOR";
 
 /** better-auth's own numbers for the sign-in lockout (`verify-two-factor`), so both paths lock alike. */
 const MAX_FAILED_CODES = 10;
@@ -136,11 +137,14 @@ export const proofForNewSession = (
     }
 
     const signInMethod = signInMethodOf(path, providerId);
+    const continued =
+        currentSession !== undefined && currentSession.userId === data.userId
+            ? { authenticatedAt: startOf(currentSession), ...proofOf(currentSession), ...secondFactor }
+            : undefined;
 
-    if (signInMethod === undefined) {
-        return currentSession !== undefined && currentSession.userId === data.userId
-            ? { authenticatedAt: startOf(currentSession), ...proofOf(currentSession) }
-            : {};
+    // A code entered in an open session (setting two-factor up replaces it) is no new sign-in: it does not make an old one young.
+    if (signInMethod === undefined || (continued && secondFactor.secondFactorAt !== undefined)) {
+        return continued ?? {};
     }
 
     return {
@@ -258,6 +262,7 @@ interface Condition {
 }
 
 interface GuardAdapter {
+    findMany: (input: { limit: number; model: string; where: Condition[] }) => Promise<unknown[]>;
     findOne: (input: { model: string; where: Condition[] }) => Promise<unknown>;
     incrementOne: (input: { increment: Record<string, number>; model: string; set?: Record<string, unknown>; where: Condition[] }) => Promise<unknown>;
 }
@@ -292,6 +297,13 @@ const hasPassword = async (adapter: GuardAdapter, userId: string): Promise<boole
     })) as { password?: string | null } | null;
 
     return Boolean(account?.password);
+};
+
+/** How many passkeys the account has, as far as one or more matters. */
+const passkeysOf = async (adapter: GuardAdapter, userId: string): Promise<number> => {
+    const passkeys = await adapter.findMany({ limit: 2, model: "passkey", where: [{ field: "userId", value: userId }] });
+
+    return passkeys.length;
 };
 
 const twoFactorOf = async (adapter: GuardAdapter, userId: string): Promise<TwoFactorRow | null> =>
@@ -346,6 +358,20 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
 
     const verdictOn = async (session: SessionData, request: Request | undefined): Promise<AccessVerdict> =>
         read ? await read({ address: await addressOf(request), kind: "session", sessionId: session.session.id, userId: session.user.id }) : { status: "ok" };
+
+    /** Refuses to take the last second factor of an owner whose organization lists addresses: it is their only way in once they are at another one. */
+    const keepOwnersWayIn = async ({ session, user }: SessionData): Promise<void> => {
+        const verdict = read && (await read({ address: null, kind: "session", sessionId: session.id, twoFactorEnabled: false, userId: user.id }));
+        const listed =
+            verdict?.status === "refused" ? verdict.refusals.find((refusal) => refusal.reason === "ip_address" && refusal.acceptsSecondFactor) : undefined;
+
+        if (listed) {
+            throw refuse(
+                OWNER_NEEDS_SECOND_FACTOR,
+                `${listed.organizationName} allows access only from its own addresses. As its owner you need two-factor or a passkey to get in from elsewhere.`,
+            );
+        }
+    };
 
     const sessionOf = async (ctx: Parameters<typeof getSessionFromCtx>[0]): Promise<SessionData | null> =>
         (await getSessionFromCtx(ctx, { disableCookieCache: true })) as unknown as SessionData | null;
@@ -406,11 +432,13 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                         const adapter = ctx.context.adapter as unknown as GuardAdapter;
                         const row = await twoFactorOf(adapter, session.user.id);
 
+                        // The last step of setting it up is held to what the first one is: only a second factor that is on may be used from anywhere.
+                        if (row && row.verified !== true && !session.user.twoFactorEnabled) {
+                            refuseWaysAround(await verdictOn(session, ctx.request));
+                        }
+
                         if (row && row.verified !== false) {
                             await countStepUpAttempt(adapter, row, Date.now());
-                        } else if (row && read) {
-                            // The last step of setting it up, held to what the first one is: a code of a second factor that is on may come from anywhere.
-                            refuseWaysAround(await verdictOn(session, ctx.request));
                         }
 
                         stepUps.set(ctx.request, { isSetup: row?.verified === false, session });
@@ -464,9 +492,27 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                                     `${verdict.refusals[0]?.organizationName ?? "Your organization"} requires two-factor sign-in, so it cannot be turned off.`,
                                 );
                             }
+
+                            if ((await passkeysOf(ctx.context.adapter as unknown as GuardAdapter, session.user.id)) === 0) {
+                                await keepOwnersWayIn(session);
+                            }
                         }
                     }),
                     matcher: (ctx) => TWO_FACTOR_SECRET_PATHS.has(ctx.path ?? ""),
+                },
+                {
+                    handler: createAuthMiddleware(async (ctx) => {
+                        const session = await sessionOf(ctx);
+
+                        if (
+                            session &&
+                            !session.user.twoFactorEnabled &&
+                            (await passkeysOf(ctx.context.adapter as unknown as GuardAdapter, session.user.id)) <= 1
+                        ) {
+                            await keepOwnersWayIn(session);
+                        }
+                    }),
+                    matcher: (ctx) => ctx.path === "/passkey/delete-passkey",
                 },
                 {
                     handler: createAuthMiddleware(async (ctx) => {

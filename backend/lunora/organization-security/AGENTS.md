@@ -25,7 +25,7 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
 - Length counts from `authenticatedAt`: use, a second factor or a replaced session never extends it, and an app's grant has the time of the sign-in that approved it.
 - Way back in for a wrong list: an owner with a second factor of the last hour, from anywhere, in a session only. So a session refused for its address or age may not
   set two-factor up, and leaves the organization only with a second factor proved now (`WAYS_AROUND` in the guard): both would undo the rule for a stolen sign-in.
-- A list is saved only from an address in it, by an owner with a second factor. The owner sees their own (`clientAddress`, a claim the Worker adds to a web sign-in's identity). Nothing stores or logs it.
+- A list is saved only from an address in it, by an owner with a second factor, and the guard lets no owner of a listed organization remove their last one (`OWNER_NEEDS_SECOND_FACTOR`). The owner sees their own (`clientAddress`, a claim the Worker adds to a web sign-in's identity). Nothing stores or logs it.
 
 ## ANSWERS
 
