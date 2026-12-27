@@ -74,16 +74,22 @@ export interface RecognizerOptions {
     words?: ReadonlyArray<string>;
 }
 
+const REMOVE_RETRY_MS = 100;
 const LINE_BREAK_ANYWHERE = /[\n\r]/u;
 /** A response file the helper reads its arguments from (`@name`): one argument per line. Its name is random; `sweepPromptFiles` removes leftovers. */
 const PROMPT_FILE = /^prompt-[0-9a-f]{32}\.args$/u;
 
-/** Removes a file, retrying where Windows holds it for a moment (a scanner), and never throws: a file left behind is swept at the next start. */
-const removeQuietly = (file: string): void => {
+/**
+ * Removes a file and never throws. Where Windows holds it for a moment (a scanner) it tries again a few times, a little later and without
+ * waiting here (`rmSync`'s own retries need `recursive`, which could remove a folder of that name); one still held is swept at the next start.
+ */
+const removeQuietly = (file: string, retries = 3): void => {
     try {
-        rmSync(file, { force: true, maxRetries: 3, recursive: true });
+        rmSync(file, { force: true });
     } catch {
-        // Held by something else: `sweepPromptFiles` removes it at the next start.
+        if (retries > 0) {
+            setTimeout(removeQuietly, REMOVE_RETRY_MS, file, retries - 1).unref();
+        }
     }
 };
 
@@ -163,7 +169,24 @@ const writePromptFile = (cwd: string, lines: ReadonlyArray<string>): { name: str
 const NOT_LETTERS = /[^\p{L}\p{N}]+/gu;
 const spelled = (text: string): string => text.toLowerCase().replaceAll(NOT_LETTERS, " ").trim();
 
-/** Silence or a very short clip can make the engine say its own prompt back; a segment that is the person's words and nothing else is not speech. */
+/** Below this level (a hundredth of full scale, about -40 dB) a clip is room noise: nobody spoke. */
+const SILENCE_RMS = 0.01 * 32_768;
+
+const isNearSilent = (pcm: Buffer): boolean => {
+    const samples = Math.floor(pcm.length / 2);
+    let energy = 0;
+
+    for (let index = 0; index < samples; index += 1) {
+        energy += pcm.readInt16LE(index * 2) ** 2;
+    }
+
+    return samples === 0 || Math.sqrt(energy / samples) < SILENCE_RMS;
+};
+
+/**
+ * On a silent clip the engine can say its own prompt back; a segment that is the person's words and nothing else is dropped then. When
+ * somebody did speak, such a segment is what they said ("Kubernetes." for a prompt of "Kubernetes"), so it stays.
+ */
 const withoutPrompt = (transcript: Transcript, prompt: string): Transcript => {
     const echo = spelled(prompt);
     const segments = transcript.segments.filter((segment) => spelled(segment) !== echo);
@@ -196,12 +219,12 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
     const spawn = options.spawn ?? nodeSpawn;
     const timeoutMs = options.timeoutMs ?? TRANSCRIBE_TIMEOUT_MS;
     // `-l`: the default is English, which would turn other languages into English, so it is always given (`auto` detects).
-    const helperArguments = (modelPath: string): string[] => ["-m", modelPath, "-f", "-", ...OUTPUT_ARGUMENTS, "-np", "-l", options.language];
+    const helperArguments = ["-m", relativeModelPath(options.cwd, options.modelPath), "-f", "-", ...OUTPUT_ARGUMENTS, "-np", "-l", options.language];
     const words = normalizeWords(options.words);
     const prompt = words.length === 0 ? undefined : words.join(WORD_JOINER);
     // Nothing is passed for an empty list.
-    const promptFile = prompt === undefined ? undefined : writePromptFile(options.cwd, [...helperArguments(relativeModelPath(options.cwd, options.modelPath)), "--prompt", prompt]);
-    const args = [...options.helper.args, ...promptFile === undefined ? helperArguments(options.modelPath) : [`@${promptFile.name}`]];
+    const promptFile = prompt === undefined ? undefined : writePromptFile(options.cwd, [...helperArguments, "--prompt", prompt]);
+    const args = [...options.helper.args, ...promptFile === undefined ? helperArguments : [`@${promptFile.name}`]];
     let child: ChildProcess;
 
     try {
@@ -236,17 +259,19 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
 
         ended = outcome;
 
-        if (outcome !== "clean" && !transcribing) {
-            for (const listener of earlyExitListeners) {
-                listener(outcome);
+        try {
+            if (outcome !== "clean" && !transcribing) {
+                for (const listener of earlyExitListeners) {
+                    listener(outcome);
+                }
             }
-        }
 
-        for (const listener of endedListeners) {
-            listener();
+            for (const listener of endedListeners) {
+                listener();
+            }
+        } finally {
+            promptFile?.remove();
         }
-
-        promptFile?.remove();
     };
 
     // A killed helper makes the write to its stdin fail with EPIPE; unhandled, that would take the app down with it.
@@ -339,7 +364,7 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
 
         const transcript = parseTranscript(Buffer.concat(stdout).toString("utf8"));
 
-        return prompt === undefined ? transcript : withoutPrompt(transcript, prompt);
+        return prompt !== undefined && isNearSilent(pcm) ? withoutPrompt(transcript, prompt) : transcript;
     };
 
     return {

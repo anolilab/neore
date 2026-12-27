@@ -13,6 +13,8 @@ const helper = { args: [FAKE], command: process.execPath };
 const PROMPT_FILE_NAME = /^prompt-[0-9a-f]{32}\.args$/u;
 const PROMPT_PREFIX = /^prompt-/u;
 const pcm = (samples: number): Buffer => Buffer.alloc(samples * 2, 1);
+/** Half of full scale: somebody is speaking. */
+const loud = (samples: number): Buffer => Buffer.alloc(samples * 2, 0x40);
 
 /**
  * What a helper killed from outside reports: a signal on POSIX. Windows has none for a process another one ended: libuv reports exit
@@ -133,7 +135,7 @@ describe("startRecognizer", () => {
         }).transcribe(pcm(100));
 
         // `-otxt` would write to `/dev/stdout` (the console on Windows), which a pipe cannot be opened as: no text would come back.
-        expect(seen.slice(seen.indexOf("-m"))).toStrictEqual(["-m", model, "-f", "-", "-of", "unused", "-np", "-l", "auto"]);
+        expect(seen.slice(seen.indexOf("-m"))).toStrictEqual(["-m", "model.bin", "-f", "-", "-of", "unused", "-np", "-l", "auto"]);
         // No output format at all: with a name that is not `-`, nothing is opened for writing.
         expect(seen.filter((argument) => OUTPUT_FORMAT.test(argument))).toStrictEqual([]);
     });
@@ -237,7 +239,7 @@ describe("startRecognizer", () => {
             const { recognizer, seen } = await spawned({ words: [] });
 
             await recognizer.transcribe(pcm(100));
-            expect(seen.slice(seen.indexOf("-m"))).toStrictEqual(["-m", model, "-f", "-", "-of", "unused", "-np", "-l", "de"]);
+            expect(seen.slice(seen.indexOf("-m"))).toStrictEqual(["-m", "model.bin", "-f", "-", "-of", "unused", "-np", "-l", "de"]);
             expect(seen).not.toContain("--prompt");
             expect(await readdir(directory)).not.toContainEqual(expect.stringMatching(PROMPT_PREFIX));
         });
@@ -350,7 +352,7 @@ describe("startRecognizer", () => {
             expect((await readdir(directory)).filter((name) => name.startsWith("prompt-"))).toStrictEqual([]);
         });
 
-        it("leaves out a segment that is only the person's words said back, and keeps real speech around it", async () => {
+        it("leaves out a segment that is only the person's words said back when the clip is silent, and keeps real speech around it", async () => {
             await writeFile(model, "echo");
 
             const echoed = await startRecognizer({ cwd: directory, helper, language: "auto", modelPath: model, words: ["Neore", "Lunora Chat"] }).transcribe(pcm(100));
@@ -361,6 +363,14 @@ describe("startRecognizer", () => {
             const spoken = await startRecognizer({ cwd: directory, helper, language: "auto", modelPath: model, words: ["Neore"] }).transcribe(pcm(100));
 
             expect(spoken.segments).toContain("Hello from the fake recogniser, 100 samples.");
+        });
+
+        it("keeps a segment that is only one of the words when somebody spoke it", async () => {
+            await writeFile(model, "echo");
+
+            const spoken = await startRecognizer({ cwd: directory, helper, language: "auto", modelPath: model, words: ["Kubernetes"] }).transcribe(loud(8000));
+
+            expect(spoken.segments).toStrictEqual(["Kubernetes"]);
         });
 
         it("cleans the words again before they reach the helper", async () => {

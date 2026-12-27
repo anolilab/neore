@@ -42,16 +42,22 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
     The file's lines are one argument each, so a line break in the model path is refused.
   - **The helper's stderr is not kept while words are in use.** On a bad argument the helper's usage text prints the prompt back, and
     `RecognizerError.detail` goes to the log, so `detail` is the exit code or signal alone.
-  - **The model path is passed relative to `cwd`** when the model lies inside it (it does: `models/` under the dictation folder), else as it is (the
-    test engine). The pinned CLI checks that the model exists (`is_file_exist`, `common.cpp`) in the Windows code page BEFORE `whisper.cpp` reads
-    the path as UTF-8, so an absolute path under a profile folder with non-ASCII letters (`C:\Users\Zoë\…`) would be "model file not found" (exit 3,
-    with stderr dropped). The model's file name is ASCII, so the relative path opens on every code page. Only the words path does this; without
-    words the helper gets the absolute path as before.
-  - **The prompt is not speech.** Whisper can say its initial prompt back on silence or a very short clip. `startRecognizer` drops a segment
-    that is only the person's words (compared by letters and digits, case ignored). The `real-helper` test runs a silent clip with words and
-    expects none of them in the text.
+  - **The model path is passed relative to `cwd`**, with or without words, when the model lies inside it (it does: `models/` under the dictation
+    folder), else as it is (the test engine). The pinned CLI checks that the model exists (`is_file_exist`, `common.cpp`) in the Windows code
+    page BEFORE `whisper.cpp` reads the path as UTF-8, so an absolute path under a profile folder with non-ASCII letters (`C:\Users\Zoë\…`) would
+    be "model file not found" (exit 3; with words, stderr is dropped too). The model's file names are ASCII, so the relative path opens on every
+    code page.
+  - **The prompt is not speech, but only a silent clip is judged so.** Whisper can say its initial prompt back on silence. When the clip's level
+    is below a hundredth of full scale (`recognizer.ts#isNearSilent`, RMS of the PCM), `startRecognizer` drops a segment that is only the
+    person's words (compared by letters and digits, case ignored). On a clip with speech such a segment is what was said ("Kubernetes." with
+    the word "Kubernetes" in the list) and stays. A partial echo (some of the words, or the words in another order) is not recognised and can
+    still get through. The `real-helper` test runs a silent clip with words and expects none of them in the text.
+  - **Saving.** The window saves the box 600 ms after the last key and when it loses focus, and shows the stored list then (a word a limit cut
+    disappears from the box). A closing window is held for up to a second while its page saves what is unsaved (`SETTINGS_EVENT.flush`, answered
+    with `SETTINGS_CHANNEL.flushed`); a quit never waits, since a refused close would cancel it. This close path has not been run in a real
+    window (no test drives one).
   - A helper that cannot be started (the argument file cannot be written) ends the dictation with the engine's message like any other start
     failure (`controller.ts#watchStart`).
   - The `real-helper` test runs one clip with words on every OS CI covers, which is what shows the shipped binary accepts the argument file.
-    It has not been run here (no built helper on this machine), and no real microphone run was made on macOS or Windows;
+    CI ran it on Linux and Windows (the dictation jobs); no macOS helper run and no real microphone run was made on macOS or Windows;
     `fake-whisper-cli.mjs` reads a lone `@file` the way the pinned source does.

@@ -397,7 +397,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
             now: () => Date.now(),
             openWindow,
             startRecognizer: (modelPath) => {
-                // The folder is ours and empty: if the helper ever wrote a file, this is where it would land.
+                // The folder is ours (settings, models and, while words are in use, one argument file): if the helper ever wrote a file, this is where it would land.
                 // The person's own words are read now, so a change applies to the next dictation. They go to the helper in a private file, never on its command line.
                 const { language, words } = settings.get();
                 const started = startRecognizer({ cwd: dictationFolder, helper: helper(), language, modelPath, words });

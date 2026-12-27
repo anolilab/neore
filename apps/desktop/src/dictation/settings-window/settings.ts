@@ -24,7 +24,7 @@ const words = $<HTMLTextAreaElement>("words");
 const status = $("status");
 const list = $("model-list");
 
-/** How long after the last key the words are saved, so a window closed while the cursor is still in the box has them saved. */
+/** How long after the last key the words are saved. A window closed before then saves them first (`SETTINGS_EVENT.flush`). */
 const WORDS_SAVE_DELAY_MS = 600;
 
 const IPC_PREFIX = /^Error invoking remote method '[^']*': (?:\w*Error: )?/u;
@@ -181,7 +181,7 @@ const render = (view: SettingsView): void => {
 
 const wordsSave: { timer: ReturnType<typeof setTimeout> | undefined; unsaved: boolean } = { timer: undefined, unsaved: false };
 
-const saveWords = (): void => {
+const saveWords = async (): Promise<void> => {
     clearTimeout(wordsSave.timer);
 
     if (!wordsSave.unsaved) {
@@ -194,33 +194,42 @@ const saveWords = (): void => {
     const entered = splitWords(typed).length;
     let notice: string | undefined;
 
-    void (async () => {
-        await run(async () => {
-            await api.update({ words: typed });
+    await run(async () => {
+        await api.update({ words: typed });
 
-            const view = await api.get();
+        const view = await api.get();
 
-            // Words the limits cut are said so, instead of vanishing: the box shows the list that is used once the person leaves it.
-            if (view.words.length < entered) {
-                notice = `Kept ${view.words.length} of ${entered} words. The rest were too long or over the limit.`;
-            }
-
-            return view;
-        });
-
-        if (notice !== undefined) {
-            show(notice);
+        // Words the limits cut are said so, instead of vanishing: the box shows the list that is used once the person leaves it.
+        if (view.words.length < entered) {
+            notice = `Kept ${view.words.length} of ${entered} words. The rest were too long or over the limit.`;
         }
-    })();
+
+        return view;
+    });
+
+    if (notice !== undefined) {
+        show(notice);
+    }
 };
 
 words.addEventListener("input", () => {
     wordsSave.unsaved = true;
     clearTimeout(wordsSave.timer);
-    wordsSave.timer = setTimeout(saveWords, WORDS_SAVE_DELAY_MS);
+    wordsSave.timer = setTimeout(() => {
+        void saveWords();
+    }, WORDS_SAVE_DELAY_MS);
 });
-words.addEventListener("change", saveWords);
-window.addEventListener("pagehide", saveWords);
+// Leaving the box shows the list that is used, also when the delay already saved it and a limit cut a word from it.
+words.addEventListener("blur", () => {
+    if (wordsSave.unsaved) {
+        void saveWords();
+    } else {
+        void run(() => api.get());
+    }
+});
+api.onFlush(() => {
+    void saveWords().then(() => api.flushed());
+});
 enabled.addEventListener("change", () => {
     void change({ enabled: enabled.checked });
 });
