@@ -203,3 +203,21 @@ describe("a message whose writer's account is gone", () => {
         expect(deletedUserText("sv")).toBe("Deleted user");
     });
 });
+
+describe("a reply the person added words to while it ran", () => {
+    it("draws their words as a divider where the agent took them, apart from the agent's own text", () => {
+        const host = document.createElement("div");
+        const root = createRoot(host);
+        const steered: ShownRow = { ...row("m2", "on it and then done"), hostSteers: [{ at: 5, words: "go **left**" }] };
+
+        act(() => root.render(<MessageRowView onOpenFile={onOpenFile} onShare={onShare} row={steered} />));
+
+        const pieces = [...host.querySelectorAll("span")].map((entry) => entry.textContent);
+
+        // The agent's text on both sides, and the person's words as typed, under a label.
+        expect(pieces).toEqual(expect.arrayContaining(["on it", " and then done", "go **left**"]));
+        expect(host.textContent).toContain("You added to the turn");
+
+        act(() => root.unmount());
+    });
+});

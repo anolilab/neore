@@ -1,11 +1,12 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { LegendList } from "@legendapp/list/react-native";
+import type { SavedHostSteer } from "@neore/backend/acp/host-steers";
 import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
-import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
+import { hasClearDivider, installBearer, postHostMessage, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentRef } from "react";
@@ -54,6 +55,8 @@ import { HostPermissionList } from "@/chat/host-permissions/host-permissions-lis
 import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
 import { hostQuestionText } from "@/chat/host-questions/text";
+import { useAddToTurn } from "@/chat/host-run/add-to-turn";
+import { AddedToTurnNotice } from "@/chat/host-run/added-to-turn-notice";
 import { HostBar } from "@/chat/host-run/host-bar";
 import { startHostTurn } from "@/chat/host-run/host-start";
 import { HostTurnView } from "@/chat/host-run/host-turn-view";
@@ -187,7 +190,7 @@ const withFailure = (text: string, { error, status }: { error?: string; status: 
 
 /* eslint-disable no-underscore-dangle -- `_creationTime` is the Lunora document field, not a private one */
 const toRow = (
-    message: { _creationTime: number; error?: string; hostQuestions?: SavedHostQuestion[]; id: string; parts: unknown[]; role: string; status: string; userId?: string },
+    message: { _creationTime: number; error?: string; hostQuestions?: SavedHostQuestion[]; hostSteers?: SavedHostSteer[]; id: string; parts: unknown[]; role: string; status: string; userId?: string },
     threadId: string,
     syncedAt: number,
 ): Row => {
@@ -198,6 +201,7 @@ const toRow = (
         createdAt: message._creationTime,
         ...files.length > 0 && { files },
         ...message.hostQuestions !== undefined && message.hostQuestions.length > 0 && { hostQuestions: message.hostQuestions },
+        ...message.hostSteers !== undefined && message.hostSteers.length > 0 && { hostSteers: message.hostSteers },
         id: message.id,
         ...hasClearDivider(message.parts) && { isClear: true as const },
         ...message.userId === DELETED_USER_MARKER && { isFromDeletedUser: true as const },
@@ -875,6 +879,20 @@ const Chat = () => {
         client: getClient,
         isShown: !isChatRefused && readChatId === chatKey,
         isTurnRunning: stopping.isHost,
+        text: hostText,
+        threadId: readableThreadId,
+    });
+    // Words added to the turn that runs ("Add to this turn"): the web's rules, the same send guard (the secrets review) as Send.
+    const addToTurn = useAddToTurn({
+        announce: announceWhenShown,
+        client: getClient,
+        draft,
+        isHostTurn: stopping.isHost,
+        post: async (input) => {
+            const jwt = await mintBearer();
+
+            return await postHostMessage(input, { backendUrl: loadConfig().lunoraUrl, fetch, token: async () => jwt });
+        },
         text: hostText,
         threadId: readableThreadId,
     });
@@ -1566,7 +1584,15 @@ const Chat = () => {
                     text={hostText}
                 />
                 <AttachmentChips attachments={attachments} />
+                <AddedToTurnNotice
+                    givenBack={addToTurn.givenBack}
+                    notice={addToTurn.notice}
+                    onDismiss={addToTurn.dismissGivenBack}
+                    onPutBack={addToTurn.putBack}
+                    text={hostText}
+                />
                 <ChatComposer
+                    addToTurn={addToTurn.composerAction(composerControl)}
                     attach={attachControlOf({ isDisabled: composerControl.disabled || adding !== undefined, onPick: addFiles, session: host.session, threadId })}
                     client={getClient}
                     control={composerControl}

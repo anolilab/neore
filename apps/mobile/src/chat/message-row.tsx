@@ -8,7 +8,17 @@ import { MessageFiles } from "./files/message-files";
 import type { OpenOutcome } from "./files/open-file";
 import { VoiceTranscript } from "./files/voice-note";
 import { HostQuestionsRecord } from "./host-questions/host-questions-record";
+import { HostSteeredText } from "./host-run/host-steer-text";
 import { shareableMessageText, shareLabel } from "./share-message";
+
+/** A message's words: cut where the person added words to the turn that wrote them, when they did. */
+const RowText = ({ row }: { row: ShownRow }) => {
+    if (row.hostSteers !== undefined && row.text !== "") {
+        return <HostSteeredText steers={row.hostSteers} text={row.text} />;
+    }
+
+    return <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>;
+};
 
 interface MessageRowProps {
     onOpenFile: (file: ChatFile) => Promise<OpenOutcome>;
@@ -40,7 +50,7 @@ export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProp
     return (
         <View style={{ alignSelf: row.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: 12 }}>
             {row.isFromDeletedUser === true && row.role === "user" && <Text style={{ fontSize: 12, opacity: 0.6 }}>{deletedUserText()}</Text>}
-            {hasOnlyParts ? null : <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>}
+            {hasOnlyParts ? null : <RowText row={row} />}
             {row.files === undefined ? null : <MessageFiles files={row.files} onOpen={onOpenFile} threadId={row.threadId} />}
             {row.voiceTranscript === undefined ? null : <VoiceTranscript text={row.voiceTranscript} />}
             {row.hostQuestions === undefined ? null : <HostQuestionsRecord questions={row.hostQuestions} />}

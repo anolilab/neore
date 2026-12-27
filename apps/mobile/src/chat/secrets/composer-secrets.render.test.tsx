@@ -96,7 +96,9 @@ describe("a secret in the message box", () => {
         wiring.draft = draft;
     };
 
-    const Screen = ({ initial, isShown = true }: { initial?: string; isShown?: boolean }) => {
+    const added: string[] = [];
+
+    const Screen = ({ initial, isShown = true, withAdd = false }: { initial?: string; isShown?: boolean; withAdd?: boolean }) => {
         const [draft] = useState(() => createDraftStore(initial));
 
         useEffect(() => {
@@ -105,6 +107,18 @@ describe("a secret in the message box", () => {
 
         return (
             <ChatComposer
+                {...(withAdd && {
+                    addToTurn: {
+                        control: { disabled: false, reason: undefined },
+                        isAdding: false,
+                        label: "Add to this turn",
+                        onAdd: () => {
+                            added.push(draft.get());
+                            draft.set("");
+                        },
+                    },
+                    stop: { control: { disabled: false, reason: undefined }, isStopping: false, onStop: () => {} },
+                })}
                 client={client}
                 control={{ disabled: false, reason: undefined }}
                 draft={draft}
@@ -148,6 +162,7 @@ describe("a secret in the message box", () => {
     beforeEach(() => {
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
         sent.length = 0;
+        added.length = 0;
         mutation.mockReset().mockResolvedValue({ saved: true });
         query.mockReset().mockResolvedValue({ mcpServers: [{ name: "Linear", url: "https://mcp.linear.test" }] });
         mounted.container = document.createElement("div");
@@ -225,6 +240,51 @@ describe("a secret in the message box", () => {
         );
         expect(wiring.draft?.get()).toBe("I saved the Authorization header for my Linear MCP server.");
         expect(sent).toStrictEqual([]);
+    });
+
+    describe("words added to the turn that runs", () => {
+        beforeEach(() => {
+            act(() => {
+                mounted.root.render(<Screen withAdd />);
+            });
+        });
+
+        it("asks about a secret exactly as Send does, with the same words, and adds the note in its place once decided", async () => {
+            type("Message", `Use ${KEY} for this`);
+            await press("Add to this turn");
+
+            // The same review, the same words, and nothing went into the turn yet.
+            expect(added).toStrictEqual([]);
+            expect(content()).toContain(words.continueAndSend);
+
+            await press(words.continueAndSend);
+
+            expect(mutation).toHaveBeenCalledExactlyOnceWith(expect.anything(), { use: { kind: "provider_key", provider: "anthropic" }, value: KEY }, { onlineOnly: true });
+            expect(added).toStrictEqual(["Use I saved my Anthropic API key. for this"]);
+            expect(sent).toStrictEqual([]);
+        });
+
+        it("keeps the words out of the turn when the secret could not be saved", async () => {
+            mutation.mockRejectedValue(Object.assign(new Error("Refused"), { code: "FORBIDDEN" }));
+            type("Message", `Use ${KEY} for this`);
+            await press("Add to this turn");
+            await press(words.continueAndSend);
+
+            expect(added).toStrictEqual([]);
+            expect(content()).toContain(words.failed);
+        });
+
+        it("adds an ordinary message at once, and a plain Send still sends", async () => {
+            type("Message", "Go left instead");
+            await press("Add to this turn");
+
+            expect(added).toStrictEqual(["Go left instead"]);
+
+            type("Message", "Then run the tests");
+            await press("Send");
+
+            expect(sent).toStrictEqual(["Then run the tests"]);
+        });
     });
 
     it("sends an ordinary message at once", async () => {
