@@ -13,7 +13,7 @@ type Folder = Pick<AcpConsent, "folderId" | "folderPath">;
 /** Runs an action of the card and shows what it failed with (`acp-page.ts#guarded`). */
 type Guarded = (action: () => Promise<void>) => unknown;
 
-export const setupStateText = (view: Pick<SetupView, "approved" | "state">): string => {
+const setupStateText = (view: Pick<SetupView, "approved" | "state">): string => {
     const text: Record<SetupView["state"], string> = {
         approved: "Approved. It runs in each new worktree of this folder before an agent works there.",
         changed: "This file is not the version you approved, so it does not run. Read it and approve it again.",

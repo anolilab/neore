@@ -2821,13 +2821,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpSend, async (id, prompt) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt)));
 
     local(LOCAL_CHANNEL.acpCancel, (id) => {
-        state.setup?.stop(readSessionId(id));
-        requireAcp().cancel(readSessionId(id));
+        const sessionId = readSessionId(id);
+
+        state.setup?.stop(sessionId);
+        requireAcp().cancel(sessionId);
     });
 
     local(LOCAL_CHANNEL.acpClose, async (id) => {
-        state.setup?.stop(readSessionId(id));
-        await requireAcp().close(readSessionId(id));
+        const sessionId = readSessionId(id);
+
+        state.setup?.stop(sessionId);
+        await requireAcp().close(sessionId);
     });
 
     local(LOCAL_CHANNEL.acpForget, (id) => requireAcp().remove(readSessionId(id)));

@@ -154,11 +154,10 @@ export class WorktreeSetup {
                 return { note: SETUP_NOTES.windows };
             }
 
-            const approval = this.options.approvals.get(folder);
-            const refusal = this.refusalOf(folder, script, approval);
+            const approval = this.approvalFor(folder, script);
 
-            if (refusal !== undefined || approval === undefined) {
-                return { note: refusal ?? SETUP_NOTES.notApproved };
+            if (typeof approval === "string") {
+                return { note: approval };
             }
 
             const id = runIdOf(sessionId);
@@ -234,13 +233,16 @@ export class WorktreeSetup {
         this.results.delete(folder);
     }
 
-    private refusalOf(folder: string, script: SetupScript, approval: SetupApproval | undefined): string | undefined {
+    /** The approval that covers this script, or the note that says why it is not run. */
+    private approvalFor(folder: string, script: SetupScript): SetupApproval | string {
         if (script.state !== "ok") {
             return SETUP_NOTES.invalid;
         }
 
+        const approval = this.options.approvals.get(folder);
+
         if (approval?.hash === script.hash) {
-            return undefined;
+            return approval;
         }
 
         // Kept so the person can read and approve it: it may not be the version their own checkout holds.
@@ -254,11 +256,10 @@ export class WorktreeSetup {
             // Asked first: it can take seconds, and nothing may pass between the last look at the script and its start.
             const env = await this.options.environment(worktree);
             const script = await readSetupScript(worktree);
-            const approval = this.options.approvals.get(folder);
-            const refusal = script.state === "none" ? SETUP_NOTES.changed : this.refusalOf(folder, script, approval);
+            const approval = script.state === "none" ? SETUP_NOTES.changed : this.approvalFor(folder, script);
 
-            if (refusal !== undefined || approval === undefined) {
-                return refusal ?? SETUP_NOTES.notApproved;
+            if (typeof approval === "string") {
+                return approval;
             }
 
             const { outcome, output } = await runSetupScript({ cwd: worktree, env, signal, spawn: this.options.spawn, timeoutMs: this.options.timeoutMs });

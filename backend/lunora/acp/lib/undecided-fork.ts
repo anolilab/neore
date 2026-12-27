@@ -35,8 +35,8 @@ export const startCallOf = async (
  * Whether a fork's own session can still be answered by its agent's open report. A restored fork comes back `offline` with its wait kept
  * (`restoreHostThread`), and the end of its start no longer ends it (`endStartingSession` only ends a `starting` session), so the wait is
  * read off the start call itself: still open before its deadline, or answered less than {@link START_GRACE_MS} ago (longer for a session in
- * a worktree, whose setup script may run first). Past that the agent will
- * not open, and the chat takes a turn instead of answering `session_starting` for good.
+ * a worktree, whose setup script may run first). Past that the agent will not open, and the chat takes a turn instead of answering
+ * `session_starting` for good.
  */
 export const forkStartLapsed = async (ctx: Pick<MutationCtx, "db">, session: Doc<"acpSessions">, now: number): Promise<boolean> => {
     const start = await startCallOf(ctx, session);

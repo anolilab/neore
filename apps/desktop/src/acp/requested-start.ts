@@ -92,14 +92,11 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
             const setup = isNewCheckout ? await dependencies.setup?.(command, folder) : undefined;
             const held = setup !== undefined && "ended" in setup && setup.hold;
 
-            // A setup can run longer than a message is otherwise kept for a session that is not open.
-            if (held) {
-                dependencies.early().expect(command.sessionId, SETUP_OPEN_WAIT_MS);
-            }
-
             let note = setup !== undefined && "note" in setup ? setup.note : undefined;
 
             if (held) {
+                // A setup can run longer than a message is otherwise kept for a session that is not open.
+                dependencies.early().expect(command.sessionId, SETUP_OPEN_WAIT_MS);
                 note = await setup.ended;
             }
 

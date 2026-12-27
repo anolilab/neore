@@ -1,6 +1,6 @@
 /**
- * The setup script of a new worktree, with real `bash` processes started the way agents are: what runs only after the person's approval of
- * exactly that text, what the script is given, and what ends it.
+ * The setup script of a new worktree: what runs only after the person's approval of exactly that text, what the script is given (with real
+ * `bash` processes started the way agents are), and what ends it (with a stub process).
  */
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -161,6 +161,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
         expect(registry.running.size).toBe(0);
         expect(existsSync(path.join(worktree, "ran"))).toBe(true);
         expect(existsSync(path.join(folder, "ran"))).toBe(false);
+
         const left = await readdir(worktree);
 
         expect(left).toHaveLength(2);
@@ -391,6 +392,7 @@ describe("the time limit of a setup script", () => {
 
         await vi.advanceTimersByTimeAsync(1);
         expect(child.stop).toHaveBeenCalledOnce();
+
         const { outcome } = await running;
 
         expect(outcome).toEqual({ status: "timeout" });
