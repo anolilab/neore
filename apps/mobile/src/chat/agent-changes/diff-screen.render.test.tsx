@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+import type { ComponentProps } from "react";
+import { act } from "react";
+import type { Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { reviewText } from "../../pull-requests/review-text";
+import { fill } from "../collections/text";
+import type { AgentChanges } from "./agent-patches";
+import { createAgentPatches } from "./agent-patches";
+import { ChangedFiles } from "./changed-files";
+import { AgentDiff } from "./diff-screen";
+import { agentChangesText } from "./text";
+
+const spoken = vi.hoisted(() => [] as string[]);
+
+// eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node; the screens import it directly
+vi.mock(import("react-native"), async () => {
+    const { nativeStub } = await import("../../pull-requests/test-native");
+
+    return { ...nativeStub((message) => {
+        spoken.push(message);
+    }), useColorScheme: () => "light" } as never;
+});
+
+const PATCH = "--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-old words\n+new words\n--- /dev/null\n+++ b/made.md\n@@ -0,0 +1,1 @@\n+hello\n";
+const FILES = [
+    { added: 1, path: "a.ts", removed: 1 },
+    { added: 1, path: "made.md", removed: 0 },
+    { added: 0, path: "logo.png", removed: 0 },
+];
+const LOADED_LATER: AgentChanges = { files: FILES, patchRowId: "r1" };
+const text = agentChangesText();
+const words = reviewText();
+
+const mounted = {} as { container: HTMLElement; root: Root };
+
+beforeEach(() => {
+    // React reads this to allow `act` outside a testing library.
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    mounted.container = document.createElement("div");
+    mounted.root = createRoot(mounted.container);
+    spoken.length = 0;
+});
+
+afterEach(() => {
+    act(() => mounted.root.unmount());
+});
+
+const button = (name: string): HTMLButtonElement | undefined => [...mounted.container.querySelectorAll("button")].find((element) => element.textContent === name);
+const labels = (): (string | null)[] => [...mounted.container.querySelectorAll("[aria-label]")].map((element) => element.getAttribute("aria-label"));
+
+/** The screen over a store whose fetch the test decides, with a diff open. */
+const show = async (fetchPatch: () => Promise<string | undefined>, changes: AgentChanges = LOADED_LATER, props: Partial<ComponentProps<typeof AgentDiff>> = {}) => {
+    const patches = createAgentPatches(fetchPatch);
+    const onRefused = vi.fn<(threadId: string) => void>();
+    const render = async (next: Partial<ComponentProps<typeof AgentDiff>> = {}) => {
+        await act(async () => {
+            mounted.root.render(<AgentDiff isOffline={false} onRefused={onRefused} patches={patches} refreshTick={0} {...props} {...next} />);
+        });
+    };
+
+    patches.open({ changes, path: "a.ts", threadId: "t1" });
+    await render();
+
+    return { onRefused, patches, render };
+};
+
+const failing = (code: string) => async (): Promise<string | undefined> => {
+    throw Object.assign(new Error("refused"), { code });
+};
+
+describe(AgentDiff, () => {
+    it("tells a screen reader what each line is, not by its colour or sign alone", async () => {
+        await show(async () => PATCH);
+
+        expect(labels()).toContain(`${fill(words.lineRemoved, { line: 1 })}: old words`);
+        expect(labels()).toContain(`${fill(words.lineAdded, { line: 1 })}: new words`);
+        expect(mounted.container.textContent).toContain("1 +new words");
+        expect(labels()).toContain(fill(text.lineCounts, { added: 1, removed: 1 }));
+    });
+
+    it("goes on to the next file from the one patch, and says when a file has no lines", async () => {
+        const fetchPatch = vi.fn<() => Promise<string>>(async () => PATCH);
+
+        await show(fetchPatch);
+
+        expect(button(words.previousFile)?.disabled).toBe(true);
+
+        act(() => button(words.nextFile)?.click());
+
+        expect(mounted.container.textContent).toContain("+hello");
+        expect(mounted.container.textContent).toContain(words.fileStates.added);
+        expect(mounted.container.textContent).not.toContain("old words");
+
+        act(() => button(words.nextFile)?.click());
+
+        expect(mounted.container.textContent).toContain(text.noLines);
+        expect(button(words.nextFile)?.disabled).toBe(true);
+        expect(fetchPatch).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ["too large to keep", { files: FILES, patch: { tooLarge: true as const } }, text.tooLarge],
+        ["never kept", { files: FILES }, text.none],
+    ])("says that a patch was %s, and asks for nothing", async (_name, changes, said) => {
+        const fetchPatch = vi.fn<() => Promise<string>>(async () => PATCH);
+
+        await show(fetchPatch, changes);
+
+        expect(mounted.container.textContent).toContain(said);
+        expect(button(text.retry)).toBeUndefined();
+        expect(fetchPatch).not.toHaveBeenCalled();
+    });
+
+    it("says that it loads, and out loud", async () => {
+        await show(async () => await new Promise(() => {}));
+
+        expect(mounted.container.textContent).toContain(text.loading);
+        expect(spoken).toStrictEqual([text.loading]);
+    });
+
+    it.each([
+        ["failed", "INTERNAL", text.failed],
+        ["is not known to the server yet", "FUNCTION_NOT_FOUND", text.unsupported],
+    ])("shows the diff on a retry after the read %s", async (_name, code, said) => {
+        const fetchPatch = vi.fn<() => Promise<string | undefined>>(failing(code));
+        const { onRefused } = await show(fetchPatch);
+
+        expect(mounted.container.textContent).toContain(said);
+        // The files and their counts stay readable.
+        expect(mounted.container.textContent).toContain("a.ts");
+        expect(onRefused).not.toHaveBeenCalled();
+
+        fetchPatch.mockResolvedValue(PATCH);
+        await act(async () => button(text.retry)?.click());
+
+        expect(mounted.container.textContent).toContain("+new words");
+    });
+
+    it("says that the phone is offline, and loads by itself once it is back", async () => {
+        const fetchPatch = vi.fn<() => Promise<string | undefined>>(failing("NETWORK"));
+        const { render } = await show(fetchPatch, undefined, { isOffline: true });
+
+        expect(mounted.container.textContent).toContain(text.offline);
+
+        fetchPatch.mockResolvedValue(PATCH);
+        await render({ isOffline: false, refreshTick: 1 });
+
+        expect(mounted.container.textContent).toContain("+new words");
+    });
+
+    it("reports a refused chat, and shows nothing of it once it is forgotten", async () => {
+        const { onRefused, patches } = await show(failing("FORBIDDEN"));
+
+        expect(mounted.container.textContent).toContain(text.refused);
+        expect(onRefused).toHaveBeenCalledExactlyOnceWith("t1");
+
+        act(() => patches.forget("t1"));
+
+        expect(mounted.container.textContent).toBe(text.gone);
+    });
+});
+
+describe(ChangedFiles, () => {
+    it("lists five files with their counts, the rest on demand, and opens the one pressed", () => {
+        const files = Array.from({ length: 7 }, (_, index) => {
+            return { added: index, path: `f${String(index)}.ts`, removed: 0 };
+        });
+        const changes = { files };
+        const onOpen = vi.fn<(changes: AgentChanges, path: string) => void>();
+
+        act(() => mounted.root.render(<ChangedFiles changes={changes} onOpen={onOpen} />));
+
+        expect(mounted.container.textContent).toContain(fill(text.filesChanged, { count: 7 }));
+        expect(mounted.container.textContent).not.toContain("f5.ts");
+
+        act(() => button(fill(text.showAll, { count: 7 }))?.click());
+
+        expect(button(fill(text.showAll, { count: 7 }))).toBeUndefined();
+
+        const last = [...mounted.container.querySelectorAll("button")].at(-1);
+
+        expect(last?.getAttribute("aria-label")).toBe(`f6.ts. ${fill(text.lineCounts, { added: 6, removed: 0 })}`);
+
+        act(() => last?.click());
+
+        expect(onOpen).toHaveBeenCalledExactlyOnceWith(changes, "f6.ts");
+    });
+});
