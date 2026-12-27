@@ -421,6 +421,13 @@ describe("neore code", () => {
         expect(stderr).toContain("limit of model calls");
     });
 
+    it("says so when the answer was cut off at the model's output limit", async () => {
+        const { code, stderr } = await runCode(["cut"]);
+
+        expect(code).toBe(0);
+        expect(stderr).toContain("cut off at the model's output limit");
+    });
+
     it("refuses an agent that speaks another version of ACP", async () => {
         const { code, stderr } = await runCode(["hello"], { env: { FAKE_PROTOCOL: "2" } });
 

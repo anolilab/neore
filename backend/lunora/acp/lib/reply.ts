@@ -241,6 +241,17 @@ const finishReasonOf = (reason: HostReplyReason): "error" | "other" | "stop" => 
 };
 
 /**
+ * Whether a turn left nothing the chat counts as an answer: no words, no sub-agent transcript, no file, no changed files and no form question.
+ * Thinking, tool cards and a plan are not an answer. One rule for the saved reply and for the lead of a worker.
+ */
+export const hasNoAnswer = (
+    transcript: Pick<HostTranscript, "children" | "media" | "text">,
+    changes: HostChanges | undefined,
+    questionCount: number,
+): boolean =>
+    transcript.text.trim() === "" && transcript.children.length === 0 && transcript.media.length === 0 && changes === undefined && questionCount === 0;
+
+/**
  * `null` when there is nothing to save: a turn that was stopped, or whose emptiness nobody asked about (`quietIfEmpty`), and wrote nothing. A turn that failed, was
  * interrupted, timed out or lost its device is always saved, so the thread says what happened, and so is one that answered a prompt with
  * nothing (`hostStop`): the prompt never stands there without a reason. A turn that changed files is saved too, even with no words, since the
@@ -267,16 +278,19 @@ export const buildHostReply = (input: {
     // A turn that only asked a question is saved too: the record lives on the reply. What does not fit is dropped, never the turn.
     const questions = savedQuestionsOf(input.questions ?? []);
 
-    const hasNoAnswer = text.trim() === "" && children.length === 0 && media.length === 0 && input.changes === undefined && questions.length === 0;
-    const wroteNothing = hasNoAnswer && text.length === 0 && reasoning.length === 0;
+    const noAnswer = hasNoAnswer(input.transcript, input.changes, questions.length);
+    const wroteNothing = noAnswer && text.length === 0 && reasoning.length === 0;
     // The computer dropped the answer on its way, so nobody can say that the agent wrote none.
-    const lostAnswer = input.reason === "finished" && hasNoAnswer && input.quietIfEmpty !== true && Boolean(input.error?.trim());
+    const lostAnswer = input.reason === "finished" && noAnswer && input.quietIfEmpty !== true && Boolean(input.error?.trim());
     let hostStop: HostStop | undefined;
 
     if (input.reason === "failed") {
         hostStop = input.stop;
     } else if (input.reason === "finished") {
-        hostStop = input.stop ?? (hasNoAnswer && !lostAnswer && input.quietIfEmpty !== true ? "empty" : undefined);
+        // A lost answer is told as that: with `hostStop` set the readers hide the error, so the loss would never show beside a refusal.
+        const emptyStop = noAnswer && input.quietIfEmpty !== true ? "empty" : undefined;
+
+        hostStop = lostAnswer ? undefined : (input.stop ?? emptyStop);
     }
 
     if (wroteNothing && !isFailure(input.reason) && !lostAnswer && (hostStop === undefined || input.quietIfEmpty === true)) {

@@ -82,6 +82,13 @@ describe("buildHostReply", () => {
         expect(buildHostReply({ agentKey: "claude", error: "It was lost.", quietIfEmpty: true, reason: "finished", transcript: transcript("") })).toBeNull();
     });
 
+    it("tells a lost answer even when the agent also reported a stop reason, so the readers do not hide the loss behind the word", () => {
+        const lost = buildHostReply({ agentKey: "claude", error: "It was lost.", reason: "finished", stop: "refusal", transcript: transcript("") });
+
+        expect(lost).toMatchObject({ error: "It was lost.", status: "failed" });
+        expect(lost?.providerMetadata.neore).not.toHaveProperty("hostStop");
+    });
+
     it("keeps the agent's words as its own beside the reason, and marks thinking with no answer after it", () => {
         const refused = buildHostReply({ agentKey: "claude", reason: "finished", stop: "refusal", transcript: transcript("I can't help with that.") });
 

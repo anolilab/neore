@@ -19,7 +19,7 @@ import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { HostChanges } from "./changes";
 import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { newestHostStream } from "./host-streams";
-import { readTurnQuestions } from "./question-record";
+import { readTurnQuestions, savedQuestionsOf } from "./question-record";
 import {
     addMediaToTranscript,
     appendChildEvent,
@@ -27,6 +27,7 @@ import {
     buildHostReply,
     changesText,
     emptyTranscript,
+    hasNoAnswer,
     isChildEvent,
     isTranscriptFull,
     type HostReplyReason,
@@ -154,7 +155,7 @@ const saveHostReply = async (
     changes: HostChanges | undefined,
     usageLimit: HostUsageLimit | undefined,
     stop: HostStop | undefined,
-): Promise<{ replyId?: string; text: string }> => {
+): Promise<{ noAnswer: boolean; replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
     // What the agent wrote is read first: the worker run waiting on this turn is told it, whether or not there is a row to save.
@@ -162,7 +163,7 @@ const saveHostReply = async (
 
     // The thread was deleted while the turn ran: a reply saved now would outlive its cleanup.
     if (!thread || thread.deleted) {
-        return { text: hostResultText(transcript, false) };
+        return { noAnswer: hasNoAnswer(transcript, changes, 0), text: hostResultText(transcript, false) };
     }
 
     // The prompt the reply answers is gone (a deleted message): saving would assert, and the reaper would
@@ -170,7 +171,7 @@ const saveHostReply = async (
     const opener = stream.messageId ? await ctx.db.get("messages", stream.messageId as Id<"messages">) : null;
 
     if (stream.messageId && !opener) {
-        return { text: hostResultText(transcript, false) };
+        return { noAnswer: hasNoAnswer(transcript, changes, 0), text: hostResultText(transcript, false) };
     }
 
     const session = await sessionOfThread(ctx, threadId);
@@ -178,8 +179,10 @@ const saveHostReply = async (
     const quietIfEmpty = opener !== null && isOwnTurnRow(opener);
     const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, questions, quietIfEmpty, reason, stop, transcript, usageLimit });
 
+    const noAnswer = hasNoAnswer(transcript, changes, savedQuestionsOf(questions).length);
+
     if (!reply) {
-        return { text: hostResultText(transcript, false) };
+        return { noAnswer, text: hostResultText(transcript, false) };
     }
 
     const promptMessageId = stream.messageId as Id<"messages">;
@@ -191,7 +194,7 @@ const saveHostReply = async (
 
     const { messages } = await addMessagesHandler(ctx, { failPendingSteps: regenerate, messages: [reply], promptMessageId, threadId, userId: stream.userId });
 
-    return { replyId: messages[0]?._id, text: hostResultText(transcript, true) };
+    return { noAnswer, replyId: messages[0]?._id, text: hostResultText(transcript, true) };
 };
 
 const STATUS_OF: Record<HostReplyReason, "done" | "error" | "timeout"> = {
@@ -215,20 +218,25 @@ interface HostTurnEnd {
 
 /**
  * What a worker run is told when its host turn ends: the agent's words on success, the reason on a failure. A refusal is a failure, also after a few
- * words, and a turn that ended without a word is told as that, with the files it changed: the lead is never given an empty result.
+ * words: the reason and the changed files are the short `error`, and the words ride in `result`, so a long text is not cut with it. A turn that ended
+ * without an answer (the chat's own rule, `hasNoAnswer`) is told as that, with the files it changed: the lead is never given an empty result.
  */
-const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: string): SubAgentOutcome => {
+const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: string, noAnswer: boolean): SubAgentOutcome => {
     const stopped = stop && HOST_STOP_TEXT[stop];
 
     if (reason === "finished") {
         if (stopped !== undefined) {
-            return { error: [stopped, text.trim(), changesText(changes)].filter(Boolean).join("\n\n"), kind: "failed" };
+            return { error: [stopped, changesText(changes)].filter(Boolean).join(" "), kind: "failed", ...(text.trim() !== "" && { result: text.trim() }) };
         }
 
-        return {
-            kind: "succeeded",
-            result: text.trim() === "" ? [error?.trim() || HOST_STOP_TEXT.empty, changesText(changes)].filter(Boolean).join(" ") : text,
-        };
+        if (text.trim() !== "") {
+            return { kind: "succeeded", result: text };
+        }
+
+        // An answer of forms or of the agent's own sub-agents has no words: the lead is pointed to the thread, not told there was none.
+        const told = noAnswer ? error?.trim() || HOST_STOP_TEXT.empty : "The agent ended its turn with no text of its own. What it did is in its thread.";
+
+        return { kind: "succeeded", result: [told, changesText(changes)].filter(Boolean).join(" ") };
     }
 
     if (reason === "cancelled" || reason === "stopped") {
@@ -272,7 +280,7 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTur
         return false;
     }
 
-    const { replyId, text } = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit, end.stop);
+    const { noAnswer, replyId, text } = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit, end.stop);
 
     await withdrawPermissionAnswers(ctx, stream, now);
     await withdrawQuestionAnswers(ctx, stream, now);
@@ -307,7 +315,7 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTur
         }
     }
 
-    await settleWorkerRun(ctx, stream, workerOutcomeOf(end, text));
+    await settleWorkerRun(ctx, stream, workerOutcomeOf(end, text, noAnswer));
 
     return true;
 };

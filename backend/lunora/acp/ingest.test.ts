@@ -2700,6 +2700,17 @@ describe("a turn the agent began itself", () => {
         await expect(streamFor("t2")).resolves.toBeNull();
     });
 
+    it("saves no reply for an empty turn the agent began itself, where an empty turn on a prompt gets one", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await own(device, threadId, "t2", [FINISHED]);
+        expect(await assistantRepliesOf(threadId)).toHaveLength(0);
+
+        await turn(device, threadId, "t3", 0, [START("a prompt"), FINISHED]);
+        expect(await assistantRepliesOf(threadId)).toHaveLength(1);
+    });
+
     it("stays barred from the person's accounts when an admin acting as them began the work", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);

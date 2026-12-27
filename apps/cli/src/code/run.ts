@@ -216,6 +216,10 @@ const runSession = async (context: Context, host: CodeHost, options: { file: str
                 return EXIT.error;
             }
 
+            if (isRecord(result) && result["stopReason"] === "max_tokens") {
+                transcript.note("The answer was cut off at the model's output limit.");
+            }
+
             return isRecord(meta) && isRecord(meta["neore/turnFailed"]) ? EXIT.error : EXIT.ok;
         } finally {
             current.question?.abort("the turn ended");
