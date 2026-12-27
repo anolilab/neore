@@ -4370,6 +4370,10 @@ msgstr "Add to starred"
 msgid "Add to task"
 msgstr "Add to task"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "Add to this turn"
+msgstr "Add to this turn"
+
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Add variable"
 msgstr "Add variable"
@@ -12710,6 +12714,10 @@ msgstr "Could not start the fix."
 msgid "Could not start the test drive."
 msgstr "Could not start the test drive."
 
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "Could not stop reading this document. Try again in a moment."
+msgstr "Could not stop reading this document. Try again in a moment."
+
 #: src/features/chat/host/host-preview.tsx
 msgid "Could not stop sharing. Try again, or stop it on your computer."
 msgstr "Could not stop sharing. Try again, or stop it on your computer."
@@ -19502,12 +19510,12 @@ msgid "Focus chat: {title}"
 msgstr "Focus chat: {title}"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
-msgstr "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
-
-#: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
 msgstr "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
+msgstr "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -34932,7 +34940,15 @@ msgstr "Read-only snapshot"
 msgid "Read, write and review"
 msgstr "Read, write and review"
 
-#: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading — page {pagesDone} of {pagesTotal}"
+msgstr "Reading — page {pagesDone} of {pagesTotal}"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading \"{attachmentName}\": {percent} done"
+msgstr "Reading \"{attachmentName}\": {percent} done"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading \"{attachmentName}\"…"
 msgstr "Reading \"{attachmentName}\"…"
 
@@ -34958,13 +34974,14 @@ msgid "Reading the reviews…"
 msgstr "Reading the reviews…"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document took too long."
+msgstr "Reading this document took too long."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading this document was stopped."
 msgstr "Reading this document was stopped."
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
-msgid "Reading this document took too long."
-msgstr "Reading this document took too long."
-
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
 msgstr "Reading…"
@@ -41641,6 +41658,7 @@ msgstr "Stocks"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
@@ -41702,6 +41720,10 @@ msgstr "Stop preview"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "Stop reading"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Stop reading {attachmentName}"
+msgstr "Stop reading {attachmentName}"
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Stop requiring single sign-on?"
@@ -43803,6 +43825,10 @@ msgstr "The agent is finishing a browser action, which can take over a minute. T
 msgid "The agent is not available."
 msgstr "The agent is not available."
 
+#: src/features/chat/host/host-send-errors.ts
+msgid "The agent is not working on a message right now."
+msgstr "The agent is not working on a message right now."
+
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
 msgstr "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
@@ -45048,6 +45074,10 @@ msgstr "The message box is on the page, not typing in a field"
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "The message could not be sent. Check your connection and try again."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The message may already have been added to the turn. Check the reply before you send it again."
+msgstr "The message may already have been added to the turn. Check the reply before you send it again."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "The message or the file names are not ones the computer will take."
@@ -50072,7 +50102,7 @@ msgstr "Use your own Google Gemini, Azure OpenAI, Amazon Bedrock or Mistral acco
 msgid "Used"
 msgstr "Used"
 
-#. placeholder {0}: formatToolName(tool)
+#. placeholder {0}: toolLabel(tool, removedLabel)
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "Used {0}"
 msgstr "Used {0}"
@@ -53153,6 +53183,10 @@ msgstr "Your computer did not answer. Check that the desktop app is open, then t
 #: src/features/chat/host/host-questions.tsx
 msgid "Your computer did not take the answer. Send it again."
 msgstr "Your computer did not take the answer. Send it again."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your computer did not take the message, so it is back in the box."
+msgstr "Your computer did not take the message, so it is back in the box."
 
 #: src/features/chat/host/host-preview.tsx
 msgid "Your computer has not answered for a while. The page may not load until it is back."

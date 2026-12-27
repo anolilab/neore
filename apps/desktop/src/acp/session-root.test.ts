@@ -115,6 +115,7 @@ interface CoverRow {
     name: string;
     path: string;
     registered: boolean;
+    removing?: boolean;
     switch: boolean;
 }
 
@@ -127,7 +128,7 @@ describe("the rule as the core answers it", () => {
             agents: [agent],
             consents: row.approved ? [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: "/code/repo" }] : [],
             folderFeatures: row.switch ? { f1: { worktrees: true } } : {},
-            worktrees: row.registered ? [worktree({ path: "/code/repo.neore-worktrees/0a1b2c3d" })] : [],
+            worktrees: row.registered ? [worktree({ path: "/code/repo.neore-worktrees/0a1b2c3d", ...(row.removing === true && { removing: true }) })] : [],
         };
         const covering = coveringFor(approvals, row.agent, row.path);
 

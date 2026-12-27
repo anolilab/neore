@@ -4371,6 +4371,10 @@ msgstr "Dodaj do oznaczonych gwiazdką"
 msgid "Add to task"
 msgstr "Dodaj do zadania"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "Add to this turn"
+msgstr "Dodaj do tej tury"
+
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Add variable"
 msgstr "Dodaj zmienną"
@@ -12711,6 +12715,10 @@ msgstr "Nie udało się uruchomić naprawy."
 msgid "Could not start the test drive."
 msgstr "Nie udało się rozpocząć jazdy próbnej."
 
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "Could not stop reading this document. Try again in a moment."
+msgstr "Nie udało się zatrzymać odczytu tego dokumentu. Spróbuj za chwilę."
+
 #: src/features/chat/host/host-preview.tsx
 msgid "Could not stop sharing. Try again, or stop it on your computer."
 msgstr "Nie udało się zakończyć udostępniania. Spróbuj ponownie albo zakończ je na swoim komputerze."
@@ -19503,12 +19511,12 @@ msgid "Focus chat: {title}"
 msgstr "Przejdź do czatu: {title}"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
-msgstr "Fokus jest w plikach ({requestNoun}), a nie w polu, i pliki można oznaczać jako obejrzane"
-
-#: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
 msgstr "Fokus jest w plikach ({requestNoun}) lub w różnicach agenta, a nie w polu"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
+msgstr "Fokus jest w plikach ({requestNoun}), a nie w polu, i pliki można oznaczać jako obejrzane"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -34933,7 +34941,15 @@ msgstr "Migawka tylko do odczytu"
 msgid "Read, write and review"
 msgstr "Czytanie, pisanie i weryfikacja"
 
-#: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading — page {pagesDone} of {pagesTotal}"
+msgstr "Odczytywanie — strona {pagesDone} z {pagesTotal}"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading \"{attachmentName}\": {percent} done"
+msgstr "Odczytywanie „{attachmentName}”: {percent} ukończono"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading \"{attachmentName}\"…"
 msgstr "Odczytywanie „{attachmentName}”…"
 
@@ -34959,16 +34975,17 @@ msgid "Reading the reviews…"
 msgstr "Odczytywanie recenzji…"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document took too long."
+msgstr "Odczytywanie tego dokumentu trwało zbyt długo."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading this document was stopped."
 msgstr "Odczyt tego dokumentu został zatrzymany."
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
-msgid "Reading this document took too long."
-msgstr "Odczytywanie tego dokumentu trwało zbyt długo."
-
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
-msgstr "Czytanie…"
+msgstr "Odczytywanie…"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Ready"
@@ -41642,6 +41659,7 @@ msgstr "Akcje giełdowe"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
@@ -41703,6 +41721,10 @@ msgstr "Zatrzymaj podgląd"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "Zatrzymaj czytanie"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Stop reading {attachmentName}"
+msgstr "Zatrzymaj odczyt {attachmentName}"
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Stop requiring single sign-on?"
@@ -43804,6 +43826,10 @@ msgstr "Agent kończy działanie w przeglądarce, co może potrwać ponad minut�
 msgid "The agent is not available."
 msgstr "Agent jest niedostępny."
 
+#: src/features/chat/host/host-send-errors.ts
+msgid "The agent is not working on a message right now."
+msgstr "Agent nie pracuje teraz nad żadną wiadomością."
+
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
 msgstr "Agent jest prywatny i początkowo wyłączony. Włącz go w sekcji Umiejętności, aby z niego korzystać; tam możesz go też edytować lub usunąć."
@@ -45049,6 +45075,10 @@ msgstr "Pole wiadomości jest na stronie, gdy nie piszesz w polu"
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "Nie udało się wysłać wiadomości. Sprawdź połączenie i spróbuj ponownie."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The message may already have been added to the turn. Check the reply before you send it again."
+msgstr "Wiadomość mogła już zostać dodana do tury. Sprawdź odpowiedź, zanim wyślesz ją ponownie."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "The message or the file names are not ones the computer will take."
@@ -50073,7 +50103,7 @@ msgstr "Używaj własnego konta Google Gemini, Azure OpenAI, Amazon Bedrock lub 
 msgid "Used"
 msgstr "Użyto"
 
-#. placeholder {0}: formatToolName(tool)
+#. placeholder {0}: toolLabel(tool, removedLabel)
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "Used {0}"
 msgstr "Użyto {0}"
@@ -53154,6 +53184,10 @@ msgstr "Twój komputer nie odpowiedział. Sprawdź, czy aplikacja desktopowa jes
 #: src/features/chat/host/host-questions.tsx
 msgid "Your computer did not take the answer. Send it again."
 msgstr "Komputer nie odebrał odpowiedzi. Wyślij ją ponownie."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your computer did not take the message, so it is back in the box."
+msgstr "Twój komputer nie przyjął wiadomości, więc wróciła ona do pola wiadomości."
 
 #: src/features/chat/host/host-preview.tsx
 msgid "Your computer has not answered for a while. The page may not load until it is back."
