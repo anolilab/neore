@@ -9,6 +9,7 @@ import { onSessionSwitchClear } from "../split/composer-drafts";
  */
 const steerWords = createSteerWords(() => crypto.randomUUID());
 
+// eslint-disable-next-line unicorn/no-top-level-side-effects -- registers the store's emptying at an account switch, once, when the module loads
 onSessionSwitchClear((phase) => {
     if (phase === "after") {
         steerWords.clear();
