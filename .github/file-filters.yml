@@ -93,6 +93,8 @@ packages: &packages
     - "scripts/memory-scope-check.ts"
     - "scripts/run-memory-scope-check.ts"
     - ".github/workflows/deploy.yml"
+    # What apps/desktop/src/windows-nul-signed-workflow.test.ts pins: the rules that keep the signing certificate safe.
+    - ".github/workflows/windows-nul-signed.yml"
     # The jobs themselves: a change to how tests run is tested by running them.
     - ".github/workflows/test.yml"
     - ".github/actions/**"
