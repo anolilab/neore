@@ -30,7 +30,7 @@ import type { NewCommentStore } from "./new-comment-session";
 import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
 import ReviewThread from "./review-thread";
 import type { SplitSide } from "./split-rows";
-import { splitRows, takeCopySide } from "./split-rows";
+import { SplitCopy, splitRows, takeCopySide } from "./split-rows";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-emerald-500/10",
@@ -592,11 +592,16 @@ const ReviewDiff = ({
                     {isSideBySide
                         ? splitRows({
                               as: "div",
-                              gutter: canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17",
-                              lines,
+                              copy: (index) => (
+                                  <SplitCopy
+                                      as="div"
+                                      gutter={canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17"}
+                                      text={lines[index]?.text}
+                                      tokens={tokens[index]}
+                                  />
+                              ),
                               pairs,
                               row: drawRow,
-                              tokens,
                           })
                         : lines.map((_, index) => drawRow(index))}
                 </DiffBlocks>

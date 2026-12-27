@@ -110,6 +110,19 @@ change, one write after another from the store as it is by then, and never drops
 
 - **A coding agent's form questions** (`src/chat/host-questions/`) — while the chat's reply is a computer's turn (`useStopReply().isHost`), `getHostQuestions` is followed and each waiting question is a card above the message box. Drafts, errors and send marks live in `useHostQuestions` at the screen, keyed by request id (never in a card), so they outlive the live query and the app going to the background; a card's state goes when its question leaves the list. The rules are the backend's (`@neore/backend/acp/question-draft` over `question-answers`, shared with the web card). The one call is `answerHostQuestion` with `onlineOnly: true`, behind the `approve` write control; a refusal (`secret`, `too_long`, `not_waiting`, `offline`, `outdated`, `busy`) or a thrown error is words under the form and keeps what was typed; a taken answer whose question still waits after 75 s opens again. Each card counts down to the question's end on the phone's clock (`expiresAt` less the skew of the read's `now`), warns from five minutes on and announces a step, never a second; at zero it still sends, since only the computer ends a question. A first read that fails says so with "Try again". The phone passes no unlock proof (it has no unlock flow), so a locked chat shows none, and a refusal of the chat clears the cards. The alert for a question is an `ask_user` push: it opens the chat and has no Approve or Deny (it carries no approval or host request id). The saved reply's `hostQuestions` ride on the screen's rows (`toRow`) and are shown read-only; the offline copy does not hold them. No date picker is installed, so a date or date and time is a typed field that says its form (`YYYY-MM-DD`, `YYYY-MM-DD HH:mm`). Words: `host-questions/text.ts`.
 
+## AN AGENT'S CHANGES
+
+- **What the chat shows** (`src/chat/agent-changes/changed-files.tsx`) — under a reply of a computer's turn, its files with their counts (five, then "Show all files"). They ride on the live rows
+  (`ShownRow.hostChanges`); the offline copy names its columns and has none for them, so a chat read offline shows the reply's text alone. A person the chat is shared with gets no list:
+  `toRow` keeps the changes only on the reader's own replies, and `getAgentPatch` answers the owner alone.
+- **The patch** (`agent-patches.ts`) — one store for the open chat's patches and the diff on screen. The chat screen empties it when it is left (`forget` in the effect that also stops its reads) or
+  refused (`clearRefusedScreen`), and `auth-context.tsx` at every sign-out; an answer that lands later is dropped. A refusal of the patch itself asks `getGoneChats`, which records what is locked or
+  deleted, and that clears the chat behind the diff. The route has no parameters, so neither a chat id nor a file's path is in navigation state or a crash report.
+- **An older server** ignores `withoutPatches` and sends the patch with the page: it is used, and nothing is asked for. One without the query answers `FUNCTION_NOT_FOUND`: the files stay and the
+  screen says the diff cannot be shown yet, with a retry.
+- **The diff** (`diff-screen.tsx`, `file-diff.ts`) — a `FlatList` row per line, wrapped, over the rules shared with the web (`patch-lines`, `diff-comments` in client-runtime). A line over 2,000
+  characters is cut and says by how many. A row's accessibility label says added, removed or neither with the line's number. The screen sets every colour itself, for light and dark.
+
 ## RECEIVING A SHARE
 
 - **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`) — expo-sharing's config plugin adds the iOS share extension and the
