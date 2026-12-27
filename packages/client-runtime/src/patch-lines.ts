@@ -73,16 +73,19 @@ const PATH_PREFIX = /^[ab]\//u;
 /** The path in a `---` or `+++` line, `undefined` for a side that is not there. */
 const headerPath = (text: string): string | undefined => (text.endsWith("/dev/null") ? undefined : text.slice(4).replace(PATH_PREFIX, ""));
 
+/** Whether a line opens the next file of a patch. A line of a file never reads so: it starts with `+`, `-` or a space. */
+export const isGitLine = (text: string): boolean => text.startsWith("diff --git ");
+
 /** Every line of a classified patch, by file. A file starts at its `diff --git` line, or at its `---` line in a patch without those. */
 export const splitPatchFiles = (lines: ReadonlyArray<PatchLine>): PatchFile[] => {
     const files: PatchFile[] = [];
     let hasChanges = false;
 
     for (const line of lines) {
-        const isGitLine = line.text.startsWith("diff --git ");
+        const startsFile = isGitLine(line.text);
         const isHeader = line.kind === "header";
 
-        if (files.length === 0 || isGitLine || (hasChanges && isHeader && line.text.startsWith("---"))) {
+        if (files.length === 0 || startsFile || (hasChanges && isHeader && line.text.startsWith("---"))) {
             files.push({ lines: [] });
             hasChanges = false;
         }
@@ -94,7 +97,7 @@ export const splitPatchFiles = (lines: ReadonlyArray<PatchLine>): PatchFile[] =>
 
         if (isHeader) {
             file.path = headerPath(line.text) ?? file.path;
-        } else if (isGitLine) {
+        } else if (startsFile) {
             file.path = line.text.split(" b/").at(-1);
         }
     }
