@@ -8,12 +8,13 @@ import { randomUUID } from "expo-crypto";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { DraftStore } from "../draft-store";
+import type { AddPostInput } from "./post-add";
 import type { HostRunText } from "./text";
 
 /** The phone's one store of the words it added to a turn: the rules are `@neore/client-runtime`'s, the web's too. Emptied at sign-out. */
 export const steerWords = createSteerWords(randomUUID);
 
-type AddPost = (input: { requestId: string; steer: true; text: string; threadId: string }) => Promise<HostSendResult>;
+type AddPost = (input: AddPostInput) => Promise<HostSendResult>;
 
 export type AddToTurnClient = Pick<LunoraClient, "query" | "subscribe">;
 
@@ -29,6 +30,10 @@ const VERDICT_WORDS = { applied: "addedToTurn", dropped: "notAdded", handed_back
 export const noticeText = (notice: AddNotice, text: HostRunText): string => {
     switch (notice.kind) {
         case "refused": {
+            if (notice.error === "not_allowed") {
+                return text.notTypedWords;
+            }
+
             return notice.mayBeTaken ? text.mayBeTaken : text[notice.error];
         }
         case "turn_over": {
@@ -218,7 +223,9 @@ export const useAddToTurn = ({
         setIsAdding(true);
         setNotice(undefined);
 
-        const outcome = await addSafely(post, threadId, words);
+        // Words the person did not type (a suggestion, a share) say so: the server refuses them as a steer, as it does for a message it takes no such words into.
+        const from = draft.draftFrom();
+        const outcome = await addSafely(async (input) => await post(from === undefined ? input : { ...input, draftFrom: from }), threadId, words);
 
         pressed.current = false;
         setIsAdding(false);

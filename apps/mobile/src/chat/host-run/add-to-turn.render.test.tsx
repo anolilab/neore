@@ -26,7 +26,7 @@ describe("words added to the turn that runs, on the phone", () => {
     const mounted: { container: HTMLElement; root: Root } = {} as never;
     const seen: { latest?: Latest } = {};
     const answers: HostSendResult[] = [];
-    const sentInputs: { requestId: string; text: string }[] = [];
+    const sentInputs: { draftFrom?: string; requestId: string; text: string }[] = [];
     const announced: string[] = [];
     let capabilities: unknown = STEERS;
     let delivery = "delivered";
@@ -51,7 +51,7 @@ describe("words added to the turn that runs, on the phone", () => {
             draft,
             isHostTurn,
             post: async (input) => {
-                sentInputs.push({ requestId: input.requestId, text: input.text });
+                sentInputs.push({ requestId: input.requestId, text: input.text, ...(input.draftFrom !== undefined && { draftFrom: input.draftFrom }) });
 
                 return answers.shift() ?? { ok: true };
             },
@@ -198,6 +198,19 @@ describe("words added to the turn that runs, on the phone", () => {
 
         expect(seen.latest?.givenBack).toBeUndefined();
         expect(seen.latest?.notice).toBeUndefined();
+    });
+
+    it("names where words the person did not type came from, and says so when the server refuses them", async () => {
+        draft = createDraftStore();
+        draft.fill("Try the other fixture", "suggestion");
+        answers.push({ error: "not_allowed", ok: false });
+        render();
+        await add();
+
+        expect(sentInputs).toEqual([{ draftFrom: "suggestion", requestId: expect.any(String), text: "Try the other fixture" }]);
+        expect(seen.latest?.notice && noticeText(seen.latest.notice, text)).toBe(text.notTypedWords);
+        expect(draft.get()).toBe("Try the other fixture");
+        expect(draft.draftFrom()).toBe("suggestion");
     });
 
     it("sends nothing for an empty box", async () => {

@@ -6,7 +6,7 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
-import { hasClearDivider, installBearer, postHostMessage, useRestoredOwnText } from "@neore/client-runtime";
+import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentRef } from "react";
@@ -55,7 +55,8 @@ import { HostPermissionList } from "@/chat/host-permissions/host-permissions-lis
 import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
 import { hostQuestionText } from "@/chat/host-questions/text";
-import { useAddToTurn } from "@/chat/host-run/add-to-turn";
+import { steerWords, useAddToTurn } from "@/chat/host-run/add-to-turn";
+import { postAddToTurn } from "@/chat/host-run/post-add";
 import { AddedToTurnNotice } from "@/chat/host-run/added-to-turn-notice";
 import { HostBar } from "@/chat/host-run/host-bar";
 import { startHostTurn } from "@/chat/host-run/host-start";
@@ -888,11 +889,15 @@ const Chat = () => {
         client: getClient,
         draft,
         isHostTurn: stopping.isHost,
-        post: async (input) => {
-            const jwt = await mintBearer();
-
-            return await postHostMessage(input, { backendUrl: loadConfig().lunoraUrl, fetch, token: async () => jwt });
-        },
+        post: async (input) =>
+            await postAddToTurn({
+                backendUrl: loadConfig().lunoraUrl,
+                fetch,
+                forget: () => steerWords.clear(),
+                input,
+                sessions: sendSessions,
+                token: async () => await fetchAccessToken({ fetch, lunoraUrl: loadConfig().lunoraUrl, store: secureGrantStore }),
+            }),
         text: hostText,
         threadId: readableThreadId,
     });
