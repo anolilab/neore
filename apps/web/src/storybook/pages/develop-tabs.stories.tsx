@@ -15,6 +15,7 @@ import {
     DISCUSSIONS_TO_SETTLE,
     DISCUSSIONS_WITH_BOTS,
     DRAFT,
+    FILES,
     FORKED_PULL,
     GUIDE,
     HEAD_SHA,
@@ -136,6 +137,102 @@ export const FilesDiffOpen: Story = {
     },
 };
 
+const listedFile = (path: string): (typeof FILES)[number] => ({ ...FILES[1], path }) as (typeof FILES)[number];
+
+const MANY_KINDS = [
+    ...["docs/titles.md", "pnpm-lock.yaml", "src/lib/thread-titles.test.ts", ".github/workflows/ci.yml", "src/api.generated.ts"].map((path) =>
+        listedFile(path),
+    ),
+    ...FILES.slice(0, 2),
+];
+
+/** The files of each kind stand under a heading with how many of them are viewed, code first. */
+export const FilesByKind: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    parameters: { msw: { handlers: handlers({ files: MANY_KINDS }) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("heading", { name: "Code" }, PAGE_WAIT)).toBeVisible();
+
+        const list = within(canvas.getByRole("group", { name: "Changed files" }));
+
+        await expect(list.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+            "Code",
+            "Tests",
+            "Docs",
+            "Configuration",
+            "Dependencies",
+            "Generated",
+        ]);
+        await expect(await list.findByText("Viewed 1 of 2", undefined, PAGE_WAIT)).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** The second page of files waits until the story sends it. */
+const laterPage = { send: () => {}, sent: Promise.resolve() };
+
+/** A later page of files goes to its kinds, above the file the reviewer is in, which keeps its place on the screen. */
+export const FilesLaterPageAbove: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    beforeEach: () => {
+        laterPage.sent = new Promise((resolve) => {
+            laterPage.send = resolve;
+        });
+    },
+    parameters: {
+        msw: {
+            handlers: handlers(
+                {},
+                lunora(api.source_control.functions.getPullRequestFiles, (async ({ page }: { page?: number }) => {
+                    const isLater = page === 2;
+
+                    if (isLater) {
+                        await laterPage.sent;
+                    }
+
+                    const names = Array.from({ length: 30 }, (_, index) => `${isLater ? "src" : "docs"}/part-${String(index)}.${isLater ? "ts" : "md"}`);
+
+                    return {
+                        comparison: { baseBranch: "main", baseSha: "5a1b2c3d4e5f60718293a4b5c6d7e8f901234567", headSha: HEAD_SHA },
+                        files: names.map((path) => listedFile(path)),
+                        hasMore: !isLater,
+                        page: page ?? 1,
+                        status: "ok",
+                    };
+                }) as never),
+            ),
+        },
+    },
+    play: async ({ canvas }) => {
+        const row = await canvas.findByRole("button", { name: /docs\/part-20\.md/ }, PAGE_WAIT);
+
+        await userEvent.click(row);
+        row.scrollIntoView({ block: "center" });
+
+        const rows = row.closest("ul") as HTMLElement;
+        const firstPage = rows.childElementCount;
+        const nextFrame = async () =>
+            await new Promise((resolve) => {
+                requestAnimationFrame(resolve);
+            });
+        let top = 0;
+
+        laterPage.send();
+
+        // The last frame before the page is in, and the ones right after: nothing else that loads counts.
+        while (rows.childElementCount === firstPage) {
+            ({ top } = row.getBoundingClientRect());
+            await nextFrame();
+        }
+
+        await nextFrame();
+        await nextFrame();
+        await expect(rows.childElementCount).toBe(firstPage + 31);
+        await expect(Math.abs(row.getBoundingClientRect().top - top)).toBeLessThan(2);
+        await expect(row).toHaveFocus();
+    },
+};
+
 /** Going to the last file by key scrolls the page inside its frame, never the frame: nobody could scroll that back. */
 export const FilesReviewKeys: Story = {
     args: { levels: LEVELS, url: at("files") },
@@ -145,7 +242,7 @@ export const FilesReviewKeys: Story = {
         await lunoraIdle();
         row.focus();
         await userEvent.keyboard("nnnnn");
-        await expect(canvas.getByRole("button", { name: /public\/sidebar-empty\.png/ })).toHaveFocus();
+        await expect(canvas.getByRole("button", { name: /thread-titles\.test\.ts/ })).toHaveFocus();
         await expect(canvas.getByRole("main").scrollTop).toBe(0);
     },
 };

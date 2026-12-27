@@ -12,6 +12,7 @@
  */
 import { hasHiddenText, stripHiddenText } from "@neore/ai/utils";
 
+import { GENERATED_PATHS, LOCKFILES } from "./file-kinds";
 import type { PullRequestFile } from "./types";
 
 export type GuideFile = Pick<PullRequestFile, "additions" | "deletions" | "patch" | "path" | "previousPath" | "status">;
@@ -151,28 +152,11 @@ export const parsePatchLines = (patch: string | null): PatchLines => {
 
 // ─── Mechanical changes ─────────────────────────────────────────────────────
 
-const LOCKFILES = new Set([
-    "bun.lock",
-    "bun.lockb",
-    "Cargo.lock",
-    "composer.lock",
-    "Gemfile.lock",
-    "go.sum",
-    "package-lock.json",
-    "Pipfile.lock",
-    "pnpm-lock.yaml",
-    "poetry.lock",
-    "uv.lock",
-    "yarn.lock",
-]);
-
-const MECHANICAL_PATHS = [/(^|\/)__snapshots__\//u, /\.snap$/u, /\.min\.(?:css|js)$/u, /\.map$/u, /(^|\/)_generated\//u, /\.generated\.[a-z]+$/u, /\.pb\.go$/u];
-
 /** Renames, snapshots, lockfiles and generated output: read last, and not by the model's choice. */
 export const isMechanicalFile = (file: GuideFile): boolean => {
     const name = file.path.slice(file.path.lastIndexOf("/") + 1);
 
-    if (LOCKFILES.has(name) || MECHANICAL_PATHS.some((pattern) => pattern.test(file.path))) {
+    if (LOCKFILES.has(name) || GENERATED_PATHS.some((pattern) => pattern.test(file.path))) {
         return true;
     }
 

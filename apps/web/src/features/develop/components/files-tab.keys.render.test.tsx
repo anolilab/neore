@@ -134,6 +134,7 @@ const viewedBox = (index: number) => screen.getAllByRole("checkbox")[index] as H
 // eslint-disable-next-line testing-library/no-node-access -- focus placement is what these tests assert
 const focused = () => document.activeElement;
 
+const FILE_ROW = /(?:docs|src)\/a\.(?:md|test\.ts|ts)|pnpm-lock\.yaml/u;
 const LOGO = /logo\.png/u;
 const CHANGE = /^Change: /u;
 const FIRST = "@@ -1,1 +1,2 @@";
@@ -353,5 +354,79 @@ describe("the review keys in the files of a change", () => {
         await user.keyboard("n");
 
         expect(focused()).toBe(row("logo.png"));
+    });
+
+    describe("with the files grouped by kind", () => {
+        const headings = () => screen.queryAllByRole("heading", { level: 3 }).map((heading) => heading.parentElement?.textContent);
+        const order = () => screen.getAllByRole("button", { name: FILE_ROW }).map((button) => button.textContent?.match(FILE_ROW)?.[0]);
+
+        beforeEach(() => {
+            useDiffViewStore.setState({ groupByKind: true });
+            host.files = [file("docs/a.md", ONE_CHANGE), file("pnpm-lock.yaml", null), file("src/a.test.ts", ONE_CHANGE), file("src/a.ts", TWO_CHANGES)];
+        });
+
+        it("reads code first, each kind under its heading with its own progress, and the host's order without", () => {
+            host.viewed = { "docs/a.md": "viewed", "src/a.ts": "changed" };
+            render(tab());
+
+            expect(order()).toEqual(["src/a.ts", "src/a.test.ts", "docs/a.md", "pnpm-lock.yaml"]);
+            expect(headings()).toEqual(["CodeViewed 0 of 1", "TestsViewed 0 of 1", "DocsViewed 1 of 1", "DependenciesViewed 0 of 1"]);
+
+            act(() => useDiffViewStore.setState({ groupByKind: false }));
+
+            expect(order()).toEqual(["docs/a.md", "pnpm-lock.yaml", "src/a.test.ts", "src/a.ts"]);
+            expect(headings()).toEqual([]);
+        });
+
+        it("keeps a file open, and the text typed in it, when the grouping is switched", async () => {
+            const user = userEvent.setup();
+
+            render(tab());
+            await user.click(row("docs/a.md"));
+            await user.click(screen.getByRole("button", { name: "Comment on line 6" }));
+            await user.keyboard("kept");
+            act(() => useDiffViewStore.setState({ groupByKind: false }));
+
+            expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("kept");
+            expect(focused()).toBe(screen.getByRole("textbox"));
+        });
+
+        it("goes over a heading by change, by file and to what is not viewed", async () => {
+            const user = userEvent.setup();
+
+            host.viewed = { "src/a.test.ts": "viewed" };
+            render(tab());
+            act(() => row("src/a.ts").focus());
+
+            await user.keyboard("jjj");
+            expect(focused()).toBe(change(LAST));
+            await user.keyboard("k");
+            expect(focused()).toBe(change(SECOND));
+            await user.keyboard("nn");
+            expect(focused()).toBe(row("docs/a.md"));
+            await user.keyboard("ppu");
+            expect(focused()).toBe(row("docs/a.md"));
+        });
+
+        it("moves on over a heading from a file that is hidden once viewed, whose kind goes with its last file", async () => {
+            const user = userEvent.setup();
+
+            useDiffViewStore.setState({ hideViewed: true });
+
+            const view = render(tab());
+
+            act(() => row("src/a.test.ts").focus());
+            await user.keyboard("v");
+
+            expect(setViewed).toHaveBeenLastCalledWith(expect.objectContaining({ path: "src/a.test.ts", viewed: true }));
+            expect(focused()).toBe(row("docs/a.md"));
+
+            host.viewed = { "src/a.test.ts": "viewed" };
+            view.rerender(tab());
+            await waitFor(() => expect(headings()).toEqual(["CodeViewed 0 of 1", "DocsViewed 0 of 1", "DependenciesViewed 0 of 1"]));
+
+            await user.keyboard("p");
+            expect(focused()).toBe(row("src/a.ts"));
+        });
     });
 });

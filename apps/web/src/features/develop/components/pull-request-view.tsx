@@ -274,7 +274,8 @@ const PullRequestView = ({
     return (
         <article aria-labelledby="develop-pr-title" className="space-y-4">
             <header className="focus-visible:ring-ring space-y-2 rounded-sm outline-none focus-visible:ring-2" ref={header} tabIndex={-1}>
-                <div className="flex flex-wrap items-center gap-2">
+                {/* As high as its buttons from the start: they come later, and would push the page down. */}
+                <div className="flex min-h-6 flex-wrap items-center gap-2">
                     <Badge variant={detail.state === "open" ? "default" : "secondary"}>
                         {detail.draft && detail.state === "open" ? t`Draft` : stateLabels[detail.state]}
                     </Badge>

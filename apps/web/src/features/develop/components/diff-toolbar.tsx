@@ -18,7 +18,7 @@ import { useDiffViewStore } from "../lib/diff-view-store";
 /** How the diffs below are shown: one group with the choices made often, and a menu with all of them by name. */
 const DiffToolbar = ({ canHideViewed, onCollapseAll }: { canHideViewed: boolean; onCollapseAll: () => void }) => {
     const { t } = useLingui();
-    const { hideViewed, setHideViewed, setWrapLines, wrapLines } = useDiffViewStore();
+    const { groupByKind, hideViewed, setGroupByKind, setHideViewed, setWrapLines, wrapLines } = useDiffViewStore();
 
     return (
         <ButtonGroup aria-label={t`Diff view`}>
@@ -43,6 +43,9 @@ const DiffToolbar = ({ canHideViewed, onCollapseAll }: { canHideViewed: boolean;
                 <DropdownMenuContent align="end" className="w-52">
                     <DropdownMenuCheckboxItem checked={wrapLines} onCheckedChange={setWrapLines}>
                         {t`Wrap long lines`}
+                    </DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={groupByKind} onCheckedChange={setGroupByKind}>
+                        {t`Group files by kind`}
                     </DropdownMenuCheckboxItem>
                     {canHideViewed && (
                         <DropdownMenuCheckboxItem checked={hideViewed} onCheckedChange={setHideViewed}>
