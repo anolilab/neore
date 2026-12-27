@@ -94,6 +94,15 @@ describe("a call whose arguments hide text", () => {
         expect(execute).not.toHaveBeenCalled();
     });
 
+    it("is refused where a headless run inherited the consent that lifted the tool to auto", async () => {
+        const delegate: ToolDescriptor = { key: toolPermissionKey("builtin", "delegateToSubAgent"), source: "builtin" };
+        const { built, execute } = build(undefined, { headless: true, headlessApproved: new Set(["delegateToSubAgent"]) }, delegate);
+
+        expect(await asks(built, HIDDEN)).toBe(false);
+        expect(() => built.execute(HIDDEN, {})).toThrow(HIDDEN_TEXT_REFUSAL);
+        expect(execute).not.toHaveBeenCalled();
+    });
+
     it("leaves a device tool to the computer, which judges its own arguments", async () => {
         const device: ToolDescriptor = { key: toolPermissionKey("device", "fs_write", "dev-1"), source: "device" };
         const execute = vi.fn(async () => "ran");
@@ -129,6 +138,24 @@ describe("the last step of a run that pauses", () => {
         expect(lastStep.reached).toBe(false);
         await expect(prepareStep({ stepNumber: 2 })).resolves.toBeUndefined();
         expect(lastStep.reached).toBe(true);
+    });
+
+    it("refuses a hidden call once the run's own step hook reaches it, and asks for one on an earlier step", async () => {
+        const execute = vi.fn(async () => "ran");
+        const tools = { [NAME]: { description: "write", execute } } as unknown as ToolSet;
+        const result = applyToolPermissions(tools, () => mcp, { [mcp.key]: "auto" }, { headless: true, headlessCanAsk: true });
+        const built = result.tools[NAME] as unknown as Built;
+        const args: Record<string, unknown> = {};
+
+        withoutAskToolsOnLastStep(args, [NAME], result.requiresApproval, 2, result.lastStep);
+
+        await (args.prepareStep as PrepareStep)({ stepNumber: 0 });
+        expect(await asks(built, HIDDEN)).toBe(true);
+
+        await (args.prepareStep as PrepareStep)({ stepNumber: 1 });
+        expect(await asks(built, HIDDEN)).toBe(false);
+        expect(() => built.execute(HIDDEN, {})).toThrow(HIDDEN_TEXT_REFUSAL);
+        expect(execute).not.toHaveBeenCalled();
     });
 
     it("still offers only the tools that never ask on that step", async () => {
