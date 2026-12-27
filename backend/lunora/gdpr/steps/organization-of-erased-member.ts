@@ -21,7 +21,12 @@
  * under its id, if somebody appeared; only an empty second read queues the removal of everything else. If the second step stops after its
  * delete, what it wrote on the shard is undone and the saved row is still there: its retry finds the row gone and continues at the second
  * read. A look that finds neither the row nor a saved one means the delete route removed it, and queues the removal again.
- * One claim per organization keeps two runs apart.
+ *
+ * The queue delivers a message three times, seconds apart, so a second step can fail all three. The first step therefore also queues two
+ * late looks (after 1 and 12 hours) before it ends: they run the same checks, finish what a stopped second step left (row gone, saved row
+ * there), and do nothing when all went well. A late look queues no look of its own, so there are never more than these two, whichever way
+ * the second step ended. Two runs at once are safe too: a row put back twice fails the second insert and is looked at again, and the
+ * removal of everything else is safe to run twice.
  */
 import { v } from "lunorash/server";
 
@@ -29,9 +34,9 @@ import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { internalMutation } from "../../_generated/server";
 import { queueOrganizationErasure } from "../../auth/organization-erasure";
-import { isCancellable } from "../../billing/gdpr";
+import { LIVE_STATES } from "../../billing/gdpr";
 import { datesAsNumbers } from "../../lib/better-auth-dates";
-import { claimFence, claimRow, putClaimResult, releaseClaim } from "../../lib/claim-once";
+import { claimRow, putClaimResult, releaseClaim } from "../../lib/claim-once";
 import { enqueueJob } from "../../lib/job-queue";
 import { logger } from "../../lib/logger";
 import { ROOT_SHARD_KEY } from "../../lib/shard-context";
@@ -40,11 +45,6 @@ import { MAX_LENGTH } from "../../lib/validators";
 const erasureLogger = logger.scope("organization-of-erased-member");
 
 type KeepCode = "has_member" | "joined_meanwhile" | "live_subscription" | "open_invitation" | "pending_joiner" | "unreadable_row";
-
-const CLAIM_SCOPE = "organization-erase";
-
-/** Longer than a run takes, short enough that a run that stopped holds nothing up for long. */
-const CLAIM_TTL_MS = 5 * 60_000;
 
 /** The row as it was, kept from the first step until the second has finished. */
 const SAVED_SCOPE = "organization-erase-row";
@@ -60,14 +60,20 @@ const AFTER_INVITATION_MS = 60_000;
 /** Waits between the looks at a Team plan that still bills: five tries, about two days (the queue holds a message 12 hours at most). */
 export const SUBSCRIPTION_LOOKS_MS = [3_600_000, 6 * 3_600_000, 12 * 3_600_000, 12 * 3_600_000, 12 * 3_600_000];
 
-/** The removal is queued a second time after this, in case the queue refused the first. */
-const CONFIRM_AFTER_MS = 3_600_000;
+/**
+ * The first step queues a look after each of these, before anything is deleted: the queue delivers a message three times, seconds apart,
+ * and a second step that fails all three leaves the row deleted and the saved row there. A late look finds that and finishes it, and
+ * finds nothing to do when all went well.
+ */
+const LATE_LOOKS_MS = [3_600_000, 12 * 3_600_000];
 
 /** What a look is about: the organization, which try it is, the erased account (its own member row may still be there), and which step. */
 interface Look {
     attempt: number;
     erasedUserId: string | undefined;
     organizationId: string;
+    /** A look queued by the first step as a safety net: it finishes what a stopped second step left, and starts no look of its own. */
+    late: boolean;
     /** Another member was seen on the first look: it is made once more, since two members erased together each see the other's row. */
     recheck: boolean;
     step: "check" | "delete";
@@ -80,11 +86,18 @@ interface Blocked {
 }
 
 const lookAgain = async (look: Look, delayMs: number, change: Partial<Look> = {}): Promise<void> => {
-    const { attempt, erasedUserId, organizationId, recheck, step } = { ...look, ...change };
+    const { attempt, erasedUserId, late, organizationId, recheck, step } = { ...look, ...change };
 
     await enqueueJob(
         internal.gdpr.steps.organization_of_erased_member.eraseOrganizationOfErasedMember,
-        { attempt, organizationId, ...(erasedUserId !== undefined && { erasedUserId }), ...(recheck && { recheck }), ...(step === "delete" && { step }) },
+        {
+            attempt,
+            organizationId,
+            ...(erasedUserId !== undefined && { erasedUserId }),
+            ...(late && { late }),
+            ...(recheck && { recheck }),
+            ...(step === "delete" && { step }),
+        },
         { delayMs: Math.min(delayMs, LONGEST_DELAY_MS), shardKey: ROOT_SHARD_KEY },
     );
 };
@@ -101,7 +114,8 @@ const hasMember = async (ctx: Pick<MutationCtx, "db">, { erasedUserId, organizat
 const hasLiveSubscription = async (ctx: Pick<MutationCtx, "db">, organizationId: string): Promise<boolean> => {
     const { page } = await ctx.db.payment_subscriptions.findMany({ consistency: "primary", limit: 50, where: { referenceId: organizationId } });
 
-    return page.some((subscription) => isCancellable(subscription));
+    // Whether something may still bill, whoever the provider is: not whether it can be cancelled here.
+    return page.some((subscription) => LIVE_STATES.has(subscription.state));
 };
 
 /** The invitation that holds the organization longest, as how many milliseconds from `now` it runs out; `undefined` when none is open. */
@@ -168,6 +182,10 @@ const keep = (organizationId: string, code: KeepCode): void => {
 const keepFor = async (look: Look, { code, laterMs }: Blocked): Promise<void> => {
     keep(look.organizationId, code);
 
+    if (look.late) {
+        return;
+    }
+
     if (code === "has_member" && !look.recheck) {
         await lookAgain(look, LONGEST_DELAY_MS, { recheck: true, step: "check" });
     } else if (code === "open_invitation" && laterMs !== undefined) {
@@ -208,9 +226,8 @@ const afterDelete = async (ctx: MutationCtx, look: Look): Promise<void> => {
 
     await queueOrganizationErasure(organizationId);
 
-    // Gone by the delete route, nothing was saved and nothing more is looked at. Gone by this job, one more look makes sure the queue took it.
+    // Gone by the delete route, nothing was saved. Gone by this job, the saved row has done its work.
     if (saved) {
-        await lookAgain(look, CONFIRM_AFTER_MS, { attempt: 0, step: "check" });
         await releaseClaim(ctx, SAVED_SCOPE, organizationId);
     }
 };
@@ -245,6 +262,13 @@ const check = async (ctx: MutationCtx, look: Look): Promise<void> => {
     }
 
     await putClaimResult(ctx, SAVED_SCOPE, organizationId, { claimedAt: ctx.now, result: JSON.stringify(restorable), ttlMs: SAVED_TTL_MS });
+
+    if (!look.late) {
+        for (const delayMs of LATE_LOOKS_MS) {
+            await lookAgain(look, delayMs, { attempt: 0, late: true, recheck: false, step: "check" });
+        }
+    }
+
     await lookAgain(look, 0, { step: "delete" });
 };
 
@@ -276,32 +300,21 @@ const remove = async (ctx: MutationCtx, look: Look): Promise<void> => {
     await afterDelete(ctx, look);
 };
 
-/** One organization of an erased account: see the file's comment. Safe to run twice and to run at the same time. */
+/** One organization of an erased account: see the file's comment. Safe to run twice. */
 export const eraseOrganizationOfErasedMember = internalMutation
     .input({
         attempt: v.optional(v.number()),
         erasedUserId: v.optional(v.string().max(MAX_LENGTH.id)),
+        late: v.optional(v.boolean()),
         organizationId: v.string().max(MAX_LENGTH.id),
         recheck: v.optional(v.boolean()),
         step: v.optional(v.literal("delete")),
     })
     .output(v.null())
-    .mutation(async ({ args: { attempt = 0, erasedUserId, organizationId, recheck = false, step }, ctx }) => {
-        const look: Look = { attempt, erasedUserId, organizationId, recheck, step: step ?? "check" };
-        const claimedAt = await claimFence(ctx, CLAIM_SCOPE, organizationId, { ttlMs: CLAIM_TTL_MS });
+    .mutation(async ({ args: { attempt = 0, erasedUserId, late = false, organizationId, recheck = false, step }, ctx }) => {
+        const look: Look = { attempt, erasedUserId, late, organizationId, recheck, step: step ?? "check" };
 
-        // Another run is in the middle of it: look again once its claim has run out.
-        if (claimedAt === null) {
-            await lookAgain(look, CLAIM_TTL_MS + 1000);
-
-            return null;
-        }
-
-        try {
-            await (look.step === "delete" ? remove(ctx, look) : check(ctx, look));
-        } finally {
-            await releaseClaim(ctx, CLAIM_SCOPE, organizationId, claimedAt);
-        }
+        await (look.step === "delete" ? remove(ctx, look) : check(ctx, look));
 
         return null;
     });

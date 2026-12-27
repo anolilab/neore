@@ -36,7 +36,7 @@ const BATCH = 200;
  */
 const MAX_DELETE_PAGES = 500;
 
-const LIVE_STATES: ReadonlySet<string> = new Set(["active", "past_due", "paused", "trialing"]);
+export const LIVE_STATES: ReadonlySet<string> = new Set(["active", "past_due", "paused", "trialing"]);
 
 /** Whether `subscription` still bills at Creem, so ending its subject must cancel it. */
 export const isCancellable = (subscription: { provider: string; state: string }): boolean =>

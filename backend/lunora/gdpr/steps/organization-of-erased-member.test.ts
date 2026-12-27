@@ -1,6 +1,6 @@
 /**
  * The organization of an erased account: it goes when nobody and nothing else is its future, and stays, with a code and nothing more in the
- * log, when something is. The job runs after the person's member rows are gone, so every case below starts from an organization with none.
+ * log, when something is. The look is queued before the person's member rows go and leaves their own row out, so every case below starts from an organization with none.
  */
 import type { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { harnessWithSqlite } from "../../../test/better-auth-dates";
 import { jobsQueueMessages } from "../../../test/stubs/cloudflare-workers";
 import { queueOrganizationErasure } from "../../auth/organization-erasure";
-import { claimFence, claimRow, putClaimResult } from "../../lib/claim-once";
+import { claimRow, putClaimResult } from "../../lib/claim-once";
 import schema from "../../schema";
 import { eraseOrganizationOfErasedMember, SUBSCRIPTION_LOOKS_MS } from "./organization-of-erased-member";
 
@@ -44,11 +44,14 @@ describe("the organization of an erased account", () => {
     let sqlite: ReturnType<typeof harnessWithSqlite>["sqlite"];
 
     const run = async <T>(callback: (ctx: Context) => Promise<T>): Promise<T> => await harness.run(callback as never);
-    const step = async (args: { attempt?: number; erasedUserId?: string; recheck?: boolean; step?: "delete" } = {}, wrap?: (ctx: Context) => Context) => {
+    const step = async (
+        args: { attempt?: number; erasedUserId?: string; late?: boolean; recheck?: boolean; step?: "delete" } = {},
+        wrap?: (ctx: Context) => Context,
+    ) => {
         await run(async (ctx) => await handler(wrap ? wrap(ctx) : ctx, { organizationId: ORG, ...args }));
     };
     /** The first step alone, as the queue delivers it. */
-    const look = async (args: { attempt?: number; erasedUserId?: string; recheck?: boolean } = {}) => {
+    const look = async (args: { attempt?: number; erasedUserId?: string; late?: boolean; recheck?: boolean } = {}) => {
         await step(args);
     };
     /** Both steps, as the queue delivers them: the second runs when the first has queued it. */
@@ -127,7 +130,7 @@ describe("the organization of an erased account", () => {
         harness.close();
     });
 
-    it("deletes the organization and queues everything that belongs to it, once, and a look to make sure", async () => {
+    it("deletes the organization and queues everything that belongs to it, once, after the two late looks of the first step", async () => {
         const removal = await removalJobs();
 
         await seedOrganization(ORG);
@@ -139,11 +142,14 @@ describe("the organization of an erased account", () => {
         const remaining = await organizations();
 
         expect(remaining.map((row) => row["_id"])).toStrictEqual([OTHER_ORG]);
-        expect(queuedPaths()).toStrictEqual([...removal, SELF]);
-        expect(jobsQueueMessages.at(-1)).toMatchObject({ body: { args: { attempt: 0, organizationId: ORG } }, delaySeconds: 3600 });
-        expect(
-            jobsQueueMessages.slice(0, -1).every((message) => message.body.args?.["organizationId"] === ORG || message.body.args?.["referenceId"] === ORG),
-        ).toBe(true);
+        expect(queuedPaths()).toStrictEqual([SELF, SELF, ...removal]);
+        expect(jobsQueueMessages.slice(0, 2)).toMatchObject([
+            { body: { args: { late: true, organizationId: ORG } }, delaySeconds: 3600 },
+            { body: { args: { late: true, organizationId: ORG } }, delaySeconds: 43_200 },
+        ]);
+        expect(jobsQueueMessages.slice(2).every((message) => message.body.args?.["organizationId"] === ORG || message.body.args?.["referenceId"] === ORG)).toBe(
+            true,
+        );
     });
 
     it("leaves what a former member filed under it, theirs and open to them", async () => {
@@ -379,16 +385,23 @@ describe("the organization of an erased account", () => {
             expect(warn.mock.calls[0]?.[1]).toStrictEqual({ code: "live_subscription", organizationId: ORG });
         });
 
-        it.each([
-            ["one that ended", () => subscription("canceled")],
-            ["one of another provider", () => subscription("active", "other")],
-        ])("%s does not keep it", async (_name, setUp) => {
+        it("that ended does not keep it", async () => {
             await seedOrganization(ORG);
-            await setUp();
+            await subscription("canceled");
 
             await job();
 
             expect(await organizations()).toHaveLength(0);
+        });
+
+        it("of another provider keeps it as well: the question is whether something may still bill", async () => {
+            await seedOrganization(ORG);
+            await subscription("active", "other");
+
+            await job();
+
+            expect(await organizations()).toHaveLength(1);
+            expect(info).toHaveBeenCalledWith("Kept the organization of an erased account", { code: "live_subscription", organizationId: ORG });
         });
     });
 
@@ -447,7 +460,7 @@ describe("the organization of an erased account", () => {
             const [after] = await organizations();
 
             expect(after).toStrictEqual(before);
-            expect(jobsQueueMessages).toHaveLength(0);
+            expect(queuedPaths()).toStrictEqual([SELF, SELF]);
             expect(info).toHaveBeenCalledWith("Kept the organization of an erased account", { code: "joined_meanwhile", organizationId: ORG });
         });
 
@@ -462,7 +475,7 @@ describe("the organization of an erased account", () => {
             );
 
             expect(await organizations()).toHaveLength(1);
-            expect(jobsQueueMessages).toHaveLength(0);
+            expect(queuedPaths()).toStrictEqual([SELF, SELF]);
         });
 
         it("who joins an organization better-auth wrote with a text date still finds it, with the date as a number", async () => {
@@ -494,7 +507,11 @@ describe("the organization of an erased account", () => {
             const kept = await saved();
 
             expect(JSON.parse(kept?.result ?? "null")).toStrictEqual(before);
-            expect(jobsQueueMessages).toMatchObject([{ body: { args: { organizationId: ORG, step: "delete" }, functionPath: SELF } }]);
+            expect(jobsQueueMessages).toMatchObject([
+                { body: { args: { late: true, organizationId: ORG }, functionPath: SELF }, delaySeconds: 3600 },
+                { body: { args: { late: true, organizationId: ORG }, functionPath: SELF }, delaySeconds: 43_200 },
+                { body: { args: { organizationId: ORG, step: "delete" }, functionPath: SELF } },
+            ]);
         });
 
         it("the second, run for a row nobody saved, saves it first and queues itself again", async () => {
@@ -504,7 +521,7 @@ describe("the organization of an erased account", () => {
 
             expect(await organizations()).toHaveLength(1);
             expect(await saved()).not.toBeNull();
-            expect(jobsQueueMessages).toMatchObject([{ body: { args: { step: "delete" }, functionPath: SELF } }]);
+            expect(jobsQueueMessages.filter((message) => message.body.args?.["step"] === "delete")).toHaveLength(1);
         });
 
         it("the second checks again: somebody who joined between the steps keeps the organization, and the saved row is let go", async () => {
@@ -518,6 +535,81 @@ describe("the organization of an erased account", () => {
             expect(await organizations()).toHaveLength(1);
             expect(await saved()).toBeNull();
             expect(info).toHaveBeenCalledWith("Kept the organization of an erased account", { code: "has_member", organizationId: ORG });
+        });
+
+        describe("a second step that fails all three deliveries", () => {
+            /** Step 1 done, and step 2 failing at its second member read each time it is delivered. */
+            const stoppedForGood = async () => {
+                await seedOrganization(ORG);
+                await look();
+                jobsQueueMessages.length = 0;
+
+                // The first delivery reads members before and after the delete and fails at the second read; a later one finds the row
+                // gone and reads members once, so it fails at the first.
+                const failing = (ctx: Context, failAt: number): Context => {
+                    let reads = 0;
+                    const member = {
+                        findFirst: async (options: object) => {
+                            reads += 1;
+
+                            if (reads === failAt) {
+                                throw new Error("the database is not reachable");
+                            }
+
+                            return await ctx.db.member.findFirst(options);
+                        },
+                    };
+
+                    return { ...ctx, db: Object.create(ctx.db, { member: { value: member } }) };
+                };
+
+                for (let delivery = 0; delivery < 3; delivery += 1) {
+                    await expect(step({ step: "delete" }, (ctx) => failing(ctx, delivery === 0 ? 2 : 1))).rejects.toThrow("not reachable");
+                }
+            };
+
+            it("is finished by the late look: the removal is queued and the saved row let go", async () => {
+                const removal = await removalJobs();
+
+                await stoppedForGood();
+                await look({ late: true });
+
+                expect(await organizations()).toHaveLength(0);
+                expect(queuedPaths()).toStrictEqual(removal);
+                expect(await saved()).toBeNull();
+            });
+
+            it("is finished by the late look: the organization is given back to somebody who joined", async () => {
+                await stoppedForGood();
+                await seed("member", { createdAt: 2, organizationId: ORG, role: "member", userId: "user-late" });
+                await look({ late: true });
+
+                expect(await organizations()).toHaveLength(1);
+                expect(await saved()).toBeNull();
+                expect(jobsQueueMessages).toHaveLength(0);
+            });
+        });
+
+        it("a late look starts no look of its own, whatever it finds", async () => {
+            await seedOrganization(ORG);
+            await seed("member", { createdAt: 1, organizationId: ORG, role: "member", userId: "user-kept" });
+            await look({ late: true });
+
+            await invitation("pending", Date.now() + 3_600_000);
+            await run(async (ctx) => {
+                const { page } = await ctx.db.member.findMany({ where: { organizationId: ORG } });
+
+                for (const row of page) {
+                    await ctx.db.delete("member", row._id);
+                }
+            });
+            await look({ late: true });
+
+            await subscription("active");
+            await look({ late: true });
+
+            expect(jobsQueueMessages).toHaveLength(0);
+            expect(await organizations()).toHaveLength(1);
         });
 
         it("a second step that stops at its second read leaves the saved row of the first, and the retry gives the organization back to somebody who joined", async () => {
@@ -632,29 +724,9 @@ describe("the organization of an erased account", () => {
                 await job();
 
                 expect(await organizations()).toHaveLength(0);
-                expect(queuedPaths()).toStrictEqual([...removal, SELF]);
+                expect(queuedPaths()).toStrictEqual(removal);
                 expect(await run(async (ctx) => await claimRow(ctx as never, "organization-erase-row", ORG))).toBeNull();
             });
-        });
-
-        it("does nothing while another run holds the organization, and looks again once that claim has run out", async () => {
-            await seedOrganization(ORG);
-            await run(async (ctx) => await claimFence(ctx as never, "organization-erase", ORG, { ttlMs: 300_000 }));
-
-            await job();
-
-            expect(await organizations()).toHaveLength(1);
-            expect(jobsQueueMessages).toMatchObject([{ body: { functionPath: SELF }, delaySeconds: 301 }]);
-        });
-
-        it("lets go of its claim, so the next look can run", async () => {
-            await seedOrganization(ORG);
-            await seed("member", { createdAt: 1, organizationId: ORG, role: "member", userId: "user-kept" });
-
-            await job();
-            await job();
-
-            expect(info).toHaveBeenCalledTimes(2);
         });
     });
 });
