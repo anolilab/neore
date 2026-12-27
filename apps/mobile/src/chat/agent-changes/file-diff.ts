@@ -20,7 +20,12 @@ export const agentFileDiff = (patch: string, path: string): AgentFileDiff | unde
 
     const headers = splitPatchFiles(classifyPatch(patch)).find((file) => file.path === path)?.lines.filter((line) => line.kind === "header") ?? [];
 
-    const digits = Math.max(0, ...lines.map((line) => String(line.newNumber ?? line.oldNumber ?? "").length));
+    let digits = 0;
+
+    // Not spread into `Math.max`: a patch of short lines has more of them than a call takes arguments.
+    for (const line of lines) {
+        digits = Math.max(digits, String(line.newNumber ?? line.oldNumber ?? "").length);
+    }
 
     if (headers.some((line) => line.text === "--- /dev/null")) {
         return { change: "added", digits, lines };

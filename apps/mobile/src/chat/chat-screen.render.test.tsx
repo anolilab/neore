@@ -5,14 +5,19 @@
  * module boundary, and types, sends and streams a reply through its real composer and `send`: what is measured is the
  * screen's own wiring of the draft store, the batcher, the row writes and the memoised rows, not a copy of it.
  */
+import type { DiffComment } from "@neore/client-runtime";
+import { composeDiffComments } from "@neore/client-runtime";
 import type { ReactNode, Ref } from "react";
 import { act, createElement, Fragment, useImperativeHandle } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { diffCommentsText } from "@/chat/agent-changes/comments-text";
 import { agentPatches } from "@/chat/agent-changes/phone-agent-patches";
+import { diffComments } from "@/chat/agent-changes/phone-diff-comments";
 import type { AttachmentList } from "@/chat/attachments/attachment-list";
+import { hostRunText } from "@/chat/host-run/text";
 import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
 import { SESSION_STARTING_WAIT_MS, START_IN_PROGRESS_RETRY_MS } from "@/chat/start-send";
@@ -237,7 +242,7 @@ vi.mock(import("react-native"), () => ({
 
         return <div>{children}</div>;
     },
-    Platform: { OS: "android" },
+    Platform: { OS: "android", select: (options: { default?: string }) => options.default },
     Pressable: ({ accessibilityLabel, children, disabled, onPress }: { accessibilityLabel?: string; children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
             <button aria-label={accessibilityLabel} disabled={disabled} onClick={onPress} type="button">
                 {children}
@@ -2466,6 +2471,121 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(content()).not.toContain("may have been sent");
         expect(posted).toHaveLength(1);
         expect(harness.startedIds).toStrictEqual([]);
+    });
+
+    describe("comments on the agent's diff", () => {
+        const said = diffCommentsText();
+        const comment = (text: string) => {
+            act(() => {
+                diffComments.start("t1", { messageId: "a1", path: "src/a.ts" });
+                diffComments.type("t1", text);
+                diffComments.save("t1");
+            });
+        };
+        const drafted = () => diffComments.get("t1").comments.map(({ text }) => text);
+
+        afterEach(() => {
+            diffComments.clear();
+        });
+
+        it("go out beside the message box, and leave the draft when the computer has them, not before", async () => {
+            answer = () => Response.json({ error: "offline" }, { status: 409 });
+            await open();
+            type("my own words");
+            comment("Why?");
+            await press(said.send, () => expect(button("Resend")).toBeDefined());
+
+            expect(drafted()).toStrictEqual(["Why?"]);
+
+            // Pressed again in the draft, it is the same message, under the same id. What was added meanwhile is not in it.
+            answer = () => {
+                comment("One more");
+
+                return Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            };
+            await press(said.send, () => expect(posted).toHaveLength(2));
+            await until(() => expect(drafted()).toStrictEqual(["One more"]));
+
+            expect(posted[1]).toStrictEqual(posted[0]);
+            expect(posted[0]?.body.text).toBe("I reviewed the changes you made and have 1 comment on the diff. Please address it.\n\nComment 1 on src/a.ts (the whole file):\nWhy?");
+            expect(returnedPrompts.entries()).toStrictEqual([]);
+            expect(mounted.container?.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']")?.value).toBe("my own words");
+        });
+
+        it("leave the draft too when the returned message is resent instead", async () => {
+            answer = () => Response.json({ error: "offline" }, { status: 409 });
+            await open();
+            comment("Why?");
+            await press(said.send, () => expect(button("Resend")).toBeDefined());
+
+            answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            await press("Resend", () => expect(drafted()).toStrictEqual([]));
+
+            expect(posted).toHaveLength(2);
+        });
+
+        it("are never written to the phone, and are not sent twice once the draft was changed", async () => {
+            answer = () => Response.json({ error: "offline" }, { status: 409 });
+            await open();
+            comment("Why?");
+            await press(said.send, () => expect(button("Resend")).toBeDefined());
+
+            expect(returnedPrompts.entries().map(({ item }) => item.memoryOnly)).toStrictEqual(["review"]);
+
+            comment("One more");
+            await press(said.send, () => expect(posted).toHaveLength(2));
+            await until(() => expect(button("Resend")).toBeDefined());
+
+            // The message of one comment is gone: the one of two says it too.
+            expect(returnedPrompts.entries()).toHaveLength(1);
+            expect(returnedPrompts.entries()[0]?.item.prompt).toContain("have 2 comments");
+        });
+
+        it("go out whole at the greatest length a message may have", async () => {
+            await open();
+            const words = "x".repeat(990);
+            const commentOf = (_: unknown, index: number): DiffComment => {
+                return { id: String(index), messageId: "a1", path: "src/a.ts", text: words };
+            };
+            const isShort = (count: number) => composeDiffComments(Array.from({ length: count }, commentOf)).ok;
+            let longest = 1;
+
+            while (isShort(longest + 1)) {
+                longest += 1;
+            }
+
+            for (let index = 0; index < longest; index += 1) {
+                comment(words);
+            }
+
+            answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            await press(said.send, () => expect(posted).toHaveLength(1));
+
+            expect(posted[0]?.body.text.length).toBeGreaterThan(25_000);
+            await until(() => expect(drafted()).toStrictEqual([]));
+        });
+
+        it.each([
+            ["has ended", { status: "ended" }, hostRunText().session_ended],
+            ["moves to its worktree", { move: { state: "running" } }, hostRunText().moving],
+        ])("wait while the session %s, with the reason, and stay", async (_name, over, why) => {
+            await open(over);
+            comment("Why?");
+
+            expect(button(said.send)?.disabled).toBe(true);
+            expect(content()).toContain(why);
+            expect(drafted()).toStrictEqual(["Why?"]);
+            expect(posted).toHaveLength(0);
+        });
+
+        it("go with a chat that is refused", async () => {
+            await open();
+            comment("Why?");
+            act(() => returnedPrompts.forget("t1"));
+
+            expect(drafted()).toStrictEqual([]);
+            expect(button(said.send)).toBeUndefined();
+        });
     });
 
     it("resends a message an earlier run left under its id, and drops it when the computer had it already", async () => {
