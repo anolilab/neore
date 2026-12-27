@@ -12805,6 +12805,10 @@ msgstr "无法拦下该消息。请停止回复，以免其被加入。"
 msgid "Could not stop the reply. Please try again."
 msgstr "无法停止回复。请重试。"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Could not stop the reply. Try again in a moment."
+msgstr "无法停止回复。请稍后再试。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "无法停止回复。你的消息已排队；准备好后再接着发送。"
@@ -43756,6 +43760,10 @@ msgstr "无法读取该项目的仓库，因此任务将不带仓库打开。"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "That prompt is no longer available. Pick another."
 msgstr "该提示词已不可用，请选择其他提示词。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "That reply had already ended, so nothing was stopped."
+msgstr "该回复已经结束，因此没有停止任何内容。"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That repository is on a server you have not connected. Connect it in the settings first."

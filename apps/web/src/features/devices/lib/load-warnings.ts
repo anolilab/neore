@@ -15,11 +15,13 @@ export interface LoadAgent {
     amount: number;
     /** A locked chat comes without its title. */
     isLocked?: true;
+    /** The reply that ran when the computer reported, while it still runs: the one a Stop may end. */
+    streamId?: string;
     threadId: string;
     title?: string;
 }
 
-/** An older computer, or one with no agent running a turn, names none. */
+/** An older computer, or one with no agent that holds enough to name, names none. */
 export type DeviceLoad = Record<LoadWarning, boolean> & { highCpuAgent?: LoadAgent; lowMemoryAgent?: LoadAgent; reportedAt: number };
 
 /** The warnings to believe: none from a computer that is offline, or whose report is as old as an offline one. */

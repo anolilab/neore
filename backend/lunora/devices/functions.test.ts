@@ -1518,6 +1518,68 @@ describe("load warnings", () => {
         }
     });
 
+    const insertReply = async (threadId: string) =>
+        (await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("persistentStreams", {
+                    expiresAt: Date.now() + 60_000,
+                    messageId: "m",
+                    producer: "host",
+                    status: "streaming",
+                    threadId,
+                    userId: ownerId,
+                }),
+        )) as string;
+    const namedAgent = async () => {
+        const devices = (await as(ownerId).query(functions.listDevices as never, {} as never)) as {
+            load?: { lowMemoryAgent?: { streamId?: string } };
+        }[];
+
+        return devices[0]?.load?.lowMemoryAgent;
+    };
+
+    it("offers to stop the reply that ran when the computer reported, never a later one", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+        const threadId = await insertThread(ownerId, { runner: "host" });
+
+        await insertSession(ownerId, deviceId, "web-1", threadId);
+
+        const streamId = await insertReply(threadId);
+        const report = async () => await beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true, memoryAgent: heaviest }));
+
+        await report();
+        await expect(namedAgent()).resolves.toMatchObject({ streamId });
+        // That reply ended: nothing to stop.
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", streamId, { status: "done" }));
+        await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
+
+        const later = await insertReply(threadId);
+
+        // The report is from before the reply that runs now began.
+        await harness.run(async (ctx: any) => await ctx.db.patch("devices", deviceId, { loadReportedAt: Date.now() - 1000 }));
+        await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
+        await report();
+        await expect(namedAgent()).resolves.toMatchObject({ streamId: later });
+    });
+
+    it("never offers to stop a reply of another session of the chat", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+        const other = await pairedDevice(ownerId);
+        const threadId = await insertThread(ownerId, { runner: "host" });
+        const report = async () => await beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true, memoryAgent: heaviest }));
+
+        await insertSession(ownerId, deviceId, "web-1", threadId);
+        await insertReply(threadId);
+        await report();
+        // The chat moved to another computer: its reply there is not what this one measured.
+        await insertSession(ownerId, other.deviceId, "web-2", threadId);
+
+        await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
+        // And the next report no longer names the session the chat has left.
+        await report();
+        await expect(namedAgent()).resolves.toBeUndefined();
+    });
+
     it("shows the named agent to the device's owner alone", async () => {
         const { deviceId, secret } = await pairedDevice(ownerId);
 

@@ -12805,6 +12805,10 @@ msgstr "Impossibile scartare il messaggio. Interrompi la risposta per tenerlo fu
 msgid "Could not stop the reply. Please try again."
 msgstr "Impossibile interrompere la risposta. Riprova."
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Could not stop the reply. Try again in a moment."
+msgstr "Impossibile interrompere la risposta. Riprova tra un momento."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "Impossibile interrompere la risposta. Il messaggio è in coda; invialo dopo, quando sei pronto."
@@ -43756,6 +43760,10 @@ msgstr "Non è stato possibile leggere i repository di quel progetto, quindi l'a
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "That prompt is no longer available. Pick another."
 msgstr "Questo prompt non è più disponibile. Sceglierne un altro."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "That reply had already ended, so nothing was stopped."
+msgstr "La risposta era già terminata, quindi non è stato interrotto nulla."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That repository is on a server you have not connected. Connect it in the settings first."

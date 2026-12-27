@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { FC, MouseEvent } from "react";
 import { useEffect, useId, useState } from "react";
+import { toast } from "sonner";
 
 import { useOpenChatLinkProps } from "@/features/chat/split/use-open-chat-link-props";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
@@ -62,22 +63,51 @@ const AgentSentence: FC<{ agent: LoadAgent; warning: "highCpu" | "lowMemory" }> 
     );
 };
 
-/** Stops the running reply of the chat, as the Stop in that chat does. */
-const StopAgent: FC<{ describedBy: string; reportedAt: number | undefined; threadId: string }> = ({ describedBy, reportedAt, threadId }) => {
+/**
+ * Stops the reply that ran when the computer reported, never one that began since. The button stays where it was once
+ * that reply is over, so the keyboard does not lose its place.
+ */
+const StopAgent: FC<{ describedBy: string; streamId: string | undefined; threadId: string }> = ({ describedBy, streamId, threadId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
-    const cancel = useMutation(crpc.acp.remote.cancelHostTurn.mutationOptions());
-    // The report that was on screen at the press: until the computer sends the next one there is nothing more to stop.
-    const [askedAbout, setAskedAbout] = useState<number>();
-    const stopped = cancel.data?.cancelled === true && askedAbout === reportedAt;
+    const [pressed, setPressed] = useState<string>();
+    // Said by the mutation's own callbacks, which run even when this button is gone by the time the answer arrives.
+    const cancel = useMutation(
+        crpc.acp.remote.cancelHostTurn.mutationOptions({
+            onError: () => {
+                toast.error(t`Could not stop the reply. Try again in a moment.`);
+            },
+            onSuccess: ({ cancelled, delivered }) => {
+                if (!cancelled) {
+                    toast.error(t`That reply had already ended, so nothing was stopped.`);
+                } else if (delivered === false) {
+                    toast.error(
+                        t`The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped.`,
+                    );
+                }
+            },
+        }),
+    );
+
+    if (streamId === undefined && pressed === undefined) {
+        return null;
+    }
+
+    const isInactive = cancel.isPending || streamId === undefined || (streamId === pressed && cancel.data?.cancelled === true);
 
     return (
         <Button
             aria-describedby={describedBy}
-            disabled={cancel.isPending || stopped}
+            // Not `disabled`, which would drop the keyboard's focus.
+            aria-disabled={isInactive}
+            className="aria-disabled:opacity-50"
             onClick={() => {
-                setAskedAbout(reportedAt);
-                cancel.mutate({ threadId: threadId as Id<"threads"> });
+                if (isInactive) {
+                    return;
+                }
+
+                setPressed(streamId);
+                cancel.mutate({ streamId: streamId as Id<"persistentStreams">, threadId: threadId as Id<"threads"> });
             }}
             size="sm"
             variant="outline"
@@ -89,8 +119,8 @@ const StopAgent: FC<{ describedBy: string; reportedAt: number | undefined; threa
 
 /**
  * The warnings a paired computer raises about itself, each with a button to hide it. A memory or processor warning
- * names the coding agent that uses the most, when the computer says which, with a button to stop it. `restorable` adds
- * the way back (the Devices page, not the composer).
+ * names the coding agent that uses the most, when the computer says which, with a button to stop its reply while one
+ * runs. `restorable` adds the way back (the Devices page, not the composer).
  */
 const DeviceLoadWarnings: FC<{ device: { _id: string; lastSeenAt?: number; load?: DeviceLoad } | undefined; restorable?: boolean }> = ({
     device,
@@ -125,27 +155,33 @@ const DeviceLoadWarnings: FC<{ device: { _id: string; lastSeenAt?: number; load?
     };
 
     return (
-        <div className="space-y-1" role="status">
+        <div className="space-y-1">
             {shown.map((warning) => {
                 const id = `${baseId}-${warning}`;
                 const agent = warning === "lowDisk" ? undefined : device.load?.[`${warning}Agent`];
+                const describedBy = agent === undefined ? id : `${id} ${id}-agent`;
 
                 return (
                     <div className="flex items-center gap-2 text-sm" key={warning}>
                         <WarningIcon aria-hidden="true" className="size-4 shrink-0" />
-                        <p className="min-w-0 flex-1" id={id}>
-                            {text[warning]}
+                        <p className="min-w-0 flex-1">
+                            {/* Only this sentence is announced: the agent's numbers change with every report. */}
+                            <span id={id} role="status">
+                                {text[warning]}
+                            </span>
                             {warning !== "lowDisk" && agent !== undefined && (
                                 <>
                                     {" "}
-                                    <AgentSentence agent={agent} warning={warning} />
+                                    <span id={`${id}-agent`}>
+                                        <AgentSentence agent={agent} warning={warning} />
+                                    </span>
                                 </>
                             )}
                         </p>
                         {agent !== undefined && (
-                            <StopAgent describedBy={id} key={agent.threadId} reportedAt={device.load?.reportedAt} threadId={agent.threadId} />
+                            <StopAgent describedBy={describedBy} key={agent.threadId} streamId={agent.streamId} threadId={agent.threadId} />
                         )}
-                        <Button aria-describedby={id} onClick={() => hideLoadWarning(device._id, warning)} size="sm" variant="ghost">
+                        <Button aria-describedby={describedBy} onClick={() => hideLoadWarning(device._id, warning)} size="sm" variant="ghost">
                             {t`Hide`}
                         </Button>
                     </div>

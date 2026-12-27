@@ -8,20 +8,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProcessReader, ProcessUsage } from "./load-agents";
 import { createAgentLoadSampler, linuxProcessReader, parsePsUsage } from "./load-agents";
 
-const CLAUDE = { agentName: "Claude Code", pids: [100], sessionId: "web-1" };
-const CODEX = { agentName: "Codex", pids: [200], sessionId: "web-2" };
+const CLAUDE = { agentName: "Claude Code", busy: true, pids: [100], sessionId: "web-1" };
+const CODEX = { agentName: "Codex", busy: true, pids: [200], sessionId: "web-2" };
+const GIB_IN_KB = 1024 * 1024;
 const SHORT_OF_MEMORY = { highCpu: false, lowDisk: false, lowMemory: true };
 const BUSY = { highCpu: true, lowDisk: false, lowMemory: false };
 
 describe("the heaviest coding agent", () => {
     let proc: string;
 
-    /** A `/proc` entry; `ticks` are utime, stime, cutime and cstime. */
-    const addProcess = async (pid: number, ppid: number, residentKb: number, ticks: [number, number, number, number] = [0, 0, 0, 0]): Promise<void> => {
+    /** The fake `/proc` of a computer with 16 GiB and four cores. */
+    const computer = (): ProcessReader => {
+        return { ...linuxProcessReader(proc), cores: 4, totalMemoryKb: 16 * GIB_IN_KB };
+    };
+
+    /** A `/proc` entry; `ticks` are utime, stime, cutime and cstime, and `started` its start since boot. */
+    const addProcess = async (
+        pid: number,
+        ppid: number,
+        residentKb: number,
+        ticks: [number, number, number, number] = [0, 0, 0, 0],
+        started = 1,
+    ): Promise<void> => {
         await mkdir(path.join(proc, String(pid)), { recursive: true });
         // A name with a space and a bracket, which the fields after it must survive.
-        await writeFile(path.join(proc, String(pid), "stat"), `${String(pid)} (a) b) S ${String(ppid)} 1 1 0 -1 0 0 0 0 0 ${ticks.join(" ")} 20 0 1 0\n`);
-        await writeFile(path.join(proc, String(pid), "status"), `Name:\ta\nVmPeak:\t999999 kB\nVmRSS:\t${String(residentKb)} kB\n`);
+        await writeFile(path.join(proc, String(pid), "stat"), `${String(pid)} (a) b) S ${String(ppid)} 1 1 0 -1 0 0 0 0 0 ${ticks.join(" ")} 20 0 1 0 ${String(started)}\n`);
+        await writeFile(path.join(proc, String(pid), "status"), `Name:\ta\nVmRSS:\t999999999 kB\nRssAnon:\t${String(residentKb)} kB\nRssFile:\t999999 kB\n`);
     };
 
     beforeEach(async () => {
@@ -40,7 +52,7 @@ describe("the heaviest coding agent", () => {
         await addProcess(102, 101, 6000 * 1024);
         await addProcess(200, 1, 900 * 1024);
 
-        const sample = createAgentLoadSampler(linuxProcessReader(proc));
+        const sample = createAgentLoadSampler(computer());
 
         await expect(sample([CODEX, CLAUDE], SHORT_OF_MEMORY)).resolves.toStrictEqual({ memory: { agent: "Claude Code", amount: 6300, sessionId: "web-1" } });
     });
@@ -51,7 +63,7 @@ describe("the heaviest coding agent", () => {
         await addProcess(300, 1, 500 * 1024);
         await addProcess(301, 300, 500 * 1024);
 
-        const sample = createAgentLoadSampler(linuxProcessReader(proc));
+        const sample = createAgentLoadSampler(computer());
         // A terminal whose shell is already below the agent is not counted twice, and one that just ended is not there.
         const withTerminals = { ...CLAUDE, pids: [100, 300, 301, 999] };
 
@@ -60,8 +72,7 @@ describe("the heaviest coding agent", () => {
 
     it("judges the processor share from two readings, counting what an ended child used", async () => {
         let clock = 0;
-        const reader = linuxProcessReader(proc);
-        const sample = createAgentLoadSampler({ ...reader, cores: 4 }, () => clock);
+        const sample = createAgentLoadSampler(computer(), () => clock);
 
         await addProcess(100, 1, 1, [100, 0, 0, 0]);
         await addProcess(101, 100, 1, [500, 0, 0, 0]);
@@ -87,6 +98,121 @@ describe("the heaviest coding agent", () => {
         await expect(sample([CLAUDE, CODEX], BUSY)).resolves.toStrictEqual({});
     });
 
+    it("does not lose an agent's work when the command that did the earlier work has ended", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+        // The first build ran in a terminal of the app's, so it is a root of its own, and used 500 seconds.
+        const claude = { ...CLAUDE, pids: [100, 300] };
+
+        await addProcess(100, 1, 1);
+        await addProcess(300, 1, 1, [50_000, 0, 0, 0]);
+        await addProcess(200, 1, 1, [100, 0, 0, 0]);
+        await sample([claude, CODEX], BUSY);
+
+        // Ten seconds of four cores are 4000 ticks: the second build used 11 000 of 30 seconds' 12 000, Codex 1500.
+        clock = 30_000;
+        await rm(path.join(proc, "300"), { recursive: true });
+        await addProcess(400, 1, 1, [11_000, 0, 0, 0], 2);
+        await addProcess(200, 1, 1, [1600, 0, 0, 0]);
+
+        await expect(sample([{ ...CLAUDE, pids: [100, 400] }, CODEX], BUSY)).resolves.toStrictEqual({
+            cpu: { agent: "Claude Code", amount: 92, sessionId: "web-1" },
+        });
+    });
+
+    it("does not lose an agent's work when a command leaves its tree still running", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+
+        await addProcess(100, 1, 1);
+        await addProcess(101, 100, 1);
+        // `cmd &` under a shell that then exits: it goes on, below nobody of the session.
+        await addProcess(102, 101, 1, [50_000, 0, 0, 0]);
+        await addProcess(200, 1, 1);
+        await sample([CLAUDE, CODEX], BUSY);
+
+        clock = 30_000;
+        await rm(path.join(proc, "101"), { recursive: true });
+        await addProcess(102, 1, 1, [56_000, 0, 0, 0]);
+        await addProcess(100, 1, 1, [6000, 0, 0, 0]);
+        await addProcess(200, 1, 1, [1500, 0, 0, 0]);
+
+        await expect(sample([CLAUDE, CODEX], BUSY)).resolves.toStrictEqual({ cpu: { agent: "Claude Code", amount: 50, sessionId: "web-1" } });
+    });
+
+    it("counts a pid used again as another process, from its start", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+
+        await addProcess(100, 1, 1, [9000, 0, 0, 0]);
+        await sample([CLAUDE], BUSY);
+
+        clock = 30_000;
+        await addProcess(100, 1, 1, [3000, 0, 0, 0], 2);
+
+        await expect(sample([CLAUDE], BUSY)).resolves.toStrictEqual({ cpu: { agent: "Claude Code", amount: 25, sessionId: "web-1" } });
+    });
+
+    it("names an idle agent that holds the memory, never for the processor", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+        const idle = { ...CLAUDE, busy: false };
+        const both = { highCpu: true, lowDisk: false, lowMemory: true };
+
+        await addProcess(100, 1, 2 * GIB_IN_KB);
+        await addProcess(200, 1, GIB_IN_KB);
+        await sample([idle, CODEX], both);
+
+        clock = 30_000;
+        await addProcess(100, 1, 2 * GIB_IN_KB, [8000, 0, 0, 0]);
+        await addProcess(200, 1, GIB_IN_KB, [2000, 0, 0, 0]);
+
+        await expect(sample([idle, CODEX], both)).resolves.toStrictEqual({
+            cpu: { agent: "Codex", amount: 17, sessionId: "web-2" },
+            memory: { agent: "Claude Code", amount: 2048, sessionId: "web-1" },
+        });
+    });
+
+    it("names nobody for a share too small to be what the computer is short of", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+        const both = { highCpu: true, lowDisk: false, lowMemory: true };
+
+        // 5% of 16 GiB is 819 MiB; 10% of four cores for 30 seconds is 1200 ticks.
+        await addProcess(100, 1, 800 * 1024);
+        await sample([CLAUDE], both);
+
+        clock = 30_000;
+        await addProcess(100, 1, 800 * 1024, [1100, 0, 0, 0]);
+
+        await expect(sample([CLAUDE], both)).resolves.toStrictEqual({});
+    });
+
+    it("reads the memory of a large tree a batch at a time", async () => {
+        let open = 0;
+        let most = 0;
+        const rows = Array.from({ length: 200 }, (_, index) => {
+            return { cpu: 0, pid: 100 + index, ppid: index === 0 ? 1 : 100 };
+        });
+        const sample = createAgentLoadSampler({
+            cores: 1,
+            cpu: "now",
+            memoryKb: async () => {
+                open += 1;
+                most = Math.max(most, open);
+                await Promise.resolve();
+                open -= 1;
+
+                return 1024;
+            },
+            table: async () => rows,
+            totalMemoryKb: 1024,
+        });
+
+        await expect(sample([CLAUDE], SHORT_OF_MEMORY)).resolves.toMatchObject({ memory: { amount: 200 } });
+        expect(most).toBe(64);
+    });
+
     it("reads nothing while neither warning is raised, and names nobody without a reader, a session or a reading", async () => {
         let reads = 0;
         const reader: ProcessReader = {
@@ -98,6 +224,7 @@ describe("the heaviest coding agent", () => {
 
                 return [{ cpu: 0.5, pid: 100, ppid: 1 }];
             },
+            totalMemoryKb: 1024,
         };
         const sample = createAgentLoadSampler(reader);
 
@@ -131,7 +258,7 @@ describe("the heaviest coding agent", () => {
             { cpu: 1.5, memoryKb: 1024, pid: 101, ppid: 100 },
         ]);
 
-        const sample = createAgentLoadSampler({ cores: 8, cpu: "now", memoryKb: async (row) => row.memoryKb ?? 0, table: async () => rows });
+        const sample = createAgentLoadSampler({ cores: 8, cpu: "now", memoryKb: async (row) => row.memoryKb ?? 0, table: async () => rows, totalMemoryKb: 1024 });
 
         await expect(sample([CLAUDE], { highCpu: true, lowDisk: false, lowMemory: true })).resolves.toStrictEqual({
             cpu: { agent: "Claude Code", amount: 25, sessionId: "web-1" },

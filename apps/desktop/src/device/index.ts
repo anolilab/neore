@@ -1880,7 +1880,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     relay(DEVICE_CHANNEL.loadReport, async () => {
         const warnings = await load.sample();
 
-        return requireTransport().loadReport(warnings, await agentLoad(state.acp?.busyAgentProcesses() ?? [], warnings));
+        return requireTransport().loadReport(warnings, await agentLoad(state.acp?.agentProcesses() ?? [], warnings));
     });
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {

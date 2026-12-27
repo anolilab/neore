@@ -255,18 +255,20 @@ describe("a session", () => {
 
         expect(manager.isWorking()).toBe(false);
 
-        expect(manager.busyAgentProcesses()).toStrictEqual([]);
+        // An idle agent holds its memory: a load warning may still name it.
+        const process = { agentName: expect.any(String), pids: [expect.any(Number)], sessionId: id };
+
+        expect(manager.agentProcesses()).toStrictEqual([{ ...process, busy: false }]);
 
         manager.send(id, "hang");
 
         expect(manager.isWorking()).toBe(true);
-        // Only a session with a running turn can be named by a load warning.
-        expect(manager.busyAgentProcesses()).toStrictEqual([{ agentName: expect.any(String), pids: [expect.any(Number)], sessionId: id }]);
+        expect(manager.agentProcesses()).toStrictEqual([{ ...process, busy: true }]);
 
         await manager.close(id);
 
         expect(manager.isWorking()).toBe(false);
-        expect(manager.busyAgentProcesses()).toStrictEqual([]);
+        expect(manager.agentProcesses()).toStrictEqual([]);
     });
 
     it("still holds the folder of an ended session until its process has exited, and tells the app when it has", async () => {

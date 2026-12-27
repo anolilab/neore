@@ -12804,6 +12804,10 @@ msgstr "Could not stop the message. Stop the reply to keep it out."
 msgid "Could not stop the reply. Please try again."
 msgstr "Could not stop the reply. Please try again."
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Could not stop the reply. Try again in a moment."
+msgstr "Could not stop the reply. Try again in a moment."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "Could not stop the reply. Your message is queued; send it next when you are ready."
@@ -43755,6 +43759,10 @@ msgstr "That project's repositories could not be read, so the task opens without
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "That prompt is no longer available. Pick another."
 msgstr "That prompt is no longer available. Pick another."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "That reply had already ended, so nothing was stopped."
+msgstr "That reply had already ended, so nothing was stopped."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That repository is on a server you have not connected. Connect it in the settings first."
