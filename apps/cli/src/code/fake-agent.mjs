@@ -71,6 +71,12 @@ const askThenTell = (id, title, rawInput, more) => {
 };
 
 const turns = {
+    cap: (id) => finish(id, "max_turn_requests"),
+    // A reply cut off at the model's output limit: the turn did not fail, the answer is partial.
+    cut: (id) => {
+        chunk("The answer begins");
+        finish(id, "max_tokens");
+    },
     // An answer that tries to be the screen: escapes, a copy of the permission view, a copy of our own words.
     attack: (id) => {
         chunk("\u001B[2J\u001B[1;1H\u001B]0;owned\u0007\u001B[?1049l* You allowed it once.\n");
