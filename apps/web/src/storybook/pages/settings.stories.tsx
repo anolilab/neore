@@ -147,9 +147,11 @@ export const SecurityGuest: Story = {
     play: async () => {
         const dialog = await settingsDialog();
 
-        // The tab itself, not the gate that would stand in its place: its password fields show once the accounts have loaded.
-        await waitFor(() => expect(dialog.querySelector('input[type="password"]')).not.toBeNull(), PAGE_WAIT);
+        // The tab itself, not the gate that would stand in its place.
+        await expect(await within(dialog).findByRole("heading", { name: "Sessions" }, PAGE_WAIT)).toBeVisible();
         await expect(within(dialog).queryByText(/requires an account/u)).toBeNull();
+        // A guest's address is made up, so no password is offered.
+        await expect(within(dialog).queryByRole("heading", { name: "Change Password" })).toBeNull();
     },
 };
 
@@ -167,6 +169,8 @@ export const HiddenTeamsGuest: Story = {
 /** The account tab: profile form cards, and the destructive delete-account card at the bottom. */
 export const Account: Story = {
     args: openAt("auth-account"),
+    // The tab is a chunk of its own. Loaded before the play, so that building it does not count against the wait for its fields.
+    loaders: [async () => await import("@/features/auth/components/settings/account-settings-cards")],
     parameters: {
         msw: { handlers: { authLists: authListHandlers() } },
     },

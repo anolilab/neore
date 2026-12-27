@@ -162,7 +162,10 @@ describe("repair: a skill the update set aside", () => {
         const restoreSpy = vi.spyOn(restore, "handler").mockRejectedValue(new Error("restore failed"));
 
         try {
-            await expect(apply(next)).rejects.toThrow();
+            await expect(apply(next)).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: '"e" could not be imported (create failed). Nothing was imported.',
+            });
         } finally {
             createSpy.mockRestore();
             restoreSpy.mockRestore();
@@ -175,7 +178,10 @@ describe("repair: a skill the update set aside", () => {
         const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
         try {
-            await expect(repair(next)).rejects.toThrow();
+            await expect(repair(next)).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: '"e" could not be imported (rate limited). Nothing was imported.',
+            });
         } finally {
             again.mockRestore();
             quiet.mockRestore();

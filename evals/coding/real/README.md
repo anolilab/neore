@@ -29,6 +29,12 @@ tree and in the manifest). When a track's set is retired, publishing it is the o
 Every command runs on this machine, or, when `EVAL_CHECK_IMAGE` names the image built from `../head-to-head/Dockerfile.check`, in a container with **no network**, a read-only root, every capability
 dropped, a time limit inside it and the working copy as its one mount. Tracks A and B **require** the image (`requireImage` in `real.json`): their checks were verified there, for every agent.
 
+**The container's view of the working copy is checked before a command runs.** The working copy is mounted into the check container over a layer that can lag a moment behind the host: a file that the host removed and made again
+under the same name (the check does that with a hidden test that replaces a visible one) was listed and could not be opened by a container started at once, in 16 to 18 of 20 tries (`mount-probe.mjs` measures it; a write in place
+and a wait of a second gave 0 of 20), and `go test` called it `[setup failed] open ...: no such file or directory` with none of the named tests run: it failed a pilot run of an agent that had done nothing wrong. The check now writes a hidden
+file that is already a plain file in place, and `settle` runs a container that must see every hidden file with its hash (and every removed test file gone) before the build gate and before the tests, for up to 30 seconds; when it does
+not, the check ends with exit code 6 and says that it is the check's own mount, not the agent's work.
+
 ## Files
 
 | File                         | What it is                                                                                                                                                                                                                                                 |

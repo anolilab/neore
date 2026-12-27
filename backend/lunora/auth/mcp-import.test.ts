@@ -214,7 +214,7 @@ describe("importing MCP servers as drafts", () => {
         const many = (count: number) =>
             Array.from({ length: count }, (_value, index) => entry(`s${String(index)}`, `https://s${String(index)}.example.com/mcp`));
 
-        await expect(send(many(MAX_IMPORT_SERVERS + 1))).rejects.toThrow();
+        await expect(send(many(MAX_IMPORT_SERVERS + 1))).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.servers") });
         expect(await row()).toBeNull();
 
         const { results } = await send(many(MAX_IMPORT_SERVERS));

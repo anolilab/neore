@@ -87,6 +87,13 @@ vi.mock("@/features/billing/hooks/use-checkout", () => {
         },
     };
 });
+vi.mock("@/features/layout/hooks/use-set-app-language", () => {
+    return {
+        useSetAppLanguage: () => {
+            return { mutate: vi.fn() };
+        },
+    };
+});
 vi.mock("@/features/layout/hooks/use-ui-state", () => {
     return {
         useUserPreferences: () => {

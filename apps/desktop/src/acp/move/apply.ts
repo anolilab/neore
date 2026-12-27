@@ -5,6 +5,7 @@ import type { AcpView } from "../types";
 import type { CreateResult } from "../worktree";
 import { createWorktree, dropEmptyContainer, undoCreatedWorktree, WorktreeRefused } from "../worktree";
 import { folderKey, worktreeKey } from "../worktree-locks";
+import { placesTaken } from "../worktree-registry";
 import type { MoveEntry, SourceLook } from "./enumerate";
 import { parentsOf } from "./enumerate";
 import type { MoveEnvironment, MoveRun } from "./environment";
@@ -257,7 +258,7 @@ const applyHeld = async (request: MoveRequest, env: MoveEnvironment, expiresAt: 
 
         try {
             result = await createWorktree(
-                { ...(first !== undefined && { container: { dev: first.containerDev, ino: first.containerIno } }), folderPath, id, live: siblings.length, ...(prefix !== undefined && { prefix }), signal: stop.signal },
+                { ...(first !== undefined && { container: { dev: first.containerDev, ino: first.containerIno } }), folderPath, id, live: placesTaken(siblings), ...(prefix !== undefined && { prefix }), signal: stop.signal },
                 dependencies,
             );
         } catch (error) {

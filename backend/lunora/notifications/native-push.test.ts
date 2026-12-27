@@ -144,7 +144,10 @@ describe("phone push tokens", () => {
     });
 
     it("refuses a language that is not a language tag", async () => {
-        await expect(call(registerPushDevice, USER, { language: "../etc", platform: "ios", token: PHONE })).rejects.toThrow();
+        await expect(call(registerPushDevice, USER, { language: "../etc", platform: "ios", token: PHONE })).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.language"),
+        });
     });
 
     it("moves the phone to the latest account to register it, so the previous one stops getting its pushes", async () => {
@@ -212,7 +215,10 @@ describe("phone push tokens", () => {
     });
 
     it("refuses a token that is not an Expo push token", async () => {
-        await expect(call(registerPushDevice, USER, { platform: "ios", token: "f".repeat(64) })).rejects.toThrow();
+        await expect(call(registerPushDevice, USER, { platform: "ios", token: "f".repeat(64) })).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.token"),
+        });
     });
 
     it("never keeps a phone row for an account whose deletion started while the registration was on its way", async () => {

@@ -49,6 +49,7 @@ const coreOf = (core: MoveStandIn, folder: string) => {
             worktreeId === undefined ? folder : path.join(path.dirname(folder), `${path.basename(folder)}.neore-worktrees`, worktreeId),
         acpView: () => core.acpView(),
         acpWorktreeRegister: (request: string) => core.acpWorktreeRegister(request),
+        acpWorktreeRemoving: () => true,
         acpWorktreeUnregister: (folderId: string, id: string) => core.acpWorktreeUnregister(folderId, id),
     };
 };

@@ -14,7 +14,9 @@ permissions: {}
 jobs:
     publish:
         name: "Publish PR comment"
-        if: "github.event.workflow_run.event == 'pull_request'"
+        # A cancelled run is mostly one a newer push or the close superseded. One cancelled by hand or by its time limit
+        # gets no comment either.
+        if: "github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'"
         runs-on: "ubuntu-24.04"
         timeout-minutes: 10
         permissions:

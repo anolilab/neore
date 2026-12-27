@@ -17,7 +17,7 @@ import type { SetName } from "./tasks";
 export const ARMS_VARIABLE = "NEORE_AGENT_ARMS";
 
 /** The same list as `Arms::parse` in the device core; `first-party.test.ts` and `agent/arms.rs` both check it against `packages/device-core/tests/common/arms.json`. */
-export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6", "s7", "s10"] as const;
+export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6", "s7", "s10", "s11"] as const;
 
 export type ArmName = (typeof ARM_NAMES)[number];
 
@@ -60,6 +60,14 @@ export const ARMS: Record<ArmName, ArmDeclaration> = {
     s10: {
         judgedAs:
             "not by a reduction bar (it changes nothing while the instruction files stay as they were): success on tasks that edit an instruction file during the run, measured on its own, and whole-set success no lower; turns and tokens are only reported. Never kept without the owner's decision",
+        metrics: METRICS,
+        set: "all",
+    },
+    // S11 lets a message sent while a turn runs reach the model at the next safe point. A run with no message sent mid-turn is exactly as before,
+    // so it is judged on the scenarios that send one, by the final check, never on turns; kept only by the owner's decision.
+    s11: {
+        judgedAs:
+            "not by a reduction bar (a run that sends nothing mid-turn is byte for byte the baseline): the final check of the scenarios that send a message while the agent works, measured on its own, and whole-set success no lower; turns and tokens are only reported. Never kept without the owner's decision",
         metrics: METRICS,
         set: "all",
     },

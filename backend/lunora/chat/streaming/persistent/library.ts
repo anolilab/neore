@@ -15,6 +15,7 @@ import { internal } from "../../../_generated/internal";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../_generated/server";
 import { type HostActivity, hostActivityOf } from "../../../acp/lib/activity";
+import { silentMinutesOf } from "../../../acp/lib/silence";
 import { stopHostTurn } from "../../../acp/lib/finish";
 import { enqueueJob, enqueueJobAfterCommit } from "../../../lib/job-queue";
 import { activeGoalsOf, endActiveGoals, endGoalsOfStream } from "../../goals/rows";
@@ -757,6 +758,7 @@ export const getStreamText = internalQuery
                             }),
                         ),
                     ),
+                    silentMinutes: v.optional(v.number()),
                     tools: v.array(
                         v.object({
                             exit: v.optional(
@@ -863,7 +865,16 @@ export const getStreamText = internalQuery
             // Only the newest report per call goes out, from the chunks of the current reply; a settled stream runs no call.
             if (stream.status === "streaming") {
                 toolProgress = openToolProgress(chunks);
-                hostActivity = stream.producer === "host" ? hostActivityOf(allChunks) : undefined;
+
+                if (stream.producer === "host") {
+                    const silentMinutes = await silentMinutesOf(ctx, stream, allChunks, ctx.now);
+
+                    hostActivity = hostActivityOf(allChunks);
+
+                    if (silentMinutes !== undefined) {
+                        hostActivity = { ...(hostActivity ?? { tools: [] }), silentMinutes };
+                    }
+                }
             }
 
             // A steer delivered whose marker is not written yet (the next step never started: a stop or a failure came

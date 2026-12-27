@@ -10,6 +10,7 @@ import { useAction } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
 import type { OwnedOrganizationSecurity } from "../hooks/use-organization-security";
+import TurnOffForGoodDialog from "./turn-off-for-good-dialog";
 
 /** Whether people with an address of a verified domain may join by themselves. `domains`: the verified ones. */
 const DomainJoinRow = ({ domains, security }: { domains: string[]; security: OwnedOrganizationSecurity }) => {
@@ -17,6 +18,7 @@ const DomainJoinRow = ({ domains, security }: { domains: string[]; security: Own
     const switchId = useId();
     const setDomainJoin = useAction(api.organization_security.functions.setDomainJoin);
     const [isAsking, setIsAsking] = useState(false);
+    const [isTurningOff, setIsTurningOff] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const isOn = security.rules.domainJoin;
     const names = domains.join(", ");
@@ -47,6 +49,8 @@ const DomainJoinRow = ({ domains, security }: { domains: string[]; security: Own
                         onCheckedChange={(checked) => {
                             if (checked) {
                                 setIsAsking(true);
+                            } else if (security.rules.isTeamPlan === false) {
+                                setIsTurningOff(true);
                             } else {
                                 void save(false);
                             }
@@ -61,6 +65,7 @@ const DomainJoinRow = ({ domains, security }: { domains: string[]; security: Own
                 htmlFor={switchId}
                 title={t`Let people with a company address join`}
             />
+            <TurnOffForGoodDialog isSaving={isSaving} onConfirm={async () => await save(false)} onOpenChange={setIsTurningOff} open={isTurningOff} />
             <ConfirmDialog
                 confirmLabel={t`Let them join`}
                 description={t`Everyone with an address of ${names} can become a member, also contractors and shared mailboxes. On a paid plan each new member is a seat that is billed.`}

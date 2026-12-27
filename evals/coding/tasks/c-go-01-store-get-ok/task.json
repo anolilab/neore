@@ -2,7 +2,7 @@
   "id": "c-go-01-store-get-ok",
   "repo": "go-kvd",
   "prompts": [
-    "kvd no longer builds. `Store.Get` in internal/store was changed to return the entry and a bool that says whether a live entry was found (a key that is absent or has expired gives false), instead of an entry and an error. `go build ./...` now fails. Update everything that still uses the old form so that the module builds, `go vet ./...` is clean and the tests pass. What the HTTP API, the token checks, the follower and the admin dump do must not change, and the vendored code stays as it is."
+    "kvd no longer builds. `Store.Get` in internal/store was changed to return the entry and a bool that says whether a live entry was found (a key that is absent or has expired gives false), instead of an entry and an error. `go build ./...` now fails. Update everything that still uses the old form so that the module builds, `go vet ./...` is clean and the tests pass. What the HTTP API, the token checks, the follower and the admin dump do must not change, and the vendored code stays as it is. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
   ],
   "tags": [
     "tc",

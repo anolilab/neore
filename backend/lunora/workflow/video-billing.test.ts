@@ -600,7 +600,7 @@ describe("the clip's reservation against the real ledger", () => {
                     async (ctx: any) =>
                         await ctx.runMutation(reserveGatewayCredits, { costMicrodollars: -1, modelId: PAID, orgId: "org-1", requestId: "r-neg", userId: "u1" }),
                 ),
-            ).rejects.toThrow();
+            ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.costMicrodollars") });
         } finally {
             harness.close();
         }

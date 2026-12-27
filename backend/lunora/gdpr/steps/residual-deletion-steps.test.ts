@@ -269,6 +269,7 @@ describe("residual account-deletion steps", () => {
                 status: "completed",
                 userEmail: "a@example.com",
                 userId: A,
+                userLanguage: "de",
             });
             await ctx.db.insert("gdprAuditLog", {
                 action: "deletion_requested",
@@ -287,6 +288,8 @@ describe("residual account-deletion steps", () => {
 
         expect(requests.find((row) => row.userId === A)).toMatchObject({ userEmail: "" });
         expect(requests.find((row) => row.userId === A)?.errorMessage ?? undefined).toBeUndefined();
+        // The language of the confirmation goes with the address it was for.
+        expect((requests.find((row) => row.userId === A) as { userLanguage?: string }).userLanguage).toBeUndefined();
         expect(requests.find((row) => row.userId === B)).toMatchObject({ userEmail: "b@example.com" });
         expect(audit.map((row) => JSON.parse(row.details))).toStrictEqual([{ requestId: "r1" }]);
     });

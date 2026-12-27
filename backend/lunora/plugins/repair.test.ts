@@ -10,6 +10,11 @@ import { DETACH_PER_CALL, repairRows } from "./repair";
 import { markerFor } from "./logic";
 import { ROOT_SHARD_KEY, runInShard } from "../lib/shard-context";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 const HASH = "d".repeat(64);
 const SLUG = "daily-brief";
@@ -17,11 +22,7 @@ const SLUG = "daily-brief";
 describe("repair", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        // The registry is lazy: a function is registered only once its module has been evaluated.
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

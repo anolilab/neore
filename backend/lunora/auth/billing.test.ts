@@ -51,6 +51,12 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
 });
 
+const teamEnded = vi.hoisted(() => vi.fn(async () => {}));
+
+vi.mock("../billing/team-ended", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../billing/team-ended")>()), queueTeamEndedMail: teamEnded };
+});
+
 const {
     applyCreemSubscription,
     getBillingInfo,
@@ -351,5 +357,76 @@ describe("member credit reads", () => {
 
         await expect(as(OWNER).query(getMemberCredits as never, {} as never)).resolves.toBeNull();
         await expect(as(OWNER).query(listMemberCredits as never, {} as never)).resolves.toEqual([]);
+    });
+});
+
+describe("the mail to owners when Team ends", () => {
+    const apply = async (baseTier: "free" | "pro", creemSubscriptionId = "sub_1") =>
+        await harness.run(
+            async (ctx: any) => await ctx.runMutation(applyCreemSubscription, { baseTier, creemSubscriptionId, referenceId: orgId, subject: "organization" }),
+        );
+
+    beforeEach(() => {
+        teamEnded.mockClear();
+    });
+
+    it("is asked about each change of the organization's tier, with the tier before and after", async () => {
+        await apply("pro");
+        await apply("free");
+
+        expect(teamEnded.mock.calls.map((call) => (call as unknown as [unknown, unknown, { after: string; before: string }])[2])).toEqual([
+            { after: "pro", before: "free" },
+            { after: "free", before: "pro" },
+        ]);
+    });
+
+    it("is not asked again when the webhook repeats: the tier is already free, nothing changes", async () => {
+        await apply("pro");
+        await apply("free");
+        teamEnded.mockClear();
+        await apply("free");
+
+        expect(teamEnded).not.toHaveBeenCalled();
+    });
+
+    it("stores when Team ended, from the webhook and from an administrator alike, and forgets it once Team is back", async () => {
+        const endedAt = async () =>
+            await harness.run(async (ctx: any) => {
+                const organization = await ctx.db.get("organization", orgId);
+
+                return organization?.teamEndedAt;
+            });
+
+        await apply("pro");
+        await apply("free");
+        await expect(endedAt()).resolves.toEqual(expect.any(Number));
+
+        await apply("pro", "sub_2");
+        await expect(endedAt()).resolves.toBeNull();
+
+        await as(PLATFORM_ADMIN).mutation(setOrganizationBillingTier as never, { baseTier: "free", organizationId: orgId } as never);
+        await expect(endedAt()).resolves.toEqual(expect.any(Number));
+    });
+
+    it("is not asked for a person's own Pro", async () => {
+        const userId = await seed(
+            async (db) => await db.insert("user", { createdAt: 1, email: "buyer@example.com", emailVerified: true, name: "Buyer", updatedAt: 1 }),
+        );
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(applyCreemSubscription, { baseTier: "free", creemSubscriptionId: "sub_u", referenceId: userId, subject: "user" }),
+        );
+
+        expect(teamEnded).not.toHaveBeenCalled();
+    });
+
+    it("is asked when a platform administrator ends Team", async () => {
+        await as(PLATFORM_ADMIN).mutation(setOrganizationBillingTier as never, { baseTier: "pro", organizationId: orgId } as never);
+        teamEnded.mockClear();
+        await as(PLATFORM_ADMIN).mutation(setOrganizationBillingTier as never, { baseTier: "free", organizationId: orgId } as never);
+
+        expect(teamEnded).toHaveBeenCalledTimes(1);
+        expect((teamEnded.mock.calls[0] as unknown as [unknown, unknown, { after: string; before: string }])[2]).toEqual({ after: "free", before: "pro" });
     });
 });

@@ -258,7 +258,7 @@ export class ServerAgents {
         }));
     }
 
-    /** Ends what a previous run left running on a server as `interrupted`, whether or not an agent is started this time. */
+    /** Ends what a previous run left on a server, its turns and its sessions (`HostPoster.recover`), whether or not an agent is started this time. */
     public async recover(read: Leftovers[]): Promise<void> {
         await Promise.all(read.map(async ({ poster, turns }) => {
             try {
@@ -474,6 +474,7 @@ export class ServerAgents {
             contextAllowed: () => options.contextAllowed(deviceId),
             finished: options.finished,
             ...guidanceEpoch !== undefined && { guidanceEpoch: () => guidanceEpoch(deviceId) },
+            isLost: (sessionId) => poster.isLost(sessionId),
             log: options.log,
             observer: poster,
             send: (sessionId, text, turnId, context) => {

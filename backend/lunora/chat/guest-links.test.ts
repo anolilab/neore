@@ -233,7 +233,7 @@ describe("a link's route", () => {
 
                 throw new Error("a later step of the lock failed");
             }),
-        ).rejects.toThrow();
+        ).rejects.toThrow("a later step of the lock failed");
 
         // Global storage keeps what a failed shard write did to it; the harness rolls both back, so the delete is counted.
         expect(routeFailures.deletes).toBe(0);

@@ -357,7 +357,7 @@ export class TurnChannel {
             batch.push(next);
             this.pending.shift();
 
-            // A post with a file in it ends there: the backend stores one file per request (it holds the whole file in memory).
+            // A post with a file in it ends there: the backend stores one file per request (hashing and copying a file is a heavy request).
             if (next.kind === "media") {
                 break;
             }

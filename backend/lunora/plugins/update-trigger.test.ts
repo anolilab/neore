@@ -9,6 +9,11 @@ import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./
 import { markerFor } from "./logic";
 import { beginUpdate, detachChild, dropChildLink, failUpdate, removeChild, updateTriggerChild } from "./update-apply";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 // The route table is `.global()` (D1), which the harness cannot store; routing is not under test here.
 const routes = vi.hoisted(() => {
     return { deleted: [] as string[], set: [] as string[] };
@@ -69,10 +74,7 @@ const REVISED = { ...DAILY, cronExpression: "0 10 * * *", name: "Morning summary
 describe("updating a trigger in place", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         routes.deleted.length = 0;
         routes.set.length = 0;
         deleteProbe.fail = false;
@@ -210,10 +212,7 @@ const HOOK = {
 describe("rewriting a trigger of any type", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         routes.deleted.length = 0;
         routes.set.length = 0;
         deleteProbe.fail = false;
@@ -341,7 +340,10 @@ describe("rewriting a trigger of any type", () => {
     it("refuses a webhook template that could render past the prompt limit, as creation does", async () => {
         const { installId, triggerId } = await installedWith(HOOK);
 
-        await expect(rewrite(installId, { ...HOOK, inputTemplate: `{{payload}} ${"{{payload}} ".repeat(400)}` })).rejects.toThrow();
+        await expect(rewrite(installId, { ...HOOK, inputTemplate: `{{payload}} ${"{{payload}} ".repeat(400)}` })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: expect.stringContaining("This Input Template can render to"),
+        });
 
         const [after] = await triggers();
 
@@ -525,7 +527,10 @@ describe("rewriting a trigger of any type", () => {
     it("keeps the old webhook and its route when the replacement cannot be made", async () => {
         const { installId, triggerId } = await installedWith(HOOK);
 
-        await expect(rewrite(installId, { ...DAILY, cronExpression: "not a schedule" })).rejects.toThrow();
+        await expect(rewrite(installId, { ...DAILY, cronExpression: "not a schedule" })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: expect.stringContaining("Schedule must be a 5-field cron expression"),
+        });
 
         const [after] = await triggers();
 

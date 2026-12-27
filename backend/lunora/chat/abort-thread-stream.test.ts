@@ -194,7 +194,10 @@ describe("abortThreadStream", () => {
         const threadId = await runningThread();
         const streamId = await insertPersistentStream(threadId, "streaming");
 
-        await expect(harness.withIdentity({ userId: STRANGER } as never).mutation(threadStopProcedure(), { threadId } as never)).rejects.toThrow();
+        await expect(harness.withIdentity({ userId: STRANGER } as never).mutation(threadStopProcedure(), { threadId } as never)).rejects.toMatchObject({
+            code: "UNAUTHORIZED",
+            message: "Write access denied to this thread",
+        });
 
         expect(await fieldOf(streamId, "status")).toBe("streaming");
         expect(await fieldOf(threadId, "status")).toBe("running");

@@ -145,9 +145,12 @@ const OwnedDomainsCard = ({
         return <CardReadError className={className} classNames={classNames} onRetry={async () => await refetch()} title={t`Company domains`} />;
     }
 
-    const canAdd = security.features !== undefined && (security.features.sso || security.features.domainJoin || security.features.scim);
+    const isTeamPlan = security.rules.isTeamPlan !== false;
+    const isOpen = security.features !== undefined && (security.features.sso || security.features.domainJoin || security.features.scim);
+    // Without Team no domain is added or proved for the first time; one that is listed can be checked again and removed.
+    const canAdd = isOpen && isTeamPlan;
 
-    // A domain that is listed stays in reach when the feature is taken away, so the owner can remove it.
+    // A domain that is listed stays in reach when the feature is taken away, so the owner can remove it. Without Team an empty list is offered in the Security card instead (`security-card.tsx`).
     if (domains === undefined || (domains.length === 0 && !canAdd)) {
         return null;
     }
@@ -180,7 +183,7 @@ const OwnedDomainsCard = ({
             title={t`Company domains`}
         >
             <CardContent>
-                {(security.features?.domainJoin === true || security.rules.domainJoin) && (
+                {((security.features?.domainJoin === true && isTeamPlan) || security.rules.domainJoin) && (
                     <DomainJoinRow domains={domains.filter((domain) => domain.isVerified).map((domain) => domain.domain)} security={security} />
                 )}
                 {domains.map((domain) => (

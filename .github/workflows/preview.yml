@@ -41,7 +41,7 @@ jobs:
         runs-on: "ubuntu-24.04"
         timeout-minutes: 5
         permissions:
-            contents: "read"
+            pull-requests: "read" # to list the pull request's files
         outputs:
             components: ${{ steps.filter.outputs.components }}
         steps:
@@ -50,21 +50,18 @@ jobs:
               with:
                   egress-policy: "audit"
 
-            - name: "Git checkout"
-              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
-              with:
-                  fetch-depth: 0
-                  persist-credentials: false
-
+            # The files of the pull request's own diff, from the API: no checkout, and no files that only `main` changed
+            # since the branch started, which a diff against the base's tip counted and deployed a preview for.
             - id: "filter"
               name: "Match the changed files"
               shell: "bash"
               env:
-                  BASE: "${{ github.event.pull_request.base.sha }}"
-                  HEAD: "${{ github.event.pull_request.head.sha }}"
+                  GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+                  PR_NUMBER: "${{ github.event.pull_request.number }}"
               run: |
-                  changed="$(git diff --name-only "$BASE" "$HEAD")"
-                  if printf '%s\n' "$changed" | grep -Eq '^(packages/ui/src/components/|packages/chat-ui/src/|apps/web/src/components/|apps/web/src/storybook/|apps/web/\.storybook/)|\.stories\.tsx?$'; then
+                  set -euo pipefail
+                  changed="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')"
+                  if grep -Eq '^(packages/ui/src/components/|packages/chat-ui/src/|apps/web/src/components/|apps/web/src/storybook/|apps/web/\.storybook/)|\.stories\.tsx?$' <<< "${changed}"; then
                       echo "components=true" >> "$GITHUB_OUTPUT"
                   else
                       echo "components=false" >> "$GITHUB_OUTPUT"
@@ -196,6 +193,7 @@ jobs:
         timeout-minutes: 30
         environment: "preview"
         permissions:
+            actions: "read" # to see whether a preview was ever deployed
             contents: "read"
             pull-requests: "write"
         steps:
@@ -204,26 +202,55 @@ jobs:
               with:
                   egress-policy: "audit"
 
+            # Most pull requests never had a preview, and destroying one that does not exist took 4 minutes. It is skipped
+            # only when no job of this workflow other than the two below ever got past "skipped" for this branch, so a
+            # deploy that failed or was cancelled part way is still destroyed. If the runs cannot be read, the step fails
+            # and the job is re-run by hand.
+            - id: "deployed"
+              name: "Was a preview ever deployed?"
+              shell: "bash"
+              env:
+                  GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+                  BRANCH: "${{ github.event.pull_request.head.ref }}"
+              run: |
+                  set -euo pipefail
+                  any=false
+                  runs="$(gh api -X GET "repos/${GITHUB_REPOSITORY}/actions/workflows/preview.yml/runs" -f branch="${BRANCH}" -F per_page=100 --paginate --jq '.workflow_runs[].id')"
+                  for run in ${runs}; do
+                      deploys="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs?filter=all&per_page=100" --jq '[.jobs[]
+                          | select(.name != "Did the pull request change a component or Storybook?" and .name != "Destroy the preview")
+                          | select(.conclusion != "skipped")] | length')"
+                      if [[ "${deploys}" != "0" ]]; then
+                          any=true
+                          break
+                      fi
+                  done
+                  echo "any=${any}" >> "$GITHUB_OUTPUT"
+
             # The code that deployed it: the stack's providers and resource list come from
             # `alchemy.run.ts`, and the merge ref of a merged pull request is gone.
             - name: "Git checkout"
+              if: "steps.deployed.outputs.any == 'true'"
               uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
               with:
                   persist-credentials: false
                   ref: "${{ github.event.pull_request.head.sha }}"
 
             - name: "Setup resources and environment"
+              if: "steps.deployed.outputs.any == 'true'"
               uses: "anolilab/workflows/step/setup@253eede9bf0602a89f9ad137fcaacf24c3853419" # v26.1.1
               with:
                   enable-nx-cache: "false" # no Nx in this repo: the cache never hits
                   node-version: "24.24.0"
                   skip-playwright: "true"
             - name: "Generate the Lunora backend code"
+              if: "steps.deployed.outputs.any == 'true'"
               env:
                   NODE_OPTIONS: "--max-old-space-size=4096"
               run: "pnpm --filter @neore/backend run codegen"
 
             - name: "Destroy the Storybook preview"
+              if: "steps.deployed.outputs.any == 'true'"
               env:
                   CI: "true"
                   CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}"
@@ -233,6 +260,7 @@ jobs:
               run: 'pnpm exec alchemy destroy alchemy-storybook.run.ts --stage "$DEPLOY_ENV" --yes'
 
             - name: "Destroy the stage (full stack, for earlier previews)"
+              if: "steps.deployed.outputs.any == 'true'"
               continue-on-error: true
               env:
                   CI: "true"
@@ -245,6 +273,7 @@ jobs:
               run: 'pnpm exec alchemy destroy --stage "$DEPLOY_ENV" --yes'
 
             - name: "Update the comment"
+              if: "steps.deployed.outputs.any == 'true'"
               uses: "actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3" # v9.0.0
               with:
                   script: |

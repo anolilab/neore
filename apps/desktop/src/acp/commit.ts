@@ -111,6 +111,8 @@ export interface GitResult {
     code: number;
     /** Set when git was stopped for printing more than `maxOutputBytes`: the empty `stdout` is then a cut listing, never a short one. */
     overflow?: true;
+    /** The signal that ended git (the system's out-of-memory killer, a `kill`), when it did not exit by itself: its exit code is then no answer of git's. */
+    signal?: string;
     /** What git wrote to its error output, only for a step that asked for it (`GitOptions.stderr`). */
     stderr?: string;
     stdout: string;
@@ -321,9 +323,10 @@ export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input,
                     return;
                 }
 
-                const { code } = error as { code?: unknown };
+                const { code, signal: ended } = error as { code?: unknown; signal?: unknown };
+                const killedBy = typeof ended === "string" && ended !== "" ? { signal: ended } : {};
 
-                resolve({ code: typeof code === "number" ? code : 1, stdout: typeof stdout === "string" ? stdout : "", ...errors });
+                resolve({ code: typeof code === "number" ? code : 1, stdout: typeof stdout === "string" ? stdout : "", ...errors, ...killedBy });
             },
         );
 
