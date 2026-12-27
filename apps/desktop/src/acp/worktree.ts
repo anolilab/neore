@@ -10,7 +10,8 @@
  * git runs through the one runner the commit uses (`commit.ts`), in the environment `isolatedGitEnvironment` builds, with hooks and the
  * file-system monitor off (`HOOKS_OFF`: the hook files and the events these steps can fire), every protocol but https off, and the repository's own config held to the allowlist of `settingsArePlain`.
  * Large-file filters are not run (`GIT_LFS_SKIP_SMUDGE`), submodules are not initialised or looked into, and nothing from the person's folder is
- * copied or run. Every refusal is a fixed phrase: no path and no git line leaves this module, because the phrase may be stored by the backend.
+ * copied or run by this module. A start runs the new checkout's `.neore/setup` afterwards, only once the person approved it (`setup/`).
+ * Every refusal is a fixed phrase: no path and no git line leaves this module, because the phrase may be stored by the backend.
  *
  * A worktree is removed only when it is clean: nothing tracked changed, no untracked file, no ignored file with content outside a folder that a tool
  * makes again (`worktree-contents.ts`), no repository of its own, no merge, rebase or cherry-pick under way, no commit that only this worktree's HEAD holds, and nothing git is told not to report (a file marked skip-worktree or

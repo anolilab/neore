@@ -434,3 +434,8 @@ select {
     color: var(--muted);
     outline: 1px dotted var(--muted);
 }
+
+#acp-setup pre {
+    max-height: 20rem;
+    overflow: auto;
+}

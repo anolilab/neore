@@ -355,6 +355,8 @@ export interface DeviceCore {
     acpSessionRoot: (agentKey: string, folderId: string, worktreeId?: string) => string;
     /** The keyed hash of each approved folder's repository, by folder id (JSON), for the offers of the next manifest. `true` when they are other ones than before. */
     acpSetRepoKeys: (keys: string) => boolean;
+    /** The environment the repository's setup script runs with in a new worktree (JSON), off the calling thread. */
+    acpSetupEnvAsync: (folder: string) => Promise<string>;
     acpSign: (envelope: string, signature: string, outcome: string) => string;
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
     /** The signed result of an `acp_restore` or an `acp_move`: one closed JSON document (a restore's rows or phrase with counts; a move's plan or `ready`). Throws for anything else. */

@@ -357,6 +357,14 @@ export const readHooksHash = (value: unknown): string => {
     return value;
 };
 
+export const readSetupHash = (value: unknown): string => {
+    if (typeof value !== "string" || !SHA256_HEX.test(value)) {
+        throw new Error("device: setup script hash is invalid");
+    }
+
+    return value;
+};
+
 export const readFolder = (value: unknown): string => text(value, "folder", MAX_PATH_CHARS);
 
 export const readPrompt = (value: unknown): string => text(value, "prompt", MAX_PROMPT_CHARS);

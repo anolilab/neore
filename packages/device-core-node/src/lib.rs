@@ -1472,6 +1472,21 @@ impl DeviceCore {
         })
     }
 
+    /// The environment the repository's setup script runs with in the new worktree `folder` (`acp_setup_env`), JSON. Off the calling
+    /// thread: the first answer of a run asks the login shell for its `PATH`.
+    #[napi]
+    pub fn acp_setup_env_async<'env>(
+        &self,
+        env: &'env Env,
+        folder: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            serde_json::to_string(&state.acp_setup_env(&folder)?).map_err(|error| error.to_string())
+        })
+    }
+
     /// The files of an approved folder that tell coding agents to run something by themselves, by their place in the project: what the
     /// question whether to trust it names. Off the calling thread: it reads files.
     #[napi]

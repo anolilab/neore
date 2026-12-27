@@ -40,6 +40,8 @@ describe("every place that turns a session's folder into an approval", () => {
             ["acp/move/apply.ts", 2],
             // A server's approvals are its own list, matched by text: a server has no worktrees here.
             ["acp/servers.ts", 1],
+            // The window's setup-script card names an approved folder by its id; its path is looked up in the core's own list. No session's folder is judged.
+            ["acp/setup/worktree-setup.ts", 1],
             // The tests' stand-in for the core's registry: no app code.
             ["acp/testing/move-core.ts", 2],
             // The removal looks up a registered worktree and the approval of its folder in the core's own list, by the ids the window sent, and whether another worktree of that folder is left.
