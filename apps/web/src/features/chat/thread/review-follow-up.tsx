@@ -24,6 +24,7 @@ import HostDiffViewer from "./host-diff-viewer";
 import ReviewFileNote from "./review-file-note";
 import ReviewKeysHint from "./review-keys-hint";
 import ReviewPath from "./review-path";
+import SideBySideToggle from "./side-by-side-toggle";
 import useTurnState from "./use-turn-state";
 
 /** A file nobody changed is the one to follow up, so it alone stands out. A changed file is no more than that: the comment may still be open. */
@@ -322,6 +323,7 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                         <div onKeyDown={handleReviewPartKey} role="presentation">
                             <div aria-describedby={keysId} aria-label={t`Changed files`} className="flex flex-col gap-6" role="group">
                                 <ReviewKeysHint id={keysId} />
+                                <SideBySideToggle />
                                 {turns.map((turn) => (
                                     <TurnChanges
                                         focusPath={asked?.messageId === turn.messageId ? asked.path : undefined}

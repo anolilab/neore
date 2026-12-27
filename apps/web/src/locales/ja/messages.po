@@ -64,6 +64,7 @@ msgstr "変更後のファイル、{number} 行目"
 msgid "Old file, line {number}"
 msgstr "変更前のファイル、{number} 行目"
 
+#: src/features/chat/thread/side-by-side-toggle.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Side by side, where there is room"
 msgstr "左右に並べる（幅が足りるとき）"

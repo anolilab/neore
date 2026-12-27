@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { numberDiffLines, parseDiffLines, pairDiffLines } from "./pull-request-diff";
+import { classifyPatch } from "./patch-lines";
+import { numberDiffLines, pairDiffLines, pairPatchLines, parseDiffLines } from "./pull-request-diff";
 
 describe("parseDiffLines", () => {
     it("tags each line of a patch", () => {
@@ -93,5 +94,13 @@ describe("pairDiffLines", () => {
         expect(pairDiffLines(numberDiffLines(patch.join("\n")))).toEqual(
             rows.map((row) => (Array.isArray(row) ? { new: row[1] as number | null, old: row[0] as number | null } : row)),
         );
+    });
+});
+
+describe("pairPatchLines", () => {
+    it("pairs an agent's patch, with its headers across both sides", () => {
+        const patch = ["diff --git a/a b/a", "@@ -1,2 +1,2 @@", " same", "-old", "\\ No newline at end of file", "+new"].join("\n");
+
+        expect(pairPatchLines(classifyPatch(patch))).toEqual([{ full: 0 }, { full: 1 }, { new: 2, old: 2 }, { new: 5, old: 3 }, { new: null, old: 4 }]);
     });
 });
