@@ -179,10 +179,36 @@ describe("the thread variables section", () => {
             variables: [{ name: "client", value: "Ada Lovelace" }],
         });
         expect(rows.find((row) => row["threadId"] === "chat-2")).toMatchObject({ truncated: ["variables"] });
-        expect(rows.find((row) => row["threadId"] === "chat-2")?.["variables"]).toHaveLength(100);
+        // Every entry is still there, each value cut to the same share: the row's own bytes were the only limit.
+        expect(rows.find((row) => row["threadId"] === "chat-2")?.["variables"]).toHaveLength(150);
         expect(text).not.toContain("ADMIN-MARK-SENTINEL");
         expect(text).not.toContain("OTHER-PERSON-SENTINEL");
         expect(text).not.toContain(USER);
+    });
+});
+
+describe("the thread variables section and values that fit", () => {
+    it("keeps whole a hundred values of 300 characters, and one of 5,000 beside 29 short ones, with nothing marked as cut", async () => {
+        const hundred = Array.from({ length: 100 }, (_unused, index) => {
+            return { name: `v_${String(index)}`, value: "v".repeat(300) };
+        });
+        const mixed = [
+            ...Array.from({ length: 29 }, (_unused, index) => {
+                return { name: `s_${String(index)}`, value: "short" };
+            }),
+            { name: "long", value: "L".repeat(5000) },
+        ];
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadVariables", { threadId: "chat-hundred", updatedAt: 1, userId: USER, variables: hundred });
+            await ctx.db.insert("threadVariables", { threadId: "chat-mixed", updatedAt: 2, userId: USER, variables: mixed });
+        });
+        await store("threadVariables");
+
+        const { rows } = stored("threadVariables");
+
+        expect(rows.find((row) => row["threadId"] === "chat-hundred")).toStrictEqual({ threadId: "chat-hundred", updatedAt: 1, variables: hundred });
+        expect(rows.find((row) => row["threadId"] === "chat-mixed")).toStrictEqual({ threadId: "chat-mixed", updatedAt: 2, variables: mixed });
     });
 });
 
