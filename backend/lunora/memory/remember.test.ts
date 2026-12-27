@@ -226,6 +226,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     harness.close();
     generateText.mockReset();
     embedMany.mockClear();
@@ -441,6 +442,9 @@ describe(rememberFactFor, () => {
     });
 
     it("confirms a memory that already holds the fact instead of adding one", async () => {
+        const now = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now, toFake: ["Date"] });
         answer([{ memory: "User is vegan", quote: "I'm vegan" }]);
 
         const ids = await setUp();
@@ -454,7 +458,7 @@ describe(rememberFactFor, () => {
         const rows = await memories();
 
         expect(rows).toHaveLength(1);
-        expect(rows[0]?.lastConfirmedAt).toBeGreaterThan(1);
+        expect(rows[0]?.lastConfirmedAt).toBe(now);
     });
 
     it("confirms in the write a row that holds the fact's text, which the action's dedup did not pick", async () => {

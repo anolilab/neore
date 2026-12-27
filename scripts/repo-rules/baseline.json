@@ -622,22 +622,13 @@
         "services/llm-gateway/AGENTS.md": 1
     },
     "loose-timestamp-bound": {
-        "apps/desktop/src/acp/worktree-sweep.test.ts": 1,
-        "backend/deploy-migrations.test.ts": 1,
         "backend/lunora/acp/ingest.test.ts": 1,
         "backend/lunora/acp/send-context.test.ts": 1,
-        "backend/lunora/chat/execute.interrupted.test.ts": 5,
-        "backend/lunora/chat/lib/headless-run.test.ts": 1,
-        "backend/lunora/chat/message-rate-limit.test.ts": 1,
-        "backend/lunora/memory/extract.organization-scope.test.ts": 1,
-        "backend/lunora/memory/remember.test.ts": 1,
-        "backend/lunora/plugins/update-early-removal.test.ts": 1,
         "backend/lunora/projects/functions.rule-files.test.ts": 2,
         "backend/lunora/source-control/pr-watch-poll.test.ts": 6,
         "backend/lunora/source-control/pr-watch-wake.test.ts": 2,
         "backend/lunora/source-control/review-drafts.test.ts": 1,
-        "backend/lunora/sub-agents/host-workers.test.ts": 1,
-        "services/llm-gateway/src/__tests__/video-render.test.ts": 1
+        "backend/lunora/sub-agents/host-workers.test.ts": 1
     },
     "real-delay-in-test": {
         "apps/desktop/src/acp/changes.test.ts": 1,
