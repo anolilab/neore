@@ -204,7 +204,7 @@ const TimedAllows: FC<TimedAllowsProps> = ({ grants, isRevoking, onRevoke }) => 
 
     return (
         <SettingsCard
-            description={t`These tools run without asking until the time shown. Revoke one to be asked again from your next message.`}
+            description={t`These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name.`}
             title={t`Allowed for a limited time`}
         >
             {active.map(([key, expiresAt]) => {

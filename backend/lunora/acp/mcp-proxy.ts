@@ -20,7 +20,7 @@ import { internal } from "../_generated/internal";
 import { selectionKeeps, selectionServerKey } from "../bots/tool-selectors";
 import { GrantSignedOutError } from "../chat/lib/mcp-auth-retry";
 import type { ListedMcpTool, SDKClient } from "../chat/lib/mcp-client";
-import { MAX_TOOL_LIST_PAGES, withOperationTimeout, withServerClient } from "../chat/lib/mcp-client";
+import { callServerTool, MAX_TOOL_LIST_PAGES, withOperationTimeout, withServerClient } from "../chat/lib/mcp-client";
 import { fingerprintMcpTool } from "../chat/lib/mcp-tool-fingerprint";
 import { isMcpToolVisibleTo } from "../chat/lib/mcp-tool-visibility";
 import type { MCPServerConfig } from "../chat/lib/mcp-tools";
@@ -205,7 +205,7 @@ const isRefusedAtTheDoor = (error: unknown): boolean => {
 const callOnce = async (client: SDKClient, { arguments: input, tool }: Extract<HostMcpRequest, { request: "call" }>) => {
     try {
         // The SDK's own deadline is shorter than a slow tool takes.
-        return await client.callTool({ arguments: input, name: tool }, undefined, { timeout: CALL_DEADLINE_MS });
+        return await callServerTool(client, { arguments: input, name: tool }, { timeout: CALL_DEADLINE_MS });
     } catch (error: unknown) {
         // The status is what `isUnauthorizedError` reads first; the SDK keeps it as `code`, which it does not.
         throw isRefusedAtTheDoor(error) ? Object.assign(new Error("refused"), { status: 401 }) : new CallFailedError("the call failed");

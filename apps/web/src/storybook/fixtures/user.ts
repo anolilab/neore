@@ -96,6 +96,8 @@ export const userFixtures = (
         }),
         lunora(api.auth.functions.updateAIUserPreferences, (patch) => {
             preferencesRow = { ...preferencesRow, ...(patch as Partial<Preferences>) };
+
+            return { endedAllows: [] };
         }),
         lunora(api.auth.functions.updateUserSettings, (patch) => {
             settingsRow = { ...settingsRow, ...(patch as Partial<Settings>) };

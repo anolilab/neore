@@ -52,25 +52,42 @@ vi.mock("./mcp-tools", () => {
         getMCPTools: async (servers: { name: string; url: string }[]) => {
             connected.push(servers.map((server) => server.name));
 
-            const all: [string, { endpoint: string; permissionOwner: string; protocol: string; serverName: string; toolName: string; url: string }][] = [
+            const all: [string, { endpoint: string; key: string; protocol: string; serverName: string; source: "mcp"; toolName: string; url: string }][] = [
                 [
                     "mcp_docs__read",
                     {
                         endpoint: DOCS_URL,
-                        permissionOwner: `Docs (renamed)@${"0".repeat(32)}`,
+                        key: `mcp:Docs (renamed)@${"0".repeat(32)}:read`,
                         protocol: "http",
                         serverName: "Docs (renamed)",
+                        source: "mcp",
                         toolName: "read",
                         url: DOCS_URL,
                     },
                 ],
                 [
                     "mcp_mail__send",
-                    { endpoint: MAIL_URL, permissionOwner: `mail@${"0".repeat(32)}`, protocol: "http", serverName: "mail", toolName: "send", url: MAIL_URL },
+                    {
+                        endpoint: MAIL_URL,
+                        key: `mcp:mail@${"0".repeat(32)}:send`,
+                        protocol: "http",
+                        serverName: "mail",
+                        source: "mcp",
+                        toolName: "send",
+                        url: MAIL_URL,
+                    },
                 ],
                 [
                     "mcp_new__ping",
-                    { endpoint: NEW_URL, permissionOwner: `new@${"0".repeat(32)}`, protocol: "http", serverName: "new", toolName: "ping", url: NEW_URL },
+                    {
+                        endpoint: NEW_URL,
+                        key: `mcp:new@${"0".repeat(32)}:ping`,
+                        protocol: "http",
+                        serverName: "new",
+                        source: "mcp",
+                        toolName: "ping",
+                        url: NEW_URL,
+                    },
                 ],
             ];
             const small = all.filter(([, source]) => servers.some((server) => server.url === source.url));
@@ -84,7 +101,7 @@ vi.mock("./mcp-tools", () => {
                                 .toLowerCase()
                                 .replaceAll(/[^a-z0-9]+/gu, "_")
                                 .replaceAll(/^_|_$/gu, "")}__tool${String(index)}`,
-                            { ...source, toolName: `tool${String(index)}` },
+                            { ...source, key: `${source.key}${String(index)}`, toolName: `tool${String(index)}` },
                         ] as const,
                 ),
             );
