@@ -79,6 +79,7 @@ import { E2B_API_KEY } from "../../env";
 import type { StoredOAuthClient } from "../../connectors/lib/grant-runtime";
 import { revokeStoredGrant } from "../../connectors/lib/grant-runtime";
 import { BATCH, deleteOneByOne, type BatchResult, full } from "../batch";
+import { queueOrganizationOfErasedMember } from "./organization-of-erased-member";
 import { forgetMessengerCredentials } from "../../messenger/lib/forget";
 import { FETCH_TIMEOUT_SHORT_MS, fetchWithDeadline } from "../../lib/fetch-timeout";
 import { gdprLogger } from "../../lib/logger";
@@ -535,6 +536,14 @@ export const deleteUserIdentity = internalMutation
 
                 await (action === "cancel" ? queueOrganizationBillingCancel(organizationId, false) : queueSeatSync(organizationId));
             }),
+        );
+
+        // An organization this person was a member of may have no member left: it goes too, unless something else is its future
+        // (`organization-of-erased-member.ts`). Each look re-reads, so a batch retry queues it again harmlessly.
+        await Promise.all(
+            [...new Set(identity.members.map((member) => member.organizationId))].map(
+                async (organizationId) => await queueOrganizationOfErasedMember(organizationId),
+            ),
         );
 
         if (hasMore) {

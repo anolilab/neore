@@ -501,13 +501,48 @@ describe("residual account-deletion steps on D1", () => {
         jobsQueueMessages.length = 0;
         await drainHandler(deleteUserIdentity, context, { userEmail: "a@example.com", userId: A });
 
-        const queued = new Map(jobsQueueMessages.map(({ body }) => [JSON.stringify(body.args), body.functionPath]));
+        const queued = new Map(
+            jobsQueueMessages
+                .filter(({ body }) => !body.functionPath.startsWith("gdpr_steps_organization_of_erased_member:"))
+                .map(({ body }) => [JSON.stringify(body.args), body.functionPath]),
+        );
 
         expect(queued.get(JSON.stringify({ erase: false, referenceId: "oPaid" }))).toBe("billing_gdpr:cancelBilling");
         expect(queued.get(JSON.stringify({ erase: false, referenceId: "oGone" }))).toBe("billing_gdpr:cancelBilling");
         expect(queued.get(JSON.stringify({ erase: false, referenceId: "oLast" }))).toBe("billing_gdpr:cancelBilling");
         expect(queued.get(JSON.stringify({ organizationId: "oShared" }))).toBe("billing_seats:syncTeamSeats");
         expect(queued.has(JSON.stringify({ referenceId: "oShared" }))).toBe(false);
+    });
+
+    it("queues a look at each organization A was a member of, and at none A only paid for", async () => {
+        const { context } = d1Facade({
+            member: [
+                { organizationId: "oLast", userId: A },
+                { organizationId: "oShared", userId: A },
+                { organizationId: "oShared", userId: B },
+                { organizationId: "oOther", userId: B },
+            ],
+            organization: [
+                { _id: "oLast", name: "Last" },
+                { _id: "oShared", name: "Shared" },
+                { _id: "oOther", name: "Other" },
+                { _id: "oGone", creemPurchaserId: A, name: "Gone" },
+            ],
+            user: [
+                { _id: A, email: "a@example.com" },
+                { _id: B, email: "b@example.com" },
+            ],
+        });
+
+        jobsQueueMessages.length = 0;
+        await drainHandler(deleteUserIdentity, context, { userEmail: "a@example.com", userId: A });
+
+        const looked = jobsQueueMessages
+            .filter(({ body }) => body.functionPath === "gdpr_steps_organization_of_erased_member:eraseOrganizationOfErasedMember")
+            .map(({ body }) => body.args?.["organizationId"])
+            .toSorted();
+
+        expect(looked).toStrictEqual(["oLast", "oShared"]);
     });
 
     it("purges A's document history past one batch and keeps B's", async () => {

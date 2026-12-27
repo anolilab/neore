@@ -1,0 +1,449 @@
+/**
+ * The organization of an erased account: it goes when nobody and nothing else is its future, and stays, with a code and nothing more in the
+ * log, when something is. The job runs after the person's member rows are gone, so every case below starts from an organization with none.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { harnessWithSqlite } from "../../../test/better-auth-dates";
+import { jobsQueueMessages } from "../../../test/stubs/cloudflare-workers";
+import { queueOrganizationErasure } from "../../auth/organization-erasure";
+import { claimFence } from "../../lib/claim-once";
+import schema from "../../schema";
+import { eraseOrganizationOfErasedMember, SUBSCRIPTION_LOOKS_MS } from "./organization-of-erased-member";
+
+const { info, warn } = vi.hoisted(() => {
+    return { info: vi.fn(), warn: vi.fn() };
+});
+
+vi.mock("../../lib/logger", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../../lib/logger")>();
+
+    return {
+        ...original,
+        logger: { ...original.logger, scope: () => ({ debug: () => undefined, error: () => undefined, info, warn }) },
+    };
+});
+
+const ORG = "org-1";
+const OTHER_ORG = "org-2";
+const DAY_MS = 24 * 3_600_000;
+const SELF = "gdpr_steps_organization_of_erased_member:eraseOrganizationOfErasedMember";
+
+type Context = { db: Record<string, any> } & Record<string, any>;
+
+const handler = (eraseOrganizationOfErasedMember as unknown as { handler: (context: object, args: object) => Promise<null> }).handler;
+
+describe("the organization of an erased account", () => {
+    let harness: ReturnType<typeof lunoraTest>;
+    let sqlite: ReturnType<typeof harnessWithSqlite>["sqlite"];
+
+    const run = async <T>(callback: (ctx: Context) => Promise<T>): Promise<T> => await harness.run(callback as never);
+    const job = async (args: { attempt?: number; organizationId?: string } = {}, wrap?: (ctx: Context) => Context) => {
+        await run(async (ctx) => await handler(wrap ? wrap(ctx) : ctx, { organizationId: ORG, ...args }));
+    };
+    const organizations = async () => {
+        const { page } = await run(async (ctx) => await ctx.db.organization.findMany({ where: {} }));
+
+        return page as Record<string, unknown>[];
+    };
+    const seed = async (table: string, row: Record<string, unknown>) => {
+        await run(async (ctx) => {
+            await ctx.db.insert(table, row);
+        });
+    };
+    const seedOrganization = async (id: string, fields: Record<string, unknown> = {}) => {
+        await run(async (ctx) => {
+            await ctx.db.insert(
+                "organization",
+                { _id: id, billingEmail: "billing@acme.example", createdAt: 1000, name: `Name of ${id}`, ownerId: "user-gone", slug: id, ...fields },
+                { allowExplicitId: true },
+            );
+        });
+    };
+    const invitation = async (status: string, expiresAt: number, organizationId = ORG) => {
+        await seed("invitation", { email: `${status}@example.com`, expiresAt, inviterId: "user-gone", organizationId, status });
+    };
+    const subscriptionRow = (state: string, provider = "creem") => {
+        return {
+            cancelAtPeriodEnd: false,
+            createdAt: 1,
+            priceId: "price",
+            provider,
+            providerSubscriptionId: `sub-${state}`,
+            quantity: 1,
+            referenceId: ORG,
+            state,
+            updatedAt: 1,
+        };
+    };
+    const subscription = async (state: string, provider = "creem") => {
+        await seed("payment_subscriptions", subscriptionRow(state, provider));
+    };
+    /** What queueing the removal of an organization's rows queues, read once from the function itself. */
+    const removalJobs = async (): Promise<string[]> => {
+        jobsQueueMessages.length = 0;
+        await queueOrganizationErasure("probe");
+
+        const paths = jobsQueueMessages.map((message) => message.body.functionPath);
+
+        jobsQueueMessages.length = 0;
+
+        return paths;
+    };
+    const queuedPaths = () => jobsQueueMessages.map((message) => message.body.functionPath);
+
+    beforeEach(() => {
+        jobsQueueMessages.length = 0;
+        info.mockClear();
+        warn.mockClear();
+        ({ harness, sqlite } = harnessWithSqlite(schema));
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    it("deletes the organization and queues everything that belongs to it, once, and a look to make sure", async () => {
+        const removal = await removalJobs();
+
+        await seedOrganization(ORG);
+        await seedOrganization(OTHER_ORG);
+        await seed("member", { createdAt: 1, organizationId: OTHER_ORG, role: "owner", userId: "user-kept" });
+
+        await job();
+
+        expect((await organizations()).map((row) => row["_id"])).toStrictEqual([OTHER_ORG]);
+        expect(queuedPaths()).toStrictEqual([...removal, SELF]);
+        expect(jobsQueueMessages.at(-1)).toMatchObject({ body: { args: { attempt: 0, organizationId: ORG } }, delaySeconds: 3600 });
+        expect(
+            jobsQueueMessages.slice(0, -1).every((message) => message.body.args?.["organizationId"] === ORG || message.body.args?.["referenceId"] === ORG),
+        ).toBe(true);
+    });
+
+    it("leaves what a former member filed under it, theirs and open to them", async () => {
+        await seedOrganization(ORG);
+        await seed("threads", { organizationId: ORG, status: "active", userId: "user-gone" });
+        await seed("projects", { createdAt: 1, organizationId: ORG, title: "Plan", userId: "user-gone" });
+
+        await job();
+
+        expect(await organizations()).toHaveLength(0);
+
+        const { threads, projects } = await run(async (ctx) => {
+            return {
+                projects: (await ctx.db.projects.findMany({ where: { userId: "user-gone" } })).page,
+                threads: (await ctx.db.threads.findMany({ where: { userId: "user-gone" } })).page,
+            };
+        });
+
+        expect(threads).toMatchObject([{ organizationId: ORG, userId: "user-gone" }]);
+        expect(projects).toMatchObject([{ organizationId: ORG, title: "Plan", userId: "user-gone" }]);
+    });
+
+    it("keeps it while somebody else is a member", async () => {
+        await seedOrganization(ORG);
+        await seed("member", { createdAt: 1, organizationId: ORG, role: "member", userId: "user-kept" });
+
+        await job();
+
+        expect(await organizations()).toHaveLength(1);
+        expect(jobsQueueMessages).toHaveLength(0);
+        expect(info).toHaveBeenCalledWith("Kept the organization of an erased account", { code: "has_member", organizationId: ORG });
+    });
+
+    describe("an invitation", () => {
+        it.each(["pending", "accepted"])(
+            "that is %s and has not run out keeps it, and it is looked at again just after the invitation runs out",
+            async (status) => {
+                await seedOrganization(ORG);
+                await invitation(status, Date.now() + 2 * 3_600_000);
+
+                await job();
+
+                expect(await organizations()).toHaveLength(1);
+                expect(jobsQueueMessages).toMatchObject([
+                    { body: { args: { attempt: 0, organizationId: ORG }, functionPath: SELF }, delaySeconds: expect.any(Number) },
+                ]);
+
+                const seconds = jobsQueueMessages[0]?.delaySeconds ?? 0;
+
+                expect(seconds).toBeGreaterThan(2 * 3600);
+                expect(seconds).toBeLessThanOrEqual(2 * 3600 + 62);
+                expect(info).toHaveBeenCalledWith("Kept the organization of an erased account", { code: "open_invitation", organizationId: ORG });
+            },
+        );
+
+        it("that runs out in a week is looked at in half a day, and then again", async () => {
+            await seedOrganization(ORG);
+            await invitation("pending", Date.now() + 7 * DAY_MS);
+
+            await job();
+
+            expect(jobsQueueMessages[0]?.delaySeconds).toBe(43_200);
+        });
+
+        it.each(["canceled", "rejected"])("that is %s does not keep it", async (status) => {
+            await seedOrganization(ORG);
+            await invitation(status, Date.now() + DAY_MS);
+
+            await job();
+
+            expect(await organizations()).toHaveLength(0);
+        });
+
+        it("that has run out does not keep it, accepted or not", async () => {
+            await seedOrganization(ORG);
+            await invitation("pending", Date.now() - 1000);
+            await invitation("accepted", Date.now() - 1000);
+
+            await job();
+
+            expect(await organizations()).toHaveLength(0);
+        });
+    });
+
+    describe("somebody who may still join", () => {
+        const scimPerson = async (fields: Record<string, unknown> = {}) => {
+            await seed("scimUsers", {
+                active: true,
+                address: "someone@acme.example",
+                createdAt: 1,
+                domain: "acme.example",
+                organizationId: ORG,
+                updatedAt: 1,
+                userName: "someone",
+                userNameKey: "someone",
+                ...fields,
+            });
+        };
+        const domain = async (verified: boolean) => {
+            await seed("organizationDomains", {
+                createdAt: 1,
+                domain: "acme.example",
+                organizationId: ORG,
+                token: "t",
+                ...(verified && { verifiedAt: 1, verifiedDomain: "acme.example" }),
+            });
+        };
+        const rules = async (domainJoin: boolean) => {
+            await seed("organizationSecurity", { domainJoin, organizationId: ORG, revision: 1, updatedAt: 1 });
+        };
+
+        it("an active person of its directory keeps it, with no look later", async () => {
+            await seedOrganization(ORG);
+            await scimPerson();
+
+            await job();
+
+            expect(await organizations()).toHaveLength(1);
+            expect(jobsQueueMessages).toHaveLength(0);
+            expect(info).toHaveBeenCalledWith("Kept the organization of an erased account", { code: "pending_joiner", organizationId: ORG });
+        });
+
+        it("an open domain keeps it, with no look later", async () => {
+            await seedOrganization(ORG);
+            await domain(true);
+            await rules(true);
+
+            await job();
+
+            expect(await organizations()).toHaveLength(1);
+            expect(jobsQueueMessages).toHaveLength(0);
+        });
+
+        it.each([
+            ["a person of its directory who is off", () => scimPerson({ active: false })],
+            ["a person of its directory who was deleted", () => scimPerson({ deletedAt: 5 })],
+            [
+                "a domain that is open but was never proved",
+                async () => {
+                    await domain(false);
+                    await rules(true);
+                },
+            ],
+            [
+                "a proved domain that is not open",
+                async () => {
+                    await domain(true);
+                    await rules(false);
+                },
+            ],
+        ])("%s does not keep it", async (_name, setUp) => {
+            await seedOrganization(ORG);
+            await setUp();
+
+            await job();
+
+            expect(await organizations()).toHaveLength(0);
+        });
+    });
+
+    describe("a Team plan", () => {
+        it.each(["active", "past_due", "paused", "trialing"])("that is %s keeps it, and it is looked at again after an hour", async (state) => {
+            await seedOrganization(ORG);
+            await subscription(state);
+
+            await job();
+
+            expect(await organizations()).toHaveLength(1);
+            expect(jobsQueueMessages).toMatchObject([{ body: { args: { attempt: 1, organizationId: ORG }, functionPath: SELF }, delaySeconds: 3600 }]);
+            expect(info).toHaveBeenCalledWith("Kept the organization of an erased account", { code: "live_subscription", organizationId: ORG });
+        });
+
+        it("waits longer each time, five times in about two days, and then stops with a warning of the organization and the code", async () => {
+            await seedOrganization(ORG);
+            await subscription("active");
+
+            const seconds: number[] = [];
+
+            for (let attempt = 0; attempt < SUBSCRIPTION_LOOKS_MS.length; attempt += 1) {
+                jobsQueueMessages.length = 0;
+                await job({ attempt });
+                seconds.push(jobsQueueMessages[0]?.delaySeconds ?? 0);
+            }
+
+            expect(seconds).toStrictEqual(SUBSCRIPTION_LOOKS_MS.map((ms) => ms / 1000));
+            expect(SUBSCRIPTION_LOOKS_MS.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThan(1.5 * DAY_MS);
+            expect(warn).not.toHaveBeenCalled();
+
+            jobsQueueMessages.length = 0;
+            await job({ attempt: SUBSCRIPTION_LOOKS_MS.length });
+
+            expect(jobsQueueMessages).toHaveLength(0);
+            expect(await organizations()).toHaveLength(1);
+            expect(warn).toHaveBeenCalledOnce();
+            expect(warn.mock.calls[0]?.[1]).toStrictEqual({ code: "live_subscription", organizationId: ORG });
+        });
+
+        it.each([
+            ["one that ended", () => subscription("canceled")],
+            ["one of another provider", () => subscription("active", "other")],
+        ])("%s does not keep it", async (_name, setUp) => {
+            await seedOrganization(ORG);
+            await setUp();
+
+            await job();
+
+            expect(await organizations()).toHaveLength(0);
+        });
+    });
+
+    describe("the row", () => {
+        it("is erased although better-auth wrote its date as text", async () => {
+            await seedOrganization(ORG);
+            sqlite.prepare('UPDATE "organization" SET "createdAt" = ? WHERE id = ?').run(new Date(1000).toISOString(), ORG);
+
+            await job();
+
+            expect(await organizations()).toHaveLength(0);
+        });
+
+        it("that holds a date that reads as no time stays where it is, and nothing is queued", async () => {
+            await seedOrganization(ORG);
+            sqlite.prepare('UPDATE "organization" SET "createdAt" = ? WHERE id = ?').run("not a time", ORG);
+
+            await job();
+
+            expect(await organizations()).toHaveLength(1);
+            expect(jobsQueueMessages).toHaveLength(0);
+            expect(info).toHaveBeenCalledWith("Kept the organization of an erased account", { code: "unreadable_row", organizationId: ORG });
+        });
+    });
+
+    describe("somebody who appears after the checks", () => {
+        /** A context whose delete of the organization is followed by `then`: what a run that was not alone would see. */
+        const afterDelete = (then: (ctx: Context) => Promise<void>) => (ctx: Context) => {
+            const db = Object.create(ctx.db, {
+                delete: {
+                    value: async (table: string, id: string) => {
+                        await ctx.db.delete(table, id);
+
+                        if (table === "organization") {
+                            await then(ctx);
+                        }
+                    },
+                },
+            });
+
+            return { ...ctx, db };
+        };
+
+        it("who joins puts the row back as it was, with its id, and queues nothing", async () => {
+            await seedOrganization(ORG);
+
+            const [before] = await organizations();
+
+            await job(
+                {},
+                afterDelete(async (ctx) => {
+                    await ctx.db.insert("member", { createdAt: 2, organizationId: ORG, role: "member", userId: "user-late" });
+                }),
+            );
+
+            const [after] = await organizations();
+
+            expect(after).toStrictEqual(before);
+            expect(jobsQueueMessages).toHaveLength(0);
+            expect(info).toHaveBeenCalledWith("Kept the organization of an erased account", { code: "joined_meanwhile", organizationId: ORG });
+        });
+
+        it("whose Team plan bills puts the row back too", async () => {
+            await seedOrganization(ORG);
+
+            await job(
+                {},
+                afterDelete(async (ctx) => {
+                    await ctx.db.insert("payment_subscriptions", subscriptionRow("active"));
+                }),
+            );
+
+            expect(await organizations()).toHaveLength(1);
+            expect(jobsQueueMessages).toHaveLength(0);
+        });
+
+        it("who joins an organization better-auth wrote with a text date still finds it, with the date as a number", async () => {
+            await seedOrganization(ORG);
+            sqlite.prepare('UPDATE "organization" SET "createdAt" = ? WHERE id = ?').run(new Date(1000).toISOString(), ORG);
+
+            await job(
+                {},
+                afterDelete(async (ctx) => {
+                    await ctx.db.insert("member", { createdAt: 2, organizationId: ORG, role: "member", userId: "user-late" });
+                }),
+            );
+
+            expect(await organizations()).toMatchObject([{ _id: ORG, createdAt: 1000, name: `Name of ${ORG}` }]);
+        });
+    });
+
+    describe("a run that finds the row gone, or another run in the middle", () => {
+        it("queues what belongs to the organization again, because the run that deleted it may have stopped before it did", async () => {
+            const removal = await removalJobs();
+
+            await job();
+
+            expect(queuedPaths()).toStrictEqual(removal);
+        });
+
+        it("does nothing while another run holds the organization, and looks again once that claim has run out", async () => {
+            await seedOrganization(ORG);
+            await run(async (ctx) => await claimFence(ctx as never, "organization-erase", ORG, { ttlMs: 300_000 }));
+
+            await job();
+
+            expect(await organizations()).toHaveLength(1);
+            expect(jobsQueueMessages).toMatchObject([{ body: { functionPath: SELF }, delaySeconds: 301 }]);
+        });
+
+        it("lets go of its claim, so the next look can run", async () => {
+            await seedOrganization(ORG);
+            await seed("member", { createdAt: 1, organizationId: ORG, role: "member", userId: "user-kept" });
+
+            await job();
+            await job();
+
+            expect(info).toHaveBeenCalledTimes(2);
+        });
+    });
+});

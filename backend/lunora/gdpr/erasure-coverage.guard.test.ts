@@ -263,20 +263,14 @@ const ACCOUNT_KEPT: Record<string, string> = {
     gdprRequests:
         "the record that the erasure happened: address, language of the confirmation mail, error text and file are removed (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
     jwks: "the server's signing keys",
-    organizationAuditEvents: "the organization's own log: the person's id is replaced by a marker (`organization-security/audit-gdpr.ts#anonymiseAuditEvents`)",
     payment_events: "the payment provider's event ids, kept to refuse a replay",
     playgroundApiKeys: "a name list of the shared playground's keys",
     rateLimit: "the auth rate limiter's counters, swept on expiry (`auth/rate-limit-sweep.ts`)",
-    team: "an organization's, not a person's: removed with its organization (`auth/organization-teams-erase.ts`) or on its own (`auth/team.ts#deleteTeam`)",
-    teamSettings:
-        "a team's model list, no person in it: removed with its team (`auth/team.ts#deleteTeam`) or its organization (`auth/organization-teams-erase.ts`)",
     verification: "better-auth's one-time tokens: no column names a person, so they leave on expiry (`auth/verification-sweep.ts`), hourly",
 };
 
 /** Known gaps: not decided yet. Remove the entry when the table is covered. */
-const ACCOUNT_PENDING: Record<string, string> = {
-    organization: "the account's member row is removed, but an organization it was the only member of stays, with its name and settings",
-};
+const ACCOUNT_PENDING: Record<string, string> = {};
 
 /** Every table deleted by a function of the erasure files, or by anything such a function calls. */
 const deletedByAccountErasure = (): Set<string> => {
