@@ -135,8 +135,10 @@ pub enum PromptBody {
     Call {
         /// "Always allow" is offered: the tool may be always-allowed and the call is untainted.
         allow_always: bool,
-        /// What exactly will happen, spelled out (the command line, the path…).
+        /// What exactly will happen, spelled out (the command line, the path…). Every hidden character in it is written as `<U+202E>`.
         detail: String,
+        /// `detail` or `input` holds a hidden character that nothing explains: the window says so beside them.
+        hidden_characters: bool,
         /// The server the call will run on, when it is not this computer.
         #[serde(skip_serializing_if = "Option::is_none")]
         host: Option<String>,
@@ -346,6 +348,7 @@ mod tests {
         PromptBody::Call {
             allow_always,
             detail: String::new(),
+            hidden_characters: false,
             host: None,
             input: "{}".into(),
             sandbox: None,
@@ -417,6 +420,7 @@ mod tests {
         assert_eq!(value["expiresAt"], 5);
         assert_eq!(value["body"]["kind"], "call");
         assert_eq!(value["body"]["allowAlways"], true);
+        assert_eq!(value["body"]["hiddenCharacters"], false);
         assert!(value["body"]["taintedBy"].is_array());
         assert_eq!(value["body"]["threadTitle"], "");
 

@@ -7503,6 +7503,39 @@ describe("answerHostPermission", () => {
             await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).resolves.toEqual({ sent: true });
         });
 
+        it.each([
+            ["a target", { target: "/work/a\u{202E}txt.md" }],
+            ["a tool", { tool: "Write\u{200B}" }],
+            ["a folder", { folder: "/work/\u{202E}app", target: "/work/notes.txt" }],
+            [
+                "an option name",
+                {
+                    options: [
+                        { kind: "allow_once", name: "Allow\u{202E}", optionId: "r7-allow_once" },
+                        { kind: "reject_once", name: "Reject", optionId: "r7-reject_once" },
+                    ],
+                },
+            ],
+        ])("refuses to allow a request whose %s holds a hidden character, queues nothing, and still declines", async (_case, extra) => {
+            const threadId = await commandWaiting(extra);
+
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).rejects.toThrow("hidden characters");
+            expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+            await expect(alertAnswer(threadId, { decline: true })).resolves.toEqual({ sent: true });
+        });
+
+        it("lets the web card allow a request whose target holds a hidden character, which spells it out", async () => {
+            const threadId = await commandWaiting({ target: "/work/a\u{202E}txt.md" });
+
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" }, null)).resolves.toEqual({ sent: true });
+        });
+
+        it("still allows a target with a joiner a script explains from the alert", async () => {
+            const threadId = await commandWaiting({ target: "/work/\u{645}\u{200C}\u{62E}.txt" });
+
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).resolves.toEqual({ sent: true });
+        });
+
         describe("for an execute-kind request whose command the computer did not find", () => {
             it("refuses an allow from the alert, queues nothing, and still declines", async () => {
                 const threadId = await commandWaiting({ toolKind: "execute" });

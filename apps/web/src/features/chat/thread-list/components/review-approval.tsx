@@ -34,6 +34,7 @@ const ROW_BUTTON = "-my-0.5 h-5 shrink-0 px-2 text-xs [@media(hover:none)]:h-11 
 interface OpenRequest {
     answerable: boolean;
     approvalId: string;
+    hidesText?: boolean;
     input?: string;
     server?: string | null;
     tool?: string;
@@ -102,6 +103,7 @@ const RequestCard: FC<{ onAnswered: () => void; request: OpenRequest & { input: 
             disabled={userId === undefined}
             heading={heading}
             input={request.input}
+            inputHidesText={request.hidesText}
             inputOpen
             isOwner
             onceOnly

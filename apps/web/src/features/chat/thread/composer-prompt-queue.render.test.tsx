@@ -7,6 +7,7 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-store";
 import { clearPromptQueues, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
+import { isQueueRunnerMounted } from "@/features/chat/core/stores/queue-runner-registry";
 import { EMPTY_PROMPT_QUEUE, restorePromptQueue, serializePromptQueue } from "@/features/chat/core/utils/prompt-queue";
 import { clearSendStarting, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 
@@ -454,6 +455,18 @@ describe("composer prompt queue", () => {
                 expect(restorePromptQueue(raw)?.items.map((item) => item.id)).toEqual(["q2"]);
             }
         });
+    });
+
+    it("is the chat's one sender while it is mounted, and hands the chat to the tab-wide sender when it unmounts", () => {
+        expect(isQueueRunnerMounted(chat.threadId)).toBe(false);
+
+        const { unmount } = render(<ComposerPromptQueue />);
+
+        expect(isQueueRunnerMounted(chat.threadId)).toBe(true);
+
+        unmount();
+
+        expect(isQueueRunnerMounted(chat.threadId)).toBe(false);
     });
 
     it("leaves an old queue put when another thread's send ends", async () => {

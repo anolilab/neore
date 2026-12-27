@@ -70,6 +70,10 @@
             "types": "./dist/utils/permission-options.d.ts",
             "default": "./dist/utils/permission-options.js"
         },
+        "./utils/unseen-text": {
+            "types": "./dist/utils/unseen-text.d.ts",
+            "default": "./dist/utils/unseen-text.js"
+        },
         "./utils/secret-redaction": {
             "types": "./dist/utils/secret-redaction.d.ts",
             "default": "./dist/utils/secret-redaction.js"

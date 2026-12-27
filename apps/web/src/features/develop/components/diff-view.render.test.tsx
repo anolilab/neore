@@ -469,4 +469,41 @@ describe("DiffView with a pointer that can hover", () => {
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(last);
     });
+
+    it("side by side, has each line's control once, in the order of the pairs, and the arrows go through them", async () => {
+        const user = userEvent.setup();
+
+        render(
+            <DiffView
+                baseBranch="main"
+                baseSha="s"
+                headSha={SHA}
+                isSideBySide
+                patch={["@@ -1,3 +1,2 @@", " same", "-old one", "-old two", "+new one"].join("\n")}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={SHA}
+                path="src/a.ts"
+                pullUrl={PULL}
+            />,
+        );
+
+        const names = () => screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+
+        await waitFor(() =>
+            expect(names()).toEqual([
+                "Copy link to the new file, line 1:  same",
+                "Copy link to the old file, line 2: -old one",
+                "Copy link to the new file, line 2: +new one",
+                "Copy link to the old file, line 3: -old two",
+            ]),
+        );
+        // Unchanged text stands on both sides, and is told once.
+        expect(screen.getAllByText("same", { exact: false })).toHaveLength(2);
+
+        act(() => screen.getAllByRole("button")[0]?.focus());
+        await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getAllByRole("button")[3]);
+    });
 });

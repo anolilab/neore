@@ -56,6 +56,19 @@ msgstr "Gerados"
 msgid "Group files by kind"
 msgstr "Agrupar arquivos por tipo"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "Arquivo novo, linha {number}"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "Arquivo antigo, linha {number}"
+
+#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "Lado a lado, onde houver espaço"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Tests"
 msgstr "Testes"
@@ -22445,7 +22458,7 @@ msgstr "Melhorando..."
 msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "em {0, plural, one {# arquivo} other {# arquivos}}"
 
-#. placeholder {0}: request.folder
+#. placeholder {0}: spelled(request.folder)
 #: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "Em {0}"
@@ -46272,7 +46285,7 @@ msgstr "Este {requestNoun} já tem o máximo de chats vinculados que pode manter
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "Este {requestNoun} está em uma pilha, que não pode ser mesclada daqui. Mescle-o no {hostLabel}."
 
-#. placeholder {0}: stack.baseBranch
+#. placeholder {0}: spelled(stack.baseBranch)
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
@@ -47748,6 +47761,10 @@ msgstr "Esta sugestão expirou."
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "Esta tarefa ainda não foi executada."
+
+#: src/features/chat/host/unseen-text.tsx
+msgid "This text contains hidden characters. Each one is shown as its code, where it stands. Check it before you allow it."
+msgstr "Este texto contém caracteres ocultos. Cada um é mostrado como o seu código, no seu lugar. Verifique antes de permitir."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."

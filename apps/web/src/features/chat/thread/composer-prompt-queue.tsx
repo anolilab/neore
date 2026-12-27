@@ -7,8 +7,15 @@
  * queue: one prompt per finished stream, in order. A manual stop (the composer
  * pauses the queue before cancelling) or a stream that ends in an error leaves
  * the chips in place with a "Send next" button instead of auto-sending — as
- * does coming back to a thread whose stream finished while you were away, and
- * a queue restored from sessionStorage after a reload.
+ * does coming back to a thread whose stream finished while you were away
+ * (unless this visit's own message went out meanwhile, see below), and a queue
+ * restored from sessionStorage after a reload.
+ *
+ * While its chat is not on screen, a message queued in this visit (not one
+ * restored after a reload or made in another tab) is sent by the tab-wide sender
+ * instead (`offscreen-queue-sender.tsx`). This runner registers its chat while
+ * it is mounted (`queue-runner-registry.ts`), and that sender leaves a registered
+ * chat alone, so a chat's queue has one sender at a time.
  *
  * Steered prompts (sent INTO the running reply, `chat/steering.ts`) sit here
  * too, marked as such, until the reply takes them — the stream reports their
@@ -33,7 +40,6 @@ import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sort
 import { CSS } from "@dnd-kit/utilities";
 import { Plural, useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
-import { staticUnsupportedModels } from "@neore/ai/models";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
@@ -61,6 +67,7 @@ import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import type { HeldSend } from "@/features/chat/core/stores/queue-edit-store";
 import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
+import { registerQueueRunner } from "@/features/chat/core/stores/queue-runner-registry";
 import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, settledProposals, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
@@ -73,11 +80,11 @@ import { showError, showInfo } from "@/lib/toast";
 
 import { permissionModeSaveKey, usePermissionModeSaving } from "./composer-permission-mode";
 import { useChatOwnerName } from "./message-author";
+import { queuedOverridesFor } from "./offscreen-queue";
 import QueueChipOptions from "./queue-chip-options";
 import type { OwnerWait } from "./teammate-wait-label";
 import TeammateWaitLabel from "./teammate-wait-label";
 import useQueuedModelChoice, { useQueuedModelChoiceState } from "./use-queued-model-choice";
-import { skillSlugOf } from "./use-queued-skill-controls";
 
 /**
  * Whether the thread's head is being edited in its chip. The drain holds its send then: the send would take the old
@@ -193,16 +200,7 @@ const useSendQueuedPrompt = () => {
             // The composer's mode is read from the store now: Audio or a media mode may have come on since the last render.
             const picks = canChooseRef.current && useModelStore.getState().getComposerMode(threadId || undefined) === "text";
 
-            const overrides: QueuedOverrides = {
-                ...(picks && prompt.model !== undefined && { model: prompt.model }),
-                // A model that cannot call tools gets none of a search mode's tools: it runs in Chat, as the editor shows. Not for
-                // a message that invokes a skill: the model that runs is the skill's, which is settled when the run resolves it.
-                ...(picks &&
-                    prompt.searchMode !== undefined && {
-                        searchMode:
-                            skillSlugOf(prompt.text) === undefined && staticUnsupportedModels.has(prompt.model ?? chatModel) ? "chat" : prompt.searchMode,
-                    }),
-            };
+            const overrides = queuedOverridesFor(prompt, chatModel, picks);
 
             // Its failure is kept for the recovered draft by the send itself (`runSendMessage`).
             void sendMessage(prompt.text, prompt.attachments, { draftFrom: prompt.draftFrom, ...overrides });
@@ -980,6 +978,9 @@ const ComposerPromptQueue: FC = () => {
     // The account a queue is kept for once its tab closes.
     const { data: sessionData } = useAuthSession();
     const queueOwnerId = sessionData?.user?.id;
+
+    // While this runner is mounted it is the chat's one sender: the tab-wide sender (`offscreen-queue-sender.tsx`) leaves the chat alone.
+    useEffect(() => (threadId ? registerQueueRunner(threadId) : undefined), [threadId]);
 
     // Restores a queue left in sessionStorage by a reload, or by a tab that was closed; it arrives paused.
     useEffect(() => {

@@ -146,7 +146,10 @@ export const ComposerPermissionMode: FC<ComposerPermissionModeProps> = ({ disabl
 };
 
 /** The mutation key of a thread's mode save. The composer waits on it: a turn sent before the save lands would run under the old mode. */
-export const permissionModeSaveKey = (threadId: string) => ["thread-permission-mode-save", threadId] as const;
+/** What every chat's permission-mode save is keyed under, ahead of its chat id: the tab-wide sender watches them all by it. */
+export const PERMISSION_MODE_SAVE_KEY = "thread-permission-mode-save";
+
+export const permissionModeSaveKey = (threadId: string) => [PERMISSION_MODE_SAVE_KEY, threadId] as const;
 
 /** Whether a mode save for this thread is in flight. */
 export const usePermissionModeSaving = (threadId: string | undefined): boolean =>

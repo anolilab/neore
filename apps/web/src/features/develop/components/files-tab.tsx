@@ -22,6 +22,7 @@ import { useDiffViewStore } from "../lib/diff-view-store";
 import { viewedStatesOf } from "../lib/review";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopUser, usePullRequestFiles } from "../lib/use-develop";
+import { useIsSideBySide } from "../lib/use-is-side-by-side";
 import { useReadToEnd } from "../lib/use-read-to-end";
 import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } from "../lib/use-review";
 import type { WriteResult } from "../lib/use-review-messages";
@@ -73,6 +74,7 @@ interface ReviewContext {
     /** The pull request's current head, which can be ahead of `patchSha` while a push loads. */
     headSha: string;
     hostLabel: string;
+    isSideBySide: boolean;
     /** A row says that the reviewer is in it (focus, or a comment box left open), and that they are not any more. */
     onUse: (path: string, inUse: boolean) => void;
     /** The base branch the listed patches were compared with. */
@@ -433,6 +435,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         draftCommitId={context.draftCommitId}
                         headSha={context.headSha}
                         hostLabel={context.hostLabel}
+                        isSideBySide={context.isSideBySide}
                         locked={review.locked}
                         onLinkFocusLost={focusToggle}
                         patch={patch}
@@ -451,6 +454,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         baseBranch={context.baseBranch}
                         baseSha={context.baseSha}
                         headSha={context.headSha}
+                        isSideBySide={context.isSideBySide}
                         onLinkFocusLost={focusToggle}
                         patch={patch}
                         patchBase={context.patchBase}
@@ -557,6 +561,8 @@ const FilesTabContent = ({
     const loadedDraftComments = draft.data?.comments ?? NONE;
     const listRoot = useRef<HTMLDivElement>(null);
     const keysId = useId();
+    const [filesElement, setFilesElement] = useState<HTMLDivElement | null>(null);
+    const isSideBySide = useIsSideBySide(filesElement) === true;
     const pressed = useRef<Element | null>(null);
     const focusList = useCallback(() => {
         listRoot.current?.focus();
@@ -624,6 +630,7 @@ const FilesTabContent = ({
             focusList,
             headSha,
             hostLabel,
+            isSideBySide,
             onUse,
             patchBase,
             patchBaseSha,
@@ -644,6 +651,7 @@ const FilesTabContent = ({
         focusList,
         headSha,
         hostLabel,
+        isSideBySide,
         onUse,
         patchBase,
         patchBaseSha,
@@ -844,7 +852,7 @@ const FilesTabContent = ({
                         <Plural one="# file" other="# files" value={listed.length} />
                     )}
                 </p>
-                <DiffToolbar canHideViewed={viewedEnabled} onCollapseAll={() => setCollapsed((count) => count + 1)} />
+                <DiffToolbar canHideViewed={viewedEnabled} isSideBySide={isSideBySide} onCollapseAll={() => setCollapsed((count) => count + 1)} />
             </div>
             {/* A push moved the head: the list kept on screen is the earlier revision's, until the new one has loaded. */}
             {(patchSha !== headSha || patchBase !== baseBranch || baseCommitDiffers) && (
@@ -894,7 +902,7 @@ const FilesTabContent = ({
                 }}
                 role="presentation"
             >
-                <div aria-describedby={keysId} aria-label={t`Changed files`} role="group">
+                <div aria-describedby={keysId} aria-label={t`Changed files`} ref={setFilesElement} role="group">
                     <p className="sr-only" id={keysId}>
                         {viewedEnabled
                             ? t`Press J or K for the next or previous change, N or P for the next or previous file, V to mark a file as viewed, U for the next file not viewed.`
