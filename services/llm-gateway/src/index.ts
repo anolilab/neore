@@ -253,7 +253,7 @@ export default {
             case "5 0 * * *": {
                 const aggregator = new UsageAggregator(env);
 
-                await aggregator.materializeDailyAggregates();
+                await aggregator.materializeFinishedDays();
                 await aggregator.cleanupOldUsageLogs();
                 logger.info("[Cron] Daily usage aggregation complete");
                 break;

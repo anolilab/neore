@@ -131,9 +131,7 @@ export class UsageAggregator {
      *
      * Read from `usage_log` alone. It keeps every call of the last 90 days (`cleanupOldUsageLogs`),
      * which is the longest window anyone can ask for, so no day in range is ever missing. `usage_daily`
-     * is not used: the 00:05 cron rolls up the day that has just begun, so a row holds that day's
-     * first minutes only. Adding it to `usage_log` would count a day twice, and standing in for it
-     * would leave most of the day out.
+     * is not used: a summed day is still in the log then, so adding both would count it twice.
      */
     async getUserDailyUsage(userId: string, days: number = 30): Promise<DayModelUsage[]> {
         const since = sqliteTime(Date.now() - days * 86_400_000);
@@ -195,9 +193,19 @@ export class UsageAggregator {
     }
 
     /**
+     * Sums the days that are over, the last three: the job runs just after midnight, so the day it runs on is not one of them, and a night it
+     * missed is caught up. A day summed again is replaced, not added.
+     */
+    async materializeFinishedDays(days: number = 3): Promise<void> {
+        for (let daysAgo = days; daysAgo >= 1; daysAgo -= 1) {
+            await this.materializeDailyAggregates(new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10));
+        }
+    }
+
+    /**
      * Delete old usage_log rows that have already been aggregated into usage_daily.
      * Retains the last `retentionDays` of raw data (default: 90 days).
-     * Called by scheduled cron after materializeDailyAggregates.
+     * Called by scheduled cron after materializeFinishedDays.
      *
      * Only deletes rows whose date exists in usage_daily (safety check),
      * and batches deletes to stay within D1 CPU limits.

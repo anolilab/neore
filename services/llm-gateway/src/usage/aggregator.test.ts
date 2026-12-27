@@ -339,15 +339,24 @@ describe("UsageAggregator.cleanupOldUsageLogs", () => {
 
 // What the daily numbers can be built from. These pin the facts the per-day answer relies on.
 describe("usage_daily and usage_log together", () => {
-    it("the daily cron (00:05 UTC) rolls up the day that has just begun, not the one that ended", async () => {
+    it("the daily cron (00:05 UTC) sums the days that ended, whole, and leaves the one that has just begun", async () => {
         vi.setSystemTime(Date.UTC(2026, 9, 19, 0, 5, 0));
 
-        log({ cost: 700, createdAt: "2026-10-18 23:30:00" }, { cost: 5, createdAt: "2026-10-19 00:01:00" });
+        log(
+            { cost: 40, createdAt: "2026-10-16 12:00:00" },
+            { cost: 9, createdAt: "2026-10-18 00:02:00" },
+            { cost: 700, createdAt: "2026-10-18 23:30:00" },
+            { cost: 5, createdAt: "2026-10-19 00:01:00" },
+        );
 
-        // `index.ts` calls it with no argument at 00:05.
-        await t.aggregator.materializeDailyAggregates();
+        // As `index.ts` calls it, two nights in a row: a day summed again is replaced, not added.
+        await t.aggregator.materializeFinishedDays();
+        await t.aggregator.materializeFinishedDays();
 
-        expect(daily()).toEqual([expect.objectContaining({ date: "2026-10-19", request_count: 1, total_cost_microdollars: 5 })]);
+        expect(daily().toSorted((first, second) => String(first["date"]).localeCompare(String(second["date"])))).toEqual([
+            expect.objectContaining({ date: "2026-10-16", request_count: 1, total_cost_microdollars: 40 }),
+            expect.objectContaining({ date: "2026-10-18", request_count: 2, total_cost_microdollars: 709 }),
+        ]);
     });
 
     it("keeps every raw row of the last 90 days, so a 90-day read sees every day, summed or not", async () => {
