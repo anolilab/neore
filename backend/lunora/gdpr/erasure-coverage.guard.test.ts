@@ -263,9 +263,13 @@ const ACCOUNT_KEPT: Record<string, string> = {
     gdprRequests:
         "the record that the erasure happened: address, language of the confirmation mail, error text and file are removed (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
     jwks: "the server's signing keys",
+    organizationAuditEvents: "the organization's own log: the person's id is replaced by a marker (`organization-security/audit-gdpr.ts#anonymiseAuditEvents`)",
     payment_events: "the payment provider's event ids, kept to refuse a replay",
     playgroundApiKeys: "a name list of the shared playground's keys",
     rateLimit: "the auth rate limiter's counters, swept on expiry (`auth/rate-limit-sweep.ts`)",
+    team: "an organization's, not a person's: removed with its organization (`auth/organization-teams-erase.ts`) or on its own (`auth/team.ts#deleteTeam`)",
+    teamSettings:
+        "a team's model list, no person in it: removed with its team (`auth/team.ts#deleteTeam`) or its organization (`auth/organization-teams-erase.ts`)",
     verification: "better-auth's one-time tokens: no column names a person, so they leave on expiry (`auth/verification-sweep.ts`), hourly",
 };
 
@@ -276,7 +280,9 @@ const ACCOUNT_PENDING: Record<string, string> = {};
 const deletedByAccountErasure = (): Set<string> => {
     const roots = ERASURE_FILES.flatMap((file) => functionsOf(file).map((info) => info.name));
 
-    return new Set(tablesReachedFrom(functionIndex(files), roots).keys());
+    // The removal of an organization's own rows is queued from the account's erasure only when the organization goes: it does not make the
+    // tables it removes covered for an account whose organization stays (`organization-of-erased-member.ts`).
+    return new Set(tablesReachedFrom(functionIndex(files), roots, "deletes", /^queueOrganizationErasure$/).keys());
 };
 
 describe("account erasure covers every table", { timeout: SCAN_TIMEOUT_MS }, () => {

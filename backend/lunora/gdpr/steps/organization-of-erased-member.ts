@@ -2,23 +2,26 @@
  * The organization of an erased account: when the person was its last member and nothing else is its future, the organization goes too
  * (its name, logo, billing address and settings are data about the people who made it).
  *
- * `deleteUserIdentity` queues one job per organization the person was a member of, before their member rows go (the job leaves their own row out). The job KEEPS the
- * organization, and records only its id and a code, for the first of these that holds:
+ * `deleteUserIdentity` queues one look per organization the person was a member of, before their member rows go (the look leaves their own
+ * row out of its count). The look KEEPS the organization, and records only its id and a code, for the first of these that holds:
  *
- * - `has_member`: somebody else is a member.
- * - `open_invitation`: an invitation that is pending or accepted and has not run out (it is looked at again just after the last one does).
- * - `pending_joiner`: an active person of its SCIM directory, or its domain open for joining, so somebody may still become a member. No retry.
- * - `live_subscription`: a Team plan still bills. The cancel `deleteUserIdentity` queued runs first, so the job tries again, a few times
+ * - `has_member`: somebody else is a member. Looked at once more after 12 hours, since two members erased together each see the other's row.
+ * - `open_invitation`: an invitation that is pending or accepted and has not run out (looked at again just after the last one does).
+ * - `pending_joiner`: a directory is connected, or its domain is proved and open for joining, so somebody may still become a member. No retry.
+ * - `live_subscription`: a Team plan still bills. The cancel `deleteUserIdentity` queued runs first, so the look tries again, five times
  *   over about two days, and then stops with a warning that names the organization and the code.
  * - `unreadable_row`: the row holds a date that does not read as a time, so it could not be put back.
  *
  * Data a former member filed under the organization is NOT a reason to keep it: it stays theirs, as after any organization's deletion
  * (`queueOrganizationErasure` removes what belongs to the organization, never what a person owns).
  *
- * The row is deleted, then members and subscriptions are read again from the primary. Somebody who joined in between puts the row back,
- * unchanged and with its id, and nothing is queued. Only an empty second read queues the removal of everything else, once.
- * One claim per organization keeps two runs from meeting in the middle; a run that stopped after the delete is picked up by the next one,
- * which finds the row gone and queues the removal (every job in it is safe to run twice).
+ * Two steps, each a mutation of its own. The first runs the checks, saves the row in a claim record (a table of the root shard, which
+ * only keeps what a mutation writes when the mutation ends) and queues the second, and ends. The second runs every check again, deletes the
+ * row (a `.global()` table, which takes it at once), reads members and plans again from the primary, and puts the row back, unchanged and
+ * under its id, if somebody appeared; only an empty second read queues the removal of everything else. If the second step stops after its
+ * delete, what it wrote on the shard is undone and the saved row is still there: its retry finds the row gone and continues at the second
+ * read. A look that finds neither the row nor a saved one means the delete route removed it, and queues the removal again.
+ * One claim per organization keeps two runs apart.
  */
 import { v } from "lunorash/server";
 
@@ -43,6 +46,11 @@ const CLAIM_SCOPE = "organization-erase";
 /** Longer than a run takes, short enough that a run that stopped holds nothing up for long. */
 const CLAIM_TTL_MS = 5 * 60_000;
 
+/** The row as it was, kept from the first step until the second has finished. */
+const SAVED_SCOPE = "organization-erase-row";
+
+const SAVED_TTL_MS = 7 * 24 * 3_600_000;
+
 /** The queue holds a delayed message for 12 hours at most. */
 const LONGEST_DELAY_MS = 12 * 3_600_000;
 
@@ -55,27 +63,40 @@ export const SUBSCRIPTION_LOOKS_MS = [3_600_000, 6 * 3_600_000, 12 * 3_600_000, 
 /** The removal is queued a second time after this, in case the queue refused the first. */
 const CONFIRM_AFTER_MS = 3_600_000;
 
-/** What a look is about: the organization, which try it is, and the erased account, whose own member row may still be there. */
+/** What a look is about: the organization, which try it is, the erased account (its own member row may still be there), and which step. */
 interface Look {
     attempt: number;
     erasedUserId: string | undefined;
     organizationId: string;
+    /** Another member was seen on the first look: it is made once more, since two members erased together each see the other's row. */
+    recheck: boolean;
+    step: "check" | "delete";
 }
 
-const lookAgain = async ({ attempt, erasedUserId, organizationId }: Look, delayMs: number): Promise<void> => {
+interface Blocked {
+    code: KeepCode;
+    /** When to look again, in milliseconds from now; none for no later look. */
+    laterMs?: number;
+}
+
+const lookAgain = async (look: Look, delayMs: number, change: Partial<Look> = {}): Promise<void> => {
+    const { attempt, erasedUserId, organizationId, recheck, step } = { ...look, ...change };
+
     await enqueueJob(
         internal.gdpr.steps.organization_of_erased_member.eraseOrganizationOfErasedMember,
-        { attempt, organizationId, ...(erasedUserId !== undefined && { erasedUserId }) },
+        { attempt, organizationId, ...(erasedUserId !== undefined && { erasedUserId }), ...(recheck && { recheck }), ...(step === "delete" && { step }) },
         { delayMs: Math.min(delayMs, LONGEST_DELAY_MS), shardKey: ROOT_SHARD_KEY },
     );
 };
 
-/** Somebody other than the erased account is a member: its own row is queued for deletion and does not count. */
-const hasMember = async (ctx: Pick<MutationCtx, "db">, { erasedUserId, organizationId }: Look): Promise<boolean> => {
-    const { page } = await ctx.db.member.findMany({ consistency: "primary", limit: 2, where: { organizationId } });
-
-    return page.some((member) => member.userId !== erasedUserId);
-};
+/** Somebody other than the erased account is a member: its own row is queued for deletion and does not count, however many it has. */
+const hasMember = async (ctx: Pick<MutationCtx, "db">, { erasedUserId, organizationId }: Look): Promise<boolean> =>
+    Boolean(
+        await ctx.db.member.findFirst({
+            consistency: "primary",
+            where: erasedUserId === undefined ? { organizationId } : { organizationId, userId: { ne: erasedUserId } },
+        }),
+    );
 
 const hasLiveSubscription = async (ctx: Pick<MutationCtx, "db">, organizationId: string): Promise<boolean> => {
     const { page } = await ctx.db.payment_subscriptions.findMany({ consistency: "primary", limit: 50, where: { referenceId: organizationId } });
@@ -94,7 +115,12 @@ const openInvitationFor = async (ctx: Pick<MutationCtx, "db">, organizationId: s
     return latest ? latest.expiresAt - now : undefined;
 };
 
+/** A connected directory may add its first person at any moment, an active person of it may join, and so may anybody of an open domain. */
 const mayStillJoin = async (ctx: Pick<MutationCtx, "db">, organizationId: string): Promise<boolean> => {
+    if (await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { organizationId } })) {
+        return true;
+    }
+
     const listed = await ctx.db.scimUsers.findFirst({ consistency: "primary", where: { active: true, deletedAt: { isNull: true }, organizationId } });
 
     if (listed) {
@@ -109,14 +135,56 @@ const mayStillJoin = async (ctx: Pick<MutationCtx, "db">, organizationId: string
     return rules?.domainJoin === true && domain !== null;
 };
 
+/** The first reason to keep the organization, or `undefined` when none holds. */
+const blockerOf = async (ctx: MutationCtx, look: Look): Promise<Blocked | undefined> => {
+    const { organizationId } = look;
+
+    if (await hasMember(ctx, look)) {
+        return { code: "has_member" };
+    }
+
+    const invitationLeft = await openInvitationFor(ctx, organizationId, ctx.now);
+
+    if (invitationLeft !== undefined) {
+        return { code: "open_invitation", laterMs: invitationLeft + AFTER_INVITATION_MS };
+    }
+
+    if (await mayStillJoin(ctx, organizationId)) {
+        return { code: "pending_joiner" };
+    }
+
+    if (await hasLiveSubscription(ctx, organizationId)) {
+        return { code: "live_subscription" };
+    }
+
+    return undefined;
+};
+
 const keep = (organizationId: string, code: KeepCode): void => {
     erasureLogger.info("Kept the organization of an erased account", { code, organizationId });
 };
 
-/** The row as it was, kept while the organization is deleted: a run that stops after its delete still has it to put back. */
-const SAVED_SCOPE = "organization-erase-row";
+/** Logs why the organization stays and queues the later look its reason calls for. */
+const keepFor = async (look: Look, { code, laterMs }: Blocked): Promise<void> => {
+    keep(look.organizationId, code);
 
-const SAVED_TTL_MS = 7 * 24 * 3_600_000;
+    if (code === "has_member" && !look.recheck) {
+        await lookAgain(look, LONGEST_DELAY_MS, { recheck: true, step: "check" });
+    } else if (code === "open_invitation" && laterMs !== undefined) {
+        await lookAgain(look, laterMs, { step: "check" });
+    } else if (code === "live_subscription") {
+        const delayMs = SUBSCRIPTION_LOOKS_MS[look.attempt];
+
+        if (delayMs === undefined) {
+            erasureLogger.warn("An organization of an erased account still has a Team plan that bills; it was not deleted", {
+                code,
+                organizationId: look.organizationId,
+            });
+        } else {
+            await lookAgain(look, delayMs, { attempt: look.attempt + 1, step: "check" });
+        }
+    }
+};
 
 /** The row goes back under the id it had: the typed `insert` takes no explicit id (see `run-webhooks/table-writes.ts`). Its JSON was written by this job from a row it read. */
 const putBack = async (ctx: Pick<MutationCtx, "db">, row: Record<string, unknown>): Promise<void> => {
@@ -125,64 +193,43 @@ const putBack = async (ctx: Pick<MutationCtx, "db">, row: Record<string, unknown
     await db.insert("organization", row, { allowExplicitId: true });
 };
 
-const decide = async (ctx: MutationCtx, look: Look): Promise<void> => {
-    const { attempt, organizationId } = look;
+/** The row is gone: back if somebody has joined or a plan bills, else everything that belonged to it goes (again), and the saved row with it. */
+const afterDelete = async (ctx: MutationCtx, look: Look): Promise<void> => {
+    const { organizationId } = look;
+    const saved = await claimRow(ctx, SAVED_SCOPE, organizationId);
+
+    if (saved?.result && ((await hasMember(ctx, look)) || (await hasLiveSubscription(ctx, organizationId)))) {
+        await putBack(ctx, JSON.parse(saved.result));
+        await releaseClaim(ctx, SAVED_SCOPE, organizationId);
+        keep(organizationId, "joined_meanwhile");
+
+        return;
+    }
+
+    await queueOrganizationErasure(organizationId);
+
+    // Gone by the delete route, nothing was saved and nothing more is looked at. Gone by this job, one more look makes sure the queue took it.
+    if (saved) {
+        await lookAgain(look, CONFIRM_AFTER_MS, { attempt: 0, step: "check" });
+        await releaseClaim(ctx, SAVED_SCOPE, organizationId);
+    }
+};
+
+/** The first step: the checks, and the row saved before the second step is queued. */
+const check = async (ctx: MutationCtx, look: Look): Promise<void> => {
+    const { organizationId } = look;
     const row = await ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", organizationId) } });
 
-    // Gone already. A run that stopped after its delete left the row in `SAVED_SCOPE`: somebody who joined since gets it back, else the
-    // removal is queued (again), which is safe. Gone by the delete route, nothing was saved and the removal is queued again.
     if (!row) {
-        const saved = await claimRow(ctx, SAVED_SCOPE, organizationId);
-
-        if (saved?.result && ((await hasMember(ctx, look)) || (await hasLiveSubscription(ctx, organizationId)))) {
-            await putBack(ctx, JSON.parse(saved.result));
-            await releaseClaim(ctx, SAVED_SCOPE, organizationId);
-            keep(organizationId, "joined_meanwhile");
-
-            return;
-        }
-
-        await queueOrganizationErasure(organizationId);
-        await releaseClaim(ctx, SAVED_SCOPE, organizationId);
+        await afterDelete(ctx, look);
 
         return;
     }
 
-    if (await hasMember(ctx, look)) {
-        keep(organizationId, "has_member");
+    const blocked = await blockerOf(ctx, look);
 
-        return;
-    }
-
-    const { now } = ctx;
-    const invitationLeft = await openInvitationFor(ctx, organizationId, now);
-
-    if (invitationLeft !== undefined) {
-        keep(organizationId, "open_invitation");
-        await lookAgain(look, invitationLeft + AFTER_INVITATION_MS);
-
-        return;
-    }
-
-    if (await mayStillJoin(ctx, organizationId)) {
-        keep(organizationId, "pending_joiner");
-
-        return;
-    }
-
-    if (await hasLiveSubscription(ctx, organizationId)) {
-        keep(organizationId, "live_subscription");
-
-        const delayMs = SUBSCRIPTION_LOOKS_MS[attempt];
-
-        if (delayMs === undefined) {
-            erasureLogger.warn("An organization of an erased account still has a Team plan that bills; it was not deleted", {
-                code: "live_subscription",
-                organizationId,
-            });
-        } else {
-            await lookAgain({ ...look, attempt: attempt + 1 }, delayMs);
-        }
+    if (blocked) {
+        await keepFor(look, blocked);
 
         return;
     }
@@ -197,20 +244,36 @@ const decide = async (ctx: MutationCtx, look: Look): Promise<void> => {
         return;
     }
 
-    await putClaimResult(ctx, SAVED_SCOPE, organizationId, { claimedAt: now, result: JSON.stringify(restorable), ttlMs: SAVED_TTL_MS });
-    await ctx.db.delete("organization", row._id);
+    await putClaimResult(ctx, SAVED_SCOPE, organizationId, { claimedAt: ctx.now, result: JSON.stringify(restorable), ttlMs: SAVED_TTL_MS });
+    await lookAgain(look, 0, { step: "delete" });
+};
 
-    if ((await hasMember(ctx, look)) || (await hasLiveSubscription(ctx, organizationId))) {
-        await putBack(ctx, { ...restorable });
-        await releaseClaim(ctx, SAVED_SCOPE, organizationId);
-        keep(organizationId, "joined_meanwhile");
+/** The second step: every check again, the delete, and the second read. A row saved by the first step is what a retry continues from. */
+const remove = async (ctx: MutationCtx, look: Look): Promise<void> => {
+    const { organizationId } = look;
+    const row = await ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", organizationId) } });
 
-        return;
+    if (row) {
+        // The first step's write did not end up here (it was undone): it starts again.
+        if (!(await claimRow(ctx, SAVED_SCOPE, organizationId))) {
+            await check(ctx, look);
+
+            return;
+        }
+
+        const blocked = await blockerOf(ctx, look);
+
+        if (blocked) {
+            await releaseClaim(ctx, SAVED_SCOPE, organizationId);
+            await keepFor(look, blocked);
+
+            return;
+        }
+
+        await ctx.db.delete("organization", row._id);
     }
 
-    await queueOrganizationErasure(organizationId);
-    await releaseClaim(ctx, SAVED_SCOPE, organizationId);
-    await lookAgain({ ...look, attempt: 0 }, CONFIRM_AFTER_MS);
+    await afterDelete(ctx, look);
 };
 
 /** One organization of an erased account: see the file's comment. Safe to run twice and to run at the same time. */
@@ -219,10 +282,12 @@ export const eraseOrganizationOfErasedMember = internalMutation
         attempt: v.optional(v.number()),
         erasedUserId: v.optional(v.string().max(MAX_LENGTH.id)),
         organizationId: v.string().max(MAX_LENGTH.id),
+        recheck: v.optional(v.boolean()),
+        step: v.optional(v.literal("delete")),
     })
     .output(v.null())
-    .mutation(async ({ args: { attempt = 0, erasedUserId, organizationId }, ctx }) => {
-        const look: Look = { attempt, erasedUserId, organizationId };
+    .mutation(async ({ args: { attempt = 0, erasedUserId, organizationId, recheck = false, step }, ctx }) => {
+        const look: Look = { attempt, erasedUserId, organizationId, recheck, step: step ?? "check" };
         const claimedAt = await claimFence(ctx, CLAIM_SCOPE, organizationId, { ttlMs: CLAIM_TTL_MS });
 
         // Another run is in the middle of it: look again once its claim has run out.
@@ -233,7 +298,7 @@ export const eraseOrganizationOfErasedMember = internalMutation
         }
 
         try {
-            await decide(ctx, look);
+            await (look.step === "delete" ? remove(ctx, look) : check(ctx, look));
         } finally {
             await releaseClaim(ctx, CLAIM_SCOPE, organizationId, claimedAt);
         }
@@ -244,7 +309,7 @@ export const eraseOrganizationOfErasedMember = internalMutation
 /**
  * Queues {@link eraseOrganizationOfErasedMember} for one organization the erased account was a member of, before its member rows go. It
  * throws when the queue refuses, so the step fails and is tried again while the rows (and so the organizations to look at) are still
- * there. The job leaves the erased account's own member row out of its count, so it may run before that row is gone.
+ * there. The look leaves the erased account's own member row out of its count, so it may run before that row is gone.
  */
 export const queueOrganizationOfErasedMember = async (organizationId: string, erasedUserId: string): Promise<void> => {
     await enqueueJob(
