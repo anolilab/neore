@@ -9,7 +9,7 @@
 import { stripHiddenText } from "@neore/ai/utils";
 
 import type { PatchLineKind } from "./patch-lines";
-import { classifyPatch } from "./patch-lines";
+import { classifyPatch, isGitLine } from "./patch-lines";
 import type { DiffSide } from "./pull-request-diff";
 
 export interface DiffLineRange {
@@ -70,7 +70,8 @@ const pathOf = (header: string, prefix: string): string | undefined => {
 
 /**
  * Splits a patch into its files, numbering each line on the side it counts on. A file starts at a `---` / `+++` pair
- * between hunks; its name is the new path, or the old one for a deletion. Lines before the first pair belong to no file.
+ * between hunks; its name is the new path, or the old one for a deletion. It ends where git's lines for the next one start (`diff --git`):
+ * those, like the lines before the first pair, belong to no file.
  */
 export const parsePatchFiles = (patch: string): DiffFile[] => {
     const files: DiffFile[] = [];
@@ -99,6 +100,10 @@ export const parsePatchFiles = (patch: string): DiffFile[] => {
             }
 
             continue;
+        }
+
+        if (isGitLine(line.text)) {
+            current = undefined;
         }
 
         if (current === undefined) {
