@@ -18361,6 +18361,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"pull_request_watch\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"review_request\""
             },
             {

@@ -18,6 +18,24 @@ export const PR_WATCH_WAKE_COOLDOWN_MS = 10 * 60 * 1000;
 
 export type WatchWakeReason = "approval" | "base" | "checks" | "conflict" | "merged" | "note" | "passed" | "rebase" | "review" | "settled";
 
+/** What each reason says in English: the wake prompt's words and the push text of a watch notice. The web words the same keys in each language. */
+export const REASON_TEXT: Record<WatchWakeReason, string> = {
+    approval: "who approves it or asks for changes is different now",
+    base: "its base branch moved",
+    checks: "checks are failing on its latest commit",
+    conflict: "it now conflicts with its base branch",
+    merged: "it was merged",
+    note: "someone else wrote or edited a comment on it",
+    passed: "its checks passed on its latest commit",
+    rebase: "it has to be rebased on its base branch before it can merge",
+    review: "someone else reviewed it",
+    settled: "the rest of its checks finished after the failure",
+};
+
+/** The reasons a watch notice names: its body is the reason keys, comma-separated. Anything else in it is dropped. */
+export const watchReasonsOf = (body: string | undefined): WatchWakeReason[] =>
+    (body ?? "").split(",").filter((reason): reason is WatchWakeReason => Object.hasOwn(REASON_TEXT, reason));
+
 /** What the watch keeps between reads. Every key is optional: an absent key means nothing was seen yet. */
 export interface PullRequestWatchState {
     /** Who approves or asks for changes, as last seen (`approvalsOf`). */

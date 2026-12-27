@@ -659,17 +659,13 @@
         "apps/web/src/features/auth/components/auth/forms/sign-in-form.render.test.tsx": 2,
         "apps/web/src/features/billing/hooks/use-billing-options.test.tsx": 1,
         "apps/web/src/features/chat/checkpoints/restore-files-action.render.test.tsx": 1,
-        "apps/web/src/features/chat/checkpoints/restore-files-dialog.render.test.tsx": 1,
         "apps/web/src/features/chat/compaction/compaction-chip.render.test.tsx": 1,
         "apps/web/src/features/chat/core/context/chat-context.media-refusal.test.tsx": 1,
         "apps/web/src/features/chat/model-settings/use-model-combobox.test.tsx": 1,
-        "apps/web/src/features/chat/sharing/copy-shared-chat-button.render.test.tsx": 2,
         "apps/web/src/features/chat/thread-list/rename-thread-dialog.render.test.tsx": 1,
-        "apps/web/src/features/chat/thread-list/rename-thread-dialog.status.render.test.tsx": 1,
         "apps/web/src/features/chat/thread-list/thread-list-drop-zone.render.test.tsx": 3,
         "apps/web/src/features/chat/thread/composer-tiptap/composer-tiptap-editor.suggestions.render.test.tsx": 2,
         "apps/web/src/features/chat/thread/parent-chat-breadcrumb.render.test.tsx": 1,
-        "apps/web/src/features/chat/thread/streaming-placeholder.render.test.tsx": 3,
         "apps/web/src/features/develop/components/copy-link-button.render.test.tsx": 2,
         "apps/web/src/features/devices/components/agent-sign-in.render.test.tsx": 1,
         "apps/web/src/features/onboarding/components/setup-checklist.render.test.tsx": 1,
@@ -875,16 +871,5 @@
         "evals/coding/head-to-head/Dockerfile.check": 2,
         "services/document-parser/Dockerfile": 2,
         "services/document-parser/Dockerfile.ocr": 2
-    },
-    "unrestored-stub": {
-        "apps/desktop/src/device/load.test.ts": 1,
-        "apps/mobile/src/chat/attachments/upload-file.test.ts": 1,
-        "apps/mobile/src/chat/files/pictures.test.ts": 1,
-        "apps/mobile/src/voice/dictation.test.ts": 1,
-        "apps/web/src/features/chat/thread-list/hooks/use-thread-list-cache.test.tsx": 1,
-        "apps/web/src/features/chat/thread/composer-new-chat-context.render.test.tsx": 1,
-        "apps/web/src/features/chat/thread/voice-note/voice-note-card.render.test.tsx": 2,
-        "backend/lunora/chat/lib/agent-run.stop.test.ts": 1,
-        "backend/lunora/chat/tools/forget.test.ts": 1
     }
 }

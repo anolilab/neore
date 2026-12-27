@@ -36,6 +36,46 @@ msgstr "-- 普通 --"
 msgid ", unread"
 msgstr "，未读"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "最新提交的检查未通过。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "合并前需要先变基到其基础分支。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "现在与其基础分支存在冲突。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "已合并。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "其基础分支已更新。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "最新提交的检查已通过。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "其他人审查了它。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "其他人撰写或编辑了评论。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "失败后其余检查已完成。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "批准或请求更改的人已发生变化。"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "…（{omitted, plural, other {还有 # 个字符未显示}}；批准将执行整个调用）"
@@ -3386,6 +3426,10 @@ msgstr "某个项目的规则文件"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "公开的 http 或 https 地址。首次检查只记录页面的外观。仅读取页面的前 1 MiB。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A pull request you watch changed"
+msgstr "你关注的拉取请求有更新"
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
@@ -9534,8 +9578,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "桌面应用中的 Claude Code、Codex 等代理可以调用它的工具。你的登录信息保留在 Neore。任何非只读操作都会先征求你的同意。更改会在新聊天中生效。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间和这台电脑的项目中的聊天里输入的内容（从不读取回复），以及链接到其聊天的{requestNouns}。它们不能更改任何内容，也看不到与他人共享的聊天、群聊、公开聊天、已锁定的聊天或在电脑上运行的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间和这台电脑的项目中的聊天里输入的内容（从不读取回复），以及链接到其聊天的{requestNouns}。它们只能更改一件事：对链接到其聊天的{requestNouns}之一启动监视。每次都会询问你，有变化时监视通知的是你，而不是它们。它们看不到与他人共享的聊天、群聊、公开聊天、已锁定的聊天或在电脑上运行的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"

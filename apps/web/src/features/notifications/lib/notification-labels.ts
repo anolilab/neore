@@ -13,6 +13,7 @@ export type NotificationType =
     | "data_export"
     | "device_paired"
     | "eval"
+    | "pull_request_watch"
     | "review_request"
     | "secret_request"
     | "sub_agent"
@@ -72,6 +73,9 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
                 case "input_needed": {
                     return t`A command on your computer needs you`;
                 }
+                case "pull_request_watch": {
+                    return t`A pull request you watch changed`;
+                }
                 case "review_request": {
                     return t`Your review was requested`;
                 }
@@ -103,6 +107,42 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
                     return t`Notification`;
                 }
             }
+        },
+        [t],
+    );
+};
+
+/**
+ * The text under a notification's subject. A pull request watch stores the reasons it saw as keys, never as words, and each is worded here in
+ * the viewer's language; every other type stores its text, shown as it is.
+ */
+export const useNotificationBody = (): ((notification: { body?: string; type: NotificationType }) => string | undefined) => {
+    const { t } = useLingui();
+
+    return useCallback(
+        ({ body, type }) => {
+            if (type !== "pull_request_watch") {
+                return body;
+            }
+
+            const words: Record<string, string> = {
+                approval: t`Who approves it or asks for changes is different now.`,
+                base: t`Its base branch moved.`,
+                checks: t`Checks are failing on its latest commit.`,
+                conflict: t`It now conflicts with its base branch.`,
+                merged: t`It was merged.`,
+                note: t`Someone else wrote or edited a comment on it.`,
+                passed: t`Its checks passed on its latest commit.`,
+                rebase: t`It has to be rebased on its base branch before it can merge.`,
+                review: t`Someone else reviewed it.`,
+                settled: t`The rest of its checks finished after the failure.`,
+            };
+
+            return (body ?? "")
+                .split(",")
+                .map((reason) => (Object.hasOwn(words, reason) ? words[reason] : undefined))
+                .filter(Boolean)
+                .join(" ");
         },
         [t],
     );

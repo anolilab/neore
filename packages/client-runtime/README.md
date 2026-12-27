@@ -35,6 +35,7 @@ Everything is re-exported from the package root, `@neore/client-runtime`:
 | `query-client`       | `createQueryClient`, `hydrationConfig`: deterministic client errors are never retried, auth errors get two attempts                                             |
 | `auth-errors`        | `isAuthError`                                                                                                                                                   |
 | `patch-lines` | `classifyPatch`, `splitPatchFiles`: the lines of a coding agent's patch, sorted into what they are, and by file |
+| `changed-words` | `changedWords`, `changedWordsOfLines`: the words that differ between a removed line and the added one beside it |
 | `diff-comments` | `parsePatchFiles`, `rangeOf`, `sameHunk`, `describeRange`, `composeDiffComments` and its limits: comments on an agent's diff, and the one message that carries them |
 | `host-commit` | `changedPathsOf`, `commitMessageFits`, `refusalOf`, `commitStateOf`, `pullRequestStateOf` and the bounds: committing a computer chat's files and opening the pull request, by the same rules on the web and the phone |
 | `parse-diff-comments` | `parseDiffComments`, `draftFromSent`: the way back from that message to its comments |

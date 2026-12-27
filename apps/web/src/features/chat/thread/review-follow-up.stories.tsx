@@ -12,6 +12,7 @@ import type { UIMessage } from "@/lib/agent";
 import { ago, HOUR } from "@/storybook/clock";
 import {
     ADDS_TESTS,
+    CHANGED_WORDS,
     HANDLES_REFUNDS,
     LARGE_CHANGE,
     LONG_LINES,
@@ -329,6 +330,45 @@ export const DialogSideBySide: Story = {
 
         await expect(mark.borderLeftWidth).toBe("2px");
         await expect(getComputedStyle(added).borderLeft).toBe(mark.borderLeft);
+    },
+};
+
+/**
+ * In a line that was changed the changed words stand out, on both of its sides. Two lines that only stand beside each other get no marks, an emoji is
+ * marked whole, and a line's name stays the line. The marks stay in view on a selected line.
+ */
+export const DialogChangedWords: Story = {
+    beforeEach: () => () => {
+        useDiffViewStore.setState({ sideBySide: false });
+    },
+    parameters: { chat: { replies: [CHANGED_WORDS] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+        const marksOf = (name: RegExp) => [...dialog.getByRole("option", { name }).querySelectorAll(".diff-word")].map((mark) => mark.textContent);
+        const check = async () => {
+            await expect(marksOf(/^Line 22, removed:/u)).toEqual(["amount", "net"]);
+            await expect(marksOf(/^Line 22, added:/u)).toEqual(["cents", "gross"]);
+            await expect(marksOf(/^Line 23, removed:/u)).toEqual([]);
+            await expect(marksOf(/^Line 23, added:/u)).toEqual([]);
+            await expect(marksOf(/^Line 24, removed:/u)).toEqual(["amount", '"EUR"', "👍🏽"]);
+            await expect(marksOf(/^Line 24, added:/u)).toEqual(["cents", "invoice.currency, { label }", "👍🏿"]);
+        };
+
+        await check();
+        await userEvent.click(dialog.getByRole("option", { name: /^Line 22, added: \+ const cents = Math\.round\(invoice\.gross \* 100\) \/ 100;$/u }));
+
+        const selected = dialog.getByRole("option", { name: /^Line 22, added:/u });
+
+        await expect(selected).toHaveAttribute("aria-selected", "true");
+        await expect(getComputedStyle(selected.querySelector(".diff-word") as Element).textDecorationLine).toBe("underline");
+
+        const toggle = dialog.queryByRole("button", { name: "Side by side, where there is room" });
+
+        // A phone has one column.
+        if (toggle !== null) {
+            await userEvent.click(toggle);
+            await check();
+        }
     },
 };
 
