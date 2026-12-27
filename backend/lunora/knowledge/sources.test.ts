@@ -11,6 +11,7 @@ import {
     fetchUrlDocument,
     hasMarkdownStructure,
     isPagedMimeType,
+    htmlTitle,
     htmlToText,
     isRawText,
     MAX_URL_BYTES,
@@ -50,6 +51,51 @@ describe(htmlToText, () => {
 
         expect(text).toBe("# Refunds\n\nWithin 30 days & free.\n\n- One\n- Two");
         expect(text).not.toContain("evil");
+    });
+
+    it("drops comments and elements by any spelling of their tags, and keeps what is never closed", () => {
+        expect(htmlToText("a<!-- gone -->b<SCRIPT type=x>evil()</SCRIPT >c<br/>d<td>e</th >f")).toBe("abc\nde | f");
+        expect(htmlToText("a<script>never closed")).toBe("anever closed");
+        expect(htmlToText("a <> b")).toBe("a <> b");
+    });
+
+    it.each([
+        ["a <3 b<br>c", "a <3 b\nc"],
+        ["x <- y</p>z", "x <- y\n\nz"],
+        ["<p>if a < b<br>then c</p>", "if a < b\nthen c"],
+        ["<td>5 < 6</td>", "5 < 6 |"],
+        ["a < b", "a < b"],
+        ["a <", "a <"],
+    ])("keeps a `<` that starts no tag as text: %j", (input, expected) => {
+        expect(htmlToText(input)).toBe(expected);
+    });
+
+    it.each([
+        ["<span data-note='</div>'>inside</span>", "inside"],
+        ['<img alt="1 > 0"> y', "y"],
+        ['<a title="<br>">x</a>', "x"],
+        ["<p>it's <b>5</b> o'clock</p>", "it's 5 o'clock"],
+        ['<a title="never closed>x</a><p>y</p>', "xy"],
+        ["<a title='never closed>x</a><p>y</p>", "xy"],
+        ['<a title = "a > b">x</a>', "x"],
+        // After a quote with no end, every tag of the page ends at its first `>`.
+        ["<a t='1 > 0'>x</a><b t=\"never closed>y</b><i t='1 > 0'>z</i>", "xy 0'>z"],
+    ])("ends a tag at the first `>` outside a quoted value: %j", (input, expected) => {
+        expect(htmlToText(input)).toBe(expected);
+    });
+
+    it("leaves an entity past the last code point as it is", () => {
+        expect(htmlToText("&#65;&#99999999;&#xFFFFFFFF;")).toBe("A&#99999999;&#xFFFFFFFF;");
+    });
+});
+
+describe(htmlTitle, () => {
+    it("reads the first title, in any case", () => {
+        expect(htmlTitle("<HEAD><Title lang=en> A &amp; B </TITLE></HEAD>")).toBe("A & B");
+        expect(htmlTitle("<title>never closed")).toBeUndefined();
+        expect(htmlTitle("<title ")).toBeUndefined();
+        expect(htmlTitle('<title data-x="a > b"> A </title>')).toBe("A");
+        expect(htmlTitle('<title data-x="never closed> A </title>')).toBe("A");
     });
 });
 

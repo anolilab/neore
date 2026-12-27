@@ -4,6 +4,8 @@
  * never closes one (25 s for 1 MiB of `<script>`).
  */
 
+import { codeAt, endOfTag, isSpace } from "./html-tag";
+
 /** Their content is neither text nor markup. One that is never closed runs to the end of the page, as in a browser. */
 const RAW_ELEMENTS: ReadonlySet<string> = new Set(["script", "style"]);
 
@@ -11,44 +13,6 @@ const ATTRIBUTE_NAME_CHAR_RE = /[\w:-]/u;
 const LETTER_RE = /[a-z]/iu;
 const SPACE_CHAR_RE = /\s/u;
 const WHITESPACE_RE = /\s+/gu;
-
-const isSpace = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
-const codeAt = (text: string, index: number): number => text.codePointAt(index) ?? 0;
-
-/** The index of the `>` that ends the tag whose name ends at `from`, or -1 when the page ends first. A quoted attribute value may hold a `>`. */
-export const endOfTag = (html: string, from: number): number => {
-    let index = from;
-
-    while (index < html.length) {
-        const code = codeAt(html, index);
-
-        if (code === 62) {
-            return index;
-        }
-
-        index += 1;
-
-        if (code === 61) {
-            while (isSpace(codeAt(html, index))) {
-                index += 1;
-            }
-
-            const quote = html.charAt(index);
-
-            if (quote === '"' || quote === "'") {
-                const close = html.indexOf(quote, index + 1);
-
-                if (close === -1) {
-                    return -1;
-                }
-
-                index = close + 1;
-            }
-        }
-    }
-
-    return -1;
-};
 
 /**
  * `name="value"` pairs of one tag, first occurrence wins. A hand-written,

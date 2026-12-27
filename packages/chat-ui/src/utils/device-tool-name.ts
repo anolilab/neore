@@ -3,6 +3,8 @@ import type { ToolPart } from "../types/message";
 export interface DeviceToolName {
     /** The device's name, once the backend labelled the call; `undefined` while it streams. */
     deviceName?: string;
+    /** The device's name went with its person's account: the app words it itself. */
+    deviceRemoved?: true;
     toolName: string;
 }
 
@@ -27,6 +29,10 @@ export const resolveDeviceToolName = (part: Pick<ToolPart, "callProviderMetadata
     }
 
     const label = part.callProviderMetadata?.neore;
+
+    if (label?.mcpServerRemoved === true) {
+        return { deviceRemoved: true, toolName: typeof label.mcpToolName === "string" ? label.mcpToolName : match[1] };
+    }
 
     if (typeof label?.mcpServerName === "string" && typeof label.mcpToolName === "string") {
         return { deviceName: label.mcpServerName, toolName: label.mcpToolName };

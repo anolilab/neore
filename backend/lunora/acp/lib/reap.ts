@@ -13,7 +13,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { extendHostStream } from "../../chat/streaming/persistent/host";
 import { HOST_TURN_MAX_MS } from "./constants";
-import { withdrawSend } from "./withdraw";
+import { withdrawSend, withdrawSteers } from "./withdraw";
 import { endHostTurn, sendHostCancel } from "./finish";
 
 const REAP_BATCH = 100;
@@ -40,6 +40,9 @@ export const expireHostStream = async (ctx: MutationCtx, stream: Stream, now: nu
 
         return;
     }
+
+    // Words added to a turn that went silent are not delivered later as a prompt of a turn nobody is watching.
+    await withdrawSteers(ctx, stream, now);
 
     // Cancel first, as `stopHostTurn` does: ending the turn can send the worker's next message.
     await sendHostCancel(ctx, stream, now);

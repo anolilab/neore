@@ -14,10 +14,10 @@ interface QuestionCardProps {
     open: OpenQuestion;
 }
 
-const button = "rounded-md px-3 py-1.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none disabled:opacity-50";
+const button = "rounded-md px-3 py-1.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50";
 
 const quietButton =
-    "rounded px-1.5 py-0.5 text-xs font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none";
+    "rounded px-1.5 py-0.5 text-xs font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 /** What stands in a line is cut only inside its quotes (`agent.ts`), and all of it is one click away. */
 function StepLine({ line }: { line: Line }) {
@@ -113,7 +113,7 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
         <dialog
             aria-describedby={linesId}
             aria-labelledby={titleId}
-            className="m-auto w-[calc(100%-1.5rem)] max-w-md rounded-xl border border-gray-200 bg-white p-4 text-gray-900 shadow-xl backdrop:bg-black/40 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50"
+            className="border-border bg-background text-foreground m-auto w-[calc(100%-1.5rem)] max-w-md rounded-xl border p-4 shadow-xl backdrop:bg-black/40"
             // Escape is no answer to be given by accident: it declines like the button.
             onCancel={(event) => {
                 event.preventDefault();
@@ -124,15 +124,15 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
             <h2 className="text-sm font-semibold text-balance" id={titleId}>
                 {allowSite === undefined ? `${agent} wants to use ${host}` : `Let ${agent} use ${host}?`}
             </h2>
-            {chat !== "" && <p className="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400">{`Chat: ${chat}`}</p>}
+            {chat !== "" && <p className="text-muted-foreground mt-0.5 truncate text-xs">{`Chat: ${chat}`}</p>}
             <div className="mt-3 flex items-center gap-1.5 text-xs font-medium">
                 <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0" />
                 <span className="break-all">{`On ${host}, signed in as you`}</span>
             </div>
-            {address !== "" && <p className="mt-1 max-h-16 overflow-y-auto text-xs break-all text-gray-600 dark:text-gray-300">{address}</p>}
+            {address !== "" && <p className="text-muted-foreground mt-1 max-h-16 overflow-y-auto text-xs break-all">{address}</p>}
             {lines.length > 2 && <p className="mt-2 text-xs font-medium">{`${String(lines.length)} steps`}</p>}
             <ol
-                className="mt-2 max-h-[40vh] list-decimal space-y-1 overflow-y-auto rounded-lg bg-gray-100 py-2 pr-3 pl-7 text-sm dark:bg-gray-900"
+                className="bg-muted mt-2 max-h-[40vh] list-decimal space-y-1 overflow-y-auto rounded-lg py-2 pr-3 pl-7 text-sm"
                 id={linesId}
                 onScroll={(event) => {
                     if (isAtEnd(event.currentTarget)) {
@@ -155,14 +155,14 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
                 </p>
             )}
             {tainted && (
-                <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
+                <p className="text-attention mt-3 flex items-start gap-1.5 text-xs">
                     <TriangleAlertIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
                     This chat has read text you did not write, which can steer the agent. Check each step.
                 </p>
             )}
             {allowSite !== undefined && (
                 <>
-                    <p className="mt-3 text-xs text-gray-600 dark:text-gray-300">
+                    <p className="text-muted-foreground mt-3 text-xs">
                         Your browser asks once more for this site. What the agent reads there goes into the chat and to its model. Anything it does there asks
                         you each time.
                     </p>
@@ -172,7 +172,7 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
                     </label>
                 </>
             )}
-            <p aria-live="polite" className="mt-2 min-h-4 text-xs text-red-600 dark:text-red-400">
+            <p aria-live="polite" className="text-destructive mt-2 min-h-4 text-xs">
                 {isRefused ? "The browser did not get your permission for this site, so nothing was opened." : ""}
             </p>
             <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
@@ -193,7 +193,7 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
                     )}
                 </div>
                 <button
-                    className={`${button} border border-gray-200 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800`}
+                    className={`${button} border-border hover:bg-accent border`}
                     onClick={() => onAnswer(id, { allowed: false, reason: "denied" })}
                     ref={deny}
                     type="button"
@@ -202,7 +202,7 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
                 </button>
                 <button
                     aria-describedby={hasSeenEnd ? undefined : endId}
-                    className={`${button} bg-gray-900 text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-300`}
+                    className={`${button} bg-primary text-primary-label hover:bg-primary-hover`}
                     disabled={!isReady || !hasSeenEnd}
                     onClick={allow}
                     type="button"

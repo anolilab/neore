@@ -7,7 +7,7 @@
  * ({@link parsePageSelector}) refuses anything else, so a selector never silently matches nothing.
  */
 import { htmlToText } from "../../knowledge/sources";
-import { endOfTag } from "../../lib/html-page";
+import { codeAt, endOfTag, isSpace } from "../../lib/html-tag";
 
 export interface SimpleSelector {
     className?: string;
@@ -64,10 +64,8 @@ interface Tag {
     start: number;
 }
 
-const codeAt = (text: string, index: number): number => text.codePointAt(index) ?? 0;
 const isLetter = (code: number): boolean => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 const isNameChar = (code: number): boolean => isLetter(code) || (code >= 48 && code <= 57) || code === 45;
-const isSpace = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
 
 /**
  * The next start or end tag at or after `from`. One forward pass, like a browser's tokenizer: a tag runs to its first

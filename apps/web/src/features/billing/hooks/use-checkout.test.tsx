@@ -17,7 +17,11 @@ const harness = vi.hoisted(() => {
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return {
+                // An error's words come as a descriptor (`getLocalizedError`), every other text as a template.
+                t: (text: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+                    "message" in text ? text.message : String.raw({ raw: text }, ...values),
+            };
         },
     };
 });
@@ -98,14 +102,14 @@ describe("useCheckout", () => {
     });
 
     it("turns a refusal into a localized toast, does not redirect, and frees the buttons", async () => {
-        harness.createCheckout.mockRejectedValue({ error: { code: "ALREADY_SUBSCRIBED_PLAN" } });
+        harness.createCheckout.mockRejectedValue({ error: { code: "NO_ACTIVE_ORGANIZATION" } });
         const { result } = renderHook(() => useCheckout());
 
         await act(async () => {
             await result.current.startCheckout("pro");
         });
 
-        expect(harness.toastError).toHaveBeenCalledWith("You're already subscribed to this plan");
+        expect(harness.toastError).toHaveBeenCalledWith("Choose an organization first.");
         expect(assign).not.toHaveBeenCalled();
         expect(result.current.isPending).toBe(false);
     });

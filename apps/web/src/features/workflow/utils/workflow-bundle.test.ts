@@ -1,4 +1,5 @@
 import { chatAttachmentLimit } from "@neore/backend/document-limits";
+import { UPLOAD_ALLOWED_MIME } from "@neore/backend/upload-file-types";
 import JSZip from "jszip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +9,7 @@ import { createJsZip, loadJsZip } from "@/lib/zip";
 import type { WorkflowContent, WorkflowNode } from "../types";
 import {
     ASSET_BYTE_BUDGET,
+    ASSET_TYPE_BY_EXTENSION,
     downloadBundleSource,
     exportWorkflowBundle,
     importWorkflowBundle,
@@ -525,5 +527,15 @@ describe("downloadBundleSource", () => {
         stubFetch(new Response(new Uint8Array([1, 2]), { headers: { "content-type": "audio/mpeg" } }));
 
         expect(await downloadBundleSource("https://storage.test/audio")).toBeUndefined();
+    });
+});
+
+describe("ASSET_TYPE_BY_EXTENSION", () => {
+    it("names only types the upload allowlist takes", () => {
+        const allowed: ReadonlyArray<string> = UPLOAD_ALLOWED_MIME;
+
+        for (const type of ASSET_TYPE_BY_EXTENSION.values()) {
+            expect(allowed).toContain(type);
+        }
     });
 });

@@ -73,15 +73,7 @@ const OrganizationNameForm = ({ className, classNames, ...properties }: Settings
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return result.error.issues[0]?.message;
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 

@@ -4,6 +4,8 @@ import path from "node:path";
 
 import { app } from "electron";
 
+import { dropLinesToClosedOutput } from "./closed-output";
+
 /** Long enough after `ready` for the start-up code to have run (and been compiled), off the launch's critical path. */
 const FLUSH_DELAY_MS = 10_000;
 
@@ -14,6 +16,9 @@ const FLUSH_DELAY_MS = 10_000;
  * turns it off. Not a `cache` folder in userData: macOS folds that name onto Chromium's `Cache`.
  */
 enableCompileCache(path.join(app.getPath("userData"), "compile-cache"));
+
+// Before the main process is loaded, which logs from its first line on.
+dropLinesToClosedOutput([process.stdout, process.stderr]);
 
 // Node writes the cache at a clean exit only. A tray app is often ended by a logout or a signal, so it is written once
 // after start-up too.

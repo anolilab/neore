@@ -1234,10 +1234,7 @@ const TriggerSettings: FC = () => {
                         </div>
                     </div>
                     <p className="border-t pt-3 text-xs">
-                        <Trans>
-                            Each trigger creates a new chat and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your chat
-                            list.
-                        </Trans>
+                        <Trans>Each trigger creates a new chat, and your agent may take up to 25 steps in it. Results are visible in your chat list.</Trans>
                     </p>
                 </div>
             </SettingsCard>

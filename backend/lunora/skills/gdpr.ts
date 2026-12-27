@@ -10,7 +10,7 @@ import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalQuery } from "../_generated/server";
 import { browserExportUserPrefix } from "../browser/export-pages";
-import { BATCH, deleteOneByOne, full } from "../gdpr/batch";
+import { BATCH, type BatchResult, deleteOneByOne, full } from "../gdpr/batch";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
@@ -33,6 +33,18 @@ export const deleteUserHistoryPage = async (ctx: Pick<MutationCtx, "db">, userId
     await Promise.all(page.slice(0, USER_HISTORY_PAGE).map((row) => ctx.db.delete("skillHistory", row._id)));
 
     return page.length > USER_HISTORY_PAGE;
+};
+
+/** One batch of the log of skills the person ran on this shard. */
+export const eraseSkillInvocationsForUser = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<BatchResult> => {
+    const rows = await ctx.db
+        .query("skillInvocations")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(BATCH);
+
+    await deleteOneByOne(rows, (row) => ctx.db.delete("skillInvocations", row._id));
+
+    return { hasMore: full(rows) };
 };
 
 /** Deletes one batch of the log of skills run in a deleted thread. `true` when none are left; `false` means the page runs again. */

@@ -27,12 +27,15 @@ const DeleteOrganizationDialog = ({ classNames, onOpenChange, ...properties }: D
     const { authClient, navigate, redirectTo, toast } = useAuth();
     const { t } = useLingui();
 
-    const formSchema = z.strictObject({
-        slug: z.string().min(1, { message: t`Organization slug is required` }),
-    });
-
     const { data: activeOrganization, refetch: refetchActiveOrganization } = useActiveOrganization(authClient);
     const { refetch: refetchOrganizations } = useListOrganizations(authClient);
+
+    const formSchema = z.strictObject({
+        slug: z
+            .string()
+            .min(1, { message: t`Organization slug is required` })
+            .refine((slug) => slug === activeOrganization?.slug, { error: t`Slug does not match` }),
+    });
 
     const form = useAppForm({
         defaultValues: {
@@ -68,19 +71,7 @@ const DeleteOrganizationDialog = ({ classNames, onOpenChange, ...properties }: D
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return result.error.issues[0]?.message;
-                }
-
-                if (value.slug !== activeOrganization?.slug) {
-                    return t`Slug does not match`;
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 

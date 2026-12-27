@@ -369,6 +369,74 @@ fn the_sentinel_starts_the_checked_binary_with_a_policy_built_from_the_settings(
     );
 }
 
+/// Steering is an arm of the agent, off unless the person's switch (the local window's, off by default) names it for a start of Neore's own
+/// agent: no other agent is given it, a variable of the person's own cannot name an arm, and a pairing or an unpair switches it off.
+#[test]
+fn only_the_persons_switch_names_the_steering_arm_for_the_sentinel() {
+    use crate::agent_policy::{ARMS_VARIABLE, STEERING_ARM};
+
+    let (state, _dir, _data, work) = with_agent("steering", "neore");
+    let arms = |key: &str| {
+        state
+            .acp_spawn_plan(key, work.to_str())
+            .unwrap()
+            .env
+            .0
+            .get(ARMS_VARIABLE)
+            .cloned()
+    };
+
+    assert!(!state.settings_view().agent_steering);
+    assert_eq!(arms("neore"), None);
+
+    // A start of the person's own variable named like it is refused before it gets anywhere.
+    assert!(state
+        .acp_update(update(
+            r#"{"op":"setEnv","agentKey":"neore","name":"NEORE_AGENT_ARMS","value":"s4a,s11"}"#,
+        ))
+        .is_err());
+
+    // The window turns it on naming the pairing it read, so a stale confirmation is refused.
+    let epoch = state.pairing_epoch();
+
+    assert!(state
+        .settings_update(
+            serde_json::from_value(
+                json!({ "agentSteering": true, "expectPairingEpoch": epoch + 1 })
+            )
+            .unwrap()
+        )
+        .is_err());
+    assert_eq!(arms("neore"), None);
+
+    state
+        .settings_update(
+            serde_json::from_value(json!({ "agentSteering": true, "expectPairingEpoch": epoch }))
+                .unwrap(),
+        )
+        .unwrap();
+    assert_eq!(arms("neore").as_deref(), Some(STEERING_ARM));
+
+    // Another agent is planned as it was.
+    state
+        .acp_update(update(
+            r#"{"op":"saveAgent","key":"other","label":"Other","command":"other-agent","args":[]}"#,
+        ))
+        .unwrap();
+    state
+        .acp_update(AcpUpdate::Grant {
+            agent_key: "other".into(),
+            folder: work.to_string_lossy().into_owned(),
+        })
+        .unwrap();
+    assert_eq!(arms("other"), None);
+
+    state
+        .settings_update(serde_json::from_value(json!({ "agentSteering": false })).unwrap())
+        .unwrap();
+    assert_eq!(arms("neore"), None);
+}
+
 fn set_vars(state: &DeviceState) {
     for (name, value) in [
         ("ANTHROPIC_API_KEY", KEY),

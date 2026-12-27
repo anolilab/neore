@@ -55,7 +55,7 @@ OIDC_CLIENT_SECRET=
 OIDC_BUTTON_LABEL=
 # Organization security features open to every organization without a feature flag: "all", or names like "signInRule"
 ORGANIZATION_SECURITY_FEATURES=
-# "true" or "1": adding people and teams to an organization needs the Team plan (needs CREEM_API_KEY and CREEM_PRODUCT_TEAM). Unset is off
+# "true" or "1": adding people and teams, setting up or tightening security features, and reading usage analytics and the audit log need the Team plan (needs CREEM_API_KEY and CREEM_PRODUCT_TEAM). Unset is off
 TEAM_PLAN_LIMITS=
 LLM_GATEWAY_SIGNING_SECRET=
 LLM_GATEWAY_URL=

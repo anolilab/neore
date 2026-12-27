@@ -54,7 +54,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray) => strings.join("") };
+            return { i18n: { _: String }, t: (strings: TemplateStringsArray) => strings.join("") };
         },
     };
 });

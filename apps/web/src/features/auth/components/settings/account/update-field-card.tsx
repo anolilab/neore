@@ -59,7 +59,7 @@ const UpdateFieldCard = ({
     const { isPending, refetch } = useSession(authClient);
 
     // Create the appropriate schema based on type
-    let fieldSchema = z.unknown() as z.ZodType;
+    let fieldSchema: z.ZodType;
 
     if (type === "number") {
         fieldSchema = required
@@ -87,10 +87,10 @@ const UpdateFieldCard = ({
         fieldSchema = required ? z.string().min(1, t`${fieldLabel} is required`) : z.string().optional();
     }
 
+    const defaultValues: Record<string, unknown> = { [name]: value || "" };
+
     const form = useAppForm({
-        defaultValues: {
-            [name]: value || "",
-        },
+        defaultValues,
         onSubmit: async ({ value: values }) => {
             await new Promise((resolve) => {
                 setTimeout(resolve, 0);
@@ -107,9 +107,8 @@ const UpdateFieldCard = ({
             }
 
             if (validate && typeof newValue === "string" && !(await validate(newValue))) {
-                form.setErrorMap({
-                    [name]: t`${fieldLabel} is invalid`,
-                });
+                // Under `onChange`, so it stays until the value changes: an `onSubmit` error goes as soon as the field is left.
+                form.setErrorMap({ onChange: { fields: { [name]: { message: t`${fieldLabel} is invalid` } } } });
 
                 return;
             }
@@ -130,15 +129,7 @@ const UpdateFieldCard = ({
             }
         },
         validators: {
-            onChange: ({ value: formValue }) => {
-                const result = fieldSchema.safeParse(formValue[name]);
-
-                if (!result.success) {
-                    return { [name]: result.error.issues[0]?.message };
-                }
-
-                return undefined;
-            },
+            onChange: z.object({ [name]: fieldSchema }),
         },
     });
 

@@ -6,7 +6,6 @@ import "@/features/download/lib/install-prompt-store";
 
 import { ConsentProvider, hosted, local } from "@c15t/react";
 import { ConsentBanner } from "@c15t/react/components/consent-banner";
-import { ConsentDialog } from "@c15t/react/components/consent-dialog";
 import geistLatinFont from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -50,6 +49,7 @@ import usePostHogIdentity from "@/hooks/use-posthog-identity";
 import { authClient } from "@/lib/auth/client";
 import getSessionToken from "@/lib/auth/server-functions";
 import { toRouteTarget } from "@/lib/auth-route-target";
+import ConsentDialog from "@/lib/consent/consent-dialog";
 import env from "@/lib/env";
 import { DEFAULT_LOCALE } from "@/lib/intl/client";
 import { CRPCProvider, useLunora, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -96,6 +96,7 @@ const NativeBridge = lazyShellChunk(async () => await import("@/lib/native/nativ
 const OfflineScreen = lazyShellChunk(async () => await import("@/features/connection/components/offline-screen"));
 const PushSubscriptionSync = lazy(() => import("@/features/notifications/components/push-subscription-sync"));
 const TravelZonePrompt = lazy(() => import("@/features/time-zone/components/travel-zone-prompt"));
+const AppLanguageSync = lazy(() => import("@/features/layout/components/app-language-sync"));
 const ChangelogCard = lazy(() => import("@/features/changelog/components/changelog-card"));
 const ChangelogPanel = lazy(() => import("@/features/changelog/components/changelog-panel"));
 
@@ -503,6 +504,9 @@ const RootComponent = () => {
                                                     </Suspense>
                                                     <Suspense fallback={null}>
                                                         <TravelZonePrompt />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <AppLanguageSync />
                                                     </Suspense>
                                                     <Toaster />
                                                     {isNative && (

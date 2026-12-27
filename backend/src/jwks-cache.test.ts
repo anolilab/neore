@@ -63,7 +63,7 @@ describe("createJwksCache", () => {
         expect(load).toHaveBeenCalledTimes(2);
 
         clock += JWKS_FORCED_RELOAD_INTERVAL_MS;
-        await expect(cache.verify(forged, { audience: ORIGIN, issuer: ORIGIN })).rejects.toThrow();
+        await expect(cache.verify(forged, { audience: ORIGIN, issuer: ORIGIN })).rejects.toMatchObject({ code: "ERR_JWKS_NO_MATCHING_KEY" });
         expect(load).toHaveBeenCalledTimes(3);
     });
 

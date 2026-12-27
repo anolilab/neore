@@ -120,16 +120,27 @@ describe("pinned goal", () => {
     it("refuses a pin from anyone but the owner, and shows it to no one else", async () => {
         await as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 5, text: "Ship it", threadId } as never);
 
-        await expect(as("stranger").mutation(setPinnedGoal as never, { maxRounds: 5, text: "Steal", threadId } as never)).rejects.toThrow();
-        await expect(as("stranger").mutation(clearPinnedGoal as never, { threadId } as never)).rejects.toThrow();
+        await expect(as("stranger").mutation(setPinnedGoal as never, { maxRounds: 5, text: "Steal", threadId } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Thread not found or you do not have access to it.",
+        });
+        await expect(as("stranger").mutation(clearPinnedGoal as never, { threadId } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Thread not found or you do not have access to it.",
+        });
         expect(await as("stranger").query(getPinnedGoal as never, { threadId } as never)).toBeNull();
     });
 
     it("refuses to set or clear the pin while an admin impersonates the owner", async () => {
         await as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 5, text: "Ship it", threadId } as never);
 
-        await expect(impersonating(() => as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 9, text: "Steal", threadId } as never))).rejects.toThrow();
-        await expect(impersonating(() => as(OWNER).mutation(clearPinnedGoal as never, { threadId } as never))).rejects.toThrow();
+        await expect(impersonating(() => as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 9, text: "Steal", threadId } as never))).rejects.toMatchObject(
+            { code: "FORBIDDEN", message: "A pinned goal cannot be set while impersonating" },
+        );
+        await expect(impersonating(() => as(OWNER).mutation(clearPinnedGoal as never, { threadId } as never))).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "A pinned goal cannot be cleared while impersonating",
+        });
         expect(await as(OWNER).query(getPinnedGoal as never, { threadId } as never)).toEqual({ maxRounds: 5, text: "Ship it" });
     });
 
@@ -137,17 +148,32 @@ describe("pinned goal", () => {
         await as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 5, text: "Ship it", threadId } as never);
         await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
 
-        await expect(as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 9, text: "Steal", threadId } as never)).rejects.toThrow();
-        await expect(as(OWNER).mutation(clearPinnedGoal as never, { threadId } as never)).rejects.toThrow();
+        await expect(as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 9, text: "Steal", threadId } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "This chat is locked.",
+        });
+        await expect(as(OWNER).mutation(clearPinnedGoal as never, { threadId } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "This chat is locked.",
+        });
         const stored = await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId));
 
         expect(stored.pinnedGoal).toEqual({ maxRounds: 5, text: "Ship it" });
     });
 
     it("refuses blank text and rounds outside the allowed range", async () => {
-        await expect(as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 5, text: " ".repeat(3), threadId } as never)).rejects.toThrow();
-        await expect(as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 0, text: "Ship it", threadId } as never)).rejects.toThrow();
-        await expect(as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 1.5, text: "Ship it", threadId } as never)).rejects.toThrow();
+        await expect(as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 5, text: " ".repeat(3), threadId } as never)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "A goal needs text",
+        });
+        await expect(as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 0, text: "Ship it", threadId } as never)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "Review rounds must be between 1 and 10",
+        });
+        await expect(as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 1.5, text: "Ship it", threadId } as never)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "Review rounds must be between 1 and 10",
+        });
         expect(await as(OWNER).query(getPinnedGoal as never, { threadId } as never)).toBeNull();
     });
 });

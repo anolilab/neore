@@ -12,7 +12,7 @@ interface AgentBrowserSectionProps {
 }
 
 const button =
-    "w-fit rounded-md border border-gray-200 px-3 py-1.5 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-800";
+    "w-fit rounded-full border border-border px-3.5 py-1.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50";
 
 /** The person's own switch for agents in this browser, and the sites they allowed. */
 export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: AgentBrowserSectionProps) {
@@ -40,7 +40,7 @@ export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: 
             <h2 className={titleClass} id={titleId}>
                 Agents in this browser
             </h2>
-            <p className="text-xs text-gray-600 dark:text-gray-300">
+            <p className="text-muted-foreground text-xs">
                 Agents in your own chats can open a tab of their own here and use a site you are signed in to, one site at a time and only while this panel is
                 open. You allow each site, and each thing they do there. Neore, sign-in pages and password managers are never open to them.
             </p>
@@ -70,17 +70,17 @@ export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: 
                     {isOn ? "Switch off and forget all sites" : "Switch on"}
                 </button>
             </div>
-            <p aria-live="polite" className="text-xs text-red-600 dark:text-red-400">
+            <p aria-live="polite" className="text-destructive text-xs">
                 {error ?? ""}
             </p>
             {isOn && sites.length > 0 && (
-                <ul aria-label="Sites agents may use" className="flex flex-col divide-y divide-gray-200 dark:divide-gray-800">
+                <ul aria-label="Sites agents may use" className="divide-border flex flex-col divide-y">
                     {sites.map(([host, mode]) => (
                         <li className="flex items-center gap-2 py-1.5" key={host}>
                             <span className="min-w-0 flex-1 text-xs break-all">{host}</span>
                             <select
                                 aria-label={`Opening and reading ${host}`}
-                                className="h-7 rounded-md border border-gray-200 bg-white px-1 text-xs focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none dark:border-gray-700 dark:bg-gray-900"
+                                className="border-border bg-background focus-visible:ring-ring h-7 rounded-md border px-1 text-xs focus-visible:ring-2 focus-visible:outline-none"
                                 onChange={(event) => {
                                     void run(async () => await saveSite(host, event.target.value as SiteMode, state.pairing?.deviceId ?? ""));
                                 }}
@@ -91,7 +91,7 @@ export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: 
                             </select>
                             <button
                                 aria-label={`Remove ${host}`}
-                                className="rounded px-2 py-1 text-xs hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none dark:hover:bg-gray-800"
+                                className="hover:bg-accent focus-visible:ring-ring rounded px-2 py-1 text-xs focus-visible:ring-2 focus-visible:outline-none"
                                 onClick={() => {
                                     void run(async () => await removeSite(host));
                                 }}

@@ -11,6 +11,7 @@ import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
+import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import GitHostStep from "@/features/code/components/git-host-step";
 import { useCodeModeEnabled } from "@/features/code/hooks/use-code-mode-enabled";
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
@@ -538,12 +539,21 @@ const OnboardingContent = ({ codeEnabled, onComplete }: { codeEnabled: boolean |
 
 const OnboardingDialog = () => {
     const { onboardingCompleted, setOnboardingCompleted } = useUserPreferences();
+    const { data: settings } = useUserSettings();
     // The Code path is only offered where Code mode is: it ends on a page that is not there otherwise.
     const codeEnabled = useCodeModeEnabled();
     const { user } = useIsAnonymous();
+    // Saving the end takes a moment, and an answer of the settings from before it can still arrive meanwhile.
+    const [isEnding, setIsEnding] = useState(false);
+
+    const endTour = async () => {
+        setIsEnding(true);
+        await setOnboardingCompleted(true);
+        setIsEnding(false);
+    };
 
     const handleFlowComplete = () => {
-        setOnboardingCompleted(true);
+        void endTour();
 
         try {
             localStorage.removeItem(ONBOARDING_PERSISTENCE_KEY);
@@ -554,7 +564,9 @@ const OnboardingDialog = () => {
 
     const plugins = useOnboardingPlugins();
 
-    if (!shouldShowOnboarding({ onboardingCompleted, user })) {
+    // Until the account's settings are read, `onboardingCompleted` is this browser's default, `false` for a returning person too. A new
+    // account has none, which reads as `null`.
+    if (settings === undefined || isEnding || !shouldShowOnboarding({ onboardingCompleted, user })) {
         return null;
     }
 
@@ -564,7 +576,7 @@ const OnboardingDialog = () => {
             onError={(error: OnboardingError) => {
                 console.warn("[Onboarding] Error boundary caught:", error.originalError);
                 // Mark as completed so user isn't stuck
-                setOnboardingCompleted(true);
+                void endTour();
             }}
         >
             <MotionConfig reducedMotion="user">

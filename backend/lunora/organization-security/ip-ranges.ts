@@ -70,3 +70,25 @@ export const isInRanges = (address: string, ranges: ReadonlyArray<string>): bool
 
     return parsed !== null && ranges.some((range) => ipaddr.isValidCIDR(range) && contains(parsed, range));
 };
+
+/**
+ * Whether every address of the stored range `range` still lies in one of `kept`: a kept range of the same family, no longer in its prefix, that holds the
+ * range's network address. So `/25` replaced by `/24` keeps it, and a single address that a kept range covers is kept. What cannot be read is not kept.
+ */
+export const isRangeKept = (range: string, kept: ReadonlyArray<string>): boolean => {
+    if (!ipaddr.isValidCIDR(range)) {
+        return false;
+    }
+
+    const [network, bits] = ipaddr.parseCIDR(range);
+
+    return kept.some((candidate) => {
+        if (!ipaddr.isValidCIDR(candidate)) {
+            return false;
+        }
+
+        const [candidateNetwork, candidateBits] = ipaddr.parseCIDR(candidate);
+
+        return candidateNetwork.kind() === network.kind() && candidateBits <= bits && network.match(candidateNetwork as never, candidateBits);
+    });
+};

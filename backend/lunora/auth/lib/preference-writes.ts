@@ -44,6 +44,7 @@ export type AiUserPreferencesPatch = Partial<
 export type UserSettingsPatch = Partial<
     Pick<
         Doc<"userSettings">,
+        | "appLanguage"
         | "chatFailedToastEnabled"
         | "chatFinishedToastEnabled"
         | "chatInputToastEnabled"

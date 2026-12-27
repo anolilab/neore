@@ -11,6 +11,8 @@ import SettingsCard from "@/components/settings/settings-card";
 import { useActiveOrganization, useHasPermission } from "@/features/auth/hooks/organization-management";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import TeamLine from "@/features/team-plan/components/team-line";
+import { isTeamPlanRequired } from "@/features/team-plan/lib/team-plan-error";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
 import { BACKFILL_REFETCH_MS, useRefetchAfterBackfill, useStaleAfterBackfill } from "../../hooks/use-usage-backfill";
@@ -101,7 +103,8 @@ const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, da
             return await sumOrganizationUsage(async (cursor) => await fetchOrganization({ cursor, organizationId, since }));
         },
         queryKey: organizationKey,
-        retry: 1,
+        // One more try for a failure; a refusal for the plan is an answer, and a second walk would only ask again.
+        retry: (failures, error) => failures < 1 && !isTeamPlanRequired(error),
         staleTime: 2 * 60_000,
     });
 
@@ -144,7 +147,9 @@ const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, da
         }
     }
 
-    const isError = active.isError || zoneFailed;
+    // The organization's usage comes with Team: the refusal is a line that says so, not an error. "Mine" is free and stays as it is.
+    const needsTeam = showing === "organization" && isTeamPlanRequired(active.error);
+    const isError = (active.isError && !needsTeam) || zoneFailed;
     const isPending = active.isPending && !zoneFailed;
     const totalCost = rows.reduce((sum, row) => sum + row.costMicrodollars, 0);
     const truncated = active.data?.truncated === true;
@@ -179,7 +184,7 @@ const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, da
                     </ToggleGroup>
                 </div>
             )}
-            {showing === "organization" && (
+            {showing === "organization" && !needsTeam && (
                 <p className="text-muted-foreground pt-3 text-xs">{t`Counted in whole weeks (Monday to Sunday, UTC) once each week has ended, so this week's usage shows next week.`}</p>
             )}
             <div aria-busy={isPending} className="py-3">
@@ -196,10 +201,17 @@ const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, da
                         {t`Could not load the project breakdown.`}
                     </p>
                 )}
-                {!isPending && !isError && rows.length === 0 && (
+                {needsTeam && (
+                    <TeamLine
+                        actionLabel={t`Get Team`}
+                        description={t`Your own usage stays free, under Mine.`}
+                        title={t`The organization's usage comes with Team`}
+                    />
+                )}
+                {!isPending && !isError && !needsTeam && rows.length === 0 && (
                     <p className="text-muted-foreground py-4 text-center text-sm">{t`No replies recorded for this period.`}</p>
                 )}
-                {!isPending && !isError && rows.length > 0 && (
+                {!isPending && !isError && !needsTeam && rows.length > 0 && (
                     <Table>
                         <TableHeader>
                             <TableRow>

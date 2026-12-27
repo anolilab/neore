@@ -63,6 +63,8 @@ impl Agent {
             answers: HashMap::new(),
             open: Vec::new(),
             guard: self.cfg.loop_guard.then(|| LoopGuard::new(cfg!(windows))),
+            steers: Vec::new(),
+            steer_chars: 0,
         };
 
         let prompt = text.join("\n");
@@ -113,6 +115,10 @@ impl Agent {
                 why: end.why().to_owned(),
             },
         );
+
+        // Steers the turn never applied are answered before the prompt's own answer (the one writer), so the sender takes the
+        // words back; with the arm off there are none.
+        self.return_steers(&mut turn, &end);
 
         match end {
             End::Closed => unreachable!("handled above"),
@@ -242,6 +248,17 @@ impl Agent {
             self.session(turn).history.push(reply);
 
             if prepared.is_empty() {
+                // A steer that waits when the last, tool-free reply is in goes on with the turn: one more call, inside the cap. The next reply
+                // is told apart from this one by a blank line, as any text the agent adds after a reply is; only the shown text gets it, so
+                // the record and the history the model is sent stay what they were.
+                if self.apply_steers(turn) {
+                    let session = turn.session.clone();
+
+                    self.chunk(&session, "agent_message_chunk", "\n\n");
+
+                    continue;
+                }
+
                 return End::Done(if cut_off { "max_tokens" } else { "end_turn" });
             }
 
@@ -256,6 +273,9 @@ impl Agent {
             if let Some(end) = end {
                 return end;
             }
+
+            // The safe point: every call has its result and nothing runs. Before the next request, so the context is sized with it.
+            self.apply_steers(turn);
         }
     }
 

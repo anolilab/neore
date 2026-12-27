@@ -254,8 +254,14 @@ describe("snooze and unsnooze", () => {
     });
 
     it("rejects a past time or one beyond 366 days, and any non-owner", async () => {
-        await expect(as(OWNER).mutation(snoozeThread as never, { threadId, until: Date.now() - 1000 } as never)).rejects.toThrow();
-        await expect(as(OWNER).mutation(snoozeThread as never, { threadId, until: Date.now() + 400 * DAY } as never)).rejects.toThrow();
+        await expect(as(OWNER).mutation(snoozeThread as never, { threadId, until: Date.now() - 1000 } as never)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "A snooze must end in the future, within a year",
+        });
+        await expect(as(OWNER).mutation(snoozeThread as never, { threadId, until: Date.now() + 400 * DAY } as never)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "A snooze must end in the future, within a year",
+        });
         await expect(as(STRANGER).mutation(snoozeThread as never, { threadId, until: Date.now() + DAY } as never)).rejects.toThrow(NOT_FOUND_PATTERN);
         await expect(as(STRANGER).mutation(unsnoozeThread as never, { threadId } as never)).rejects.toThrow(NOT_FOUND_PATTERN);
         const rowAfter169 = await read();
@@ -332,7 +338,10 @@ describe("setThreadPermissionMode", () => {
 
     it("refuses a stranger, an unknown mode and a host thread", async () => {
         await expect(as(STRANGER).mutation(setThreadPermissionMode as never, { mode: "full", threadId } as never)).rejects.toThrow(NOT_FOUND_PATTERN);
-        await expect(as(OWNER).mutation(setThreadPermissionMode as never, { mode: "yolo", threadId } as never)).rejects.toThrow();
+        await expect(as(OWNER).mutation(setThreadPermissionMode as never, { mode: "yolo", threadId } as never)).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.mode"),
+        });
         await harness.run(async (context: any) => {
             await context.db.patch("threads", threadId, { runner: "host" });
         });

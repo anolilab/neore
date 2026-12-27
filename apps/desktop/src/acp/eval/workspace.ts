@@ -173,7 +173,8 @@ const runsHere: ToolProbe = (name) => {
     if (answer === undefined) {
         const [command, ...argumentsOf] = PROBES[name] as [string, ...string[]];
 
-        answer = spawnSync(command, argumentsOf, { env: probeEnvironment(), stdio: "ignore" }).status === 0;
+        // A package manager's `tsc` is a `.cmd` shim on Windows, which only a shell starts (the same as `evals/coding/real/check.mjs`).
+        answer = spawnSync(command, argumentsOf, { env: probeEnvironment(), shell: name === "tsc" && process.platform === "win32", stdio: "ignore" }).status === 0;
         works.set(name, answer);
     }
 
@@ -215,6 +216,11 @@ const PASSED_THROUGH = [...BASE_ENV_NAMES, "CARGO_HOME", "DOCKER_HOST", "EVAL_CH
 const infrastructureOf = (status: number | null, output: string, errorCode: string | undefined): string | undefined => {
     if (errorCode === "ENOENT" || status === 127) {
         return "the tool the check runs is not installed";
+    }
+
+    // `real/check.mjs` ends with 6 when its container did not see the working copy as the check had put it (the mount, not the agent's work).
+    if (status === 6) {
+        return "the check's container did not see the working copy as the check put it";
     }
 
     return output.includes("xcode-select: note") ? "the developer tools the check needs are not installed" : undefined;

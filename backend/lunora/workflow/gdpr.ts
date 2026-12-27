@@ -3,9 +3,14 @@
  * `gdpr/steps/residual-deletion-steps.ts`). Plain functions over the caller's
  * `ctx`; batching follows `gdpr/batch.ts`.
  */
+import { v } from "lunorash/server";
+
 import type { Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
+import { internalMutation } from "../_generated/server";
 import { BATCH, type BatchResult, full } from "../gdpr/batch";
+import { stopRunOfDeletedWorkflow } from "./engine";
 
 /** Workflow versions and presence rows the user wrote, anywhere. */
 export const eraseWorkflowVersionsAndPresenceForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
@@ -107,3 +112,110 @@ export const eraseWorkflowExecutionsForProject = async (ctx: MutationCtx, projec
 
     return { hasMore: hasMore || full(executions) };
 };
+
+/**
+ * What one page of a deleted workflow's rows may read. A step holds a result of up to 200 KB beside its prompt, and the engine reads a whole
+ * run of up to 100 steps in one transaction, so a page takes 5 runs (each row holds a graph and a result) and 60 steps in all: about half of
+ * what a transaction may read.
+ */
+const RUNS_PER_PAGE = 5;
+const STEPS_PER_PAGE = 60;
+
+/** How long the job waits when only runs with a step still running are left: the sweep fails such a step at its deadline (`engine.ts#sweepRuns`). */
+const WAIT_FOR_RUNNING_STEP_MS = 60_000;
+
+/** What a page left: `more` when it made progress and rows remain, `waiting` when only runs with a step still running remain. */
+export type WorkflowErasePage = "done" | "more" | "waiting";
+
+/**
+ * Deletes one page of what a deleted workflow (a project) left: its runs with their steps (the input and the output of each), its versions
+ * and its presence rows.
+ *
+ * A run that is still going is stopped first, one a page (`engine.ts#stopRunOfDeletedWorkflow` reads the whole run), and its rows are taken
+ * from the next page on. A run with a step a worker still runs keeps every row and its place until that step ends: it finishes, or the sweep
+ * fails it at its deadline. Only the runs on this shard: a run another member started in a shared project lives on that member's shard.
+ */
+export const eraseWorkflowRowsOfProject = async (ctx: MutationCtx, projectId: Id<"projects">): Promise<WorkflowErasePage> => {
+    const executions = await ctx.db
+        .query("workflowExecutions")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .take(RUNS_PER_PAGE);
+    let left = executions.length >= RUNS_PER_PAGE;
+    let progress = false;
+    let room = STEPS_PER_PAGE;
+
+    for (const execution of executions) {
+        if (execution.status === "pending" || execution.status === "running") {
+            await stopRunOfDeletedWorkflow(ctx, execution);
+
+            return "more";
+        }
+
+        if (room <= 0) {
+            left = true;
+
+            continue;
+        }
+
+        const steps = await ctx.db
+            .query("nodeExecutions")
+            .withIndex("by_execution_and_node", (q) => q.eq("executionId", execution._id))
+            .take(room);
+
+        if (steps.some((step) => step.status === "running")) {
+            left = true;
+
+            continue;
+        }
+
+        for (const step of steps) {
+            await ctx.db.delete("nodeExecutions", step._id);
+        }
+
+        if (steps.length > 0) {
+            progress = true;
+        }
+
+        const cut = steps.length >= room;
+
+        room -= steps.length;
+
+        if (cut) {
+            left = true;
+
+            continue;
+        }
+
+        await ctx.db.delete("workflowExecutions", execution._id);
+        progress = true;
+    }
+
+    const rest = await eraseWorkflowVersionsAndPresenceForProject(ctx, projectId);
+
+    if (rest.hasMore) {
+        left = true;
+        progress = true;
+    }
+
+    if (!left) {
+        return "done";
+    }
+
+    return progress ? "more" : "waiting";
+};
+
+/** The pages of {@link eraseWorkflowRowsOfProject}, queued by the project's deletion; schedules itself while rows are left. */
+export const eraseDeletedProjectWorkflowRows = internalMutation
+    .input({ projectId: v.id("projects") })
+    .output(v.null())
+    .mutation(async ({ args: { projectId }, ctx }) => {
+        const page = await eraseWorkflowRowsOfProject(ctx, projectId);
+
+        if (page !== "done") {
+            await ctx.scheduler.runAfter(page === "waiting" ? WAIT_FOR_RUNNING_STEP_MS : 0, internal.workflow.gdpr.eraseDeletedProjectWorkflowRows, {
+                projectId,
+            });
+        }
+
+        return null;
+    });

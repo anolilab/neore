@@ -54,6 +54,9 @@ export const CHOOSE_OPTION = `function (wanted) {
     return true;
 }`;
 
+/** Whether the page shows dots in place of what the field holds. The browser hides that from the accessibility tree for a password field only. */
+export const HAS_DOTS = `function () { return !["", "none"].includes(getComputedStyle(this).getPropertyValue("-webkit-text-security")); }`;
+
 /** Waits until the page was drawn again, twice: once for what is under way, once with what just changed. */
 export const DRAWN = `async function () {${HELPERS}
     await nextFrame();

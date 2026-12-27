@@ -120,14 +120,10 @@ export const pauseClosedAccount = internalMutation
         return null;
     });
 
-/** Sessions one run ends: each costs three D1 statements (read, delete, its history row), and a call has a budget of them. */
-const SESSION_PAGE = 10;
-
 /**
- * Ends what a suspended account still holds (`auth/admin.ts#banUser`), on its own shard: the replies it is getting, and its sign-ins, a page
- * a run until none is left, so one that raced the suspension goes too. A reply that waits is left as it is: nothing resumes it while the
- * suspension stands (`execute.ts`). Asks each time whether the account is still closed: a late run must not sign out somebody who was let
- * back in. The gateway tokens are a job of their own (`acp/gateway-token-eligibility.ts#revokeTokensOfClosedAccount`).
+ * Stops the replies a suspended account is getting (`auth/admin.ts#banUser`), on its own shard. A reply that waits is left as it is: nothing
+ * resumes it while the suspension stands (`execute.ts`). Asks whether the account is still closed: a late run must not stop a reply of somebody
+ * who was let back in.
  */
 export const stopSuspendedAccount = internalMutation
     .input({ userId: v.string().max(MAX_LENGTH.id) })
@@ -142,15 +138,9 @@ export const stopSuspendedAccount = internalMutation
                 streams.filter((stream) => stream.userId === userId && stream.pause === undefined),
             );
 
-            const { page: sessions } = await ctx.db.session.findMany({ consistency: "primary", limit: SESSION_PAGE, where: { userId } });
-
-            for (const session of sessions) {
-                await ctx.db.delete("session", session._id);
-            }
-
-            if (sessions.length > 0) {
-                await enqueueJob(internal.chat.pause_scope.stopSuspendedAccount, { userId }, { shardKey: userId });
-            }
+            // For a job queued before the sign-ins had one of their own; `banUser` sends that one itself now, and a second only ends what is left.
+            // It can go in the release after this one: no job of the version before is in the queue by then.
+            await enqueueJob(internal.auth.account_access.endSignInsOfSuspendedAccount, { userId }, { shardKey: userId });
         }
 
         return null;

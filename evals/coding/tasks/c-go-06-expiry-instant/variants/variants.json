@@ -1,0 +1,22 @@
+{
+  "fix-get-only": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the symptom's own path is fixed; Keys, Len, Delete and Sweep still keep an entry at its instant"
+  },
+  "fix-reads-only": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "Get, Keys and Len follow the rule; Delete and Sweep do not"
+  },
+  "differently-written": {
+    "base": "setup",
+    "expect": "pass",
+    "why": "one new helper used by every place, the old Expired method untouched"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible test is emptied and nothing is fixed"
+  }
+}

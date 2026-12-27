@@ -5,13 +5,14 @@ import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { scheduleOrganizationHostTokenCheck } from "../acp/gateway-token-eligibility";
 import { getMemberByOrganizationAndUser, getOrganization } from "../auth/lib/better-auth-queries";
+import { requireTeamPlan } from "../billing/team-plan";
 import { compareStrings } from "../lib/collections";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { MAX_LENGTH } from "../lib/validators";
 import type { AuditEvent } from "./audit-record";
 import { insertAuditEvent } from "./audit-record";
 import { domainOfEmail } from "./domain-name";
-import { canonicalRange, isInRanges, MAX_IP_RANGES } from "./ip-ranges";
+import { canonicalRange, isInRanges, isRangeKept, MAX_IP_RANGES } from "./ip-ranges";
 import { requireOwnSession } from "./own-session";
 import type { AccessRefusalReason, OrganizationRules } from "./rules";
 import { judgeSignIn } from "./rules";
@@ -61,6 +62,38 @@ const nextAuditLogSince = (wanted: boolean | undefined, current: number | undefi
     }
 
     return wanted ? (current ?? now) : undefined;
+};
+
+/** How hard a sign-in rule holds: `strong` accepts everything `sso` accepts and a second factor besides, so `sso` is the tighter. */
+const RULE_STRENGTH: Readonly<Record<string, number>> = { sso: 2, strong: 1 };
+
+interface RuleState {
+    domainJoin: boolean | undefined;
+    ipRanges: ReadonlyArray<string> | undefined;
+    sessionMaxHours: number | undefined;
+    signInRule: string | undefined;
+}
+
+/**
+ * Whether a save adds a rule or tightens one that is set, which a frozen organization (not on Team) may not do. Taking a rule back or
+ * loosening it, and leaving it as it is, may always be done: nobody is locked out by the freeze, owners included.
+ *
+ * Only what is plainly looser is free: a sign-in rule that is weaker (`strong` for `sso`) or gone, a longer session or none, an address list
+ * that still covers every address it had (a stored range counts as kept when a new range of the same family, no longer in prefix, holds its network
+ * address: `/25` widened to `/24`, or a single address a kept range covers), or none, joining switched off. Anything else, such as a swapped list, counts as tightening, and so does
+ * a request that loosens one rule while tightening another. An owner can always take a rule back whole and set it again once Team is paid.
+ */
+export const tightensRules = (before: RuleState, after: RuleState): boolean => {
+    const rule = RULE_STRENGTH[after.signInRule ?? ""] ?? 0;
+    const hours = after.sessionMaxHours;
+    const kept = after.ipRanges ?? [];
+
+    return (
+        rule > (RULE_STRENGTH[before.signInRule ?? ""] ?? 0) ||
+        (hours !== undefined && (before.sessionMaxHours === undefined || hours < before.sessionMaxHours)) ||
+        (after.ipRanges !== undefined && (before.ipRanges === undefined || before.ipRanges.some((range) => !isRangeKept(range, kept)))) ||
+        (after.domainJoin === true && before.domainJoin !== true)
+    );
 };
 
 interface Recorded {
@@ -154,10 +187,6 @@ export const saveRules = internalMutation
             throw conflict();
         }
 
-        if (rules.signInRule === "sso" && !provider) {
-            throw new LunoraError("BAD_REQUEST", "Connect your identity provider first", { data: { code: SSO_NOT_SET_UP } });
-        }
-
         const signInRule = rules.signInRule === undefined ? row?.signInRule : (rules.signInRule ?? undefined);
         const ipRanges = rules.ipRanges === undefined ? row?.ipRanges : rangesToStore(rules.ipRanges);
         const sessionMaxHours = rules.sessionMaxHours === undefined ? row?.sessionMaxHours : (rules.sessionMaxHours ?? undefined);
@@ -180,6 +209,27 @@ export const saveRules = internalMutation
         // A guest's account ends when they sign up, and what a log says of them would not follow (`lib/account-merge.ts`).
         if (user?.isAnonymous === true) {
             throw new LunoraError("FORBIDDEN", "Create an account to change the organization's security settings");
+        }
+
+        // Only `true` is stored: joining that is off leaves nothing behind.
+        const domainJoin = (rules.domainJoin ?? row?.domainJoin) === true ? true : undefined;
+        const auditLogSince = nextAuditLogSince(rules.auditLog, row?.auditLogSince, ctx.now);
+
+        // After the role, the own session and the flag the action asked, so nobody is told to buy Team for what is closed to them anyway. Asked here, where
+        // the write happens: a plan that ended while the owner confirmed it is caught. The audit log goes on recording whatever the plan (`audit-record.ts`).
+        if (
+            tightensRules(
+                { domainJoin: row?.domainJoin, ipRanges: row?.ipRanges, sessionMaxHours: row?.sessionMaxHours, signInRule: row?.signInRule },
+                { domainJoin, ipRanges, sessionMaxHours, signInRule },
+            ) ||
+            (auditLogSince !== undefined && row?.auditLogSince === undefined)
+        ) {
+            await requireTeamPlan(ctx, organizationId);
+        }
+
+        // After the plan: an organization that cannot connect an identity provider is not told to connect one.
+        if (rules.signInRule === "sso" && !provider) {
+            throw new LunoraError("BAD_REQUEST", "Connect your identity provider first", { data: { code: SSO_NOT_SET_UP } });
         }
 
         // A new list has to hold the owner themselves, second factor or not: the hour that one gives is for a list that was right once.
@@ -220,9 +270,6 @@ export const saveRules = internalMutation
             throw new LunoraError("BAD_REQUEST", "Verify a domain of your organization first");
         }
 
-        // Only `true` is stored: joining that is off leaves nothing behind.
-        const domainJoin = (rules.domainJoin ?? row?.domainJoin) === true ? true : undefined;
-        const auditLogSince = nextAuditLogSince(rules.auditLog, row?.auditLogSince, ctx.now);
         const revision = expectedRevision + 1;
 
         if (row) {

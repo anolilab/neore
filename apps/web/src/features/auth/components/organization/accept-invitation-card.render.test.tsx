@@ -33,7 +33,11 @@ const harness = vi.hoisted(() => {
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return {
+                // An error's words come as a descriptor (`getLocalizedError`), every other text as a template.
+                t: (text: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+                    "message" in text ? text.message : String.raw({ raw: text }, ...values),
+            };
         },
     };
 });
@@ -177,12 +181,31 @@ describe("AcceptInvitationCard", () => {
         await user.click(await screen.findByRole("button", { name: "Accept" }));
 
         await waitFor(() => {
-            expect(harness.toast).toHaveBeenCalledWith({ message: "User is already a member of this organization", variant: "error" });
+            expect(harness.toast).toHaveBeenCalledWith({ message: "This person is already a member of the organization.", variant: "error" });
         });
         expect(harness.acceptInvitation).toHaveBeenCalledWith(expect.objectContaining({ fetchOptions: { throw: true }, invitationId: "inv_1" }));
         expect(harness.replace).not.toHaveBeenCalled();
         expect(accept().hasAttribute("disabled")).toBe(false);
         expect(reject().hasAttribute("disabled")).toBe(false);
+    });
+
+    it("tells somebody who accepts while the organization cannot add people that it cannot at the moment and the invitation stays", async () => {
+        const user = userEvent.setup();
+
+        harness.acceptInvitation.mockRejectedValue({ error: { code: "TEAM_PLAN_REQUIRED" } });
+        render(<AcceptInvitationCard />);
+
+        await user.click(await screen.findByRole("button", { name: "Accept" }));
+
+        await waitFor(() => {
+            expect(harness.toast).toHaveBeenCalledWith({
+                message:
+                    "This organization cannot add people at the moment. Your invitation stays valid: try again later, or ask an owner of the organization.",
+                variant: "error",
+            });
+        });
+        expect(harness.replace).not.toHaveBeenCalled();
+        expect(accept().hasAttribute("disabled")).toBe(false);
     });
 
     it("says an expired invitation is expired and leaves without accepting it", async () => {

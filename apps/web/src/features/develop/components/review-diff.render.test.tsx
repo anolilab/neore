@@ -27,7 +27,7 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 vi.mock("@lingui/core/macro", () => {
-    return { plural: String };
+    return { msg: String.raw, plural: String };
 });
 
 vi.mock("../lib/use-review", () => {
@@ -412,7 +412,7 @@ describe("ReviewDiff: a new comment being typed when the patch is refreshed", ()
 
         // The box sits under the added line, not under the removed one that shares its number.
         // eslint-disable-next-line testing-library/no-node-access -- which row the box sits under is what this test asserts
-        expect(box.closest("div.surface-raised")?.previousElementSibling?.textContent).toContain("+kept");
+        expect(box.closest("div.sticky:not(.surface-raised)")?.previousElementSibling?.textContent).toContain("+kept");
 
         fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
 

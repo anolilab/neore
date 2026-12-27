@@ -4,14 +4,16 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { LEFT_ORGANIZATION_MESSAGE } from "../../auth/lib/organization-policy";
 import { AgentRunError, continuationFailureMessage } from "./agent-run";
 import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "./policy-space";
 
 describe("continuationFailureMessage", () => {
-    it("tells an owner who left the run's organization why, not to retry", () => {
-        expect(continuationFailureMessage(new AgentRunError("left-organization", LEFT_ORGANIZATION_MESSAGE))).toBe(LEFT_ORGANIZATION_MESSAGE);
-    });
+    it.each(["account-closed", "left-organization", "local-endpoint", "plan-required", "skill"] as const)(
+        "says why a run was refused (%s), not to retry",
+        (kind) => {
+            expect(continuationFailureMessage(new AgentRunError(kind, "What would have to change."))).toBe("What would have to change.");
+        },
+    );
 
     it("tells a person whose organization's policy could not be read so, whichever way the error reached it", () => {
         expect(continuationFailureMessage(new OrganizationModelPolicyError())).toBe(ORGANIZATION_MODEL_POLICY_MESSAGE);
@@ -26,5 +28,8 @@ describe("continuationFailureMessage", () => {
 
     it("asks for a retry after any other failure, without its details", () => {
         expect(continuationFailureMessage(new Error("gateway timed out"))).toBe("An error occurred while continuing the response. Please try again.");
+        expect(continuationFailureMessage(new AgentRunError("custom-endpoint", "Endpoint p1 is gone"))).toBe(
+            "An error occurred while continuing the response. Please try again.",
+        );
     });
 });

@@ -19,6 +19,7 @@
 import { Plural, useLingui } from "@lingui/react/macro";
 import type { ArgsOf } from "@lunora/react";
 import { MODEL_LOOKUP } from "@neore/ai/models";
+import { REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 import type { AgentInput } from "@neore/backend/agent-creation-input";
 import type { api } from "@neore/backend/api";
 import type { ChatMove } from "@neore/backend/chat/arrange-chats-input";
@@ -410,8 +411,10 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
     const { data: sessionData } = useAuthSession();
 
     const mcp = resolveMcpToolName(part);
-    const server = mcp?.serverName;
-    const tool = mcp?.toolName ?? part.type.replace(TOOL_PREFIX_RE, "");
+    // Both names went with a deleted account's server (`resolveMcpToolName`).
+    const removedLabel = t`Tool`;
+    const server = mcp?.serverRemoved ? removedLabel : mcp?.serverName;
+    const tool = mcp?.toolName === REMOVED_SERVER_TOOL_NAME ? removedLabel : (mcp?.toolName ?? part.type.replace(TOOL_PREFIX_RE, ""));
     // A public viewer's thread copy has no `userId`, so it never matches.
     const isOwner = !!thread?.userId && thread.userId === sessionData?.user?.id;
 

@@ -25,7 +25,11 @@ const harness = vi.hoisted(() => {
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return {
+                // An error's words come as a descriptor (`getLocalizedError`), every other text as a template.
+                t: (text: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+                    "message" in text ? text.message : String.raw({ raw: text }, ...values),
+            };
         },
     };
 });

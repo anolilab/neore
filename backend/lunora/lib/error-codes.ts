@@ -112,7 +112,7 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
     [ERROR_CODES.PROVIDER_STREAM_THROTTLED]: "API is experiencing high load. Please try again in a moment.",
     [ERROR_CODES.PROVIDER_STREAM_TIMEOUT]: "API request timed out. Please try again.",
     [ERROR_CODES.REDACTED_CONTENT]: "Cannot fork chat with redacted content. Forking disabled to maintain conversation integrity.",
-    [ERROR_CODES.TEAM_PLAN_REQUIRED]: "Adding people and teams needs an organization on the Team plan.",
+    [ERROR_CODES.TEAM_PLAN_REQUIRED]: "This needs an organization on the Team plan.",
     [ERROR_CODES.THREAD_NOT_FOUND]: "Thread not found or you do not have access to it.",
     [ERROR_CODES.TOKEN_EXPIRED]: "Your session has expired. Please sign in again.",
     [ERROR_CODES.UNAUTHORIZED]: "You are not authorized to perform this action.",

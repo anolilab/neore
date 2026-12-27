@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { useCallback, useId } from "react";
 
-import { formatToolName } from "./public-thread-message";
+import { toolLabel } from "./public-thread-message";
 
 type SnapshotDraft = ReturnOf<typeof api.chat.snapshots.previewSnapshot>;
 type CreateArguments = ArgsOf<typeof api.chat.snapshots.createSnapshot>;
@@ -92,7 +92,7 @@ const SnapshotReview = ({
                 <ol aria-labelledby={previewId} className="bg-muted/40 flex max-h-80 flex-col gap-2 overflow-y-auto rounded-md border p-2 text-xs">
                     {draft.messages.map((message, index) => (
                         <li className="flex flex-col gap-0.5" key={`${message.role}-${String(index)}`}>
-                            <span className="font-medium">{message.speakerName ?? (message.role === "user" ? t`You` : t`Assistant`)}</span>
+                            <span className="font-medium">{message.speakerName ?? (message.role === "user" ? t`User` : t`Assistant`)}</span>
                             {message.parts.map((part, partIndex) => {
                                 switch (part.type) {
                                     case "attachment": {
@@ -123,7 +123,7 @@ const SnapshotReview = ({
                                         );
                                     }
                                     case "tool": {
-                                        const toolName = formatToolName(part.toolName);
+                                        const toolName = toolLabel(part.toolName, t`Tool`);
 
                                         return (
                                             <span className="text-muted-foreground flex flex-col gap-1 break-words" key={`p-${String(partIndex)}`}>

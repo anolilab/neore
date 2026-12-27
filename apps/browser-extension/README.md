@@ -1,8 +1,19 @@
 # Neore Chat — browser extension
 
 MV3 extension for Chrome and Firefox. The side panel (a sidebar in Firefox) is
-the whole product: sign in, thread list, chat with streaming replies, model
-picker, settings.
+the whole product: sign in, a new chat to open on, the chat list, streaming
+replies with a Stop, model picker, settings.
+
+The panel opens on a **new chat**. The chats and the settings are one click away
+in the header, and Back from either returns to the new chat (what was typed and
+not sent is kept). When the active tab is readable to the extension, the message
+box offers it as a card ("title, host · whole page") with a remove button, and
+Summarize, Explain and Translate sit above the box. The page is only **offered**:
+its text is read when the person sends (or presses a quick action), from the tab
+the card shows, and nothing is sent if that tab's address changed in between. A
+removed card stays removed for that page. While a reply runs, Replying and Stop
+are on top of the message box; Stop calls the same backend function as the web
+app.
 
 ## What it does
 
@@ -12,7 +23,8 @@ picker, settings.
 | Right-click page → **Chat with this page** / `Alt+Shift+P`  | New chat with the page's readable text attached                                      |
 | Right-click page → **Summarize this page**                  | New chat, sends a summary request at once                                            |
 | Right-click selection → **Explain / Summarize / Translate** | New chat, sends that quick prompt with the selection attached                        |
-| **Attach this page** in the composer                        | Attach the active tab — works only on a tab the extension was invoked on (see below) |
+| Card above the message box / quick actions                  | Offer the active tab; its text is read only on send (new, empty chats)               |
+| **Attach this page** in the message box strip               | Attach the active tab now — works only on a tab the extension was invoked on (below) |
 
 ## Security model
 

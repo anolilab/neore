@@ -2,7 +2,11 @@
 
 import type { DiffLineKind } from "@neore/client-runtime";
 import { diffLineTarget, numberDiffLines } from "@neore/client-runtime";
+import DiffBlocks from "@neore/ui/components/diff-blocks";
+import DiffLineContent from "@neore/ui/components/diff-line-content";
+import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
+import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
 import { memo, useMemo } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
@@ -12,17 +16,18 @@ import { useDiffFileLink } from "../lib/use-path-anchor";
 import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
-    add: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    add: "bg-emerald-500/10",
     context: "",
     hunk: "bg-muted text-muted-foreground focus-visible:ring-ring scroll-mt-4 outline-none focus-visible:ring-2 focus-visible:ring-inset",
     meta: "text-muted-foreground italic",
-    remove: "bg-red-500/10 text-red-700 dark:text-red-300",
+    remove: "bg-red-500/10",
 };
 
 interface Row {
     kind: DiffLineKind;
     target: ReturnType<typeof diffLineTarget>;
     text: string;
+    tokens: DiffLineTokens;
 }
 
 /**
@@ -85,7 +90,7 @@ const DiffRow = memo(
                     target={row.target}
                 />
                 <span className="min-w-0 flex-1 pl-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
-                    {row.text === "" ? " " : row.text}
+                    {row.text === "" ? " " : <DiffLineContent text={row.text} tokens={row.tokens} />}
                 </span>
             </span>
         );
@@ -142,40 +147,45 @@ const DiffView = ({
     const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
     const coarse = useCoarsePointer();
     const wrapLines = useDiffViewStore((state) => state.wrapLines);
+    const tokens = useDiffHighlight(patch, path);
     const rows = useMemo(
         () =>
-            numberDiffLines(patch).map((line) => {
-                return { kind: line.kind, target: diffLineTarget(line), text: line.text };
+            numberDiffLines(patch).map((line, index) => {
+                return { kind: line.kind, target: diffLineTarget(line), text: line.text, tokens: tokens[index] };
             }),
-        [patch],
+        [patch, tokens],
     );
     const { setStop, stop } = useRowStop(rows.length, (index) => fileLink !== undefined && (rows[index]?.target ?? null) !== null);
 
     return (
         <>
             <pre className="group/diff overflow-x-auto font-mono text-xs leading-5" data-wrap={wrapLines ? "" : undefined}>
-                <code>
-                    {rows.map((row, index) => {
-                        const own = copiedUrl !== undefined && fileLink !== undefined && row.target !== null && diffLineUrl(fileLink, row.target) === copiedUrl;
+                {/* As wide as the longest line, so a tint does not end where the panel does. */}
+                <code className="block w-max min-w-full group-data-wrap/diff:w-auto">
+                    <DiffBlocks as="span" className="block" gutter={3.25} lines={rows}>
+                        {rows.map((row, index) => {
+                            const own =
+                                copiedUrl !== undefined && fileLink !== undefined && row.target !== null && diffLineUrl(fileLink, row.target) === copiedUrl;
 
-                        return (
-                            <DiffRow
-                                alwaysRevealed={coarse}
-                                copiedUrl={own ? copiedUrl : undefined}
-                                fileLink={fileLink}
-                                // A line's position within one comparison is its identity there; another comparison's row at the same position is
-                                // another line, so it is a new row (a focused control on it is not carried over to mean something else).
+                            return (
+                                <DiffRow
+                                    alwaysRevealed={coarse}
+                                    copiedUrl={own ? copiedUrl : undefined}
+                                    fileLink={fileLink}
+                                    // A line's position within one comparison is its identity there; another comparison's row at the same position is
+                                    // another line, so it is a new row (a focused control on it is not carried over to mean something else).
 
-                                index={index}
-                                key={`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}\u{0}${row.target === null ? `#${String(index)}` : `${row.target.side}:${String(row.target.line)}:${row.text}`}`}
-                                onCopy={copy}
-                                onFocusLost={onLinkFocusLost}
-                                onStop={setStop}
-                                row={row}
-                                tabStop={index === stop}
-                            />
-                        );
-                    })}
+                                    index={index}
+                                    key={`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}\u{0}${row.target === null ? `#${String(index)}` : `${row.target.side}:${String(row.target.line)}:${row.text}`}`}
+                                    onCopy={copy}
+                                    onFocusLost={onLinkFocusLost}
+                                    onStop={setStop}
+                                    row={row}
+                                    tabStop={index === stop}
+                                />
+                            );
+                        })}
+                    </DiffBlocks>
                 </code>
             </pre>
             <CopyLinkStatus outcome={outcome} />

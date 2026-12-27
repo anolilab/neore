@@ -124,7 +124,7 @@ export const Pricing: Story = {
 export const Tutorials: Story = {
     args: at(TutorialsPage, "/tutorials"),
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("link", { name: "Deep Work mode" }, PAGE_WAIT)).toHaveAttribute("href", "/docs/chat#deep-work-mode-auto-continue");
+        await expect(await canvas.findByRole("link", { name: "Run until done" }, PAGE_WAIT)).toHaveAttribute("href", "/docs/chat#run-until-done-goals");
     },
 };
 

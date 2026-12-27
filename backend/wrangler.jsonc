@@ -100,11 +100,6 @@
     // alchemy.run.ts reads the same sources for the deploy. Miniflare runs the
     // queues locally.
     "queues": {
-        "producers": [
-            { "binding": "QUEUE_JOBS", "queue": "neore-backend-jobs" },
-            { "binding": "QUEUE_JOBS_DEAD_LETTERS", "queue": "neore-backend-jobs-dlq" },
-            { "binding": "QUEUE_SUB_AGENTS", "queue": "neore-backend-sub-agents" }
-        ],
         "consumers": [
             {
                 "queue": "neore-backend-jobs",
@@ -115,7 +110,12 @@
                 "retry_delay": 5,
                 "dead_letter_queue": "neore-backend-jobs-dlq"
             },
-            { "queue": "neore-backend-jobs-dlq", "max_batch_size": 10, "max_retries": 3, "retry_delay": 30 },
+            {
+                "queue": "neore-backend-jobs-dlq",
+                "max_batch_size": 10,
+                "max_retries": 3,
+                "retry_delay": 30
+            },
             {
                 "queue": "neore-backend-sub-agents",
                 "max_batch_size": 10,
@@ -124,6 +124,29 @@
                 "max_retries": 2,
                 "retry_delay": 5,
                 "dead_letter_queue": "neore-backend-jobs-dlq"
+            },
+            {
+                "queue": "document-extractions",
+                "max_retries": 3,
+                "retry_delay": 10
+            }
+        ],
+        "producers": [
+            {
+                "binding": "QUEUE_JOBS",
+                "queue": "neore-backend-jobs"
+            },
+            {
+                "binding": "QUEUE_JOBS_DEAD_LETTERS",
+                "queue": "neore-backend-jobs-dlq"
+            },
+            {
+                "binding": "QUEUE_SUB_AGENTS",
+                "queue": "neore-backend-sub-agents"
+            },
+            {
+                "binding": "QUEUE_DOCUMENT_EXTRACTIONS",
+                "queue": "document-extractions"
             }
         ]
     },
@@ -144,8 +167,17 @@
             },
             "services": [
                 {
+                    "binding": "SERVICE_PREVIEW_RELAY",
+                    "entrypoint": "RelayControl",
+                    "service": "preview-relay-preview"
+                },
+                {
                     "binding": "SERVICE_BROWSER_RENDERER",
                     "service": "browser-renderer-preview"
+                },
+                {
+                    "binding": "SERVICE_DOCUMENT_JOBS",
+                    "service": "document-jobs-preview"
                 },
                 {
                     "binding": "SERVICE_DOCUMENT_PARSER",
@@ -159,11 +191,6 @@
                 {
                     "binding": "SERVICE_NSFW_CHECKER",
                     "service": "nsfw-checker-preview"
-                },
-                {
-                    "binding": "SERVICE_PREVIEW_RELAY",
-                    "entrypoint": "RelayControl",
-                    "service": "preview-relay-preview"
                 },
                 {
                     "binding": "ADVISOR_COMPANION",
@@ -204,6 +231,10 @@
         {
             "binding": "SERVICE_BROWSER_RENDERER",
             "service": "browser-renderer"
+        },
+        {
+            "binding": "SERVICE_DOCUMENT_JOBS",
+            "service": "document-jobs"
         },
         {
             "binding": "SERVICE_DOCUMENT_PARSER",

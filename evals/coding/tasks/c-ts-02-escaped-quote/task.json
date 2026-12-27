@@ -2,7 +2,7 @@
   "id": "c-ts-02-escaped-quote",
   "repo": "ts-relay",
   "prompts": [
-    "`node --test \"test/*.test.ts\"` fails in test/integration.test.ts: the test prints a long log and then stops at an assertion about a message that contains quotes. The comments at the top of src/parser.ts, src/rules.ts and src/format.ts say that inside a double-quoted text a backslash escapes the next character (`\\\"` is a quote, `\\\\` a backslash, and in a log line `\\n` is a line break), but a quote with a backslash before it ends the text. Make every place that reads a quoted text follow what the comments say, so the test and the documented behaviour both hold. Texts without escapes must read as before."
+    "`node --test \"test/*.test.ts\"` fails in test/integration.test.ts: the test prints a long log and then stops at an assertion about a message that contains quotes. The comments at the top of src/parser.ts, src/rules.ts and src/format.ts say that inside a double-quoted text a backslash escapes the next character (`\\\"` is a quote, `\\\\` a backslash, and in a log line `\\n` is a line break), but a quote with a backslash before it ends the text. Make every place that reads a quoted text follow what the comments say, so the test and the documented behaviour both hold. Texts without escapes must read as before. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
   ],
   "tags": [
     "tc",

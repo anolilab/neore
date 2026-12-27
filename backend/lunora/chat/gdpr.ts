@@ -6,7 +6,11 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { clearAwaitingInput } from "../agent/table-writes";
+import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { dropGuestLinkRoutes } from "./lib/guest-link-store";
+import { withoutSnapshotServerNames } from "./lib/removed-server-labels";
+import { SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot";
 import { deleteSnapshotRows, SNAPSHOT_REMOVAL_BATCH, SNAPSHOT_REMOVAL_DELETES } from "./lib/snapshot-store";
 import { BATCH, type BatchResult, deleteParentsWithChildren } from "../gdpr/batch";
 
@@ -166,6 +170,32 @@ export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string):
 };
 
 /**
+ * The links of a chat keep the runtime names their rows had when they were frozen: those of a deleted person's own MCP servers go from
+ * them too. The live links only, at most one read and one write each.
+ */
+export const removeServerNamesFromSnapshots = async (
+    ctx: MutationCtx,
+    threadId: Id<"threads">,
+    removed: { failedNames: ReadonlyArray<string>; serverNames: ReadonlyArray<string>; toolNames: ReadonlyArray<string> },
+): Promise<void> => {
+    // The cap a chat holds, and the one link a rollout can add above it. A write counts twice: 34 statements at the most.
+    const { page } = await ctx.db.chatSnapshots.findMany({
+        consistency: "primary",
+        limit: SNAPSHOT_MAX_PER_THREAD + 1,
+        where: { expiresAt: { gt: ctx.now }, threadId },
+    });
+
+    for (const link of page) {
+        const body = await ctx.db.chatSnapshotBodies.findFirst({ consistency: "primary", where: { _id: link.bodyId } });
+        const messages = body && withoutSnapshotServerNames(body.messages, removed);
+
+        if (body && messages) {
+            await ctx.db.patch("chatSnapshotBodies", body._id, { messages });
+        }
+    }
+};
+
+/**
  * One batch of the user's pins, tags, collections and archived-chat retention rows (relationships, grants and passcodes are `agent/gdpr.ts`; goals go in batches with
  * the run state, {@link erasePersistentStreamsForUser}). The deletion workflow drains it (`gdpr/steps/deletion-steps.ts`), so no call
  * holds an unbounded set. A chat's `collectionId` goes with the chat.
@@ -297,6 +327,53 @@ export const erasePersistentStreamsForUser = async (ctx: MutationCtx, userId: st
             indexState.length >= BATCH ||
             (messagesDrained && guestLinks.length >= BATCH),
     };
+};
+
+/** The decks a deleted person's replies made in somebody else's chat: they stay, without them (`agent/deleted-authors.ts`). */
+export const pseudonymisePresentationsOf = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
+    const presentations = await ctx.db
+        .query("presentations")
+        .withIndex("by_user_and_thread", (q) => q.eq("userId", userId))
+        .take(BATCH);
+
+    for (const row of presentations) {
+        await ctx.db.patch("presentations", row._id, { userId: DELETED_USER_MARKER });
+    }
+
+    return { hasMore: presentations.length >= BATCH };
+};
+
+/** Requests one {@link eraseRequestsStartedBy} batch deletes: each holds the whole prompt its run was given. */
+const REQUESTS_ERASED = 10;
+
+/**
+ * One batch of the requests that wait in somebody else's chat for a run the person started. Its continuation would run on their account, so
+ * nothing can answer it once that is gone.
+ */
+export const eraseRequestsStartedBy = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
+    const requests = await ctx.db
+        .query("toolApprovalRuns")
+        .withIndex("by_startedBy", (q) => q.eq("startedBy", userId))
+        .take(REQUESTS_ERASED);
+
+    for (const request of requests) {
+        await ctx.db.delete("toolApprovalRuns", request._id);
+
+        if (request.status !== "pending") {
+            continue;
+        }
+
+        const stillWaiting = await ctx.db
+            .query("toolApprovalRuns")
+            .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", request.threadId).eq("status", "pending"))
+            .first();
+
+        if (stillWaiting === null) {
+            await clearAwaitingInput(ctx.db, request.threadId as Id<"threads">);
+        }
+    }
+
+    return { hasMore: requests.length === REQUESTS_ERASED };
 };
 
 /** The user's presentations, each after its slides. */

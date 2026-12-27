@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DiffView from "./diff-view";
@@ -23,7 +24,7 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 const COPY_LINK = /Copy link/;
-const PATCH = "@@ -1,2 +1,2 @@\n keep\n-old\n+new\n";
+const PATCH = "@@ -1,2 +1,2 @@\n keep\n-old\n+fresh\n";
 const PULL = "https://github.com/octo/hello/pull/7";
 const SHA = "a".repeat(40);
 
@@ -229,7 +230,7 @@ describe("DiffView copy link", () => {
         await screen.findByTitle("Copy link to the new file, line 2");
 
         // eslint-disable-next-line testing-library/no-node-access -- the row is the focus holder
-        const row = screen.getByText("+new").closest(".group") as HTMLElement;
+        const row = screen.getByText("+fresh").closest(".group") as HTMLElement;
 
         act(() => {
             row.focus();
@@ -307,6 +308,30 @@ describe("DiffView copy link", () => {
     });
 });
 
+describe("DiffView code colours", () => {
+    it("colours the code of a line, as text, and leaves what the line says as it was", () => {
+        const line = '+const a = "<img src=x onerror=alert(1)>";';
+
+        render(
+            <DiffView
+                baseBranch="main"
+                headSha={SHA}
+                patch={`@@ -1 +1,2 @@\n keep\n${line}\n`}
+                patchBase="main"
+                patchSha={SHA}
+                path="src/a.ts"
+                pullUrl={PULL}
+            />,
+        );
+
+        const keyword = screen.getByText("const");
+
+        expect(keyword.style.getPropertyValue("--diff-token")).not.toBe("");
+        expect(keyword.parentElement?.textContent).toBe(line);
+        expect(screen.queryByRole("img")).toBeNull();
+    });
+});
+
 describe("DiffView with a pointer that can hover", () => {
     beforeEach(() => {
         Object.defineProperty(globalThis, "matchMedia", {
@@ -320,7 +345,7 @@ describe("DiffView with a pointer that can hover", () => {
 
     const LARGE = `@@ -1,400 +1,400 @@\n${Array.from({ length: 400 }, (_unused, index) => `+line ${String(index + 1)}`).join("\n")}\n`;
     const large = () => (
-        <DiffView baseBranch="main" baseSha="s" headSha={SHA} patch={LARGE} patchBase="main" patchBaseSha="s" patchSha={SHA} path="src/a.ts" pullUrl={PULL} />
+        <DiffView baseBranch="main" baseSha="s" headSha={SHA} patch={LARGE} patchBase="main" patchBaseSha="s" patchSha={SHA} path="notes.txt" pullUrl={PULL} />
     );
 
     // The pointer's own buttons, which only a revealed line mounts (a row is a button for a keyboard and a screen reader, and is not one of these).
@@ -414,5 +439,34 @@ describe("DiffView with a pointer that can hover", () => {
 
         expect(writeText).toHaveBeenCalledTimes(2);
         vi.unstubAllGlobals();
+    });
+
+    it("goes on to the next block of a large diff with the arrow keys", async () => {
+        const user = userEvent.setup();
+        const lines = Array.from({ length: 600 }, (_, index) => ` row ${String(index + 1)}`);
+
+        render(
+            <DiffView
+                baseBranch="main"
+                baseSha="s"
+                headSha={SHA}
+                patch={["@@ -1,600 +1,600 @@", ...lines].join("\n")}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={SHA}
+                path="src/a.ts"
+                pullUrl={PULL}
+            />,
+        );
+
+        const last = await screen.findByRole("button", { name: "Copy link to the new file, line 99: row 99" });
+
+        act(() => last.focus());
+        await user.keyboard("{ArrowDown}");
+        expect(document.activeElement?.getAttribute("aria-label")).toContain("line 100:");
+
+        await user.keyboard("{ArrowUp}");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(last);
     });
 });

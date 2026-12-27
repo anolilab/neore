@@ -1,6 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { Bot } from "lucide-react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { memo, useEffect, useRef } from "react";
 
 import type { ChatMessage, ToolPart } from "../types/message";
@@ -14,9 +13,13 @@ interface MessageListProps {
         PresentationArtifact?: FC<{ presentationId: string; slideCount: number; styleName?: string; title: string }>;
         toolMeta?: Map<string, { resourceUri: string; serverName: string }>;
     };
+    /** Shown instead of the default words while there are no messages. */
+    emptyState?: ReactNode;
     hasMore?: boolean;
     isStreaming?: boolean;
     messages: ChatMessage[];
+    /** Display names by model id, for the line under a reply. A model missing from it shows its id. */
+    modelNames?: ReadonlyMap<string, string>;
     onBranchMessage?: (id: string) => void;
     onCopyMessage?: (id: string) => void;
     onLoadMore?: () => void;
@@ -27,9 +30,11 @@ interface MessageListProps {
 const MessageList = memo(
     ({
         components,
+        emptyState,
         hasMore = false,
         isStreaming = false,
         messages,
+        modelNames,
         onBranchMessage,
         onCopyMessage,
         onLoadMore,
@@ -55,15 +60,12 @@ const MessageList = memo(
 
         if (messages.length === 0) {
             return (
-                <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-                    <div className="flex size-12 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
-                        <Bot aria-hidden="true" className="size-6 text-gray-600 dark:text-gray-400" />
+                emptyState ?? (
+                    <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
+                        <p className="text-foreground text-sm font-medium">{t`Start a conversation`}</p>
+                        <p className="text-muted-foreground text-xs">{t`Send a message to begin`}</p>
                     </div>
-                    <div className="flex flex-col gap-1">
-                        <p className="text-sm font-medium text-gray-600 dark:text-gray-400">{t`Start a conversation`}</p>
-                        <p className="text-xs text-gray-600 dark:text-gray-400">{t`Send a message to begin`}</p>
-                    </div>
-                </div>
+                )
             );
         }
 
@@ -75,10 +77,9 @@ const MessageList = memo(
                         <div className="flex justify-center">
                             <button
                                 className={cn(
-                                    "rounded-lg px-3 py-1.5 text-xs font-medium",
-                                    "text-gray-600 hover:bg-gray-100 hover:text-gray-700",
-                                    "dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200",
-                                    "focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none",
+                                    "rounded-full px-3 py-1.5 text-xs font-medium",
+                                    "text-muted-foreground hover:bg-accent hover:text-foreground",
+                                    "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
                                     "transition-colors",
                                 )}
                                 onClick={onLoadMore}
@@ -100,6 +101,7 @@ const MessageList = memo(
                                 isStreaming={isStreaming}
                                 key={message.id}
                                 message={message}
+                                modelName={message.model ? modelNames?.get(message.model) : undefined}
                                 onBranch={onBranchMessage ? () => onBranchMessage(message.id) : undefined}
                                 onCopy={onCopyMessage ? () => onCopyMessage(message.id) : undefined}
                                 onPin={onPinMessage ? () => onPinMessage(message.id) : undefined}

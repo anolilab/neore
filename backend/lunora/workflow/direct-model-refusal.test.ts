@@ -42,7 +42,10 @@ describe(directModelRefusal, () => {
             }),
         } as never;
 
-        await expect(directModelRefusal(unreadable, "user-1", undefined, "openai/gpt-5")).rejects.toThrow();
+        await expect(directModelRefusal(unreadable, "user-1", undefined, "openai/gpt-5")).rejects.toMatchObject({
+            code: "no-allowed-utility-model",
+            message: "Your model settings could not be read; try again.",
+        });
     });
 });
 

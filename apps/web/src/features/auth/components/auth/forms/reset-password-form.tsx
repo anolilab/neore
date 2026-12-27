@@ -62,7 +62,7 @@ const ResetPasswordForm = ({ className, classNames, passwordValidation }: ResetP
 
                       return schema;
                   })()
-                : z.string().optional(),
+                : z.string(),
             newPassword: (() => {
                 let schema = z.string().min(1, {
                     message: t`New password is required`,
@@ -126,15 +126,7 @@ const ResetPasswordForm = ({ className, classNames, passwordValidation }: ResetP
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return result.error.issues[0]?.message;
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 

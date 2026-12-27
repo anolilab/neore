@@ -31,6 +31,18 @@ describe("unreadDocumentPart", () => {
         expect(isAttachedContentText(part!.text)).toBe(true);
     });
 
+    it("names the parser's limits for a row no job read (as before document jobs), and none for a row a job read", () => {
+        const note = (extractionJobId?: string) =>
+            unreadDocumentPart("big.docx", { extractionJobId, extractionReason: "too_many_pages", extractionStatus: "failed", mediaType: DOCX })?.text;
+
+        expect(note()).toContain("could not be read: it has more than 600 pages");
+        expect(note("abandoned:job1")).toContain("could not be read: it has more than 600 pages");
+        expect(note("job1")).toContain("could not be read: it has too many pages");
+        expect(
+            unreadDocumentPart("big.docx", { extractionJobId: "job1", extractionReason: "too_large", extractionStatus: "failed", mediaType: DOCX })?.text,
+        ).toContain("could not be read: it is too large");
+    });
+
     it("words a failure with no stored reason as a plain failure, never from the stored error", () => {
         expect(unreadDocumentPart("a.pptx", { extractionStatus: "failed", mediaType: "application/vnd.ms-powerpoint" })?.text).toContain(
             "could not be read: reading it failed",
