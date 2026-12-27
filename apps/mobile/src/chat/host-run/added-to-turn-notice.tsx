@@ -6,24 +6,28 @@ import type { AddNotice } from "./add-to-turn";
 import { noticeText } from "./add-to-turn";
 import type { HostRunText } from "./text";
 
+const BUTTON = { justifyContent: "center", minHeight: 44, paddingHorizontal: 12 } as const;
+
 /**
- * What became of the last words added to the turn, above the message box: the sender is told what the agent did, or why the add did not go in, and words the
- * computer never took are offered back (the person puts them in the box; nothing merges them by itself).
+ * What became of the last words added to the turn, above the message box: the sender is told what the agent did, or why the add did not go in (and can dismiss
+ * that), and words the computer never took are offered back (the person puts them in the box; nothing merges them by itself).
  */
 export const AddedToTurnNotice = ({
-    givenBack,
     notice,
-    onDismiss,
+    onDismissNotice,
+    onDismissReturned,
     onPutBack,
+    returned,
     text,
 }: {
-    givenBack: string | undefined;
     notice: AddNotice | undefined;
-    onDismiss: () => void;
+    onDismissNotice: () => void;
+    onDismissReturned: () => void;
     onPutBack: () => void;
+    returned: { reason: string; words: string } | undefined;
     text: HostRunText;
 }) => {
-    if (notice === undefined && givenBack === undefined) {
+    if (notice === undefined && returned === undefined) {
         return null;
     }
 
@@ -32,25 +36,30 @@ export const AddedToTurnNotice = ({
             {notice === undefined
                 ? null
                 : (
-                <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.5} style={{ color: COLORS.ink, fontSize: 13 }}>
-                    {noticeText(notice, text)}
-                </Text>
+                <View style={{ alignItems: "center", flexDirection: "row", gap: 8 }}>
+                    <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.5} style={{ color: COLORS.ink, flex: 1, fontSize: 13 }}>
+                        {noticeText(notice, text)}
+                    </Text>
+                    <Pressable accessibilityRole="button" onPress={onDismissNotice} style={BUTTON}>
+                        <Text style={{ color: COLORS.quiet }}>{text.dismiss}</Text>
+                    </Pressable>
+                </View>
                 )}
-            {givenBack === undefined
+            {returned === undefined
                 ? null
                 : (
                 <View accessibilityRole="alert" style={{ gap: 6 }}>
                     <Text maxFontSizeMultiplier={1.5} style={{ color: COLORS.ink, fontSize: 13, fontWeight: "600" }}>
-                        {text.notTaken}
+                        {returned.reason}
                     </Text>
                     <Text maxFontSizeMultiplier={1.5} numberOfLines={6} style={{ color: COLORS.ink, fontSize: 13 }}>
-                        {givenBack}
+                        {returned.words}
                     </Text>
                     <View style={{ flexDirection: "row", gap: 8 }}>
-                        <Pressable accessibilityRole="button" onPress={onPutBack} style={{ justifyContent: "center", minHeight: 44, paddingHorizontal: 12 }}>
+                        <Pressable accessibilityRole="button" onPress={onPutBack} style={BUTTON}>
                             <Text style={{ color: COLORS.ink, fontWeight: "600" }}>{text.putBack}</Text>
                         </Pressable>
-                        <Pressable accessibilityRole="button" onPress={onDismiss} style={{ justifyContent: "center", minHeight: 44, paddingHorizontal: 12 }}>
+                        <Pressable accessibilityRole="button" onPress={onDismissReturned} style={BUTTON}>
                             <Text style={{ color: COLORS.quiet }}>{text.dismiss}</Text>
                         </Pressable>
                     </View>

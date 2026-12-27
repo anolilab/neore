@@ -1,3 +1,4 @@
+import { withoutAddedWords } from "@neore/client-runtime";
 import { useState } from "react";
 import { LayoutAnimation, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { K } from "react-native-external-keyboard";
@@ -39,9 +40,13 @@ interface ChatComposerProps {
     draft: DraftStore;
     /** Whether files are attached: they can be sent without a word. */
     hasFiles?: boolean;
+    /** Words an add has out that the box still holds: they are left out of what is saved for the chat, so leaving it mid-add saves no sent words as a draft. */
+    inFlightWords?: () => string | undefined;
     isSendBlocked: boolean;
     /** Whether the chat is the screen in front. */
     isShown: boolean;
+    /** Adds the draft to the turn once the secrets review is done: always set while the chat can add, so a review that outlasts the turn is answered, not dropped. */
+    onAddAfterReview?: () => void;
     onSend: () => void;
     /** The home indicator's inset, which the open keyboard already covers. */
     safeBottom: number;
@@ -237,19 +242,28 @@ const ReplyRow = ({ stop }: { stop: NonNullable<ChatComposerProps["stop"]> }) =>
     );
 };
 
+/** The words an add has out, taken from `written`: they are in the turn, or about to come back, not a draft. */
+const withoutInFlight = (written: string, words: string | undefined): string => {
+    if (words === undefined) {
+        return written;
+    }
+
+    return withoutAddedWords(written, words);
+};
+
 /**
  * The message box, voice input and send. It owns the draft's subscription, so typing and dictation re-render this and
  * nothing above it: the chat screen and its message list stay as they are on every keystroke.
  */
-export const ChatComposer = ({ addToTurn, attach, client, control, draft, hasFiles = false, isSendBlocked, isShown, onSend, safeBottom, savedDraft, sendReason, stop, suggestion }: ChatComposerProps) => {
+export const ChatComposer = ({ addToTurn, attach, client, control, draft, hasFiles = false, inFlightWords, isSendBlocked, isShown, onAddAfterReview, onSend, safeBottom, savedDraft, sendReason, stop, suggestion }: ChatComposerProps) => {
     const text = useDraft(draft);
     // While a reply runs, Send is shown only while there is something it could send.
     const isSendShown = stop === undefined || canSendBeside(text, hasFiles, isSendBlocked);
     // A secret stays out of the draft, and a send with one undecided opens its review first.
-    const secrets = useComposerSecrets({ draft, isShown, onAdd: addToTurn?.onAdd, onSend });
+    const secrets = useComposerSecrets({ draft, isShown, onAdd: onAddAfterReview, onSend });
 
     // What is written has its secrets as tokens, and a token's value is gone after a restart: Send then asks (`secrets.read` says missing).
-    useSavedDraft(draft, savedDraft, secrets.storable);
+    useSavedDraft(draft, savedDraft, (written) => secrets.storable(withoutInFlight(written, inFlightWords?.())));
 
     const words = secretText();
     const attachMenu = useAttachMenu(attach, control.reason);

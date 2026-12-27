@@ -220,4 +220,18 @@ describe("a reply the person added words to while it ran", () => {
 
         act(() => root.unmount());
     });
+
+    it("draws the words added to a turn that wrote no text, with no placeholder in their place", () => {
+        const host = document.createElement("div");
+        const root = createRoot(host);
+        const steered: ShownRow = { ...row("m3", ""), files: [], hostSteers: [{ at: 0, words: "go left" }] };
+
+        act(() => root.render(<MessageRowView onOpenFile={onOpenFile} onShare={onShare} row={steered} />));
+
+        expect(host.textContent).toContain("go left");
+        expect(host.textContent).toContain("You added to the turn");
+        expect(host.textContent).not.toContain("...");
+
+        act(() => root.unmount());
+    });
 });

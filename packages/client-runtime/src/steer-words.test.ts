@@ -274,3 +274,30 @@ describe("what is done with a steer once its call is read", () => {
         expect(settleDelivery("something_new" as never, steer, 2000, running)).toEqual({ kind: "drop" });
     });
 });
+
+describe("an add whose send throws, and words nobody wants back", () => {
+    it("reads a thrown send as a lost answer: the words keep their id and the steer is not left sending", async () => {
+        const words = make();
+        const outcome = await words.add({
+            send: async () => {
+                throw new Error("no sign-in");
+            },
+            threadId: "t1",
+            words: "go left",
+        });
+
+        expect(outcome).toMatchObject({ error: "unreachable", kind: "refused", mayBeTaken: true });
+        expect(words.hasAttempt("t1", "go left")).toBe(true);
+    });
+
+    it("forgets returned words that are discarded, and only those", () => {
+        const words = make();
+        const gone = words.begin("t1", "gone");
+        const kept = words.begin("t1", "kept");
+
+        words.giveBack("t1", gone);
+        words.discardReturned("t1");
+
+        expect(words.steersOf("t1").map((steer) => steer.id)).toEqual([kept]);
+    });
+});

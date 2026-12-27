@@ -4,7 +4,7 @@ import { createSendSessions } from "../send-sessions";
 import { postAddToTurn } from "./post-add";
 
 const input = { requestId: "r1", steer: true as const, text: "go left", threadId: "t1" };
-const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" }, status });
+const reply = (body: unknown, status = 200) => Response.json(body, { headers: { "content-type": "application/json" }, status });
 
 const setup = (token: () => Promise<string | null> = async () => "jwt") => {
     const sessions = createSendSessions();
@@ -43,18 +43,23 @@ describe("an add into the running turn", () => {
         expect(requests).toEqual([]);
     });
 
+    it("sends nothing, and says there is no sign-in, when the token cannot be read", async () => {
+        const { forget, requests, run } = setup(async () => {
+            throw new Error("keychain locked");
+        });
+
+        expect(await run()).toEqual({ error: "not_authenticated", ok: false });
+        expect(requests).toEqual([]);
+        expect(forget).not.toHaveBeenCalled();
+    });
+
     it("sends nothing, and forgets, when the sign-out came while the token was read", async () => {
-        let release: (jwt: string) => void = () => {};
-        const { forget, requests, run, sessions } = setup(
-            async () =>
-                await new Promise<string>((resolve) => {
-                    release = resolve;
-                }),
-        );
+        const gate = Promise.withResolvers<string>();
+        const { forget, requests, run, sessions } = setup(async () => await gate.promise);
         const pending = run();
 
         sessions.signOut();
-        release("jwt");
+        gate.resolve("jwt");
 
         expect(await pending).toEqual({ error: "unreachable", ok: false });
         expect(requests).toEqual([]);

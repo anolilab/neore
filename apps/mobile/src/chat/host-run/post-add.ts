@@ -13,6 +13,15 @@ export interface AddPostInput {
     threadId: string;
 }
 
+/** The sign-in's token, or nothing when there is none or it cannot be read. */
+const readToken = async (token: () => Promise<string | null>): Promise<string | undefined> => {
+    try {
+        return await token() ?? undefined;
+    } catch {
+        return undefined;
+    }
+};
+
 const UNREACHABLE: HostSendResult = { error: "unreachable", ok: false };
 
 /**
@@ -44,9 +53,10 @@ export const postAddToTurn = async ({
             return UNREACHABLE;
         }
 
-        const jwt = await token();
+        // A sign-in that cannot be read is no sign-in: nothing is posted, and the person is told, not left with a call that never goes out.
+        const jwt = await readToken(token);
 
-        if (jwt === null) {
+        if (jwt === undefined) {
             return { error: "not_authenticated", ok: false };
         }
 

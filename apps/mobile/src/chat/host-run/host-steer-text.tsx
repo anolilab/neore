@@ -29,7 +29,7 @@ export const HostSteeredText = ({ steers, text }: { steers: ReadonlyArray<SavedH
                         accessibilityLabel={`${words.youAdded}: ${piece.words}`}
                         accessible
                         key={`steer-${String(index)}`}
-                        style={{ borderColor: COLORS.edge, borderLeftWidth: 2, gap: 2, marginVertical: 8, paddingLeft: 8 }}
+                        style={{ borderColor: COLORS.edge, borderStartWidth: 2, gap: 2, marginVertical: 8, paddingStart: 8 }}
                     >
                         <Text style={{ color: COLORS.quiet, fontSize: 12, fontWeight: "600" }}>{words.youAdded}</Text>
                         <Text selectable>{piece.words}</Text>

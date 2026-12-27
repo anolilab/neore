@@ -105,6 +105,11 @@ describe("a secret in the message box", () => {
             keepDraft(draft);
         }, [draft]);
 
+        const addWords = () => {
+            added.push(draft.get());
+            draft.set("");
+        };
+
         return (
             <ChatComposer
                 {...(withAdd && {
@@ -112,10 +117,7 @@ describe("a secret in the message box", () => {
                         control: { disabled: false, reason: undefined },
                         isAdding: false,
                         label: "Add to this turn",
-                        onAdd: () => {
-                            added.push(draft.get());
-                            draft.set("");
-                        },
+                        onAdd: addWords,
                     },
                     stop: { control: { disabled: false, reason: undefined }, isStopping: false, onStop: () => {} },
                 })}
@@ -124,6 +126,7 @@ describe("a secret in the message box", () => {
                 draft={draft}
                 isSendBlocked={false}
                 isShown={isShown}
+                {...(withAdd && { onAddAfterReview: addWords })}
                 onSend={() => {
                     sent.push(draft.get());
                     draft.set("");

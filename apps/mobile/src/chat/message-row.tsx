@@ -13,7 +13,8 @@ import { shareableMessageText, shareLabel } from "./share-message";
 
 /** A message's words: cut where the person added words to the turn that wrote them, when they did. */
 const RowText = ({ row }: { row: ShownRow }) => {
-    if (row.hostSteers !== undefined && row.text !== "") {
+    // A reply that used tools and wrote no text still shows the words the person added to its turn.
+    if (row.hostSteers !== undefined) {
         return <HostSteeredText steers={row.hostSteers} text={row.text} />;
     }
 
@@ -45,7 +46,7 @@ export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProp
     const shareText = isFinished ? shareableMessageText({ text: row.shareText }) : undefined;
 
     // A reply can be a file or an answered question alone: there are no words to wait for then.
-    const hasOnlyParts = row.text === "" && (row.hostQuestions !== undefined || row.files !== undefined);
+    const hasOnlyParts = row.text === "" && row.hostSteers === undefined && (row.hostQuestions !== undefined || row.files !== undefined);
 
     return (
         <View style={{ alignSelf: row.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: 12 }}>
