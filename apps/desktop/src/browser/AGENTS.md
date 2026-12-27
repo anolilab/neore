@@ -10,7 +10,7 @@ A web browser docked in the main window. Off until the person switches it on in 
   certificate, no permission but the ones below. What it says (title, address, error, a dialog) is shown as text.
 - **What sites are told** (`session.ts`): Chromium's user agent without the app's names (`browserUserAgent`), except Google's sign-in host,
   which gets the session's own string, app name and version and `Electron/` included (`signInHeaders`): it refuses the cleaned one after the email step. Never set `app.userAgentFallback`:
-  the site window and its service worker read it even with the default session pinned, and the offline shell needs `Electron/` there.
+  the site's service worker reads it even with the default session set first, and the offline shell needs `Electron/` there.
   Why, and what a frame of another site still reads: `docs/agents/desktop-browser.md`, "User agent".
 - **The panel asks, never the system** (`questions.ts`): camera and microphone, a login, a page's dialog, a file to save. The heading
   names the site from the browser's own record; the page's words come after it, in quotes, cut and without control characters. A question
