@@ -6,10 +6,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import type { OpenEnvironment, OpenTarget } from "./open-targets.js";
-import { FILES_TARGET, isTargetId, launchEditor, listTargets, readLastTarget, rememberTarget } from "./open-targets.js";
+import { FILES_TARGET, isTargetId, launchEditor, listTargets, nodeSpawner, openFolderPath, readLastTarget, rememberTarget, revealFolder } from "./open-targets.js";
 
 const environment = (installed: string[], overrides: Partial<OpenEnvironment> = {}): OpenEnvironment => {
     return {
@@ -135,5 +135,74 @@ describe("listing the targets and the last pick", () => {
         expect(isTargetId("vscode")).toBe(true);
         expect(isTargetId("code")).toBe(false);
         expect(isTargetId("")).toBe(false);
+    });
+});
+
+describe("a program started for the person", () => {
+    /** An editor of the person's own takes the app's AppImage file for its own, and an updater would replace it. */
+    it.skipIf(process.platform === "win32")("does not inherit APPIMAGE, and keeps the rest of the environment", async () => {
+        const folder = mkdtempSync(path.join(os.tmpdir(), "neore-spawn-"));
+        const file = path.join(folder, "seen");
+        const before = process.env.APPIMAGE;
+
+        process.env.APPIMAGE = "/home/me/Neore.AppImage";
+
+        try {
+            expect(await nodeSpawner("sh", ["-c", `printf '%s %s' "\${APPIMAGE-absent}" "\${HOME:+home}" > '${file}'`])).toBe(true);
+            await vi.waitFor(() => expect(readFileSync(file, "utf8")).toBe("absent home"));
+        } finally {
+            if (before === undefined) {
+                delete process.env.APPIMAGE;
+            } else {
+                process.env.APPIMAGE = before;
+            }
+
+            rmSync(folder, { force: true, recursive: true });
+        }
+    });
+});
+
+describe("the file manager in an AppImage", () => {
+    const spawner = () => {
+        const calls: string[][] = [];
+
+        return {
+            calls,
+            spawn: async (command: string, args: ReadonlyArray<string>) => {
+                calls.push([command, ...args]);
+
+                return true;
+            },
+        };
+    };
+
+    it("opens a folder through xdg-open, which leaves APPIMAGE out, and Electron's own everywhere else", async () => {
+        const { calls, spawn } = spawner();
+        const openPath = vi.fn(async () => "");
+
+        await expect(openFolderPath("/home/me/work", openPath, spawn, { APPIMAGE: "/x.AppImage" }, "linux")).resolves.toBe("");
+        expect(calls).toStrictEqual([["xdg-open", "/home/me/work"]]);
+        expect(openPath).not.toHaveBeenCalled();
+
+        await openFolderPath("/home/me/work", openPath, spawn, {}, "linux");
+        await openFolderPath("/home/me/work", openPath, spawn, { APPIMAGE: "/x.AppImage" }, "darwin");
+
+        expect(openPath).toHaveBeenCalledTimes(2);
+        expect(calls).toHaveLength(1);
+    });
+
+    it("says when xdg-open did not start", async () => {
+        await expect(openFolderPath("/w", async () => "", async () => false, { APPIMAGE: "/x" }, "linux")).resolves.not.toBe("");
+    });
+
+    it("reveals a folder the same way", () => {
+        const { calls, spawn } = spawner();
+        const show = vi.fn();
+
+        revealFolder("/home/me/wt", show, spawn, { APPIMAGE: "/x.AppImage" }, "linux");
+        revealFolder("/home/me/wt", show, spawn, {}, "linux");
+
+        expect(calls).toStrictEqual([["xdg-open", "/home/me/wt"]]);
+        expect(show).toHaveBeenCalledExactlyOnceWith("/home/me/wt");
     });
 });

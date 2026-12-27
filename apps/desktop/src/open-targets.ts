@@ -151,6 +151,42 @@ export const nodeSpawner: OpenSpawner = (command, args) =>
         });
     });
 
+/** Whether a folder is to be opened through `xdg-open`: in an AppImage on Linux, whose file Electron's own start of the file manager would pass on in the environment. */
+const viaXdgOpen = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform): boolean => platform === "linux" && env.APPIMAGE !== undefined;
+
+/**
+ * Opens `folder` in the file manager the way `shell.openPath` does, and answers its error text or an empty string. In an AppImage on Linux that is `xdg-open`
+ * through `spawner`, which leaves `APPIMAGE` out: the file manager or browser it finds would take the app's file for its own.
+ */
+export const openFolderPath = async (
+    folder: string,
+    openPath: (folder: string) => Promise<string>,
+    spawner: OpenSpawner = nodeSpawner,
+    env: NodeJS.ProcessEnv = process.env,
+    platform: NodeJS.Platform = process.platform,
+): Promise<string> => {
+    if (!viaXdgOpen(env, platform)) {
+        return await openPath(folder);
+    }
+
+    return (await spawner("xdg-open", [folder])) ? "" : "xdg-open did not start";
+};
+
+/** Shows `folder` in the file manager, as `showItemInFolder` does; see [`openFolderPath`]. */
+export const revealFolder = (
+    folder: string,
+    showItemInFolder: (folder: string) => void,
+    spawner: OpenSpawner = nodeSpawner,
+    env: NodeJS.ProcessEnv = process.env,
+    platform: NodeJS.Platform = process.platform,
+): void => {
+    if (viaXdgOpen(env, platform)) {
+        void spawner("xdg-open", [folder]);
+    } else {
+        showItemInFolder(folder);
+    }
+};
+
 /** The last pick: an id from the table, or `undefined`. */
 export const readLastTarget = (file: string): string | undefined => {
     try {

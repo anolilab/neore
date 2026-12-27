@@ -78,6 +78,7 @@ import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
 import { reportLoadFailure } from "../load-failure";
 import type { LocalFolders } from "../open-folder";
+import { revealFolder } from "../open-targets";
 import type { SimulatorPanel } from "../simulator";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
@@ -2512,7 +2513,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             throw new Error("That worktree is not registered.");
         }
 
-        shell.showItemInFolder(worktree.path);
+        revealFolder(worktree.path, (folder) => shell.showItemInFolder(folder));
     });
 
     // Removed through the cleanup's own path: inside the worktree's lock, only while nothing runs there, and the backend is told what became of it.

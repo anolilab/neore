@@ -27,14 +27,19 @@ export interface LinkHandlerOptions {
     appImage: string;
     env: NodeJS.ProcessEnv;
     home: string;
+    /** Where it says why it changed nothing. */
+    log?: (message: string) => void;
     /** Runs a program and answers what it printed. Rejects when it is missing or fails. */
     run: (program: string, args: string[]) => Promise<string>;
     /** Where the person's choice is kept. */
     userData: string;
 }
 
-/** `ours`: links open this app. `other`: another program has them. `deb`: the installed app has them. */
-export type LinkState = "deb" | "off" | "other" | "ours";
+/** `ours`: links open this app. `other`: another program has them. `deb`: the installed app has them. `unusable`: the AppImage's path cannot be in an entry. */
+export type LinkState = "deb" | "off" | "other" | "ours" | "unusable";
+
+/** Whether a click on the menu item can change who has the links: not before the first answer, not while a .deb has them, not for a path no entry can hold. */
+export const canChooseLinks = (state: LinkState | undefined): boolean => state !== undefined && state !== "deb" && state !== "unusable";
 
 /**
  * What starts `appImage` in an entry. Inside quotes four characters need a backslash, and the value is then a string, in which each backslash is doubled
@@ -71,7 +76,7 @@ const read = (file: string): string | undefined => {
     }
 };
 
-export const createLinkHandler = ({ appImage, env, home, run, userData }: LinkHandlerOptions) => {
+export const createLinkHandler = ({ appImage, env, home, log, run, userData }: LinkHandlerOptions) => {
     const dataHome = env.XDG_DATA_HOME !== undefined && path.isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : path.join(home, ".local", "share");
     const file = path.join(dataHome, "applications", ENTRY);
     const offFile = path.join(userData, LINKS_OFF_FILE);
@@ -106,9 +111,17 @@ export const createLinkHandler = ({ appImage, env, home, run, userData }: LinkHa
         }
 
         const entry = desktopEntry(appImage);
+
+        // Not "other": no click can ever take the links, so the menu item is off.
+        if (entry === undefined) {
+            log?.(`${LINK_TYPE} links are not registered: the AppImage's path has a % or a control character, which no desktop entry can start`);
+
+            return "unusable";
+        }
+
         const chosen = await chosenEntry();
 
-        if (entry === undefined || (chosen !== "" && chosen !== ENTRY && !isAsked)) {
+        if (chosen !== "" && chosen !== ENTRY && !isAsked) {
             return "other";
         }
 

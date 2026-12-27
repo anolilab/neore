@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createLinkHandler, desktopEntry } from "./link-handler";
+import { canChooseLinks, createLinkHandler, desktopEntry } from "./link-handler";
 
 const TYPE = "x-scheme-handler/neore";
 const OURS = "neore-appimage.desktop";
@@ -23,6 +23,13 @@ describe("desktopEntry", () => {
 
     it.each(["/home/me/a\nExec=evil", "/home/me/50%/n"])("refuses %j, which no entry can hold", (file) => {
         expect(desktopEntry(file)).toBeUndefined();
+    });
+});
+
+describe("canChooseLinks", () => {
+    it("is off before the first answer, with a .deb, and for a path no entry can hold", () => {
+        expect([undefined, "deb", "unusable"].map((state) => canChooseLinks(state as never))).toStrictEqual([false, false, false]);
+        expect((["off", "other", "ours"] as const).map((state) => canChooseLinks(state))).toStrictEqual([true, true, true]);
     });
 });
 
@@ -85,6 +92,18 @@ describe.skipIf(process.platform === "win32")("the handler of neore:// links", (
 
         await expect(handler().register(true)).resolves.toBe("ours");
         expect(chosen).toBe(OURS);
+    });
+
+    it("says so, and writes nothing, for a path no entry can hold", async () => {
+        const log = vi.fn();
+        const odd = createLinkHandler({ appImage: "/home/me/50%/Neore.AppImage", env: { XDG_DATA_DIRS: system }, home, log, run, userData: home });
+
+        await expect(odd.register(false)).resolves.toBe("unusable");
+        await expect(odd.register(true)).resolves.toBe("unusable");
+
+        expect(log).toHaveBeenCalledTimes(2);
+        expect(existsSync(entryFile())).toBe(false);
+        expect(run).not.toHaveBeenCalledWith("xdg-mime", expect.arrayContaining(["default"]));
     });
 
     it("leaves the links with an installed .deb, also one installed later", async () => {

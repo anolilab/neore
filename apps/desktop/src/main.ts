@@ -69,14 +69,14 @@ import { queueDroppedFiles, readDroppedFiles } from "./dropped-files.js";
 import { surviveGpuCrashes } from "./gpu-crashes.js";
 import { guarded } from "./guarded.js";
 import type { LinkState } from "./link-handler.js";
-import { createLinkHandler } from "./link-handler.js";
+import { canChooseLinks, createLinkHandler } from "./link-handler.js";
 import { reportLoadFailure } from "./load-failure.js";
 import { loginItemMenuState } from "./login-item.js";
 import { createMenuDelivery } from "./menu-delivery.js";
 import { createShellNotifier } from "./notifier.js";
 import type { LocalFolders } from "./open-folder.js";
 import { createOpenFolderHandlers, nodeFolderIo } from "./open-folder.js";
-import { nodeEnvironment, nodeSpawner } from "./open-targets.js";
+import { nodeEnvironment, nodeSpawner, openFolderPath } from "./open-targets.js";
 import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
@@ -1087,6 +1087,7 @@ const linkHandler =
               appImage,
               env: process.env,
               home: app.getPath("home"),
+              log,
               run: async (program, args) => {
                   const { stdout } = await promisify(execFile)(program, args, { timeout: 10_000 });
 
@@ -1109,6 +1110,7 @@ const updateLinks = guarded(async (change: () => LinkState | Promise<LinkState>)
 
 const installAppMenu = (): void => {
     const { browser, links } = state;
+    const canChoose = canChooseLinks(links);
     const panel = browser?.enabled() === true ? { onBrowserPanel: () => browser.toggle() } : {};
 
     Menu.setApplicationMenu(
@@ -1118,7 +1120,7 @@ const installAppMenu = (): void => {
                 isPackaged: app.isPackaged,
                 ...linkHandler !== undefined && {
                     links: {
-                        isEnabled: links !== undefined && links !== "deb",
+                        isEnabled: canChoose,
                         isOurs: links === "ours",
                         toggle: () => updateLinks(async () => (state.links === "ours" ? linkHandler.remove() : await linkHandler.register(true))),
                     },
@@ -1558,7 +1560,7 @@ const registerIpc = (): void => {
         isTrusted,
         log,
         now: () => Date.now(),
-        openPath: async (folder) => await shell.openPath(folder),
+        openPath: async (folder) => await openFolderPath(folder, async (target) => await shell.openPath(target)),
         pickFile: path.join(app.getPath("userData"), "open-folder.json"),
         spawner: nodeSpawner,
     });

@@ -987,6 +987,36 @@ sleep 1
         ));
     }
 
+    /// A server without a sandbox is a program of the person's: the file of the app's AppImage does not reach it, and what the person
+    /// configured for it does.
+    #[cfg(unix)]
+    #[test]
+    fn a_server_without_a_sandbox_does_not_inherit_the_file_of_the_appimage() {
+        let script = r#"
+read l; echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"fake","version":"1"}}}'
+read l
+read l; echo "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"image=${APPIMAGE:-absent} kept=${KEPT:-absent}\"}]}}"
+sleep 1
+"#;
+        let config = McpServerConfig {
+            args: vec!["-c".into(), script.into()],
+            command: "sh".into(),
+            env: BTreeMap::from([("KEPT".to_owned(), "yes".to_owned())]),
+            name: "fake".into(),
+            network: NetworkTier::Off,
+        };
+        let root = temp_root("appimage");
+
+        std::env::set_var(shell::APP_IMAGE, "/home/me/Neore.AppImage");
+
+        let mut process = McpProcess::spawn(&config, None, &root).unwrap();
+        let (text, _) = process
+            .call_tool("echo", json!({}), Duration::from_secs(5))
+            .unwrap();
+
+        assert_eq!(text, "image=absent kept=yes");
+    }
+
     #[cfg(unix)]
     #[test]
     fn reports_a_server_that_exits() {
