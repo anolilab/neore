@@ -786,6 +786,9 @@ impl DeviceState {
             env.insert("PATH".to_owned(), path);
         }
 
+        // As for an agent on this computer: a script started from the Dock is not left with no character set.
+        default_ctype(&mut env, cfg!(target_os = "macos"));
+
         for (name, value) in [
             ("NEORE", "1".to_owned()),
             ("NEORE_SETUP", "fresh".to_owned()),

@@ -256,7 +256,7 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   append to a running script, and a script that finds its folder by `$0` or `BASH_SOURCE` still finds the worktree. A copy kept by the
   app, or the bytes on standard input or through `eval`, would send such a script's `cd` to another folder; the price is that the file
   could be swapped between the hash and bash's open, one process start. The environment is `acp_setup_env`: the built list, the login
-  `PATH` and `NEORE*`, and none of the person's agent variables, since the script is repository code. It is spawned like an agent
+  `PATH`, the Mac character set default and `NEORE*`, and none of the person's agent variables, since the script is repository code. It is spawned like an agent
   (`agentSpawner`), registered with the commits (`CloneRuns`: quit, removal, unpair), and lowers no consent: its notes are fixed, those
   for a script that was not run go to the chat alone (an agent told that could run it itself), and only a run's end reaches the agent.
   A start in a worktree gets `WORKTREE_SETUP_MS` longer to open, because the backend cannot know whether a script will run.
