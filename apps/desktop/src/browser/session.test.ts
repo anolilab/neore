@@ -207,6 +207,35 @@ describe("a profile's session", () => {
     it("does not name the app to the sites", () => {
         expect(browserUserAgent("Mozilla/5.0 (X) Neore/1.2.3 Chrome/150.0 Electron/45.8.2 Safari/537.36")).toBe("Mozilla/5.0 (X) Chrome/150.0 Safari/537.36");
     });
+
+    it("gives Google's sign-in the session's own user agent, and every other request the cleaned one", () => {
+        // A profile of its own, so its session is locked down in this test.
+        profileSession("agent-ua1", downloads);
+
+        const ses = fake.sessions.get("persist:neore-browser-agent-ua1") as unknown as { headers: Handler; setUserAgent: ReturnType<typeof vi.fn> };
+        const own = "Mozilla/5.0 Chrome/150.0 Electron/45.8.2 Safari/537.36";
+        const answer = (url: string, requestHeaders: Record<string, string>): unknown => {
+            const callback = vi.fn();
+
+            ses.headers({ requestHeaders, url }, callback);
+
+            return callback.mock.calls[0]?.[0];
+        };
+
+        expect(ses.setUserAgent).toHaveBeenCalledWith("Mozilla/5.0 Chrome/150.0 Safari/537.36");
+        expect(answer("https://accounts.google.com/v3/signin/identifier", { Accept: "*/*", "User-Agent": "Chrome" })).toEqual({
+            requestHeaders: { Accept: "*/*", "User-Agent": own },
+        });
+        // Whatever the header is called, it is the one replaced.
+        expect(answer("https://accounts.google.com/", { "user-agent": "Chrome" })).toEqual({ requestHeaders: { "user-agent": own } });
+
+        for (const url of ["https://www.google.com/", "https://accounts.google.com.evil.example/", "http://accounts.google.com/", "https://example.com/?accounts.google.com"]) {
+            expect(answer(url, { "User-Agent": "Chrome" })).toEqual({ cancel: false });
+        }
+
+        // A service worker stays refused there too.
+        expect(answer("https://accounts.google.com/sw.js", { "Service-Worker": "script" })).toEqual({ cancel: true });
+    });
 });
 
 describe("what sites may do", () => {
