@@ -2,13 +2,16 @@
  * The `sendAndNextThread` binding through the REAL composer editor: while Enter sends, Ctrl/Cmd+Enter runs the command
  * and the send key does not also fire; where the chord is the send chord, or no handler is given, it sends as before.
  */
-import { act, render, screen } from "@testing-library/react";
+import { createMemoryHistory } from "@tanstack/react-router";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { activeSendAndNextChord, releaseSendAndNextKey, setComposerAutofocusSuppressed } from "@/features/keyboard/lib/send-and-next-binding";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
+import { watchComposerAutofocus } from "../composer-autofocus";
 import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
 
 vi.mock("@lingui/react/macro", () => {
@@ -186,6 +189,59 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         } finally {
             setComposerAutofocusSuppressed(false);
         }
+    });
+
+    describe("while the person is on the page it loads into", () => {
+        const Page = ({ chat }: { chat?: string }) => (
+            <>
+                <input aria-label="Search chats" />
+                <a href="#b">Chat b</a>
+                {chat !== undefined && <ComposerTiptapEditor key={chat} onChange={() => undefined} onSubmit={vi.fn()} value="" />}
+            </>
+        );
+        const message = () => screen.getByRole("textbox", { name: "Message" });
+        let history = createMemoryHistory();
+        let stop = () => {};
+
+        beforeEach(() => {
+            history = createMemoryHistory({ initialEntries: ["/chat/a"] });
+            stop = watchComposerAutofocus(history);
+        });
+
+        afterEach(() => stop());
+
+        it("leaves every letter in the search they type in", async () => {
+            const { rerender } = render(<Page />);
+            const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search chats" });
+
+            await userEvent.type(search, "pla");
+            // The editor starts from a timer, and would focus from a frame.
+            vi.useFakeTimers();
+
+            try {
+                rerender(<Page chat="a" />);
+                act(() => {
+                    vi.advanceTimersByTime(50);
+                });
+            } finally {
+                vi.useRealTimers();
+            }
+
+            await userEvent.keyboard("n");
+
+            expect(document.activeElement).toBe(search);
+            expect(search.value).toBe("plan");
+        });
+
+        it("takes the focus in a chat they opened from a link, which keeps it until then", async () => {
+            const { rerender } = render(<Page chat="a" />);
+
+            await userEvent.click(screen.getByRole("link", { name: "Chat b" }));
+            history.push("/chat/b");
+            rerender(<Page chat="b" />);
+
+            await waitFor(() => expect(document.activeElement).toBe(message()));
+        });
     });
     /* eslint-enable testing-library/no-node-access */
 

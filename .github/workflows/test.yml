@@ -1302,9 +1302,10 @@ jobs:
               run: "pnpm --filter @neore/desktop run smoke"
 
             # Launches the real shell: a terminal opens, runs a command and survives a reload, and every
-            # shell is gone after quit. Only the terminal cases run here; the rest of the suite is not green yet.
-            - name: "Run the terminal end-to-end tests"
-              run: "pnpm --filter @neore/desktop exec playwright test --grep terminal"
+            # shell is gone after quit. A worktree is removed by the app's code in Electron's own Node. Only these cases run
+            # here; the rest of the suite is not green yet.
+            - name: "Run the terminal and worktree end-to-end tests"
+              run: "pnpm --filter @neore/desktop exec playwright test --grep 'terminal|worktree'"
 
             # Neore's own agent through the desktop's real session code. The unit test skips when no binary is built,
             # so a missing one would pass unseen: here it is built, and a missing one fails.

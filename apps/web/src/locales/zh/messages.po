@@ -4371,6 +4371,10 @@ msgstr "添加到星标"
 msgid "Add to task"
 msgstr "添加到任务"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "Add to this turn"
+msgstr "添加到本轮"
+
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Add variable"
 msgstr "添加变量"
@@ -12711,6 +12715,10 @@ msgstr "无法开始修复。"
 msgid "Could not start the test drive."
 msgstr "无法开始试运行。"
 
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "Could not stop reading this document. Try again in a moment."
+msgstr "无法停止读取此文档。请稍后再试。"
+
 #: src/features/chat/host/host-preview.tsx
 msgid "Could not stop sharing. Try again, or stop it on your computer."
 msgstr "无法停止共享。请重试，或在你的电脑上停止。"
@@ -19503,12 +19511,12 @@ msgid "Focus chat: {title}"
 msgstr "聚焦聊天：{title}"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
-msgstr "焦点位于{requestNoun}的文件中，且不在输入框中，并且可以标记文件为已查看"
-
-#: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
 msgstr "焦点位于{requestNoun}的文件或智能体的差异中，且不在输入框中"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
+msgstr "焦点位于{requestNoun}的文件中，且不在输入框中，并且可以标记文件为已查看"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -34933,7 +34941,15 @@ msgstr "只读快照"
 msgid "Read, write and review"
 msgstr "可查看、编辑和审核"
 
-#: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading — page {pagesDone} of {pagesTotal}"
+msgstr "正在读取：第 {pagesDone} 页，共 {pagesTotal} 页"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading \"{attachmentName}\": {percent} done"
+msgstr "正在读取“{attachmentName}”：已完成 {percent}"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading \"{attachmentName}\"…"
 msgstr "正在读取“{attachmentName}”…"
 
@@ -34959,13 +34975,14 @@ msgid "Reading the reviews…"
 msgstr "正在读取审查…"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document took too long."
+msgstr "读取此文档耗时过长。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading this document was stopped."
 msgstr "已停止读取此文档。"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
-msgid "Reading this document took too long."
-msgstr "读取此文档耗时过长。"
-
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
 msgstr "正在读取…"
@@ -41642,6 +41659,7 @@ msgstr "股票"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
@@ -41703,6 +41721,10 @@ msgstr "停止预览"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "停止朗读"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Stop reading {attachmentName}"
+msgstr "停止读取 {attachmentName}"
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Stop requiring single sign-on?"
@@ -43812,6 +43834,10 @@ msgstr "智能体正在完成一项浏览器操作，可能需要一分钟以上
 msgid "The agent is not available."
 msgstr "智能体不可用。"
 
+#: src/features/chat/host/host-send-errors.ts
+msgid "The agent is not working on a message right now."
+msgstr "智能体当前没有在处理消息。"
+
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
 msgstr "该智能体仅你可用，初始为停用状态。请在“技能”中启用后使用，也可以在那里编辑或删除它。"
@@ -45065,6 +45091,10 @@ msgstr "页面上显示消息框,且未在输入框中输入"
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "消息无法发送。请检查网络连接后重试。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The message may already have been added to the turn. Check the reply before you send it again."
+msgstr "消息可能已添加到本轮。请先查看回复，再决定是否重新发送。"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "The message or the file names are not ones the computer will take."
@@ -50085,7 +50115,7 @@ msgstr "使用你自己的 Google Gemini、Azure OpenAI、Amazon Bedrock 或 Mis
 msgid "Used"
 msgstr "使用次数"
 
-#. placeholder {0}: formatToolName(tool)
+#. placeholder {0}: toolLabel(tool, removedLabel)
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "Used {0}"
 msgstr "使用了 {0}"
@@ -53166,6 +53196,10 @@ msgstr "你的电脑没有响应。请确认桌面应用已打开，然后重试
 #: src/features/chat/host/host-questions.tsx
 msgid "Your computer did not take the answer. Send it again."
 msgstr "你的电脑没有接收该回答。请重新发送。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your computer did not take the message, so it is back in the box."
+msgstr "你的电脑没有接收这条消息，已将它放回输入框。"
 
 #: src/features/chat/host/host-preview.tsx
 msgid "Your computer has not answered for a while. The page may not load until it is back."

@@ -1111,13 +1111,13 @@ export const generateExportFile = internalAction
         pullRequestGuides: v.optional(v.any()),
         // The links between threads and pull requests (`source-control/gdpr.ts`). Optional for the same reason.
         pullRequestThreads: v.optional(v.any()),
+        // The sections of the person's own small tables the workflow stored under `browserPrefix` (`gdpr/records-export.ts`), read here.
+        // Optional so a step queued with an earlier signature still validates: absent is no section.
+        recordSections: v.optional(v.array(v.string())),
         // `requestId` is new. Lunora's `storage.store` takes the object key, and
         // keying the export by its request id makes the blob traceable back to the
         // row that produced it — otherwise a stray object in the bucket is
         // unattributable, which is a poor property for a GDPR artefact.
-        // The sections of the person's own small tables the workflow stored under `browserPrefix` (`gdpr/records-export.ts`), read here.
-        // Optional so a step queued with an earlier signature still validates: absent is no section.
-        recordSections: v.optional(v.array(v.string())),
         requestId: v.id("gdprRequests"),
         // Review drafts on pull requests (`source-control/gdpr.ts`). Optional for
         // the same in-flight-replay reason as `threadTags`.
