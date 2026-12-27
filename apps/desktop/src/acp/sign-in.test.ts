@@ -664,18 +664,27 @@ describe("signing in from another device", { timeout: 30_000 }, () => {
         await expect.poll(stateOf(signIn), POLL).toBe("signed_in");
     });
 
+    /** Longer than any test: a test that is about its end calls it itself. */
+    const LINK_WAIT_MS = 3_600_000;
+
     it("stops a sign-in another device started that shows no link in time, ending the agent", async () => {
         const { gate } = signedOutSetup();
         const { signIn } = setUp(
             { FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_AUTHENTICATE: "browser", FAKE_AGENT_GATE: gate, FAKE_AGENT_METHODS: "browser" },
-            { linkWaitMs: 1500, remoteMethods: new Map([["fake-agent", new Set(["browser"])]]) },
+            { linkWaitMs: LINK_WAIT_MS, remoteMethods: new Map([["fake-agent", new Set(["browser"])]]) },
         );
+        const timers = vi.spyOn(globalThis, "setTimeout");
 
         signIn.start("fake", "browser", { remote: true });
+
+        const runOut = timers.mock.calls.find(([, ms]) => ms === LINK_WAIT_MS)?.[0];
+
+        timers.mockRestore();
+        // The wait runs out once the login has started, however long the agent takes to get there.
+        await expect.poll(() => logged("authAgent"), POLL).toHaveLength(1);
+        runOut?.();
         await expect.poll(stateOf(signIn), POLL).toBe("failed");
         expect(attemptOf(signIn)).toMatchObject({ reason: "no_link" });
-        // The login had started before the wait ran out (else there would be nothing to end): an empty record is a failure, not a pass.
-        expect(logged("authAgent")).not.toHaveLength(0);
 
         for (const agent of logged("authAgent")) {
             // eslint-disable-next-line no-await-in-loop -- one agent
