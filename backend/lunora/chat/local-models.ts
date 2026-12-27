@@ -23,7 +23,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext } from "../_generated/server";
 import { callerSessionMarks } from "../auth/lib/caller-session";
 import { modelListOf, policyOrganizationOf, readRunPolicy } from "../auth/lib/run-settings";
-import { markOthersWords, wordsMarkStamp } from "../agent/others-words";
+import { markOthersWords } from "../agent/others-words";
 import { syncActiveAgent } from "../agent/agent-switch";
 import { getThreadRow } from "../agent/branch-rows";
 import { saveEditedSiblingHandler } from "../agent/branches";
@@ -223,20 +223,24 @@ export const saveLocalTurnHandler = async (
             updatedAt: now,
         });
     } else {
-        threadId = (await insertThread(ctx.db, {
-            createdBy: userId,
-            ...(args.language && { language: args.language }),
-            lastReplyAt: now,
-            mode: "text",
-            model: args.model,
-            ...(newThreadMode && { permissionMode: newThreadMode }),
-            status: "active",
-            tags: ["chat", "local"],
-            title: deriveLocalThreadTitle(prompt),
-            updatedAt: now,
-            userId,
-            ...wordsMarkStamp(),
-        })) as Id<"threads">;
+        threadId = (await insertThread(
+            ctx.db,
+            {
+                createdBy: userId,
+                ...(args.language && { language: args.language }),
+                lastReplyAt: now,
+                mode: "text",
+                model: args.model,
+                ...(newThreadMode && { permissionMode: newThreadMode }),
+                status: "active",
+                tags: ["chat", "local"],
+                title: deriveLocalThreadTitle(prompt),
+                updatedAt: now,
+                userId,
+            },
+            // A turn a session that is not the owner's own saved marks the chat below; it is never stamped as holding their words alone.
+            { typedByOwner: !hasNotTypedMarks(sessionMarks) },
+        )) as Id<"threads">;
 
         if (args.temporary) {
             const userSettings = await ctx.db

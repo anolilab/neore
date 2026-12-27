@@ -38,7 +38,7 @@ vi.mock("../lib/audit-triggers", async (importOriginal) => {
 });
 
 const { default: schema } = await import("../schema");
-const { editAssistantReply, setActiveLeafHandler } = await import("./branches");
+const { editAssistantReply, saveEditedSibling, setActiveLeafHandler } = await import("./branches");
 const { saveLocalTurn } = await import("../chat/local-models");
 
 const OWNER = "owner-user";
@@ -46,7 +46,11 @@ const MODEL = "custom:ollama/llama3.2:3b";
 
 let harness: ReturnType<typeof lunoraTest>;
 
-const thread = async (threadId: string): Promise<{ othersWordsAt?: number }> => await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId));
+const markOf = async (threadId: string): Promise<number | undefined> => {
+    const row = (await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number };
+
+    return row.othersWordsAt;
+};
 
 const asOwner = () => harness.withIdentity({ userId: OWNER } as never);
 
@@ -85,17 +89,17 @@ describe("a session that is not the owner's own", () => {
             threadId: string;
         };
 
-        expect((await thread(turn.threadId)).othersWordsAt).toBeUndefined();
+        expect(await markOf(turn.threadId)).toBeUndefined();
 
         session.notOwn = notOwn;
         await asOwner().mutation(editAssistantReply as never, { messageId: turn.assistantMessageId, text: "Edited.", threadId: turn.threadId } as never);
-        expect((await thread(turn.threadId)).othersWordsAt).toEqual(expected);
+        expect(await markOf(turn.threadId)).toEqual(expected);
 
         const second = (await asOwner().mutation(saveLocalTurn as never, { model: MODEL, outcome: "complete", prompt: "hi", reply: "hello" } as never)) as {
             threadId: string;
         };
 
-        expect((await thread(second.threadId)).othersWordsAt).toEqual(expected);
+        expect(await markOf(second.threadId)).toEqual(expected);
     });
 });
 
@@ -112,9 +116,34 @@ describe("a regenerate", () => {
             );
 
         await regenerate();
-        expect((await thread(turn.threadId)).othersWordsAt).toBeUndefined();
+        expect(await markOf(turn.threadId)).toBeUndefined();
 
         await regenerate(true);
-        expect((await thread(turn.threadId)).othersWordsAt).toEqual(expect.any(Number));
+        expect(await markOf(turn.threadId)).toEqual(expect.any(Number));
+    });
+});
+
+describe("an edit", () => {
+    it("marks the chat when it carries no text part to hold the mark of who sent it", async () => {
+        const turn = (await asOwner().mutation(saveLocalTurn as never, { model: MODEL, outcome: "complete", prompt: "hi", reply: "hello" } as never)) as {
+            threadId: string;
+            userMessageId: string;
+        };
+        const edit = async (notOwn?: boolean) =>
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(saveEditedSibling, {
+                        message: { content: [{ image: "storage:key", type: "image" }], role: "user" },
+                        ...(notOwn && { notOwn }),
+                        originalMessageId: turn.userMessageId,
+                        userId: OWNER,
+                    }),
+            );
+
+        await edit();
+        expect(await markOf(turn.threadId)).toBeUndefined();
+
+        await edit(true);
+        expect(await markOf(turn.threadId)).toEqual(expect.any(Number));
     });
 });

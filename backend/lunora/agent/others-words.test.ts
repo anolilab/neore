@@ -14,11 +14,13 @@ import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
 import { TEAMMATE_STEER_GUEST_ID } from "../lib/guest-text";
 import { withNotTypedMarks } from "../lib/not-typed-text";
 import { holdsOnlyOwnersWords, isOthersUserRow, markOthersWords, WORDS_MARK_VERSION, wordsMarkStamp } from "./others-words";
+import { contextMarksChat, markOthersWordsOfRun } from "./others-words-mark";
 import { createThreadAccess, createThreadInvite } from "./sharing";
+import { insertThread } from "./table-writes";
 
 const OWNER = "user-owner";
 /** What writes the stamp: the helper, the patch, or the field spelled out. */
-const STAMP_RE = /wordsMarkStamp\(|stampWordsMark\(|wordsMarkVersion:/gu;
+const STAMP_RE = /typedByOwner: |wordsMarkStamp\(|stampWordsMark\(|wordsMarkVersion:/gu;
 const OTHER = "user-other";
 
 type Row = Record<string, unknown>;
@@ -171,13 +173,44 @@ describe("the mark lasts", () => {
     });
 });
 
+describe("the stamp at insert", () => {
+    it("is never copied from another chat's row, and is set only for a chat its owner starts by typing", async () => {
+        const stampOf = async (options?: { typedByOwner?: boolean }): Promise<unknown> => {
+            const row = (await harness.run(async (ctx: any) => {
+                const id = await insertThread(ctx.db, { status: "active", userId: OWNER, wordsMarkVersion: WORDS_MARK_VERSION }, options);
+
+                return await ctx.db.get("threads", id);
+            })) as Row;
+
+            return row.wordsMarkVersion;
+        };
+
+        expect(await stampOf()).toBeUndefined();
+        expect(await stampOf({ typedByOwner: true })).toBe(WORDS_MARK_VERSION);
+    });
+});
+
+describe("what a run puts on its system prompt", () => {
+    it("marks the chat only for text a session that is not the owner's own wrote, and only the owner's own chat", async () => {
+        expect(contextMarksChat(["instructions", "personalization", "memories", "teammate"])).toBe(false);
+        expect(contextMarksChat(["instructions", "personalization-impersonated"])).toBe(true);
+        expect(contextMarksChat(["instructions", "teammate-impersonated"])).toBe(true);
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(markOthersWordsOfRun, { threadId, userId: OTHER }));
+        expect(await markOf()).toBeUndefined();
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(markOthersWordsOfRun, { threadId, userId: OWNER }));
+        expect(await markOf()).toEqual(expect.any(Number));
+    });
+});
+
 /**
  * Only the chats a person starts by typing are stamped. A copy, an import, a branch, a side chat, a switch or a run that stamped itself would
  * read as clean whatever it copied, so the stamp's writers are listed here and a new one fails until it is judged.
  */
 describe("who stamps", () => {
     /** Each file that stamps, and how many times: a new stamp in a listed file fails as a new file would. */
-    const STAMPERS = { "agent/others-words.ts": 3, "chat/functions.ts": 2, "chat/local-models.ts": 1 };
+    const STAMPERS = { "agent/others-words.ts": 3, "agent/table-writes.ts": 2, "chat/functions.ts": 2, "chat/local-models.ts": 1 };
     const root = join(import.meta.dirname, "..");
 
     const sources = (directory: string): string[] =>

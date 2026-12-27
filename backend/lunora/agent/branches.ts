@@ -702,11 +702,23 @@ export const saveEditedSibling = internalMutation
         /** Whose terms the placeholders in `message` stand for, when it is stored masked (`chat/lib/shared-thread-mask.ts`). */
         maskOwner: v.optional(v.string()),
         message: vMessage,
+        /** The edit carries text the owner did not type, or a session that is not theirs sent it: the chat is marked (`agent/others-words.ts`). */
+        notOwn: v.optional(v.boolean()),
         originalMessageId: v.id("messages"),
         userId: v.string(),
     })
     .output(v.id("messages"))
-    .mutation(async ({ args, ctx }) => await saveEditedSiblingHandler(ctx, args));
+    .mutation(async ({ args: { notOwn, ...args }, ctx }) => {
+        const saved = await saveEditedSiblingHandler(ctx, args);
+
+        const row = notOwn === true ? await ctx.db.get("messages", saved) : null;
+
+        if (row !== null) {
+            await markOthersWords(ctx, row.threadId as Id<"threads">, Date.now());
+        }
+
+        return saved;
+    });
 
 /** `saveEditedSibling`'s body, shared with the local-model path (`chat/local-models.ts`). */
 export const saveEditedSiblingHandler = async (

@@ -2700,6 +2700,8 @@ const editMessageAttached = async (
                     : messageContent,
                 role: "user",
             },
+            // The marks ride on the text parts alone: an edit left with only files would save no mark of who sent it.
+            ...(hasNotTypedMarks(notTyped) && { notOwn: true }),
             originalMessageId: messageId as Id<"messages">,
             userId,
         });

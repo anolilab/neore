@@ -1,7 +1,7 @@
 import type { ImageModelV2, JSONValue, LanguageModelV3 } from "@ai-sdk/provider";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { isHostRunThread, refuseHostThread } from "../acp/lib/host-thread";
-import { markOthersWords, stampWordsMark, wordsMarkStamp } from "../agent/others-words";
+import { markOthersWords, stampWordsMark } from "../agent/others-words";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { signInMarks } from "./lib/sign-in-marks";
 import { rowsAfterContextReset } from "../agent/context-reset";
@@ -681,6 +681,7 @@ export const createThread = authMutation
                 },
                 threadId: threadId as Id<"threads">,
             });
+
             // A chat the person starts here and types into: it holds only their words until a writer marks it. One an admin acting as them, or a
             // browser extension's grant, made (its system prompt among them) is never stamped.
             if (!(await callerSessionNotOwn(context))) {
@@ -816,22 +817,26 @@ export const createThreadWithInitialMessage = internalMutation
             // mutation, so the default cannot be copied on afterwards.
             const startMode = await ownerNewChatMode(context, userId, async () => impersonated === true);
 
-            const threadId = await insertThread(context.db, {
-                ...withoutUndefined({ customSystemPrompt, enabledFeatures, language, mode, reasoningEffort, statelessMode }),
-                ...(autoModel === true && { autoModel }),
-                ...(startMode && { permissionMode: startMode }),
-                createdAt: context.now,
-                model,
-                // A temporary chat stays untagged, as `createThread` leaves it.
-                ...(organizationId && !temporary && { organizationId }),
-                ...(filedProjectId && { projectId: filedProjectId }),
-                status: "running", // Running from the start: no separate status write
-                tags: ["chat"],
-                title: title ?? DEFAULT_THREAD_TITLE,
-                updatedAt: context.now,
-                userId,
-                ...wordsMarkStamp(),
-            });
+            const threadId = await insertThread(
+                context.db,
+                {
+                    ...withoutUndefined({ customSystemPrompt, enabledFeatures, language, mode, reasoningEffort, statelessMode }),
+                    ...(autoModel === true && { autoModel }),
+                    ...(startMode && { permissionMode: startMode }),
+                    createdAt: context.now,
+                    model,
+                    // A temporary chat stays untagged, as `createThread` leaves it.
+                    ...(organizationId && !temporary && { organizationId }),
+                    ...(filedProjectId && { projectId: filedProjectId }),
+                    status: "running", // Running from the start: no separate status write
+                    tags: ["chat"],
+                    title: title ?? DEFAULT_THREAD_TITLE,
+                    updatedAt: context.now,
+                    userId,
+                },
+                // A chat an admin acting as the owner, or an extension's grant, started is never stamped as holding the owner's words alone.
+                { typedByOwner: impersonated !== true },
+            );
 
             // A composer chat created as temporary gets the same record as the temporary-chat control writes.
             if (temporary) {
@@ -4992,6 +4997,12 @@ export const updateThreadLanguage = authMutation
             } as never,
             threadId: threadId as Id<"threads">,
         });
+
+        // The language is free text the run puts on its system prompt: one an admin acting as the owner, or an extension's grant, set is not
+        // the owner's words (`agent/others-words.ts`).
+        if (language !== undefined && (await callerSessionNotOwn(context))) {
+            await markOthersWords(context, threadId, Date.now());
+        }
 
         context.log.event("chat.update_thread_language", { cleared: language === undefined });
 
