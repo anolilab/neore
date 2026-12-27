@@ -168,4 +168,53 @@ describe("endpointFetch", () => {
 
         await expect(text).resolves.toBe("rate limited");
     });
+
+    it("ends an error answer at the deadline although the upstream never settles its cancel", async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(
+                async () =>
+                    new Response(
+                        new ReadableStream<Uint8Array>({
+                            cancel: () => new Promise<void>(() => {}),
+                            pull: (controller) => {
+                                controller.enqueue(new TextEncoder().encode("rate limited"));
+
+                                return new Promise<void>(() => {});
+                            },
+                        }),
+                        { status: 429 },
+                    ),
+            ),
+        );
+
+        const response = await endpointFetch("https://models.example/v1", { method: "POST" });
+        const text = response.text();
+
+        await vi.advanceTimersByTimeAsync(ERROR_BODY_DEADLINE_MS + 1);
+
+        await expect(text).resolves.toBe("rate limited");
+    });
+
+    it("fails an answer past the limit although the upstream never settles its cancel", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(
+                async () =>
+                    new Response(
+                        new ReadableStream<Uint8Array>({
+                            cancel: () => new Promise<void>(() => {}),
+                            pull: (controller) => {
+                                controller.enqueue(new Uint8Array(1024 * 1024).fill(97));
+                            },
+                        }),
+                    ),
+            ),
+        );
+
+        const response = await endpointFetch("https://models.example/v1", { method: "POST" });
+
+        await expect(response.arrayBuffer()).rejects.toThrow("too large");
+    });
 });

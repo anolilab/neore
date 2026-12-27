@@ -138,6 +138,12 @@ describe(parseHtmlMeta, () => {
         expect(fastestRun(4) / fastestRun(1)).toBeLessThan(8);
     }, 30_000);
 
+    it("decodes the entities of the page's own title once", () => {
+        const meta = parseHtmlMeta("<title>Escaping &amp;amp; in HTML &#x2014; &lt;b&gt;</title>", "https://example.com/");
+
+        expect(meta.title).toBe("Escaping &amp; in HTML — <b>");
+    });
+
     it("truncates long titles", () => {
         const meta = parseHtmlMeta(`<meta property="og:title" content="${"x".repeat(500)}">`, "https://example.com/");
 

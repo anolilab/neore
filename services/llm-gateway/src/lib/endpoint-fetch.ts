@@ -68,9 +68,10 @@ const limitedBody = (body: ReadableStream<Uint8Array>, { deadlineMs, isEventStre
     const eventSizeOf = eventSizeCounter();
     let size = 0;
 
-    const finish = async (): Promise<void> => {
+    // Not waited for: an upstream whose cancel never settles must not keep a read past its limit or deadline.
+    const finish = (): void => {
         clearTimeout(timer);
-        await reader.cancel().catch(() => undefined);
+        reader.cancel().catch(() => undefined);
     };
 
     return new ReadableStream<Uint8Array>({
@@ -86,7 +87,7 @@ const limitedBody = (body: ReadableStream<Uint8Array>, { deadlineMs, isEventStre
             const next = await (expired ? Promise.race([read, expired]) : read);
 
             if (next === "expired") {
-                await finish();
+                finish();
                 controller.close();
 
                 return;
@@ -110,7 +111,7 @@ const limitedBody = (body: ReadableStream<Uint8Array>, { deadlineMs, isEventStre
                 return;
             }
 
-            await finish();
+            finish();
 
             if (overflow === "fail") {
                 controller.error(new Error("The endpoint's answer is too large"));

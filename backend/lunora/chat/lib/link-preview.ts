@@ -217,15 +217,14 @@ export const decodeHtmlEntities = (text: string): string =>
 
 const truncate = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
-const clean = (value: string | undefined, max: number): string | undefined => {
-    if (value === undefined) {
-        return undefined;
-    }
+/** Text on one line and cut to `max`, for text whose entities are already decoded. */
+const tidy = (text: string, max: number): string | undefined => {
+    const line = text.replaceAll(WHITESPACE_RE, " ").trim();
 
-    const text = decodeHtmlEntities(value).replaceAll(WHITESPACE_RE, " ").trim();
-
-    return text ? truncate(text, max) : undefined;
+    return line ? truncate(line, max) : undefined;
 };
+
+const clean = (value: string | undefined, max: number): string | undefined => (value === undefined ? undefined : tidy(decodeHtmlEntities(value), max));
 
 /**
  * An absolute https URL for an image the BROWSER will load, or `undefined`.
@@ -252,6 +251,13 @@ export interface HtmlMeta {
     siteName?: string;
     title?: string;
 }
+
+/** The card's title, or the page's own, which `readHtmlPage` has decoded already: decoding it again would turn `&amp;amp;` into `&`. */
+const titleOf = (meta: Map<string, string>, html: string): string | undefined => {
+    const fromCard = meta.get("og:title") ?? meta.get("twitter:title");
+
+    return fromCard === undefined ? tidy(readHtmlPage(html).title ?? "", MAX_TITLE_CHARS) : clean(fromCard, MAX_TITLE_CHARS);
+};
 
 /**
  * OpenGraph / Twitter card / plain `<title>` metadata from an HTML document.
@@ -288,7 +294,7 @@ export const parseHtmlMeta = (html: string, baseUrl: string): HtmlMeta => {
         favicon,
         image: resolveImageUrl(meta.get("og:image") ?? meta.get("og:image:url") ?? meta.get("twitter:image"), baseUrl),
         siteName: clean(meta.get("og:site_name") ?? meta.get("application-name"), MAX_SITE_NAME_CHARS),
-        title: clean(meta.get("og:title") ?? meta.get("twitter:title") ?? readHtmlPage(html).title, MAX_TITLE_CHARS),
+        title: titleOf(meta, html),
     };
 };
 
