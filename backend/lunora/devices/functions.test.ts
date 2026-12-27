@@ -1556,7 +1556,11 @@ describe("load warnings", () => {
         const later = await insertReply(threadId);
 
         // The report is from before the reply that runs now began.
-        await harness.run(async (ctx: any) => await ctx.db.patch("devices", deviceId, { loadReportedAt: Date.now() - 1000 }));
+        await harness.run(async (ctx: any) => {
+            const reply = await ctx.db.get("persistentStreams", later);
+
+            await ctx.db.patch("devices", deviceId, { loadReportedAt: reply._creationTime - 1 });
+        });
         await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
         await report();
         await expect(namedAgent()).resolves.toMatchObject({ streamId: later });

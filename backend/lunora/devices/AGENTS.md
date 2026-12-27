@@ -56,9 +56,9 @@
   warning the report may name the one coding agent session that uses the most (id, agent name, MiB or percent): any live
   session for memory, one with a running turn for the processor, and only above a share worth naming. `lib/load-agents.ts`
   keeps its chat, never the id, and offers a Stop only for the reply that ran at the report. Nothing else measured leaves
-  the computer: no path, process name or argument. Judged in `apps/desktop/src/device/{load,load-agents}.ts`. For the owner's screens only: no
-  agent or model context reads `loadWarnings`. A screen shows them through `currentLoadWarnings` (online AND fresh).
-  Servers over SSH and machines paired by code send none.
+  the computer: no path, process name or argument. Judged in `apps/desktop/src/device/{load,load-agents}.ts`. For the
+  owner's screens only: no agent or model context reads `loadWarnings`. A screen shows them through `currentLoadWarnings`
+  (online AND fresh). Servers over SSH and machines paired by code send none.
 - **Sign-in from another device** (`auth.ts`, `lib/auth-end.ts`, `lib/auth-document.ts`; calls `acp_auth_status`, `acp_auth_start`, `acp_auth_step`, protocol 11,
   `MIN_AUTH_PROTOCOL`): the owner's own desktop only (never a server or a machine paired by code), never under impersonation, only while the computer's signed
   `acpSignIn` switch is on (`devices.acpRemoteSignIn`, set only in its local window) and the agent is among its `acpOffers`. A call has NO thread (`createAcpCall`
