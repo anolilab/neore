@@ -36,6 +36,46 @@ msgstr "-- NORMAL --"
 msgid ", unread"
 msgstr ", não lida"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "As verificações estão falhando no último commit."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "Ela precisa de rebase na branch base antes de poder ser mesclada."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "Agora ela tem conflito com a branch base."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "Foi mesclada."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "A branch base dela avançou."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "As verificações passaram no último commit."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "Outra pessoa a revisou."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "Outra pessoa escreveu ou editou um comentário nela."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "O restante das verificações terminou após a falha."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "Mudou quem a aprova ou pede alterações."
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "… ({omitted, plural, one {mais # caractere não exibido} other {mais # caracteres não exibidos}}; aprovar executa a chamada inteira)"
@@ -3386,6 +3426,10 @@ msgstr "Arquivos de regras de um projeto"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "Um endereço http ou https público. A primeira verificação apenas registra a aparência da página. Somente o primeiro 1 MiB de uma página é lido."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A pull request you watch changed"
+msgstr "Uma pull request que você acompanha mudou"
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
@@ -9534,8 +9578,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "O Claude Code, o Codex e outros agentes no aplicativo para desktop podem chamar as ferramentas dele. Seu login fica no Neore. Tudo o que não for somente leitura pede sua permissão antes. Novos chats aplicam a mudança."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "Claude Code, Codex e outros agentes do aplicativo para desktop podem ler o que você digitou nos seus próprios chats, nunca as respostas, no mesmo espaço e nos projetos do computador, e as {requestNouns} vinculadas ao chat deles. Eles não podem alterar nada e nunca veem chats compartilhados com outras pessoas, chats em grupo, públicos ou bloqueados, nem chats que rodam em um computador. Um agente pode enviar o que lê para qualquer lugar que alcance, então ative isso apenas para agentes em que você confia. Novos chats aplicam a mudança."
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "Claude Code, Codex e outros agentes do aplicativo para desktop podem ler o que você digitou nos seus próprios chats, nunca as respostas, no mesmo espaço e nos projetos do computador, e as {requestNouns} vinculadas ao chat deles. Eles só podem alterar uma coisa: iniciar o acompanhamento de uma das {requestNouns} vinculadas ao chat deles. Você é perguntado a cada vez, e o acompanhamento avisa você, não eles, quando algo muda. Eles nunca veem chats compartilhados com outras pessoas, chats em grupo, públicos ou bloqueados, nem chats que rodam em um computador. Um agente pode enviar o que lê para qualquer lugar que alcance, então ative isso apenas para agentes em que você confia. Novos chats aplicam a mudança."
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"

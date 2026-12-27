@@ -23,6 +23,8 @@ export const vNotificationType = v.union(
     v.literal("daily_brief"),
     v.literal("usage_alert"),
     v.literal("review_request"),
+    // A pull request watch in a chat on a computer (`source-control/pr-watch-wake.ts`): `title` is `repository#number`, `body` the reason keys, comma-separated (`checks,review`), which each client words.
+    v.literal("pull_request_watch"),
     v.literal("device_paired"),
     v.literal("connector_sign_in"),
     v.literal("teammate_message"),
