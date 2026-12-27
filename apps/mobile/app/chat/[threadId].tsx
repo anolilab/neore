@@ -218,6 +218,13 @@ const toRow = (
 };
 /* eslint-enable no-underscore-dangle */
 
+/** The ids of a send's own rows. Made here and not in `send`: the React Compiler takes a clock read there for one of the render. */
+const localRowIds = (): { assistantId: string; userId: string } => {
+    const stamp = Date.now();
+
+    return { assistantId: `pending-${stamp}`, userId: `user-${stamp}` };
+};
+
 /** A row made on this screen, before the server has stored it. It is never saved to the cache. */
 const localRow = (id: string, role: string, threadId: string, text: string): Row => {
     const now = Date.now();
@@ -1080,9 +1087,7 @@ const Chat = () => {
             attachments.clear();
         }
 
-        const stamp = Date.now();
-        const userId = `user-${stamp}`;
-        const assistantId = `pending-${stamp}`;
+        const { assistantId, userId } = localRowIds();
 
         readGate.current.invalidate();
         writeRows((current) => [

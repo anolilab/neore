@@ -677,11 +677,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         const sent = draft.trimEnd();
-        let rest = "";
-
-        if (now !== draft) {
-            rest = inside ?? (now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n"));
-        }
+        // Nothing for an unchanged box.
+        const rest = inside ?? (now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n"));
 
         // An unchanged box gets no text effect to place the caret, so none waits for a later edit.
         pendingCursor.current = rest === "" || rest === now ? undefined : rest.length;

@@ -639,7 +639,8 @@ impl DeviceState {
                         // A refused context fails the call: running the text without the block would hide that
                         // the agent never got the guidance the person turned on.
                         let context = self.send_context(input, host)?;
-                        let (steer_turn_id, steer_report) = Self::send_steer(input, context.is_some())?;
+                        let (steer_turn_id, steer_report) =
+                            Self::send_steer(input, context.is_some())?;
 
                         Ok(AcpCommand::Send {
                             context,
@@ -2327,7 +2328,9 @@ mod tests {
         };
 
         assert!(matches!(
-            send(json!({ "turnId": "u1", "report": true })).unwrap().command,
+            send(json!({ "turnId": "u1", "report": true }))
+                .unwrap()
+                .command,
             Some(AcpCommand::Send {
                 steer_report: true,
                 steer_turn_id: Some(_),
