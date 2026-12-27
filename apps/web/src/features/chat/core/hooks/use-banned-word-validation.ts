@@ -1,8 +1,8 @@
 "use client";
 
+import { useLingui } from "@lingui/react/macro";
 import type { BannedWordMatch } from "@visulima/content-safety";
 import { checkBannedWords } from "@visulima/content-safety";
-import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 
 interface UseBannedWordValidationReturn {
