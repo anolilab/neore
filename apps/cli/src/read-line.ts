@@ -19,12 +19,31 @@ export interface ReadLineOptions {
 
 type Input = Readable & { isTTY?: boolean };
 
-/** Lets the stream deliver what is already buffered: a read happens in the poll phase, so one loop turn is enough. */
+/** Calls back once the stream has delivered what is already buffered: a read happens in the poll phase, so one loop turn is enough. */
+const whenSettled = (then: () => void): void => {
+    setImmediate(() => {
+        setImmediate(then);
+    });
+};
+
 const settle = async (): Promise<void> => {
-    await new Promise<void>((resolve) => {
-        setImmediate(() => {
-            setImmediate(resolve);
-        });
+    await new Promise<void>(whenSettled);
+};
+
+/**
+ * Linux hands on a Ctrl-D that was typed before the terminal is read key by key as a NUL, which readline does not know. Only what was typed
+ * before counts: later a NUL is a Ctrl-Space.
+ */
+const onEarlyEnd = (input: Input, isEmpty: () => boolean, end: () => void): void => {
+    const onKey = (_text: string | undefined, key: { sequence?: string }): void => {
+        if (key.sequence === "\0" && isEmpty()) {
+            end();
+        }
+    };
+
+    input.on("keypress", onKey);
+    whenSettled(() => {
+        input.off("keypress", onKey);
     });
 };
 
@@ -102,5 +121,16 @@ export const readLineFrom = async (
                 resolve(null);
             }
         });
+
+        if (isTerminal && !options.discardTyped) {
+            onEarlyEnd(
+                input,
+                () => rl.line === "",
+                () => {
+                    stderr.write("\n");
+                    rl.close();
+                },
+            );
+        }
     });
 };

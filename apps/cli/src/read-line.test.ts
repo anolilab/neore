@@ -1,4 +1,5 @@
 import { PassThrough } from "node:stream";
+import { setImmediate } from "node:timers/promises";
 
 import { describe, expect, it } from "vitest";
 
@@ -43,6 +44,41 @@ describe("readLineFrom", () => {
 
     it("ignores everything typed before the question was shown, and counts what comes after", async () => {
         expect(await ask("y\ny\n", { discardTyped: true }, "n\n")).toBe("n");
+    });
+
+    // What Linux makes of a Ctrl-D typed while nothing reads the terminal key by key: between two prompts, say.
+    it("ends at a Ctrl-D typed before the prompt, with nothing on the line", async () => {
+        const input = Object.assign(new PassThrough(), { isTTY: true });
+
+        input.write("\0");
+        expect(await readLineFrom(input, screen("> "), "> ")).toBeNull();
+    });
+
+    it("keeps what was typed before the prompt, also when a Ctrl-D came after it", async () => {
+        const input = Object.assign(new PassThrough(), { isTTY: true });
+        const stderr = screen("> ");
+
+        input.write("he\0");
+
+        const line = readLineFrom(input, stderr, "> ");
+
+        await stderr.prompted;
+        input.write("llo\r");
+        expect(await line).toBe("hello");
+    });
+
+    it("takes no Ctrl-Space at the prompt for an end", async () => {
+        const input = Object.assign(new PassThrough(), { isTTY: true });
+        const line = readLineFrom(input, screen("> "), "> ");
+
+        // Past the turns of the event loop in which what was typed before still comes.
+        for (let turn = 0; turn < 5; turn += 1) {
+            await setImmediate();
+        }
+
+        input.write("\0");
+        input.write("hello\r");
+        expect(await line).toBe("hello");
     });
 
     it("clears a line that was typed but not finished before the question", async () => {
