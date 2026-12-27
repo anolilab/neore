@@ -132,6 +132,26 @@ offers only Deny, because you should read the command first.
 
 <picture>
   <source media="(max-width: 1279px)" srcset="docs/images/readme/none.svg">
+  <img align="right" src="docs/images/readme/run-agents.svg" alt="">
+</picture>
+
+## Coding agents on your own computer
+
+Claude Code, Codex, Gemini CLI, GitHub Copilot and others from the
+[agent registry](docs/devices.mdx#coding-agents-on-a-computer) work in the folders you share, on macOS and Linux. Their
+chats are in the same list as all the others.
+
+- **[Keep work apart](docs/devices.mdx#give-each-chat-its-own-copy-of-the-repository).** Give each chat its own Git worktree. Neore removes it a week after you archive the chat, but only if nothing in it would be lost.
+- **[See what changed](docs/devices.mdx#what-changed-after-your-review).** Each reply keeps its diff, and you can send comments on it back to the agent.
+- **[Take it back](docs/devices.mdx#keep-copies-of-your-files-for-each-turn).** Neore can copy your files before and after each turn, so you can restore them.
+- **[Change computers](docs/devices.mdx#continue-a-chat-on-another-computer).** A chat can go on at another of your computers and take its unfinished work along.
+- **[Use a server](docs/devices.mdx#coding-agents-on-a-computer).** Add one over SSH, and the agent works there.
+- **[Pick up again](docs/devices.mdx#when-the-app-on-your-computer-stops).** If the app stops, the chat stays, and your next message goes on in the same folder.
+
+<br clear="all">
+
+<picture>
+  <source media="(max-width: 1279px)" srcset="docs/images/readme/none.svg">
   <img align="right" src="docs/images/readme/run-more.svg" alt="">
 </picture>
 
@@ -139,7 +159,9 @@ offers only Deny, because you should read the command first.
 
 - **[Memory](docs/memory.mdx).** It remembers facts from your chats. When one changes, the new fact replaces the old one.
 - **[Knowledge base](docs/knowledge-base.mdx).** Upload PDF, DOCX, TXT or Markdown files, and it searches them while it answers.
-- **[Coding agents](docs/coding-agents.mdx).** Claude Code or OpenAI Codex changes a repository in a cloud sandbox and shows you the diff.
+- **[Cloud coding agents](docs/coding-agents.mdx).** Claude Code or OpenAI Codex changes a repository in a cloud sandbox and shows you the diff.
+- **[Pull requests that start work](docs/triggers.mdx#provider-presets).** A new pull request on GitHub or GitLab can start a chat.
+- **[Search](docs/chat.mdx#chat-search-and-filtering).** Look through every chat and its messages, also for an exact phrase in quotes.
 - **[Sharing](docs/chat.mdx).** Invite people by email to read, write or manage a chat, or make a public link you can revoke.
 - **[Voice](docs/voice.mdx), [workflows](docs/workflows.mdx) and [skills](docs/skills.mdx).** The [docs](docs/index.mdx) cover the rest.
 

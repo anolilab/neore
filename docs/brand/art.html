@@ -88,7 +88,7 @@
                 font-size: 72px;
             }
 
-            /* The app: photos of 1100 by 752 px, the second one of the list alone */
+            /* The app: a photo of 1100 by 752 px */
             .chats {
                 --scale: calc(838 / 1100);
             }
@@ -97,12 +97,6 @@
                 top: 0;
                 left: 0;
                 width: calc(1100px * var(--scale));
-            }
-
-            .chats .list {
-                top: calc(45px * var(--scale));
-                left: calc(80px * var(--scale));
-                width: calc(265px * var(--scale));
             }
 
             /* The list side alone */
@@ -370,7 +364,6 @@
 
         <section class="scene chats ink" data-scene="chats">
             <img data-layer="app" src="screens/chats.webp" alt="" />
-            <img data-layer="list" class="list" src="screens/chats-before.webp" alt="" />
         </section>
 
         <section class="scene models ink" data-scene="models">
@@ -570,10 +563,12 @@
                         const rows = MAKERS.map((_, i) => {
                             const y = round(inset + i * row);
 
-                            return `<clipPath id="c${i}"><rect y="${y}" width="${width}" height="${round(row)}"/></clipPath>`;
+                            // The band's own clip ends inside the gap, so that no edge of the next band shows.
+                            return `<clipPath id="c${i}"><rect y="${round(y - 2)}" width="${width}" height="${round(row - 1)}"/></clipPath><clipPath id="t${i}"><rect y="${y}" width="${width}" height="${round(row)}"/></clipPath>`;
                         });
                         const groups = MAKERS.map(
-                            (_, i) => `<g class="${picks.has(i) ? `p${i}` : "q"}"><g clip-path="url(#c${i})"><use href="#b"/><use href="#n"/></g></g>`,
+                            (_, i) =>
+                                `<g class="${picks.has(i) ? `p${i}` : "q"}"><use href="#b" clip-path="url(#c${i})"/><use href="#n" clip-path="url(#t${i})"/></g>`,
                         );
                         const css = [...picks].map(([i, at]) =>
                             turn(`p${i}`, "opacity:1;transform:none", [
@@ -616,7 +611,8 @@
                 // The person allows it once, the light passes, and it is shut again for the next one.
                 move: ([width, height]) => {
                     const box = scene.querySelector(".primary").getBoundingClientRect();
-                    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2].map(round);
+                    // Whole pixels, or the button is softer than its neighbours on a 1x screen.
+                    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2].map(Math.round);
                     const pointer = "M0 0V17.2L4.3 13.2L7.2 19.8L10.2 18.5L7.4 12.1H13.2Z";
                     const shut = closing(slats);
                     // The light lies open underneath, and what is dark between two slats is a shutter over it.
@@ -652,22 +648,35 @@
                 size,
             });
 
-            /** A chat that waits for you moves to the top of the list. */
+            /** A chat that waits for you comes in at the top, and the others make room. */
             const chats = (size) => ({
                 draw: () => {},
-                layers: ["app", "list"],
-                move: () => ({
-                    body: `${photo("app", size)}<g class="w" opacity="0">${photo("list", size)}</g>`,
-                    css: turn(
-                        "w",
-                        "opacity:0",
-                        [
-                            [7.2, 8.8, "opacity:1"],
-                            [9.2, 11, "opacity:0"],
-                        ],
-                        "ease",
-                    ),
-                }),
+                layers: ["app"],
+                move: () => {
+                    // In pixels of the photo: the list, and where the part that waits for you ends in it.
+                    const list = { bottom: 588, left: 72, right: 341, top: 48 };
+                    const split = 187;
+                    const room = 127;
+                    const { left, top, width } = scene.querySelector("img").getBoundingClientRect();
+                    const scale = width / 1100;
+                    const area = (id, from, to) =>
+                        `<clipPath id="${id}"><rect x="${list.left}" y="${from}" width="${list.right - list.left}" height="${to - from}"/></clipPath>`;
+                    const part = (id, name) => `<g class="${name}"><g clip-path="url(#${id})"><use href="#p"/></g></g>`;
+
+                    return {
+                        body: `<defs><g id="p"><g transform="scale(${round(1 / scale) === 1 ? 1 : 1 / scale}) translate(${-left} ${-top})">${photo("app", size)}</g></g>${area("a", list.top, split)}${area("z", split, list.bottom)}${area("l", list.top, list.bottom)}</defs><g transform="translate(${left} ${top}) scale(${scale})"><use href="#p"/><g clip-path="url(#l)"><rect x="${list.left}" y="${list.top}" width="${list.right - list.left}" height="${list.bottom - list.top}" fill="#0d0e10"/>${part("a", "w")}${part("z", "v")}</g></g>`,
+                        css: [
+                            turn("w", "opacity:1;transform:none", [
+                                [7, 8.6, "opacity:0;transform:translateY(-14px)"],
+                                [9.1, 11, "opacity:1;transform:none"],
+                            ]),
+                            turn("v", "transform:none", [
+                                [7, 8.5, `transform:translateY(${-room}px)`],
+                                [8.95, 11, "transform:none"],
+                            ]),
+                        ].join(""),
+                    };
+                },
                 size,
             });
 
@@ -768,6 +777,18 @@
                 return [[at, -2], ...corner(at, y, 1), [240, y]];
             });
 
+            const JOIN = BEAM.map(({ at }, i) => {
+                const y = 90 + LINE * (6 - i);
+                const x = 220 - BEAM_WIDTH + at;
+
+                return [
+                    [-40, y],
+                    [x - 26 * LEAN, y],
+                    [x, y + 26],
+                    [x, 388],
+                ];
+            });
+
             const PICTURES = {
                 hero: hero(COLUMN, 456, { whole: false }),
                 "hero-mid": hero(COLUMN, 416, { whole: true }),
@@ -786,31 +807,18 @@
                     seconds: 0.7,
                 }),
                 // ...and carries on behind it, down the right edge.
-                join: {
-                    draw: (canvas) =>
-                        paintBeam(
-                            canvas,
-                            BEAM.map(({ at }, i) => {
-                                const y = 90 + LINE * (6 - i);
-                                const x = 220 - BEAM_WIDTH + at;
-
-                                return [
-                                    [-40, y],
-                                    [x - 26 * LEAN, y],
-                                    [x, y + 26],
-                                    [x, 388],
-                                ];
-                            }),
-                            { cut: { side: -1, x: 12 } },
-                        ),
-                    size: [220, 386],
-                },
+                join: lightOn({ draw: (canvas) => paintBeam(canvas, JOIN, { cut: { side: -1, x: 12 } }), size: [220, 386] }, JOIN, {
+                    delay: 1.6,
+                    ease: "cubic-bezier(.23,1,.32,1)",
+                    seconds: 0.7,
+                }),
                 "run-chats": run(190),
                 "run-models": run(190),
                 "run-approval": run(214),
                 "run-day": run(190),
                 "run-answer": run(214),
-                "run-more": run(364),
+                "run-agents": run(460),
+                "run-more": run(444),
                 // The last seven lines: the beam ends in the ways to take part.
                 end: {
                     draw: (canvas) =>
