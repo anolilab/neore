@@ -141,7 +141,7 @@ import TeammateSteerPanel from "./teammate-steer-panel";
 import TurnStepAnnouncement from "./turn-step-announcement";
 import type { UploadWait } from "./upload-send-wait";
 import { settleUploadWait, startUploadWait } from "./upload-send-wait";
-import { useAttachmentExtraction, useRetryExtraction, useStopExtraction } from "./use-attachment-extraction";
+import { useAttachmentExtraction, useFocusRetryAfterStop, useRetryExtraction, useStopExtraction } from "./use-attachment-extraction";
 import type { HeldPress } from "./use-composer-secret-guard";
 import { useComposerSecretGuard } from "./use-composer-secret-guard";
 import { secretChipsOf, useComposerSecretReview } from "./use-composer-secret-review";
@@ -341,7 +341,8 @@ const AttachmentPreviewInner: FC<{
     // An empty file is a placeholder whose fetch failed, and some failures repeat identically.
     const canRetry = attachment.file.size > 0 && !permanentMessages.has(attachment.error ?? "");
     // Documents only: an image goes to the model as itself.
-    const extractionState = useAttachmentExtraction(attachment.fileId, !isImage && attachment.status === "complete");
+    const readsDocument = !isImage && attachment.status === "complete";
+    const extractionState = useAttachmentExtraction(attachment.fileId, readsDocument);
     const extraction = extractionState?.status;
     const isReading = extraction === "pending" || extraction === "processing";
     // A failed reading is said under the chip; a message still goes out, with a note that the document could not be read.
@@ -349,6 +350,7 @@ const AttachmentPreviewInner: FC<{
     const noticeId = useExtractionNoticeId();
     const { isPending: isRetrying, retry: retryReading } = useRetryExtraction(attachment.fileId);
     const { isPending: isStopping, stop: stopReading } = useStopExtraction(attachment.fileId);
+    const { markStopPressed, retryButtonRef } = useFocusRetryAfterStop(hasReadFailed && extractionState?.reason === "cancelled", isStopping);
     // Named, so the translators see `{attachmentName}` rather than `{0}`.
     const attachmentName = attachment.name;
 
@@ -377,7 +379,6 @@ const AttachmentPreviewInner: FC<{
             data-extraction-status={extraction}
             role={hasReadFailed ? "group" : undefined}
         >
-            {isReading && <AttachmentReadingAnnouncement name={attachmentName} progress={extractionState?.progress} />}
             {isText ? (
                 // Text file preview - expanded card with edit capability
                 <div
@@ -542,18 +543,28 @@ const AttachmentPreviewInner: FC<{
                     cancellable={extractionState?.cancellable}
                     isStopping={isStopping}
                     name={attachmentName}
-                    onStop={stopReading}
+                    onStop={() => {
+                        markStopPressed();
+                        stopReading();
+                    }}
                     progress={extractionState?.progress}
                 />
             )}
-            {hasReadFailed && !isError && (
-                <AttachmentExtractionNotice
-                    id={noticeId}
-                    isRetrying={isRetrying}
-                    name={attachmentName}
-                    onRetry={retryReading}
-                    reason={extractionState?.reason}
-                />
+            {/* One live region for a document's whole reading, mounted before anything is said in it: "Reading…", the percentage and "stopped" are updates to it, not new regions (a region that mounts with its text is often skipped). */}
+            {readsDocument && (
+                <div role="status">
+                    {isReading && <AttachmentReadingAnnouncement name={attachmentName} progress={extractionState?.progress} />}
+                    {hasReadFailed && !isError && (
+                        <AttachmentExtractionNotice
+                            id={noticeId}
+                            isRetrying={isRetrying}
+                            name={attachmentName}
+                            onRetry={retryReading}
+                            reason={extractionState?.reason}
+                            retryButtonRef={retryButtonRef}
+                        />
+                    )}
+                </div>
             )}
             {isError && (
                 <div className="mt-1 flex max-w-md items-center gap-1.5 text-xs text-red-700 dark:text-red-300">

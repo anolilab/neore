@@ -34943,7 +34943,7 @@ msgstr "Czytanie, pisanie i weryfikacja"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading — page {pagesDone} of {pagesTotal}"
-msgstr "Odczytywanie — strona {pagesDone} z {pagesTotal}"
+msgstr "Czytanie — strona {pagesDone} z {pagesTotal}"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading \"{attachmentName}\": {percent} done"

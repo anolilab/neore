@@ -3,8 +3,9 @@
  * A failed upload stops it with a message, and a file removed while waiting cancels it, so an unfinished attachment is
  * never sent.
  */
+/* eslint-disable testing-library/no-node-access -- focus placement (document.activeElement) and that a chip's one live region stays the same element are what the document-job tests assert */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode, Ref } from "react";
 import { useImperativeHandle } from "react";
@@ -295,12 +296,26 @@ describe("ComposerInput attachment whose text could not be read", () => {
 const PAGE_LINE = /page \d/;
 
 describe("ComposerInput attachment being read by a document job", () => {
-    const addDocument = () => {
+    const addDocument = (): string => {
         const { addAttachment, updateAttachment } = useChatUIStore.getState();
         const id = addAttachment(new File(["x"], "plan.pdf", { type: "application/pdf" }));
 
         updateAttachment(id, { fileId: "file-1", status: "complete" });
+
+        return id;
     };
+
+    let ticks = 0;
+
+    /** Make the chip read the harness again: the extraction hooks are mocked, so a change to the draft's file is what draws it. */
+    const poke = (id: string) => {
+        act(() => {
+            ticks += 1;
+            useChatUIStore.getState().updateAttachment(id, { progress: ticks });
+        });
+    };
+
+    const chipOf = (container: HTMLElement): HTMLElement => container.querySelector<HTMLElement>('[data-attachment-name="plan.pdf"]') as HTMLElement;
 
     afterEach(() => {
         harness.extraction = undefined;
@@ -323,15 +338,6 @@ describe("ComposerInput attachment being read by a document job", () => {
         expect(harness.stopReading).toHaveBeenCalledOnce();
     });
 
-    it("disables Stop while its call runs", () => {
-        harness.extraction = { cancellable: true, progress: { pagesDone: 3, pagesTotal: 12 }, status: "processing" };
-        harness.isStopping = true;
-        addDocument();
-        renderComposer();
-
-        expect((screen.getByRole("button", { name: "Stop reading plan.pdf" }) as HTMLButtonElement).disabled).toBe(true);
-    });
-
     it("offers no Stop for a read that cannot be stopped, and keeps the plain wording without a length", () => {
         harness.extraction = { progress: { pagesDone: 0, pagesTotal: 0 }, status: "processing" };
         addDocument();
@@ -346,7 +352,85 @@ describe("ComposerInput attachment being read by a document job", () => {
         addDocument();
         renderComposer();
 
-        expect(screen.getByText('Reading "plan.pdf": 40% done').getAttribute("role")).toBe("status");
+        expect(screen.getByText('Reading "plan.pdf": 40% done').closest('[role="status"]')).not.toBeNull();
+    });
+
+    it("keeps one live region mounted from before the reading to after the stop, so the stopped text is an update to it", () => {
+        const id = addDocument();
+        const { container } = renderComposer();
+        const region = chipOf(container).querySelector('[role="status"]');
+
+        // Mounted while nothing is known yet, and empty.
+        expect(region).not.toBeNull();
+        expect(region?.textContent).toBe("");
+
+        harness.extraction = { cancellable: true, status: "processing" };
+        poke(id);
+        expect(chipOf(container).querySelector('[role="status"]')).toBe(region);
+        expect(region?.textContent).toBe('Reading "plan.pdf"…');
+
+        harness.extraction = { reason: "cancelled", status: "failed" };
+        poke(id);
+        expect(chipOf(container).querySelector('[role="status"]')).toBe(region);
+        expect(region?.textContent).toContain("Reading this document was stopped.");
+    });
+
+    it("moves focus to Try again when a stop pressed on the chip ends the reading as stopped", async () => {
+        const user = userEvent.setup();
+
+        harness.extraction = { cancellable: true, progress: { pagesDone: 3, pagesTotal: 12 }, status: "processing" };
+
+        const id = addDocument();
+
+        renderComposer();
+
+        const stop = screen.getByRole("button", { name: "Stop reading plan.pdf" });
+
+        await user.click(stop);
+        expect(document.activeElement).toBe(stop);
+
+        // The answer is in while the call still runs: Stop leaves with the reading, and focus has nowhere to stay.
+        harness.isStopping = true;
+        harness.extraction = { reason: "cancelled", status: "failed" };
+        poke(id);
+        expect(screen.queryByRole("button", { name: "Stop reading plan.pdf" })).toBeNull();
+        expect(document.activeElement).toBe(document.body);
+
+        // The call settles: focus goes where the person can go on.
+        harness.isStopping = false;
+        poke(id);
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again to read plan.pdf" }));
+    });
+
+    it("leaves focus where the person moved it while the stop ran", async () => {
+        const user = userEvent.setup();
+
+        harness.extraction = { cancellable: true, progress: { pagesDone: 3, pagesTotal: 12 }, status: "processing" };
+
+        const id = addDocument();
+        const { container } = renderComposer();
+
+        await user.click(screen.getByRole("button", { name: "Stop reading plan.pdf" }));
+
+        const remove = within(chipOf(container)).getByRole("button", { name: "Remove" });
+
+        remove.focus();
+        harness.isStopping = true;
+        harness.extraction = { reason: "cancelled", status: "failed" };
+        poke(id);
+        harness.isStopping = false;
+        poke(id);
+
+        expect(document.activeElement).toBe(remove);
+    });
+
+    it("does not take focus for a reading that was stopped somewhere else", () => {
+        harness.extraction = { reason: "cancelled", status: "failed" };
+        addDocument();
+        renderComposer();
+
+        expect(screen.getByRole("button", { name: "Try again to read plan.pdf" })).toBeTruthy();
+        expect(document.activeElement).toBe(document.body);
     });
 });
 

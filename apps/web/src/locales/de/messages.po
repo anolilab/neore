@@ -41724,7 +41724,7 @@ msgstr "Vorlesen beenden"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Stop reading {attachmentName}"
-msgstr "Lesen von {attachmentName} anhalten"
+msgstr "Stopp: Lesen von {attachmentName} anhalten"
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Stop requiring single sign-on?"

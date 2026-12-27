@@ -3,6 +3,8 @@ import type { Id } from "@neore/backend/dataModel";
 import type { ExtractionReason } from "@neore/backend/extraction-reason";
 import { RETRYABLE_EXTRACTION_REASONS } from "@neore/backend/extraction-reason";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { RefObject } from "react";
+import { useEffect, useRef } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
@@ -33,6 +35,18 @@ const SETTLED: ReadonlySet<ExtractionStatus | undefined> = new Set<ExtractionSta
 export const isExtractionSettled = (status: ExtractionStatus | undefined): boolean => SETTLED.has(status);
 
 /**
+ * When the status is read next, or `false` once nothing will change: a settled status (a stopped read included) and `null` (no grant, no
+ * file). `cancellable` is set only while a document job reads the file, the one read that takes more than seconds.
+ */
+export const extractionPollDelay = (data: AttachmentExtraction | null | undefined): number | false => {
+    if (data === null || isExtractionSettled(data?.status)) {
+        return false;
+    }
+
+    return data?.cancellable ? JOB_POLL_MS : POLL_MS;
+};
+
+/**
  * Where an uploaded document's text extraction stands (`file.getChatFileExtraction`),
  * polled until it settles — so the chip can say "reading…" while a message
  * sent now would get the raw file instead of its text. A poll rather than a
@@ -44,15 +58,7 @@ export const useAttachmentExtraction = (fileId: string | undefined, enabled: boo
     const crpc = useCRPC();
     const { data } = useQuery({
         ...crpc.file.getChatFileExtraction.queryOptions(enabled && fileId ? { fileId: fileId as Id<"chatFiles"> } : skipToken, { live: false }),
-        // `null` (no grant, no file) is settled too: nothing will ever change.
-        refetchInterval: (query) => {
-            if (query.state.data === null || isExtractionSettled(query.state.data?.status)) {
-                return false;
-            }
-
-            // `cancellable` is set only while a document job reads the file, the one read that takes more than seconds.
-            return query.state.data?.cancellable ? JOB_POLL_MS : POLL_MS;
-        },
+        refetchInterval: (query) => extractionPollDelay(query.state.data),
     });
 
     return data ?? undefined;
@@ -104,6 +110,39 @@ export const useStopExtraction = (fileId: string | undefined): { isPending: bool
     });
 
     return { isPending, stop: () => fileId && mutate({ fileId: fileId as Id<"chatFiles"> }) };
+};
+
+/**
+ * After a stop pressed on this chip has been answered, put keyboard focus on "Try again" when the reading ended as stopped: the Stop button
+ * left with the reading, and focus would otherwise fall to the page. Only when it did fall (nothing else holds it), so a person who moved on
+ * keeps their place. `markStopPressed` is called by the Stop press; the move waits for the call to settle (`isStopping` false), by which time
+ * the status has been read again.
+ */
+export const useFocusRetryAfterStop = (
+    hasStopped: boolean,
+    isStopping: boolean,
+): { markStopPressed: () => void; retryButtonRef: RefObject<HTMLButtonElement | null> } => {
+    const pressed = useRef(false);
+    const retryButtonRef = useRef<HTMLButtonElement | null>(null);
+
+    useEffect(() => {
+        if (!pressed.current || isStopping) {
+            return;
+        }
+
+        pressed.current = false;
+
+        if (hasStopped && (!document.activeElement || document.activeElement === document.body)) {
+            retryButtonRef.current?.focus();
+        }
+    }, [hasStopped, isStopping]);
+
+    return {
+        markStopPressed: () => {
+            pressed.current = true;
+        },
+        retryButtonRef,
+    };
 };
 
 export { type ExtractionReason } from "@neore/backend/extraction-reason";
