@@ -96,6 +96,8 @@ export interface Journal {
     ops: JournalOp[];
     /** The tree of the folder just before the restore: what "Undo restore" goes back to. */
     preRestore: string;
+    /** The path of the row that is begun next, written down before it is: after a stop, the only row whose old file can still be aside. */
+    running?: string;
     startedAt: number;
     state: "applying" | "done" | "partly" | "undone";
     /** Set on the journal of an undo: the restore it reverses. Such a journal is finished, never undone in turn. */

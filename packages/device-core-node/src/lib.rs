@@ -1268,6 +1268,29 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
+    /// Puts back the file that a write (`isReplaced`) or a removal the app stopped in had moved aside, and says whether it did. Nothing is
+    /// touched when the name is taken or no leftover beside it is the file of the stamp `expect`. Throws `changed` when that file is there
+    /// and is not to go back: written to since, or the new file had been put in place and is gone.
+    #[napi]
+    pub fn checkpoint_put_back(
+        &self,
+        folder_id: String,
+        worktree_id: Option<String>,
+        rel: String,
+        expect: String,
+        is_replaced: bool,
+    ) -> Result<bool> {
+        self.state
+            .checkpoint_put_back(
+                &folder_id,
+                worktree_id.as_deref(),
+                &rel,
+                &expect,
+                is_replaced,
+            )
+            .map_err(Error::from_reason)
+    }
+
     /// Removes a folder a restore emptied; one that holds anything stays.
     #[napi]
     pub fn checkpoint_remove_empty_dir(

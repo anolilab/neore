@@ -412,7 +412,10 @@ mod confined {
 
     impl Stream {
         fn open(roots: &[PathBuf], path: &Path) -> io::Result<Stream> {
-            let dir = open_dir(roots, path, true)?;
+            Stream::of(open_dir(roots, path, true)?)
+        }
+
+        fn of(dir: OwnedFd) -> io::Result<Stream> {
             let fd = dir.as_raw_fd();
             // SAFETY: `fdopendir` takes over `fd`, so the owner is forgotten and `closedir` (in `Drop`) closes it.
             let stream = unsafe { libc::fdopendir(fd) };
@@ -481,6 +484,20 @@ mod confined {
             // SAFETY: `stream` came from `fdopendir` and is closed exactly once.
             unsafe { libc::closedir(self.stream) };
         }
+    }
+
+    /// Calls `visit` with each name in an open folder, which may be a search-only handle: `.` below it is the very folder it holds.
+    pub(super) fn names_in(
+        dir: &OwnedFd,
+        visit: impl FnMut(&std::ffi::CStr) -> bool,
+    ) -> io::Result<()> {
+        let dir = openat(
+            dir.as_raw_fd(),
+            OsStr::new("."),
+            libc::O_RDONLY | libc::O_DIRECTORY,
+        )?;
+
+        Stream::of(dir)?.names(visit)
     }
 
     /// `(name, kind, size)` of up to `max` entries of a directory, read through the descriptor that

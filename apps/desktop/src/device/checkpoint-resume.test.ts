@@ -250,6 +250,20 @@ describe("finishing and undoing a restore the app stopped in", () => {
         expect(JSON.stringify(done)).not.toContain(made.folder);
         expect(JSON.stringify(done)).not.toMatch(FILE_OR_TREE);
     });
+
+    it.each([
+        [{ status: "stopped" }, { message: "The restore could not be carried on. It is still listed here.", status: "refused" }],
+        // Over, and no longer listed.
+        [
+            { result: { phrase: "outside_folder", restored: 0, restoreId: "x", skipped: 2 }, status: "done" },
+            { message: "Restore finished, but some files changed since and were left as they are: 0 files put back, 2 files left as they are.", status: "done" },
+        ],
+    ] as const)("says whether the restore is still listed (%j)", async (outcome, said) => {
+        const made = world();
+        const checkpoints = { blockedNow: () => undefined, removeUnreadable: async () => false, resume: async () => outcome };
+
+        expect(await resumeRestore({ checkpoints, confirm: async () => true, view: () => viewOf(made) }, { action: "finish", folderId: made.root.folderId, restoreId: "x" })).toEqual(said);
+    });
 });
 
 describe("a restore record that cannot be read", () => {
