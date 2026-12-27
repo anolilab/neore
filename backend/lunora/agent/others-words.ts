@@ -105,6 +105,32 @@ export const markOthersWords = async (ctx: Writer, threadId: Id<"threads">, now:
     }
 };
 
+/** Chats a sub-agent chain can hold above one child: its depth cap (`SUB_AGENT_MAX_DEPTH`) and one to spare. */
+const MAX_LEAD_STEPS = 4;
+
+/**
+ * Marks every chat above a sub-agent's or worker's chat, up to the chat the person talks in: what reached the child reaches each of them
+ * through its report. A chat that is no child marks nothing.
+ */
+export const markLeadChain = async (ctx: Pick<MutationCtx, "db">, childThreadId: Id<"threads">, now: number): Promise<void> => {
+    let current: string = childThreadId;
+
+    for (let step = 0; step < MAX_LEAD_STEPS; step += 1) {
+        const run = await ctx.db
+            .query("subAgentRuns")
+            .withIndex("by_childThreadId", (q) => q.eq("childThreadId", current))
+            .first();
+        const lead = run === null ? null : ctx.db.normalizeId("threads", run.parentThreadId);
+
+        if (lead === null) {
+            return;
+        }
+
+        await markOthersWords(ctx, lead, now);
+        current = lead;
+    }
+};
+
 const markForRow = async (context: TriggerCtx, row: MessageRow): Promise<void> => {
     if (roleOf(row) !== "user" || typeof row.threadId !== "string") {
         return;

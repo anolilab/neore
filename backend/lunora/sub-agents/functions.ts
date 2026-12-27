@@ -28,7 +28,8 @@
  * charge to the task quotas (`tasks/account.ts:chargeRound`). Everything
  * enqueued lands on the calling shard — the thread owner's.
  */
-import { markOthersWords } from "../agent/others-words";
+import { markLeadChain } from "../agent/others-words";
+import { carriesQuotedLines } from "../chat/lib/attached-text";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { MODEL_LOOKUP } from "@neore/ai/models";
@@ -3207,11 +3208,10 @@ export const dispatchToWorker = authMutation
             userId: ctx.user.userId,
         });
 
-        // The worker's report reaches its lead chat: a message from an admin acting as the owner, or an extension's grant, is not the owner's words there.
-        const leadId = ctx.db.normalizeId("threads", origin.parentThreadId);
-
-        if (leadId !== null && (await callerSessionNotOwn(ctx))) {
-            await markOthersWords(ctx, leadId, Date.now());
+        // The worker's report reaches every chat above it: a message from an admin acting as the owner or an extension's grant, or one quoting
+        // someone else (`>` lines, which arrive unmarked), is not the owner's words there.
+        if (carriesQuotedLines(args.message) || (await callerSessionNotOwn(ctx))) {
+            await markLeadChain(ctx, args.workerId, Date.now());
         }
 
         ctx.log.event("sub_agents.dispatch_to_worker", { runner: origin.runner?.kind ?? "cloud", state: receipt.state });

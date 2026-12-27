@@ -7,7 +7,7 @@
  * job, and that procedure refuses `askUser` in turn), and an answer must be
  * non-empty text within {@link ASK_USER_ANSWER_MAX}. A throw rolls the claim back.
  */
-import { markOthersWords } from "../../agent/others-words";
+import { markLeadChain, markOthersWords } from "../../agent/others-words";
 import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../../_generated/dataModel";
@@ -120,14 +120,8 @@ export const claimAskUserAnswer = async (
     // longer holds the owner's words alone (`agent/others-words.ts`). Rolled back with the claim if a check below refuses.
     if (answeredByImpersonator) {
         await markOthersWords(ctx, threadId, Date.now());
-
-        // A sub-agent's question answered from its lead's card: the answer reaches the lead through the child's report.
-        const childRun = claim.config.subAgentRunId === undefined ? null : await ctx.db.get("subAgentRuns", claim.config.subAgentRunId);
-        const leadId = childRun === null ? null : ctx.db.normalizeId("threads", childRun.parentThreadId);
-
-        if (leadId !== null) {
-            await markOthersWords(ctx, leadId, Date.now());
-        }
+        // A sub-agent's question answered from a lead's card: the answer reaches every chat above it through the reports.
+        await markLeadChain(ctx, threadId, Date.now());
     }
 
     // The form of the reply must be the form of the question: one question takes text, several take a list.

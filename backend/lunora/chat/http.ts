@@ -2135,6 +2135,8 @@ const runChatStartOnShard = async (
                 // An impersonating admin's or a grant session's new chat never takes the owner's `full` default: a grant (the browser
                 // extension relays page text into a chat) would otherwise run unasked (`callerRestrictsFull`).
                 ...((placed?.impersonating === true || placed?.extension === true || requestSignInIsGrant(identity)) && { impersonated: true }),
+                // The owner's own sign-in, the desktop and phone apps included: only then is the chat stamped as holding their words alone.
+                ...(placed !== undefined && placed.impersonating !== true && placed.extension !== true && { typedByOwner: true }),
                 reasoningEffort: body.reasoningEffort,
                 statelessMode: body.statelessMode,
                 // Temporary only when the client asked for it; the composer applies the user's default itself.

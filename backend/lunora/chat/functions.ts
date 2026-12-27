@@ -1,7 +1,7 @@
 import type { ImageModelV2, JSONValue, LanguageModelV3 } from "@ai-sdk/provider";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { isHostRunThread, refuseHostThread } from "../acp/lib/host-thread";
-import { markOthersWords, stampWordsMark } from "../agent/others-words";
+import { stampWordsMark } from "../agent/others-words";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { signInMarks } from "./lib/sign-in-marks";
 import { rowsAfterContextReset } from "../agent/context-reset";
@@ -768,6 +768,8 @@ export const createThreadWithInitialMessage = internalMutation
         temporary: v.optional(v.boolean()),
         /** A title known up front (a media prompt's); otherwise the default, replaced by `createTitleChat`. */
         title: v.optional(v.string()),
+        /** The sign-in is the owner's own (not an admin acting as them, an extension's grant or one that could not be placed): the chat is stamped (`agent/others-words.ts`). */
+        typedByOwner: v.optional(v.boolean()),
         userId: v.string(),
     })
     .mutation(
@@ -790,6 +792,7 @@ export const createThreadWithInitialMessage = internalMutation
                 statelessMode,
                 temporary,
                 title,
+                typedByOwner,
                 userId,
             },
             ctx: context,
@@ -835,7 +838,7 @@ export const createThreadWithInitialMessage = internalMutation
                     userId,
                 },
                 // A chat an admin acting as the owner, or an extension's grant, started is never stamped as holding the owner's words alone.
-                { typedByOwner: impersonated !== true },
+                { typedByOwner: typedByOwner === true },
             );
 
             // A composer chat created as temporary gets the same record as the temporary-chat control writes.
@@ -1534,6 +1537,7 @@ export const updateThreadModel = internalMutation
                 reasoningEffort,
                 statelessMode,
                 threadId,
+                userId,
             },
             ctx: context,
         }) => {
@@ -1545,8 +1549,9 @@ export const updateThreadModel = internalMutation
                 throwThreadNotFound(`Thread ${threadId} not found`);
             }
 
+            // Committed on its own before the prompt is written: the settings write below is a transaction of its own and stays when this one rolls back.
             if (customSystemPrompt !== undefined && customSystemPromptNotOwn === true) {
-                await markOthersWords(context, threadId as Id<"threads">, Date.now());
+                await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: threadId as Id<"threads">, userId });
             }
 
             // Update settings (model, enabledFeatures, reasoningEffort, statelessMode, customSystemPrompt)
@@ -4991,18 +4996,18 @@ export const updateThreadLanguage = authMutation
             throwForbidden("Not allowed");
         }
 
+        // The language is free text the run puts on its system prompt: one an admin acting as the owner, or an extension's grant, set is not
+        // the owner's words (`agent/others-words.ts`). Committed on its own before the write below, which is a transaction of its own too.
+        if (language !== undefined && (await callerSessionNotOwn(context))) {
+            await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId, userId });
+        }
+
         await context.runMutation(internal.agent.threads.updateThreadSettings, {
             patch: {
                 language,
             } as never,
             threadId: threadId as Id<"threads">,
         });
-
-        // The language is free text the run puts on its system prompt: one an admin acting as the owner, or an extension's grant, set is not
-        // the owner's words (`agent/others-words.ts`).
-        if (language !== undefined && (await callerSessionNotOwn(context))) {
-            await markOthersWords(context, threadId, Date.now());
-        }
 
         context.log.event("chat.update_thread_language", { cleared: language === undefined });
 
@@ -5997,7 +6002,14 @@ export const streamAsync = internalAction
         }
 
         // Get user preferences
-        const { language: userLanguage } = await context.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+        const { language: userLanguage, personalizationByImpersonator } = await context.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+
+        // The agent below reads the person's custom instructions: words an admin acting as them wrote reach this reply with no row of their own, so
+        // the chat is marked before the reply exists, as `execute.ts` does for a run (`agent/others-words-mark.ts`).
+        if (personalizationByImpersonator) {
+            await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: threadId as Id<"threads">, userId });
+        }
+
         const threadLanguage = thread.language;
         const effectiveLanguage = threadLanguage || userLanguage;
 

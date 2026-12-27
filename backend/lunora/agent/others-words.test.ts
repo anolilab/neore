@@ -13,7 +13,7 @@ import { appWrittenTextPart, guestTextPart, outsideAgentTextPart } from "../chat
 import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
 import { TEAMMATE_STEER_GUEST_ID } from "../lib/guest-text";
 import { withNotTypedMarks } from "../lib/not-typed-text";
-import { holdsOnlyOwnersWords, isOthersUserRow, markOthersWords, WORDS_MARK_VERSION, wordsMarkStamp } from "./others-words";
+import { holdsOnlyOwnersWords, isOthersUserRow, markLeadChain, markOthersWords, WORDS_MARK_VERSION, wordsMarkStamp } from "./others-words";
 import { contextMarksChat, markOthersWordsOfRun } from "./others-words-mark";
 import { createThreadAccess, createThreadInvite } from "./sharing";
 import { insertThread } from "./table-writes";
@@ -173,6 +173,44 @@ describe("the mark lasts", () => {
     });
 });
 
+describe("a sub-agent chain", () => {
+    it("marks every chat above a child, up to the one the person talks in, and nothing for a chat that is no child", async () => {
+        const chatOf = async () =>
+            (await harness.run(
+                async (ctx: any) => await ctx.db.insert("threads", { status: "active", tags: ["sub-agent"], title: "C", userId: OWNER }),
+            )) as string;
+        const childA = await chatOf();
+        const childB = await chatOf();
+        const run = async (parentThreadId: string, childThreadId: string) =>
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("subAgentRuns", {
+                        childThreadId,
+                        createdAt: 1,
+                        depth: 1,
+                        parentThreadId,
+                        status: "running",
+                        task: "t",
+                        updatedAt: 1,
+                        userId: OWNER,
+                    }),
+            );
+
+        await run(threadId, childA);
+        await run(childA, childB);
+        await harness.run(async (ctx: any) => await markLeadChain(ctx, threadId as never, Date.now()));
+        expect(await markOf()).toBeUndefined();
+
+        await harness.run(async (ctx: any) => await markLeadChain(ctx, childB as never, Date.now()));
+
+        const markOfChat = async (id: string) => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", id))) as Row).othersWordsAt;
+
+        expect(await markOf()).toEqual(expect.any(Number));
+        expect(await markOfChat(childA)).toEqual(expect.any(Number));
+        expect(await markOfChat(childB)).toBeUndefined();
+    });
+});
+
 describe("the stamp at insert", () => {
     it("is never copied from another chat's row, and is set only for a chat its owner starts by typing", async () => {
         const stampOf = async (options?: { typedByOwner?: boolean }): Promise<unknown> => {
@@ -210,7 +248,7 @@ describe("what a run puts on its system prompt", () => {
  */
 describe("who stamps", () => {
     /** Each file that stamps, and how many times: a new stamp in a listed file fails as a new file would. */
-    const STAMPERS = { "agent/others-words.ts": 3, "agent/table-writes.ts": 2, "chat/functions.ts": 2, "chat/local-models.ts": 1 };
+    const STAMPERS = { "agent/others-words.ts": 3, "agent/table-writes.ts": 2, "chat/functions.ts": 3, "chat/http.ts": 1, "chat/local-models.ts": 1 };
     const root = join(import.meta.dirname, "..");
 
     const sources = (directory: string): string[] =>
