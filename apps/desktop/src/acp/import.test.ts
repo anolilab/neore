@@ -234,7 +234,7 @@ describe("importing", () => {
     it("leaves no thread behind when the agent cannot load the session", async () => {
         const importer = make({ FAKE_AGENT_SESSIONS: "list,load" });
 
-        await expect(importer.import("fake", scratch.work, "s-missing")).rejects.toThrow();
+        await expect(importer.import("fake", scratch.work, "s-missing")).rejects.toThrow("that session is not one of this folder's saved sessions");
         expect(posted).toEqual([]);
     });
 

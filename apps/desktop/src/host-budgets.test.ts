@@ -214,7 +214,7 @@ describe("measureForBudgets", () => {
     };
 
     it("fails when it cannot start the binary and the target has a time or memory budget", async () => {
-        await expect(measureForBudgets(notAProgram(), { runs: 1 }, { initializeMs: 6, sizeBytes: 9 }, vi.fn())).rejects.toThrow();
+        await expect(measureForBudgets(notAProgram(), { runs: 1 }, { initializeMs: 6, sizeBytes: 9 }, vi.fn())).rejects.toMatchObject({ code: "EACCES" });
     });
 
     it("prints the failure and measures the size alone when the target has no time or memory budget", async () => {
@@ -237,6 +237,6 @@ describe("measureForBudgets", () => {
     it("still fails on a binary that is not there, whatever the budgets", async () => {
         const missing = path.join(tmpdir(), "neore-budget-missing", "neore-host");
 
-        await expect(measureForBudgets(missing, { sizeOnly: true }, {}, vi.fn())).rejects.toThrow();
+        await expect(measureForBudgets(missing, { sizeOnly: true }, {}, vi.fn())).rejects.toMatchObject({ code: "ENOENT" });
     });
 });
