@@ -1358,6 +1358,13 @@ describe("a removal that git does not finish", () => {
         expect(isHalfRemoved(await inspectWorktree(request))).toBe(true);
     });
 
+    it("is stopped when git was ended by a signal, even if nothing was deleted and its record is still there", async () => {
+        const { request } = await setup();
+        const killed: Git = async (args, options) => (args.includes("remove") ? { code: 1, signal: "SIGKILL", stdout: "" } : await runGitCommand(args, options));
+
+        expect(await removeWorktree(request, { git: killed })).toStrictEqual({ status: "stopped" });
+    });
+
     it("is refused, with the mark to be taken back, when git changed nothing", async () => {
         const { request } = await setup();
         const declined: Git = async (args, options) => args.includes("remove") ? { code: 128, stdout: "" } : await runGitCommand(args, options);

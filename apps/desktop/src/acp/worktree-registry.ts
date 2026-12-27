@@ -166,6 +166,7 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
         }
 
         let result: RemoveResult;
+        let begun = false;
 
         try {
             result = await (options.remove ?? removeWorktree)({
@@ -173,6 +174,7 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
                 folderPath: consent.folderPath,
                 id,
                 onBegin: () => {
+                    begun = true;
                     core.acpWorktreeRemoving(folderId, id, true);
                 },
             });
@@ -181,8 +183,9 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
                 throw error;
             }
 
-            // The mark comes back only where git provably deleted nothing: it refused, or it never started. Any other failure may have come after a first deletion.
-            if (error.reason === "remove_failed" || error.reason === "git_missing") {
+            // The mark comes back only where git provably deleted nothing: it refused, or it never started (and this call is the one that marked it: an
+            // entry marked by an earlier removal may be half deleted). Any other failure may have come after a first deletion.
+            if (error.reason === "remove_failed" || (begun && error.reason === "git_missing")) {
                 core.acpWorktreeRemoving(folderId, id, false);
             }
 

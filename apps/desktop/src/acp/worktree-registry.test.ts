@@ -86,18 +86,35 @@ describe("removing a registered worktree", () => {
     });
 
     it("takes the mark back when git was never started, and keeps it for any other failure of the step", async () => {
-        const core = coreFor();
-        const failWith = (reason: "git_failed" | "git_missing") => async (): Promise<never> => {
+        const failWith = (reason: "git_failed" | "git_missing", begins: boolean) => async (request: { onBegin?: () => void }): Promise<never> => {
+                if (begins) {
+                    request.onBegin?.();
+                }
+
                 throw new WorktreeRefused(reason);
             };
+        const core = coreFor();
 
-        await expect(removeRegistered(core, "f1", "0a1b2c3d", { remove: failWith("git_missing") })).resolves.toMatchObject({ status: "blocked" });
-        expect(core.acpWorktreeRemoving.mock.calls).toEqual([["f1", "0a1b2c3d", false]]);
+        await expect(removeRegistered(core, "f1", "0a1b2c3d", { remove: failWith("git_missing", true) })).resolves.toMatchObject({ status: "blocked" });
+        expect(core.acpWorktreeRemoving.mock.calls).toEqual([
+            ["f1", "0a1b2c3d", true],
+            ["f1", "0a1b2c3d", false],
+        ]);
 
         const other = coreFor();
 
-        await expect(removeRegistered(other, "f1", "0a1b2c3d", { remove: failWith("git_failed") })).resolves.toMatchObject({ status: "blocked" });
-        expect(other.acpWorktreeRemoving).not.toHaveBeenCalled();
+        await expect(removeRegistered(other, "f1", "0a1b2c3d", { remove: failWith("git_failed", true) })).resolves.toMatchObject({ status: "blocked" });
+        expect(other.acpWorktreeRemoving.mock.calls).toEqual([["f1", "0a1b2c3d", true]]);
+    });
+
+    it("leaves a mark an earlier removal set, when git is missing before this one begins", async () => {
+        const core = coreFor({ ...view, worktrees: [{ ...worktree, removing: true }] });
+        const remove = async (): Promise<never> => {
+            throw new WorktreeRefused("git_missing");
+        };
+
+        await expect(removeRegistered(core, "f1", "0a1b2c3d", { remove })).resolves.toMatchObject({ status: "blocked" });
+        expect(core.acpWorktreeRemoving).not.toHaveBeenCalled();
     });
 
     it.each<[string, Inspection, boolean, string]>([
