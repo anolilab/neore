@@ -170,15 +170,39 @@ describe("the tab-wide sender's look at a chat", () => {
         expect(vi.mocked(dependencies.retryLater).mock.calls.map(([, delay]) => delay)).toStrictEqual([READ_RETRY_MS, READ_RETRY_MS]);
     });
 
-    it("takes a first empty answer for a moment's trouble and a second for a chat that is gone", async () => {
+    it("takes an empty answer for a moment's trouble twice, the second after a longer wait, and the third for a chat that is gone", async () => {
         const { dependencies, sender } = setup((row) => {
             return { kind: "wait", reason: row === null ? "thread-gone" : "thread-unknown" };
         }, null);
 
         expect(await sender.attempt(THREAD)).toStrictEqual({ kind: "wait", reason: "thread-unknown" });
-        expect(dependencies.retryLater).toHaveBeenCalledWith(THREAD, READ_RETRY_MS);
+        expect(await sender.attempt(THREAD)).toStrictEqual({ kind: "wait", reason: "thread-unknown" });
         expect(await sender.attempt(THREAD)).toStrictEqual({ kind: "wait", reason: "thread-gone" });
-        expect(dependencies.retryLater).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(dependencies.retryLater).mock.calls.map(([, delay]) => delay)).toStrictEqual([READ_RETRY_MS, READ_RETRY_MS * 2]);
+    });
+
+    it("starts the count of empty answers over once the chat answers", async () => {
+        const { dependencies, sender } = setup((row) => {
+            return { kind: "wait", reason: row === null ? "thread-gone" : "thread-unknown" };
+        }, null);
+
+        await sender.attempt(THREAD);
+        await sender.attempt(THREAD);
+        vi.mocked(dependencies.readThread).mockResolvedValueOnce(DEFAULT_THREAD);
+        await sender.attempt(THREAD);
+        await sender.attempt(THREAD);
+
+        expect(vi.mocked(dependencies.retryLater).mock.calls.map(([, delay]) => delay)).toStrictEqual([READ_RETRY_MS, READ_RETRY_MS * 2, READ_RETRY_MS]);
+    });
+
+    it("puts a message back, paused, when its send was answered as still being taken in", async () => {
+        const { dependencies, sender } = setup({ kind: "send", overrides: {} });
+
+        vi.mocked(dependencies.send).mockResolvedValue({ inProgress: true, refused: false, started: false } as never);
+        await sender.attempt(THREAD);
+
+        expect(queued()).toStrictEqual(["q1", "q2"]);
+        expect(usePromptQueueStore.getState().queues[THREAD]?.paused).toBe(true);
     });
 
     it("sends nothing when the account changed while the chat was being read", async () => {

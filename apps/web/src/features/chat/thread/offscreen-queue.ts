@@ -21,9 +21,14 @@ import { skillSlugOf } from "@/features/chat/core/utils/skill-slug";
  */
 export const MAX_WATCHED_THREADS = 3;
 
+/** The model a send of the chat runs on when nothing else says: the agent's, else the chat's own (as `chat-context.tsx` reads it). */
+export const chatModelOf = (thread: Pick<OffscreenThread, "activeAgent" | "model">): string =>
+    resolveRetiredModelId((thread.activeAgent?.model ?? thread.model) || DEFAULT_CHAT_MODEL);
+
 /** What of a chat's row the decision reads. */
 export interface OffscreenThread {
-    activeAgent?: unknown;
+    /** A chat that runs on an agent runs on its model: that is the chat's model for a send, as the composer reads it. */
+    activeAgent?: { model?: string } | null;
     autoModel?: boolean;
     botId?: string | null;
     groupChat?: unknown;
@@ -234,7 +239,7 @@ const holdForThread = (head: OffscreenHead, thread: OffscreenThread, input: Offs
     }
 
     // A model picked in the composer and not yet saved on the chat: its next send carries the pick, and this one would not.
-    if (pickedModel !== undefined && resolveRetiredModelId(pickedModel) !== resolveRetiredModelId(thread.model || DEFAULT_CHAT_MODEL)) {
+    if (pickedModel !== undefined && resolveRetiredModelId(pickedModel) !== chatModelOf(thread)) {
         return "unsent-settings";
     }
 
@@ -279,7 +284,7 @@ export const decideOffscreenSend = (input: OffscreenInput): OffscreenDecision =>
         return { kind: "pause" };
     }
 
-    return { kind: "send", overrides: queuedOverridesFor(head, thread.model ?? "", true) };
+    return { kind: "send", overrides: queuedOverridesFor(head, chatModelOf(thread), true) };
 };
 
 /**

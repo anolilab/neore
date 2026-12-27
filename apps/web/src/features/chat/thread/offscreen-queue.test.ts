@@ -156,6 +156,13 @@ describe("what the sender does once a reply has ended", () => {
         expect(decisionFor({ pickedModel: "openai/gpt-5" })).toStrictEqual({ kind: "send", overrides: {} });
     });
 
+    it("compares a pick with the model an agent chat runs on, as the composer reads it", () => {
+        const agent = { activeAgent: { model: "openai/gpt-5-mini" }, model: "openai/gpt-5", userId: VIEWER };
+
+        expect(decisionFor({ pickedModel: "openai/gpt-5-mini", thread: agent })).toStrictEqual({ kind: "send", overrides: {} });
+        expect(decisionFor({ pickedModel: "openai/gpt-5", thread: agent })).toMatchObject({ reason: "unsent-settings" });
+    });
+
     it("holds a chat that is not the signed-in person's own for good: a failed reply there would not be seen", () => {
         expect(decisionFor({ thread: { model: "openai/gpt-5", userId: "someone-else" } })).toMatchObject({ reason: "not-owner" });
         expect(decisionFor({ viewerId: undefined })).toMatchObject({ reason: "not-owner" });

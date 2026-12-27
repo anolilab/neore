@@ -56,10 +56,15 @@ vi.mock("@/lib/lunora/crpc", () => {
         },
     };
 });
+/** Who is signed in. */
+const auth = vi.hoisted(() => {
+    return { user: { id: "user-1" } as { id: string } | undefined };
+});
+
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
         useAuthSession: () => {
-            return { data: { user: { id: "user-1" } }, refetch: vi.fn() };
+            return { data: { user: auth.user }, refetch: vi.fn() };
         },
     };
 });
@@ -137,6 +142,7 @@ describe("the tab-wide sender", () => {
         parked.state = undefined;
         parked.listeners.clear();
         session.generation = 1;
+        auth.user = { id: "user-1" };
     });
 
     afterEach(() => {
@@ -353,6 +359,47 @@ describe("the tab-wide sender", () => {
         expect(getThread).toHaveBeenCalledTimes(1);
         expect(sendMessage).not.toHaveBeenCalled();
         expect(usePromptQueueStore.getState().queues["thread-a"]?.items).toHaveLength(1);
+    });
+
+    it("does not make a lasting hold of a chat's owner it cannot know: nobody is signed in to the sender", async () => {
+        queue("thread-a", "after the reply");
+        auth.user = undefined;
+        setStream("thread-a", null);
+
+        const view = render(<OffscreenQueueSender />);
+
+        await waitFor(() => {
+            expect(getThread).toHaveBeenCalledTimes(1);
+        });
+        view.rerender(<OffscreenQueueSender />);
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        // Still watched: the hold is not recorded as lasting, so the chat keeps its place until a person is signed in.
+        expect(streams.queried.at(-1)).toStrictEqual(["thread-a"]);
+        expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    it("asks a chat again when its own wait is over, though the clock was set back meanwhile", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        queue("thread-a", "after the reply");
+        getThread.mockResolvedValue({ model: "chat/model", status: "running", userId: "user-1" });
+        setStream("thread-a", null);
+        render(<OffscreenQueueSender />);
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(10);
+        });
+
+        expect(getThread).toHaveBeenCalledTimes(1);
+
+        vi.setSystemTime(Date.now() - 10 * 60_000);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1600);
+        });
+
+        expect(getThread.mock.calls.length).toBeGreaterThanOrEqual(2);
     });
 
     it("forgets the chats a lasting hold keeps it from when the session changes", async () => {

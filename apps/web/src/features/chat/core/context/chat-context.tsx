@@ -46,6 +46,7 @@ import type { PendingAttachment } from "../stores/chat-ui-store";
 import { useChatUIStore } from "../stores/chat-ui-store";
 import type { ModelId } from "../stores/model-store";
 import { useModelStore } from "../stores/model-store";
+import { unmarkThisVisitIn } from "../stores/this-visit-queue";
 import { mapNavigatorLanguage } from "../utils/language-utilities";
 import { createReadinessGate } from "../utils/readiness-gate";
 import { markTurnEnded } from "../utils/turn-ended";
@@ -835,6 +836,10 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                     turn,
                 });
             }
+
+            // A media run has no stream for the tab-wide sender to see end: what is still queued in the chat waits for the person from here.
+            // Every media start passes through this (the composer's own, a gallery run, a queued run, a regenerate of a media reply).
+            unmarkThisVisitIn(media.threadId);
 
             const controller = new AbortController();
 

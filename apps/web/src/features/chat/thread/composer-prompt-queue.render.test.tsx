@@ -8,7 +8,6 @@ import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-
 import { clearPromptQueues, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import { isQueueRunnerMounted } from "@/features/chat/core/stores/queue-runner-registry";
-import { forgetThisVisit, isThisVisit } from "@/features/chat/core/stores/this-visit-queue";
 import { EMPTY_PROMPT_QUEUE, restorePromptQueue, serializePromptQueue } from "@/features/chat/core/utils/prompt-queue";
 import { clearSendStarting, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 
@@ -235,6 +234,8 @@ describe("composer prompt queue", () => {
         chat.liveSaving = false;
         chat.saving = false;
         chat.sendMessage.mockReset();
+        // The real send answers with its outcome, and the runner reads it.
+        chat.sendMessage.mockResolvedValue({ refused: false, started: true });
         chat.view = "online";
         chat.stream = undefined;
         chat.ownerName = undefined;
@@ -243,7 +244,6 @@ describe("composer prompt queue", () => {
         toast.showError.mockReset();
         usePromptQueueStore.setState({ offlineHolds: {}, queues: {} });
         useQueueEditStore.setState({ editing: {}, failedSave: {}, held: {} });
-        forgetThisVisit();
 
         // A test that failed midway can leave a send marked as starting in the thread.
         while (isSendStarting(chat.threadId)) {
@@ -296,7 +296,7 @@ describe("composer prompt queue", () => {
         await nextFrame();
         await nextFrame();
 
-        expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], { clientMessageId: expect.any(String), draftFrom: undefined });
+        expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined });
     });
 
     it("sends a queued message under its queue id, so a send whose answer was lost and goes again is the same message", async () => {
@@ -306,7 +306,34 @@ describe("composer prompt queue", () => {
             usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], id: "queued-lost-answer", text: "queued" });
         });
 
-        await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], { clientMessageId: "queued-lost-answer", draftFrom: undefined }));
+        await waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], {
+                clientMessageId: "queued-lost-answer",
+                draftFrom: undefined,
+                keepWhenInProgress: true,
+            }),
+        );
+    });
+
+    it("puts a message back, paused, under its id when its send is answered as still being taken in, and says why", async () => {
+        chat.error = undefined;
+        chat.sendMessage.mockResolvedValue({ inProgress: true, refused: false, started: false });
+        render(<ComposerPromptQueue />);
+        act(() => {
+            usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], id: "queued-lost-answer", text: "queued" });
+        });
+
+        await waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith(
+                "queued",
+                [],
+                expect.objectContaining({ clientMessageId: "queued-lost-answer", keepWhenInProgress: true }),
+            ),
+        );
+        await waitFor(() => expect(usePromptQueueStore.getState().queues[chat.threadId]?.paused).toBe(true));
+
+        expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.id)).toEqual(["queued-lost-answer"]);
+        expect(toast.showInfo).toHaveBeenCalledWith(expect.stringContaining("still being sent"), expect.anything());
     });
 
     it("sends a queued draft with its own not-typed mark, and leaves the next draft's mark in the composer", async () => {
@@ -314,8 +341,10 @@ describe("composer prompt queue", () => {
         useChatUIStore.getState().setComposerText("my next draft");
         useChatUIStore.getState().setComposerDraftFrom("promptLink");
         // The real send clears the composer before its first await.
-        chat.sendMessage.mockImplementationOnce(() => {
+        chat.sendMessage.mockImplementationOnce(async () => {
             useChatUIStore.getState().clearComposer();
+
+            return { refused: false, started: true };
         });
 
         try {
@@ -325,7 +354,11 @@ describe("composer prompt queue", () => {
             });
 
             await waitFor(() =>
-                expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], { clientMessageId: expect.any(String), draftFrom: "sharedPrompt" }),
+                expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], {
+                    clientMessageId: expect.any(String),
+                    keepWhenInProgress: true,
+                    draftFrom: "sharedPrompt",
+                }),
             );
             expect(useChatUIStore.getState()).toMatchObject({ composerDraftFrom: "promptLink", composerText: "my next draft" });
         } finally {
@@ -393,30 +426,6 @@ describe("composer prompt queue", () => {
             view.rerender(<ComposerPromptQueue />);
 
             await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledOnce());
-        });
-
-        it("takes the sender's permission back from a message left behind a run that starts: a run moved up its queue with its arrow", async () => {
-            chat.error = undefined;
-            chat.isStreaming = true;
-            chat.sendMessage.mockResolvedValue({ refused: false, started: true });
-            usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], id: "text-behind", text: "a follow-up" }, { thisVisit: true });
-            usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], id: "run-again", media, text: "a lighthouse" });
-
-            const view = render(<ComposerPromptQueue />);
-
-            expect(isThisVisit("text-behind")).toBe(true);
-
-            fireEvent.click(screen.getByLabelText("Move queued message 2 up"));
-
-            expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.id)).toEqual(["run-again", "text-behind"]);
-            expect(isThisVisit("text-behind")).toBe(true);
-
-            // The reply ends: the run, now first, starts. It has no stream, so what waits behind it must not be sent beside it.
-            chat.isStreaming = false;
-            view.rerender(<ComposerPromptQueue />);
-
-            await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledOnce());
-            expect(isThisVisit("text-behind")).toBe(false);
         });
 
         it("puts a run that did not start back at the head with what it was configured with, pauses the queue behind it, and tells why", async () => {
@@ -566,9 +575,11 @@ describe("composer prompt queue", () => {
     it("pauses the queue when its own first prompt is refused for banned words, so the second does not go at once", async () => {
         chat.error = undefined;
         // The queue's send begins its reply state, then is refused.
-        chat.sendMessage.mockImplementation(() => {
+        chat.sendMessage.mockImplementation(async () => {
             markSendStarting(chat.threadId);
             chat.isStreaming = true;
+
+            return { refused: false, started: true };
         });
         usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], text: "first" });
 
@@ -631,7 +642,13 @@ describe("composer prompt queue", () => {
         chat.view = "reconnecting";
         view.rerender(<ComposerPromptQueue />);
 
-        await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
+        );
     });
 
     it("sends a Send next clicked offline once the network is back, though a steer withdrawal still held the queue then", async () => {
@@ -672,7 +689,11 @@ describe("composer prompt queue", () => {
 
         // The withdrawn steer goes; the held Send next waits for its reply, so two turns never run at once.
         await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledTimes(1));
-        expect(chat.sendMessage).toHaveBeenLastCalledWith("steered", [], { clientMessageId: expect.any(String), draftFrom: undefined });
+        expect(chat.sendMessage).toHaveBeenLastCalledWith("steered", [], {
+            clientMessageId: expect.any(String),
+            keepWhenInProgress: true,
+            draftFrom: undefined,
+        });
 
         chat.isStreaming = true;
         view.rerender(<ComposerPromptQueue />);
@@ -682,7 +703,11 @@ describe("composer prompt queue", () => {
         view.rerender(<ComposerPromptQueue />);
 
         await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledTimes(2));
-        expect(chat.sendMessage).toHaveBeenLastCalledWith("queued", [], { clientMessageId: expect.any(String), draftFrom: undefined });
+        expect(chat.sendMessage).toHaveBeenLastCalledWith("queued", [], {
+            clientMessageId: expect.any(String),
+            keepWhenInProgress: true,
+            draftFrom: undefined,
+        });
     });
 
     it("keeps a prompt when the network goes during its steer withdrawal, and sends it once it is back", async () => {
@@ -717,7 +742,13 @@ describe("composer prompt queue", () => {
         chat.view = "online";
         view.rerender(<ComposerPromptQueue />);
 
-        await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("steered", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("steered", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
+        );
     });
 
     it("keeps a Send next asked for offline while a reply streams on reconnect, and sends it when that reply ends, even in an error", async () => {
@@ -743,7 +774,13 @@ describe("composer prompt queue", () => {
         chat.isStreaming = false;
         view.rerender(<ComposerPromptQueue />);
 
-        await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
+        );
     });
 
     it("does not send a held Send next into a queue paused since, when the reply ends", async () => {
@@ -786,7 +823,13 @@ describe("composer prompt queue", () => {
         chat.view = "online";
         render(<ComposerPromptQueue />);
 
-        await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
+        );
     });
 
     it("keeps a prompt when the queue is paused (Stop) while its steer withdrawal settles", async () => {
@@ -858,7 +901,13 @@ describe("composer prompt queue", () => {
         chat.saving = false;
         view.rerender(<ComposerPromptQueue />);
 
-        await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("steered", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("steered", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
+        );
     });
 
     it("sends on Send next clicked while a chip removal settles, though the reply ended in an error", async () => {
@@ -889,7 +938,7 @@ describe("composer prompt queue", () => {
         });
 
         expect(chat.sendMessage).toHaveBeenCalledTimes(1);
-        expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], { clientMessageId: expect.any(String), draftFrom: undefined });
+        expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined });
     });
 
     it("does not repeat a move's announcement in a later queue of the same thread", async () => {
@@ -986,7 +1035,9 @@ describe("composer prompt queue", () => {
         expect(order()).toEqual(["three", "one", "two"]);
 
         fireEvent.click(screen.getByRole("button", { name: "Send next" }));
-        await vi.waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("three", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await vi.waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("three", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined }),
+        );
     });
 
     it("edits a queued message in place, keeps its place, and leaves it unchanged on Escape or an empty text", () => {
@@ -1095,6 +1146,7 @@ describe("composer prompt queue", () => {
         await vi.waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one", [], {
                 clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
                 draftFrom: undefined,
                 model: "other/model",
                 searchMode: "academic",
@@ -1118,7 +1170,9 @@ describe("composer prompt queue", () => {
         // Auto (or image mode) came on while the queue was paused: the pick is not sent, and the message still goes.
         choice.allowed = false;
         fireEvent.click(screen.getByRole("button", { name: "Send next" }));
-        await vi.waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await vi.waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined }),
+        );
     });
 
     it("sends a message saved on a model that cannot call tools in Chat, whatever search mode was saved with it", async () => {
@@ -1132,6 +1186,7 @@ describe("composer prompt queue", () => {
         await vi.waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one", [], {
                 clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
                 draftFrom: undefined,
                 model: "kimi-k2-instruct",
                 searchMode: "chat",
@@ -1149,7 +1204,12 @@ describe("composer prompt queue", () => {
         fireEvent.click(screen.getByRole("button", { name: "Send next" }));
 
         await vi.waitFor(() =>
-            expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { clientMessageId: expect.any(String), draftFrom: undefined, searchMode: "chat" }),
+            expect(chat.sendMessage).toHaveBeenCalledWith("one", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+                searchMode: "chat",
+            }),
         );
         chat.model = "chat/model";
     });
@@ -1175,6 +1235,7 @@ describe("composer prompt queue", () => {
 
         expect(chat.sendMessage).toHaveBeenCalledWith("one", [], {
             clientMessageId: expect.any(String),
+            keepWhenInProgress: true,
             draftFrom: undefined,
             model: "other/model",
             searchMode: "academic",
@@ -1243,7 +1304,7 @@ describe("composer prompt queue", () => {
         fireEvent.click(screen.getByRole("button", { name: "Send next" }));
         await drain();
 
-        expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { clientMessageId: expect.any(String), draftFrom: undefined });
+        expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined });
         expect(toast.showInfo).toHaveBeenCalled();
     });
 
@@ -1308,7 +1369,13 @@ describe("composer prompt queue", () => {
         expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text)).toEqual(["one, fixed"]);
 
         fireEvent.click(screen.getByRole("button", { name: "Send next" }));
-        await vi.waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("one, fixed", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await vi.waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("one, fixed", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
+        );
     });
 
     it("keeps an unsaved draft when its chip remounts", () => {
@@ -1462,7 +1529,7 @@ describe("composer prompt queue", () => {
 
         // Send next is explicit: it goes despite the error, once.
         await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledTimes(1));
-        expect(chat.sendMessage).toHaveBeenCalledWith("steered", [], { clientMessageId: expect.any(String), draftFrom: undefined });
+        expect(chat.sendMessage).toHaveBeenCalledWith("steered", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined });
     });
 
     it("busy send retry: a send requested during a busy send is dropped when the busy send sends, so nothing goes twice", async () => {
@@ -1510,7 +1577,13 @@ describe("composer prompt queue", () => {
         chat.threadId = "thread-2";
         view.rerender(<ComposerPromptQueue />);
 
-        await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("held for two", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("held for two", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
+        );
     });
 
     it("moving another message ahead of an open head edit does not release the edit's held send", async () => {
@@ -1549,7 +1622,11 @@ describe("composer prompt queue", () => {
         render(<ComposerPromptQueue />);
 
         await waitFor(() =>
-            expect(chat.sendMessage).toHaveBeenCalledWith("held on remount", [], { clientMessageId: expect.any(String), draftFrom: undefined }),
+            expect(chat.sendMessage).toHaveBeenCalledWith("held on remount", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
         );
     });
 
@@ -1609,7 +1686,11 @@ describe("composer prompt queue", () => {
         view.rerender(<ComposerPromptQueue />);
 
         await waitFor(() =>
-            expect(chat.sendMessage).toHaveBeenCalledWith("held through the error", [], { clientMessageId: expect.any(String), draftFrom: undefined }),
+            expect(chat.sendMessage).toHaveBeenCalledWith("held through the error", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
         );
     });
 
@@ -1645,7 +1726,9 @@ describe("composer prompt queue", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Send next" }));
 
-        await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined }),
+        );
         expect(useQueueEditStore.getState().held[chat.threadId]).toBeUndefined();
     });
 
@@ -1664,7 +1747,13 @@ describe("composer prompt queue", () => {
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
         fireEvent.click(screen.getByRole("button", { name: "Send next" }));
 
-        await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("one, edited", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("one, edited", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
+        );
         expect(useQueueEditStore.getState().held[chat.threadId]).toBeUndefined();
     });
 
@@ -1755,7 +1844,13 @@ describe("composer prompt queue", () => {
         view.rerender(<ComposerPromptQueue />);
 
         // The queue moves on once the save has ended, which is what the waiting text promised.
-        await vi.waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], { clientMessageId: expect.any(String), draftFrom: undefined }));
+        await vi.waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("queued", [], {
+                clientMessageId: expect.any(String),
+                keepWhenInProgress: true,
+                draftFrom: undefined,
+            }),
+        );
     });
 
     it("does not promise a send after the save when the queue is held", () => {

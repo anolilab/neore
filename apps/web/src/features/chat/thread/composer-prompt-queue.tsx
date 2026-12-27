@@ -68,7 +68,6 @@ import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from 
 import type { HeldSend } from "@/features/chat/core/stores/queue-edit-store";
 import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import { registerQueueRunner } from "@/features/chat/core/stores/queue-runner-registry";
-import { unmarkThisVisitIn } from "@/features/chat/core/stores/this-visit-queue";
 import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, settledProposals, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
@@ -83,6 +82,7 @@ import { permissionModeSaveKey, usePermissionModeSaving } from "./composer-permi
 import { useChatOwnerName } from "./message-author";
 import { queuedOverridesFor } from "./offscreen-queue";
 import QueueChipOptions from "./queue-chip-options";
+import { putBackQueued } from "./queued-put-back";
 import type { OwnerWait } from "./teammate-wait-label";
 import TeammateWaitLabel from "./teammate-wait-label";
 import useQueuedModelChoice, { useQueuedModelChoiceState } from "./use-queued-model-choice";
@@ -149,6 +149,7 @@ const releasableHeldSend = (threadId: string, hasError: boolean): HeldSend | und
  * holds the user's NEXT draft. Snapshot it around the call and put it back.
  */
 const useSendQueuedPrompt = () => {
+    const { t } = useLingui();
     const { sendMessage } = useChatActions();
     const { model: chatModel, threadId } = useChatThread();
     const canChoose = useQueuedModelChoice();
@@ -166,12 +167,6 @@ const useSendQueuedPrompt = () => {
             // was configured with and the queue pauses, as for a refused composer send: nothing behind it runs ahead, "Send next" tries it
             // again, and the reason is told.
             if (prompt.media) {
-                // The run starts now, and it has no stream for the tab-wide sender to see end: what is still queued behind it waits for the
-                // person (a run moved up with its chip's arrow can start with a message of this visit behind it).
-                if (threadId) {
-                    unmarkThisVisitIn(threadId);
-                }
-
                 void sendMessage(prompt.text, undefined, { draftFrom: prompt.draftFrom, media: prompt.media }).then((outcome) => {
                     if (!outcome.started && threadId) {
                         const { enqueueNext, setPaused } = usePromptQueueStore.getState();
@@ -212,11 +207,25 @@ const useSendQueuedPrompt = () => {
             // Its failure is kept for the recovered draft by the send itself (`runSendMessage`).
             // Under its queue id: a send of the same queued message again (Send next after a lost answer) is the same message to the server.
             // A send that fails outright goes back to the composer as a draft, which has no queue id and is a new message when sent.
-            void sendMessage(prompt.text, prompt.attachments, { clientMessageId: prompt.id, draftFrom: prompt.draftFrom, ...overrides });
+            void sendMessage(prompt.text, prompt.attachments, {
+                clientMessageId: prompt.id,
+                draftFrom: prompt.draftFrom,
+                keepWhenInProgress: true,
+                ...overrides,
+            }).then((outcome) => {
+                // An earlier send of this message, whose answer was lost, is still being taken in: sent again it could be saved beside the
+                // first. It goes back under its id, paused, and the person sends it once that has settled.
+                if (outcome.inProgress && threadId) {
+                    putBackQueued(threadId, prompt, { byError: true });
+                    showInfo(t`This message is still being sent. Wait a moment, then try again.`, { id: "queue-send-in-progress" });
+                }
+
+                return undefined;
+            });
 
             useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });
         },
-        [chatModel, sendMessage, threadId],
+        [chatModel, sendMessage, t, threadId],
     );
 };
 

@@ -17,8 +17,6 @@
  * A message that goes out is an ordinary one: it is in the chat, as sent, when the person returns. No notice is shown for it.
  */
 
-import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
-import { resolveRetiredModelId } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { shardOptionsFor, withUnlockProof } from "@neore/client-runtime";
@@ -50,7 +48,7 @@ import { useCRPC, useLunora } from "@/lib/lunora/crpc";
 
 import { PERMISSION_MODE_SAVE_KEY, permissionModeSaveKey } from "./composer-permission-mode";
 import type { OffscreenThread, ReplyWatch } from "./offscreen-queue";
-import { advanceWatch, decideOffscreenSend, isLastingHold, isOffscreenCandidate, MAX_WATCHED_THREADS } from "./offscreen-queue";
+import { advanceWatch, chatModelOf, decideOffscreenSend, isLastingHold, isOffscreenCandidate, MAX_WATCHED_THREADS } from "./offscreen-queue";
 import { createOffscreenSender } from "./offscreen-queue-send";
 import { readUnsentSettings } from "./offscreen-queue-unsent";
 
@@ -142,7 +140,7 @@ const buildEnv = (live: Live, threadId: string, thread: ThreadRow): SendMessageE
         localTarget: undefined,
         lunora: live.lunora,
         messagesRef: { current: [] },
-        model: resolveRetiredModelId(thread.model || DEFAULT_CHAT_MODEL),
+        model: chatModelOf(thread),
         navigate: live.navigate,
         newChatsTemporary: false,
         pinnedGoalAllowed: live.pinnedGoalAllowed,
@@ -245,6 +243,8 @@ const OffscreenQueueSender: FC = () => {
 
         const timer = setTimeout(() => {
             retryTimersRef.current.delete(threadId);
+            // The wait is over by the timer, not by the clock: a clock set back meanwhile must not leave the chat waiting for a time that has passed.
+            notBeforeRef.current.delete(threadId);
             setRetry((count) => count + 1);
         }, delayMs);
 
@@ -335,6 +335,8 @@ const OffscreenQueueSender: FC = () => {
                     // Its queue id: a send whose answer was lost (the deadline) and is sent again from the queue is the same message.
                     clientMessageId: head.id,
                     draftFrom: head.draftFrom,
+                    // Still taken in by an earlier send of it: back in the queue under its id (below), not an error.
+                    keepWhenInProgress: true,
                     ...overrides,
                 }),
         });
@@ -345,7 +347,10 @@ const OffscreenQueueSender: FC = () => {
         const held = await senderRef.current?.attempt(threadId);
         const head = usePromptQueueStore.getState().queues[threadId]?.items[0]?.id;
 
-        if (held?.kind === "wait" && isLastingHold(held.reason) && head !== undefined) {
+        // Without a signed-in person nothing is known of whose chat it is: the hold is not a lasting one.
+        const isUnknownOwner = held?.kind === "wait" && held.reason === "not-owner" && liveRef.current?.viewerId === undefined;
+
+        if (held?.kind === "wait" && isLastingHold(held.reason) && head !== undefined && !isUnknownOwner) {
             setLasting((previous) => {
                 const generation = draftGeneration();
 

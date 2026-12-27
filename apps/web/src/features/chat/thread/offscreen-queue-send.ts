@@ -9,10 +9,14 @@ import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-st
 import type { QueuedOverrides } from "@/features/chat/core/utils/prompt-queue";
 
 import type { OffscreenDecision, OffscreenThread } from "./offscreen-queue";
+import { putBackQueued } from "./queued-put-back";
 
 /** How long to wait before asking a chat again whose row still says its reply runs, and how many times. */
 export const STILL_RUNNING_RETRY_MS = 1500;
 export const STILL_RUNNING_RETRIES = 3;
+
+/** How many empty answers of the chat's read are asked again before the chat counts as gone. */
+export const EMPTY_READ_RETRIES = 2;
 
 /** How long to wait before the first new read of a chat that could not be read, doubling to the longest wait. */
 export const READ_RETRY_MS = 2000;
@@ -88,15 +92,15 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                     return undefined;
                 }
 
-                // No chat answered: also what `getThread` says for a moment while the sign-in token is renewed. Only a second empty answer
-                // in a row means the chat is gone, which is a lasting hold; the first is asked again shortly.
+                // No chat answered: also what `getThread` says for a moment while the sign-in token is renewed. Only the third empty answer
+                // in a row means the chat is gone, which is a lasting hold; the first two are asked again, the second after a longer wait.
                 if (thread === null) {
                     const empty = (emptyReads.get(threadId) ?? 0) + 1;
 
                     emptyReads.set(threadId, empty);
 
-                    if (empty === 1) {
-                        dependencies.retryLater(threadId, READ_RETRY_MS);
+                    if (empty <= EMPTY_READ_RETRIES) {
+                        dependencies.retryLater(threadId, READ_RETRY_MS * 2 ** (empty - 1));
 
                         return { kind: "wait", reason: "thread-unknown" };
                     }
@@ -142,19 +146,10 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
 
                 // A session that ended while the send was out takes its queues with it: the message is not put back into the next one's.
                 if (!outcome.started && dependencies.session() === session) {
-                    // Not sent (refused, the network, a limit): back at the head under its own id, and the queue waits for the person.
-                    const { enqueueNext, setPaused } = usePromptQueueStore.getState();
-
-                    enqueueNext(threadId, {
-                        attachments: head.attachments,
-                        ...(head.draftFrom !== undefined && { draftFrom: head.draftFrom }),
-                        id: head.id,
-                        ...(head.model !== undefined && { model: head.model }),
-                        ...(head.searchMode !== undefined && { searchMode: head.searchMode }),
-                        text: head.text,
-                    });
-                    // An error pauses as one (a held send may lift it); a refusal (banned words, a paused chat) is the person's to fix.
-                    setPaused(threadId, true, !outcome.refused);
+                    // Not sent (refused, the network, a limit, an earlier send of it still taken in): back at the head under its own id, and the
+                    // queue waits for the person. An error pauses as one (a held send may lift it); a refusal (banned words, a paused chat) is
+                    // the person's to fix.
+                    putBackQueued(threadId, head, { byError: !outcome.refused });
                 }
 
                 return undefined;

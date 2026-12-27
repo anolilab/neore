@@ -164,9 +164,17 @@ interface SendMessageBase {
      * Every refusal and failure comes back in the outcome for the caller to put the message back and pause its queue.
      */
     background?: boolean;
+
     /** The send's idempotency key (`/chat/start`): a second send under it saves and charges nothing. */
     clientMessageId?: string;
     draftFrom?: DraftOrigin;
+
+    /**
+     * The caller puts the message back in its queue under `clientMessageId` when `/chat/start` answers 409 `CHAT_START_IN_PROGRESS` (an
+     * earlier send of it, whose answer was lost, is still being taken in): nothing is handed back to the composer or shown as an error,
+     * and the outcome says `inProgress`. A draft sent again would carry no id, and a retry of it could be saved beside the first.
+     */
+    keepWhenInProgress?: boolean;
     /** A queued message's own model (`QueuedPrompt.model`) for this send, in place of the chat's. A local model's turn ignores it. */
     model?: string;
     /** A queued message's own search mode for this send, in place of the composer's. */
@@ -213,6 +221,8 @@ export interface MediaRunOverrides {
  */
 export interface SendOutcome {
     failure?: string;
+    /** The send was answered "still being taken in" (`keepWhenInProgress`): not started, and not lost either. */
+    inProgress?: boolean;
     refused: boolean;
     signIn?: boolean;
     started: boolean;
@@ -221,6 +231,7 @@ export interface SendOutcome {
 /** What the send body reports as it goes; `runSendMessage` gathers it into the `SendOutcome`. */
 interface SendReport {
     failed: (message: string) => void;
+    inProgress: () => void;
     /** The send ran on picks recovered from a failed queued send: if it does not start, they are kept for the draft again. */
     picks: (picks: QueuedOverrides) => void;
     refused: () => void;
@@ -587,11 +598,11 @@ const runSendMessageBody = async (
     // A send that did not go through hands the draft back: the composer was cleared with its files and references before the request,
     // so the whole draft returns (unless a new one is there), with the pending settings, and the thinking state ends. A guest's note
     // has no composer draft. Each failure adds its own notice and report.
-    const handBackDraft = ({ textOnly = false }: { textOnly?: boolean } = {}) => {
+    const handBackDraft = ({ keepDraft = false, textOnly = false }: { keepDraft?: boolean; textOnly?: boolean } = {}) => {
         setIsRegenerating(false);
         setOptimisticMessages(withoutMessage(optimisticId));
 
-        if (touchesComposer(options) && sameSession()) {
+        if (!keepDraft && touchesComposer(options) && sameSession()) {
             if (textOnly) {
                 restoreTextFor(owner, text, draftFrom);
             } else {
@@ -822,6 +833,14 @@ const runSendMessageBody = async (
                 return;
             }
 
+            // The caller keeps the message in its queue under its id: no draft handed back, no error shown.
+            if (options.keepWhenInProgress === true && errorData.error === "CHAT_START_IN_PROGRESS") {
+                handBackDraft({ keepDraft: true });
+                report.inProgress();
+
+                return;
+            }
+
             throw startClaimRefusal(texts, response.status, errorData.error) ?? gatewayError(response.status, errorData);
         }
 
@@ -988,6 +1007,9 @@ export const runSendMessage = async (
             failed: (message) => {
                 outcome.failure = message;
             },
+            inProgress: () => {
+                outcome.inProgress = true;
+            },
             picks: (picks) => {
                 applied = picks;
             },
@@ -1000,7 +1022,7 @@ export const runSendMessage = async (
         });
     } finally {
         // A send that ended without starting hands its draft back to the composer: the picks it ran on wait for that draft.
-        if (!outcome.started && touchesComposer(options) && env.threadId) {
+        if (!outcome.started && !outcome.inProgress && touchesComposer(options) && env.threadId) {
             const held = isOwnerLive(env.threadId) ? useChatUIStore.getState() : peekComposerDraft(env.threadId);
             const stripped = stripHiddenText(rawText).text;
 
