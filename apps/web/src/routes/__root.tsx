@@ -37,6 +37,7 @@ import { clearPromptQueues, clearTabQueues } from "@/features/chat/core/stores/p
 import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { clearComposerDrafts, clearDraftsForSessionSwitch } from "@/features/chat/split/composer-drafts";
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
+import OffscreenQueueSenderHost from "@/features/chat/thread/offscreen-queue-sender-host";
 import PendingAnswerSenderHost from "@/features/chat/thread-list/components/pending-answer-sender-host";
 import ConnectionProvider from "@/features/connection/components/connection-provider";
 import OfflineBanner from "@/features/connection/components/offline-banner";
@@ -481,6 +482,10 @@ const RootComponent = () => {
                                                         <PendingAnswerSenderHost />
                                                     </Suspense>
                                                     <ConnectionProvider>
+                                                        {/* Sends what was queued behind a running reply in this visit once it ends, on any page. */}
+                                                        <Suspense fallback={null}>
+                                                            <OffscreenQueueSenderHost />
+                                                        </Suspense>
                                                         {isNative && (
                                                             <Suspense fallback={null}>
                                                                 <OfflineScreen />

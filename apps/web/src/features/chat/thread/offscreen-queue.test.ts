@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+
+import type { OffscreenInput, ReplyWatch } from "./offscreen-queue";
+import { advanceWatch, decideOffscreenSend, isOffscreenCandidate, isSendableOffscreen, queuedOverridesFor } from "./offscreen-queue";
+
+interface TestHead {
+    attachments: { fileId?: string; status?: string }[];
+    heldAt?: number;
+    id: string;
+    media?: never;
+    model?: string;
+    references?: never[];
+    searchMode?: "web";
+    steer?: { id: string; streamId: string };
+    text: string;
+    tried?: boolean;
+}
+
+const head = (overrides: Partial<TestHead> = {}): TestHead => {
+    return { attachments: [], id: "q1", text: "next question", ...overrides };
+};
+
+const ready = (overrides: Partial<OffscreenInput> = {}): OffscreenInput => {
+    return {
+        anonymous: false,
+        composerMode: "text",
+        composerMounted: false,
+        editing: false,
+        head: head(),
+        isThisVisit: true,
+        modeSaving: false,
+        mustSignIn: false,
+        offline: false,
+        paused: false,
+        sending: false,
+        thread: { mode: "text", model: "openai/gpt-5", status: "idle" },
+        ...overrides,
+    };
+};
+
+const decisionFor = (overrides: Partial<OffscreenInput> = {}) => decideOffscreenSend(ready(overrides));
+
+const watches = (items: TestHead[], { isThisVisit = true, paused = false }: { isThisVisit?: boolean; paused?: boolean } = {}): boolean =>
+    isOffscreenCandidate({ items, paused }, () => isThisVisit);
+
+const sendable = (overrides: Partial<TestHead>): boolean => isSendableOffscreen(head(overrides));
+
+describe("which queues the sender watches", () => {
+    it("watches a queue whose head was made in this visit", () => {
+        expect(watches([head()])).toBe(true);
+    });
+
+    it("ignores a queue from an earlier visit, a paused one and an empty one", () => {
+        expect(watches([head()], { isThisVisit: false })).toBe(false);
+        expect(watches([head()], { paused: true })).toBe(false);
+        expect(watches([])).toBe(false);
+    });
+
+    it("looks only at the head: a message of this visit behind one from an earlier visit waits with it", () => {
+        const queue = { items: [head({ id: "old" }), head({ id: "new" })], paused: false };
+
+        expect(isOffscreenCandidate(queue, (id) => id === "new")).toBe(false);
+    });
+
+    it("leaves what only a composer sends correctly where it is", () => {
+        expect(sendable({})).toBe(true);
+        expect(sendable({ attachments: [{ fileId: "f1", status: "complete" }] })).toBe(true);
+        expect(sendable({ attachments: [{ status: "uploading" }] })).toBe(false);
+        expect(sendable({ attachments: [{ status: "complete" }] })).toBe(false);
+        expect(sendable({ steer: { id: "s", streamId: "x" } })).toBe(false);
+        expect(sendable({ heldAt: 1 })).toBe(false);
+        expect(sendable({ tried: true })).toBe(false);
+        expect(sendable({ media: { mode: "image" } as never })).toBe(false);
+        expect(sendable({ references: [{ id: "r" }] as never })).toBe(false);
+    });
+});
+
+describe("what the sender does once a reply has ended", () => {
+    it("sends the head of a chat that is idle, in text mode, off screen", () => {
+        expect(decisionFor()).toStrictEqual({ kind: "send", overrides: {} });
+    });
+
+    it("never sends for a chat whose composer is mounted: that composer runs its queue", () => {
+        expect(decisionFor({ composerMounted: true })).toStrictEqual({ kind: "wait", reason: "composer-mounted" });
+    });
+
+    it("holds a paused queue, a message from an earlier visit and one that needs a composer", () => {
+        expect(decisionFor({ paused: true })).toMatchObject({ kind: "wait", reason: "paused" });
+        expect(decisionFor({ isThisVisit: false })).toMatchObject({ kind: "wait", reason: "not-this-visit" });
+        expect(decisionFor({ head: head({ steer: { id: "s", streamId: "x" } }) })).toMatchObject({ kind: "wait", reason: "not-sendable" });
+    });
+
+    it("holds offline, signed out, under an open editor, during a mode save and beside another send", () => {
+        expect(decisionFor({ offline: true })).toMatchObject({ reason: "offline" });
+        expect(decisionFor({ mustSignIn: true })).toMatchObject({ reason: "sign-in" });
+        expect(decisionFor({ anonymous: true })).toMatchObject({ reason: "anonymous" });
+        expect(decisionFor({ editing: true })).toMatchObject({ reason: "editing" });
+        expect(decisionFor({ modeSaving: true })).toMatchObject({ reason: "mode-saving" });
+        expect(decisionFor({ sending: true })).toMatchObject({ reason: "sending" });
+    });
+
+    it("pauses the queue when the reply ended in an error, as the mounted runner does", () => {
+        expect(decisionFor({ thread: { model: "openai/gpt-5", status: "error" } })).toStrictEqual({ kind: "pause" });
+    });
+
+    it("holds a coding agent's chat, a custom endpoint and a composer in another mode", () => {
+        expect(decisionFor({ thread: { model: "openai/gpt-5", runner: "host" } })).toMatchObject({ reason: "runner" });
+        expect(decisionFor({ thread: { model: "custom:p1/model" } })).toMatchObject({ reason: "custom-model" });
+        expect(decisionFor({ composerMode: "audio" })).toMatchObject({ reason: "mode" });
+    });
+
+    it("holds a chat it has not read yet", () => {
+        expect(decisionFor({ thread: undefined })).toMatchObject({ reason: "thread-unknown" });
+        expect(decisionFor({ thread: null })).toMatchObject({ reason: "thread-unknown" });
+    });
+
+    it("sends a message with its own model and search mode only while the chat takes them", () => {
+        const picked = head({ model: "openai/gpt-5-mini", searchMode: "web" });
+
+        expect(decisionFor({ head: picked })).toStrictEqual({ kind: "send", overrides: { model: "openai/gpt-5-mini", searchMode: "web" } });
+        // Auto picks the model itself: the message's pick would be dropped by a composer, and a degraded send is never made.
+        expect(decisionFor({ head: picked, thread: { autoModel: true, model: "openai/gpt-5" } })).toMatchObject({ reason: "picks" });
+    });
+});
+
+describe("queuedOverridesFor", () => {
+    it("carries nothing when the chat takes no picks", () => {
+        expect(queuedOverridesFor({ model: "openai/gpt-5-mini", searchMode: "web", text: "hi" }, "openai/gpt-5", false)).toStrictEqual({});
+    });
+});
+
+describe("when a reply has ended", () => {
+    const watch = (overrides: Partial<ReplyWatch> = {}): ReplyWatch => {
+        return { hasSent: false, seenRunning: false, watchedSince: 100, ...overrides };
+    };
+
+    it("waits for the first answer", () => {
+        expect(advanceWatch(watch(), { at: 0, stream: undefined }).ended).toBe(false);
+    });
+
+    it("sees a reply that was running and has gone", () => {
+        const running = advanceWatch(watch(), { at: 150, stream: { streamId: "s1" } });
+
+        expect(running.ended).toBe(false);
+        expect(running.watch.seenRunning).toBe(true);
+        expect(advanceWatch(running.watch, { at: 200, stream: null }).ended).toBe(true);
+    });
+
+    it("counts a reply that ended while the person was leaving: the first answer after the watch began says none", () => {
+        expect(advanceWatch(watch(), { at: 150, stream: null }).ended).toBe(true);
+    });
+
+    it("does not take an answer from before the watch began for the reply's end", () => {
+        expect(advanceWatch(watch(), { at: 50, stream: null }).ended).toBe(false);
+    });
+
+    it("after its own send, waits to see the new reply before it counts an end", () => {
+        const sent = watch({ hasSent: true });
+        const running = advanceWatch(sent, { at: 310, stream: { streamId: "s2" } });
+
+        expect(advanceWatch(sent, { at: 300, stream: null }).ended).toBe(false);
+        expect(running.ended).toBe(false);
+        expect(advanceWatch(running.watch, { at: 400, stream: null }).ended).toBe(true);
+    });
+});

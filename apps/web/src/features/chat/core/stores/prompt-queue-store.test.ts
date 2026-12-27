@@ -225,3 +225,54 @@ describe("offline send requests after the session ends", () => {
         expect(store.getState().takeOfflineHold("thread-7")).toBeUndefined();
     });
 });
+
+describe("which queued messages were made in this visit", () => {
+    it("marks only what a composer queued this visit, and nothing a restore brings back", async () => {
+        const before = await reload();
+
+        before.getState().enqueue("thread-v1", { attachments: [], id: "mine", text: "queued by the person" }, { thisVisit: true });
+        before.getState().enqueue("thread-v1", { attachments: [], id: "other", text: "queued by a held send" });
+
+        const visit = await import("./this-visit-queue");
+
+        expect(visit.isThisVisit("mine")).toBe(true);
+        expect(visit.isThisVisit("other")).toBe(false);
+
+        // A reload: the queue comes back from storage, paused, and none of it is this visit's.
+        const after = await reload();
+        const afterVisit = await import("./this-visit-queue");
+
+        after.getState().hydrate("thread-v1");
+
+        expect(after.getState().queues["thread-v1"]?.items.map((item) => item.id)).toStrictEqual(["mine", "other"]);
+        expect(afterVisit.isThisVisit("mine")).toBe(false);
+        expect(afterVisit.useThisVisitQueue.getState().threadIds).toStrictEqual([]);
+    });
+
+    it("keeps an edited message this visit's, under its new id", async () => {
+        const store = await reload();
+
+        store.getState().enqueue("thread-v2", { attachments: [], id: "q1", text: "first draft" }, { thisVisit: true });
+        store.getState().edit("thread-v2", "q1", "second draft");
+
+        const visit = await import("./this-visit-queue");
+        const [renamed] = store.getState().queues["thread-v2"]?.items ?? [];
+
+        expect(renamed?.text).toBe("second draft");
+        expect(renamed?.id).not.toBe("q1");
+        expect(visit.isThisVisit(renamed?.id ?? "")).toBe(true);
+    });
+
+    it("forgets every mark when the session ends", async () => {
+        const store = await reload();
+        const { clearPromptQueues } = await import("./prompt-queue-store");
+
+        store.getState().enqueue("thread-v3", { attachments: [], id: "mine", text: "queued" }, { thisVisit: true });
+        clearPromptQueues();
+
+        const visit = await import("./this-visit-queue");
+
+        expect(visit.isThisVisit("mine")).toBe(false);
+        expect(visit.useThisVisitQueue.getState().threadIds).toStrictEqual([]);
+    });
+});

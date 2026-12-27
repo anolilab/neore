@@ -2090,12 +2090,16 @@ const ComposerInput = ({
             if (intent === "queue" || intent === "wait") {
                 if (intent === "queue" && threadId) {
                     disarmAdvance();
-                    usePromptQueueStore.getState().enqueue(threadId, {
-                        attachments: draftAttachments,
-                        ...(draftFrom !== undefined && { draftFrom }),
-                        references: useChatUIStore.getState().attachedReferences,
-                        text: draftText,
-                    });
+                    usePromptQueueStore.getState().enqueue(
+                        threadId,
+                        {
+                            attachments: draftAttachments,
+                            ...(draftFrom !== undefined && { draftFrom }),
+                            references: useChatUIStore.getState().attachedReferences,
+                            text: draftText,
+                        },
+                        { thisVisit: true },
+                    );
                     clear();
                 }
 

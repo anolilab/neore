@@ -15,7 +15,9 @@
  * does not lose the queue either: the next tab on that thread takes it over, once
  * (`closed-tab-queues.ts`). A restored queue is
  * always paused — it waits for "Send next" rather than auto-sending prompts the
- * user may no longer remember queuing. Storage can be unavailable (private
+ * user may no longer remember queuing. Only a message queued in THIS visit is
+ * sent while its chat is off screen (`this-visit-queue.ts`); a restored or taken
+ * over one never is, so none of this file's restore paths marks anything. Storage can be unavailable (private
  * windows, blocked site data), so every access is guarded and failure just
  * means the queue is in-memory only.
  *
@@ -48,6 +50,7 @@ import {
     registerPromptQueueStore,
 } from "./prompt-queue-session";
 import { useQueueEditStore } from "./queue-edit-store";
+import { carryThisVisit, forgetThisVisit, markThisVisit } from "./this-visit-queue";
 
 export { allowPromptQueueRestore, clearPromptQueues } from "./prompt-queue-session";
 
@@ -57,8 +60,13 @@ type ThreadQueue = PromptQueueState<PendingAttachment>;
 interface PromptQueueStore {
     /** Replaces a queued message's text (and, when given, its model and search mode) in place; a steered message is left as it is. */
     edit: (threadId: string, id: string, text: string, overrides?: QueuedOverrides) => void;
-    /** Queues a message. A caller that retries a send it already made passes that send's id, so the backend knows it is the same message. */
-    enqueue: (threadId: string, prompt: Omit<QueuedChatPrompt, "id"> & { id?: string }) => void;
+
+    /**
+     * Queues a message. A caller that retries a send it already made passes that send's id, so the backend knows it is the same message.
+     * `thisVisit`: the person queued it just now, behind a running reply (`this-visit-queue.ts`), so it may go out while its chat is not on
+     * screen. Only a composer's own queueing says so; a restore, a take-over, a held send and a media run never do.
+     */
+    enqueue: (threadId: string, prompt: Omit<QueuedChatPrompt, "id"> & { id?: string }, options?: { thisVisit?: boolean }) => void;
     /** Puts the prompt first and lifts a pause, so it is the next one sent. */
     enqueueNext: (threadId: string, prompt: Omit<QueuedChatPrompt, "id"> & { id?: string }) => void;
 
@@ -187,6 +195,7 @@ export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
         reset: () => {
             endClosedTabQueues();
             restoredIds.clear();
+            forgetThisVisit();
             // The ended session's held sends go too: a later queue under the same thread id must not inherit its request.
             set({ offlineHolds: {}, queues: {} });
             // An editor left open by the ended session goes with its queue, or the next message in that thread could not be edited.
@@ -233,8 +242,25 @@ export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
     };
 
     return {
-        edit: (threadId, id, text, overrides) => update(threadId, (queue) => editQueuedPrompt(queue, id, text, generatePromptId(), overrides)),
-        enqueue: (threadId, prompt) => update(threadId, (queue) => enqueuePrompt(queue, { ...prompt, id: prompt.id ?? generatePromptId() })),
+        edit: (threadId, id, text, overrides) => {
+            const renamed = generatePromptId();
+
+            update(threadId, (queue) => editQueuedPrompt(queue, id, text, renamed, overrides));
+
+            // A changed message has a new id, and is still the person's message of this visit.
+            if (get().queues[threadId]?.items.some((item) => item.id === renamed)) {
+                carryThisVisit(id, renamed);
+            }
+        },
+        enqueue: (threadId, prompt, options) => {
+            const id = prompt.id ?? generatePromptId();
+
+            update(threadId, (queue) => enqueuePrompt(queue, { ...prompt, id }));
+
+            if (options?.thisVisit === true) {
+                markThisVisit(threadId, id);
+            }
+        },
         enqueueNext: (threadId, prompt) =>
             update(threadId, (queue) => {
                 return { ...prependPrompt(queue, { ...prompt, id: prompt.id ?? generatePromptId() }), paused: false };
