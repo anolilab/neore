@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { clearChatFiles } from "../chat/files/file-tools";
+import { steerWords } from "../chat/host-run/add-to-turn";
 import { clearLastThread } from "../chat/last-thread-store";
 import { heldSecrets } from "../chat/secrets/secret-store";
 import { sendSessions } from "../chat/send-sessions";
@@ -139,6 +140,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 unsentKeeper.signOut();
                 agentStarts.clear();
                 heldSecrets.clear();
+                steerWords.clear();
                 unsavedText.clear();
                 // Retries a cache wipe that failed at sign-out; the credential side never waits on it.
                 await emptyCacheWhileSignedOut({
@@ -208,6 +210,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         unsentKeeper.signOut();
         agentStarts.clear();
         heldSecrets.clear();
+        steerWords.clear();
         unsavedText.clear();
 
         // A mint still out when sign-out starts applies nothing: the epoch ends before the first await (`runSignOut`).
@@ -221,6 +224,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 settleQuietly(clearChatFiles());
                 agentStarts.clear();
                 heldSecrets.clear();
+                steerWords.clear();
                 unsavedText.clear();
             },
             // The cache holds this person's chats: it is emptied FIRST and locally, so a sign-out request that fails or

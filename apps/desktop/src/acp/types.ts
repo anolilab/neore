@@ -157,6 +157,8 @@ export interface ToolState {
 }
 
 export interface TurnState {
+    /** The person's words the agent took into the turn, which are not in `text`: shown after the reply. */
+    added?: string[];
     id: string;
     /** The agent began the turn itself, between two prompts: `user` is empty. */
     own?: boolean;
