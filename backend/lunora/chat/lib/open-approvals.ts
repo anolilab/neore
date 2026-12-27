@@ -77,7 +77,7 @@ export const describeOpenApproval = (
         : {
               answerable: true,
               approvalId,
-              // Judged on the strings of the arguments, not on the JSON text above, where a carriage return or an escape character is already `\\r` or `\\u001b`.
+              // Judged on the strings of the arguments, not on the JSON text above, where a carriage return is already written `\r`.
               hidesText: inputHidesText(request.input, toolName),
               input,
               server: label?.server ?? null,
