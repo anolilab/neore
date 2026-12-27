@@ -1,6 +1,7 @@
+import { MAX_DRAFT_COMMENTS } from "@neore/client-runtime";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { MAX_DRAFT_COMMENTS, useDiffCommentStore } from "./diff-comments-store";
+import { useDiffCommentStore } from "./diff-comments-store";
 
 beforeEach(() => {
     useDiffCommentStore.setState({ drafts: {}, editing: {}, focusDue: {} });

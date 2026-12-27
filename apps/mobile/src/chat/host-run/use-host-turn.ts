@@ -17,6 +17,10 @@ export const HOST_TURN_POLL_MS = 1000;
 export const ENDED_TURN_HOLD_MS = 3000;
 
 export interface HostTurn {
+    /** For how many minutes the agent has shown no sign of life; `undefined` while it is not silent. */
+    silentMinutes: number | undefined;
+    /** Where in `text` the person added words to the turn: drawn as dividers. */
+    steers: { at: number; words: string }[] | undefined;
     /** The step the agent is on, in its own words. */
     step: string | undefined;
     text: string;
@@ -27,10 +31,11 @@ export interface HostTurn {
 const turnOf = (body: StreamBody): HostTurn => {
     const step = body.hostActivity?.tools.findLast((tool) => tool.status === "in_progress")?.title;
 
-    return { step, text: body.text, waitsForServer: body.hostActivity?.waitsForServer === true };
+    return { silentMinutes: body.hostActivity?.silentMinutes, steers: body.hostSteers, step, text: body.text, waitsForServer: body.hostActivity?.waitsForServer === true };
 };
 
-const isSameTurn = (one: HostTurn, other: HostTurn): boolean => one.step === other.step && one.text === other.text && one.waitsForServer === other.waitsForServer;
+const isSameTurn = (one: HostTurn, other: HostTurn): boolean =>
+    one.silentMinutes === other.silentMinutes && one.step === other.step && one.text === other.text && JSON.stringify(one.steers) === JSON.stringify(other.steers) && one.waitsForServer === other.waitsForServer;
 
 /**
  * The coding agent's turn running in the chat, read from its stored stream: the same for a turn sent here, on the web or on the computer,
@@ -119,7 +124,7 @@ export const useHostTurn = ({
     }, [hasEnded]);
 
     if (shown === undefined || (streamId !== undefined && shown.streamId !== streamId)) {
-        return streamId === undefined ? undefined : { step: undefined, text: "", waitsForServer: false };
+        return streamId === undefined ? undefined : { silentMinutes: undefined, steers: undefined, step: undefined, text: "", waitsForServer: false };
     }
 
     return streamId === undefined && shown.rowId !== undefined && shown.rowId !== lastRowId ? undefined : shown.turn;

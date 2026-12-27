@@ -1254,11 +1254,14 @@ describe("editing an assistant reply in place", () => {
     });
 
     it("refuses another user's thread", async () => {
-        await expect(edit(ids.rA0 as string, "Hijacked.", "someone-else")).rejects.toThrow();
+        await expect(edit(ids.rA0 as string, "Hijacked.", "someone-else")).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "Cannot modify another user's thread",
+        });
     });
 
     it("refuses a sibling reply that is not on the displayed path", async () => {
-        await expect(edit(ids.rB0 as string, "Off path.")).rejects.toThrow();
+        await expect(edit(ids.rB0 as string, "Off path.")).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Message is not on the displayed path" });
     });
 });
 

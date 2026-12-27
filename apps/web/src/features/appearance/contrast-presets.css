@@ -74,6 +74,7 @@
     --surface-rail: #000000;
     --surface-well: #000000;
     --surface-well-shadow: inset 0 0 0 1px #a6a6a6;
+    --surface-flat: #000000;
     --surface-edge: #a6a6a6;
     --surface-edge-top: transparent;
     --surface-drop: 0 0 #0000; /* no drop, but still a shadow, so the edge list that ends in it stays valid */

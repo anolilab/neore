@@ -30,6 +30,8 @@ interface Opening {
     firstParty?: boolean;
     folderIsRemote?: boolean;
     heldForMove?: () => boolean;
+    /** A value the session masks in the reply as it streams (`process.scrub`, `secretLength`). */
+    mask?: string;
     meta?: Record<string, unknown>;
 }
 
@@ -38,6 +40,9 @@ const OFFERING: Opening = { firstParty: true, meta: { "neore/steer": true } };
 const open = async (opening: Opening = OFFERING) => {
     const agent = memoryAgent();
     const opened: HostSessionInfo[] = [];
+    const steered: unknown[][] = [];
+    /** What the observer was told of the reply, in order: its text as it went out, and where the agent took the person's words. */
+    const told: string[] = [];
     const observer = {
         permissionRequested: () => {},
         permissionResolved: () => {},
@@ -46,7 +51,13 @@ const open = async (opening: Opening = OFFERING) => {
             opened.push(info);
         },
         sessionState: () => {},
-        text: () => {},
+        steerApplied: (...args: unknown[]) => {
+            steered.push(args);
+            told.push("|steer|");
+        },
+        text: (_id: string, _turn: string, delta: string) => {
+            told.push(delta);
+        },
         thought: () => {},
         tool: () => {},
         turnEnded: () => {},
@@ -61,7 +72,7 @@ const open = async (opening: Opening = OFFERING) => {
         hostInfo: { agentKey: "neore", agentLabel: "Neore", folderId: "f1", folderLabel: "work" },
         observer,
         onChange: () => {},
-        process: agent.process,
+        process: opening.mask === undefined ? agent.process : { ...agent.process, scrub: (value: string) => value.replaceAll(opening.mask as string, "***"), secretLength: opening.mask.length },
         ...opening.firstParty === true && { firstParty: true },
         ...opening.folderIsRemote === true && { folderIsRemote: true },
         ...opening.heldForMove !== undefined && { heldForMove: opening.heldForMove },
@@ -76,7 +87,7 @@ const open = async (opening: Opening = OFFERING) => {
     agent.say({ id: created.id, result: { sessionId: "sess_1" } });
     await started;
 
-    return { agent, opened, session };
+    return { agent, opened, session, steered, told };
 };
 
 /** A session with a turn running: its prompt has gone to the agent. */
@@ -415,6 +426,187 @@ describe("what the agent answers", () => {
         await expect(steering).rejects.toThrow("steerId is wrong");
         await expect(steering).rejects.not.toHaveProperty("cause");
         expect(session.snapshot().queued).toEqual([]);
+    });
+});
+
+describe("words the backend names a turn for", () => {
+    const runningAs = async (turnId: string) => {
+        const { agent, session, steered } = await open();
+
+        session.send("go right", turnId);
+
+        return { agent, prompt: await frameFor(agent, "session/prompt"), session, steered };
+    };
+
+    it("stand in the turn they were taken into, quoted and said to be the person's own", async () => {
+        const { agent, session } = await runningAs("turn-1");
+        const steering = session.steer("go left\nnot right", {}, { expectTurnId: "turn-1", handBack: true });
+        const request = await frameFor(agent, "neore/steer");
+
+        agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
+
+        await expect(steering).resolves.toEqual({ status: "applied" });
+        expect(session.snapshot().turns[0]?.text).toContain("> **You added:**\n> go left\n> not right");
+    });
+
+    it("are told to the backend as an event of the turn, never written into the turn's text, when their call asked for the report", async () => {
+        const { agent, session, steered } = await runningAs("turn-1");
+        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true, report: { callId: "call-1" } });
+        const request = await frameFor(agent, "neore/steer");
+
+        agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
+
+        await expect(steering).resolves.toEqual({ status: "applied" });
+        expect(steered).toHaveLength(1);
+        expect(steered[0]?.slice(1)).toEqual(["turn-1", "call-1", "go left"]);
+        expect(session.snapshot().turns[0]?.text ?? "").not.toContain("go left");
+        // The computer's own window shows them beside the reply, since the reply's text does not hold them.
+        expect(session.snapshot().turns[0]?.added).toEqual(["go left"]);
+    });
+
+    it("are placed where the agent took them even while the end of the reply is held back to mask a value", async () => {
+        const SECRET = "TOKEN-123456";
+        const { agent, session, steered, told } = await open({ ...OFFERING, mask: SECRET });
+
+        session.send("go right", "turn-1");
+        await frameFor(agent, "session/prompt");
+
+        const say = (text: string) => agent.say({ method: "session/update", params: { sessionId: "sess_1", update: { content: { text, type: "text" }, sessionUpdate: "agent_message_chunk" } } });
+
+        // The agent is in the middle of writing a value when the words are taken: its start is held back, and so is the text before it.
+        say(`on it, with ${SECRET.slice(0, 6)}`);
+
+        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true, report: { callId: "call-1" } });
+        const request = await frameFor(agent, "neore/steer");
+
+        agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
+        await expect(steering).resolves.toEqual({ status: "applied" });
+
+        say(`${SECRET.slice(6)} and then the rest`);
+        const prompt = await frameFor(agent, "session/prompt");
+
+        agent.say({ id: prompt.id, result: { stopReason: "end_turn" } });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        // The words stand after the value the agent was writing, never inside it, and the text on both sides is whole and masked.
+        const at = told.indexOf("|steer|");
+
+        expect(steered).toHaveLength(1);
+        expect(told.slice(0, at).join("")).toBe("on it, with ***");
+        expect(told.slice(at + 1).join("")).toBe(" and then the rest");
+        expect(told.join("")).not.toContain("TOKEN");
+    });
+
+    it("are not told as an event when their call did not ask for it: an older backend gets the quote it knows", async () => {
+        const { agent, session, steered } = await runningAs("turn-1");
+        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true });
+        const request = await frameFor(agent, "neore/steer");
+
+        agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
+
+        await expect(steering).resolves.toEqual({ status: "applied" });
+        expect(steered).toEqual([]);
+        expect(session.snapshot().turns[0]?.text).toContain("> **You added:**\n> go left");
+    });
+
+    it("are handed back, and not asked of the agent, when another turn runs than the one named or none can be steered", async () => {
+        const { agent, session } = await runningAs("turn-1");
+
+        await expect(session.steer("go left", {}, { expectTurnId: "turn-0", handBack: true })).resolves.toEqual({ status: "handed_back" });
+        expect(steerFrames(agent)).toHaveLength(0);
+
+        const idle = await open();
+
+        await expect(idle.session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "handed_back" });
+        expect(steerFrames(idle.agent)).toHaveLength(0);
+        expect(idle.agent.written.some((frame) => frame.method === "session/prompt")).toBe(false);
+    });
+
+    it.each(["no_turn", "full", "turn_ended"])("are handed back to the caller, who sends them, when the agent returns them (%s)", async (reason) => {
+        const { agent, session } = await runningAs("turn-1");
+        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true });
+        const request = await frameFor(agent, "neore/steer");
+
+        agent.say({ id: request.id, result: { applied: false, reason, steerId: "steer-1" } });
+
+        await expect(steering).resolves.toEqual({ status: "handed_back" });
+        expect(session.snapshot().queued).toEqual([]);
+    });
+
+    it("are dropped, not handed back, for a turn a Stop ended, even once that turn is over", async () => {
+        const { agent, prompt, session } = await runningAs("turn-1");
+
+        session.cancel();
+        agent.say({ id: prompt.id, result: { stopReason: "cancelled" } });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        await expect(session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "dropped" });
+        expect(steerFrames(agent)).toHaveLength(0);
+    });
+
+    it("are dropped for a turn a Stop named after it was over here, which the backend had not heard ended", async () => {
+        const { agent, prompt, session } = await runningAs("turn-1");
+
+        agent.say({ id: prompt.id, result: { stopReason: "end_turn" } });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        // The turn ended here; the person's Stop for it arrives after.
+        expect(session.cancelTurn("turn-1")).toBe(false);
+        expect(session.wasStopped("turn-1")).toBe(true);
+        await expect(session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "dropped" });
+
+        // A turn no Stop named, over by now, hands the words back.
+        await expect(session.steer("go left", {}, { expectTurnId: "turn-2", handBack: true })).resolves.toEqual({ status: "handed_back" });
+        expect(steerFrames(agent)).toHaveLength(0);
+    });
+
+    it("are dropped for a turn a Stop withdrew while it still waited in the queue", async () => {
+        const { agent, session } = await runningAs("turn-1");
+
+        session.send("then this", "turn-2");
+        expect(session.cancelTurn("turn-2")).toBe(true);
+
+        expect(session.wasStopped("turn-2")).toBe(true);
+        await expect(session.steer("go left", {}, { expectTurnId: "turn-2", handBack: true })).resolves.toEqual({ status: "dropped" });
+        expect(steerFrames(agent)).toHaveLength(0);
+    });
+
+    it("are dropped, not handed back, when a Stop came after they were sent", async () => {
+        const { agent, session } = await runningAs("turn-1");
+        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true });
+        const request = await frameFor(agent, "neore/steer");
+
+        session.cancel();
+        agent.say({ id: request.id, result: { applied: false, reason: "no_turn", steerId: "steer-1" } });
+
+        await expect(steering).resolves.toEqual({ status: "dropped" });
+    });
+});
+
+describe("words that could not be sent", () => {
+    it("are shown quoted in the turn that runs, so the person who sent them sees they were not sent", async () => {
+        const { session } = await running();
+
+        session.showUnsent("go left\nnot right");
+
+        expect(session.snapshot().turns[0]?.text).toContain("> **Not sent:**\n> go left\n> not right");
+    });
+
+    it("cannot be read by the end-of-turn image scan as the agent's own", async () => {
+        const { session } = await running();
+
+        session.showUnsent("see ![x](secret.png)");
+
+        expect(session.snapshot().turns[0]?.text).toContain(String.raw`see !\[x](secret.png)`);
+        expect(session.snapshot().turns[0]?.text).not.toContain("![x]");
+    });
+
+    it("are shown nowhere when no turn of the person's runs", async () => {
+        const { session } = await open();
+
+        session.showUnsent("go left");
+
+        expect(session.snapshot().turns).toEqual([]);
     });
 });
 

@@ -20,6 +20,9 @@ export class Turn implements TurnState {
 
     public readonly tools: ToolState[] = [];
 
+    /** The person's words the agent took into this turn (`steer`, reported to the backend, never in `text`): the window shows them after the reply. */
+    public readonly added: string[] = [];
+
     public truncated = false;
 
     /** Another turn took this one of the agent's own over, a prompt's or a next one: what it still asks and runs goes on there. */
@@ -61,6 +64,7 @@ export class Turn implements TurnState {
     /** A copy the window can keep: later updates do not change it. */
     public toState(): TurnState {
         return {
+            ...(this.added.length > 0 && { added: this.added.map((words) => this.scrub(words)) }),
             id: this.id,
             ...(this.own && { own: true }),
             stopReason: this.stopReason,

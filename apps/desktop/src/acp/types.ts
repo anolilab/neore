@@ -100,6 +100,8 @@ export interface AcpWorktree {
     /** Eight lower-case hex digits; also the folder's name. */
     id: string;
     path: string;
+    /** Set while git deletes the folder, and after a removal that stopped halfway. */
+    removing?: boolean;
     threadId: string;
 }
 
@@ -155,6 +157,8 @@ export interface ToolState {
 }
 
 export interface TurnState {
+    /** The person's words the agent took into the turn, which are not in `text`: shown after the reply. */
+    added?: string[];
     id: string;
     /** The agent began the turn itself, between two prompts: `user` is empty. */
     own?: boolean;

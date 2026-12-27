@@ -8,6 +8,27 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
   resizing that changes nothing (tried on Electron 45.8.2). A viewport override (`enableDeviceEmulation` with `viewSize`) does make the
   site lay itself out in less room, keeps `hover`, the pixel ratio and touch as they were, and clicks land where they should. It is
   dropped by every new document, a reload included, so the panel applies it on `did-navigate`.
+- **User agent.** Measured in the panel of a built app on Electron 45.8.2 (Linux, Xvfb, 2026-12-27); each point is one to a few runs:
+  - The session's cleaned string reaches the page, its requests and a dedicated worker of the same site. A frame of another site
+    (Cloudflare's own check frame, say) reads the app-wide fallback, which still names the app and Electron; with a cleaned fallback
+    it read the cleaned string, and the managed check below behaved the same (one run).
+  - Cloudflare: the non-interactive check gave a token. The managed check fired its "before-interactive" callback and no error, before
+    and after the Google change below. One run's captures of the panel showed its label without the box plain Chromium draws, and a
+    synthetic click gave no token and no further callback, so whether it passes in the panel was not measured. A site behind
+    Cloudflare loaded its own page with no challenge page in front, though the two Cloudflare frames on it gave no token (no
+    plain-Chromium reference for that site).
+  - A cleaned `app.userAgentFallback`, with the default session set to Electron's string as it is made (before any window): the app's
+    own window (the web app) keeps `Electron/`, but that page's service worker loses it (one run), and the offline shell's worker
+    (`apps/web/public/offline-shell-sw.js`) finds the app by that. So the fallback stays as Electron sets it.
+  - Google's sign-in, with the cleaned string, ends after the email step at "This browser or app may not be secure". With the session's
+    own string (the app's name and version, and `Electron/`) for `accounts.google.com` alone, Google serves its lighter sign-in page
+    (`flowName=WebLiteSignIn`, where the cleaned string gets `GlifWebSignIn`), which does not refuse the browser at the email step: one
+    address got "Couldn't find this account", the other, already tried in an earlier run, a robot check with "Too many failed attempts". The
+    password step was not reached. Only the request header changes: the page's own `navigator.userAgent` there stays cleaned.
+  - Every request to that host gets the string, the "Continue with Google" button of other sites too: that button's frame showed the
+    same text and size with either string (two sites), and the sign-in it opens was not tried.
+  - Electron sent no `sec-ch-ua` hints on the requests looked at. Hints with Chromium's brand list only (no Google Chrome brand), added
+    to every https request, did not change Google's refusal (one run, cleaned string). They are not added.
 - **No search engine.** Text that is not a web address is refused and sent nowhere.
 - **Popups are real windows to the page** (`createWindow` with the contents Electron hands over), because sign-in windows report back
   through `window.opener`. They become tabs: at most 20, and only the tab on screen may open one.

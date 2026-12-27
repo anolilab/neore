@@ -1,4 +1,5 @@
 import type { ReturnOf } from "@lunora/react";
+import { REMOVED_SERVER_PREFIX, REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 import type { api } from "@neore/backend/api";
 import type { ChatMessage, MessagePart } from "@neore/chat-ui/types";
 
@@ -94,3 +95,12 @@ export const toPublicThreadRenderable = (source: PublicThreadMessage | SnapshotM
 
 /** `web_search` → `web search`; MCP names keep their server prefix readable. */
 export const formatToolName = (toolName: string): string => toolName.replaceAll(/[_-]+/g, " ").trim();
+
+/** `formatToolName` of a tool without the part that stood for a deleted account's MCP server, or `removedLabel` where nothing else is left. */
+export const toolLabel = (toolName: string, removedLabel: string): string => {
+    if (toolName === REMOVED_SERVER_TOOL_NAME) {
+        return removedLabel;
+    }
+
+    return formatToolName(toolName.startsWith(REMOVED_SERVER_PREFIX) ? toolName.slice(REMOVED_SERVER_PREFIX.length) : toolName);
+};

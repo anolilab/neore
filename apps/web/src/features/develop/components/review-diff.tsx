@@ -5,7 +5,8 @@ import type { HostCapabilityReportInput } from "@neore/backend/source-control/ca
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { DiffSide, ReviewThread as Thread } from "@neore/backend/source-control/types";
 import type { DiffLineKind, NumberedDiffLine } from "@neore/client-runtime";
-import { diffLineTarget, groupByLine, lineKey, numberDiffLines, threadLineKey, unplacedThreads } from "@neore/client-runtime";
+import { diffLineTarget, groupByLine, lineKey, numberDiffLines, pairDiffLines, threadLineKey, unplacedThreads } from "@neore/client-runtime";
+import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
@@ -28,6 +29,8 @@ import NewCommentCard, { useNewCommentPlace } from "./new-comment-card";
 import type { NewCommentStore } from "./new-comment-session";
 import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
 import ReviewThread from "./review-thread";
+import type { SplitSide } from "./split-rows";
+import { splitRows, takeCopySide } from "./split-rows";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-emerald-500/10",
@@ -195,6 +198,8 @@ interface DiffLineRowProps {
     patchBaseSha: string | undefined;
     path: string;
     reviewCommitId: string | undefined;
+    /** The side it stands on, while the diff is read side by side. */
+    side: SplitSide | undefined;
     /** The pull request on screen is stale: nothing is saved from this page. */
     stale: boolean;
     store: NewCommentStore;
@@ -233,6 +238,7 @@ const DiffLineRow = memo(
         patchBase,
         patchBaseSha,
         path,
+        side,
         store,
         tabStop,
         threads,
@@ -240,6 +246,9 @@ const DiffLineRow = memo(
     }: DiffLineRowProps) => {
         const { t } = useLingui();
         const commentButton = useRef<HTMLButtonElement>(null);
+        const placeId = useId();
+        const placeOf = ({ line: number, side: on }: { line: number; side: DiffSide }): string =>
+            on === "old" ? t`Old file, line ${number}` : t`New file, line ${number}`;
         const target = diffLineTarget(line);
         const key = target === null ? null : lineKey(target.side, target.line);
         const copyLabel = useLineCopyLabel(target);
@@ -265,7 +274,7 @@ const DiffLineRow = memo(
 
         return (
             <>
-                <div className={cn("group flex min-w-full", LINE_STYLE[line.kind])} {...handlers} {...hunkRow}>
+                <div className={cn("group flex min-w-full", LINE_STYLE[line.kind])} data-side={side} {...handlers} {...hunkRow}>
                     {canComment && target !== null && key !== null ? (
                         <LineCommentButton
                             buttonRef={commentButton}
@@ -291,7 +300,12 @@ const DiffLineRow = memo(
                 </div>
                 {key !== null && target !== null && (threads !== undefined || drafts !== undefined || composing) && (
                     // As wide as the panel, not as the longest line, and in view when the lines are scrolled.
-                    <div className="sticky left-0 w-[100cqw]">
+                    <div className="sticky left-0 w-[100cqw]" data-diff-cards="" {...(side !== undefined && { "aria-labelledby": placeId, role: "group" })}>
+                        {side !== undefined && (
+                            <p className="text-muted-foreground px-4 pt-2 font-sans" id={placeId}>
+                                {placeOf(target)}
+                            </p>
+                        )}
                         {threads?.map((thread) => (
                             <ReviewThread address={address} capabilities={capabilities} hostLabel={hostLabel} key={thread.id} thread={thread} />
                         ))}
@@ -340,6 +354,7 @@ const ReviewDiff = ({
     draftComments,
     headSha,
     hostLabel,
+    isSideBySide = false,
     locked,
     onLinkFocusLost,
     patch,
@@ -366,6 +381,7 @@ const ReviewDiff = ({
     /** The pull request's current head: a line links to the host's page only while this patch is that head's. */
     headSha: string;
     hostLabel: string;
+    isSideBySide?: boolean;
     /** A submit holds the draft, so it cannot be edited now. */
     locked: boolean;
     /** Called when a line's copy control that held keyboard focus goes because the patch is no longer the current revision's. */
@@ -403,6 +419,7 @@ const ReviewDiff = ({
         [patchBase, patchBaseSha, patchSha, path, store],
     );
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
+    const pairs = useMemo(() => (isSideBySide ? pairDiffLines(lines) : []), [isSideBySide, lines]);
     const tokens = useDiffHighlight(patch, path);
     const fileLink = useDiffFileLink(
         path,
@@ -507,8 +524,62 @@ const ReviewDiff = ({
         <DraftComment address={address} comment={comment} commitId={draftCommitId} hostLabel={hostLabel} key={comment.id} locked={locked} />
     );
 
+    const drawRow = (index: number, side?: SplitSide) => {
+        const line = lines[index] as NumberedDiffLine;
+        const target = diffLineTarget(line);
+        const key = target === null ? null : lineKey(target.side, target.line);
+        const url = target === null || fileLink === undefined ? undefined : diffLineUrl(fileLink, target);
+
+        return (
+            // The patch is static text, so the line's position is its stable key.
+            <DiffLineRow
+                address={address}
+                alwaysRevealed={coarse}
+                canComment={canComment}
+                capabilities={capabilities}
+                commitId={patchSha}
+                composing={key !== null && composingKey === key && strandedComposer === undefined}
+                copiedUrl={url !== undefined && url === copiedUrl ? copiedUrl : undefined}
+                currentBase={baseBranch}
+                currentBaseSha={baseSha}
+                currentHead={headSha}
+                draftCommitId={draftCommitId}
+                drafts={key === null ? undefined : draftsByLine.get(key)}
+                fileLink={fileLink}
+                hostLabel={hostLabel}
+                index={index}
+                key={rowKey(line, index, patchSha, patchBase, patchBaseSha)}
+                // A line's position within one comparison is its identity there; another comparison's row at the same position is another
+                // line, so it is a new row (a focused control on it is not carried over to mean something else).
+
+                line={line}
+                locked={locked}
+                onCopy={copy}
+                onLinkFocusLost={onLinkFocusLost}
+                onOpenComposer={openComposer}
+                onStop={setStop}
+                patchBase={patchBase}
+                patchBaseSha={patchBaseSha}
+                path={path}
+                reviewCommitId={reviewCommitId}
+                side={side}
+                stale={stale}
+                store={store}
+                tabStop={index === stop}
+                threads={key === null ? undefined : threadsByLine.get(key)}
+                tokens={tokens[index]}
+            />
+        );
+    };
+
     return (
-        <div className="group/diff @container overflow-x-auto font-mono text-xs leading-5" data-wrap={wrapLines ? "" : undefined}>
+        <div
+            className="group/diff @container overflow-x-auto font-mono text-xs leading-5"
+            data-copy-rows=""
+            data-copy-side={isSideBySide ? "new" : undefined}
+            data-wrap={wrapLines || isSideBySide ? "" : undefined}
+            onPointerDown={isSideBySide ? takeCopySide : undefined}
+        >
             <CopyLinkStatus outcome={outcome} />
             {openRefused && session !== undefined && (
                 <p className="text-muted-foreground px-4 py-1 font-sans text-xs" role="status">
@@ -517,51 +588,18 @@ const ReviewDiff = ({
             )}
             {/* As wide as the longest line, so a tint does not end where the panel does. */}
             <div className="w-max min-w-full group-data-wrap/diff:w-auto">
-                {lines.map((line, index) => {
-                    const target = diffLineTarget(line);
-                    const key = target === null ? null : lineKey(target.side, target.line);
-                    const url = target === null || fileLink === undefined ? undefined : diffLineUrl(fileLink, target);
-
-                    return (
-                        // The patch is static text, so the line's position is its stable key.
-                        <DiffLineRow
-                            address={address}
-                            alwaysRevealed={coarse}
-                            canComment={canComment}
-                            capabilities={capabilities}
-                            commitId={patchSha}
-                            composing={key !== null && composingKey === key && strandedComposer === undefined}
-                            copiedUrl={url !== undefined && url === copiedUrl ? copiedUrl : undefined}
-                            currentBase={baseBranch}
-                            currentBaseSha={baseSha}
-                            currentHead={headSha}
-                            draftCommitId={draftCommitId}
-                            drafts={key === null ? undefined : draftsByLine.get(key)}
-                            fileLink={fileLink}
-                            hostLabel={hostLabel}
-                            index={index}
-                            key={rowKey(line, index, patchSha, patchBase, patchBaseSha)}
-                            // A line's position within one comparison is its identity there; another comparison's row at the same position is another
-                            // line, so it is a new row (a focused control on it is not carried over to mean something else).
-
-                            line={line}
-                            locked={locked}
-                            onCopy={copy}
-                            onLinkFocusLost={onLinkFocusLost}
-                            onOpenComposer={openComposer}
-                            onStop={setStop}
-                            patchBase={patchBase}
-                            patchBaseSha={patchBaseSha}
-                            path={path}
-                            reviewCommitId={reviewCommitId}
-                            stale={stale}
-                            store={store}
-                            tabStop={index === stop}
-                            threads={key === null ? undefined : threadsByLine.get(key)}
-                            tokens={tokens[index]}
-                        />
-                    );
-                })}
+                <DiffBlocks className="block" gutter={3.5} lines={lines} total={lines.length}>
+                    {isSideBySide
+                        ? splitRows({
+                              as: "div",
+                              gutter: canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17",
+                              lines,
+                              pairs,
+                              row: drawRow,
+                              tokens,
+                          })
+                        : lines.map((_, index) => drawRow(index))}
+                </DiffBlocks>
             </div>
             {strandedComposer !== undefined && (
                 <section className="font-sans text-sm">

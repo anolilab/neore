@@ -1033,7 +1033,7 @@ describe("a routine that checks first", () => {
         });
 
         try {
-            await expect(run()).rejects.toThrow();
+            await expect(run()).rejects.toMatchObject({ cause: { message: "constants unavailable" } });
         } finally {
             vi.doUnmock("@neore/ai/constants");
         }

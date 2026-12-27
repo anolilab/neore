@@ -1,5 +1,5 @@
 /**
- * Preload of the LOCAL dictation settings window only (the site's preload never sees it). It exposes the four settings
+ * Preload of the LOCAL dictation settings window only (the site's preload never sees it). It exposes the settings
  * commands and nothing else. Sandboxed: its only import is `electron` (`scripts/build.mjs` checks that).
  */
 import { contextBridge, ipcRenderer } from "electron";
@@ -9,6 +9,7 @@ import type { DictationSettingsWindowApi } from "./api";
 
 const api: DictationSettingsWindowApi = {
     download: (id) => ipcRenderer.invoke(SETTINGS_CHANNEL.download, id),
+    flushed: () => ipcRenderer.invoke(SETTINGS_CHANNEL.flushed),
     get: () => ipcRenderer.invoke(SETTINGS_CHANNEL.get),
     onChanged: (handler) => {
         const listener = (_event: unknown, message?: string) => handler(message);
@@ -16,6 +17,13 @@ const api: DictationSettingsWindowApi = {
         ipcRenderer.on(SETTINGS_EVENT.changed, listener);
 
         return () => ipcRenderer.removeListener(SETTINGS_EVENT.changed, listener);
+    },
+    onFlush: (handler) => {
+        const listener = () => handler();
+
+        ipcRenderer.on(SETTINGS_EVENT.flush, listener);
+
+        return () => ipcRenderer.removeListener(SETTINGS_EVENT.flush, listener);
     },
     remove: (id) => ipcRenderer.invoke(SETTINGS_CHANNEL.remove, id),
     update: (update) => ipcRenderer.invoke(SETTINGS_CHANNEL.update, update),

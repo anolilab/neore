@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DiffView from "./diff-view";
@@ -438,5 +439,71 @@ describe("DiffView with a pointer that can hover", () => {
 
         expect(writeText).toHaveBeenCalledTimes(2);
         vi.unstubAllGlobals();
+    });
+
+    it("goes on to the next block of a large diff with the arrow keys", async () => {
+        const user = userEvent.setup();
+        const lines = Array.from({ length: 600 }, (_, index) => ` row ${String(index + 1)}`);
+
+        render(
+            <DiffView
+                baseBranch="main"
+                baseSha="s"
+                headSha={SHA}
+                patch={["@@ -1,600 +1,600 @@", ...lines].join("\n")}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={SHA}
+                path="src/a.ts"
+                pullUrl={PULL}
+            />,
+        );
+
+        const last = await screen.findByRole("button", { name: "Copy link to the new file, line 99: row 99" });
+
+        act(() => last.focus());
+        await user.keyboard("{ArrowDown}");
+        expect(document.activeElement?.getAttribute("aria-label")).toContain("line 100:");
+
+        await user.keyboard("{ArrowUp}");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(last);
+    });
+
+    it("side by side, has each line's control once, in the order of the pairs, and the arrows go through them", async () => {
+        const user = userEvent.setup();
+
+        render(
+            <DiffView
+                baseBranch="main"
+                baseSha="s"
+                headSha={SHA}
+                isSideBySide
+                patch={["@@ -1,3 +1,2 @@", " same", "-old one", "-old two", "+new one"].join("\n")}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={SHA}
+                path="src/a.ts"
+                pullUrl={PULL}
+            />,
+        );
+
+        const names = () => screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+
+        await waitFor(() =>
+            expect(names()).toEqual([
+                "Copy link to the new file, line 1:  same",
+                "Copy link to the old file, line 2: -old one",
+                "Copy link to the new file, line 2: +new one",
+                "Copy link to the old file, line 3: -old two",
+            ]),
+        );
+        // Unchanged text stands on both sides, and is told once.
+        expect(screen.getAllByText("same", { exact: false })).toHaveLength(2);
+
+        act(() => screen.getAllByRole("button")[0]?.focus());
+        await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getAllByRole("button")[3]);
     });
 });

@@ -16,6 +16,7 @@
     "dependencies": {
         "@lunora/client": "catalog:lunora",
         "@lunora/react": "catalog:lunora",
+        "@neore/ai": "workspace:*",
         "@tanstack/react-query": "catalog:tanstack"
     },
     "devDependencies": {

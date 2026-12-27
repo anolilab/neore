@@ -54,7 +54,16 @@ type StreamStatus = "pending" | "streaming" | "done" | "error" | "timeout";
 /** A coding agent's turn on a paired computer (`backend/lunora/acp/`): where the host is with it. */
 type HostState = "accepted" | "ended" | "received" | "running";
 /** `speaker`: group chat — the participant talking now; `text`/`reasoning` are theirs only. */
-type StreamBody = { hostActivity?: HostActivityBody; hostState?: HostState; reasoning: string; speaker?: StreamSpeaker; status: StreamStatus; text: string };
+type StreamBody = {
+    hostActivity?: HostActivityBody;
+    hostState?: HostState;
+    /** Where in `text` the person added words to a coding agent's turn: drawn as dividers. */
+    hostSteers?: { at: number; words: string }[];
+    reasoning: string;
+    speaker?: StreamSpeaker;
+    status: StreamStatus;
+    text: string;
+};
 /** `restart`: steering — the reply continues below a message the user sent into it. */
 type StreamDelta = { reasoning: string; restart?: true; speaker?: StreamSpeaker; text: string };
 /** One relayed chunk: text for the reply, or — with no text — a running MCP tool call's progress. */
@@ -682,10 +691,15 @@ export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(
         }, []);
 
         // Use the streaming hook - isDriven=true to trigger the gateway SSE connection
-        const { hostActivity, hostState, isReconnecting, reasoning, speaker, status, text, toolProgress } = useStream(sseUrl, isDriven, streamId as StreamId, {
-            onFirstToken: handleFirstToken,
-            streamToken,
-        });
+        const { hostActivity, hostState, hostSteers, isReconnecting, reasoning, speaker, status, text, toolProgress } = useStream(
+            sseUrl,
+            isDriven,
+            streamId as StreamId,
+            {
+                onFirstToken: handleFirstToken,
+                streamToken,
+            },
+        );
 
         // Consider streaming active if status is pending, streaming, or undefined (initial state)
         const isStreaming = status !== "done";
@@ -721,12 +735,13 @@ export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(
                     // A coding agent's text is untrusted: its Markdown images are not loaded (`chat-ui/utils/host-run-text.ts`).
                     ...(displayText ? [{ text: displayText, type: "text", ...(hostState !== undefined && { providerMetadata: HOST_RUN_METADATA }) }] : []),
                 ] as UIMessage["parts"],
+                ...(hostSteers !== undefined && hostSteers.length > 0 && { hostSteers }),
                 role: "assistant",
                 status: isStreaming ? "streaming" : "success",
                 stepOrder: 0,
                 text: displayText,
             };
-        }, [streamId, isStreaming, displayText, displayReasoning, creationTime, hostState]);
+        }, [streamId, isStreaming, displayText, displayReasoning, creationTime, hostState, hostSteers]);
 
         // Hide if stream is done AND we have no content (error case)
         // Normal case: parent unmounts us when activeStreamId becomes null
@@ -752,8 +767,12 @@ export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(
                             <MessageContent isStreaming={isStreaming} message={streamingMessage} pinImages={false} />
                         </ImageOpenContext>
                     </div>
-                    {isStreaming && <ToolProgressRows state={toolProgress} />}
-                    {isStreaming && <HostActivity activity={hostActivity} key={streamId} />}
+                    {isStreaming && (
+                        <div className="not-prose contents">
+                            <ToolProgressRows state={toolProgress} />
+                            <HostActivity activity={hostActivity} key={streamId} />
+                        </div>
+                    )}
                     {metricsBar}
                 </div>
             );
@@ -780,8 +799,12 @@ export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(
                                 <MessageContent isStreaming={isStreaming} message={streamingMessage} pinImages={false} />
                             </ImageOpenContext>
                         </div>
-                        {isStreaming && <ToolProgressRows state={toolProgress} />}
-                        {isStreaming && <HostActivity activity={hostActivity} key={streamId} />}
+                        {isStreaming && (
+                            <div className="not-prose contents">
+                                <ToolProgressRows state={toolProgress} />
+                                <HostActivity activity={hostActivity} key={streamId} />
+                            </div>
+                        )}
                         {isStreaming && <HostStateLine state={hostState} />}
                         {metricsBar}
                     </MessageContentWrapper>

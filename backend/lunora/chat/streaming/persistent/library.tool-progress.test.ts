@@ -79,7 +79,10 @@ describe("tool progress chunks", () => {
     it("refuses a progress write once the stream is over, which the writer swallows", async () => {
         await write({ final: true, text: "Done." });
 
-        await expect(write({ text: "", toolProgress: { ...tool, progress: 1 } })).rejects.toThrow();
+        await expect(write({ text: "", toolProgress: { ...tool, progress: 1 } })).rejects.toMatchObject({
+            code: "CONFLICT",
+            message: "Stream is not streaming; did it timeout?",
+        });
     });
 });
 

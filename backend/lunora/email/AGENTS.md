@@ -11,7 +11,7 @@ Every mail the backend sends: React templates in `templates/`, rendered at the c
 ## Whose language
 
 - A mail that answers a request of the reader (verify, code, sign-in link, reset): `requestLocaleOf(request)` — the web app's `locale` cookie, else `Accept-Language`, else English. Both are untrusted: only the primary subtag, checked against the nine (`de-AT` is `de`, `pt-BR` is `pt`, `zh-TW` is `zh`). The web proxy forwards both headers (`apps/web/src/lib/auth/lunora-auth-start.ts`); no client sets its own.
-- A mail with no request behind it (task finished, export, domain proof): `userSettings.appLanguage`, read on the person's own shard (`language.ts#appLanguageOf`), English when none.
+- A mail with no request behind it (task finished, export, domain proof, Team has ended): `userSettings.appLanguage`, read on the person's own shard (`language.ts#appLanguageOf`), English when none.
 - The mail about a two-factor change: the stored language first, then the request's. It warns about whoever made the change, and they chose the language of the request.
 - The invitation: the invited person's stored language if the address has an account, else the inviter's stored language, else their request's, else English. It is chosen in a job (`deliverOrganizationInvite`), so the inviter's request does the same work and gives the same answer whether or not the address has an account.
 - The deletion confirmation: `gdprRequests.userLanguage` (and the workflow's copy), written when the person asked, because the settings are erased before the mail goes out.

@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Text, View } from "react-native";
 
+import { fill } from "../collections/text";
 import type { HostStage } from "../stop-reply";
 import type { HostSession } from "./host-session";
+import { HostSteeredText } from "./host-steer-text";
 import type { HostRunText } from "./text";
 import type { HostTurnClient } from "./use-host-turn";
 import { useHostTurn } from "./use-host-turn";
@@ -19,10 +21,20 @@ interface HostTurnViewProps {
     text: HostRunText;
 }
 
+/** The turn's words, cut where the person added words to it when they did. */
+const TurnText = ({ steers, text }: { steers: { at: number; words: string }[] | undefined; text: string }) => {
+    if (steers === undefined) {
+        return <Text selectable>{text}</Text>;
+    }
+
+    return <HostSteeredText steers={steers} text={text} />;
+};
+
 const LiveTurn = ({ announce, client, isPaused, lastRowId, session, stage, streamId, text }: HostTurnViewProps & { session: HostSession }) => {
     const turn = useHostTurn({ client, isPaused, lastRowId, streamId });
     const spoken = useRef<{ streamId: string; words: string } | undefined>(undefined);
     const stageWords = stage && { accepted: text.sending, received: text.waiting, running: text.working }[stage];
+    const isSilent = stage !== undefined && turn?.silentMinutes !== undefined;
     const words = stage !== undefined && turn?.waitsForServer === true ? text.waitingForServer : stageWords;
 
     // Each stage is said once, and the end; the text and the steps stay silent, or they would flood the reader.
@@ -39,14 +51,22 @@ const LiveTurn = ({ announce, client, isPaused, lastRowId, session, stage, strea
         }
     }, [announce, session.lastEndedReason, session.lastEndStreamId, streamId, text, words]);
 
+    // Said once, without the minutes, which go on.
+    useEffect(() => {
+        if (isSilent) {
+            announce(text.silent);
+        }
+    }, [announce, isSilent, text]);
+
     if (turn === undefined) {
         return null;
     }
 
     return (
         <View style={{ alignSelf: "flex-start", gap: 4, maxWidth: "85%", padding: 12 }}>
-            {turn.text === "" ? null : <Text selectable>{turn.text}</Text>}
+            {turn.text === "" ? null : <TurnText steers={turn.steers} text={turn.text} />}
             {words === undefined ? null : <Text style={{ fontSize: 12 }}>{turn.step === undefined || turn.waitsForServer ? words : `${words}: ${turn.step}`}</Text>}
+            {isSilent ? <Text style={{ fontSize: 12 }}>{`${text.silent} ${fill(text.silentFor, { minutes: String(turn.silentMinutes) })}`}</Text> : null}
         </View>
     );
 };

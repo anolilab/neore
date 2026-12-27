@@ -1,8 +1,9 @@
 /**
- * The dictation settings page: the opt-in switch, the speech model and its download or deletion, and the language. It reaches the
+ * The dictation settings page: the opt-in switch, the speech model and its download or deletion, the language and the person's own words. It reaches the
  * main process only through `window.neoreDictationSettings`, and renders with `textContent` alone.
  */
 import type { ModelView, SettingsView } from "../settings-api";
+import { splitWords } from "../words";
 import type { DictationSettingsWindowApi } from "./api";
 
 const api = (globalThis as unknown as { neoreDictationSettings: DictationSettingsWindowApi }).neoreDictationSettings;
@@ -19,8 +20,12 @@ const $ = <Found extends HTMLElement>(id: string): Found => {
 
 const enabled = $<HTMLInputElement>("enabled");
 const language = $<HTMLSelectElement>("language");
+const words = $<HTMLTextAreaElement>("words");
 const status = $("status");
 const list = $("model-list");
+
+/** How long after the last key the words are saved. A window closed before then saves them first (`SETTINGS_EVENT.flush`). */
+const WORDS_SAVE_DELAY_MS = 600;
 
 const IPC_PREFIX = /^Error invoking remote method '[^']*': (?:\w*Error: )?/u;
 const SETTINGS_PREFIX = /^dictation settings: /u;
@@ -140,6 +145,14 @@ const render = (view: SettingsView): void => {
     language.value = view.language;
     language.disabled = !view.available;
 
+    // The box keeps what is being typed: a model download that ends while the person is in it must not replace their text.
+    if (document.activeElement !== words) {
+        words.value = view.words.join("\n");
+    }
+
+    words.disabled = !view.available;
+    $("words-limits").textContent = `Up to ${view.wordLimits.count} words, each up to ${view.wordLimits.length} characters, and ${view.wordLimits.total} characters in all.`;
+
     for (const model of view.models) {
         if (!rows.has(model.id)) {
             buildRow(model);
@@ -166,6 +179,57 @@ const render = (view: SettingsView): void => {
     }
 };
 
+const wordsSave: { timer: ReturnType<typeof setTimeout> | undefined; unsaved: boolean } = { timer: undefined, unsaved: false };
+
+const saveWords = async (): Promise<void> => {
+    clearTimeout(wordsSave.timer);
+
+    if (!wordsSave.unsaved) {
+        return;
+    }
+
+    wordsSave.unsaved = false;
+
+    const typed = [words.value];
+    const entered = splitWords(typed).length;
+    let notice: string | undefined;
+
+    await run(async () => {
+        await api.update({ words: typed });
+
+        const view = await api.get();
+
+        // Words the limits cut are said so, instead of vanishing: the box shows the list that is used once the person leaves it.
+        if (view.words.length < entered) {
+            notice = `Kept ${view.words.length} of ${entered} words. The rest were too long or over the limit.`;
+        }
+
+        return view;
+    });
+
+    if (notice !== undefined) {
+        show(notice);
+    }
+};
+
+words.addEventListener("input", () => {
+    wordsSave.unsaved = true;
+    clearTimeout(wordsSave.timer);
+    wordsSave.timer = setTimeout(() => {
+        void saveWords();
+    }, WORDS_SAVE_DELAY_MS);
+});
+// Leaving the box shows the list that is used, also when the delay already saved it and a limit cut a word from it.
+words.addEventListener("blur", () => {
+    if (wordsSave.unsaved) {
+        void saveWords();
+    } else {
+        void run(() => api.get());
+    }
+});
+api.onFlush(() => {
+    void saveWords().then(() => api.flushed());
+});
 enabled.addEventListener("change", () => {
     void change({ enabled: enabled.checked });
 });

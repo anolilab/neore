@@ -44,6 +44,18 @@ describe(buildAppMenuTemplate, () => {
         expect(roles(submenuOf(template, "window"))).toStrictEqual(["minimize"]);
     });
 
+    it("offers the sign-in links only where there is a choice", () => {
+        const label = "Open Sign-in Links in This App";
+        const toggle = vi.fn();
+        const item = submenuOf(build({ links: { isEnabled: true, isOurs: true, toggle }, platform: "linux" }), "File").find((entry) => entry.label === label);
+
+        click(item);
+
+        expect(item).toMatchObject({ checked: true, enabled: true, type: "checkbox" });
+        expect(toggle).toHaveBeenCalledTimes(1);
+        expect(submenuOf(build({ platform: "linux" }), "File").some((entry) => entry.label === label)).toBe(false);
+    });
+
     it("sends New Chat and Settings as commands, with their accelerators", () => {
         const onCommand = vi.fn();
         const template = build({ onCommand });

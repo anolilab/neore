@@ -493,6 +493,8 @@ describe(finalizeStagedUpload, () => {
             fileId,
             mediaType: "application/pdf",
             storageId: expect.stringMatching(CANONICAL_KEY),
+            // The flag of the container reader is read for the person who uploaded, not for whoever holds the file's first grant.
+            userId: BOB,
         });
     });
 

@@ -20,6 +20,8 @@ const DEPLOY_FILES = [
     "scripts/profile-worker-startup.ts",
     "scripts/vitest/time-sharding.ts",
     "scripts/vitest/time-sharding.test.ts",
+    "scripts/vitest/local-limits.ts",
+    "scripts/vitest/local-limits.test.ts",
 ];
 
 export default [

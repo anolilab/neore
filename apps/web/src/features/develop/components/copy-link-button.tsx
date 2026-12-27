@@ -499,7 +499,9 @@ export const useRowReveal = (keep: boolean, action?: RowAction, onFocusLost?: ()
                           }
 
                           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                              const rows = [...(event.currentTarget.parentElement?.querySelectorAll<HTMLElement>("[data-copy-row]") ?? [])];
+                              // Not the parent: a row can stand in a block of a large diff, and beside another one.
+                              const list = event.currentTarget.closest("[data-copy-rows]");
+                              const rows = [...(list?.querySelectorAll<HTMLElement>("[data-copy-row]") ?? [])];
                               const next = rows[rows.indexOf(event.currentTarget) + (event.key === "ArrowDown" ? 1 : -1)];
 
                               if (next !== undefined) {

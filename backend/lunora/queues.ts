@@ -27,6 +27,8 @@
 import { defineQueue } from "@lunora/queue";
 import type { QueueMessage } from "@lunora/queue";
 
+import { isSafeJobPath } from "./lib/document-job-id";
+import { CONSUME_EXTRACTION_MESSAGE_REF } from "./lib/document-jobs-refs";
 import { withTransportRetry } from "./lib/job-dispatch";
 import { LAPSE_UNCLAIMED_JOB_REF, RUN_JOB_ONCE_REF } from "./lib/job-once-refs";
 import { JOB_DISPATCH_TIMEOUT_MS } from "./lib/job-queue-config";
@@ -149,4 +151,87 @@ export const jobsDeadLetters = defineQueue<JobMessage>({
     maxRetries: 3,
     name: "neore-backend-jobs-dlq",
     retryDelay: 30,
+});
+
+/** What the document-jobs Worker sends (`services/document-jobs/src/messages.ts`), read as far as the backend uses it. */
+export interface DocumentExtractionMessage {
+    fileId: string;
+    jobId: string;
+    pagesDone: number;
+    pagesTotal: number;
+    reason?: string;
+    type: "done" | "failed" | "progress";
+}
+
+const TYPES: ReadonlySet<unknown> = new Set(["done", "failed", "progress"]);
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** The message, or `undefined` for a body that is not one: nothing is applied from it. */
+export const parseDocumentExtractionMessage = (body: unknown): DocumentExtractionMessage | undefined => {
+    if (typeof body !== "object" || body === null) {
+        return undefined;
+    }
+
+    const { fileId, jobId, pagesDone, pagesTotal, reason, type } = body as Record<string, unknown>;
+
+    if (
+        typeof fileId !== "string" ||
+        typeof jobId !== "string" ||
+        !isSafeJobPath(fileId, jobId) ||
+        !TYPES.has(type) ||
+        !isCount(pagesDone) ||
+        !isCount(pagesTotal) ||
+        (reason !== undefined && typeof reason !== "string")
+    ) {
+        return undefined;
+    }
+
+    return {
+        fileId,
+        jobId,
+        pagesDone,
+        pagesTotal,
+        ...(reason !== undefined && { reason: reason.slice(0, 64) }),
+        type: type as DocumentExtractionMessage["type"],
+    };
+};
+
+/**
+ * Progress, done and failed messages of the document-jobs Worker (`services/document-jobs`), at least once and not in order. Each valid message
+ * is handed to `agent/extraction-jobs.ts#consumeExtractionMessage`, which applies it in one mutation that drops what is not for the row's current
+ * job; a malformed body is logged and acked, since nothing can be applied from it and a retry would be the same. The queue exists only where the
+ * Worker is deployed (`alchemy.run.ts`, `DOCUMENT_JOBS_ENABLED`), and its consumer and dead-letter queue are declared there, not here: the
+ * messages are the Worker's, not Lunora's, so there is no `JobMessage` and no `runJobOnce` around them.
+ */
+export const documentExtractions = defineQueue<unknown>({
+    handler: async (_ctx, batch) => {
+        const results = await Promise.allSettled(
+            batch.messages.map(async (message) => {
+                const parsed = parseDocumentExtractionMessage(message.body);
+
+                if (parsed === undefined) {
+                    console.error(`[document-extractions] dropped a malformed message (message ${message.id})`);
+                    message.ack();
+
+                    return;
+                }
+
+                await withTransportRetry(
+                    async () => await message.run({ __lunoraRef: CONSUME_EXTRACTION_MESSAGE_REF }, { ...parsed }, { timeoutMs: JOB_DISPATCH_TIMEOUT_MS }),
+                    `${CONSUME_EXTRACTION_MESSAGE_REF} (message ${message.id})`,
+                );
+                message.ack();
+            }),
+        );
+        const failure = results.find((result) => result.status === "rejected");
+
+        if (failure) {
+            throw failure.reason;
+        }
+    },
+    maxRetries: 3,
+    // A literal, as codegen reads it: the name `alchemy.run.ts` creates the queue under (`deploy-env-bindings.test.ts` pins them together).
+    name: "document-extractions",
+    retryDelay: 10,
 });

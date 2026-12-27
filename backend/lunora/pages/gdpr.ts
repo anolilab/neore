@@ -19,10 +19,11 @@ import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { BATCH, type BatchResult, full } from "../gdpr/batch";
+import { pickFields, RECORD_PAGE_ROWS } from "../gdpr/records-export";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { SWEEP_CALL_BUDGET } from "../gdpr/owner-sweep";
 import { callOnShard } from "../lib/cross-shard";
@@ -330,4 +331,37 @@ export const deleteUserPages = internalMutation
         }
 
         return { hasMore: owned.length >= PAGES_PER_CALL || traces.hasMore || [grants, invites].some((rows) => full(rows)) };
+    });
+
+/** A page invite as the export carries it: the page, the access offered and its state. Never the token, the owner, nor the person on the other side of it. */
+export const pageInviteRow = (row: Pick<Doc<"pageInvites">, "_id" | "acceptedAt" | "createdAt" | "expiresAt" | "pageId" | "permission" | "status">) => {
+    return { ...pickFields(row, ["acceptedAt", "createdAt", "expiresAt", "pageId", "permission", "status"] as const), id: row._id as string };
+};
+
+/** One page of the invites the person made to their pages, for the export's records (`gdpr/records-section.ts`). */
+export const collectPageInvitesSentForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db.pageInvites.findMany({
+            ...(cursor !== undefined && cursor !== null && { cursor }),
+            limit: RECORD_PAGE_ROWS,
+            where: { userId },
+        });
+
+        return { cursor: page.isDone ? null : (page.continueCursor ?? null), rows: page.page.map((row) => pageInviteRow(row)) };
+    });
+
+/** One page of the invites to other people's pages the person accepted, for the export's records (`gdpr/records-section.ts`). */
+export const collectPageInvitesAcceptedForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db.pageInvites.findMany({
+            ...(cursor !== undefined && cursor !== null && { cursor }),
+            limit: RECORD_PAGE_ROWS,
+            where: { acceptedBy: userId },
+        });
+
+        return { cursor: page.isDone ? null : (page.continueCursor ?? null), rows: page.page.map((row) => pageInviteRow(row)) };
     });

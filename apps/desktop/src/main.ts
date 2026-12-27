@@ -41,6 +41,7 @@ import { readSharedPage, SharedWindows } from "./acp/preview/direct/shared-windo
 import { openViewer } from "./acp/preview/direct/viewer.js";
 import { openPreviewWindow } from "./acp/preview/window.js";
 import { AgentQuotas, createAgentQuotasHandler, QUOTA_FILE } from "./acp/quota.js";
+import { leaveAppImage } from "./app-image.js";
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
 import {
@@ -66,13 +67,16 @@ import { createDictation } from "./dictation/index.js";
 import type { DroppedFile } from "./dropped-files.js";
 import { queueDroppedFiles, readDroppedFiles } from "./dropped-files.js";
 import { surviveGpuCrashes } from "./gpu-crashes.js";
+import { guarded } from "./guarded.js";
+import type { LinkState } from "./link-handler.js";
+import { canChooseLinks, createLinkHandler } from "./link-handler.js";
 import { reportLoadFailure } from "./load-failure.js";
 import { loginItemMenuState } from "./login-item.js";
 import { createMenuDelivery } from "./menu-delivery.js";
 import { createShellNotifier } from "./notifier.js";
 import type { LocalFolders } from "./open-folder.js";
 import { createOpenFolderHandlers, nodeFolderIo } from "./open-folder.js";
-import { nodeEnvironment, nodeSpawner } from "./open-targets.js";
+import { nodeEnvironment, nodeSpawner, openAddress, openFolderPath } from "./open-targets.js";
 import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
@@ -110,6 +114,8 @@ interface ShellState {
     /** What the shell knows of this computer's shared folders; set once the device core loaded (`open-folder.ts`). */
     folders?: LocalFolders;
     isQuitting: boolean;
+    /** Who opens `neore://` links, known once an AppImage has asked the system. */
+    links?: LinkState;
     mainWindow?: BrowserWindow;
     pendingCompose?: string;
     pendingDraft?: string;
@@ -225,6 +231,9 @@ const log = (message: string): void => {
 
 surviveGpuCrashes(app, log);
 
+/** Before anything is started that would inherit the environment. */
+const appImage = process.platform === "linux" && app.isPackaged ? leaveAppImage(process.env, process.execPath) : undefined;
+
 /**
  * Every system notification goes through here: a click shows the main window, and opens the path the page named
  * (`notifier.ts`). Never a bare `Notification`, whose click would do nothing.
@@ -283,7 +292,7 @@ const canHideOnClose = (): boolean => process.platform === "darwin" || state.tra
 
 const openInBrowser = async (url: string): Promise<void> => {
     try {
-        await shell.openExternal(url);
+        await openAddress(url, async (target) => await shell.openExternal(target));
     } catch {
         // The system's own words can hold the address, which can hold a sign-in.
         log("could not open the browser");
@@ -293,7 +302,7 @@ const openInBrowser = async (url: string): Promise<void> => {
 /** Opens an agent's sign-in link. `openInBrowser` logs a failed open, and the link is the agent's word: a failure here says nothing of it. */
 const openSignInLink = async (url: string): Promise<void> => {
     try {
-        await shell.openExternal(url);
+        await openAddress(url, async (target) => await shell.openExternal(target));
     } catch {
         log("could not open the browser for an agent's sign-in");
     }
@@ -1071,8 +1080,37 @@ const sendMenuCommand = (command: MenuCommand): void => {
 
 const documentationUrl = (): URL => new URL("/docs", origin);
 
+const linkHandler =
+    appImage === undefined
+        ? undefined
+        : createLinkHandler({
+              appImage,
+              env: process.env,
+              home: app.getPath("home"),
+              log,
+              run: async (program, args) => {
+                  const { stdout } = await promisify(execFile)(program, args, { timeout: 10_000 });
+
+                  return stdout;
+              },
+              userData: app.getPath("userData"),
+          });
+
+/** Changes who opens `neore://` links and shows it in the menu. A computer without the xdg tools keeps what it has. */
+const updateLinks = guarded(async (change: () => LinkState | Promise<LinkState>): Promise<void> => {
+    try {
+        state.links = await change();
+    } catch (error) {
+        log(`could not change who opens ${SCHEME_PREFIX} links: ${String(error)}`);
+    }
+
+    // Also after a failure: a click has already moved the check mark.
+    installAppMenu();
+});
+
 const installAppMenu = (): void => {
-    const { browser } = state;
+    const { browser, links } = state;
+    const canChoose = canChooseLinks(links);
     const panel = browser?.enabled() === true ? { onBrowserPanel: () => browser.toggle() } : {};
 
     Menu.setApplicationMenu(
@@ -1080,6 +1118,13 @@ const installAppMenu = (): void => {
             buildAppMenuTemplate({
                 appName: app.name,
                 isPackaged: app.isPackaged,
+                ...linkHandler !== undefined && {
+                    links: {
+                        isEnabled: canChoose,
+                        isOurs: links === "ours",
+                        toggle: () => updateLinks(async () => (state.links === "ours" ? linkHandler.remove() : await linkHandler.register(true))),
+                    },
+                },
                 ...panel,
                 onCommand: sendMenuCommand,
                 onOpenDocumentation: () => openWebLinkExternally(documentationUrl()),
@@ -1515,7 +1560,7 @@ const registerIpc = (): void => {
         isTrusted,
         log,
         now: () => Date.now(),
-        openPath: async (folder) => await shell.openPath(folder),
+        openPath: async (folder) => await openFolderPath(folder, async (target) => await shell.openPath(target)),
         pickFile: path.join(app.getPath("userData"), "open-folder.json"),
         spawner: nodeSpawner,
     });
@@ -1802,8 +1847,14 @@ const checkForUpdates = async (): Promise<void> => {
     }
 };
 
-/** Registers the scheme at runtime where no installer does: a dev run, on Linux and Windows. */
-const registerSchemeInDev = (): void => {
+/** Registers the scheme at runtime where no installer does: an AppImage, and a dev run on Linux and Windows. */
+const registerScheme = (): void => {
+    if (linkHandler !== undefined) {
+        updateLinks(async () => await linkHandler.register(false));
+
+        return;
+    }
+
     if (app.isPackaged || (process.platform !== "linux" && process.platform !== "win32")) {
         return;
     }
@@ -1865,7 +1916,7 @@ const start = (): void => {
     }
 
     registerIpc();
-    registerSchemeInDev();
+    registerScheme();
     installAppMenu();
 
     // `accent-color-changed` is Windows and Linux only; macOS posts a distributed notification instead.

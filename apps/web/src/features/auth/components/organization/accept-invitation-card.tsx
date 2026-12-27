@@ -12,6 +12,7 @@ import type { SettingsCardClassNames } from "@/components/settings/settings-card
 import { useInvitation } from "@/features/auth/hooks/organization-management";
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { isTeamPlanRequired } from "@/features/team-plan/lib/team-plan-error";
 
 import useAuthenticate from "../../hooks/use-authenticate";
 import { getLocalizedError } from "../../lib/utilities";
@@ -105,7 +106,10 @@ const AcceptInvitationContent = ({ className, classNames, invitationId }: Accept
             replace(redirectTo);
         } catch (error) {
             toast({
-                message: getLocalizedError({ error, t }),
+                // A refusal for a plan is the organization's business, not the person's: it cannot add people now, and the invitation stays.
+                message: isTeamPlanRequired(error)
+                    ? t`This organization cannot add people at the moment. Your invitation stays valid: try again later, or ask an owner of the organization.`
+                    : getLocalizedError({ error, t }),
                 variant: "error",
             });
             setIsAccepting(false);

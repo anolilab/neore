@@ -15,6 +15,9 @@ import { internal } from "../../../_generated/internal";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../_generated/server";
 import { type HostActivity, hostActivityOf } from "../../../acp/lib/activity";
+import { MAX_REPLY_STEER_CHARS, type SavedHostSteer } from "../../../acp/lib/host-steers";
+import { addSteerPlace } from "../../../acp/lib/reply";
+import { silentMinutesOf } from "../../../acp/lib/silence";
 import { stopHostTurn } from "../../../acp/lib/finish";
 import { enqueueJob, enqueueJobAfterCommit } from "../../../lib/job-queue";
 import { activeGoalsOf, endActiveGoals, endGoalsOfStream } from "../../goals/rows";
@@ -757,6 +760,7 @@ export const getStreamText = internalQuery
                             }),
                         ),
                     ),
+                    silentMinutes: v.optional(v.number()),
                     tools: v.array(
                         v.object({
                             exit: v.optional(
@@ -787,6 +791,8 @@ export const getStreamText = internalQuery
             ),
             /** A coding agent's turn only (`acp/`). */
             hostState: v.optional(v.union(v.literal("accepted"), v.literal("received"), v.literal("running"), v.literal("ended"))),
+            /** Where in `text` the person added words to a running coding-agent turn (`steer` events): drawn as dividers (`acp/lib/host-steers.ts`). */
+            hostSteers: v.optional(v.array(v.object({ at: v.number(), words: v.string().max(MAX_REPLY_STEER_CHARS) }))),
             messageId: v.optional(v.string()),
             reasoning: v.string(), // Concatenated reasoning from all chunks
             /** Group chat: who is speaking. `text`/`reasoning` then cover only their reply. */
@@ -836,6 +842,7 @@ export const getStreamText = internalQuery
         let speaker: { name: string; skillId: string } | undefined;
         let toolProgress: OpenToolProgress[] = [];
         let hostActivity: HostActivity | undefined;
+        const hostSteers: SavedHostSteer[] = [];
 
         if (stream.status !== "pending") {
             // Every page: a long turn writes more chunks than one page holds, and the activity of its later steps is in them.
@@ -863,7 +870,16 @@ export const getStreamText = internalQuery
             // Only the newest report per call goes out, from the chunks of the current reply; a settled stream runs no call.
             if (stream.status === "streaming") {
                 toolProgress = openToolProgress(chunks);
-                hostActivity = stream.producer === "host" ? hostActivityOf(allChunks) : undefined;
+
+                if (stream.producer === "host") {
+                    const silentMinutes = await silentMinutesOf(ctx, stream, allChunks, ctx.now);
+
+                    hostActivity = hostActivityOf(allChunks);
+
+                    if (silentMinutes !== undefined) {
+                        hostActivity = { ...(hostActivity ?? { tools: [] }), silentMinutes };
+                    }
+                }
             }
 
             // A steer delivered whose marker is not written yet (the next step never started: a stop or a failure came
@@ -873,12 +889,26 @@ export const getStreamText = internalQuery
             if (deliveries.size <= allChunks.filter((chunk) => chunk.restart).length) {
                 text = chunks.map((chunk) => chunk.text).join("");
                 reasoning = chunks.map((chunk) => chunk.reasoning || "").join("");
+
+                // The words the person added to a coding agent's turn stand where the agent took them: at the length of the text before them.
+                if (stream.producer === "host") {
+                    let length = 0;
+
+                    for (const chunk of chunks) {
+                        if (chunk.event?.kind === "steer") {
+                            addSteerPlace(hostSteers, length, chunk.event.text);
+                        }
+
+                        length += chunk.text.length;
+                    }
+                }
             }
         }
 
         return {
             ...(hostActivity !== undefined && { hostActivity }),
             ...(stream.hostState !== undefined && { hostState: stream.hostState }),
+            ...(hostSteers.length > 0 && { hostSteers }),
             messageId: stream.messageId,
             reasoning,
             ...(speaker && { speaker }),

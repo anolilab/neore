@@ -9,16 +9,17 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
-import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
+import { capabilityOf, followUpControl, isAvailable } from "@neore/ai/capabilities";
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
-import { MAX_HOST_PROMPT_CHARS, useUnlockProof } from "@neore/client-runtime";
+import type { HostSendError, SteerVerdict } from "@neore/client-runtime";
+import { MAX_HOST_PROMPT_CHARS, useUnlockProof, withoutParagraph, withoutSentPrefix } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowUp, Loader2 } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
-import { lazy, Suspense, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
@@ -86,6 +87,8 @@ import HostSignIn, { useHostSignIn } from "./host-sign-in";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 import { formatReportedCost } from "./reported-cost";
+import { addToTurn, dropSteer, forgetOtherSteerAttempts, hasSteerAttempt, heldSteerWords, mergeReturnedSteers, returnSteer, useSteers } from "./steer-attempts";
+import { SteerWatcher } from "./steer-watcher";
 
 /** Whether this build has a domain for shared previews (`host-preview-entry.ts`). Written into the build, so without one their code is never asked for. */
 const HAS_PREVIEWS = Boolean(import.meta.env.VITE_PREVIEW_DOMAIN);
@@ -299,10 +302,58 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     const running = live !== null && live !== undefined;
     const { data: waiting } = useQuery(crpc.acp.remote.getHostPendingPermissions.queryOptions(running ? { threadId: id } : skipToken));
+    const [steeringNow, setSteeringNow] = useState(false);
+    // Words added to the turn are kept outside the box (`steer-attempts.ts`), each until the computer is known to have taken its call.
+    const steers = useSteers(threadId);
+    // Whether the computer's agent takes a message while it works (the desktop's report, `followUp: steer`): then "Add to this turn" is offered beside the queue.
+    const { data: capabilities } = useQuery(crpc.acp.functions.getThreadCapabilities.queryOptions(running ? { threadId: id } : skipToken));
+    const canAddToTurn = followUpControl(capabilities) === "steer";
     const cancel = useMutation(crpc.acp.remote.cancelHostTurn.mutationOptions());
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
 
     const messages = useHostSendErrorMessages();
+
+    // A call the computer never took (it was asleep, the turn was stopped first), or a request that was refused after the box was gone, gives the words
+    // back, oldest first, in front of what was typed since. A call it took, or one still on its way, keeps them out of the box: the agent may apply them.
+    // What the agent did with words added to the turn, said once the computer reports it (a computer that reports nothing leaves the sender with the box already cleared).
+    const tellVerdict = useCallback(
+        (verdict: SteerVerdict) => {
+            if (verdict === "applied") {
+                toast.success(t`Your message was added to the turn.`);
+            } else if (verdict === "handed_back") {
+                toast.info(t`The turn could not take your message, so it runs next as a message.`);
+            } else {
+                toast.error(t`Your message was not added to the turn.`);
+            }
+        },
+        [t],
+    );
+    const hasReturnedSteer = steers.some((steer) => steer.state === "returned");
+
+    useEffect(() => {
+        if (!hasReturnedSteer) {
+            return;
+        }
+
+        const returned = mergeReturnedSteers(threadId, boxText.current);
+
+        if (returned === undefined) {
+            return;
+        }
+
+        boxText.current = returned.text;
+        setText(returned.text);
+
+        const [why] = returned.reasons;
+
+        if (why === "unreachable") {
+            toast.error(t`The message may already have been added to the turn. Check the reply before you send it again.`);
+        } else if (why !== undefined && why !== "failed" && messages[why as HostSendError] !== undefined) {
+            toast.error(messages[why as HostSendError]);
+        } else {
+            toast.error(t`Your computer did not take the message, so it is back in the box.`);
+        }
+    }, [hasReturnedSteer, messages, threadId, t]);
     const moveCopy = useMoveCopy();
     const fileQuoteMessages = useFileQuoteMessages();
 
@@ -459,7 +510,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         threadId,
         () => {
             const left = quotesRef.current.filter((quote) => directSend.current?.quotes.includes(quote.id) !== true);
-            const typed = boxText.current === directSend.current?.draft ? "" : boxText.current;
+            // What a request carries is not left in the draft: only what was typed after it.
+            const sent = directSend.current?.draft;
+            const typed = sent !== undefined && boxText.current.startsWith(sent) ? boxText.current.slice(sent.length).trimStart() : boxText.current;
 
             return left.length === 0 ? typed : composeHostPrompt(left, typed);
         },
@@ -478,6 +531,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const trimmed = cleanPromptText(text);
     // What a send carries: the quotes, then the typed text. The limit and the empty check are on this, not on the box alone.
     const composed = composeHostPrompt(quotes, trimmed);
+
+    // Words an "Add to this turn" may have put into the turn keep their request id only while the box still holds them: edited or replaced, the old words are
+    // not what a later send of the same text means. Not while a request is out, which still needs its id for a retry.
+    useEffect(() => {
+        // A render that trails the box (words just put back into it) judges nothing: the next one does.
+        if (!steeringNow && cleanPromptText(boxText.current) === trimmed) {
+            forgetOtherSteerAttempts(threadId, composed, trimmed);
+        }
+    }, [composed, steeringNow, threadId, trimmed]);
     const status = session?.status;
     // A read that answered with no session is a chat that is not this person's (a participant's: `getHostSession` answers only its owner), never a
     // session that is still being made, since the row is written with the thread.
@@ -607,17 +669,16 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
      */
     const clearSentDraft = (draft: string | undefined, prefills: ReadonlyArray<string> = []): boolean => {
         const now = boxText.current;
+        // Words sent alone from inside the box (held words, `heldWords`): what stands around them as paragraphs of their own is what was typed besides, and stays.
+        const inside = draft === undefined || now === draft ? undefined : withoutParagraph(now, draft.trimEnd());
 
-        if (draft === undefined || (now !== draft && prefills.length === 0)) {
+        if (draft === undefined || (now !== draft && prefills.length === 0 && inside === undefined)) {
             return false;
         }
 
         const sent = draft.trimEnd();
-        let rest = "";
-
-        if (now !== draft) {
-            rest = now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n");
-        }
+        // Nothing for an unchanged box.
+        const rest = inside ?? (now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n"));
 
         // An unchanged box gets no text effect to place the caret, so none waits for a later edit.
         pendingCursor.current = rest === "" || rest === now ? undefined : rest.length;
@@ -837,7 +898,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // While a turn runs, a send depends on the interrupt setting: nothing is sent until the setting has loaded. A failed read
     // is not a pending one; the setting then reads as its default, which queues.
-    const canSubmit = canWrite && !sending && (!running || !userSettings.isPending);
+    // Not while words are being added to the turn: the same text queued meanwhile would run again after it.
+    const canSubmit = canWrite && !sending && !steeringNow && (!running || !userSettings.isPending);
     // Send is off only for that wait, so the person is told what it waits for.
     const waitsForSetting = canWrite && !sending && running && userSettings.isPending;
 
@@ -904,6 +966,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
             return;
         }
+
+        // An interrupt is a send of its own: words an earlier add may have left an id for are not what it means.
+        forgetOtherSteerAttempts(threadId);
 
         const wasPaused = usePromptQueueStore.getState().queues[threadId]?.paused === true;
 
@@ -995,11 +1060,121 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         sendLabel = t`Queue`;
     }
 
+    /**
+     * The words an earlier add may have put into the turn that this box still holds, which go out alone under their own id and never inside a new message: the box
+     * is those words (a quote chip beside them does not change that: the chip is another message's), or begins with them as a paragraph of its own.
+     */
+    const heldWords = (): string | undefined => {
+        if (hasSteerAttempt(threadId, composed)) {
+            return undefined;
+        }
+
+        return hasSteerAttempt(threadId, trimmed) ? trimmed : heldSteerWords(threadId, trimmed);
+    };
+
+    /**
+     * Add to this turn: the words go into the turn that runs, and the agent takes them at its next step (never inside a tool). The box is cleared once the backend has
+     * handed them to the computer, which says nothing of whether the agent applied them: they show in the reply when it does, and a Stop or the end of the turn
+     * can still leave them out. A turn that is over by now is not an error: the text goes the ordinary way.
+     */
+    const steerNow = async () => {
+        if (ownsFork && isForkAttempt(text)) {
+            runForkCommand();
+
+            return;
+        }
+
+        // Words an earlier add may have put into the turn, put back beside a draft, go out alone under their own id: the draft is another message.
+        const held = heldWords();
+        // What this press sends, taken before the wait: text typed while the request is out is not what was sent.
+        const words = held ?? composed;
+        const typed = held ?? text;
+        const sentQuotes = held === undefined ? quotes.map((quote) => quote.id) : [];
+
+        // The words are in flight, not a draft: a box that goes meanwhile must not keep them, or they would be added again when the chat is back.
+        directSend.current = { draft: typed, quotes: sentQuotes };
+        keepDraftNow();
+        setSteeringNow(true);
+
+        const outcome = await addToTurn({ send: sendHostMessage, threadId, words });
+
+        directSend.current = undefined;
+        setSteeringNow(false);
+
+        if (outcome.kind === "added") {
+            dropQuotes(sentQuotes);
+
+            // Only what was sent leaves the box: what was typed after it while the request was out stays.
+            const rest = held === undefined ? withoutSentPrefix(boxText.current, typed) : (withoutParagraph(boxText.current, held) ?? boxText.current);
+
+            if (rest !== boxText.current) {
+                boxText.current = rest;
+                setText(rest);
+            }
+
+            setQueueError(undefined);
+
+            return;
+        }
+
+        const { steerId } = outcome;
+
+        // The turn is over, or this agent cannot be steered: the text goes the ordinary way, queued or sent, never as an interruption.
+        if (outcome.kind === "turn_over") {
+            if (isGone.current) {
+                // The box that would queue it is gone: the words wait for the next one.
+                returnSteer(threadId, steerId, "turn_not_running");
+
+                return;
+            }
+
+            dropSteer(threadId, steerId);
+
+            if (held === undefined) {
+                submit(
+                    composed,
+                    text,
+                    quotes.map((quote) => quote.id),
+                );
+
+                return;
+            }
+
+            // Only the held words go the ordinary way, as a direct send of them from the front of the box: they leave it once the send is taken, and stay while it is
+            // refused. The draft after them stays for its own press.
+            submit(held, held);
+
+            return;
+        }
+
+        if (isGone.current) {
+            // The words are in no box any more: they wait for the next one, with the reason it would have shown.
+            returnSteer(threadId, steerId, outcome.error, outcome.mayBeTaken);
+
+            return;
+        }
+
+        dropSteer(threadId, steerId);
+        // Said where the person is looking: the queue's own line is only drawn while something is queued.
+        toast.error(messages[outcome.error]);
+
+        if (queue.items.length > 0) {
+            setQueueError(messages[outcome.error]);
+        }
+    };
+
     /** Enter and the primary button do the same: interrupt while steering, otherwise queue or send. */
     const sendOrInterrupt = () => {
         // `/fork` is never sent to the agent, queued or steered in: it forks or says why it cannot.
         if (ownsFork && isForkAttempt(text)) {
             runForkCommand();
+
+            return;
+        }
+
+        // Words an "Add to this turn" may have put into the turn are tried again under the same id, never sent again as another message.
+        if (hasSteerAttempt(threadId, composed) || heldWords() !== undefined) {
+            void steerNow();
 
             return;
         }
@@ -1658,6 +1833,17 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         </div>
                         <FoldAway>
                             <div className="flex items-center justify-end gap-1.5 px-2 pb-2">
+                                {running && canAddToTurn && !interrupting && !anyTried && (
+                                    <Button
+                                        className="h-9 rounded-full px-3.5 max-sm:h-11"
+                                        disabled={cancel.isPending || !canSubmit || steeringNow}
+                                        onClick={steerNow}
+                                        type="button"
+                                        variant="outline"
+                                    >
+                                        {t`Add to this turn`}
+                                    </Button>
+                                )}
                                 {running && !steerOnSend && !interrupting && !anyTried && canInterruptAndSend() && (
                                     <Button
                                         className="h-9 rounded-full px-3.5 max-sm:h-11"
@@ -1763,6 +1949,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 <p className="text-destructive text-xs" id="host-composer-limit" role="status">
                     {messages.too_large}
                 </p>
+            )}
+            {steers.map((steer) =>
+                steer.state === "waiting" && steer.callId !== undefined ? (
+                    <SteerWatcher isTurnRunning={running || live === undefined} key={steer.id} onVerdict={tellVerdict} steer={steer} threadId={threadId} />
+                ) : null,
             )}
         </div>
     );

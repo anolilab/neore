@@ -414,11 +414,16 @@ describe("the account erasure", () => {
 });
 
 describe("the daily check for authors whose account is gone", () => {
+    /** Jobs run already: the harness keeps them in its list. */
+    const ran = new Set<string>();
+
+    beforeEach(() => {
+        ran.clear();
+    });
+
     const check = async (): Promise<void> => {
         await runInShard(OWNER, async () => {
             await run(async (ctx) => await ctx.runMutation(sweepGoneAuthors, {}));
-
-            const ran = new Set<string>();
 
             for (let pass = 0; pass < 50; pass += 1) {
                 const job = harness.scheduler.list().find((entry) => !ran.has(entry.id));

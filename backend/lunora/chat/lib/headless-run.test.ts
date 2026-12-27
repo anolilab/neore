@@ -435,7 +435,7 @@ describe("runHeadlessAgent personalization", () => {
                     tools: "none",
                     userId: "owner",
                 }),
-            ).rejects.toThrow();
+            ).rejects.toThrow("model call failed");
         } finally {
             seen.failAt = undefined;
         }

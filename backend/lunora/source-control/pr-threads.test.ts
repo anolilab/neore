@@ -181,7 +181,7 @@ describe("starting work on a pull request", () => {
     it("refuses, and creates no thread, message or link, when the pull request was retargeted after the base was confirmed", async () => {
         vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...SEEN, baseBranch: "release" });
 
-        await expect(start(A)).rejects.toBeDefined();
+        await expect(start(A)).rejects.toMatchObject({ code: "CONFLICT", message: "The pull request changed since it was shown. Refresh and try again." });
 
         expect(await links()).toHaveLength(0);
         expect(await harness.run(async (ctx: any) => await ctx.db.query("threads").collect())).toHaveLength(0);
@@ -249,16 +249,19 @@ describe("starting work on a pull request", () => {
     });
 
     it("refuses a start that names no base commit", async () => {
-        await expect(start(A, { expected: { ...SEEN, baseSha: "" } })).rejects.toBeDefined();
+        await expect(start(A, { expected: { ...SEEN, baseSha: "" } })).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.expected"),
+        });
         expect(await links()).toHaveLength(0);
     });
 
     it.each([
-        ["an address that is not owner/name", { ...PULL, repository: "gitlab:octo/hello" }],
-        ["a number below 1", { number: 0, repository: PULL.repository }],
-        ["a branch cannot safely name one", { headBranch: "a..b", ...PULL }],
-    ])("refuses %j", async (_label, args) => {
-        await expect(start(A, args)).rejects.toBeDefined();
+        ["an address that is not owner/name", { ...PULL, repository: "gitlab:octo/hello" }, "Not a repository address this host serves"],
+        ["a number below 1", { number: 0, repository: PULL.repository }, "Not a pull request number"],
+        ["a branch cannot safely name one", { headBranch: "a..b", ...PULL }, "Not a branch name"],
+    ])("refuses %j", async (_label, args, message) => {
+        await expect(start(A, args)).rejects.toMatchObject({ code: "BAD_REQUEST", message });
         expect(await links()).toHaveLength(0);
     });
 });
@@ -288,7 +291,7 @@ describe("a PR the coding agent opened is recorded", () => {
         const theirs = (await plainThread(A)) as string;
 
         await expect(record(B, theirs)).rejects.toMatchObject({ status: 403 });
-        await expect(record(A, "j58abc123def")).rejects.toBeDefined();
+        await expect(record(A, "j58abc123def")).rejects.toMatchObject({ code: "NOT_FOUND", message: "That thread is not there" });
         expect(await links()).toHaveLength(0);
     });
 
@@ -297,7 +300,7 @@ describe("a PR the coding agent opened is recorded", () => {
 
         await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { deleted: true }));
 
-        await expect(record(A, threadId)).rejects.toBeDefined();
+        await expect(record(A, threadId)).rejects.toMatchObject({ code: "NOT_FOUND", message: "That thread is not there" });
         expect(await links()).toHaveLength(0);
     });
 
@@ -306,9 +309,12 @@ describe("a PR the coding agent opened is recorded", () => {
         const recordPage = async (prUrl: string) =>
             await harness.run(async (ctx: any) => await ctx.runMutation(recordOpenedPullRequest as never, { prUrl, threadId, userId: A } as never));
 
-        await expect(recordPage("https://gitlab.com/octo/hello/pull/7")).rejects.toBeDefined();
-        await expect(recordPage(`${GITHUB_WEB_ORIGIN}/octo/hello/pull/oops`)).rejects.toBeDefined();
-        await expect(recordPage("not a url at all")).rejects.toBeDefined();
+        await expect(recordPage("https://gitlab.com/octo/hello/pull/7")).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Not a pull request address" });
+        await expect(recordPage(`${GITHUB_WEB_ORIGIN}/octo/hello/pull/oops`)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "Not a pull request address",
+        });
+        await expect(recordPage("not a url at all")).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Not a pull request address" });
         // The right shape, on a server the person never connected.
         await expect(recordPage("https://git.example.com/octo/hello/-/merge_requests/7")).rejects.toThrow("Not a pull request on a connected host");
         expect(await links()).toHaveLength(0);

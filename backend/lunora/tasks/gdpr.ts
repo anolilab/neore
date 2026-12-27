@@ -10,10 +10,12 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
+import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { browserExportUserPrefix } from "../browser/export-pages";
+import { deleteCodingAgentRunsOfTask } from "../coding-agents/gdpr";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
 import { TASK_SUGGESTIONS_EXPORT_PAGE, taskSuggestionsPageFileBytes } from "./export-pages";
@@ -169,6 +171,38 @@ export const storeTaskSuggestionsExportPage = internalAction
         await stopIfRunStopped();
 
         return next === undefined ? { bytes } : { bytes, next };
+    });
+
+/**
+ * Deletes one batch of what a deleted task owns: its run history (each round's answer) and the coding-agent runs it started, with their kill jobs.
+ * `true` when none are left; `false` means the next page is still to run. The task row goes with the first page (`tasks/functions.ts#deleteTask`),
+ * so a round that finishes late finds neither the task nor its run and writes nothing (`internal.ts#completeRound`).
+ */
+export const deleteRowsOfTask = async (ctx: MutationCtx, taskId: Id<"tasks">): Promise<boolean> => {
+    const runs = await ctx.db
+        .query("taskRuns")
+        .withIndex("by_task_and_startedAt", (q) => q.eq("taskId", taskId))
+        .take(BATCH);
+
+    for (const run of runs) {
+        await ctx.db.delete("taskRuns", run._id);
+    }
+
+    const codingRunsDone = await deleteCodingAgentRunsOfTask(ctx, taskId);
+
+    return runs.length < BATCH && codingRunsDone;
+};
+
+/** The pages of {@link deleteRowsOfTask} after the first, which the deletion of the task itself ran; schedules itself while rows are left. */
+export const eraseDeletedTaskRows = internalMutation
+    .input({ taskId: v.id("tasks") })
+    .output(v.null())
+    .mutation(async ({ args: { taskId }, ctx }) => {
+        if (!(await deleteRowsOfTask(ctx, taskId))) {
+            await ctx.scheduler.runAfter(0, internal.tasks.gdpr.eraseDeletedTaskRows, { taskId });
+        }
+
+        return null;
     });
 
 export const deleteUserTasks = internalMutation

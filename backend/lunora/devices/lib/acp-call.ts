@@ -42,6 +42,7 @@ import {
     isHandoffCapable,
     isLongRunningAcpCall,
     isMoveCapable,
+    isSteerCapable,
 } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
@@ -62,14 +63,14 @@ export type AcpCallKind =
     | "acp_set_config"
     | "acp_start";
 
-/** What a call's input may hold: text, a flag, a list of ids, or one object of text (a start's `worktree`, whose `handoff` is one more and whose `startBranches` are a list of them). */
+/** What a call's input may hold: text, a flag, a list of ids, or one object of text and flags (a start's `worktree`, whose `handoff` is one more and whose `startBranches` are a list of them; a steer's `report`). */
 type CallInputValue =
     | ReadonlyArray<number>
     | ReadonlyArray<string>
     | ReadonlyArray<{ id: string; value: boolean | number | ReadonlyArray<number> | string }>
     | boolean
     | number
-    | Readonly<Record<string, Readonly<Record<string, string>> | ReadonlyArray<Readonly<Record<string, string>>> | string | undefined>>
+    | Readonly<Record<string, Readonly<Record<string, string>> | ReadonlyArray<Readonly<Record<string, string>>> | boolean | string | undefined>>
     | string;
 
 export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };
@@ -216,6 +217,11 @@ export const createAcpCall = async (
         return { error: "outdated" };
     }
 
+    // Words added to a running turn go only to a desktop that reads the key: an older build drops it and would run them as a second prompt behind the turn.
+    if (kind === "acp_send" && Object.hasOwn(args.input, "steer") && !isSteerCapable(device)) {
+        return { error: "outdated" };
+    }
+
     // A sign-in call goes only to a desktop that answers it: an older build never signs a result for an unknown `acp_*` call, so it would run to its deadline.
     if (isAcpAuthTool(kind) && !isAuthCapable(device)) {
         return { error: "outdated" };
@@ -282,6 +288,8 @@ export const createAcpCall = async (
             device.manifestIssuedAt !== undefined && { manifestIssuedAt: device.manifestIssuedAt }),
         signature: "",
         status: "pending",
+        // The words of a steer are answered for by what the computer reports (`acp/ingest.ts`): the call says it is one.
+        ...(kind === "acp_send" && Object.hasOwn(args.input, "steer") && { steerOutcome: "sent" as const }),
         taintedBy,
         ...(threadId !== undefined && { threadId }),
         toolName: kind,

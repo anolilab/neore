@@ -431,14 +431,14 @@ describe("/chat/start with clientMessageId", () => {
         expect((await send({ clientMessageId: "dead", threadId })).json).not.toHaveProperty("duplicate");
         await expect(
             run(async (ctx) => await ctx.runMutation(saveStartPrompt, { claim: dead.claim, messageContent: [], model: MODEL, threadId, userId: OWNER })),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "CONFLICT", message: "This message was already sent." });
         expect(await countRows("messages")).toBe(1);
     });
 
     it("makes the stream of a send that saved its prompt but died before its stream, without saving or charging again", async () => {
         state.streamFails = true;
 
-        await expect(send({ clientMessageId: "half", threadId })).rejects.toThrow();
+        await expect(send({ clientMessageId: "half", threadId })).rejects.toThrow("the stream could not be made");
         expect((await send({ clientMessageId: "half", threadId })).status).toBe(409);
 
         vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
@@ -856,7 +856,7 @@ describe("/chat/start with clientMessageId", () => {
     it("schedules a new chat's title when it resumes the send that died before its stream", async () => {
         state.streamFails = true;
 
-        await expect(send({ clientMessageId: "untitled" })).rejects.toThrow();
+        await expect(send({ clientMessageId: "untitled" })).rejects.toThrow("the stream could not be made");
         vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
 
         expect((await send({ clientMessageId: "untitled" })).status).toBe(200);
@@ -867,7 +867,7 @@ describe("/chat/start with clientMessageId", () => {
     it("refuses a resend of a new chat's saved send once that chat is locked, and makes no stream for it", async () => {
         state.streamFails = true;
 
-        await expect(send({ clientMessageId: "locked-later" })).rejects.toThrow();
+        await expect(send({ clientMessageId: "locked-later" })).rejects.toThrow("the stream could not be made");
 
         // The new chat is the thread the first try saved its prompt in; the owner locks it before the resend.
         await run(async (ctx) => {
@@ -886,7 +886,7 @@ describe("/chat/start with clientMessageId", () => {
     it("takes nothing over for a refused resend, so an unlock right after is not told the send is in progress", async () => {
         state.streamFails = true;
 
-        await expect(send({ clientMessageId: "locked-lease" })).rejects.toThrow();
+        await expect(send({ clientMessageId: "locked-lease" })).rejects.toThrow("the stream could not be made");
 
         const created = await run(async (ctx) => {
             const row = (await ctx.db.query("threads").collect()).find((thread: { _id: string }) => thread._id !== threadId);
@@ -910,7 +910,7 @@ describe("/chat/start with clientMessageId", () => {
     it("refuses a resend of a new chat's saved send once that chat is in the trash", async () => {
         state.streamFails = true;
 
-        await expect(send({ clientMessageId: "trashed" })).rejects.toThrow();
+        await expect(send({ clientMessageId: "trashed" })).rejects.toThrow("the stream could not be made");
         await run(async (ctx) => {
             const row = (await ctx.db.query("threads").collect()).find((thread: { _id: string }) => thread._id !== threadId);
 
@@ -984,7 +984,7 @@ describe("/chat/start with clientMessageId", () => {
         const lookup = async (clientMessageId: string): Promise<any> => await run(async (ctx) => await savedStartOf(ctx, OWNER, clientMessageId));
 
         state.streamFails = true;
-        await expect(send({ clientMessageId: "lost-answer" })).rejects.toThrow();
+        await expect(send({ clientMessageId: "lost-answer" })).rejects.toThrow("the stream could not be made");
 
         const found = await lookup("lost-answer");
 
@@ -1082,7 +1082,10 @@ describe("/chat/start with clientMessageId", () => {
         await run(async (ctx) => await ctx.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", userId: "collaborator" }));
         state.userId = "collaborator";
 
-        await expect(send({ clientMessageId: "racing", threadId })).rejects.toThrow();
+        await expect(send({ clientMessageId: "racing", threadId })).rejects.toMatchObject({
+            code: "CONFLICT",
+            message: "This account is erased or being erased, so nothing is saved for it.",
+        });
 
         expect(await countRows("messages")).toBe(0);
         expect(await countRows("startClaimRoutes")).toBe(0);
@@ -1283,7 +1286,10 @@ describe("/chat/start with clientMessageId", () => {
         await run(async (ctx) => await ctx.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", userId: "account-e" }));
         state.userId = "guest-c";
 
-        await expect(send({ clientMessageId: "late-guest", threadId })).rejects.toThrow();
+        await expect(send({ clientMessageId: "late-guest", threadId })).rejects.toMatchObject({
+            code: "CONFLICT",
+            message: "This account is erased or being erased, so nothing is saved for it.",
+        });
 
         expect(await countRows("messages")).toBe(0);
         expect(await countRows("startClaimRoutes")).toBe(0);
@@ -1303,7 +1309,7 @@ describe("/chat/start with clientMessageId", () => {
 
     it("tells a trashed chat from a deleted one in the saved-start lookup, which the owner can undo", async () => {
         state.streamFails = true;
-        await expect(send({ clientMessageId: "to-trash" })).rejects.toThrow();
+        await expect(send({ clientMessageId: "to-trash" })).rejects.toThrow("the stream could not be made");
 
         const lookup = async (): Promise<any> => await run(async (ctx) => await savedStartOf(ctx, OWNER, "to-trash"));
         const found = await lookup();
@@ -1333,7 +1339,7 @@ describe("/chat/start with clientMessageId", () => {
 
         await expect(
             run(async (ctx) => await recordStartSaved({ db: ctx.db, now: Date.now() }, claimed.claim, { messageId: "m1", model: MODEL, threadId: other })),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found" });
 
         const after = await run(async (ctx) =>
             (await ctx.db.query("idempotencyClaims").collect()).find((claim: { key: string }) => claim.key === `${OWNER}:after-delete`),

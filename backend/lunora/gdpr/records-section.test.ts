@@ -1,0 +1,525 @@
+/**
+ * One stored section of the export's records (`gdpr/records-section.ts`), against the real collectors: the person's own rows and no
+ * one else's, every page of them, only the fields each collector names, a section cut at its bytes share, and an object that
+ * is deleted again when the run stopped.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import {
+    collectApiKeysForExport,
+    collectOrganizationInvitationsForExport,
+    collectSignUpInvitationsForExport,
+    collectTeamMembershipsForExport,
+} from "../auth/gdpr";
+import { browserExportPrefix } from "../browser/export-pages";
+import { collectPageInvitesAcceptedForExport, collectPageInvitesSentForExport } from "../pages/gdpr";
+import { collectThreadVariablesForExport, collectUserVariableDefaultsForExport } from "../prompts/gdpr";
+import schema from "../schema";
+import { collectSystemPromptPresetsForExport } from "../system-prompts/gdpr";
+import { RECORD_PAGE_ROWS, type RecordSection, recordsExportKey } from "./records-export";
+import { storeRecordsExportSection } from "./records-section";
+
+type Handler = { handler: (ctx: unknown, args: unknown) => Promise<unknown> };
+type Stored = { cut: boolean; rows: Record<string, any>[] };
+
+const byText = (a: string, b: string): number => a.localeCompare(b);
+
+const USER = "user-reader";
+const OTHER = "user-other";
+const RUN = "request-1:instance-1";
+
+const COLLECTORS: Record<string, unknown> = {
+    collectApiKeysForExport,
+    collectOrganizationInvitationsForExport,
+    collectPageInvitesAcceptedForExport,
+    collectPageInvitesSentForExport,
+    collectSignUpInvitationsForExport,
+    collectSystemPromptPresetsForExport,
+    collectTeamMembershipsForExport,
+    collectThreadVariablesForExport,
+    collectUserVariableDefaultsForExport,
+};
+
+let harness: ReturnType<typeof lunoraTest>;
+let objects: Map<string, string>;
+/** The answers of the run-stopped checks, in turn; `false` once they are used up. */
+let stops: boolean[];
+
+beforeEach(() => {
+    harness = lunoraTest(schema as never);
+    objects = new Map();
+    stops = [];
+});
+
+afterEach(() => {
+    harness.close();
+});
+
+const contextOf = () => {
+    return {
+        runQuery: async (reference: { __lunoraRef?: string }, args: Record<string, unknown>) => {
+            if ("runKey" in args) {
+                return stops.shift() ?? false;
+            }
+
+            const name = Object.keys(COLLECTORS).find((candidate) => String(reference.__lunoraRef).includes(candidate));
+
+            return await harness.run(async (ctx: any) => await ctx.runQuery(COLLECTORS[name ?? ""] as never, args as never));
+        },
+        storage: {
+            delete: async (key: string) => objects.delete(key),
+            store: async (key: string, blob: Blob) => {
+                objects.set(key, await blob.text());
+            },
+        },
+    };
+};
+
+const keyOf = (section: RecordSection, user = USER): string => recordsExportKey(browserExportPrefix(user, RUN), section);
+
+const store = async (section: string, key = keyOf(section as RecordSection)) =>
+    await (storeRecordsExportSection as unknown as Handler).handler(contextOf(), { key, runKey: RUN, section, userId: USER });
+
+const stored = (section: RecordSection): Stored => JSON.parse(objects.get(keyOf(section)) ?? '{"cut":false,"rows":[]}') as Stored;
+
+const insertPreset = async (userId: string, name: string, prompt = "Be brief.", extra: Record<string, unknown> = {}): Promise<void> => {
+    await harness.run(async (ctx: any) => {
+        await ctx.db.insert("systemPromptPresets", { createdAt: 1, name, prompt, updatedAt: 2, userId, ...extra });
+    });
+};
+
+describe("the system prompt presets section", () => {
+    it("stores the person's own presets, every one of more than a page and more than 25, and no one else's", async () => {
+        for (let index = 0; index < 30; index += 1) {
+            await insertPreset(USER, `preset-${String(index)}`);
+        }
+
+        await insertPreset(OTHER, "other-persons-preset", "OTHER-PERSON-SENTINEL");
+
+        await expect(store("systemPromptPresets")).resolves.toStrictEqual({ stored: true });
+
+        const { cut, rows } = stored("systemPromptPresets");
+
+        expect(30).toBeGreaterThan(RECORD_PAGE_ROWS * 4);
+        expect(cut).toBe(false);
+        expect(rows.map((row) => String(row["name"])).toSorted(byText)).toStrictEqual(
+            Array.from({ length: 30 }, (_unused, index) => `preset-${String(index)}`).toSorted(byText),
+        );
+        expect(objects.get(keyOf("systemPromptPresets"))).not.toContain("OTHER-PERSON-SENTINEL");
+    });
+
+    it("exports the fields it names and no others, and a long prompt cut to its share with the row saying so", async () => {
+        await insertPreset(USER, "Legal", "L".repeat(500_000), { description: "for contracts", modelId: "some-model", organizationId: "org-1" });
+
+        await store("systemPromptPresets");
+
+        const [row] = stored("systemPromptPresets").rows;
+
+        expect(Object.keys(row!).toSorted(byText)).toStrictEqual([
+            "createdAt",
+            "description",
+            "id",
+            "modelId",
+            "name",
+            "organizationId",
+            "prompt",
+            "truncated",
+            "updatedAt",
+        ]);
+        expect(row).toMatchObject({ description: "for contracts", modelId: "some-model", name: "Legal", organizationId: "org-1", truncated: ["prompt"] });
+        expect(String(row!["prompt"]).length).toBeLessThan(120_000);
+        expect(objects.get(keyOf("systemPromptPresets"))).not.toContain(USER);
+    });
+
+    it("cuts the section at its share of the file and says so", async () => {
+        for (let index = 0; index < 25; index += 1) {
+            await insertPreset(USER, `big-${String(index)}`, "p".repeat(90_000));
+        }
+
+        await store("systemPromptPresets");
+
+        const { cut, rows } = stored("systemPromptPresets");
+
+        expect(cut).toBe(true);
+        expect(rows.length).toBeGreaterThan(15);
+        expect(rows.length).toBeLessThan(25);
+    });
+
+    it("stores nothing for a person with none", async () => {
+        await insertPreset(OTHER, "other-persons-preset");
+
+        await expect(store("systemPromptPresets")).resolves.toStrictEqual({ stored: false });
+        expect([...objects.keys()]).toStrictEqual([]);
+    });
+});
+
+describe("the thread variables section", () => {
+    it("stores the values typed into the person's chats, never an admin's marks, and cuts a very long list", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadVariables", {
+                threadId: "chat-1",
+                updatedAt: 5,
+                userId: USER,
+                variables: [{ name: "client", value: "Ada Lovelace" }],
+                variablesByImpersonator: ["ADMIN-MARK-SENTINEL"],
+            });
+            await ctx.db.insert("threadVariables", {
+                threadId: "chat-2",
+                updatedAt: 6,
+                userId: USER,
+                variables: Array.from({ length: 150 }, (_unused, index) => {
+                    return { name: `v_${String(index)}`, value: "x".repeat(20_000) };
+                }),
+            });
+            await ctx.db.insert("threadVariables", {
+                threadId: "chat-3",
+                updatedAt: 7,
+                userId: OTHER,
+                variables: [{ name: "client", value: "OTHER-PERSON-SENTINEL" }],
+            });
+        });
+
+        await expect(store("threadVariables")).resolves.toStrictEqual({ stored: true });
+
+        const { rows } = stored("threadVariables");
+        const text = objects.get(keyOf("threadVariables")) ?? "";
+
+        expect(rows.map((row) => row["threadId"]).toSorted(byText)).toStrictEqual(["chat-1", "chat-2"]);
+        expect(rows.find((row) => row["threadId"] === "chat-1")).toStrictEqual({
+            threadId: "chat-1",
+            updatedAt: 5,
+            variables: [{ name: "client", value: "Ada Lovelace" }],
+        });
+        expect(rows.find((row) => row["threadId"] === "chat-2")).toMatchObject({ truncated: ["variables"] });
+        // Every entry is still there, each value cut to the same share: the row's own bytes were the only limit.
+        expect(rows.find((row) => row["threadId"] === "chat-2")?.["variables"]).toHaveLength(150);
+        expect(text).not.toContain("ADMIN-MARK-SENTINEL");
+        expect(text).not.toContain("OTHER-PERSON-SENTINEL");
+        expect(text).not.toContain(USER);
+    });
+});
+
+describe("the thread variables section and values that fit", () => {
+    it("keeps whole a hundred values of 300 characters, and one of 5,000 beside 29 short ones, with nothing marked as cut", async () => {
+        const hundred = Array.from({ length: 100 }, (_unused, index) => {
+            return { name: `v_${String(index)}`, value: "v".repeat(300) };
+        });
+        const mixed = [
+            ...Array.from({ length: 29 }, (_unused, index) => {
+                return { name: `s_${String(index)}`, value: "short" };
+            }),
+            { name: "long", value: "L".repeat(5000) },
+        ];
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadVariables", { threadId: "chat-hundred", updatedAt: 1, userId: USER, variables: hundred });
+            await ctx.db.insert("threadVariables", { threadId: "chat-mixed", updatedAt: 2, userId: USER, variables: mixed });
+        });
+        await store("threadVariables");
+
+        const { rows } = stored("threadVariables");
+
+        expect(rows.find((row) => row["threadId"] === "chat-hundred")).toStrictEqual({ threadId: "chat-hundred", updatedAt: 1, variables: hundred });
+        expect(rows.find((row) => row["threadId"] === "chat-mixed")).toStrictEqual({ threadId: "chat-mixed", updatedAt: 2, variables: mixed });
+    });
+});
+
+describe("the default variables section", () => {
+    it("stores the person's defaults for every space, never the write id or an admin's marks, and no one else's", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("userVariableDefaults", {
+                updatedAt: 1,
+                userId: USER,
+                variables: [{ name: "brand", value: "Acme" }],
+                variablesByImpersonator: ["ADMIN-MARK-SENTINEL"],
+                writeId: "WRITE-ID-SENTINEL",
+            });
+            await ctx.db.insert("userVariableDefaults", {
+                organizationId: "org-1",
+                updatedAt: 2,
+                userId: USER,
+                variables: [{ name: "brand", value: "Acme Org" }],
+            });
+            await ctx.db.insert("userVariableDefaults", { updatedAt: 3, userId: OTHER, variables: [{ name: "brand", value: "OTHER-PERSON-SENTINEL" }] });
+        });
+
+        await expect(store("userVariableDefaults")).resolves.toStrictEqual({ stored: true });
+
+        const { rows } = stored("userVariableDefaults");
+        const text = objects.get(keyOf("userVariableDefaults")) ?? "";
+
+        expect(rows).toHaveLength(2);
+        expect(rows).toContainEqual({ updatedAt: 1, variables: [{ name: "brand", value: "Acme" }] });
+        expect(rows).toContainEqual({ organizationId: "org-1", updatedAt: 2, variables: [{ name: "brand", value: "Acme Org" }] });
+
+        for (const sentinel of ["ADMIN-MARK-SENTINEL", "WRITE-ID-SENTINEL", "OTHER-PERSON-SENTINEL", USER]) {
+            expect(text).not.toContain(sentinel);
+        }
+    });
+});
+
+describe("storing a section", () => {
+    it("refuses a key outside the person's own export prefix, before it reads or stores anything", async () => {
+        await insertPreset(USER, "mine");
+
+        await expect(store("systemPromptPresets", keyOf("systemPromptPresets", OTHER))).rejects.toThrow("own export prefix");
+        expect([...objects.keys()]).toStrictEqual([]);
+    });
+
+    it("refuses a section it does not know", async () => {
+        await expect(store("apikey")).rejects.toThrow("Unknown export section");
+    });
+
+    it("stores nothing once the run has stopped, and deletes its object again when the run stopped during the write", async () => {
+        await insertPreset(USER, "mine");
+
+        stops = [true];
+        await expect(store("systemPromptPresets")).rejects.toThrow("The export has stopped");
+        expect([...objects.keys()]).toStrictEqual([]);
+
+        stops = [false, true];
+        await expect(store("systemPromptPresets")).rejects.toThrow("The export has stopped");
+        expect([...objects.keys()]).toStrictEqual([]);
+    });
+});
+
+describe("the identity sections", () => {
+    /** The person's account, with an address as a person types one: the invitations are matched on it trimmed and in lower case. */
+    const insertAccount = async (): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert(
+                "user",
+                { _id: USER, createdAt: 1, email: " Dana@Example.com ", emailVerified: true, name: "Dana", updatedAt: 1 },
+                { allowExplicitId: true },
+            );
+        });
+    };
+
+    const text = (section: RecordSection): string => objects.get(keyOf(section)) ?? "";
+
+    it("stores the API keys' metadata, every key of more than a page, and never a key, its start or anything free-form", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 30; index += 1) {
+                await ctx.db.insert("apikey", {
+                    configId: "CONFIG-SENTINEL",
+                    createdAt: 1,
+                    enabled: true,
+                    key: `KEY-SECRET-SENTINEL-${String(index)}`,
+                    metadata: "METADATA-SENTINEL",
+                    name: `key ${String(index)}`,
+                    permissions: '{"chat":["read"]}',
+                    prefix: "neo_",
+                    referenceId: USER,
+                    requestCount: index,
+                    start: "START-SENTINEL",
+                    updatedAt: 2,
+                });
+            }
+
+            await ctx.db.insert("apikey", {
+                configId: "c",
+                createdAt: 1,
+                key: "OTHER-PERSON-KEY-SENTINEL",
+                name: "OTHER-PERSON-SENTINEL",
+                referenceId: OTHER,
+                updatedAt: 1,
+            });
+        });
+
+        await expect(store("apiKeys")).resolves.toStrictEqual({ stored: true });
+
+        const { cut, rows } = stored("apiKeys");
+
+        expect(cut).toBe(false);
+        expect(rows).toHaveLength(30);
+        expect(new Set(rows.map((row) => row["id"])).size).toBe(30);
+        expect(rows[0]).toMatchObject({ createdAt: 1, enabled: true, permissions: '{"chat":["read"]}', prefix: "neo_", updatedAt: 2 });
+
+        for (const row of rows) {
+            expect(
+                Object.keys(row).every((key) => ["createdAt", "enabled", "id", "name", "permissions", "prefix", "requestCount", "updatedAt"].includes(key)),
+            ).toBe(true);
+        }
+
+        for (const sentinel of ["KEY-SECRET-SENTINEL", "START-SENTINEL", "METADATA-SENTINEL", "CONFIG-SENTINEL", "OTHER-PERSON", USER]) {
+            expect(text("apiKeys")).not.toContain(sentinel);
+        }
+    });
+
+    it("stores the person's team memberships, and neither the membership key nor anyone else's", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("teamMember", { createdAt: 5, membershipKey: "MEMBERSHIP-KEY-SENTINEL", role: "admin", teamId: "team-1", userId: USER });
+            await ctx.db.insert("teamMember", { createdAt: 6, role: "member", teamId: "team-1", userId: OTHER });
+        });
+
+        await store("teamMemberships");
+
+        const { rows } = stored("teamMemberships");
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ createdAt: 5, role: "admin", teamId: "team-1" });
+        expect(Object.keys(rows[0]!).toSorted(byText)).toStrictEqual(["createdAt", "id", "role", "teamId"]);
+        expect(text("teamMemberships")).not.toContain("MEMBERSHIP-KEY-SENTINEL");
+        expect(text("teamMemberships")).not.toContain(OTHER);
+    });
+
+    it("stores the organization invitations sent to the person's address, matched as the erasure matches them, without who sent them or the address", async () => {
+        await insertAccount();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("invitation", {
+                createdAt: 1,
+                email: "dana@example.com",
+                expiresAt: 9,
+                inviterId: "INVITER-SENTINEL",
+                organizationId: "org-1",
+                role: "member",
+                status: "pending",
+                teamId: "team-9",
+            });
+            await ctx.db.insert("invitation", {
+                createdAt: 2,
+                email: "other@example.com",
+                expiresAt: 9,
+                inviterId: "x",
+                organizationId: "org-1",
+                status: "pending",
+            });
+            await ctx.db.insert("invitation", {
+                createdAt: 3,
+                email: "third-party@example.com",
+                expiresAt: 9,
+                inviterId: USER,
+                organizationId: "org-2",
+                status: "pending",
+            });
+        });
+
+        await expect(store("organizationInvitations")).resolves.toStrictEqual({ stored: true });
+
+        const { rows } = stored("organizationInvitations");
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ createdAt: 1, expiresAt: 9, organizationId: "org-1", role: "member", status: "pending", teamId: "team-9" });
+
+        // The one the person sent names someone else's address, and the one received names the sender: neither is exported.
+        for (const sentinel of ["INVITER-SENTINEL", "dana@example.com", "other@example.com", "third-party@example.com", "org-2", USER]) {
+            expect(text("organizationInvitations").toLowerCase()).not.toContain(sentinel.toLowerCase());
+        }
+    });
+
+    it("stores the sign-up invitations sent to the person's address, without the token or who sent them", async () => {
+        await insertAccount();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("signUpInvitation", {
+                acceptedAt: 7,
+                createdAt: 1,
+                email: "dana@example.com",
+                expiresAt: 9,
+                invitedBy: "INVITER-SENTINEL",
+                tokenHash: "TOKEN-SENTINEL",
+            });
+            await ctx.db.insert("signUpInvitation", {
+                createdAt: 1,
+                email: "other@example.com",
+                expiresAt: 9,
+                invitedBy: USER,
+                tokenHash: "OTHER-TOKEN-SENTINEL",
+            });
+        });
+
+        await store("signUpInvitations");
+
+        const { rows } = stored("signUpInvitations");
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ acceptedAt: 7, createdAt: 1, expiresAt: 9 });
+
+        for (const sentinel of ["INVITER-SENTINEL", "TOKEN-SENTINEL", "dana@example.com", "other@example.com"]) {
+            expect(text("signUpInvitations")).not.toContain(sentinel);
+        }
+    });
+
+    it("stores nothing for an account with no address, and for one that does not exist", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("invitation", { createdAt: 1, email: "", expiresAt: 9, inviterId: "x", organizationId: "org-1", status: "pending" });
+        });
+
+        await expect(store("organizationInvitations")).resolves.toStrictEqual({ stored: false });
+        await expect(store("signUpInvitations")).resolves.toStrictEqual({ stored: false });
+    });
+
+    it("stores the page invites the person made and the ones they accepted, each without the other side, the owner or the token", async () => {
+        const pageId = await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("pages", {
+                    content: "c",
+                    contentRevision: 0,
+                    createdAt: 1,
+                    order: 1,
+                    revision: 0,
+                    searchText: "c",
+                    title: "P",
+                    updatedAt: 1,
+                    userId: USER,
+                }),
+        );
+
+        await harness.run(async (ctx: any) => {
+            // Made by the person; accepted by someone else.
+            await ctx.db.insert("pageInvites", {
+                acceptedAt: 5,
+                acceptedBy: "ACCEPTOR-SENTINEL",
+                createdAt: 1,
+                expiresAt: 9,
+                ownerId: "OWNER-SENTINEL",
+                pageId,
+                permission: "write",
+                status: "accepted",
+                tokenHash: "TOKEN-SENTINEL",
+                userId: USER,
+            });
+            // Made by someone else; accepted by the person.
+            await ctx.db.insert("pageInvites", {
+                acceptedAs: "ACCEPTED-AS-SENTINEL",
+                acceptedAt: 6,
+                acceptedBy: USER,
+                createdAt: 2,
+                expiresAt: 9,
+                ownerId: OTHER,
+                pageId,
+                permission: "read",
+                status: "accepted",
+                tokenHash: "OTHER-TOKEN-SENTINEL",
+                userId: "INVITER-SENTINEL",
+            });
+            // Neither made nor accepted by the person.
+            await ctx.db.insert("pageInvites", {
+                createdAt: 3,
+                expiresAt: 9,
+                pageId,
+                permission: "read",
+                status: "pending",
+                tokenHash: "STRANGER-TOKEN-SENTINEL",
+                userId: OTHER,
+            });
+        });
+
+        await store("pageInvitesSent");
+        await store("pageInvitesAccepted");
+
+        const sent = stored("pageInvitesSent").rows;
+        const accepted = stored("pageInvitesAccepted").rows;
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({ acceptedAt: 5, createdAt: 1, expiresAt: 9, pageId, permission: "write", status: "accepted" });
+        expect(accepted).toHaveLength(1);
+        expect(accepted[0]).toMatchObject({ acceptedAt: 6, createdAt: 2, expiresAt: 9, pageId, permission: "read", status: "accepted" });
+
+        for (const section of ["pageInvitesSent", "pageInvitesAccepted"] as const) {
+            for (const sentinel of ["ACCEPTOR-SENTINEL", "OWNER-SENTINEL", "TOKEN-SENTINEL", "ACCEPTED-AS-SENTINEL", "INVITER-SENTINEL", OTHER, USER]) {
+                expect(text(section)).not.toContain(sentinel);
+            }
+        }
+    });
+});

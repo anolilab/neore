@@ -1,10 +1,14 @@
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { spawn as nodeSpawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 import { SAMPLE_RATE } from "./channels.js";
 import type { Language } from "./settings.js";
 import { isLanguage } from "./settings.js";
 import { wavBytes } from "./wav.js";
+import { normalizeWords, WORD_JOINER } from "./words.js";
 
 /** Waiting for text after the audio is in: model load is mostly done by then, so this covers only the decode. */
 const TRANSCRIBE_TIMEOUT_MS = 120_000;
@@ -61,7 +65,46 @@ export interface RecognizerOptions {
     modelPath: string;
     spawn?: (command: string, args: ReadonlyArray<string>, options: SpawnOptions) => ChildProcess;
     timeoutMs?: number;
+
+    /**
+     * The person's own words, which the helper is primed with (its initial prompt). They never reach its command line, which other accounts
+     * on the computer can read: they go in a response file in `cwd`, which must be a private folder, removed when the helper has ended.
+     * Cleaned again here (`normalizeWords`), since the text ends up in the helper's input.
+     */
+    words?: ReadonlyArray<string>;
 }
+
+const REMOVE_RETRY_MS = 100;
+const LINE_BREAK_ANYWHERE = /[\n\r]/u;
+/** A response file the helper reads its arguments from (`@name`): one argument per line. Its name is random; `sweepPromptFiles` removes leftovers. */
+const PROMPT_FILE = /^prompt-[0-9a-f]{32}\.args$/u;
+
+/**
+ * Removes a file and never throws. Where Windows holds it for a moment (a scanner) it tries again a few times, a little later and without
+ * waiting here (`rmSync`'s own retries need `recursive`, which could remove a folder of that name); one still held is swept at the next start.
+ */
+const removeQuietly = (file: string, retries = 3): void => {
+    try {
+        rmSync(file, { force: true });
+    } catch {
+        if (retries > 0) {
+            setTimeout(removeQuietly, REMOVE_RETRY_MS, file, retries - 1).unref();
+        }
+    }
+};
+
+/** Removes the response files an earlier run left behind (the app was killed while a helper was running). */
+export const sweepPromptFiles = (directory: string): void => {
+    try {
+        for (const name of readdirSync(directory)) {
+            if (PROMPT_FILE.test(name)) {
+                removeQuietly(path.join(directory, name));
+            }
+        }
+    } catch {
+        // No folder yet, or not readable: there is nothing of ours to remove.
+    }
+};
 
 /** The timestamps the helper prints before each segment. */
 const TIMESTAMP = /^\[\d+:\d{2}:\d{2}\.\d{3} --> \d+:\d{2}:\d{2}\.\d{3}\]\s*/u;
@@ -86,6 +129,69 @@ export const parseTranscript = (output: string): Transcript => {
         .filter((line) => line !== "" && !ANNOTATION.test(line));
 
     return { segments, text: segments.join(" ") };
+};
+
+/**
+ * The model's path relative to `cwd` when it lies inside it, else as it is. The helper checks that the model exists with the Windows
+ * code page, before it reads the path as UTF-8, so an absolute path under a profile folder with non-ASCII letters is "not found"; the
+ * model's own name is ASCII and the folder it runs in is `cwd`.
+ */
+const relativeModelPath = (cwd: string, modelPath: string): string => {
+    const relative = path.relative(cwd, modelPath);
+
+    return relative === "" || relative.startsWith("..") || path.isAbsolute(relative) ? modelPath : relative;
+};
+
+/**
+ * Writes the arguments to a new owner-only file in `cwd` and returns its name (relative to `cwd`, which the helper runs in: a path with
+ * non-ASCII letters in a profile folder would not open on Windows). The helper reads a lone `@file` argument as its argument list, one
+ * per line, so a line break in any of them would split it: the words have none, and a model path with one is refused.
+ */
+const writePromptFile = (cwd: string, lines: ReadonlyArray<string>): { name: string; remove: () => void } => {
+    if (lines.some((line) => LINE_BREAK_ANYWHERE.test(line))) {
+        throw new RecognizerError("unavailable", "The speech engine could not be started");
+    }
+
+    const name = `prompt-${randomBytes(16).toString("hex")}.args`;
+    const file = path.join(cwd, name);
+
+    try {
+        writeFileSync(file, `${lines.join("\n")}\n`, { flag: "wx", mode: 0o600 });
+    } catch (error) {
+        removeQuietly(file);
+
+        throw new RecognizerError("unavailable", "The speech engine could not be started", String((error as NodeJS.ErrnoException).code ?? "write failed"));
+    }
+
+    return { name, remove: () => removeQuietly(file) };
+};
+
+const NOT_LETTERS = /[^\p{L}\p{N}]+/gu;
+const spelled = (text: string): string => text.toLowerCase().replaceAll(NOT_LETTERS, " ").trim();
+
+/** Below this level (a hundredth of full scale, about -40 dB) a clip is room noise: nobody spoke. */
+const SILENCE_RMS = 0.01 * 32_768;
+
+const isNearSilent = (pcm: Buffer): boolean => {
+    const samples = Math.floor(pcm.length / 2);
+    let energy = 0;
+
+    for (let index = 0; index < samples; index += 1) {
+        energy += pcm.readInt16LE(index * 2) ** 2;
+    }
+
+    return samples === 0 || Math.sqrt(energy / samples) < SILENCE_RMS;
+};
+
+/**
+ * On a silent clip the engine can say its own prompt back; a segment that is the person's words and nothing else is dropped then. When
+ * somebody did speak, such a segment is what they said ("Kubernetes." for a prompt of "Kubernetes"), so it stays.
+ */
+const withoutPrompt = (transcript: Transcript, prompt: string): Transcript => {
+    const echo = spelled(prompt);
+    const segments = transcript.segments.filter((segment) => spelled(segment) !== echo);
+
+    return segments.length === transcript.segments.length ? transcript : { segments, text: segments.join(" ") };
 };
 
 const helperEnvironment = (): NodeJS.ProcessEnv => {
@@ -113,13 +219,27 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
     const spawn = options.spawn ?? nodeSpawn;
     const timeoutMs = options.timeoutMs ?? TRANSCRIBE_TIMEOUT_MS;
     // `-l`: the default is English, which would turn other languages into English, so it is always given (`auto` detects).
-    const args = [...options.helper.args, "-m", options.modelPath, "-f", "-", ...OUTPUT_ARGUMENTS, "-np", "-l", options.language];
-    const child = spawn(options.helper.command, args, {
-        cwd: options.cwd,
-        env: helperEnvironment(),
-        stdio: ["pipe", "pipe", "pipe"],
-        windowsHide: true,
-    });
+    const helperArguments = ["-m", relativeModelPath(options.cwd, options.modelPath), "-f", "-", ...OUTPUT_ARGUMENTS, "-np", "-l", options.language];
+    const words = normalizeWords(options.words);
+    const prompt = words.length === 0 ? undefined : words.join(WORD_JOINER);
+    // Nothing is passed for an empty list.
+    const promptFile = prompt === undefined ? undefined : writePromptFile(options.cwd, [...helperArguments, "--prompt", prompt]);
+    const args = [...options.helper.args, ...promptFile === undefined ? helperArguments : [`@${promptFile.name}`]];
+    let child: ChildProcess;
+
+    try {
+        child = spawn(options.helper.command, args, {
+            cwd: options.cwd,
+            env: helperEnvironment(),
+            stdio: ["pipe", "pipe", "pipe"],
+            windowsHide: true,
+        });
+    } catch (error) {
+        promptFile?.remove();
+
+        throw error;
+    }
+
     const stdout: Buffer[] = [];
     let stdoutBytes = 0;
     let stderrTail = "";
@@ -139,14 +259,18 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
 
         ended = outcome;
 
-        if (outcome !== "clean" && !transcribing) {
-            for (const listener of earlyExitListeners) {
-                listener(outcome);
+        try {
+            if (outcome !== "clean" && !transcribing) {
+                for (const listener of earlyExitListeners) {
+                    listener(outcome);
+                }
             }
-        }
 
-        for (const listener of endedListeners) {
-            listener();
+            for (const listener of endedListeners) {
+                listener();
+            }
+        } finally {
+            promptFile?.remove();
         }
     };
 
@@ -165,6 +289,11 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
         stdout.push(chunk);
     });
     child.stderr?.on("data", (chunk: Buffer) => {
+        // With the person's words in use the helper's own text is not kept: it can print them back (its usage text shows the prompt).
+        if (promptFile !== undefined) {
+            return;
+        }
+
         stderrTail = (stderrTail + chunk.toString("utf8")).slice(-STDERR_TAIL_BYTES);
     });
     child.once("error", (error: NodeJS.ErrnoException) => {
@@ -233,7 +362,9 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
             throw later;
         }
 
-        return parseTranscript(Buffer.concat(stdout).toString("utf8"));
+        const transcript = parseTranscript(Buffer.concat(stdout).toString("utf8"));
+
+        return prompt !== undefined && isNearSilent(pcm) ? withoutPrompt(transcript, prompt) : transcript;
     };
 
     return {

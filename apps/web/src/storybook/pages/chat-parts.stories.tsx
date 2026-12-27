@@ -10,7 +10,7 @@ import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
-import { assistantMessage, chatFixtures, STREAM_ID, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
+import { assistantMessage, chatFixtures, STREAM_ID, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { OWNER } from "@/storybook/fixtures/owner";
 import { shellFixtures } from "@/storybook/fixtures/shell";
@@ -704,5 +704,134 @@ export const ModelPickerOpen: Story = {
         await userEvent.click(await screen.findByRole("button", { name: "All models" }, PAGE_WAIT));
         // The name is also on the composer's model button: wait for the picker's own option.
         await expect(await screen.findByRole("option", { name: /Claude Sonnet 4\.5/ }, PAGE_WAIT)).toBeInTheDocument();
+    },
+};
+
+/**
+ * Every card a reply can end up with, opened: a tool call that ran unasked, code that ran, the files and the secret it left, the questions the
+ * agent asked and its usage limit. None of them is message text, so none takes the spacing and bullets of a Markdown reply.
+ */
+export const CardsInAReply: Story = {
+    play: async ({ canvas }) => {
+        for (const name of ["searchDocs", "Python"]) {
+            await userEvent.click(await canvas.findByRole("button", { name }, PAGE_WAIT));
+        }
+
+        const questions = await canvas.findByRole("list", { name: "Questions the agent asked" }, PAGE_WAIT);
+
+        await expect(getComputedStyle(questions).listStyleType).toBe("none");
+        await expect(getComputedStyle(questions).paddingInlineStart).toBe("0px");
+        await canvas.findByRole("button", { name: "Switch agent" }, PAGE_WAIT);
+    },
+    parameters: withMessages(
+        [
+            userMessage("Sum the invoices and make a deploy token.", 0),
+            {
+                ...reply("The total is 1,240.50, and the token is ready. What I looked at:\n\n- the invoices of October\n- the rounding rules", 0, [
+                    {
+                        callProviderMetadata: { neore: { autoApproval: { by: "quick-check", reason: "It only reads a public docs page." } } },
+                        input: { query: "rounding rules" },
+                        output: { results: ["Round once, at the end"] },
+                        state: "output-available",
+                        toolCallId: "call_cards_search",
+                        type: "tool-searchDocs",
+                    },
+                    {
+                        input: { code: "print(total)" },
+                        output: {
+                            files: [{ mediaType: "text/csv", name: "totals.csv", size: 2048, url: "https://files.example.com/totals.csv" }],
+                            results: [],
+                            skippedFiles: [{ name: "raw-export.bin", reason: "too-large" }],
+                            stderr: "",
+                            stdout: "1240.5",
+                        },
+                        state: "output-available",
+                        toolCallId: "call_cards_code",
+                        type: "tool-codeExecution",
+                    },
+                    {
+                        input: { file: "token.txt", name: "Deploy token", note: "For the staging deploy" },
+                        output: { expiresAt: ago(-20 * HOUR), id: "sent_secret_cards", status: "sent" },
+                        state: "output-available",
+                        toolCallId: "call_cards_secret",
+                        type: "tool-sendSecret",
+                    },
+                ]),
+                hostQuestions: [
+                    { answers: [{ question: "Which currency?", selected: ["Euro"] }], message: "Before I sum them up", requestId: "q1", state: "answered" },
+                    { message: "Should refunds count?", requestId: "q2", state: "expired" },
+                ],
+                usageLimit: { resetAt: ago(-2 * HOUR) },
+            } as ChatMessage,
+        ],
+        lunora(api.chat.sent_secrets.getSentSecret, { expiresAt: ago(-20 * HOUR), status: "ready" }),
+        lunora(api.acp.usage_limit_offer.getUsageLimitOffer, {
+            agentKey: "claude-code",
+            agentLabel: "Claude Code",
+            deviceId: "device_nova",
+            folderId: "folder_billing",
+            kind: "switch",
+        }),
+        lunora(api.devices.functions.listDevices, []),
+        lunora(api.chat.composite.getResumableThreadIds, { complete: true, threadIds: [] }),
+        lunora(api.chat.sharing.listThreadsSharedWithMe, { continueCursor: null, isDone: true, page: [] }),
+    ),
+};
+
+/** A coding agent at work: its plan and its tool calls, live under the reply being written. */
+export const AgentAtWork: Story = {
+    parameters: {
+        // The host composer's textarea carries `role="combobox"` (axe `aria-allowed-role`), as in `HostThreadHeader`. Axe checks the messages.
+        a11y: { context: { include: [".message-list"] } },
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({
+                        activeStream: { hostState: "running" },
+                        messages: [userMessage("Fix the rounding and test it.", 0)],
+                        streamBody: () =>
+                            ({
+                                hostActivity: {
+                                    plan: [
+                                        { content: "Read the rounding code", priority: "high", status: "completed" },
+                                        { content: "Write a failing test", priority: "high", status: "in_progress" },
+                                        { content: "Update the docs", priority: "low", status: "pending" },
+                                    ],
+                                    tools: [
+                                        {
+                                            exit: { code: 1 },
+                                            id: "t1",
+                                            output: "FAIL src/billing/invoice.test.ts",
+                                            status: "failed",
+                                            title: "pnpm test",
+                                            toolKind: "execute",
+                                        },
+                                        { id: "t2", status: "in_progress", title: "Edit src/billing/invoice.ts", toolKind: "edit" },
+                                    ],
+                                },
+                                reasoning: "",
+                                status: "streaming",
+                                text: "The test fails as expected.",
+                            }) as never,
+                        thread: thread({ _id: THREAD_IDS.main, runner: "host", title: "Fix the rounding" } as Parameters<typeof thread>[0]),
+                    }),
+                    lunora(api.acp.functions.getHostSession, null),
+                    lunora(api.acp.functions.getThreadCapabilities, null),
+                    lunora(api.acp.handoff.getHandoffWork, null),
+                    lunora(api.devices.functions.listDevices, []),
+                    lunora(api.chat.composite.getResumableThreadIds, { complete: true, threadIds: [] }),
+                    lunora(api.chat.sharing.listThreadsSharedWithMe, { continueCursor: null, isDone: true, page: [] }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        const calls = within(await canvas.findByRole("region", { name: "The agent's tool calls" }, PAGE_WAIT)).getByRole("list");
+
+        await expect(getComputedStyle(calls).listStyleType).toBe("none");
+        await expect(getComputedStyle(calls).paddingInlineStart).toBe("0px");
     },
 };

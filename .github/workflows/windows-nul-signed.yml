@@ -1,0 +1,830 @@
+# The NUL step of the Windows confinement (`neore-host windows-allow-nul`, `windows-deny-nul`, `windows-nul-status`; `--persist`
+# adds a copy of the host and a boot task), run with an Authenticode-SIGNED `neore-host.exe` on a hosted Windows runner.
+#
+# Why: on one Windows 11 guest an UNSIGNED release build was flagged by Defender as `Behavior:Win32/Persistence.A!ml` (the program,
+# the boot task and its registry key) and quarantined; it did not reproduce later. `docs/agents/windows-confinement.md` ("E: the
+# NUL entry") says `--persist` needs a signed build and a run on a managed computer before anyone is offered it. This workflow
+# produces the signed half of that evidence. A hosted runner is not a managed computer: a pass here does not replace that run.
+#
+# Manual only (`workflow_dispatch`), never on a push, a pull request or a schedule:
+#
+#   gh workflow run windows-nul-signed.yml -f sign=true -f persist=false
+#
+# Jobs: `build` (the release host the way `apps/desktop/scripts/host-bundle.mjs` builds it), `sign` (only with `sign=true`; the
+# protected environment `windows-signing` holds the certificate, nothing else in this file can read a secret) and `test` (the
+# steps on a runner, the Defender state and detections written to the job summary).
+#
+# WHAT THE OWNER MUST SET UP BY HAND, once (nothing here creates or fills them):
+#   - the environment `windows-signing` (Settings > Environments), with required reviewers, restricted to the branches that
+#     may sign;
+#   - in that environment, the secrets `WINDOWS_SIGNING_CERT_BASE64` (the .pfx, base64) and `WINDOWS_SIGNING_CERT_PASSWORD`
+#     (its password). With either empty the `sign` job fails and says so in its summary; it never falls back to an unsigned file.
+# `TIMESTAMP_URL` below is the RFC 3161 timestamp server; change it here if the certificate's issuer names another.
+#
+# Detail and how to read a result: docs/agents/windows-confinement.md, "Running the NUL step with a signed build".
+
+name: "Windows NUL step (signed build)"
+
+on: # yamllint disable-line rule:truthy
+    workflow_dispatch:
+        inputs:
+            ref:
+                description: "Branch, tag or 40-hex commit SHA to build and test"
+                required: false
+                default: "main"
+                type: "string"
+            persist:
+                description: "Also run --persist (a copy of the host and a boot task) and the unsigned control of the suite"
+                required: false
+                default: false
+                type: "boolean"
+            sign:
+                description: "Sign the build (needs the windows-signing environment); false tests the unsigned build as a control"
+                required: false
+                default: true
+                type: "boolean"
+
+# One run at a time: the NUL device, the boot task and the signing certificate are all shared state of a runner pair.
+concurrency:
+    group: "windows-nul-signed"
+    cancel-in-progress: false
+
+permissions:
+    contents: "read"
+
+env:
+    # RFC 3161 timestamp server for `signtool /tr`.
+    TIMESTAMP_URL: "http://timestamp.digicert.com"
+
+defaults:
+    run:
+        shell: "pwsh"
+
+jobs:
+    build:
+        name: "Build the Windows host (x64)"
+        runs-on: "windows-latest"
+        timeout-minutes: 60
+        outputs:
+            sha: "${{ steps.resolve.outputs.sha }}"
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            # The value is only ever read from the environment: a branch or tag name, or a full SHA, and nothing that git or a
+            # shell could take for an option or a second word.
+            - name: "Check the ref"
+              env:
+                  REF: "${{ inputs.ref }}"
+              run: |
+                  if ($env:REF -notmatch '^([0-9a-fA-F]{40}|[A-Za-z0-9][A-Za-z0-9._/-]{0,199})$' -or $env:REF -match '\.\.|//|/$|\.$|\.lock$') {
+                      Write-Output '::error title=Invalid ref::ref must be a plain branch name, a tag name or a 40-digit commit SHA'
+                      exit 1
+                  }
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  ref: "${{ inputs.ref }}"
+                  persist-credentials: false
+
+            - name: "Resolve the commit"
+              id: "resolve"
+              run: |
+                  $sha = (git rev-parse HEAD).Trim()
+                  if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') { throw 'could not resolve the commit' }
+                  Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "sha=$sha" -Encoding utf8
+
+            - name: "Install Rust (stable)"
+              timeout-minutes: 10
+              uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
+              with:
+                  toolchain: "stable"
+
+            # No Rust build cache here, as in desktop.yml's `host` job: what this job builds is what gets signed.
+            # The runner's own Node runs the script (it uses nothing but the standard library). It builds with
+            # `--release --locked --no-default-features --features agent`, `+crt-static` from `.cargo/config.toml`, and checks
+            # the import table itself.
+            - name: "Build the host binary"
+              timeout-minutes: 40
+              run: |
+                  node apps/desktop/scripts/host-bundle.mjs build x86_64-pc-windows-msvc
+                  if ($LASTEXITCODE -ne 0) { throw 'host-bundle build failed' }
+
+            - name: "Check the host imports no C runtime DLL"
+              run: |
+                  $built = 'apps/desktop/host-bundle/neore-host-x86_64-pc-windows-msvc.exe'
+                  node apps/desktop/scripts/host-bundle.mjs imports $built
+                  if ($LASTEXITCODE -ne 0) { throw 'the import check failed' }
+                  New-Item -ItemType Directory -Path unsigned -Force | Out-Null
+                  Copy-Item -LiteralPath $built -Destination unsigned/neore-host.exe
+                  $hash = (Get-FileHash -LiteralPath unsigned/neore-host.exe -Algorithm SHA256).Hash
+                  $summary = @(
+                      '### Build'
+                      ''
+                      "- ref: ``$env:REF``"
+                      "- commit: ``$env:SHA``"
+                      "- SHA-256 of the unsigned ``neore-host.exe``: ``$hash``"
+                      '- imports: no C runtime DLL (`host-bundle.mjs imports`)'
+                      ''
+                      'The `sign` job signs exactly this file; check the commit and the hash before approving it.'
+                  ) -join "`n"
+                  Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
+              env:
+                  REF: "${{ inputs.ref }}"
+                  SHA: "${{ steps.resolve.outputs.sha }}"
+
+            - name: "Upload the unsigned host"
+              uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
+              with:
+                  name: "neore-host-unsigned"
+                  if-no-files-found: "error"
+                  retention-days: 7
+                  path: "unsigned/neore-host.exe"
+
+    # The only job with a secret. It checks out nothing: no code of the ref under test runs while the certificate is on the
+    # runner, only this file's own steps on the one file the `build` job made.
+    sign:
+        name: "Sign the host (Authenticode)"
+        if: "inputs.sign"
+        needs: "build"
+        runs-on: "windows-latest"
+        timeout-minutes: 20
+        environment: "windows-signing"
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            - name: "Download the unsigned host"
+              uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
+              with:
+                  name: "neore-host-unsigned"
+                  path: "unsigned"
+
+            # The certificate is decoded into a folder of its own, imported without an exportable key, and the file is deleted
+            # at once. Neither the secret nor the decoded bytes are printed; an `always()` step removes what is left.
+            - name: "Import the signing certificate"
+              id: "import"
+              env:
+                  CERT_B64: "${{ secrets.WINDOWS_SIGNING_CERT_BASE64 }}"
+                  CERT_PASSWORD: "${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}"
+              run: |
+                  if ([string]::IsNullOrWhiteSpace($env:CERT_B64) -or [string]::IsNullOrWhiteSpace($env:CERT_PASSWORD)) {
+                      $missing = @(
+                          '### Signing did not run'
+                          ''
+                          'The environment `windows-signing` has no value for `WINDOWS_SIGNING_CERT_BASE64` or `WINDOWS_SIGNING_CERT_PASSWORD` (or both).'
+                          'The owner has to create the environment (with required reviewers) and add both secrets by hand; nothing in the repository holds them.'
+                          'This job fails on purpose: it does not fall back to the unsigned file. Run with `sign=false` to test the unsigned build as a control.'
+                      ) -join "`n"
+                      Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $missing -Encoding utf8
+                      Write-Output '::error title=Signing secrets missing::WINDOWS_SIGNING_CERT_BASE64 or WINDOWS_SIGNING_CERT_PASSWORD is empty in the windows-signing environment'
+                      exit 1
+                  }
+                  $folder = Join-Path $env:RUNNER_TEMP 'signing'
+                  New-Item -ItemType Directory -Path $folder -Force | Out-Null
+                  $pfx = Join-Path $folder 'certificate.pfx'
+                  try {
+                      [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64.Trim()))
+                  } catch {
+                      Write-Output '::error title=Certificate unreadable::WINDOWS_SIGNING_CERT_BASE64 is not valid base64'
+                      exit 1
+                  }
+                  try {
+                      $password = ConvertTo-SecureString -String $env:CERT_PASSWORD -AsPlainText -Force
+                      $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation 'Cert:\CurrentUser\My' -Password $password)
+                  } catch {
+                      Write-Output '::error title=Certificate not imported::the .pfx could not be opened with WINDOWS_SIGNING_CERT_PASSWORD'
+                      exit 1
+                  } finally {
+                      Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
+                  }
+                  $cert = $imported | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+                  if ($null -eq $cert) {
+                      Write-Output '::error title=No private key::the .pfx holds no certificate with a private key'
+                      exit 1
+                  }
+                  # Written at once, so the always() step can remove this certificate even if a later check fails.
+                  Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "thumbprint=$($cert.Thumbprint)" -Encoding utf8
+                  $codeSigning = @($cert.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' }).Count -gt 0
+                  Write-Output "certificate: $($cert.Subject), thumbprint $($cert.Thumbprint), valid until $($cert.NotAfter.ToString('yyyy-MM-dd')), code signing: $codeSigning"
+                  if (-not $codeSigning) {
+                      Write-Output '::error title=Not a code-signing certificate::the certificate lacks the code-signing key usage'
+                      exit 1
+                  }
+                  if ($cert.NotAfter -lt (Get-Date)) {
+                      Write-Output '::error title=Certificate expired::the signing certificate has expired'
+                      exit 1
+                  }
+
+            # `signtool` is part of the Windows SDK on the image and is not on PATH.
+            - name: "Sign the host"
+              id: "sign"
+              env:
+                  THUMBPRINT: "${{ steps.import.outputs.thumbprint }}"
+              run: |
+                  $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+                      Sort-Object -Property FullName -Descending | Select-Object -First 1
+                  if ($null -eq $signtool) { throw 'signtool.exe was not found under the Windows SDK of this image' }
+                  New-Item -ItemType Directory -Path signed -Force | Out-Null
+                  Copy-Item -LiteralPath unsigned/neore-host.exe -Destination signed/neore-host.exe -Force
+                  $signed = $false
+                  foreach ($attempt in 1..3) {
+                      & $signtool.FullName sign /sha1 $env:THUMBPRINT /fd SHA256 /tr $env:TIMESTAMP_URL /td SHA256 /d 'neore-host (NUL step test)' signed/neore-host.exe
+                      if ($LASTEXITCODE -eq 0) { $signed = $true; break }
+                      Write-Output "signtool sign attempt $attempt failed with exit code $LASTEXITCODE"
+                      Start-Sleep -Seconds 5
+                  }
+                  if (-not $signed) { throw 'signtool sign failed (see the log above; a timestamp server that is down is the usual cause)' }
+
+                  & $signtool.FullName verify /pa /v signed/neore-host.exe
+                  if ($LASTEXITCODE -ne 0) {
+                      throw 'signtool verify /pa failed: the certificate does not chain to a root this runner trusts (a certificate from a public CA does; a self-signed one does not)'
+                  }
+
+                  $signature = Get-AuthenticodeSignature -LiteralPath signed/neore-host.exe
+                  $hash = (Get-FileHash -LiteralPath signed/neore-host.exe -Algorithm SHA256).Hash
+                  $summary = @(
+                      '### Signed host'
+                      ''
+                      "- status: ``$($signature.Status)``"
+                      "- signer: ``$($signature.SignerCertificate.Subject)``"
+                      "- timestamp: ``$($signature.TimeStamperCertificate.Subject)``"
+                      "- SHA-256 of the signed ``neore-host.exe``: ``$hash``"
+                      '- `signtool verify /pa`: passed'
+                  ) -join "`n"
+                  Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
+
+            - name: "Upload the signed host"
+              uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
+              with:
+                  name: "neore-host-signed"
+                  if-no-files-found: "error"
+                  retention-days: 7
+                  path: "signed/neore-host.exe"
+
+            - name: "Remove the certificate from this runner"
+              if: "always()"
+              env:
+                  THUMBPRINT: "${{ steps.import.outputs.thumbprint }}"
+              run: |
+                  Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'signing') -Recurse -Force -ErrorAction SilentlyContinue
+                  if (-not [string]::IsNullOrWhiteSpace($env:THUMBPRINT)) {
+                      Get-ChildItem -Path 'Cert:\CurrentUser\My' | Where-Object { $_.Thumbprint -eq $env:THUMBPRINT } |
+                          Remove-Item -DeleteKey -Force -ErrorAction SilentlyContinue
+                  }
+                  $left = @(Get-ChildItem -Path 'Cert:\CurrentUser\My' | Where-Object { $_.Thumbprint -eq $env:THUMBPRINT }).Count
+                  Write-Output "certificates of this thumbprint left in the store: $left"
+
+    test:
+        name: "Test the NUL step (${{ inputs.sign && 'signed' || 'unsigned control' }})"
+        # A skipped `sign` skips `test` unless this says otherwise; a FAILED `sign` must never fall through to the unsigned file.
+        if: "always() && needs.build.result == 'success' && ((inputs.sign && needs.sign.result == 'success') || (!inputs.sign && needs.sign.result == 'skipped'))"
+        needs: ["build", "sign"]
+        runs-on: "windows-latest"
+        timeout-minutes: 90
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            # The commit the `build` job built, so the tests are the ones of that source.
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  ref: "${{ needs.build.outputs.sha }}"
+                  persist-credentials: false
+
+            - name: "Install Rust (stable)"
+              timeout-minutes: 10
+              uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
+              with:
+                  toolchain: "stable"
+
+            # The cache holds only the test build, which is never signed or shipped.
+            - name: "Cache Rust build"
+              timeout-minutes: 10
+              uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
+              with:
+                  workspaces: "packages/device-core -> target"
+
+            # Built before anything on the machine is touched, so the build is not part of what Defender is watched for.
+            - name: "Build the confinement test binary"
+              timeout-minutes: 45
+              shell: "bash"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features windows-confinement-tests --test winconfine_windows --no-run"
+
+            - name: "Download the host under test"
+              uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
+              with:
+                  name: "${{ inputs.sign && 'neore-host-signed' || 'neore-host-unsigned' }}"
+                  path: "build-under-test"
+
+            # The helpers every later step loads: the NUL device's list read as the program reads it (`GetKernelObjectSecurity`,
+            # DACL only, so the text is comparable with `NulDevice.dacl()`), the host runner, the summary and the Defender queries.
+            - name: "Write the helpers"
+              run: |
+                  New-Item -ItemType Directory -Path logs -Force | Out-Null
+                  $helpers = Join-Path $env:RUNNER_TEMP 'nul-helpers.ps1'
+                  @'
+                  if (-not ('NulDescriptor' -as [type])) {
+                      Add-Type -TypeDefinition @"
+                  using System;
+                  using System.ComponentModel;
+                  using System.Runtime.InteropServices;
+                  public static class NulDescriptor {
+                      [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+                      static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+                      [DllImport("kernel32.dll", SetLastError = true)]
+                      static extern bool CloseHandle(IntPtr handle);
+                      [DllImport("kernel32.dll")]
+                      static extern IntPtr LocalFree(IntPtr memory);
+                      [DllImport("advapi32.dll", SetLastError = true)]
+                      static extern bool GetKernelObjectSecurity(IntPtr handle, uint information, byte[] descriptor, uint length, out uint needed);
+                      [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+                      static extern bool ConvertSecurityDescriptorToStringSecurityDescriptorW(byte[] descriptor, uint revision, uint information, out IntPtr text, IntPtr length);
+                      public static string Read(string path) {
+                          // READ_CONTROL, shared read and write, OPEN_EXISTING.
+                          IntPtr handle = CreateFileW(path, 0x20000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                          if (handle == new IntPtr(-1)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+                          try {
+                              uint needed;
+                              GetKernelObjectSecurity(handle, 4, null, 0, out needed);
+                              if (needed == 0) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+                              byte[] descriptor = new byte[needed];
+                              if (!GetKernelObjectSecurity(handle, 4, descriptor, needed, out needed)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+                              IntPtr text;
+                              if (!ConvertSecurityDescriptorToStringSecurityDescriptorW(descriptor, 1, 4, out text, IntPtr.Zero)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+                              try { return Marshal.PtrToStringUni(text); } finally { LocalFree(text); }
+                          } finally { CloseHandle(handle); }
+                      }
+                  }
+                  "@
+                  }
+
+                  $global:Fence = '```'
+                  $global:TaskName = 'Neore NUL access'
+                  $global:EntryPattern = '\(A;;0x1201bf;;;AC\)'
+
+                  function Add-Summary {
+                      param([string]$Text)
+                      Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $Text -Encoding utf8
+                  }
+
+                  function Add-Block {
+                      param([string]$Title, [string]$Text)
+                      Add-Summary ("**$Title**`n`n" + $global:Fence + "text`n" + $Text + "`n" + $global:Fence + "`n")
+                  }
+
+                  function Read-Nul {
+                      [NulDescriptor]::Read('\\.\NUL')
+                  }
+
+                  # Runs the host under test, keeps its words and exit code in logs/host-commands.log. A program that cannot be started
+                  # (a quarantined file) is code -1 with the system's own message.
+                  function Invoke-Host {
+                      param([string[]]$Arguments = @())
+                      $ErrorActionPreference = 'Continue'
+                      try {
+                          $text = (& $env:HOST_EXE @Arguments 2>&1 | Out-String).Trim()
+                          $code = $LASTEXITCODE
+                      } catch {
+                          $text = "the program could not be started: $($_.Exception.Message)"
+                          $code = -1
+                      }
+                      Add-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'logs/host-commands.log') -Value ("> neore-host " + ($Arguments -join ' ') + "`n[exit $code]`n$text`n") -Encoding utf8
+                      # A step's exit code is that of the last native command it ran: a failing host or schtasks call that was
+                      # checked here must not also fail the step by being the last one.
+                      $global:LASTEXITCODE = 0
+                      [pscustomobject]@{ Code = $code; Output = $text }
+                  }
+
+                  function Test-TaskRegistered {
+                      $ErrorActionPreference = 'Continue'
+                      schtasks.exe /Query /TN $global:TaskName *> $null
+                      $registered = $LASTEXITCODE -eq 0
+                      $global:LASTEXITCODE = 0
+                      $registered
+                  }
+
+                  # What Defender reported since `$Since` (UTC): the threat detections and the operational log's detection events.
+                  function Get-Detections {
+                      param([datetime]$Since)
+                      $found = [System.Collections.Generic.List[string]]::new()
+                      $notes = [System.Collections.Generic.List[string]]::new()
+                      try {
+                          $names = @{}
+                          foreach ($threat in @(Get-MpThreat -ErrorAction Stop)) { $names[[string]$threat.ThreatID] = $threat.ThreatName }
+                          foreach ($detection in @(Get-MpThreatDetection -ErrorAction Stop)) {
+                              if ($detection.InitialDetectionTime.ToUniversalTime() -ge $Since) {
+                                  $found.Add("$($detection.InitialDetectionTime.ToUniversalTime().ToString('o')) threat=$($names[[string]$detection.ThreatID]) process=$($detection.ProcessName) action-succeeded=$($detection.ActionSuccess) resources=$(@($detection.Resources) -join '; ')")
+                              }
+                          }
+                      } catch {
+                          $notes.Add("Get-MpThreatDetection could not be read: $($_.Exception.Message)")
+                      }
+                      try {
+                          $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; Id = 1116, 1117, 1118, 1119; StartTime = $Since.ToLocalTime() } -ErrorAction Stop)
+                          foreach ($record in $events) {
+                              $lines = @(($record.Message -split "`r?`n") | Where-Object { $_ -match 'Name:|Path:|Action|Process Name:|Detection Time:' } | Select-Object -First 8)
+                              $found.Add("event $($record.Id) at $($record.TimeCreated.ToUniversalTime().ToString('o')): " + ($lines -join ' | '))
+                          }
+                      } catch {
+                          if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') {
+                              $notes.Add("the Defender event log could not be read: $($_.Exception.Message)")
+                          }
+                      }
+                      [pscustomobject]@{ Found = @($found); Notes = @($notes) }
+                  }
+
+                  function Add-EnvValue {
+                      param([string]$Name, [string]$Value)
+                      Add-Content -LiteralPath $env:GITHUB_ENV -Value "$Name=$Value" -Encoding utf8
+                  }
+                  '@ | Set-Content -LiteralPath $helpers -Encoding utf8
+                  Add-Content -LiteralPath $env:GITHUB_ENV -Value "NUL_HELPERS=$helpers" -Encoding utf8
+                  # A folder outside the profile folders, which a Tier B container can enter, for the confined git check.
+                  $work = Join-Path $env:SystemDrive 'neore-nul-work'
+                  New-Item -ItemType Directory -Path $work -Force | Out-Null
+                  Add-Content -LiteralPath $env:GITHUB_ENV -Value "NEORE_NUL_GIT_WORK=$work" -Encoding utf8
+
+            # In a folder only administrators can write, as the docs ask for `--persist` (the copy is taken from the program that was
+            # started). The signature is read here, so the log says which bytes were under test.
+            - name: "Install the host under test"
+              env:
+                  SIGNED: "${{ inputs.sign }}"
+              run: |
+                  . $env:NUL_HELPERS
+                  $dir = Join-Path $env:ProgramFiles 'NeoreNulTest'
+                  New-Item -ItemType Directory -Path $dir -Force | Out-Null
+                  $exe = Join-Path $dir 'neore-host.exe'
+                  Copy-Item -LiteralPath 'build-under-test/neore-host.exe' -Destination $exe -Force
+                  Add-EnvValue 'HOST_EXE' $exe
+                  $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+                  $signature = Get-AuthenticodeSignature -LiteralPath $exe
+                  $label = if ($env:SIGNED -eq 'true') { 'SIGNED build' } else { 'UNSIGNED build (the control)' }
+                  Add-Summary '## NUL step on a hosted runner'
+                  Add-Block "Build under test: $label" ("path: $exe`nSHA-256: $hash`nAuthenticode status: $($signature.Status)`nsigner: $($signature.SignerCertificate.Subject)`nsigner thumbprint: $($signature.SignerCertificate.Thumbprint)`ntimestamp by: $($signature.TimeStamperCertificate.Subject)")
+                  if ($env:SIGNED -eq 'true' -and $null -eq $signature.SignerCertificate) { throw 'sign=true, but the file under test carries no signature' }
+                  if ($env:SIGNED -ne 'true' -and $null -ne $signature.SignerCertificate) { throw 'sign=false, but the file under test is signed' }
+
+            - name: "Record the machine and Defender"
+              run: |
+                  . $env:NUL_HELPERS
+                  $version = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+                  $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+                  $machine = @(
+                      "Windows: $($version.ProductName) $($version.DisplayVersion), build $($version.CurrentBuild).$($version.UBR)"
+                      "runner image: $env:ImageOS $env:ImageVersion"
+                      "elevated administrator: $($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
+                  )
+                  $active = $false
+                  $excluded = $false
+                  try {
+                      $status = Get-MpComputerStatus -ErrorAction Stop
+                      $machine += @(
+                          "antimalware client: $($status.AMProductVersion), engine $($status.AMEngineVersion)"
+                          "signatures: $($status.AntivirusSignatureVersion), updated $($status.AntivirusSignatureLastUpdated)"
+                          "antivirus enabled: $($status.AntivirusEnabled)"
+                          "real-time protection: $($status.RealTimeProtectionEnabled)"
+                          "behavior monitor: $($status.BehaviorMonitorEnabled)"
+                          "on-access protection: $($status.OnAccessProtectionEnabled)"
+                          "tamper protection: $($status.IsTamperProtected)"
+                      )
+                      $active = [bool]$status.RealTimeProtectionEnabled -and [bool]$status.BehaviorMonitorEnabled
+                  } catch {
+                      $machine += "Get-MpComputerStatus is not available: $($_.Exception.Message)"
+                  }
+                  try {
+                      $preference = Get-MpPreference -ErrorAction Stop
+                      $paths = @($preference.ExclusionPath | Where-Object { $_ })
+                      $machine += @(
+                          "excluded paths: $($paths -join '; ')"
+                          "excluded processes: $(@($preference.ExclusionProcess | Where-Object { $_ }) -join '; ')"
+                          "excluded extensions: $(@($preference.ExclusionExtension | Where-Object { $_ }) -join '; ')"
+                      )
+                      $dir = Split-Path -Parent $env:HOST_EXE
+                      foreach ($path in $paths) {
+                          $trimmed = $path.TrimEnd('\')
+                          if ($dir -like "$trimmed*" -or $trimmed -match '^[A-Za-z]:$') { $excluded = $true }
+                      }
+                      $machine += "the folder of the host under test is excluded from scanning: $excluded"
+                  } catch {
+                      $machine += "Get-MpPreference is not available: $($_.Exception.Message)"
+                  }
+                  Add-Block 'The machine' ($machine -join "`n")
+                  Set-Content -LiteralPath logs/machine.txt -Value $machine -Encoding utf8
+                  Add-EnvValue 'DEFENDER_ACTIVE' "$active"
+                  Add-EnvValue 'HOST_EXCLUDED' "$excluded"
+                  # Detections are counted from here on: the build and the install above are not part of the run.
+                  Add-EnvValue 'DETECTION_SINCE' ([DateTime]::UtcNow.ToString('o'))
+
+            # The descriptor is the measurement itself (hosted images differ), so it is printed and not asserted; the status shows
+            # whether the entry, the task or the record are there already, which this run then does not touch.
+            - name: "Read the NUL descriptor and status before"
+              run: |
+                  . $env:NUL_HELPERS
+                  $before = Read-Nul
+                  Set-Content -LiteralPath logs/nul-descriptor-before.txt -Value $before -Encoding utf8
+                  Add-Block 'NUL device descriptor, before (DACL)' $before
+                  $status = Invoke-Host @('windows-nul-status')
+                  Add-Block 'windows-nul-status, before' "exit $($status.Code)`n$($status.Output)"
+                  if ($status.Code -ne 0) { throw "windows-nul-status exited $($status.Code) (0 expected)" }
+                  $already = ($before -match $global:EntryPattern) -or ($status.Output -match 'Scheduled task[^\r\n]*: registered') -or ($status.Output -match 'Record of the entry: present')
+                  Add-EnvValue 'NUL_PREEXISTING' $(if ($already) { '1' } else { '0' })
+                  if ($already) {
+                      Add-Summary '> This image already has the NUL entry, its task or its record. This run does not change or remove what it did not make, so the allow, confined, deny and persist steps are skipped.'
+                  }
+
+            # The decision test is run only to read its `DECISION` line; the tier is deliberately NOT asserted (`NEORE_EXPECT_TIER` is
+            # unset). The test's own pass or fail does not matter here.
+            - name: "Read the confinement tier of this runner"
+              timeout-minutes: 15
+              shell: "bash"
+              run: |
+                  set -uo pipefail
+                  mkdir -p logs
+                  cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features windows-confinement-tests --test winconfine_windows -- --exact lifecycle::the_decision_is_reported_and_is_the_one_the_runner_should_have --test-threads=1 --nocapture 2>&1 | tee logs/tier.log
+                  line="$(grep -o -m1 'DECISION .*' logs/tier.log || true)"
+                  case "$line" in
+                      *"is on: Tier A"*) tier="container" ;;
+                      *"is on: Tier B"*) tier="appcontainer" ;;
+                      *"confinement is OFF"*) tier="refused" ;;
+                      *) echo "::error title=Tier unknown::the decision test printed no DECISION line"; exit 1 ;;
+                  esac
+                  echo "TIER=$tier" >> "$GITHUB_ENV"
+                  {
+                      echo "**Confinement tier on this runner: \`$tier\`**"
+                      echo
+                      echo '```text'
+                      echo "$line"
+                      echo '```'
+                      echo
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            - name: "Allow the entry (host under test)"
+              if: "env.NUL_PREEXISTING != '1'"
+              run: |
+                  . $env:NUL_HELPERS
+                  $allow = Invoke-Host @('windows-allow-nul')
+                  Add-Block 'windows-allow-nul' "exit $($allow.Code)`n$($allow.Output)"
+                  if ($allow.Code -ne 0) { throw "windows-allow-nul exited $($allow.Code) (0 expected on an elevated runner: 3 not elevated, 4 a foreign entry, -1 the program could not be started)" }
+                  $during = Read-Nul
+                  Set-Content -LiteralPath logs/nul-descriptor-allowed.txt -Value $during -Encoding utf8
+                  Add-Block 'NUL device descriptor, with the entry' $during
+                  if ($during -notmatch $global:EntryPattern) { throw 'the descriptor has no ALL APPLICATION PACKAGES entry after windows-allow-nul' }
+                  $status = Invoke-Host @('windows-nul-status')
+                  Add-Block 'windows-nul-status, with the entry' "exit $($status.Code)`n$($status.Output)"
+                  if ($status.Code -ne 0 -or $status.Output -notmatch 'NUL device entry[^\r\n]*: present') { throw 'windows-nul-status does not report the entry as present' }
+
+            # `cmd /c "echo hi > nul"` is the first step of the suite's git check, then `git --version`, `init`, `add`, `commit`,
+            # `status`, `log`, all in Tier B. It runs through the test binary built from the same commit (the program under test makes
+            # the entry; the confined shell is the library's). "Could not test" is only the image lacking a tier or access for the
+            # container; git failing with the entry in place is a failure.
+            - name: "Confined checks with the entry (cmd redirect to nul, git)"
+              if: "env.NUL_PREEXISTING != '1'"
+              timeout-minutes: 30
+              shell: "bash"
+              run: |
+                  set -uo pipefail
+                  mkdir -p logs
+                  if [ "$TIER" = "refused" ]; then
+                      echo "**Confined checks: could not test.** This runner decides on neither tier (no process container and no usable AppContainer), so there is nothing to confine a command in." >> "$GITHUB_STEP_SUMMARY"
+                      echo "GIT_CHECK=could-not-test" >> "$GITHUB_ENV"
+                      exit 0
+                  fi
+                  cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features windows-confinement-tests --test winconfine_windows -- --exact nul_access::with_the_entry_a_confined_git_makes_a_repository_and_a_commit --test-threads=1 --nocapture 2>&1 | tee logs/confined-git.log
+                  status="${PIPESTATUS[0]}"
+                  {
+                      echo "**Confined checks, with the entry** (tier \`$TIER\`, test exit $status)"
+                      echo
+                      echo '```text'
+                      grep -E 'rc=|ENTRY in place|MSYS|fatal|/dev/null|SKIPPED|test result|panicked' logs/confined-git.log | head -60
+                      echo '```'
+                      echo
+                  } >> "$GITHUB_STEP_SUMMARY"
+                  if [ "$status" = "0" ] && grep -q 'test result: ok. 1 passed' logs/confined-git.log && ! grep -q 'SKIPPED' logs/confined-git.log; then
+                      echo "GIT_CHECK=passed" >> "$GITHUB_ENV"
+                  elif grep -qE 'could not be opened up for the shell|confinement is OFF|no shell sandbox' logs/confined-git.log; then
+                      echo "**Could not test:** the image cannot give the confined shell access to the work folder or has no sandbox; this is a limit of the runner, not a result about the entry." >> "$GITHUB_STEP_SUMMARY"
+                      echo "GIT_CHECK=could-not-test" >> "$GITHUB_ENV"
+                  else
+                      echo "GIT_CHECK=failed" >> "$GITHUB_ENV"
+                      echo "::error title=Confined git check failed::see logs/confined-git.log; with the entry in place the redirect and git are expected to work in Tier B"
+                      exit 1
+                  fi
+
+            - name: "Deny the entry and compare the descriptor"
+              id: "deny"
+              if: "!cancelled() && env.NUL_PREEXISTING != '1'"
+              run: |
+                  . $env:NUL_HELPERS
+                  $deny = Invoke-Host @('windows-deny-nul')
+                  Add-Block 'windows-deny-nul' "exit $($deny.Code)`n$($deny.Output)"
+                  if ($deny.Code -ne 0) { throw "windows-deny-nul exited $($deny.Code) (0 expected)" }
+                  $after = Read-Nul
+                  Set-Content -LiteralPath logs/nul-descriptor-after.txt -Value $after -Encoding utf8
+                  Add-Block 'NUL device descriptor, after the removal' $after
+                  $before = (Get-Content -LiteralPath logs/nul-descriptor-before.txt -Raw).TrimEnd()
+                  if ($after -cne $before) { throw 'the descriptor after windows-deny-nul is not the one from before' }
+                  Add-Summary 'The descriptor after the removal equals the one from before.'
+
+            # The signed host makes the copy and the boot task, runs the task once, and removes everything. Skipped when the
+            # removal above did not leave the device as it was found.
+            - name: "Persist path (host under test)"
+              id: "persist"
+              if: "!cancelled() && inputs.persist && env.NUL_PREEXISTING != '1' && steps.deny.outcome == 'success'"
+              run: |
+                  . $env:NUL_HELPERS
+                  $data = Join-Path $env:ProgramData 'Neore'
+                  $copy = Join-Path $data 'neore-host-nul.exe'
+                  $record = Join-Path $data 'nul-access.json'
+                  $allow = Invoke-Host @('windows-allow-nul', '--persist')
+                  Add-Block 'windows-allow-nul --persist' "exit $($allow.Code)`n$($allow.Output)"
+                  if ($allow.Code -ne 0) { throw "windows-allow-nul --persist exited $($allow.Code) (0 expected)" }
+                  $facts = @(
+                      "task registered: $(Test-TaskRegistered)"
+                      "record present: $(Test-Path -LiteralPath $record)"
+                      "copy present: $(Test-Path -LiteralPath $copy)"
+                  )
+                  if (Test-Path -LiteralPath $copy) {
+                      $signature = Get-AuthenticodeSignature -LiteralPath $copy
+                      $same = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $env:HOST_EXE -Algorithm SHA256).Hash
+                      $facts += "copy is byte for byte the program that was started: $same"
+                      $facts += "copy Authenticode status: $($signature.Status)"
+                  }
+                  $status = Invoke-Host @('windows-nul-status')
+                  Add-Block 'After --persist' (($facts -join "`n") + "`n`nwindows-nul-status (exit $($status.Code)):`n$($status.Output)")
+                  if (-not (Test-TaskRegistered)) { throw 'the boot task is not registered after --persist' }
+                  if (-not (Test-Path -LiteralPath $copy)) { throw 'the copy of the program is missing after --persist' }
+                  if (-not (Test-Path -LiteralPath $record)) { throw 'the record is missing after --persist' }
+
+                  # The task, started by hand (a restart cannot be made here). It runs the copy as the system with --reapply; the entry is
+                  # in place already, so this checks that the system can start the copy at all (an endpoint product may refuse it).
+                  schtasks.exe /Run /TN $global:TaskName
+                  if ($LASTEXITCODE -ne 0) { Add-Summary "schtasks /Run exited $LASTEXITCODE" }
+                  $global:LASTEXITCODE = 0
+                  Start-Sleep -Seconds 15
+                  $detail = (schtasks.exe /Query /TN $global:TaskName /V /FO LIST | Out-String).Trim()
+                  $global:LASTEXITCODE = 0
+                  Add-Block 'The boot task after a manual run' (($detail -split "`r?`n" | Where-Object { $_ -match 'TaskName|Status|Last Run Time|Last Result|Run As User|Task To Run' }) -join "`n")
+
+                  $deny = Invoke-Host @('windows-deny-nul')
+                  Add-Block 'windows-deny-nul after --persist' "exit $($deny.Code)`n$($deny.Output)"
+                  if ($deny.Code -ne 0) { throw "windows-deny-nul exited $($deny.Code) (0 expected)" }
+                  if (Test-TaskRegistered) { throw 'the task is still registered after windows-deny-nul' }
+                  if (Test-Path -LiteralPath $copy) { throw 'the copy of the program is still there after windows-deny-nul' }
+                  if (Test-Path -LiteralPath $record) { throw 'the record is still there after windows-deny-nul' }
+                  $after = Read-Nul
+                  $before = (Get-Content -LiteralPath logs/nul-descriptor-before.txt -Raw).TrimEnd()
+                  if ($after -cne $before) { throw 'the descriptor after the persist path is not the one from before' }
+                  Add-Summary 'The persist path was removed completely and the descriptor equals the one from before.'
+
+            - name: "Defender detections after the host-under-test pass"
+              if: "!cancelled()"
+              run: |
+                  . $env:NUL_HELPERS
+                  $result = Get-Detections -Since ([datetime]::Parse($env:DETECTION_SINCE, $null, [System.Globalization.DateTimeStyles]::RoundtripKind))
+                  Add-EnvValue 'DETECTIONS_SIGNED_PASS' "$($result.Found.Count)"
+                  $text = if ($result.Found.Count -eq 0) { 'none' } else { $result.Found -join "`n" }
+                  Add-Block "Defender detections since the run started, after the host-under-test pass ($($result.Found.Count))" ($text + $(if ($result.Notes.Count) { "`n`nnot readable: " + ($result.Notes -join '; ') } else { '' }))
+
+            # The suite's own test of `--persist`, with `NEORE_NUL_TASK_TEST=1`. It starts the host the test build made (unsigned, debug)
+            # and not the file under test, so it is the CONTROL: what the unsigned code does on the same image. Its result is recorded,
+            # never a failure of the workflow; a detection after this step is the control's, not the signed build's.
+            - name: "Unsigned control: the suite's persist test (NEORE_NUL_TASK_TEST=1)"
+              if: "!cancelled() && inputs.persist && env.NUL_PREEXISTING != '1'"
+              timeout-minutes: 30
+              shell: "bash"
+              env:
+                  NEORE_NUL_TASK_TEST: "1"
+              run: |
+                  set -uo pipefail
+                  mkdir -p logs
+                  echo "CONTROL_STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+                  cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features windows-confinement-tests --test winconfine_windows -- --exact nul_access::with_persist_the_command_line_makes_the_task_and_its_copy_and_the_removal_takes_them_out --test-threads=1 --nocapture 2>&1 | tee logs/control-persist.log
+                  status="${PIPESTATUS[0]}"
+                  if [ "$status" = "0" ] && grep -q 'test result: ok. 1 passed' logs/control-persist.log && ! grep -q 'SKIPPED' logs/control-persist.log; then
+                      result="passed"
+                  elif grep -q 'SKIPPED' logs/control-persist.log; then
+                      result="skipped (the test found the entry, record or task already there)"
+                  else
+                      result="failed (exit $status)"
+                  fi
+                  echo "CONTROL_RESULT=$result" >> "$GITHUB_ENV"
+                  {
+                      echo "**Unsigned control (the suite's own persist test, the test build's unsigned host): $result**"
+                      echo
+                      echo '```text'
+                      grep -E 'SKIPPED|test result|panicked|virus|quarantine|0x800700E1|Access is denied' logs/control-persist.log | head -30
+                      echo '```'
+                      echo
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            # Always: puts the device, the task, the copy and the record back, and says when it could not. A quarantined host cannot
+            # run `windows-deny-nul`, so the task is deleted by name and the test build's host is tried instead; that is a finding.
+            - name: "Clean up and check the descriptor"
+              if: "always()"
+              run: |
+                  if (-not $env:NUL_HELPERS -or -not (Test-Path -LiteralPath $env:NUL_HELPERS) -or -not $env:HOST_EXE) {
+                      Write-Output 'nothing was set up, nothing to clean'
+                      exit 0
+                  }
+                  . $env:NUL_HELPERS
+                  $problems = @()
+                  if ($env:NUL_PREEXISTING -eq '1') {
+                      Write-Output 'the image had the entry, its task or its record before this run: left alone'
+                      exit 0
+                  }
+                  $data = Join-Path $env:ProgramData 'Neore'
+                  $installDir = Split-Path -Parent $env:HOST_EXE
+                  $removal = Invoke-Host @('windows-deny-nul')
+                  if ($removal.Code -ne 0) {
+                      $problems += "windows-deny-nul of the host under test exited $($removal.Code): $($removal.Output)"
+                      $fallback = Join-Path $env:GITHUB_WORKSPACE 'packages/device-core/target/debug/neore-host.exe'
+                      if (Test-Path -LiteralPath $fallback) {
+                          $env:HOST_EXE = $fallback
+                          $again = Invoke-Host @('windows-deny-nul')
+                          $problems += "windows-deny-nul of the test build's host exited $($again.Code)"
+                      }
+                  }
+                  if (Test-TaskRegistered) {
+                      $problems += 'the boot task was still registered and was deleted by name'
+                      schtasks.exe /Delete /TN $global:TaskName /F
+                      $global:LASTEXITCODE = 0
+                  }
+                  foreach ($leftover in @((Join-Path $data 'neore-host-nul.exe'), (Join-Path $data 'nul-access.json'))) {
+                      if (Test-Path -LiteralPath $leftover) {
+                          $problems += "left behind and removed: $leftover"
+                          Remove-Item -LiteralPath $leftover -Force -ErrorAction SilentlyContinue
+                      }
+                  }
+                  $back = $true
+                  $beforeFile = 'logs/nul-descriptor-before.txt'
+                  if (Test-Path -LiteralPath $beforeFile) {
+                      $now = Read-Nul
+                      $before = (Get-Content -LiteralPath $beforeFile -Raw).TrimEnd()
+                      $back = $now -ceq $before
+                      if (-not $back) {
+                          $problems += 'the NUL descriptor is NOT back to what it was before'
+                          Add-Block 'NUL descriptor at cleanup' $now
+                      }
+                  }
+                  if ($problems.Count -eq 0) {
+                      Add-Summary 'Cleanup: nothing was left behind and the NUL descriptor is as it was before.'
+                  } else {
+                      Add-Block 'Cleanup findings' ($problems -join "`n")
+                  }
+                  Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
+                  if (-not $back) { throw 'the NUL descriptor was not restored' }
+
+            - name: "Defender detections for the whole run and what they mean"
+              if: "always()"
+              env:
+                  SIGNED: "${{ inputs.sign }}"
+              run: |
+                  if (-not $env:NUL_HELPERS -or -not (Test-Path -LiteralPath $env:NUL_HELPERS) -or -not $env:DETECTION_SINCE) {
+                      Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value 'The run stopped before the Defender state was recorded: no verdict.' -Encoding utf8
+                      exit 0
+                  }
+                  . $env:NUL_HELPERS
+                  $since = [datetime]::Parse($env:DETECTION_SINCE, $null, [System.Globalization.DateTimeStyles]::RoundtripKind)
+                  $result = Get-Detections -Since $since
+                  $text = if ($result.Found.Count -eq 0) { 'none' } else { $result.Found -join "`n" }
+                  Add-Block "Defender detections for the whole run ($($result.Found.Count))" ($text + $(if ($result.Notes.Count) { "`n`nnot readable: " + ($result.Notes -join '; ') } else { '' }))
+                  Set-Content -LiteralPath logs/defender-detections.txt -Value $text -Encoding utf8
+                  if ($env:CONTROL_STARTED) {
+                      Add-Summary "The unsigned control started at $env:CONTROL_STARTED (UTC): a detection after that time belongs to the control."
+                  }
+
+                  $signed = $env:SIGNED -eq 'true'
+                  $reasons = @()
+                  if (-not $signed) { $reasons += 'the build under test was unsigned (the control)' }
+                  if ($env:DEFENDER_ACTIVE -ne 'True') { $reasons += 'real-time protection or the behavior monitor was off or unreadable' }
+                  if ($env:HOST_EXCLUDED -eq 'True') { $reasons += 'the folder of the host was excluded from scanning' }
+                  if ($env:NUL_PREEXISTING -eq '1') { $reasons += 'the image already had the entry, so the step was not run' }
+                  if ($env:GIT_CHECK -ne 'passed') { $reasons += "the confined git check was: $(if ($env:GIT_CHECK) { $env:GIT_CHECK } else { 'not run' })" }
+                  if ($result.Notes.Count -gt 0) { $reasons += 'the detections could not all be read' }
+                  $verdict = if ($result.Found.Count -gt 0) {
+                      "Finding: Defender reported $($result.Found.Count) detection(s) during this run. Record it (build, signature version, what was flagged) in docs/agents/windows-confinement-measurements.md; a detection is a result, not a failure of the workflow."
+                  } elseif ($reasons.Count -eq 0) {
+                      'The signed build ran the step with no Defender detection and the confined git check passed, with real-time protection and the behavior monitor on. That is the evidence the docs ask for from a hosted runner. A hosted runner is not a managed computer: it does not replace a run on one.'
+                  } else {
+                      'Not evidence for a signed build: ' + ($reasons -join '; ') + '.'
+                  }
+                  Add-Summary "### Verdict`n`n$verdict"
+
+            # Fixed text from the host, the descriptors, Defender's state and the cargo output: no secret is read in this job.
+            - name: "Upload the logs"
+              if: "always()"
+              uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
+              with:
+                  name: "windows-nul-logs"
+                  if-no-files-found: "warn"
+                  retention-days: 14
+                  path: "logs"

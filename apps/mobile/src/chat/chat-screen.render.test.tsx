@@ -44,7 +44,7 @@ const harness = vi.hoisted(() => {
         /** What `getHostSession` answers: `null` for a chat that runs in the cloud. */
         hostSession: null as { status: string } | null,
         /** What a read of the running computer turn answers (`getStreamBody`). */
-        hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[]; waitsForServer?: true }; text: string } | undefined,
+        hostTurn: undefined as { hostActivity?: { silentMinutes?: number; tools: { status: string; title: string }[]; waitsForServer?: true }; text: string } | undefined,
         /** The keyboard's listeners by event, and what the screen asked the focused input to do. */
         keyboardListeners: {} as Record<string, () => void>,
         /** The message list's own handlers, which the native list calls, and the layout of the room around it. */
@@ -2342,6 +2342,33 @@ describe("the chat screen of a chat that runs on a computer", () => {
         });
 
         expect(content()).not.toContain("linked server");
+    });
+
+    it("says how long a silent agent has given no sign, aloud only once, until it moves again", async () => {
+        await open();
+        harness.hostTurn = { hostActivity: { silentMinutes: 12, tools: [] }, text: "" };
+        push("getActiveStreamForThread", { hostState: "running", streamId: "s9" });
+        await until(() => {
+            expect(content()).toContain("No sign from it for 12 min. Stop ends its turn.");
+        });
+
+        harness.hostTurn = { hostActivity: { silentMinutes: 13, tools: [] }, text: "" };
+        act(() => {
+            vi.advanceTimersByTime(HOST_TURN_POLL_MS);
+        });
+        await until(() => {
+            expect(content()).toContain("No sign from it for 13 min.");
+        });
+        expect(harness.announcements.filter((said) => said === "The agent may be stuck.")).toHaveLength(1);
+
+        harness.hostTurn = { text: "Looking at it." };
+        act(() => {
+            vi.advanceTimersByTime(HOST_TURN_POLL_MS);
+        });
+        await until(() => {
+            expect(content()).toContain("Looking at it.");
+        });
+        expect(content()).not.toContain("No sign from it");
     });
 
     it("keeps a refused message with the reason, and never sends it to the cloud instead", async () => {

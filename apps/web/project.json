@@ -30,6 +30,7 @@
                 "{projectRoot}/vite.config.ts",
                 "{projectRoot}/vitest.config.ts",
                 "{workspaceRoot}/scripts/vitest/time-sharding.ts",
+                "{workspaceRoot}/scripts/vitest/local-limits.ts",
                 "{workspaceRoot}/scripts/vitest/timings/*.json",
                 {
                     "env": "VITEST_SHARD"
@@ -49,6 +50,7 @@
                 "{projectRoot}/vite.config.ts",
                 "{projectRoot}/vitest.config.ts",
                 "{workspaceRoot}/scripts/vitest/time-sharding.ts",
+                "{workspaceRoot}/scripts/vitest/local-limits.ts",
                 "{workspaceRoot}/scripts/vitest/timings/*.json",
                 {
                     "env": "VITEST_SHARD"

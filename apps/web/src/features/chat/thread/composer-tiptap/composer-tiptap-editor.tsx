@@ -45,6 +45,7 @@ import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { showInfo } from "@/lib/toast";
 
 import type { ChatReference } from "../chat-reference";
+import { mayComposerTakeFocus } from "../composer-autofocus";
 import { SECRET_ATTACH_FLAG } from "../use-composer-secret-review";
 import { cleanEditorText } from "./clean-editor-text";
 import { readComposerText } from "./composer-text";
@@ -363,11 +364,19 @@ const ComposerTiptapEditor = ({
         keyHandlersRef.current = { isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onReviewSecrets, onSendAndNext, onSubmit };
     }, [isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onReviewSecrets, onSendAndNext, onSubmit]);
 
+    // Whether this composer is one that takes the focus as it loads. A hold that ends while it does (`holdComposerAutofocusOff`) counts still.
+    const [isAutoFocused] = useState(() => autoFocus && !isComposerAutofocusSuppressed());
+
     // Create editor
     const editor = useEditor({
-        autofocus: autoFocus && !isComposerAutofocusSuppressed() ? "end" : false,
         coreExtensionOptions: composerCoreExtensionOptions,
         editable: !disabled,
+        // Not tiptap's `autofocus`, which is settled before the editor is there: the person can have gone elsewhere since.
+        onCreate: ({ editor: created }) => {
+            if (isAutoFocused && mayComposerTakeFocus()) {
+                created.commands.focus("end");
+            }
+        },
         editorProps: {
             attributes: composerEditorAttributes({ describedBy, invalid, label: t`Message` }),
             // The composer's paste handler runs first (capture phase) and prevents a paste it turns into a file; the editor

@@ -3468,7 +3468,10 @@ describe("reassignGlobalRows", () => {
 
             await harness.run(async (context: any) => {
                 await expect(requireOwnCollectionId(context.db, collectionId as never, "user")).resolves.toBeUndefined();
-                await expect(requireOwnCollectionId(context.db, collectionId as never, "guest")).rejects.toThrow();
+                await expect(requireOwnCollectionId(context.db, collectionId as never, "guest")).rejects.toMatchObject({
+                    code: "NOT_FOUND",
+                    message: "Collection not found",
+                });
             });
         } finally {
             harness.close();

@@ -1,5 +1,6 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import { ChevronDown, ChevronRight, Wrench } from "lucide-react";
 import type { FC, ReactNode } from "react";
@@ -18,9 +19,12 @@ const ToolGroup: FC<{ children: ReactNode; group: ToolGroupSegment }> = ({ child
     const first = shown[0];
     const second = shown[1];
     // One message per shape, so translators get whole sentences and own the separators.
-    const firstLabel = first?.name ?? "";
+    // A tool whose name went with a deleted account's server.
+    const removedLabel = t`Tool`;
+    const labelOf = (name: string | undefined): string => (name === REMOVED_SERVER_TOOL_NAME ? removedLabel : (name ?? ""));
+    const firstLabel = labelOf(first?.name);
     const firstCount = first?.count ?? 0;
-    const secondLabel = second?.name ?? "";
+    const secondLabel = labelOf(second?.name);
     const secondCount = second?.count ?? 0;
     const firstName = firstCount > 1 ? t`${firstLabel} ×${firstCount}` : firstLabel;
     const secondName = secondCount > 1 ? t`${secondLabel} ×${secondCount}` : secondLabel;
