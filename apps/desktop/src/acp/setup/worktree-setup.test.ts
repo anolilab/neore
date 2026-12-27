@@ -2,17 +2,19 @@
  * The setup script of a new worktree, with real `bash` processes started the way agents are: what runs only after the person's approval of
  * exactly that text, what the script is given, and what ends it.
  */
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AgentProcess, Spawner } from "../process";
 import { agentSpawner } from "../process";
 import { SetupApprovals } from "./approvals";
+import { runSetupScript, SETUP_OUTPUT_KEEP_BYTES, SETUP_TIMEOUT_MS } from "./run";
 import { MAX_SETUP_BYTES, readSetupScript } from "./script";
 import type { SetupStart, WorktreeSetupOptions } from "./worktree-setup";
 import { approvedFolderOf, SETUP_NOTES, WorktreeSetup } from "./worktree-setup";
@@ -97,21 +99,33 @@ const endOf = async (start: SetupStart | undefined): Promise<string | undefined>
     return await start.ended;
 };
 
-const isAlive = (pid: number): boolean => {
-    const state = spawnSync("/bin/ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim();
+/** A spawner whose script runs until the test or a kill ends it. */
+const stubSpawn = () => {
+    let settle: (end: { code: number | null; signal: string | null }) => void = () => {};
+    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+    const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) => {
+        settle = resolve;
+    });
+    const stdout = new PassThrough();
+    const exit = (code: number | null): void => {
+        stdout.end();
+        settle({ code, signal: code === null ? "SIGKILL" : null });
+    };
+    const child = {
+        exited,
+        gone: exited,
+        killNow: vi.fn(() => exit(null)),
+        pid: 1,
+        scrub: (text: string) => text,
+        secretLength: 0,
+        stderrTail: () => "",
+        stdin: new PassThrough(),
+        stdout,
+        stop: vi.fn(async () => exit(null)),
+    } satisfies AgentProcess;
 
-    return state !== "" && !state.startsWith("Z") && !state.includes("E");
+    return { child, exit, spawn: vi.fn<Spawner>(() => child) };
 };
-
-const pidFile = (): string => path.join(worktree, "job");
-const writtenPid = (): number => Number(readFileSync(pidFile(), "utf8"));
-const jobPid = async (): Promise<number> => {
-    await vi.waitFor(() => expect(writtenPid()).toBeGreaterThan(0), { timeout: 5000 });
-
-    return writtenPid();
-};
-/** A script that starts a child of its own, writes its pid and waits. */
-const WAITS = "sleep 30 &\necho $! > job\nwait\n";
 
 describe.skipIf(process.platform === "win32")("the setup script of a new worktree", () => {
     it("does nothing for a checkout without one", async () => {
@@ -198,28 +212,20 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
         expect(note).not.toContain(root);
     });
 
-    it("stops a script that takes too long, with everything it started", async () => {
-        const { setup } = await approved(WAITS, { timeoutMs: 500 });
-        const start = await setup.begin("s1", folder, worktree);
-        const pid = await jobPid();
-
-        expect(await endOf(start)).toBe(SETUP_NOTES.timeout);
-        await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 5000 });
-    });
-
     it.each([
         ["a Stop of its thread", async (setup: WorktreeSetup) => setup.stop("s1")],
         ["taking the approval back", async (setup: WorktreeSetup) => await setup.revoke(folder)],
-    ])("ends at %s, with everything it started", async (_name, end) => {
-        const { registry, setup } = await approved(WAITS);
+    ])("is killed at once by %s", async (_name, end) => {
+        const { child, spawn } = stubSpawn();
+        const { registry, setup } = await approved("sleep 30\n", { spawn });
         const start = await setup.begin("s1", folder, worktree);
-        const pid = await jobPid();
 
+        await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
         await end(setup);
 
+        expect(child.killNow).toHaveBeenCalled();
         expect(await endOf(start)).toBe(SETUP_NOTES.stopped);
         expect(registry.running.size).toBe(0);
-        await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 5000 });
     });
 
     it("does not start when it was stopped before it could", async () => {
@@ -310,7 +316,8 @@ describe("reading a setup script", () => {
         expect(await read("#".repeat(MAX_SETUP_BYTES + 1))).toEqual({ state: "invalid" });
     });
 
-    it("refuses a link, so nothing outside the checkout is shown or run", async () => {
+    // A link needs a privilege on Windows, where setup is not run anyway.
+    it.skipIf(process.platform === "win32")("refuses a link, so nothing outside the checkout is shown or run", async () => {
         await writeFile(path.join(root, "outside"), "echo outside\n");
         await mkdir(path.join(worktree, ".neore"));
         await symlink(path.join(root, "outside"), path.join(worktree, ".neore", "setup"));
@@ -365,5 +372,42 @@ describe("the approvals of setup scripts", () => {
 
         expect(approvedFolderOf(view, "f1")).toBe("/code/repo");
         expect(() => approvedFolderOf(view, "f2")).toThrow("not approved");
+    });
+});
+
+describe("the time limit of a setup script", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("stops the process and everything it started, politely first", async () => {
+        vi.useFakeTimers();
+
+        const { child, spawn } = stubSpawn();
+        const running = runSetupScript({ cwd: "/code/worktree", env: {}, signal: new AbortController().signal, spawn });
+
+        await vi.advanceTimersByTimeAsync(SETUP_TIMEOUT_MS - 1);
+        expect(child.stop).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(child.stop).toHaveBeenCalledOnce();
+        const { outcome } = await running;
+
+        expect(outcome).toEqual({ status: "timeout" });
+    });
+
+    it("keeps the last of a long output", async () => {
+        const { child, exit, spawn } = stubSpawn();
+        const running = runSetupScript({ cwd: "/code/worktree", env: {}, signal: new AbortController().signal, spawn });
+
+        child.stdout.write(Buffer.alloc(SETUP_OUTPUT_KEEP_BYTES, "a"));
+        child.stdout.write("the end");
+        exit(0);
+
+        const { outcome, output } = await running;
+
+        expect(outcome).toEqual({ status: "finished" });
+        expect(output).toHaveLength(SETUP_OUTPUT_KEEP_BYTES);
+        expect(output.subarray(-7).toString("utf8")).toBe("the end");
     });
 });

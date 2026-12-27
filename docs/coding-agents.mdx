@@ -86,6 +86,9 @@ When a chat's coding agent on your computer gets a new git worktree, the desktop
   network. Its environment is the basic one your agents start with (`PATH` from your shell, `HOME` and the like) plus
   `NEORE=1`, `NEORE_SETUP=fresh` and `NEORE_REPO_DIR`; `CI` is not set, and no other variable you set for agents is
   passed. `.git` is writable. Its output stays on your computer and is shown in the same window.
+- **Cleanup.** What setup builds outside `node_modules` and tagged cache folders, such as `dist/` or `.venv`, counts
+  as unsaved work even when the repository ignores it, so such a worktree is not removed by itself. It is listed under
+  **Worktrees held back** in the device window.
 - **Not on Windows.** Setup is not run there; the chat says so.
 
 ## Related Features

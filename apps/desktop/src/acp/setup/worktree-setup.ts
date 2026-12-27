@@ -40,6 +40,12 @@ export const SETUP_NOTES = {
     windows: `${SUBJECT} was not run: setup scripts are not run on Windows.`,
 } as const;
 
+/**
+ * The notes for a script that was not run: the chat's alone. An agent told that a script waits for approval could run it itself, which is
+ * what the person has not agreed to.
+ */
+export const SETUP_SKIPPED_NOTES: ReadonlySet<string> = new Set([SETUP_NOTES.changed, SETUP_NOTES.invalid, SETUP_NOTES.notApproved, SETUP_NOTES.windows]);
+
 const failedNote = (code: number | null): string =>
     `${SUBJECT} failed ${code === null ? "because a signal ended it" : `with exit code ${String(code)}`}. The worktree may be missing what it installs.`;
 

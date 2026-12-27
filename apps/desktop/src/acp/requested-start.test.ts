@@ -4,7 +4,7 @@ import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
 import type { StartCommand } from "./requested-start";
 import { runRequestedStart } from "./requested-start";
 import type { SetupStart } from "./setup/worktree-setup";
-import { SETUP_OPEN_WAIT_MS } from "./setup/worktree-setup";
+import { SETUP_NOTES, SETUP_OPEN_WAIT_MS } from "./setup/worktree-setup";
 import { AgentSignedOutError } from "./signed-out";
 import { UNTRUSTED_FOR_CHAT, UNTRUSTED_PROJECT } from "./untrusted-project";
 import { WorktreeStartFailed } from "./worktree-start";
@@ -241,7 +241,7 @@ describe("the repository's setup script in a start's worktree", () => {
         ended.resolve("it failed");
         await running;
 
-        expect(tell).toHaveBeenCalledExactlyOnceWith("local-1", "it failed");
+        expect(tell).toHaveBeenCalledExactlyOnceWith("local-1", "it failed", { isForAgent: true });
         expect(tell.mock.invocationCallOrder[0]).toBeLessThan(early.opened.mock.invocationCallOrder[0] as number);
     });
 
@@ -258,10 +258,10 @@ describe("the repository's setup script in a start's worktree", () => {
 
         ended.resolve("it timed out");
 
-        await vi.waitFor(() => expect(tell).toHaveBeenCalledExactlyOnceWith("local-1", "it timed out"));
+        await vi.waitFor(() => expect(tell).toHaveBeenCalledExactlyOnceWith("local-1", "it timed out", { isForAgent: true }));
     });
 
-    it("says nothing for a run that ended well, and says why one was skipped", async () => {
+    it("says nothing for a run that ended well, and tells only the chat why one was skipped", async () => {
         const quiet = dependenciesFor(newCheckout);
 
         await runRequestedStart(WORKTREE_COMMAND, { ...quiet.deps, setup: givenSetup({ ended: Promise.resolve(undefined), hold: true }) });
@@ -269,8 +269,8 @@ describe("the repository's setup script in a start's worktree", () => {
 
         const skipped = dependenciesFor(newCheckout);
 
-        await runRequestedStart(WORKTREE_COMMAND, { ...skipped.deps, setup: givenSetup({ note: "not approved" }) });
-        expect(skipped.tell).toHaveBeenCalledExactlyOnceWith("local-1", "not approved");
+        await runRequestedStart(WORKTREE_COMMAND, { ...skipped.deps, setup: givenSetup({ note: SETUP_NOTES.notApproved }) });
+        expect(skipped.tell).toHaveBeenCalledExactlyOnceWith("local-1", SETUP_NOTES.notApproved, { isForAgent: false });
         expect(skipped.early.expect).not.toHaveBeenCalled();
     });
 });

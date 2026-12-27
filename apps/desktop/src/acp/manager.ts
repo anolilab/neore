@@ -904,9 +904,9 @@ export class AcpManager {
         };
     }
 
-    /** Says one of the app's own lines in the session, to the chat and to the agent; nothing for a session that is gone. */
-    public tell(sessionId: string, note: string): void {
-        this.sessions.get(sessionId)?.tell(note);
+    /** Says one of the app's own lines in the session ({@link AgentSession.tell}); nothing for a session that is gone. */
+    public tell(sessionId: string, note: string, options: { isForAgent: boolean }): void {
+        this.sessions.get(sessionId)?.tell(note, options);
     }
 
     /** Stops the turn the backend named, if that session still runs it. A turn that already ended is not an error. */

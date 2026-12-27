@@ -551,7 +551,7 @@ export class AgentSession {
     /** Whether the notices have been said (the first turn's reply starts with them). */
     private noticeSaid = false;
 
-    /** The app's own lines ({@link tell}) still to be said: in the reply, and to the agent in front of its next prompt. */
+    /** The app's own lines ({@link tell}) still to be said: in the reply, and those for the agent in front of its next prompt. */
     private readonly unsaidNotes: string[] = [];
 
     private readonly untoldNotes: string[] = [];
@@ -714,15 +714,18 @@ export class AgentSession {
 
     /**
      * One of the app's own lines about this session, such as how the repository's setup went: the chat shows it, in the running turn or at the
-     * start of the next, and the agent reads it in front of its next prompt. The app's words: never the agent's or a file's.
+     * start of the next, and, with `isForAgent`, the agent reads it in front of its next prompt. The app's words: never the agent's or a file's.
      */
-    public tell(note: string): void {
+    public tell(note: string, { isForAgent }: { isForAgent: boolean }): void {
         if (this.status === "ended") {
             return;
         }
 
         this.unsaidNotes.push(note);
-        this.untoldNotes.push(note);
+
+        if (isForAgent) {
+            this.untoldNotes.push(note);
+        }
 
         if (this.current !== undefined) {
             this.sayNotes(this.current);
@@ -1778,7 +1781,8 @@ export class AgentSession {
             return;
         }
 
-        turn.append("text", `${this.unsaidNotes.join("\n\n")}\n\n`);
+        // On lines of its own also in the middle of what the agent is saying.
+        turn.append("text", `${turn.text === "" ? "" : "\n\n"}${this.unsaidNotes.join("\n\n")}\n\n`);
         this.unsaidNotes.length = 0;
     }
 

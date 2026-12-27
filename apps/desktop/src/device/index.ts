@@ -2842,7 +2842,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // As for hooks: the setup script is repository content, so only this window reads it in full and approves one version by its hash.
     local(LOCAL_CHANNEL.acpSetup, async (folderId) => await requireSetup().view(setupFolderOf(folderId)));
 
-    local(LOCAL_CHANNEL.acpSetupApprove, async (folderId, hash) => await requireSetup().approve(setupFolderOf(folderId), readSetupHash(hash)));
+    local(LOCAL_CHANNEL.acpSetupApprove, async (folderId, hash) => {
+        // The hash first: what is no hash is refused before the folder is even looked up.
+        const shownHash = readSetupHash(hash);
+
+        await requireSetup().approve(setupFolderOf(folderId), shownHash);
+    });
 
     local(LOCAL_CHANNEL.acpSetupRevoke, async (folderId) => await requireSetup().revoke(setupFolderOf(folderId)));
 

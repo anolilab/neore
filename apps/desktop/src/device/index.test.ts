@@ -761,7 +761,7 @@ describe("relay channels (the site window)", () => {
 
         // A path is not an id, a word is not a hash, and a folder nobody approved has no script to approve.
         await expect(invoke(LOCAL_CHANNEL.acpSetup, localEvent(), "/home/me/repo")).rejects.toThrow("device: folder is invalid");
-        await expect(invoke(LOCAL_CHANNEL.acpSetupApprove, localEvent(), "0123456789abcdef", "yes")).rejects.toThrow();
+        await expect(invoke(LOCAL_CHANNEL.acpSetupApprove, localEvent(), "0123456789abcdef", "yes")).rejects.toThrow("device: setup script hash is invalid");
         await expect(invoke(LOCAL_CHANNEL.acpSetupApprove, localEvent(), "0123456789abcdef", "a".repeat(64))).rejects.toThrow("not approved on this computer");
         await expect(invoke(LOCAL_CHANNEL.acpSetup, localEvent(), "0123456789abcdef")).rejects.toThrow("not approved on this computer");
     });

@@ -250,6 +250,16 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   and the repository's own hooks run as they do for the shared folder. A protocol-6 desktop starts threads in a worktree but drops the key, so the
   backend sends `worktreeId` only to protocol 7 (`MIN_WORKTREE_COMMIT_PROTOCOL`). The run is kept under the worktree's path: a switch off, an unpair or
   a pairing stops its later git steps, and removing the worktree is refused while it runs (`CloneRuns.isRunningIn`).
+  **Setup in a new worktree** (`apps/desktop/src/acp/setup/`): the repository's `.neore/setup` runs only in a checkout this start made
+  (`resolveStartFolder`'s `onNewCheckout`), and only the text the person approved in the local window, by its SHA-256 per folder. bash
+  SOURCES the file in the worktree (`. ./.neore/setup`, `$0` set to it): `.` reads it whole, so an agent working beside it cannot
+  append to a running script, and a script that finds its folder by `$0` or `BASH_SOURCE` still finds the worktree. A copy kept by the
+  app, or the bytes on standard input or through `eval`, would send such a script's `cd` to another folder; the price is that the file
+  could be swapped between the hash and bash's open, one process start. The environment is `acp_setup_env`: the built list, the login
+  `PATH` and `NEORE*`, and none of the person's agent variables, since the script is repository code. It is spawned like an agent
+  (`agentSpawner`), registered with the commits (`CloneRuns`: quit, removal, unpair), and lowers no consent: its notes are fixed, those
+  for a script that was not run go to the chat alone (an agent told that could run it itself), and only a run's end reaches the agent.
+  A start in a worktree gets `WORKTREE_SETUP_MS` longer to open, because the backend cannot know whether a script will run.
 - **Command servers from other agents' files, in the local window** (`mcp_import/commands.rs`, `engine/mcp_commands.rs`,
   `apps/desktop/src/device/mcp-commands.ts`, `device/window/mcp-commands-panel.ts`). The page's read never carries a command, an argument or a
   variable value, and this path never leaves the computer: it is reached only over `LOCAL_CHANNEL.mcpCommands*`, so the sender check of
