@@ -43,6 +43,7 @@ const row = (id: string, text: string): ShownRow => {
 };
 
 const onShare = () => {};
+const onOpenChanges = () => {};
 const onOpenFile = vi.fn<(file: ChatFile) => Promise<OpenOutcome>>();
 /** Commits of the chat: rows have no state of their own, so the list commits exactly when the screen renders. */
 const screenRenders = { count: 0 };
@@ -84,7 +85,7 @@ const Chat = ({ initial }: { initial: ShownRow[] }) => {
         <Profiler id="chat" onRender={countScreenRender}>
             <ul>
                 {rows.map((shown) => (
-                    <MessageRowView key={shown.id} onOpenFile={onOpenFile} onShare={onShare} row={shown} />
+                    <MessageRowView key={shown.id} onOpenChanges={onOpenChanges} onOpenFile={onOpenFile} onShare={onShare} row={shown} />
                 ))}
             </ul>
         </Profiler>
@@ -160,7 +161,7 @@ describe(MessageRowView, () => {
         const container = document.createElement("div");
         const root = createRoot(container);
 
-        act(() => root.render(<MessageRowView onOpenFile={onOpenFile} onShare={onShare} row={spoken} />));
+        act(() => root.render(<MessageRowView onOpenChanges={onOpenChanges} onOpenFile={onOpenFile} onShare={onShare} row={spoken} />));
 
         expect(container.textContent).toBe("Voice notePlayTranscriptMove the review");
 
@@ -186,12 +187,12 @@ describe("a message whose writer's account is gone", () => {
         const root = createRoot(host);
         const written: ShownRow = { ...row("m1", "still here"), role: "user" };
 
-        act(() => root.render(<MessageRowView onOpenFile={onOpenFile} onShare={onShare} row={{ ...written, isFromDeletedUser: true }} />));
+        act(() => root.render(<MessageRowView onOpenChanges={onOpenChanges} onOpenFile={onOpenFile} onShare={onShare} row={{ ...written, isFromDeletedUser: true }} />));
 
         expect(host.textContent).toContain("Deleted user");
         expect(host.textContent).toContain("still here");
 
-        act(() => root.render(<MessageRowView onOpenFile={onOpenFile} onShare={onShare} row={written} />));
+        act(() => root.render(<MessageRowView onOpenChanges={onOpenChanges} onOpenFile={onOpenFile} onShare={onShare} row={written} />));
 
         expect(host.textContent).not.toContain("Deleted user");
 

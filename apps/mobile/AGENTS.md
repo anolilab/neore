@@ -8,6 +8,7 @@
   from a read proves no deletion, except in a COMPLETE first-page list read: after every list read, and when an open chat is no longer shown, the phone asks
   about what it has saved and was not listed (`chat/gone-chats.ts`, `getGoneChats`) and forgets what is deleted, locked or in the trash. A read stamps its rows with the moment it STARTED. `canWrite` stays false after
   a reconnect until a request has answered. The file lives in the cache directory, which no backup copies. Bump `SCHEMA_VERSION` with any `SCHEMA` change.
+- **An agent's changes** (`src/chat/agent-changes/`, [reference](../../docs/agents/mobile.md#an-agents-changes)) — a patch lives in `agentPatches` alone: never in the offline copy, a route or a log.
 - **Collections** (`src/chat/collections/`, [reference](../../docs/agents/mobile.md#collections)) — a person's own chats filed under a name. A chat renders
   once, inside its section. The header's state shows only after a live read, never from the saved copy. Every collection write is one `onlineOnly: true` call;
   "Archive all" asks first. The members ride the FIRST read of the list only, and that read clears `collection_id` of every saved chat it does not list.

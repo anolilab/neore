@@ -17,6 +17,8 @@ import { useAuth } from "@/auth/auth-state";
 import { fetchAccessToken } from "@/auth/grant";
 import { secureGrantStore } from "@/auth/secure-store";
 import { BrowserLink } from "@/browser/browser-link";
+import type { AgentChanges } from "@/chat/agent-changes/agent-patches";
+import { agentPatches } from "@/chat/agent-changes/phone-agent-patches";
 import type { AttachControl } from "@/chat/attachments/attach-menu";
 import { AttachmentChips } from "@/chat/attachments/attachment-chips";
 import type { SentFile } from "@/chat/attachments/attachment-list";
@@ -187,9 +189,10 @@ const withFailure = (text: string, { error, status }: { error?: string; status: 
 
 /* eslint-disable no-underscore-dangle -- `_creationTime` is the Lunora document field, not a private one */
 const toRow = (
-    message: { _creationTime: number; error?: string; hostQuestions?: SavedHostQuestion[]; id: string; parts: unknown[]; role: string; status: string; userId?: string },
+    message: { _creationTime: number; error?: string; hostChanges?: AgentChanges; hostQuestions?: SavedHostQuestion[]; id: string; parts: unknown[]; role: string; status: string; userId?: string },
     threadId: string,
     syncedAt: number,
+    readerId: string | undefined,
 ): Row => {
     const files = filesOf(message.parts, loadConfig().lunoraUrl, message.role);
     const voiceTranscript = voiceTranscriptOf(message.parts);
@@ -197,6 +200,8 @@ const toRow = (
     return {
         createdAt: message._creationTime,
         ...files.length > 0 && { files },
+        // Only the owner of the computer reads the files on it: a person the chat is shared with is shown none.
+        ...message.hostChanges !== undefined && readerId !== undefined && message.userId === readerId && { hostChanges: message.hostChanges },
         ...message.hostQuestions !== undefined && message.hostQuestions.length > 0 && { hostQuestions: message.hostQuestions },
         id: message.id,
         ...hasClearDivider(message.parts) && { isClear: true as const },
@@ -271,6 +276,7 @@ const fetchMessagePage = (threadId: string, cursor: string | null, pageSize: num
     getClient().query(api.chat.functions.getThreadUIMessages, {
         paginationOpts: { cursor, numItems: pageSize },
         threadId: threadId as Id<"threads">,
+        withoutPatches: true,
     });
 
 /** A fresh token for a send, also given to the client for the reads around it. */
@@ -510,9 +516,14 @@ const Chat = () => {
         historyRef.current = { olderCursor: undefined };
         writeRows([]);
         setReadChatId(undefined);
+
+        if (threadId !== undefined) {
+            agentPatches.forget(threadId);
+        }
+
         setCanLoadOlder(false);
         setError(REFUSED_MESSAGE);
-    }, [stopWrites, writeRows]);
+    }, [stopWrites, threadId, writeRows]);
 
     // A refusal another screen (or the thread list, or a saved-send lookup) records for the chat on screen is handled as one this
     // screen reads itself: each new refusal, however many times the chat is refused, clears what is shown and stops what could write
@@ -584,7 +595,7 @@ const Chat = () => {
                     const startedAt = Date.now();
                     const page = await fetchMessagePage(id, cursor);
 
-                    return { olderCursor: page.isDone ? null : page.continueCursor, rows: page.page.map((message) => toRow(message, id, startedAt)) };
+                    return { olderCursor: page.isDone ? null : page.continueCursor, rows: page.page.map((message) => toRow(message, id, startedAt, accountId)) };
                 },
                 gate: readGate.current,
                 isCurrent,
@@ -603,7 +614,7 @@ const Chat = () => {
                 },
             });
         },
-        [cache, showRefused, stopWrites],
+        [accountId, cache, showRefused, stopWrites],
     );
 
     // The run that joins the newest row is the chat's newest messages: saved as they are, up to the cache's limit, so a
@@ -671,7 +682,7 @@ const Chat = () => {
                 fetchRows: async (startedAt) =>
                     await readNewestRows(
                         async (cursor, pageSize) => await fetchMessagePage(id, cursor, pageSize),
-                        (message) => toRow(message, id, startedAt),
+                        (message) => toRow(message, id, startedAt, accountId),
                     ),
                 gate: readGate.current,
                 // The read succeeded: a refusal older than it is lifted, one that stays (a deleted chat, a lock newer than the read) keeps the page off the disk.
@@ -811,6 +822,11 @@ const Chat = () => {
             gate.invalidate();
             fillEpoch.current += 1;
             hasOpened.current = false;
+
+            // The chat is left: what was read of its files goes with it.
+            if (threadId !== undefined) {
+                agentPatches.forget(threadId);
+            }
         };
     }, [threadId]);
 
@@ -1393,7 +1409,17 @@ const Chat = () => {
     const shownRows = useRestoredOwnText(rows, restoreOwnTexts);
     // Stable, so a memoised row is not re-rendered for a new handler.
     const openFile = useCallback(async (file: ChatFile) => await openThreadFile(threadId ?? routeThreadId, file, () => isFocusedRef.current && !isRefused.current), [routeThreadId, threadId]);
-    const renderRow = useCallback((info: { item: Row }) => <MessageRowView onOpenFile={openFile} onShare={shareRow} row={info.item} />, [openFile, shareRow]);
+    const openChanges = useCallback(
+        (changedThreadId: string, changes: AgentChanges, path: string) => {
+            agentPatches.open({ changes, path, threadId: changedThreadId });
+            router.push("/agent-changes");
+        },
+        [router],
+    );
+    const renderRow = useCallback(
+        (info: { item: Row }) => <MessageRowView onOpenChanges={openChanges} onOpenFile={openFile} onShare={shareRow} row={info.item} />,
+        [openChanges, openFile, shareRow],
+    );
 
     // The home indicator's inset, which the open keyboard already covers.
     const safeBottom = keyboardShown ? 0 : insets.bottom;

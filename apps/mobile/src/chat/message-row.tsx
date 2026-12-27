@@ -1,6 +1,8 @@
 import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import type { AgentChanges } from "./agent-changes/agent-patches";
+import { ChangedFiles } from "./agent-changes/changed-files";
 import type { ShownRow } from "./chunk-batcher";
 import { deletedUserText } from "./deleted-user-text";
 import type { ChatFile } from "./files/chat-files";
@@ -11,6 +13,7 @@ import { HostQuestionsRecord } from "./host-questions/host-questions-record";
 import { shareableMessageText, shareLabel } from "./share-message";
 
 interface MessageRowProps {
+    onOpenChanges: (threadId: string, changes: AgentChanges, path: string) => void;
     onOpenFile: (file: ChatFile) => Promise<OpenOutcome>;
     onShare: (text: string) => void;
     row: ShownRow;
@@ -18,9 +21,9 @@ interface MessageRowProps {
 
 /**
  * One message of the chat. Memoised on the row's identity: a streamed chunk replaces only the row it lands in
- * (`appendTexts`), so every other row skips its render. `onShare` and `onOpenFile` must be stable for that to hold.
+ * (`appendTexts`), so every other row skips its render. The handlers must be stable for that to hold.
  */
-export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProps) => {
+export const MessageRowView = memo(({ onOpenChanges, onOpenFile, onShare, row }: MessageRowProps) => {
     // A divider of the chat, such as where a coding agent went on by itself: a line across it, from nobody.
     if (row.role === "system" && row.text !== "") {
         return (
@@ -34,8 +37,8 @@ export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProp
     const isFinished = row.status === "success" || row.finished === true;
     const shareText = isFinished ? shareableMessageText({ text: row.shareText }) : undefined;
 
-    // A reply can be a file or an answered question alone: there are no words to wait for then.
-    const hasOnlyParts = row.text === "" && (row.hostQuestions !== undefined || row.files !== undefined);
+    // A reply can be a file, changed files or an answered question alone: there are no words to wait for then.
+    const hasOnlyParts = row.text === "" && (row.hostQuestions !== undefined || row.hostChanges !== undefined || row.files !== undefined);
 
     return (
         <View style={{ alignSelf: row.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: 12 }}>
@@ -43,6 +46,7 @@ export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProp
             {hasOnlyParts ? null : <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>}
             {row.files === undefined ? null : <MessageFiles files={row.files} onOpen={onOpenFile} threadId={row.threadId} />}
             {row.voiceTranscript === undefined ? null : <VoiceTranscript text={row.voiceTranscript} />}
+            {row.hostChanges === undefined ? null : <ChangedFiles changes={row.hostChanges} onOpen={(changes, path) => onOpenChanges(row.threadId, changes, path)} />}
             {row.hostQuestions === undefined ? null : <HostQuestionsRecord questions={row.hostQuestions} />}
             {shareText !== undefined && (
                 <Pressable
