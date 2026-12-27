@@ -5,7 +5,7 @@
 import { createShareId, readTicket } from "@neore/preview-wire/tickets";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { action, as, httpContext, type Row, run, setup, state, teardown } from "../../test/gateway-token-fixtures";
+import { action, as, httpContext, type Row, run, setup, setupAt, state, teardown } from "../../test/gateway-token-fixtures";
 
 const caller = vi.hoisted(() => {
     return {
@@ -133,6 +133,22 @@ beforeEach(async () => {
 });
 
 afterEach(teardown);
+
+describe("the clock of a transaction", () => {
+    // Years before the wall clock: a transaction that reads `Date.now()` stamps its share with a time that is not the one it runs at.
+    const FIXED = 1_700_000_000_000;
+
+    it("stamps a share with the transaction's time", async () => {
+        teardown();
+        await setupAt(FIXED);
+        await registerModules({ acp_preview: preview });
+
+        await shared();
+
+        expect(await previewOf("s1")).toMatchObject({ openedAt: FIXED, seenAt: FIXED });
+        expect(await session("s1")).toMatchObject({ previewUntil: FIXED + PREVIEW_SHARE_MS });
+    });
+});
 
 describe("the computer begins a share", () => {
     it("is told where to connect, with a ticket for this computer and this share alone", async () => {
