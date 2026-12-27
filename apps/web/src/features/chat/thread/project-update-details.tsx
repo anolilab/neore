@@ -9,6 +9,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { ProjectUpdateInput } from "@neore/backend/project-agent-update-input";
 import type { FC } from "react";
 
+import { spelled, UNSEEN_BLOCK, UnseenText } from "../host/unseen-text";
+
 const isText = (value: unknown): value is string => typeof value === "string";
 
 /** The saved call's input as a project change, or `null` when it is not one (a card never guesses). */
@@ -28,16 +30,19 @@ export const readProjectUpdateInput = (input: unknown): ProjectUpdateInput | nul
 
 const Passage: FC<{ label: string; text: string }> = ({ label, text }) => (
     <div>
-        <p className="text-muted-foreground">{label}</p>
+        <p className="text-muted-foreground">
+            <UnseenText kind="prose" text={label} />
+        </p>
         {/* Focusable so a keyboard user can scroll the whole text before approving it. */}
         <pre
-            aria-label={label}
-            className="surface-well max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
+            aria-label={spelled(label, "prose")}
+            className={`surface-well max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap ${UNSEEN_BLOCK.className}`}
+            dir={UNSEEN_BLOCK.dir}
             role="region"
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
             tabIndex={0}
         >
-            {text}
+            <UnseenText kind="prose" text={text} />
         </pre>
     </div>
 );
@@ -57,13 +62,17 @@ const ProjectUpdateDetails: FC<{ isOwner: boolean; update: ProjectUpdateInput }>
                     {name !== undefined && (
                         <>
                             <dt className="text-muted-foreground">{t`Name`}</dt>
-                            <dd className="break-words">{name}</dd>
+                            <dd className="break-words">
+                                <UnseenText kind="prose" text={name} />
+                            </dd>
                         </>
                     )}
                     {description !== undefined && (
                         <>
                             <dt className="text-muted-foreground">{t`Description`}</dt>
-                            <dd className="break-words whitespace-pre-wrap">{description || t`The description is removed.`}</dd>
+                            <dd className="break-words whitespace-pre-wrap">
+                                {description ? <UnseenText kind="prose" text={description} /> : t`The description is removed.`}
+                            </dd>
                         </>
                     )}
                 </dl>
