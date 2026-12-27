@@ -4,6 +4,7 @@
  */
 
 export const codeAt = (text: string, index: number): number => text.codePointAt(index) ?? 0;
+export const isSpace = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
 
 const END_NAME_STOP_RE = /[\s/>]/u;
 const TITLE_SPACE_RE = /\s+/gu;
@@ -39,7 +40,7 @@ export const endOfComment = (html: string, open: number, note: (characters: numb
 /**
  * The end tag that closes an element opened before `from`: where it starts and the index just past its `>`; undefined when the page has none
  * (or ends inside it). An end tag is `</name` followed by white space, `/` or `>`, the name matched without regard to case, as a browser reads
- * it. Each stretch of the page is looked at once; a reader that asks again for a name with no end tag keeps that and does not ask twice.
+ * it. A reader that finds none should not ask again for that name.
  */
 export const endOfElement = (html: string, name: string, from: number, note: (characters: number) => void): { end: number; start: number } | undefined => {
     let close = html.indexOf("</", from);
@@ -62,7 +63,6 @@ export const endOfElement = (html: string, name: string, from: number, note: (ch
 
     return undefined;
 };
-export const isSpace = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
 
 /**
  * What a reader that goes on past a quote with no end keeps from one tag to the next.
