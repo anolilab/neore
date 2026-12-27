@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProcessReader, ProcessUsage } from "./load-agents";
 import { createAgentLoadSampler, linuxProcessReader, parsePsUsage } from "./load-agents";
 
-const CLAUDE = { agentName: "Claude Code", busy: true, pids: [100], sessionId: "web-1" };
-const CODEX = { agentName: "Codex", busy: true, pids: [200], sessionId: "web-2" };
+const CLAUDE = { agentName: "Claude Code", busy: true, commandsEnded: 0, pids: [100], sessionId: "web-1" };
+const CODEX = { agentName: "Codex", busy: true, commandsEnded: 0, pids: [200], sessionId: "web-2" };
 const GIB_IN_KB = 1024 * 1024;
 const SHORT_OF_MEMORY = { highCpu: false, lowDisk: false, lowMemory: true };
 const BUSY = { highCpu: true, lowDisk: false, lowMemory: false };
@@ -98,26 +98,84 @@ describe("the heaviest coding agent", () => {
         await expect(sample([CLAUDE, CODEX], BUSY)).resolves.toStrictEqual({});
     });
 
-    it("does not lose an agent's work when the command that did the earlier work has ended", async () => {
+    it("names nobody for the processor when the only heavy command has ended, then judges again", async () => {
         let clock = 0;
         const sample = createAgentLoadSampler(computer(), () => clock);
-        // The first build ran in a terminal of the app's, so it is a root of its own, and used 500 seconds.
-        const claude = { ...CLAUDE, pids: [100, 300] };
 
+        // The agent at 100 runs one command of the app's, a root of its own, which does all of its work.
         await addProcess(100, 1, 1);
-        await addProcess(300, 1, 1, [50_000, 0, 0, 0]);
-        await addProcess(200, 1, 1, [100, 0, 0, 0]);
-        await sample([claude, CODEX], BUSY);
+        await addProcess(300, 1, 1);
+        await addProcess(200, 1, 1);
+        await sample([{ ...CLAUDE, pids: [100, 300] }, CODEX], BUSY);
 
-        // Ten seconds of four cores are 4000 ticks: the second build used 11 000 of 30 seconds' 12 000, Codex 1500.
+        // It used 100 seconds and ended just before this reading: Codex's 15 are not the most.
         clock = 30_000;
         await rm(path.join(proc, "300"), { recursive: true });
-        await addProcess(400, 1, 1, [11_000, 0, 0, 0], 2);
-        await addProcess(200, 1, 1, [1600, 0, 0, 0]);
+        await addProcess(200, 1, 1, [1500, 0, 0, 0]);
 
-        await expect(sample([{ ...CLAUDE, pids: [100, 400] }, CODEX], BUSY)).resolves.toStrictEqual({
-            cpu: { agent: "Claude Code", amount: 92, sessionId: "web-1" },
-        });
+        await expect(sample([{ ...CLAUDE, commandsEnded: 1 }, CODEX], BUSY)).resolves.toStrictEqual({});
+
+        clock = 60_000;
+        await addProcess(200, 1, 1, [3500, 0, 0, 0]);
+
+        await expect(sample([{ ...CLAUDE, commandsEnded: 1 }, CODEX], BUSY)).resolves.toStrictEqual({ cpu: { agent: "Codex", amount: 17, sessionId: "web-2" } });
+    });
+
+    it.each([
+        ["a command started and ended between two readings", { ...CLAUDE, commandsEnded: 1 }],
+        ["a command's shell ended while the table was read", { ...CLAUDE, pids: [100, 999] }],
+    ])("names nobody for the processor when %s", async (_case, claude) => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+
+        await addProcess(100, 1, 1);
+        await addProcess(200, 1, 1);
+        await sample([CLAUDE, CODEX], BUSY);
+
+        clock = 30_000;
+        await addProcess(200, 1, 1, [1500, 0, 0, 0]);
+
+        await expect(sample([claude, CODEX], BUSY)).resolves.toStrictEqual({});
+    });
+
+    it("names nobody for the processor when an orphan's history cannot be told apart", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+
+        await addProcess(100, 1, 1);
+        await addProcess(101, 100, 1);
+        // It has used 500 seconds; its shell then exits, and it ends waited for by somebody outside the session.
+        await addProcess(102, 101, 1, [50_000, 0, 0, 0]);
+        await addProcess(200, 1, 1);
+        await sample([CLAUDE, CODEX], BUSY);
+
+        clock = 30_000;
+        await rm(path.join(proc, "101"), { recursive: true });
+        await rm(path.join(proc, "102"), { recursive: true });
+        await addProcess(100, 1, 1, [6000, 0, 100, 0]);
+        await addProcess(200, 1, 1, [1500, 0, 0, 0]);
+
+        await expect(sample([CLAUDE, CODEX], BUSY)).resolves.toStrictEqual({});
+    });
+
+    it("repeats an answer only for the turn it was measured in", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+        const first = { ...CLAUDE, turnId: "turn-one" };
+
+        await addProcess(100, 1, 1);
+        await sample([first], BUSY);
+        clock = 30_000;
+        await addProcess(100, 1, 1, [6000, 0, 0, 0]);
+
+        const measured = { cpu: { agent: "Claude Code", amount: 50, sessionId: "web-1", turnId: "turn-one" } };
+
+        await expect(sample([first], BUSY)).resolves.toStrictEqual(measured);
+        // A window gaining focus beats again within the interval.
+        clock = 31_000;
+        await expect(sample([first], BUSY)).resolves.toStrictEqual(measured);
+        await expect(sample([{ ...first, turnId: "turn-two" }], BUSY)).resolves.toStrictEqual({});
+        await expect(sample([{ ...first, commandsEnded: 1 }], BUSY)).resolves.toStrictEqual({});
     });
 
     it("does not lose an agent's work when a command leaves its tree still running", async () => {

@@ -17,6 +17,8 @@ export interface ReportedLoadAgent {
     agentName: string;
     amount: number;
     sessionId: string;
+    /** The start of the id of the turn it ran (`persistentStreams.hostTurnId`); unset for an idle session. */
+    turn?: string;
 }
 
 export interface LoadReport {
@@ -31,14 +33,17 @@ export interface SignedLoadReport {
 }
 
 const SESSION_ID = /^[\w-]{1,80}$/u;
+const TURN_REF = /^[\w-]{8}$/u;
+/** A smaller share of the processor is not what keeps a computer busy. Desktops from before they applied this send it. */
+const MIN_CPU_PERCENT = 10;
 const MAX_AGENT_NAME = 40;
 /** A petabyte in MiB: anything above is not a measurement. */
 const MAX_MIB = 1024 ** 3;
 
 /** One named agent of a report, `undefined` when it is not one: the warning then stays general. */
-const readAgent = (value: unknown, unit: "mib" | "percent", max: number): ReportedLoadAgent | undefined => {
+const readAgent = (value: unknown, unit: "mib" | "percent", { max, min }: { max: number; min: number }): ReportedLoadAgent | undefined => {
     const record = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-    const { agent, sessionId } = record;
+    const { agent, sessionId, turn } = record;
     const amount = record[unit];
 
     return typeof agent === "string" &&
@@ -48,9 +53,9 @@ const readAgent = (value: unknown, unit: "mib" | "percent", max: number): Report
         SESSION_ID.test(sessionId) &&
         typeof amount === "number" &&
         Number.isSafeInteger(amount) &&
-        amount > 0 &&
+        amount >= min &&
         amount <= max
-        ? { agentName: agent, amount, sessionId }
+        ? { agentName: agent, amount, sessionId, ...(typeof turn === "string" && TURN_REF.test(turn) && { turn }) }
         : undefined;
 };
 
@@ -86,8 +91,8 @@ export const readLoadWarnings = async (
         return undefined;
     }
 
-    const highCpuAgent = warnings.highCpu ? readAgent(parsed.cpuAgent, "percent", 100) : undefined;
-    const lowMemoryAgent = warnings.lowMemory ? readAgent(parsed.memoryAgent, "mib", MAX_MIB) : undefined;
+    const highCpuAgent = warnings.highCpu ? readAgent(parsed.cpuAgent, "percent", { max: 100, min: MIN_CPU_PERCENT }) : undefined;
+    const lowMemoryAgent = warnings.lowMemory ? readAgent(parsed.memoryAgent, "mib", { max: MAX_MIB, min: 1 }) : undefined;
 
     return { warnings, ...(highCpuAgent !== undefined && { highCpuAgent }), ...(lowMemoryAgent !== undefined && { lowMemoryAgent }) };
 };

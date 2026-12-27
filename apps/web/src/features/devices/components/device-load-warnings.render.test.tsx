@@ -9,6 +9,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import DeviceLoadWarnings from "./device-load-warnings";
 
 const LOW_MEMORY = /low on memory/u;
+/** The warning as it is drawn, not the copy a screen reader is told of. */
+const DRAWN = { ignore: "[aria-live] *, script, style" };
+/** What a screen reader is told of. */
+const announced = (): Element[] => [...document.querySelectorAll("[aria-live=polite]")];
 const LOW_DISK = /low on disk space/u;
 const VERY_BUSY = /very busy/u;
 
@@ -101,7 +105,18 @@ describe("a computer's load warnings", () => {
             </>,
         );
 
-        expect(screen.queryByRole("status")).toBeNull();
+        expect(screen.queryByText(LOW_MEMORY, DRAWN)).toBeNull();
+        expect(announced().map((region) => region.textContent)).toStrictEqual(["", "", ""]);
+    });
+
+    it("announces through a region that was there before the warning", () => {
+        const view = render(<DeviceLoadWarnings device={undefined} />);
+        const [region] = announced();
+
+        view.rerender(<DeviceLoadWarnings device={device("late")} />);
+
+        expect(announced()).toStrictEqual([region]);
+        expect(region!.textContent).toContain("This computer is low on memory.");
     });
 
     it("hides one warning of one computer and can bring it back", async () => {
@@ -111,13 +126,13 @@ describe("a computer's load warnings", () => {
 
         await user.click(screen.getAllByRole("button", { name: "Hide" })[0]!);
 
-        expect(screen.queryByText(LOW_MEMORY)).toBeNull();
-        expect(screen.getByText(LOW_DISK)).toBeDefined();
+        expect(screen.queryByText(LOW_MEMORY, DRAWN)).toBeNull();
+        expect(screen.getByText(LOW_DISK, DRAWN)).toBeDefined();
         expect(JSON.parse(localStorage.getItem("neore.hidden-load-warnings") ?? "[]")).toStrictEqual(["laptop:lowMemory"]);
 
         await user.click(screen.getByRole("button", { name: "Show hidden warnings" }));
 
-        expect(screen.getByText(LOW_MEMORY)).toBeDefined();
+        expect(screen.getByText(LOW_MEMORY, DRAWN)).toBeDefined();
     });
 
     it("takes over a choice made in another window", () => {
@@ -128,8 +143,8 @@ describe("a computer's load warnings", () => {
             globalThis.dispatchEvent(new StorageEvent("storage", { key: "neore.hidden-load-warnings" }));
         });
 
-        expect(screen.queryByText(LOW_DISK)).toBeNull();
-        expect(screen.getByText(LOW_MEMORY)).toBeDefined();
+        expect(screen.queryByText(LOW_DISK, DRAWN)).toBeNull();
+        expect(screen.getByText(LOW_MEMORY, DRAWN)).toBeDefined();
     });
 
     it("takes over a choice made while no warning was on screen", () => {
@@ -139,13 +154,13 @@ describe("a computer's load warnings", () => {
         globalThis.dispatchEvent(new StorageEvent("storage", { key: "neore.hidden-load-warnings" }));
         render(<DeviceLoadWarnings device={device("tower")} restorable />);
 
-        expect(screen.queryByText(LOW_DISK)).toBeNull();
+        expect(screen.queryByText(LOW_DISK, DRAWN)).toBeNull();
     });
 
     it("keeps the general sentence and offers no Stop when no agent is named", () => {
         render(<DeviceLoadWarnings device={device("shelf")} />);
 
-        expect(screen.getByText(LOW_MEMORY).parentElement?.textContent).toBe("This computer is low on memory. Agent runs may be slow or stop.");
+        expect(screen.getByText(LOW_MEMORY, DRAWN).parentElement?.textContent).toBe("This computer is low on memory. Agent runs may be slow or stop.");
         expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     });
 });
@@ -176,16 +191,18 @@ describe("a load warning that names an agent", () => {
 
         render(named({ highCpu: true, highCpuAgent: { agentName: "Codex", amount: 62, isLocked: true, threadId: "thread-2" }, lowMemoryAgent: agent }));
 
-        const memory = screen.getByText(LOW_MEMORY);
+        const memory = screen.getByText(LOW_MEMORY, DRAWN);
         const [stop] = screen.getAllByRole("button", { name: "Stop" });
 
         expect(memory.parentElement?.textContent).toContain("Claude Code in “Fix login” uses 6.2 GB of memory.");
-        expect(screen.getByText(VERY_BUSY).parentElement?.textContent).toContain("Codex in “Locked chat” uses 62% of");
+        expect(screen.getByText(VERY_BUSY, DRAWN).parentElement?.textContent).toContain("Codex in “Locked chat” uses 62% of");
         // Numbers that change with every report are not in a live region: the warning is not read out again for them.
-        expect(screen.getAllByRole("status").map((status) => status.textContent)).toStrictEqual([
-            "This computer is low on memory. Agent runs may be slow or stop.",
-            "This computer is low on disk space. Agent runs may fail when they write files.",
-            "The processor on this computer has been very busy for a while. Agent runs may be slow.",
+        expect(announced().map((region) => region.textContent)).toStrictEqual([
+            [
+                "This computer is low on memory. Agent runs may be slow or stop.",
+                "This computer is low on disk space. Agent runs may fail when they write files.",
+                "The processor on this computer has been very busy for a while. Agent runs may be slow.",
+            ].join(""),
         ]);
         // The idle one has no reply to stop.
         expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
@@ -222,6 +239,24 @@ describe("a load warning that names an agent", () => {
         await user.click(stop);
 
         expect(cancelHostTurn).toHaveBeenLastCalledWith({ streamId: "stream-2", threadId: "thread-1" }, expect.anything());
+    });
+
+    it("keeps a button it offered once the reply ends by itself, and says so when pressed", async () => {
+        const user = userEvent.setup();
+        const view = render(named({ lowMemoryAgent: agent }));
+        const stop = screen.getByRole("button", { name: "Stop" });
+
+        stop.focus();
+        view.rerender(named({ lowMemoryAgent: { ...agent, streamId: undefined } }));
+
+        expect(screen.getByRole("button", { name: "Stop" })).toBe(stop);
+        expect(document.activeElement).toBe(stop);
+        expect(stop.getAttribute("aria-disabled")).toBe("true");
+
+        await user.keyboard("{Enter}");
+
+        expect(cancelHostTurn).not.toHaveBeenCalled();
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith("That reply had already ended, so nothing was stopped.");
     });
 
     it.each([

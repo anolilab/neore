@@ -45658,6 +45658,7 @@ msgid "The reply is still running. Try again when it finishes."
 msgstr "La risposta è ancora in corso. Riprova quando termina."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "La risposta si è interrotta, ma l'interruzione non ha raggiunto il computer, quindi l'agente potrebbe essere ancora in esecuzione. Usa « Invia successivo » quando si sarà fermato."
 

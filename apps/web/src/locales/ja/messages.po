@@ -45658,6 +45658,7 @@ msgid "The reply is still running. Try again when it finishes."
 msgstr "返信はまだ実行中です。完了してからもう一度お試しください。"
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "返信は停止しましたが、停止がコンピューターに届かなかったため、エージェントはまだ動いている可能性があります。停止したら「次を送信」を押してください。"
 

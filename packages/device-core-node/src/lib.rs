@@ -160,6 +160,8 @@ pub struct LoadReportAgent {
     pub agent: String,
     /// Memory in MiB, or the share of all processor cores in percent.
     pub amount: u32,
+    /// The turn it runs, if it runs one.
+    pub turn_id: Option<String>,
 }
 
 impl From<LoadReportAgent> for LoadAgent {
@@ -168,6 +170,7 @@ impl From<LoadReportAgent> for LoadAgent {
             session_id: value.session_id,
             agent: value.agent,
             amount: value.amount,
+            turn_id: value.turn_id,
         }
     }
 }

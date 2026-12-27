@@ -1377,10 +1377,11 @@ export class AcpManager {
 
         for (const session of this.sessions.values()) {
             const { agentLabel, id, status } = session.summary();
-            const pids = session.processRoots;
+            const { commandsEnded, pids } = session.processTrees();
+            const turnId = session.runningTurnId;
 
             if (pids.length > 0) {
-                live.push({ agentName: agentLabel, busy: status === "busy", pids, sessionId: id });
+                live.push({ agentName: agentLabel, busy: status === "busy", commandsEnded, pids, sessionId: id, ...(turnId !== undefined && { turnId }) });
             }
         }
 

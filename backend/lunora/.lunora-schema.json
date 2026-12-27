@@ -10842,6 +10842,28 @@
           "optional": true,
           "unique": false
         },
+        "loadAgentTurns": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "highCpu": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "refined": true
+            },
+            "lowMemory": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "refined": true
+            }
+          }
+        },
         "loadAgents": {
           "kind": "object",
           "nullable": false,

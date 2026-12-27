@@ -1109,10 +1109,21 @@ export class AgentSession {
     }
 
     /** The processes this session's trees start at while it is live: the agent, and the commands the app runs for it in terminals. */
-    public get processRoots(): number[] {
+    public processTrees(): { commandsEnded: number; pids: number[] } {
         const agent = this.agentPid;
 
-        return agent === undefined ? [] : [agent, ...(this.terminals?.runningPids() ?? [])];
+        if (agent === undefined) {
+            return { commandsEnded: 0, pids: [] };
+        }
+
+        const commands = this.terminals?.processTrees() ?? { commandsEnded: 0, pids: [] };
+
+        return { commandsEnded: commands.commandsEnded, pids: [agent, ...commands.pids] };
+    }
+
+    /** The turn that runs now. */
+    public get runningTurnId(): string | undefined {
+        return this.current?.id;
     }
 
     /** The agent's own id of the session; empty until it has opened. */

@@ -6,6 +6,9 @@
  * A session is its agent's process, the shells of the commands the app runs for it in terminals (which are no children
  * of the agent) and everything below them. Memory is asked of every live session, an idle one keeping what it holds;
  * the processor only of a session that runs a turn.
+ *
+ * What an ended process used is partly gone from the table. When that could change who used the most processor (a
+ * command of the app's ended, or the figures do not add up), nobody is named for it.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { availableParallelism, totalmem } from "node:os";
@@ -19,9 +22,12 @@ export interface AgentSessionProcess {
     agentName: string;
     /** Whether it runs a turn. */
     busy: boolean;
+    /** How many of the commands the app ran for it in terminals no longer run. */
+    commandsEnded: number;
     /** Where the session's process trees start. */
     pids: number[];
     sessionId: string;
+    turnId?: string;
 }
 
 export interface HeaviestAgent {
@@ -29,6 +35,8 @@ export interface HeaviestAgent {
     /** Memory in MiB, or the share of all processor cores in percent. */
     amount: number;
     sessionId: string;
+    /** The turn that ran when it was measured: the only one a Stop beside the warning may end. */
+    turnId?: string;
 }
 
 export interface HeaviestAgents {
@@ -163,9 +171,13 @@ export const systemProcessReader = (): ProcessReader | undefined => {
 const heaviest = (amounts: { amount: number; session: AgentSessionProcess }[], floor: number): HeaviestAgent | undefined => {
     const [first] = amounts.toSorted((left, right) => right.amount - left.amount);
 
-    return first === undefined || first.amount < floor
-        ? undefined
-        : { agent: first.session.agentName, amount: Math.round(first.amount), sessionId: first.session.sessionId };
+    if (first === undefined || first.amount < floor) {
+        return undefined;
+    }
+
+    const { agentName, sessionId, turnId } = first.session;
+
+    return { agent: agentName, amount: Math.round(first.amount), sessionId, ...(turnId !== undefined && { turnId }) };
 };
 
 interface SessionTree {
@@ -175,11 +187,16 @@ interface SessionTree {
 
 const identity = ({ pid, started }: ProcessUsage): string => `${String(pid)}:${String(started)}`;
 
+/** Half a clock tick, so that adding up seconds does not read as a loss. */
+const NO_LESS_THAN = -0.005;
+
 /**
  * The processor seconds a session used since the last reading, judged process by process: one that ended takes its
- * history with it, so a sum of the session's totals would fall and name somebody else.
+ * history with it, so a sum of the session's totals would fall and name somebody else. `undefined` when a process holds
+ * less of its ended children than was deducted from it: the child was waited for by somebody else (an orphan), and what
+ * the session used is not known.
  */
-const spentSince = (rows: ProcessUsage[], before: ProcessUsage[], table: ReadonlyMap<string, ProcessUsage>, living: ReadonlySet<string>): number => {
+const spentSince = (rows: ProcessUsage[], before: ProcessUsage[], table: ReadonlyMap<string, ProcessUsage>, living: ReadonlySet<string>): number | undefined => {
     const byPid = new Map<number, ProcessUsage>();
 
     for (const row of table.values()) {
@@ -211,6 +228,10 @@ const spentSince = (rows: ProcessUsage[], before: ProcessUsage[], table: Readonl
         const own = row.cpu - (earlier?.cpu ?? 0);
         const reaped = (row.reaped ?? 0) - (earlier?.reaped ?? 0) - (carried.get(identity(row)) ?? 0);
 
+        if (reaped < NO_LESS_THAN) {
+            return undefined;
+        }
+
         spent += Math.max(0, own) + Math.max(0, reaped);
     }
 
@@ -220,44 +241,58 @@ const spentSince = (rows: ProcessUsage[], before: ProcessUsage[], table: Readonl
 export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: () => number = Date.now) => {
     /** The reading the next processor share is judged against, and what was answered then. */
     let baseline: { at: number; busiest?: HeaviestAgent; table: Map<string, ProcessUsage>; trees: Map<string, ProcessUsage[]> } | undefined;
+    /** How many commands of each session had ended at the last processor reading. */
+    let endedAtLast = new Map<string, number>();
 
-    const busiestOf = (trees: SessionTree[], table: ProcessUsage[], source: ProcessReader): HeaviestAgent | undefined => {
+    const hasCommandEnded = (sessions: AgentSessionProcess[]): boolean =>
+        sessions.some(({ commandsEnded, sessionId }) => commandsEnded > (endedAtLast.get(sessionId) ?? 0));
+
+    const busiestOf = (trees: SessionTree[], table: ProcessUsage[], sessions: AgentSessionProcess[], source: ProcessReader): HeaviestAgent | undefined => {
         const running = trees.filter(({ session }) => session.busy);
         const percentOf = (cores: number): number => Math.min(100, (cores / source.cores) * 100);
-
-        if (source.cpu === "now") {
-            return heaviest(
-                running.map(({ rows, session }) => {
-                    return { amount: percentOf(rows.reduce((sum, row) => sum + row.cpu, 0)), session };
-                }),
-                MIN_CPU_PERCENT,
-            );
-        }
-
+        // A root that ended since the sessions were asked is as lost as a command that ended before.
+        const living = new Set(table.map((row) => identity(row)));
+        const pids = new Set(table.map((row) => row.pid));
+        const isLost = hasCommandEnded(sessions) || sessions.some((session) => session.pids.some((pid) => !pids.has(pid)));
         const at = now();
         const age = baseline === undefined ? undefined : at - baseline.at;
 
-        // Too soon after the last reading for a fair share: answer as then, if that session still runs.
-        if (age !== undefined && age >= 0 && age < LOAD_MIN_INTERVAL_MS) {
+        // Too soon after the last reading for a fair share: answer as then, if the same turn still runs.
+        if (source.cpu === "total" && age !== undefined && age >= 0 && age < LOAD_MIN_INTERVAL_MS) {
             const last = baseline?.busiest;
+            const isSameTurn = running.some(({ session }) => session.sessionId === last?.sessionId && session.turnId === last?.turnId);
 
-            return running.some(({ session }) => session.sessionId === last?.sessionId) ? last : undefined;
+            return !isLost && isSameTurn ? last : undefined;
         }
 
-        const before = age !== undefined && age > 0 && age <= LOAD_STALE_MS ? baseline : undefined;
-        const living = new Set(table.map((row) => identity(row)));
-        const busiest =
-            before === undefined
+        endedAtLast = new Map(sessions.map(({ commandsEnded, sessionId }) => [sessionId, commandsEnded]));
+
+        if (source.cpu === "now") {
+            return isLost
                 ? undefined
                 : heaviest(
-                    running.flatMap(({ rows, session }) => {
-                        const earlier = before.trees.get(session.sessionId);
-                        const seconds = (at - before.at) / 1000;
-
-                        return earlier === undefined ? [] : [{ amount: percentOf(spentSince(rows, earlier, before.table, living) / seconds), session }];
+                    running.map(({ rows, session }) => {
+                        return { amount: percentOf(rows.reduce((sum, row) => sum + row.cpu, 0)), session };
                     }),
                     MIN_CPU_PERCENT,
                 );
+        }
+
+        const before = age !== undefined && age > 0 && age <= LOAD_STALE_MS ? baseline : undefined;
+        let busiest: HeaviestAgent | undefined;
+
+        if (before !== undefined && !isLost) {
+            const seconds = (at - before.at) / 1000;
+            const spent = running.flatMap(({ rows, session }) => {
+                const earlier = before.trees.get(session.sessionId);
+
+                return earlier === undefined ? [] : [{ seconds: spentSince(rows, earlier, before.table, living), session }];
+            });
+            const known = spent.flatMap(({ seconds: used, session }) => (used === undefined ? [] : [{ amount: percentOf(used / seconds), session }]));
+
+            // One session that cannot be told may be the one that used the most.
+            busiest = known.length === spent.length ? heaviest(known, MIN_CPU_PERCENT) : undefined;
+        }
 
         baseline = {
             at,
@@ -301,7 +336,7 @@ export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: (
 
             return rows.length === 0 ? [] : [{ rows, session }];
         });
-        const cpu = warnings.highCpu ? busiestOf(trees, table, source) : undefined;
+        const cpu = warnings.highCpu ? busiestOf(trees, table, sessions, source) : undefined;
         const memory = warnings.lowMemory ? await largestOf(trees, source) : undefined;
 
         return { ...(cpu !== undefined && { cpu }), ...(memory !== undefined && { memory }) };
@@ -311,6 +346,7 @@ export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: (
     return async (sessions: AgentSessionProcess[], warnings: LoadWarnings): Promise<HeaviestAgents> => {
         if (!warnings.highCpu) {
             baseline = undefined;
+            endedAtLast = new Map();
         }
 
         if (reader === undefined || sessions.length === 0 || !(warnings.highCpu || warnings.lowMemory)) {

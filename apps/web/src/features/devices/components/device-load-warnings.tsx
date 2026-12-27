@@ -64,13 +64,16 @@ const AgentSentence: FC<{ agent: LoadAgent; warning: "highCpu" | "lowMemory" }> 
 };
 
 /**
- * Stops the reply that ran when the computer reported, never one that began since. The button stays where it was once
- * that reply is over, so the keyboard does not lose its place.
+ * Stops the reply that ran when the computer reported, never one that began since. Once a button was offered it stays
+ * where it was when that reply is over, so the keyboard does not lose its place.
  */
 const StopAgent: FC<{ describedBy: string; streamId: string | undefined; threadId: string }> = ({ describedBy, streamId, threadId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const [pressed, setPressed] = useState<string>();
+    // The last reply there was to stop: set during render, so the button is never gone for a frame.
+    const [offered, setOffered] = useState(streamId);
+    const alreadyEnded = t`That reply had already ended, so nothing was stopped.`;
     // Said by the mutation's own callbacks, which run even when this button is gone by the time the answer arrives.
     const cancel = useMutation(
         crpc.acp.remote.cancelHostTurn.mutationOptions({
@@ -79,7 +82,7 @@ const StopAgent: FC<{ describedBy: string; streamId: string | undefined; threadI
             },
             onSuccess: ({ cancelled, delivered }) => {
                 if (!cancelled) {
-                    toast.error(t`That reply had already ended, so nothing was stopped.`);
+                    toast.error(alreadyEnded);
                 } else if (delivered === false) {
                     toast.error(
                         t`The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped.`,
@@ -89,7 +92,11 @@ const StopAgent: FC<{ describedBy: string; streamId: string | undefined; threadI
         }),
     );
 
-    if (streamId === undefined && pressed === undefined) {
+    if (streamId !== undefined && streamId !== offered) {
+        setOffered(streamId);
+    }
+
+    if (offered === undefined) {
         return null;
     }
 
@@ -102,6 +109,10 @@ const StopAgent: FC<{ describedBy: string; streamId: string | undefined; threadI
             aria-disabled={isInactive}
             className="aria-disabled:opacity-50"
             onClick={() => {
+                if (streamId === undefined) {
+                    toast.error(alreadyEnded);
+                }
+
                 if (isInactive) {
                     return;
                 }
@@ -137,16 +148,8 @@ const DeviceLoadWarnings: FC<{ device: { _id: string; lastSeenAt?: number; load?
         return () => clearInterval(timer);
     }, []);
 
-    if (device === undefined) {
-        return null;
-    }
-
-    const raised = currentLoadWarnings(device, now);
-    const shown = raised.filter((warning) => !hidden.has(hiddenLoadKey(device._id, warning)));
-
-    if (raised.length === 0 || (shown.length === 0 && !restorable)) {
-        return null;
-    }
+    const raised = device === undefined ? [] : currentLoadWarnings(device, now);
+    const shown = raised.filter((warning) => device !== undefined && !hidden.has(hiddenLoadKey(device._id, warning)));
 
     const text: Record<LoadWarning, string> = {
         highCpu: t`The processor on this computer has been very busy for a while. Agent runs may be slow.`,
@@ -155,44 +158,54 @@ const DeviceLoadWarnings: FC<{ device: { _id: string; lastSeenAt?: number; load?
     };
 
     return (
-        <div className="space-y-1">
-            {shown.map((warning) => {
-                const id = `${baseId}-${warning}`;
-                const agent = warning === "lowDisk" ? undefined : device.load?.[`${warning}Agent`];
-                const describedBy = agent === undefined ? id : `${id} ${id}-agent`;
+        <>
+            {/*
+              Mounted before there is anything to say, so that a warning is announced, and holding the general
+              sentences alone: the agent's numbers change with every report.
+            */}
+            <div aria-atomic="true" aria-live="polite" className="sr-only">
+                {shown.map((warning) => (
+                    <p key={warning}>{text[warning]}</p>
+                ))}
+            </div>
+            {device !== undefined && (shown.length > 0 || (restorable && raised.length > 0)) && (
+                <div className="space-y-1">
+                    {shown.map((warning) => {
+                        const id = `${baseId}-${warning}`;
+                        const agent = warning === "lowDisk" ? undefined : device.load?.[`${warning}Agent`];
+                        const describedBy = agent === undefined ? id : `${id} ${id}-agent`;
 
-                return (
-                    <div className="flex items-center gap-2 text-sm" key={warning}>
-                        <WarningIcon aria-hidden="true" className="size-4 shrink-0" />
-                        <p className="min-w-0 flex-1">
-                            {/* Only this sentence is announced: the agent's numbers change with every report. */}
-                            <span id={id} role="status">
-                                {text[warning]}
-                            </span>
-                            {warning !== "lowDisk" && agent !== undefined && (
-                                <>
-                                    {" "}
-                                    <span id={`${id}-agent`}>
-                                        <AgentSentence agent={agent} warning={warning} />
-                                    </span>
-                                </>
-                            )}
-                        </p>
-                        {agent !== undefined && (
-                            <StopAgent describedBy={describedBy} key={agent.threadId} streamId={agent.streamId} threadId={agent.threadId} />
-                        )}
-                        <Button aria-describedby={describedBy} onClick={() => hideLoadWarning(device._id, warning)} size="sm" variant="ghost">
-                            {t`Hide`}
+                        return (
+                            <div className="flex items-center gap-2 text-sm" key={warning}>
+                                <WarningIcon aria-hidden="true" className="size-4 shrink-0" />
+                                <p className="min-w-0 flex-1">
+                                    <span id={id}>{text[warning]}</span>
+                                    {warning !== "lowDisk" && agent !== undefined && (
+                                        <>
+                                            {" "}
+                                            <span id={`${id}-agent`}>
+                                                <AgentSentence agent={agent} warning={warning} />
+                                            </span>
+                                        </>
+                                    )}
+                                </p>
+                                {agent !== undefined && (
+                                    <StopAgent describedBy={describedBy} key={agent.threadId} streamId={agent.streamId} threadId={agent.threadId} />
+                                )}
+                                <Button aria-describedby={describedBy} onClick={() => hideLoadWarning(device._id, warning)} size="sm" variant="ghost">
+                                    {t`Hide`}
+                                </Button>
+                            </div>
+                        );
+                    })}
+                    {restorable && shown.length < raised.length && (
+                        <Button onClick={() => showHiddenLoadWarnings(device._id)} size="sm" variant="link">
+                            {t`Show hidden warnings`}
                         </Button>
-                    </div>
-                );
-            })}
-            {restorable && shown.length < raised.length && (
-                <Button onClick={() => showHiddenLoadWarnings(device._id)} size="sm" variant="link">
-                    {t`Show hidden warnings`}
-                </Button>
+                    )}
+                </div>
             )}
-        </div>
+        </>
     );
 };
 

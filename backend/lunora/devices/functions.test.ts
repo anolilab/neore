@@ -1518,11 +1518,12 @@ describe("load warnings", () => {
         }
     });
 
-    const insertReply = async (threadId: string) =>
+    const insertReply = async (threadId: string, hostTurnId: string) =>
         (await harness.run(
             async (ctx: any) =>
                 await ctx.db.insert("persistentStreams", {
                     expiresAt: Date.now() + 60_000,
+                    hostTurnId,
                     messageId: "m",
                     producer: "host",
                     status: "streaming",
@@ -1538,50 +1539,62 @@ describe("load warnings", () => {
         return devices[0]?.load?.lowMemoryAgent;
     };
 
-    it("offers to stop the reply that ran when the computer reported, never a later one", async () => {
+    it("offers to stop the turn the computer measured, never another", async () => {
         const { deviceId, secret } = await pairedDevice(ownerId);
         const threadId = await insertThread(ownerId, { runner: "host" });
 
         await insertSession(ownerId, deviceId, "web-1", threadId);
 
-        const streamId = await insertReply(threadId);
-        const report = async () => await beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true, memoryAgent: heaviest }));
+        const report = async (turn?: string) => await beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true, memoryAgent: { ...heaviest, turn } }));
 
-        await report();
+        // The report can land before the reply's own start does.
+        await report("aaaa1111");
+        await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
+
+        const streamId = await insertReply(threadId, "aaaa1111-0000-4000-8000-000000000000");
+
         await expect(namedAgent()).resolves.toMatchObject({ streamId });
-        // That reply ended: nothing to stop.
+        // That reply ended and the next began. The computer repeats its answer for the first: nothing to stop.
         await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", streamId, { status: "done" }));
+
+        const later = await insertReply(threadId, "bbbb2222-0000-4000-8000-000000000000");
+
+        await report("aaaa1111");
         await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
-
-        const later = await insertReply(threadId);
-
-        // The report is from before the reply that runs now began.
-        await harness.run(async (ctx: any) => {
-            const reply = await ctx.db.get("persistentStreams", later);
-
-            await ctx.db.patch("devices", deviceId, { loadReportedAt: reply._creationTime - 1 });
-        });
-        await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
-        await report();
+        await report("bbbb2222");
         await expect(namedAgent()).resolves.toMatchObject({ streamId: later });
+        // An idle session, and a desktop from before it named the turn, offer no Stop.
+        await report();
+        await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
     });
 
-    it("never offers to stop a reply of another session of the chat", async () => {
+    it("no longer names a session the chat has left", async () => {
         const { deviceId, secret } = await pairedDevice(ownerId);
         const other = await pairedDevice(ownerId);
         const threadId = await insertThread(ownerId, { runner: "host" });
-        const report = async () => await beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true, memoryAgent: heaviest }));
+        const report = async () => await beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true, memoryAgent: { ...heaviest, turn: "aaaa1111" } }));
 
         await insertSession(ownerId, deviceId, "web-1", threadId);
-        await insertReply(threadId);
         await report();
-        // The chat moved to another computer: its reply there is not what this one measured.
+        // The chat moved to another computer: its reply there has a turn of its own.
         await insertSession(ownerId, other.deviceId, "web-2", threadId);
+        await insertReply(threadId, "cccc3333-0000-4000-8000-000000000000");
 
         await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
-        // And the next report no longer names the session the chat has left.
         await report();
         await expect(namedAgent()).resolves.toBeUndefined();
+    });
+
+    it("leaves a share of the processor too small to matter unnamed, whatever an older desktop sends", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+
+        await insertSession(ownerId, deviceId, "web-1", await insertThread(ownerId, { runner: "host" }));
+
+        const report = async (percent: number) =>
+            await beat(deviceId, await signLoad(deviceId, secret, { cpuAgent: { ...heaviest, mib: undefined, percent }, highCpu: true }));
+
+        await expect(report(9)).resolves.not.toHaveProperty("highCpuAgent");
+        await expect(report(10)).resolves.toMatchObject({ highCpuAgent: { amount: 10 } });
     });
 
     it("shows the named agent to the device's owner alone", async () => {

@@ -541,6 +541,8 @@ export interface LoadReportAgent {
   agent: string
   /** Memory in MiB, or the share of all processor cores in percent. */
   amount: number
+  /** The turn it runs, if it runs one. */
+  turnId?: string
 }
 
 /**
