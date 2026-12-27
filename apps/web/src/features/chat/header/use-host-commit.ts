@@ -11,8 +11,8 @@ import { useEffect, useRef, useState } from "react";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { notifyNative } from "@/lib/native/bridge";
 
-export type { CommitRefusal, HostCommitState, MadeCommit, PullRequestState, SignInProblem } from "@neore/client-runtime";
-export { COMMIT_POLL_MS, COMMIT_WAIT_MS } from "@neore/client-runtime";
+export type { CommitRefusal, HostCommitState, PullRequestState, SignInProblem } from "@neore/client-runtime";
+export { COMMIT_POLL_MS } from "@neore/client-runtime";
 
 /**
  * One commit-and-push of a host chat's files, and the pull request after it: the mutation that queues the commit, the status read (asked
