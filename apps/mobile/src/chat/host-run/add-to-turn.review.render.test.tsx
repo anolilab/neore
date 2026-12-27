@@ -211,6 +211,7 @@ describe("adding to the turn through the box and its review", () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         act(() => {
             mounted.root.unmount();
         });
@@ -286,11 +287,12 @@ describe("adding to the turn through the box and its review", () => {
 
     it("keeps the words for the chat again when the add is refused and they stay in the box", async () => {
         const gate = Promise.withResolvers<HostSendResult>();
+
+        vi.useFakeTimers();
+
         const later = async () => {
             await act(async () => {
-                await new Promise((resolve) => {
-                    setTimeout(resolve, 40);
-                });
+                await vi.advanceTimersByTimeAsync(40);
             });
         };
 
