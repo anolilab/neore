@@ -192,10 +192,12 @@ const OwnUsageLimitOffer: FC = () => {
     const isNoted = autoContinue?.state === "waiting" || autoContinue?.state === "failed";
     const rerun = autoContinue?.state === "failed" ? autoContinue.rerun : undefined;
     const focusIfNext = (node: HTMLButtonElement | null) => {
-        if (node && node.dataset.press === focusNext.current) {
-            focusNext.current = undefined;
-            node.focus();
+        if (!node || node.dataset.press !== focusNext.current) {
+            return;
         }
+
+        focusNext.current = undefined;
+        node.focus();
     };
     const press = (mutation: typeof continuing, next: "cancel" | "continue") => {
         focusNext.current = next;

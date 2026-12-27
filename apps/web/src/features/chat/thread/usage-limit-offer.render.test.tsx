@@ -243,7 +243,7 @@ describe("the offer after a usage limit", () => {
 
         const cancel = await screen.findByRole("button", { name: "Cancel" });
 
-        await waitFor(() => expect(document.activeElement).toBe(cancel));
+        await waitFor(() => expect(cancel.matches(":focus")).toBe(true));
         expect(screen.getByRole("status").textContent).toBe("This chat will continue by itself at soon.");
 
         harness.after = available;
@@ -251,7 +251,7 @@ describe("the offer after a usage limit", () => {
 
         const again = await screen.findByRole("button", { name: CONTINUE });
 
-        await waitFor(() => expect(document.activeElement).toBe(again));
+        await waitFor(() => expect(again.matches(":focus")).toBe(true));
         expect(harness.continued).toEqual([
             ["continue", { threadId: "t1" }],
             ["cancel", { threadId: "t1" }],
