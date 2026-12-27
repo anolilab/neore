@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { OffscreenInput, ReplyWatch } from "./offscreen-queue";
-import { advanceWatch, decideOffscreenSend, isLastingHold, isOffscreenCandidate, isSendableOffscreen, queuedOverridesFor } from "./offscreen-queue";
+import {
+    advanceWatch,
+    decideOffscreenSend,
+    isLastingHold,
+    isOffscreenCandidate,
+    isSendableOffscreen,
+    queuedBehindTextReply,
+    queuedOverridesFor,
+} from "./offscreen-queue";
 
 interface TestHead {
     attachments: { fileId?: string; status?: string }[];
@@ -125,9 +133,19 @@ describe("what the sender does once a reply has ended", () => {
         expect(decisionFor({ composerMode: "audio" })).toMatchObject({ reason: "mode" });
     });
 
-    it("holds a chat it has not read yet", () => {
+    it("pauses the queue for a failed reply whose row has already gone back to active: the failure mark stays", () => {
+        expect(decisionFor({ thread: { lastRunFailedAt: 1_700_000_000_000, model: "openai/gpt-5", status: "active" } })).toStrictEqual({ kind: "pause" });
+    });
+
+    it("holds a chat it has not read yet, and a chat it cannot read", () => {
         expect(decisionFor({ thread: undefined })).toMatchObject({ reason: "thread-unknown" });
-        expect(decisionFor({ thread: null })).toMatchObject({ reason: "thread-unknown" });
+        expect(decisionFor({ thread: null })).toMatchObject({ reason: "thread-gone" });
+        expect(isLastingHold("thread-gone")).toBe(true);
+        expect(isLastingHold("thread-unknown")).toBe(false);
+    });
+
+    it("holds a chat that is not a text chat", () => {
+        expect(decisionFor({ thread: { mode: "image", model: "openai/gpt-5" } })).toMatchObject({ reason: "mode" });
     });
 
     it("sends a message with its own model and search mode only while the chat takes them", () => {
@@ -136,6 +154,13 @@ describe("what the sender does once a reply has ended", () => {
         expect(decisionFor({ head: picked })).toStrictEqual({ kind: "send", overrides: { model: "openai/gpt-5-mini", searchMode: "web" } });
         // Auto picks the model itself: the message's pick would be dropped by a composer, and a degraded send is never made.
         expect(decisionFor({ head: picked, thread: { autoModel: true, model: "openai/gpt-5" } })).toMatchObject({ reason: "picks" });
+    });
+});
+
+describe("which queued messages the sender may send", () => {
+    it("never a message queued behind a media run: it has no stream, and its chat's row stays active while it generates", () => {
+        expect(queuedBehindTextReply({ isMediaRunStoppable: false })).toBe(true);
+        expect(queuedBehindTextReply({ isMediaRunStoppable: true })).toBe(false);
     });
 });
 

@@ -24,7 +24,7 @@ export interface OffscreenSendDependencies<TThread extends OffscreenThread> {
     /** Asked again in a moment: the chat's row still says its reply runs. */
     retryLater: (threadId: string) => void;
     /** The composer's own send, made without the composer. */
-    send: (threadId: string, thread: TThread, head: QueuedChatPrompt, overrides: QueuedOverrides) => Promise<{ started: boolean }>;
+    send: (threadId: string, thread: TThread, head: QueuedChatPrompt, overrides: QueuedOverrides) => Promise<{ refused: boolean; started: boolean }>;
     /** The session the sender acts for: when it has changed by the time a send answers, nothing of that send is put back. */
     session: () => unknown;
 }
@@ -34,11 +34,13 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
     // since its trigger (the reply's end) is the same event.
     const inFlight = new Set<string>();
     const retries = new Map<string, number>();
+    const readFailures = new Map<string, number>();
 
     return {
         /** A chat that is no longer watched: its retries start over. */
         forget: (threadId: string): void => {
             retries.delete(threadId);
+            readFailures.delete(threadId);
         },
 
         /** Resolves with what held the send, when something did: the sender keeps the lasting holds apart. */
@@ -57,7 +59,32 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                     return first;
                 }
 
-                const thread = await dependencies.readThread(threadId);
+                const session = dependencies.session();
+                let thread: TThread | null;
+
+                try {
+                    thread = await dependencies.readThread(threadId);
+                } catch {
+                    // The read failed (the network, a socket that was closing): asked again shortly, a few times, then left for good.
+                    const failures = (readFailures.get(threadId) ?? 0) + 1;
+
+                    readFailures.set(threadId, failures);
+
+                    if (failures > STILL_RUNNING_RETRIES) {
+                        return { kind: "wait", reason: "thread-gone" };
+                    }
+
+                    dependencies.retryLater(threadId);
+
+                    return { kind: "wait", reason: "thread-unknown" };
+                }
+
+                readFailures.delete(threadId);
+
+                // The account changed while the chat was read: nothing of the old session's queue is this one's to send.
+                if (dependencies.session() !== session) {
+                    return undefined;
+                }
 
                 // The row says the reply still runs (it ends a moment after its stream does): asked again shortly, a few times, then left.
                 if (thread?.status === "running") {
@@ -93,7 +120,8 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                 usePromptQueueStore.getState().remove(threadId, head.id);
                 dependencies.onSending(threadId);
 
-                const session = dependencies.session();
+                retries.delete(threadId);
+
                 const outcome = await dependencies.send(threadId, thread, head, decision.overrides);
 
                 // A session that ended while the send was out takes its queues with it: the message is not put back into the next one's.
@@ -109,7 +137,8 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                         ...(head.searchMode !== undefined && { searchMode: head.searchMode }),
                         text: head.text,
                     });
-                    setPaused(threadId, true, true);
+                    // An error pauses as one (a held send may lift it); a refusal (banned words, a paused chat) is the person's to fix.
+                    setPaused(threadId, true, !outcome.refused);
                 }
 
                 return undefined;

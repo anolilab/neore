@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+import { useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import { forgetThisVisit, isThisVisit } from "@/features/chat/core/stores/this-visit-queue";
 
 import type { OffscreenDecision, OffscreenThread } from "./offscreen-queue";
@@ -25,7 +26,7 @@ const setup = (
         retryLater: vi.fn(),
         session: () => session.current,
         send: vi.fn(async () => {
-            return { started: true };
+            return { refused: false, started: true };
         }),
     };
 
@@ -101,7 +102,7 @@ describe("the tab-wide sender's look at a chat", () => {
     it("puts a message back at the head under its own id, and pauses, when its send does not start", async () => {
         const { dependencies, sender } = setup({ kind: "send", overrides: {} });
 
-        vi.mocked(dependencies.send).mockResolvedValue({ started: false });
+        vi.mocked(dependencies.send).mockResolvedValue({ refused: false, started: false });
 
         await sender.attempt(THREAD);
 
@@ -111,13 +112,79 @@ describe("the tab-wide sender's look at a chat", () => {
         expect(isThisVisit("q1")).toBe(true);
     });
 
+    it("marks the pause an error's after a failed send, and not after a refusal the person has to fix", async () => {
+        const failed = setup({ kind: "send", overrides: {} });
+
+        vi.mocked(failed.dependencies.send).mockResolvedValue({ refused: false, started: false });
+        await failed.sender.attempt(THREAD);
+
+        expect(useQueueEditStore.getState().errorPaused[THREAD]).toBe(true);
+
+        usePromptQueueStore.setState({ queues: {} });
+        useQueueEditStore.setState({ errorPaused: {} });
+        usePromptQueueStore.getState().enqueue(THREAD, { attachments: [], id: "q3", text: "third" }, { thisVisit: true });
+
+        const refused = setup({ kind: "send", overrides: {} });
+
+        vi.mocked(refused.dependencies.send).mockResolvedValue({ refused: true, started: false });
+        await refused.sender.attempt(THREAD);
+
+        expect(usePromptQueueStore.getState().queues[THREAD]?.paused).toBe(true);
+        expect(useQueueEditStore.getState().errorPaused[THREAD]).not.toBe(true);
+    });
+
+    it("reads the chat again later when the read throws, a few times, and then leaves the chat for good", async () => {
+        const { dependencies, sender } = setup({ kind: "send", overrides: {} });
+
+        vi.mocked(dependencies.readThread).mockRejectedValue(new Error("socket closed"));
+
+        for (let index = 0; index < STILL_RUNNING_RETRIES; index += 1) {
+            expect(await sender.attempt(THREAD)).toStrictEqual({ kind: "wait", reason: "thread-unknown" });
+        }
+
+        expect(await sender.attempt(THREAD)).toStrictEqual({ kind: "wait", reason: "thread-gone" });
+        expect(dependencies.retryLater).toHaveBeenCalledTimes(STILL_RUNNING_RETRIES);
+        expect(dependencies.send).not.toHaveBeenCalled();
+        expect(queued()).toStrictEqual(["q1", "q2"]);
+    });
+
+    it("sends nothing when the account changed while the chat was being read", async () => {
+        const { dependencies, sender } = setup({ kind: "send", overrides: {} });
+
+        vi.mocked(dependencies.readThread).mockImplementation(async () => {
+            session.current = 2;
+
+            return DEFAULT_THREAD;
+        });
+
+        await sender.attempt(THREAD);
+
+        expect(dependencies.send).not.toHaveBeenCalled();
+    });
+
+    it("starts the still-running count over once a send has gone out: a chat whose row stays running between rounds is not left for good", async () => {
+        const running = setup({ kind: "send", overrides: {} }, { model: "m", status: "running" });
+
+        for (let index = 0; index < STILL_RUNNING_RETRIES; index += 1) {
+            await running.sender.attempt(THREAD);
+        }
+
+        vi.mocked(running.dependencies.readThread).mockResolvedValue(DEFAULT_THREAD);
+        await running.sender.attempt(THREAD);
+        vi.mocked(running.dependencies.readThread).mockResolvedValue({ model: "m", status: "running" });
+        usePromptQueueStore.getState().enqueue(THREAD, { attachments: [], id: "q3", text: "third" }, { thisVisit: true });
+        await running.sender.attempt(THREAD);
+
+        expect(running.dependencies.retryLater).toHaveBeenCalledTimes(STILL_RUNNING_RETRIES + 1);
+    });
+
     it("does not put a message back into a session that began while its send was out", async () => {
         const { dependencies, sender } = setup({ kind: "send", overrides: {} });
 
         vi.mocked(dependencies.send).mockImplementation(async () => {
             session.current = 2;
 
-            return { started: false };
+            return { refused: false, started: false };
         });
 
         await sender.attempt(THREAD);

@@ -203,7 +203,8 @@ const useSendQueuedPrompt = () => {
             const overrides = queuedOverridesFor(prompt, chatModel, picks);
 
             // Its failure is kept for the recovered draft by the send itself (`runSendMessage`).
-            void sendMessage(prompt.text, prompt.attachments, { draftFrom: prompt.draftFrom, ...overrides });
+            // Under its queue id: a send whose answer was lost (the deadline) and goes again from the queue is the same message.
+            void sendMessage(prompt.text, prompt.attachments, { clientMessageId: prompt.id, draftFrom: prompt.draftFrom, ...overrides });
 
             useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });
         },

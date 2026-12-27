@@ -26,11 +26,13 @@ export interface OffscreenThread {
     autoModel?: boolean;
     botId?: string | null;
     groupChat?: unknown;
+    /** When the last run failed. Kept after `status` goes back to `active`, and cleared by the next run that does not fail. */
+    lastRunFailedAt?: number;
     mode?: string;
     model?: string;
     multiChat?: boolean;
     runner?: string;
-    /** `error`: the last reply ended in one, which the mounted runner reads as a pause. */
+    /** `error`: the last reply ended in one. The row goes back to `active` a second later, so this is seen only just after the end. */
     status?: string;
 }
 
@@ -59,6 +61,12 @@ export const isSendableOffscreen = (head: OffscreenHead): boolean =>
     head.tried !== true &&
     (head.references?.length ?? 0) === 0 &&
     head.attachments.every((attachment) => attachment.status === "complete" && typeof attachment.fileId === "string" && attachment.fileId !== "");
+
+/**
+ * Whether a message queued now may be sent by the tab-wide sender. Its reply must be a text stream: a media run has no stream and the
+ * chat's row stays `active` while it generates, so a stream answer would count the run as ended and the message would start beside it.
+ */
+export const queuedBehindTextReply = ({ isMediaRunStoppable }: { isMediaRunStoppable: boolean }): boolean => !isMediaRunStoppable;
 
 /** A queue the sender watches: a message of this visit at its head, not paused, nothing about it that needs a composer. */
 export const isOffscreenCandidate = (queue: { items: ReadonlyArray<OffscreenHead>; paused: boolean }, isThisVisit: (id: string) => boolean): boolean => {
@@ -102,10 +110,11 @@ export type OffscreenWait =
     | "runner"
     | "sending"
     | "sign-in"
+    | "thread-gone"
     | "thread-unknown"
     | "unsent-settings";
 
-const LASTING_HOLDS: ReadonlySet<OffscreenWait> = new Set(["custom-model", "mode", "picks", "runner"]);
+const LASTING_HOLDS: ReadonlySet<OffscreenWait> = new Set(["custom-model", "mode", "picks", "runner", "thread-gone"]);
 
 /**
  * Holds that stay as they are while the head stays: what the chat is (a coding agent's, a custom endpoint), what the message names, the
@@ -136,6 +145,7 @@ export interface OffscreenInput {
     paused: boolean;
     /** Another send of this chat has begun and its reply is not streaming yet. */
     sending: boolean;
+    /** `null`: the chat could not be read (deleted, or not the person's). `undefined`: not read yet. */
     thread: OffscreenThread | null | undefined;
     /** The composer still holds this chat's unsent settings or model pick (the model store still describes it): its next send carries them. */
     unsentSettings: boolean;
@@ -189,8 +199,8 @@ const holdForThread = (head: OffscreenHead, thread: OffscreenThread, composerMod
         return "custom-model";
     }
 
-    // Audio or a media mode on in the composer: that send is not a text turn, and its settings belong to the composer.
-    if (composerMode !== "text") {
+    // Audio or a media mode on in the composer, or a chat that is one: that send is not a text turn, and its settings belong to the composer.
+    if (composerMode !== "text" || (thread.mode !== undefined && thread.mode !== "text")) {
         return "mode";
     }
 
@@ -215,8 +225,12 @@ export const decideOffscreenSend = (input: OffscreenInput): OffscreenDecision =>
         return { kind: "wait", reason: held };
     }
 
-    if (head === undefined || thread === null || thread === undefined) {
+    if (head === undefined || thread === undefined) {
         return { kind: "wait", reason: "thread-unknown" };
+    }
+
+    if (thread === null) {
+        return { kind: "wait", reason: "thread-gone" };
     }
 
     const heldByThread = holdForThread(head, thread, input.composerMode);
@@ -225,8 +239,9 @@ export const decideOffscreenSend = (input: OffscreenInput): OffscreenDecision =>
         return { kind: "wait", reason: heldByThread };
     }
 
-    // The reply ended in an error: the queue waits for the person, as it does when the chat is on screen.
-    if (thread.status === "error") {
+    // The reply ended in an error: the queue waits for the person, as it does when the chat is on screen. Its row goes back to
+    // `active` a second after the end, so the failure is read from the mark that stays (`lastRunFailedAt`) as well as the status.
+    if (thread.status === "error" || thread.lastRunFailedAt !== undefined) {
         return { kind: "pause" };
     }
 

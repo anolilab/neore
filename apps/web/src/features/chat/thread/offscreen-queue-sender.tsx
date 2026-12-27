@@ -52,6 +52,7 @@ import { PERMISSION_MODE_SAVE_KEY, permissionModeSaveKey } from "./composer-perm
 import type { OffscreenThread, ReplyWatch } from "./offscreen-queue";
 import { advanceWatch, decideOffscreenSend, isLastingHold, isOffscreenCandidate, MAX_WATCHED_THREADS } from "./offscreen-queue";
 import { createOffscreenSender, STILL_RUNNING_RETRY_MS } from "./offscreen-queue-send";
+import { holdsUnsentSettings } from "./offscreen-queue-unsent";
 
 const nothing = (): void => {};
 const noText = (): string => "";
@@ -86,17 +87,6 @@ const streamState = (data: unknown): string => {
     }
 
     return data === null ? "none" : "running";
-};
-
-/**
- * Whether the model store still describes this chat with a model pick or settings the person has not sent. Leaving a chat for another
- * chat loads that one into the store, which drops them; leaving it for a page outside the chat does not, and the composer's next send
- * would carry them.
- */
-const holdsUnsentSettings = (threadId: string): boolean => {
-    const { pendingSettings, selectedModelThreadId, userChangedModel } = useModelStore.getState();
-
-    return selectedModelThreadId === threadId && (userChangedModel || pendingSettings !== undefined);
 };
 
 /** The decision's inputs, read live from the stores: asked before the chat's row is read and again after. */
@@ -193,6 +183,12 @@ const OffscreenQueueSender: FC = () => {
     const { data: sessionData, refetch: refetchSession } = useAuthSession();
     const { data: userSettings } = useUserSettings();
     const candidateKey = usePromptQueueStore((state) => selectCandidates(state.queues));
+    // What a held message waits for that no event of the queue tells: the goal armed on screen, the model store's unsent picks. A change
+    // asks the held messages again.
+    const goalArmed = useGoalComposer((state) => state.enabled);
+    const unsentKey = useModelStore(
+        (state) => `${state.selectedModelThreadId ?? ""}:${String(state.userChangedModel)}:${String(state.pendingSettings !== undefined)}`,
+    );
     const mounted = useQueueRunnerRegistry((state) => state.mounted);
     // What a held message waits for besides a reply's end: its editor closing, a permission-mode save settling.
     const editing = useQueueEditStore((state) => state.editing);
@@ -296,6 +292,8 @@ const OffscreenQueueSender: FC = () => {
             send: async (threadId, thread, head, overrides) =>
                 await runSendMessage(buildEnv(live(), threadId, thread), head.text, head.attachments, {
                     background: true,
+                    // Its queue id: a send whose answer was lost (the deadline) and is sent again from the queue is the same message.
+                    clientMessageId: head.id,
                     draftFrom: head.draftFrom,
                     ...overrides,
                 }),
@@ -333,11 +331,17 @@ const OffscreenQueueSender: FC = () => {
 
             watchesRef.current.set(threadId, watch);
 
+            // A new reply running (a "Run until done" chat runs round after round, its row `running` between them): the counts of
+            // asking again start over.
+            if (watch.seenRunning && !before.seenRunning) {
+                senderRef.current?.forget(threadId);
+            }
+
             if (ended) {
                 void sendFor(threadId);
             }
         }
-    }, [editing, mutating, offline, retry, sendEnded, streamsKey, watchedKey]);
+    }, [editing, goalArmed, mustSignIn, mutating, offline, retry, sendEnded, streamsKey, unsentKey, watchedKey]);
 
     return null;
 };

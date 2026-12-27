@@ -85,7 +85,7 @@ vi.mock("@/features/chat/core/context/send-message", () => {
     return { runSendMessage: sendMessage };
 });
 vi.mock("@/features/chat/split/composer-drafts", () => {
-    return { draftGeneration: () => 1 };
+    return { draftGeneration: () => 1, peekParkedModelState: () => undefined };
 });
 vi.mock("./composer-permission-mode", () => {
     return { PERMISSION_MODE_SAVE_KEY: "thread-permission-mode-save", permissionModeSaveKey: (id: string) => ["thread-permission-mode-save", id] };
@@ -143,6 +143,47 @@ describe("the tab-wide sender", () => {
         });
 
         expect(sendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it("takes a chat over when its composer unmounts, and not before: the handoff has one sender at a time", async () => {
+        queue("thread-a", "after the reply");
+
+        const unregister = registerQueueRunner("thread-a");
+
+        setStream("thread-a", null);
+
+        const view = render(<OffscreenQueueSender />);
+
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(sendMessage).not.toHaveBeenCalled();
+
+        // The person left the chat: its composer unmounts, and the reply has ended meanwhile.
+        act(() => {
+            unregister();
+        });
+        view.rerender(<OffscreenQueueSender />);
+
+        await waitFor(() => {
+            expect(sendMessage).toHaveBeenCalledTimes(1);
+        });
+        expect(sendMessage.mock.calls[0]?.[3]).toMatchObject({ background: true, clientMessageId: expect.any(String) });
+    });
+
+    it("pauses instead of sending when the reply failed, though the chat's row is back to active a second later", async () => {
+        queue("thread-a", "after the reply");
+        getThread.mockResolvedValue({ lastRunFailedAt: 1_700_000_000_000, model: "chat/model", status: "active" });
+        setStream("thread-a", null);
+
+        render(<OffscreenQueueSender />);
+
+        await waitFor(() => {
+            expect(usePromptQueueStore.getState().queues["thread-a"]?.paused).toBe(true);
+        });
+        expect(sendMessage).not.toHaveBeenCalled();
+        expect(usePromptQueueStore.getState().queues["thread-a"]?.items).toHaveLength(1);
     });
 
     it("keeps a reply that is only waiting (a rate limit pauses it, it does not end it) from sending", async () => {
