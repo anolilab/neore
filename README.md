@@ -141,12 +141,12 @@ Claude Code, Codex, Gemini CLI, GitHub Copilot and others from the
 [agent registry](docs/devices.mdx#coding-agents-on-a-computer) work in the folders you share, on macOS and Linux. Their
 chats are in the same list as all the others.
 
-- **[Keep work apart](docs/devices.mdx#give-each-chat-its-own-copy-of-the-repository).** Give each chat its own Git worktree. Neore removes it a week after you archive the chat, but only if nothing in it would be lost.
-- **[See what changed](docs/devices.mdx#what-changed-after-your-review).** Each reply keeps its diff, and you can send comments on it back to the agent.
-- **[Take it back](docs/devices.mdx#keep-copies-of-your-files-for-each-turn).** Neore can copy your files before and after each turn, so you can restore them.
-- **[Change computers](docs/devices.mdx#continue-a-chat-on-another-computer).** A chat can go on at another of your computers and take its unfinished work along.
-- **[Use a server](docs/devices.mdx#coding-agents-on-a-computer).** Add one over SSH, and the agent works there.
-- **[Pick up again](docs/devices.mdx#when-the-app-on-your-computer-stops).** If the app stops, the chat stays, and your next message goes on in the same folder.
+- **[A branch for every chat](docs/devices.mdx#give-each-chat-its-own-copy-of-the-repository).** With worktrees on, two agents in one repository do not get in each other's way. A week after you archive a chat its worktree goes, but only if nothing in it would be lost.
+- **[Comments on the diff](docs/devices.mdx#what-changed-after-your-review).** Every reply keeps what it changed. Mark a line, write what is wrong, and the agent gets it.
+- **[A way back](docs/devices.mdx#keep-copies-of-your-files-for-each-turn).** With checkpoints on, your files are copied before and after each turn, and you can restore them.
+- **[From the laptop to the desktop](docs/devices.mdx#continue-a-chat-on-another-computer).** A chat can go on at another of your computers and take its unfinished work along.
+- **[Servers](docs/devices.mdx#coding-agents-on-a-computer).** Add one over SSH, and its chats show up beside the others.
+- **[After a restart](docs/devices.mdx#when-the-app-on-your-computer-stops).** Agents stop when the desktop app stops. The chat stays, and your next message goes on in the same folder.
 
 <br clear="all">
 
