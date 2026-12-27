@@ -17,6 +17,9 @@ import { submitDraft } from "./submit-review";
 import type { ReviewSubmission, SubmittedReview } from "./types";
 import type { WriteOutcome } from "./write-host";
 
+/** The clock the tests that check a stamp run on. */
+const NOW = 1_800_000_000_000;
+
 const { sessionFrom } = vi.hoisted(() => {
     return {
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
@@ -54,6 +57,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     harness.close();
 });
 
@@ -433,6 +437,7 @@ describe("submitting", () => {
     });
 
     it("takes what the host holds off the draft even when another submit has claimed it since, and leaves that claim alone", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         await seedReady();
 
         const [first] = await rows();
@@ -448,7 +453,7 @@ describe("submitting", () => {
         const [row] = await rows();
 
         expect(row.comments.map((entry: { line: number }) => entry.line)).toEqual([30]);
-        expect(row.submittingAt).toBeGreaterThan(0);
+        expect(row.submittingAt).toBe(NOW + 1000);
         expect(row.revision).toBe(first.revision + 1);
     });
 

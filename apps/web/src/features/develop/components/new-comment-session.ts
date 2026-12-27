@@ -5,6 +5,8 @@ import type { ComposerControl } from "./draft-edits";
 
 /** One new inline comment being written: where it was opened, the text typed so far, and the save under way for it. */
 export interface NewComment {
+    /** The line the comment was started from (`lineKey`): extending it to another line keeps this end. */
+    anchor: string | undefined;
     /** The base branch the patch was compared with when the comment was opened (or last saved from); its old-side line numbers belong to it. */
     base: string;
     /** The base commit the patch was verified at when the comment was opened, `undefined` when it was not verified. */
@@ -17,13 +19,15 @@ export interface NewComment {
     detached: boolean;
     error: string | null;
     line: number;
-    /** The text of the line the comment was opened on: a later patch holds the comment's line only where this text is. */
+    /** The text of the lines the comment was opened on: a later patch holds the comment's lines only where this text is. */
     lineText: string;
     path: string;
     pending: boolean;
     /** The revision that was on screen when the comment was opened. */
     sha: string;
     side: DiffSide;
+    /** The first line of a comment on several, `null` for one on a single line. */
+    startLine: number | null;
     text: string;
     /** Names this session: a save that ends after it was closed or opened again must not touch the newer one. */
     token: number;
@@ -31,6 +35,7 @@ export interface NewComment {
 
 /** Where a new comment is and what revision it was opened on, without its text: it changes only when the session does. */
 export interface NewCommentPlace {
+    anchor: string | undefined;
     base: string;
     baseSha: string | undefined;
     detached: boolean;
@@ -38,6 +43,7 @@ export interface NewCommentPlace {
     lineText: string;
     sha: string;
     side: DiffSide;
+    startLine: number | null;
     token: number;
 }
 
@@ -69,6 +75,7 @@ export const createNewCommentStore = () => {
         // The list names where each comment is, not what it says: a keystroke or a save under way leaves it as it was.
         if (
             previous?.line !== next?.line ||
+            previous?.startLine !== next?.startLine ||
             previous?.side !== next?.side ||
             previous?.sha !== next?.sha ||
             previous?.token !== next?.token ||
@@ -81,6 +88,7 @@ export const createNewCommentStore = () => {
                 places.delete(path);
             } else {
                 places.set(path, {
+                    anchor: next.anchor,
                     base: next.base,
                     baseSha: next.baseSha,
                     detached: next.detached,
@@ -88,6 +96,7 @@ export const createNewCommentStore = () => {
                     lineText: next.lineText,
                     sha: next.sha,
                     side: next.side,
+                    startLine: next.startLine,
                     token: next.token,
                 });
             }
@@ -134,14 +143,28 @@ export const createNewCommentStore = () => {
                 focusWanted.set(path, control);
             }
         },
-        /** Opens a comment on a line of a file's diff: the same line again keeps what was typed, another line takes the typed text along, so a click never discards it. */
-        open: (path: string, sha: string, base: string, side: DiffSide, line: number, lineText: string, baseSha?: string): boolean => {
+
+        /**
+         * Opens a comment on a line of a file's diff, or on the lines from `startLine` to it: the same lines again keep what was typed, other
+         * lines take the typed text along, so a click never discards it.
+         */
+        open: (
+            path: string,
+            sha: string,
+            base: string,
+            side: DiffSide,
+            line: number,
+            lineText: string,
+            baseSha?: string,
+            range?: { anchor: string; startLine: number | null },
+        ): boolean => {
             const current = sessions.get(path);
 
             if (current?.pending === true) {
                 return false;
             }
 
+            const startLine = range?.startLine ?? null;
             // An editor is the open one for this click only while it is on the displayed comparison and not kept apart from the diff.
             const onDisplayed = current !== undefined && !current.detached && current.sha === sha && current.base === base && current.baseSha === baseSha;
 
@@ -152,13 +175,14 @@ export const createNewCommentStore = () => {
                 return false;
             }
 
-            if (onDisplayed && current.side === side && current.line === line) {
+            if (onDisplayed && current.side === side && current.line === line && current.startLine === startLine) {
                 return true;
             }
 
             focusWanted.set(path, "textarea");
             lastToken += 1;
             publish(path, {
+                anchor: range?.anchor,
                 base,
                 baseSha,
                 detached: false,
@@ -169,6 +193,7 @@ export const createNewCommentStore = () => {
                 pending: false,
                 sha,
                 side,
+                startLine,
                 text: onDisplayed ? current.text : "",
                 token: lastToken,
             });

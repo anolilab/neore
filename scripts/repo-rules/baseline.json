@@ -55,18 +55,11 @@
         "backend/lunora/gdpr/functions.ts": 2,
         "backend/lunora/gdpr/steps/deletion-steps.ts": 1,
         "backend/lunora/memory/import-job.ts": 5,
-        "backend/lunora/memory/retired-vectors.ts": 1,
-        "backend/lunora/memory/vector-scope.ts": 1,
         "backend/lunora/notifications/daily-brief.ts": 2,
         "backend/lunora/notifications/native-push.ts": 2,
         "backend/lunora/notifications/notify.ts": 2,
         "backend/lunora/notifications/phone-delivery.ts": 1,
         "backend/lunora/pages/functions.ts": 1,
-        "backend/lunora/plugins/install-steps.ts": 2,
-        "backend/lunora/plugins/repair-resume.ts": 4,
-        "backend/lunora/plugins/repair.ts": 3,
-        "backend/lunora/plugins/uninstall.ts": 2,
-        "backend/lunora/plugins/update-apply.ts": 4,
         "backend/lunora/skills/learned-run.ts": 2,
         "backend/lunora/sub-agents/functions.ts": 19,
         "backend/lunora/tasks/account.ts": 1
@@ -622,13 +615,7 @@
         "services/llm-gateway/AGENTS.md": 1
     },
     "loose-timestamp-bound": {
-        "backend/lunora/acp/ingest.test.ts": 1,
-        "backend/lunora/acp/send-context.test.ts": 1,
-        "backend/lunora/projects/functions.rule-files.test.ts": 2,
-        "backend/lunora/source-control/pr-watch-poll.test.ts": 6,
-        "backend/lunora/source-control/pr-watch-wake.test.ts": 2,
-        "backend/lunora/source-control/review-drafts.test.ts": 1,
-        "backend/lunora/sub-agents/host-workers.test.ts": 1
+        "backend/lunora/acp/ingest.test.ts": 1
     },
     "real-delay-in-test": {
         "apps/desktop/src/acp/changes.test.ts": 1,

@@ -435,6 +435,7 @@ export interface ReviewThread {
     line: number | null;
     path: string;
     side: DiffSide;
+    /** The first line of a range, on the same side as `line`; `null` for a single line, and for a range that starts on the other side. */
     startLine: number | null;
 }
 

@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on line {line}"
+msgstr "Kommentar zu Zeile {line}"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · Modell: {modelFilter}"
@@ -3059,6 +3063,14 @@ msgstr "Eine Sammlung enthält höchstens 25 Chats."
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "Ein Befehl auf deinem Computer braucht dich"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "A comment covers lines of one block of the diff: the lines between two blocks are not shown here."
+msgstr "Ein Kommentar gilt für Zeilen aus einem Block des Diffs: Die Zeilen zwischen zwei Blöcken werden hier nicht angezeigt."
+
+#: src/features/develop/components/comment-range.tsx
+msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
+msgstr "Diese Zeilen können keinen gemeinsamen Kommentar haben: Auf eine entfernte Zeile können nur entfernte Zeilen folgen, auf eine hinzugefügte nur hinzugefügte oder unveränderte."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -8663,6 +8675,10 @@ msgstr "Änderung vorgeschlagen"
 msgid "Change the connection"
 msgstr "Verbindung ändern"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Change the lines"
+msgstr "Zeilen ändern"
+
 #. placeholder {0}: pinned.text
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Change the pinned goal: {0}"
@@ -10386,12 +10402,6 @@ msgstr "Kommentar zur Datei"
 msgid "Comment on file {0}"
 msgstr "Kommentar zur Datei {0}"
 
-#. placeholder {0}: strandedComposer.line
-#. placeholder {0}: target.line
-#: src/features/develop/components/review-diff.tsx
-msgid "Comment on line {0}"
-msgstr "Kommentar zu Zeile {0}"
-
 #: src/features/develop/components/files-tab.tsx
 msgid "Comment on line {line} of {path}"
 msgstr "Kommentar zu Zeile {line} von {path}"
@@ -10399,6 +10409,18 @@ msgstr "Kommentar zu Zeile {line} von {path}"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on lines {rangeLabel}"
 msgstr "Kommentar zu den Zeilen {rangeLabel}"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on lines {startLine} to {line}"
+msgstr "Kommentar zu den Zeilen {startLine} bis {line}"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Comment on lines {startLine} to {line} of {path}"
+msgstr "Kommentar zu den Zeilen {startLine} bis {line} von {path}"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Comment on several lines"
+msgstr "Mehrere Zeilen kommentieren"
 
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-changes.tsx
@@ -28454,6 +28476,10 @@ msgstr "Neue Datei"
 msgid "New file, line {number}"
 msgstr "Neue Datei, Zeile {number}"
 
+#: src/features/develop/components/comment-range.tsx
+msgid "New file, lines {startLine} to {line}"
+msgstr "Neue Datei, Zeilen {startLine} bis {line}"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
 msgstr "Neueste zuerst"
@@ -30308,6 +30334,10 @@ msgstr "jetzt"
 msgid "Now"
 msgstr "Jetzt"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Now press the comment button of the line at the other end."
+msgstr "Drücke jetzt die Kommentar-Schaltfläche der Zeile am anderen Ende."
+
 #. placeholder {0}: memory.successor
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Now remembered as: {0}"
@@ -30493,6 +30523,10 @@ msgstr "alte Chats"
 #: src/features/develop/components/review-diff.tsx
 msgid "Old file, line {number}"
 msgstr "Alte Datei, Zeile {number}"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Old file, lines {startLine} to {line}"
+msgstr "Alte Datei, Zeilen {startLine} bis {line}"
 
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
@@ -53946,6 +53980,14 @@ msgstr "Dein nicht gespeicherter Kommentar zu Zeile {line} von {path} entstand i
 #: src/features/develop/components/review-diff.tsx
 msgid "Your unsaved comment on line {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows that line"
 msgstr "Dein nicht gespeicherter Kommentar zu Zeile {strandedLine} entstand in einer früheren Revision ({strandedCommit}); dieser Diff zeigt diese Zeile nicht mehr"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Your unsaved comment on lines {startLine} to {line} of {path} was written on an earlier revision ({commit}); this change shows no diff for that file now"
+msgstr "Dein nicht gespeicherter Kommentar zu den Zeilen {startLine} bis {line} von {path} entstand in einer früheren Revision ({commit}); diese Änderung zeigt für die Datei jetzt keinen Diff"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your unsaved comment on lines {strandedStart} to {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows those lines"
+msgstr "Dein nicht gespeicherter Kommentar zu den Zeilen {strandedStart} bis {strandedLine} entstand in einer früheren Revision ({strandedCommit}); dieser Diff zeigt diese Zeilen nicht mehr"
 
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"

@@ -142,6 +142,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             batchedSubmit: NATIVE,
             editComments: NATIVE,
             lineComments: NATIVE,
+            rangeComments: NATIVE,
             read: NATIVE,
             // The review call takes no reply, so a reply is posted the moment it is sent, not with the review.
             replies: { degradation: "divergent", note: "A reply is posted at once, not with the rest of the review.", supported: true },
@@ -538,7 +539,7 @@ const THREADS_QUERY = `query ($owner: String!, $name: String!, $number: Int!, $a
         totalCount
         pageInfo { endCursor hasNextPage }
         nodes {
-          id isResolved isOutdated path line startLine diffSide viewerCanResolve viewerCanUnresolve
+          id isResolved isOutdated path line startLine diffSide startDiffSide viewerCanResolve viewerCanUnresolve
           comments(first: ${THREAD_COMMENTS}) { totalCount pageInfo { endCursor hasNextPage } nodes { ${COMMENT_FIELDS} } }
         }
       }
@@ -567,6 +568,7 @@ const threadSchema = z.object({
     isResolved: z.boolean(),
     line: z.number().nullable(),
     path: z.string(),
+    startDiffSide: z.string().nullish(),
     startLine: z.number().nullable(),
     viewerCanResolve: z.boolean(),
     viewerCanUnresolve: z.boolean(),
@@ -630,7 +632,8 @@ const toThread = async (request: HostRequest, value: unknown): Promise<ReviewThr
         line: thread.data.line,
         path: thread.data.path,
         side: sideOf(thread.data.diffSide),
-        startLine: thread.data.startLine,
+        // A range can start on the other side there, whose line numbers are another file's.
+        startLine: thread.data.startDiffSide != null && thread.data.startDiffSide !== thread.data.diffSide ? null : thread.data.startLine,
     };
 };
 

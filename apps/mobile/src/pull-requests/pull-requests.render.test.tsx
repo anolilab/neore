@@ -637,6 +637,25 @@ describe("the pull request screens", () => {
             expect(field("Your comment")).toBeNull();
         });
 
+        it("keeps the first line of a comment on several lines when its text is changed", async () => {
+            const comments = [{ body: "Both of these", createdAt: 0, id: "d1", line: 2, path: "a.ts", side: "new", startLine: 1 }];
+
+            harness.answers["saveDraftComment"] = async (args) => {
+                harness.writes.push({ args, name: "saveDraftComment" });
+
+                return { commentId: "d1", revision: 2, status: "ok" };
+            };
+            await show(PullRequestScreen);
+            await settle(() => harness.draft?.({ ...draft, comments }));
+            await press("Files");
+            await settle(() => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.startsWith("a.ts"))?.click());
+            await press("Edit");
+            await type("Your comment", "Both of these, please");
+            await press("Save to your review");
+
+            expect(harness.writes[0]?.args).toMatchObject({ body: "Both of these, please", commentId: "d1", line: 2, side: "new", startLine: 1 });
+        });
+
         it("leaves another line's box alone when a cancelled save ends", async () => {
             const slow = Promise.withResolvers<unknown>();
 
