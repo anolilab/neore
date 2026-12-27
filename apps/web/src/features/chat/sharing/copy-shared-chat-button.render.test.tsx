@@ -104,10 +104,14 @@ afterEach(() => {
 describe("CopySharedChatButton", () => {
     it("opens the new chat after one click, and asks for one copy only", async () => {
         // Still running when the second click lands.
+        let finishCopy!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
+        const copying = new Promise<void>((resolve) => {
+            finishCopy = resolve;
+        });
+
         backend.copy.mockImplementation(async () => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, 50);
-            });
+            await copying;
 
             return { threadId: "mine-1" };
         });
@@ -117,6 +121,7 @@ describe("CopySharedChatButton", () => {
 
         fireEvent.click(button);
         fireEvent.click(button);
+        finishCopy();
 
         await waitFor(() => expect(backend.navigate).toHaveBeenCalledWith({ params: { threadId: "mine-1" }, to: "/chat/$threadId" }));
         expect(backend.copy).toHaveBeenCalledTimes(1);
@@ -224,10 +229,14 @@ describe("CopySnapshotButton", () => {
     });
 
     it("asks for one copy on a double click", async () => {
+        let finishCopy!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
+        const copying = new Promise<void>((resolve) => {
+            finishCopy = resolve;
+        });
+
         backend.copySnapshot.mockImplementation(async () => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, 50);
-            });
+            await copying;
 
             return { threadId: "mine-2" };
         });
@@ -237,6 +246,7 @@ describe("CopySnapshotButton", () => {
 
         fireEvent.click(button);
         fireEvent.click(button);
+        finishCopy();
 
         await waitFor(() => expect(backend.navigate).toHaveBeenCalledTimes(1));
         expect(backend.copySnapshot).toHaveBeenCalledTimes(1);
