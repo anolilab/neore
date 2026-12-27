@@ -119,12 +119,12 @@ describe("the rename's status", () => {
 
     it("reports a rename that fails after Cancel, though the dialog is already gone", async () => {
         // The rename is refused a moment after Save, which is after Cancel has closed the dialog.
-        writes.rename.mockImplementationOnce(
-            () =>
-                new Promise((_resolve, reject) => {
-                    setTimeout(() => reject(new Error("refused")), 20);
-                }),
-        );
+        let refuse!: () => void;
+        const refused = new Promise<never>((_resolve, reject) => {
+            refuse = () => reject(new Error("refused"));
+        });
+
+        writes.rename.mockImplementationOnce(() => refused);
 
         renderHarness();
 
@@ -135,6 +135,7 @@ describe("the rename's status", () => {
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
         await waitFor(() => expect(screen.queryByDisplayValue("New")).toBeNull());
 
+        refuse();
         await waitFor(() => expect(showError).toHaveBeenCalledWith(expect.objectContaining({ message: "refused" })));
     });
 

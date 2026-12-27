@@ -355,8 +355,11 @@ describe("selecting and restoring", () => {
         harness.reads["plan-1"] = planned();
 
         // The backend takes a moment to queue the apply: the dialog says it is restoring meanwhile.
+        let queued!: () => void;
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         harness.applyHold = new Promise<void>((resolve) => {
-            setTimeout(resolve, 300);
+            queued = resolve;
         });
 
         const user = userEvent.setup();
@@ -369,6 +372,7 @@ describe("selecting and restoring", () => {
 
         expect(status.textContent).toBe("Restoring files…");
         expect(screen.queryByText("Looking up what would change…")).toBeNull();
+        queued();
     });
 
     it("waits while the restore runs", async () => {
