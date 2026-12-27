@@ -58,22 +58,20 @@ describe("a regenerate of a media reply is a send that has begun", () => {
     });
 
     it("holds what waits for the chat's sends through its request, and lets go once the media run is kicked off", async () => {
-        const answer = Promise.withResolvers<Response>();
+        let startingDuringRequest: boolean | undefined;
 
         vi.stubGlobal(
             "fetch",
-            vi.fn(async () => await answer.promise),
+            vi.fn(async () => {
+                startingDuringRequest = isSendStarting("t-regenerate");
+
+                return mediaAnswer();
+            }),
         );
 
-        const run = runReloadMessage(env(), "a1");
+        await runReloadMessage(env(), "a1");
 
-        await vi.waitFor(() => {
-            expect(isSendStarting("t-regenerate")).toBe(true);
-        });
-
-        answer.resolve(mediaAnswer());
-        await run;
-
+        expect(startingDuringRequest).toBe(true);
         expect(kickOffMedia).toHaveBeenCalledTimes(1);
         expect(isSendStarting("t-regenerate")).toBe(false);
     });
