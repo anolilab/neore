@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readFolderId, readPreviewRequest, readQuestionAnswers, readSshAlias, readWorktreeId } from "./validate";
+import { readAcpUpdate, readFolderId, readPreviewRequest, readQuestionAnswers, readSettingsUpdate, readSshAlias, readWorktreeId } from "./validate";
 
 describe("the ids of a folder and a worktree", () => {
     it("are the core's own shapes and nothing else", () => {
@@ -86,5 +86,19 @@ describe("the answers the local window sends for a form question", () => {
         ["more than 50 picks", [{ id: "f0", value: Array.from({ length: 51 }, (_, index) => index) }]],
     ])("refuses %s", (_name, value) => {
         expect(() => readQuestionAnswers(value)).toThrow("device:");
+    });
+});
+
+describe("the size cap of a settings or agent update", () => {
+    // 100,000 of "é" are 100,000 UTF-16 units and 200,000 bytes: under a 256 KiB cap by length, over it by size once two such fields are sent.
+    const wide = { other: "é".repeat(100_000), value: "é".repeat(100_000) };
+
+    it("counts bytes, so a field of two-byte characters is not let past the cap", () => {
+        expect(() => readSettingsUpdate(wide)).toThrow("too large");
+        expect(() => readAcpUpdate({ op: "setEnv", ...wide })).toThrow("too large");
+    });
+
+    it("lets an update of plain text up to the cap through", () => {
+        expect(readSettingsUpdate({ value: "a".repeat(200_000) })).toContain("a");
     });
 });

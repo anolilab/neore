@@ -75,7 +75,7 @@ import {
     isForwardPhase,
     isLongRunningAcpCall,
 } from "./lib/state";
-import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, verifyDevicePayload } from "./lib/signing";
+import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, utf8Length, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
 
 const vDeviceName = v.string().check((value) => value.trim().length > 0 && value.length <= 80, { message: "Name must be 1-80 characters" });
@@ -84,7 +84,7 @@ const vDeviceName = v.string().check((value) => value.trim().length > 0 && value
 export const MAX_RESULT_PAYLOAD_CHARS = MAX_DEVICE_OUTPUT_BYTES * 2 + 8192;
 
 // A payload the page relays is bounded before any crypto runs; its signature is a hex HMAC.
-const vManifestPayload = v.string().check((value) => value.length > 0 && value.length <= MAX_MANIFEST_BYTES, { message: "Payload too large" });
+const vManifestPayload = v.string().check((value) => value.length > 0 && utf8Length(value) <= MAX_MANIFEST_BYTES, { message: "Payload too large" });
 const vResultPayload = v.string().check((value) => value.length > 0 && value.length <= MAX_RESULT_PAYLOAD_CHARS, { message: "Payload too large" });
 const HEX_SIGNATURE = /^[0-9a-f]{64}$/u;
 const vSignature = v.string().check((value) => HEX_SIGNATURE.test(value), { message: "Invalid signature" });

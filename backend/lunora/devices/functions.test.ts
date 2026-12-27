@@ -197,6 +197,15 @@ describe("updateDeviceManifest", () => {
         ).rejects.toThrow(STALE_ERROR);
     });
 
+    it("refuses a payload over the byte cap even when its length in characters is under it", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+        const signed = await signManifest(deviceId, secret);
+        // "é" is one character and two bytes: this payload is 200,000 characters and 400,000 bytes, over the 256 KiB cap.
+        const wide = { ...signed, payload: "é".repeat(200_000) };
+
+        await expect(as(ownerId).mutation(functions.updateDeviceManifest as never, wide as never)).rejects.toThrow("Payload too large");
+    });
+
     it("names the clock when a signed manifest is stamped outside the window", async () => {
         const { deviceId, secret } = await register(ownerId);
         const update = async (issuedAt: number) =>
