@@ -1125,6 +1125,14 @@ msgstr "{computer} 上 {folderLabel} 中的 {agentLabel}"
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} 上的 {agentLabel}"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of memory."
+msgstr "“<0>{chat}</0>”中的 {agentName} 占用了 {amount} 内存。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of the processor."
+msgstr "“<0>{chat}</0>”中的 {agentName} 占用了 {amount} 的处理器。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed in on {computerName}. Your next message starts it."
 msgstr "{agentName} 已在 {computerName} 上登录。你的下一条消息会启动它。"
@@ -25439,6 +25447,7 @@ msgstr "已锁定"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -41705,6 +41714,7 @@ msgstr "股票"
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -49571,6 +49581,7 @@ msgstr "无标题"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx

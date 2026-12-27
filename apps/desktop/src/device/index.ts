@@ -92,6 +92,7 @@ import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
 import { createLoadMonitor, systemLoad } from "./load";
+import { createAgentLoadSampler, systemProcessReader } from "./load-agents";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
 import { McpImport } from "./mcp-import";
@@ -223,6 +224,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** Low memory, low disk and a busy processor, sampled when the page asks before a heartbeat. */
     const load = createLoadMonitor(systemLoad());
+    const agentLoad = createAgentLoadSampler(systemProcessReader());
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
     const worktreeLocks = new WorktreeLocks();
@@ -1878,7 +1880,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     relay(DEVICE_CHANNEL.loadReport, async () => {
         const warnings = await load.sample();
 
-        return requireTransport().loadReport(warnings);
+        return requireTransport().loadReport(warnings, await agentLoad(state.acp?.busyAgentProcesses() ?? [], warnings));
     });
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {

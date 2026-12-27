@@ -226,8 +226,8 @@ export const parseSs = (output: string): Listener[] =>
     );
 
 /** Every process below `rootPid`, never `rootPid` itself. A table with a cycle (a bad read) still ends. */
-export const descendantsOf = (table: ReadonlyArray<ProcessInfo>, rootPid: number): ProcessInfo[] => {
-    const children = new Map<number, ProcessInfo[]>();
+export const descendantsOf = <Row extends Pick<ProcessInfo, "pid" | "ppid">>(table: ReadonlyArray<Row>, rootPid: number): Row[] => {
+    const children = new Map<number, Row[]>();
 
     for (const row of table) {
         const siblings = children.get(row.ppid) ?? [];
@@ -237,7 +237,7 @@ export const descendantsOf = (table: ReadonlyArray<ProcessInfo>, rootPid: number
     }
 
     const seen = new Set<number>([rootPid]);
-    const found: ProcessInfo[] = [];
+    const found: Row[] = [];
     const queue = [rootPid];
 
     // An index into the queue, not `shift()`, so the walk stays linear in the number of processes.

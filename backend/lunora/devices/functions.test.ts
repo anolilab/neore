@@ -1441,6 +1441,89 @@ describe("load warnings", () => {
         await expect(beat(deviceId)).resolves.toBeUndefined();
     });
 
+    const insertSession = async (owner: string, deviceId: string, hostSessionId: string, threadId: string) =>
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("acpSessions", {
+                agentKey: "claude",
+                agentLabel: "Claude Code",
+                createdAt: 0,
+                deviceId,
+                folderId: "f",
+                folderLabel: "app",
+                hostSessionId,
+                status: "idle",
+                threadId,
+                updatedAt: 0,
+                userId: owner,
+            });
+        });
+    const heaviest = { agent: "Claude Code", mib: 6349, sessionId: "web-1" };
+
+    it("names the chat of the agent a report says is the heaviest, for its own warning only", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+        const threadId = await insertThread(ownerId, { runner: "host", title: "Fix login" });
+
+        await insertSession(ownerId, deviceId, "web-1", threadId);
+
+        const named = { agentName: "Claude Code", amount: 6349, threadId, title: "Fix login" };
+
+        await expect(
+            beat(
+                deviceId,
+                await signLoad(deviceId, secret, { cpuAgent: { ...heaviest, mib: undefined, percent: 62 }, lowMemory: true, memoryAgent: heaviest }),
+            ),
+        ).resolves.toEqual({ highCpu: false, lowDisk: false, lowMemory: true, lowMemoryAgent: named, reportedAt: expect.any(Number) });
+        // A lock that comes after the report takes the title with it.
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { lockedAt: Date.now() }));
+
+        const locked = (await as(ownerId).query(functions.listDevices as never, {} as never)) as { load?: { lowMemoryAgent?: unknown } }[];
+
+        expect(locked[0]?.load?.lowMemoryAgent).toStrictEqual({ agentName: "Claude Code", amount: 6349, isLocked: true, threadId });
+        // The chat is gone: the warning stays, unnamed.
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { deleted: true }));
+
+        const devices = (await as(ownerId).query(functions.listDevices as never, {} as never)) as { load?: Record<string, unknown> }[];
+
+        expect(devices[0]?.load).toEqual({ highCpu: false, lowDisk: false, lowMemory: true, reportedAt: expect.any(Number) });
+        // A later beat from a build that names nobody leaves no name behind.
+        await expect(beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true }))).resolves.not.toHaveProperty("lowMemoryAgent");
+    });
+
+    it("keeps the warning and names nobody for a session it does not hold for the owner, or a malformed entry", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+        const strangersThread = await insertThread(STRANGER, { runner: "host", title: "Private" });
+
+        await insertSession(STRANGER, deviceId, "web-2", strangersThread);
+        await insertSession(ownerId, deviceId, "web-1", await insertThread(ownerId, { runner: "host" }));
+
+        for (const memoryAgent of [
+            { ...heaviest, sessionId: "web-unknown" },
+            { ...heaviest, sessionId: "web-2" },
+            { ...heaviest, mib: "6 GB" },
+            { ...heaviest, agent: "x".repeat(41) },
+            "Claude Code",
+        ]) {
+            const load = await beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true, memoryAgent }));
+
+            expect(load).toEqual({ highCpu: false, lowDisk: false, lowMemory: true, reportedAt: expect.any(Number) });
+        }
+    });
+
+    it("shows the named agent to the device's owner alone", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+
+        await insertSession(ownerId, deviceId, "web-1", await insertThread(ownerId, { runner: "host", title: "Fix login" }));
+        await beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true, memoryAgent: heaviest }));
+
+        await expect(as(STRANGER).query(functions.listDevices as never, {} as never)).resolves.toEqual([]);
+
+        const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(gdpr.collectDevicesForExport, { userId: ownerId }))) as {
+            devices: { loadAgents?: Record<string, unknown> }[];
+        };
+
+        expect(exported.devices[0]?.loadAgents).toMatchObject({ lowMemory: { agentName: "Claude Code", amount: 6349 } });
+    });
+
     it("is part of the person's export", async () => {
         const { deviceId, secret } = await pairedDevice(ownerId);
 
