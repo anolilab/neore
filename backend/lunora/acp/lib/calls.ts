@@ -28,7 +28,7 @@ import { isForwardHostState, updateHostStream } from "../../chat/streaming/persi
 import { onAuthCallEnded } from "../../devices/lib/auth-end";
 import { isRecord } from "../../lib/storage-sign";
 import { carriesContext, clearContextPush, isAcpAuthTool, isAcpTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib/state";
-import { HANDOFF_START_GRACE_MS, START_GRACE_MS } from "./constants";
+import { HANDOFF_START_GRACE_MS, START_GRACE_MS, WORKTREE_SETUP_MS } from "./constants";
 import { finishHostTurn } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
 import { onHandoffEnded } from "./handoff-end";
@@ -275,9 +275,11 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
 
     if (call.toolName === "acp_start" && typeof input.sessionId === "string") {
         if (end.status === "completed") {
-            const isHandoff = isRecord(input.worktree) && input.worktree.handoff !== undefined;
+            const worktree = isRecord(input.worktree) ? input.worktree : undefined;
+            const grace = worktree?.handoff === undefined ? START_GRACE_MS : HANDOFF_START_GRACE_MS;
 
-            await ctx.scheduler.runAfter(isHandoff ? HANDOFF_START_GRACE_MS : START_GRACE_MS, internal.acp.calls.endUnopenedSession, {
+            // Whether a setup script will run there is known only to the computer, so every start in a worktree gets the time for one.
+            await ctx.scheduler.runAfter(grace + (worktree === undefined ? 0 : WORKTREE_SETUP_MS), internal.acp.calls.endUnopenedSession, {
                 deviceId: call.deviceId,
                 hostSessionId: input.sessionId,
             });

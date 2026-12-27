@@ -36,6 +36,47 @@ msgstr "-- NORMAL --"
 msgid ", unread"
 msgstr ", sin leer"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "Configuración"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "Dependencias"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "Documentación"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "Generados"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "Agrupar archivos por tipo"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "Archivo nuevo, línea {number}"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "Archivo antiguo, línea {number}"
+
+#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "En paralelo, donde haya espacio"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "Pruebas"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "Vistos {done} de {total}"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "… ({omitted, plural, one {# carácter más no mostrado} other {# caracteres más no mostrados}}; aprobar ejecuta la llamada completa)"
@@ -1083,6 +1124,14 @@ msgstr "{agentLabel} en {folderLabel} en {computer}"
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} en {repo}"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of memory."
+msgstr "{agentName} en «<0>{chat}</0>» usa {amount} de memoria."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of the processor."
+msgstr "{agentName} en «<0>{chat}</0>» usa {amount} del procesador."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed in on {computerName}. Your next message starts it."
@@ -9950,6 +9999,7 @@ msgstr "Los modelos de Cloudflare Workers AI se ejecutan donde Cloudflare tenga 
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
+#: src/features/develop/components/files-tab.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -22412,7 +22462,7 @@ msgstr "Mejorando..."
 msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "en {0, plural, one {# archivo} other {# archivos}}"
 
-#. placeholder {0}: request.folder
+#. placeholder {0}: spelled(request.folder)
 #: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "En {0}"
@@ -25397,6 +25447,7 @@ msgstr "Bloqueado"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -41663,6 +41714,7 @@ msgstr "Bolsa"
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -43772,6 +43824,10 @@ msgstr "No se pudo iniciar el agente en ese ordenador."
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "El agente no pudo terminar el inicio de sesión. Su propio mensaje está en el ordenador."
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "El agente se negó a continuar con este mensaje."
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "el agente no aceptó el cambio"
@@ -43796,6 +43852,10 @@ msgstr "El agente no se inició. Tu siguiente mensaje lo inicia de nuevo."
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "el agente no ofrece esa opción"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "El agente terminó su turno sin una respuesta."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43914,6 +43974,14 @@ msgstr "El agente inicia una sesión nueva con un resumen de este chat."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "El agente sigue recordando toda la conversación, incluidos los turnos posteriores. Tu próximo mensaje le indicará que se restauraron archivos."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "El agente se detuvo en su límite de pasos para un mensaje. Escríbele para que continúe."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "El agente se detuvo en su límite de salida, así que su respuesta puede estar cortada."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
@@ -46235,7 +46303,7 @@ msgstr "Esta {requestNoun} ya tiene vinculados todos los chats que puede conserv
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "Este {requestNoun} está en una pila, que no se puede fusionar desde aquí. Fusiónalo en {hostLabel}."
 
-#. placeholder {0}: stack.baseBranch
+#. placeholder {0}: spelled(stack.baseBranch)
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
@@ -47711,6 +47779,10 @@ msgstr "Esta sugerencia ha caducado."
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "Esta tarea aún no se ha ejecutado."
+
+#: src/features/chat/host/unseen-text.tsx
+msgid "This text contains hidden characters. Each one is shown as its code, where it stands. Check it before you allow it."
+msgstr "Este texto contiene caracteres ocultos. Cada uno se muestra como su código, en su lugar. Revísalo antes de permitirlo."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
@@ -49509,6 +49581,7 @@ msgstr "Sin título"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx

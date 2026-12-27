@@ -263,6 +263,17 @@ const lostNames = (filename: string, source: string): string[] => {
     return [...undeclaredNames(code, [])].filter((name) => !before.has(name) && !COMPILER_GLOBALS.has(name));
 };
 
+/** Every module the web app compiles. */
+const appModules = (): string[] =>
+    ["src", "../../packages/chat-ui/src", "../../packages/ui/src"].flatMap((root) =>
+        readdirSync(resolve(webRoot, root), { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile() && /(?<!\.(?:d|spec|stories|test))\.tsx?$/u.test(entry.name))
+            .map((entry) => resolve(entry.parentPath, entry.name)),
+    );
+
+/** One test over every module ran past its limit on a busy CI runner; each part has a limit of its own. */
+const PARTS = 8;
+
 describe("names in the compiled output", () => {
     it("catches a callback moved out of the factory that holds its variable", () => {
         const source = [
@@ -284,20 +295,22 @@ describe("names in the compiled output", () => {
     });
 
     // The unit tests run the source as written, so only the build and this see what the compiler does to a component.
-    // repo-rule-disable-next-line test-timeout-override -- the fixture is every module of the app, about 16 s to compile
-    it("are all declared, in every module the web app compiles", () => {
-        const lost = ["src", "../../packages/chat-ui/src", "../../packages/ui/src"].flatMap((root) =>
-            readdirSync(resolve(webRoot, root), { recursive: true, withFileTypes: true })
-                .filter((entry) => entry.isFile() && /(?<!\.(?:d|spec|stories|test))\.tsx?$/u.test(entry.name))
-                .map((entry) => resolve(entry.parentPath, entry.name))
+    // repo-rule-disable-next-line test-timeout-override -- the fixture is an eighth of the app's modules, about 10 s to compile with coverage
+    it.each(Array.from({ length: PARTS }, (_, part) => part + 1))(
+        `are all declared, in every module the web app compiles (part %i of ${PARTS})`,
+        (part) => {
+            const modules = appModules().filter((_, index) => index % PARTS === part - 1);
+            const lost = modules
                 .map((filename) => {
                     return { filename, names: lostNames(filename, readFileSync(filename, "utf8")) };
                 })
-                .filter(({ names }) => names.length > 0),
-        );
+                .filter(({ names }) => names.length > 0);
 
-        expect(lost).toStrictEqual([]);
-    }, 120_000);
+            expect(modules).not.toHaveLength(0);
+            expect(lost).toStrictEqual([]);
+        },
+        120_000,
+    );
 });
 
 describe("the native coverage check's own location of errors", () => {

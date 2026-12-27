@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
+import { composeDiffComments } from "@neore/client-runtime";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { composeDiffComments } from "@/features/chat/host/diff-comments";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
 
 import ReviewFollowUp from "./review-follow-up";

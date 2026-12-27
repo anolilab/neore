@@ -38,6 +38,7 @@ use crate::sandbox::{self, NetworkTier};
 use crate::simulator_call;
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::store::{self, Host, Pairing, Settings};
+use crate::unseen::{self, TextKind};
 
 mod folder_files;
 mod host_agents;
@@ -53,6 +54,7 @@ mod sudo_touch_id;
 
 pub use folder_files::{FilesAnswer, FilesCheck, FilesOp, FilesRequest};
 pub use hosts::{HostProbe, HostSpec, HostUpdate};
+pub use load_report::LoadAgent;
 pub use mcp_commands::{CommandsAdded, CommandsSkipped};
 pub use reconnect::ReconnectView;
 
@@ -167,6 +169,10 @@ pub struct DeviceState {
     prompts: Arc<Prompts>,
     settings: Mutex<Settings>,
     settings_path: PathBuf,
+    /// The settings file was there and could not be read as the app started: it may hold a pairing and all the rest, so nothing is saved over it.
+    settings_unread: bool,
+    /// What the person has to know of the settings file: that it could not be read, or that a change did not reach it.
+    storage_note: Arc<Mutex<Option<String>>>,
     sink: SharedSink,
     ssh: SshState,
     /// The person's `sudo` password for coding agents, asked and kept for a chat (`engine/sudo_prompts.rs`).
@@ -227,6 +233,9 @@ struct SshState {
     upgrading: Mutex<Vec<(String, Target)>>,
 }
 
+const SETTINGS_UNREAD: &str = "The settings of this computer could not be read, so Neore runs without them and saves nothing over them. Your pairing, folders and servers are still in the file. Quit Neore and start it again; if this stays, check that no other program holds device.json in Neore's data folder and that you may read it.";
+const SETTINGS_NOT_SAVED: &str = "Your last change was not saved, because another program holds the settings file. It works until Neore quits. Change it again to save it.";
+
 impl DeviceState {
     pub fn new(data_dir: &Path, sink: Sink) -> Self {
         Self::with_host_binary(data_dir, sink, &crate::ssh::default_binary())
@@ -238,7 +247,14 @@ impl DeviceState {
         let settings_path = data_dir.join("device.json");
         // The stored roots are kept as they are: a folder that is unplugged now must survive a save. The
         // planner and the tools canonicalise and filter them at the point of use (`shareable_roots`).
-        let settings = store::load(&settings_path);
+        let (settings, storage_note) = match store::open(&settings_path) {
+            Ok(settings) => (settings, None),
+            Err(error) => {
+                eprintln!("[device-core] device.json could not be read ({error}); nothing is saved in this run");
+
+                (Settings::default(), Some(SETTINGS_UNREAD.to_owned()))
+            }
+        };
 
         // Deletions an earlier run was cut short of (the app quit while a removed agent's folder was being deleted).
         crate::acp_install::sweep_trash(data_dir.join("acp-agents").join(".trash"));
@@ -276,6 +292,8 @@ impl DeviceState {
             prompts: Arc::default(),
             settings: Mutex::new(settings),
             settings_path,
+            settings_unread: storage_note.is_some(),
+            storage_note: Arc::new(Mutex::new(storage_note)),
             sink: Arc::from(sink),
             sudo: sudo_prompts::SudoPrompts::default(),
             ssh: SshState {
@@ -394,9 +412,18 @@ impl DeviceState {
     }
 
     fn save(&self, settings: Settings) -> Result<(), String> {
-        let previous = self.settings();
+        if self.settings_unread {
+            return Err(SETTINGS_UNREAD.into());
+        }
 
-        store::save_over(&self.settings_path, &previous, &settings)?;
+        let previous = self.settings();
+        let (note, sink) = (Arc::clone(&self.storage_note), Arc::clone(&self.sink));
+
+        *note.lock().unwrap() = None;
+        store::save_over(&self.settings_path, &previous, &settings, move |_| {
+            *note.lock().unwrap() = Some(SETTINGS_NOT_SAVED.to_owned());
+            sink(Event::Changed);
+        })?;
         *self.settings.lock().unwrap() = settings;
 
         Ok(())
@@ -497,6 +524,11 @@ impl DeviceState {
 
         if !valid_pairing(device_id, secret, &account_label) {
             return Err("invalid pairing".into());
+        }
+
+        // Nothing could be saved after a yes, so the person is not asked.
+        if self.settings_unread {
+            return Err(SETTINGS_UNREAD.into());
         }
 
         if self
@@ -771,7 +803,9 @@ impl DeviceState {
             require_shell_sandbox: !settings.allow_unsandboxed_shell,
             root_notes: root_notes(&settings.roots),
             roots: settings.roots.clone(),
+            settings_unread: self.settings_unread,
             shell_network: settings.shell_network_tier(),
+            storage_note: self.storage_note.lock().unwrap().clone(),
             sandbox_unavailable: match sandbox::support() {
                 sandbox::Support::Available(_) => None,
                 sandbox::Support::Unavailable(reason) => Some(reason),
@@ -1170,19 +1204,33 @@ impl DeviceState {
                     _ => None,
                 };
 
+                let mut hidden_characters = action.hides_text();
+
                 detail = panel.as_ref().map_or_else(
                     || shell_jobs::detail(&action, &call),
-                    |described| described.detail.clone(),
+                    |described| {
+                        // The panel's words come from the page on screen: spelled like any other text an agent or a site wrote.
+                        let spelled = unseen::spell(&described.detail, TextKind::Prose);
+
+                        hidden_characters |= spelled.alarm;
+
+                        spelled.text
+                    },
                 );
+                let input = unseen::spell_input(&call.tool, &call.input);
+
+                hidden_characters |= input.alarm;
 
                 // Reading or stopping a command the person already approved asks nothing: it starts nothing.
                 let job_call = matches!(action, Action::Job(_));
                 let (skip_prompt, offer_always) = if job_call {
                     (true, false)
                 } else {
+                    // A remembered yes is for the tool, and the person has not read what it is asked to do this time: a
+                    // request with a hidden character is decided like a tainted one, so it asks and never offers "Always".
                     decide(
                         &call.tool,
-                        tainted,
+                        tainted || hidden_characters,
                         action.read_only(),
                         &settings.allow_rules,
                     )
@@ -1194,8 +1242,9 @@ impl DeviceState {
                     let body = PromptBody::Call {
                         allow_always: offer_always,
                         detail: detail.clone(),
+                        hidden_characters,
                         host: None,
-                        input: serde_json::to_string_pretty(&call.input).unwrap_or_default(),
+                        input: input.text,
                         sandbox: sandbox_state(&action),
                         tainted_by: call.tainted_by.clone(),
                         thread_title: call.thread_title.clone(),
@@ -2254,8 +2303,13 @@ pub struct SettingsView {
     pub root_notes: Vec<RootNote>,
     /// `None` when shell commands can be sandboxed here, else why not.
     pub sandbox_unavailable: Option<String>,
+    /// The settings here are not the person's: their file could not be read. What was kept for a pairing, a folder or a server that
+    /// is missing here must not be deleted for it.
+    pub settings_unread: bool,
     /// How far shell commands may reach into the network.
     pub shell_network: NetworkTier,
+    /// What the person has to know of the settings file, in their words. `None` when it was read and is written.
+    pub storage_note: Option<String>,
 }
 
 /// What the settings view says about one approved folder (see [`SettingsView::root_notes`]).
@@ -3266,6 +3320,36 @@ mod tests {
     }
 
     #[test]
+    fn an_mcp_calls_arguments_are_judged_as_the_strings_the_server_gets() {
+        let server = McpServerConfig {
+            args: Vec::new(),
+            command: "git".into(),
+            env: Default::default(),
+            name: "git".into(),
+            network: NetworkTier::Dependencies,
+        };
+        let hides = |arguments: Value| {
+            Action::Mcp {
+                arguments,
+                read_only: true,
+                sandbox: None,
+                sandbox_note: String::new(),
+                server: server.clone(),
+                tool: "status".into(),
+            }
+            .hides_text()
+        };
+
+        // Written as JSON these are `\r` and `\u001b`, which hide nothing; the server is given the raw characters.
+        assert!(hides(json!({ "command": "ls\r" })));
+        assert!(hides(json!({ "nested": { "list": ["a\u{1b}b"] } })));
+        assert!(hides(json!({ "key\u{202e}": "value" })));
+        // A server's `content` is its own word, not a file: a byte order mark at its start is not explained.
+        assert!(hides(json!({ "content": "\u{feff}hello" })));
+        assert!(!hides(json!({ "note": "line\r\nline", "count": 3 })));
+    }
+
+    #[test]
     fn caps_at_a_character_boundary() {
         assert_eq!(cap_utf8("héllo", 2), ("h".to_owned(), true));
         assert_eq!(cap_utf8("hi", 10), ("hi".to_owned(), false));
@@ -4179,6 +4263,23 @@ mod tests {
         u64,
         TestDir,
     ) {
+        let (state, worker, prompt, dir) = open_prompt_shown(name, tool, input, settings);
+
+        (state, worker, prompt.id, dir)
+    }
+
+    /// [`open_prompt`] with the whole prompt, to read what the window is shown.
+    fn open_prompt_shown(
+        name: &str,
+        tool: &str,
+        input: Value,
+        settings: impl FnOnce(&mut Settings, &Path),
+    ) -> (
+        std::sync::Arc<DeviceState>,
+        std::thread::JoinHandle<Result<Signed, String>>,
+        Prompt,
+        TestDir,
+    ) {
         use std::sync::mpsc::channel;
         use std::sync::Arc;
 
@@ -4225,7 +4326,7 @@ mod tests {
         };
         let prompt = next_prompt(&received);
 
-        (state, worker, prompt.id, dir)
+        (state, worker, prompt, dir)
     }
 
     fn finish(
@@ -4236,6 +4337,128 @@ mod tests {
         state.prompt_answer(prompt, "once").unwrap();
 
         serde_json::from_str(&worker.join().unwrap().unwrap().payload).unwrap()
+    }
+
+    #[test]
+    fn a_request_with_a_hidden_character_is_spelled_warned_and_not_offered_always() {
+        let hidden = "b\u{202e}.txt";
+        let (state, worker, prompt, _dir) = open_prompt_shown(
+            "hidden-path",
+            "fs_read",
+            json!({ "path": hidden }),
+            |_, root| stdfs::write(root.join(hidden), "x").unwrap(),
+        );
+        let PromptBody::Call {
+            allow_always,
+            detail,
+            hidden_characters,
+            input,
+            ..
+        } = &prompt.body
+        else {
+            panic!("a call");
+        };
+
+        assert!(*hidden_characters);
+        assert!(!*allow_always);
+        assert!(detail.ends_with("b<U+202E>.txt"), "{detail}");
+        assert!(input.contains("b<U+202E>.txt") && !input.contains('\u{202e}'));
+        // The answer still runs the call on the real path.
+        assert_eq!(finish(&state, worker, prompt.id)["status"], "completed");
+    }
+
+    #[test]
+    fn an_allow_rule_does_not_skip_a_request_with_a_hidden_character() {
+        let hidden = "b\u{202e}.txt";
+        let (state, worker, prompt, _dir) = open_prompt_shown(
+            "hidden-rule",
+            "fs_read",
+            json!({ "path": hidden }),
+            |settings, root| {
+                settings.allow_rules = vec!["fs_read".to_owned()];
+                stdfs::write(root.join(hidden), "x").unwrap();
+            },
+        );
+        let PromptBody::Call {
+            allow_always,
+            hidden_characters,
+            ..
+        } = &prompt.body
+        else {
+            panic!("a call");
+        };
+
+        assert!(*hidden_characters);
+        assert!(!*allow_always);
+        finish(&state, worker, prompt.id);
+    }
+
+    #[test]
+    fn a_file_that_starts_with_a_byte_order_mark_does_not_warn_in_the_prompt() {
+        let content = "\u{feff}hello";
+        let (state, worker, prompt, _dir) = open_prompt_shown(
+            "bom-file",
+            "fs_write",
+            json!({ "path": "bom.txt", "content": content }),
+            |_, _| {},
+        );
+        let PromptBody::Call {
+            detail,
+            hidden_characters,
+            input,
+            ..
+        } = &prompt.body
+        else {
+            panic!("a call");
+        };
+
+        assert!(!*hidden_characters, "{detail}");
+        // The mark is still shown, in the file's preview and in the exact input.
+        assert!(detail.contains("<U+FEFF>hello"), "{detail}");
+        assert!(input.contains("<U+FEFF>hello"), "{input}");
+        finish(&state, worker, prompt.id);
+    }
+
+    #[test]
+    fn a_byte_order_mark_inside_a_path_still_warns() {
+        let hidden = "b\u{feff}.txt";
+        let (state, worker, prompt, _dir) = open_prompt_shown(
+            "bom-path",
+            "fs_write",
+            json!({ "path": hidden, "content": "x" }),
+            |_, _| {},
+        );
+        let PromptBody::Call {
+            hidden_characters, ..
+        } = &prompt.body
+        else {
+            panic!("a call");
+        };
+
+        assert!(*hidden_characters);
+        finish(&state, worker, prompt.id);
+    }
+
+    #[test]
+    fn a_plain_request_still_offers_always() {
+        let (state, worker, prompt, _dir) = open_prompt_shown(
+            "plain-path",
+            "fs_read",
+            json!({ "path": "a.txt" }),
+            |_, _| {},
+        );
+        let PromptBody::Call {
+            allow_always,
+            hidden_characters,
+            ..
+        } = &prompt.body
+        else {
+            panic!("a call");
+        };
+
+        assert!(!*hidden_characters);
+        assert!(*allow_always);
+        finish(&state, worker, prompt.id);
     }
 
     #[test]
@@ -4760,6 +4983,55 @@ mod tests {
 
         state.settings_update(enable(current)).unwrap();
         assert!(state.acp_context_allowed(None));
+    }
+
+    /// One failed read must not cost the person their pairing: nothing is saved over the file, and the window is told.
+    #[test]
+    fn a_settings_file_that_cannot_be_read_is_left_alone_and_said_so() {
+        let dir = TestDir::new("settings-unread");
+        // A folder in its place: there, and not readable on any system.
+        std::fs::create_dir(dir.join("device.json")).unwrap();
+
+        let state = DeviceState::new(&dir, Box::new(|_| {}));
+        let refused = state
+            .settings_update(serde_json::from_value(json!({ "acpContext": true })).unwrap())
+            .err()
+            .unwrap();
+
+        assert!(refused.contains("could not be read"), "{refused}");
+        assert!(dir.join("device.json").is_dir());
+
+        let view = state.settings_view();
+
+        assert!(view.settings_unread);
+        assert_eq!(view.storage_note.as_deref(), Some(SETTINGS_UNREAD));
+
+        // A pairing is refused before the confirmation is shown, not after it was approved.
+        let asked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = Arc::clone(&asked);
+        let state = DeviceState::new(
+            &dir,
+            Box::new(move |event| {
+                if matches!(event, Event::Prompt { .. }) {
+                    seen.store(true, Ordering::SeqCst);
+                }
+            }),
+        );
+        // Without the check the call would wait for an answer, so it runs on its own thread and is given a short time.
+        let state = Arc::new(state);
+        let (answered, answer) = std::sync::mpsc::channel();
+
+        std::thread::spawn(move || {
+            let _ = answered.send(state.pair("dev-unread", &"ab".repeat(32), "me"));
+        });
+
+        let refused = answer
+            .recv_timeout(Duration::from_secs(5))
+            .expect("refused without asking")
+            .unwrap_err();
+
+        assert!(refused.contains("could not be read"), "{refused}");
+        assert!(!asked.load(Ordering::SeqCst));
     }
 
     /// Consent for account guidance is the paired account's: unpairing takes it back, so the next account is asked.

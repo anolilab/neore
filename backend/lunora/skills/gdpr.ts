@@ -5,12 +5,13 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalQuery } from "../_generated/server";
 import { browserExportUserPrefix } from "../browser/export-pages";
 import { BATCH, type BatchResult, deleteOneByOne, full } from "../gdpr/batch";
+import { fitText, jsonBytes, pickFields, RECORD_PAGE_ROWS } from "../gdpr/records-export";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
@@ -212,3 +213,35 @@ export const eraseSkillRatingRows = async (ctx: MutationCtx, rows: ReadonlyArray
         await ctx.db.delete("skillRatings", row._id);
     }
 };
+
+const SKILL_INVOCATION_FIELDS = ["createdAt", "durationMs", "skillId", "status", "threadId", "trigger"] as const;
+const SKILL_ERROR_BYTES = 4096;
+const SKILL_PARAMETERS_BYTES = 32 * 1024;
+
+/** One run of a skill in the person's chats, as the export carries it. The parameters are the person's own input, whole while they fit, left out (and said so) when they do not. */
+export const skillInvocationRow = (row: Pick<Doc<"skillInvocations">, "_id" | (typeof SKILL_INVOCATION_FIELDS)[number] | "errorMessage" | "parameters">) => {
+    const error = row.errorMessage === undefined ? undefined : fitText(row.errorMessage, SKILL_ERROR_BYTES);
+    const parametersFit = row.parameters === undefined || jsonBytes(row.parameters) <= SKILL_PARAMETERS_BYTES;
+    const truncated = [error?.cut === true && "errorMessage", !parametersFit && "parameters"].filter((field): field is string => field !== false);
+
+    return {
+        ...pickFields(row, SKILL_INVOCATION_FIELDS),
+        id: row._id as string,
+        ...(error !== undefined && { errorMessage: error.text }),
+        ...(row.parameters !== undefined && parametersFit && { parameters: row.parameters }),
+        ...(truncated.length > 0 && { truncated }),
+    };
+};
+
+/** One page of the log of skills run in the person's chats, for the export's records (`gdpr/records-section.ts`). */
+export const collectSkillInvocationsForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db
+            .query("skillInvocations")
+            .withIndex("by_user", (q) => q.eq("userId", userId))
+            .paginate({ cursor: cursor ?? null, numItems: RECORD_PAGE_ROWS });
+
+        return { cursor: page.isDone ? null : page.continueCursor, rows: page.page.map((row) => skillInvocationRow(row)) };
+    });

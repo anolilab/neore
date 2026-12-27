@@ -21,7 +21,8 @@ export const browserUserAgent = (raw: string): string => raw.replaceAll(/ (?:Ele
 
 /**
  * Google's sign-in refuses the cleaned string after the email step ("This browser or app may not be secure"); the session's own
- * string (the app's name and version, and `Electron/`) gets its plain sign-in instead. Chrome's `sec-ch-ua` hints did not change that.
+ * string (the app's name and version, and `Electron/`) gets its lighter sign-in, which does not refuse it there. Adding `sec-ch-ua`
+ * hints with Chromium's brands did not change the refusal.
  */
 const GOOGLE_SIGN_IN = "accounts.google.com";
 

@@ -232,6 +232,14 @@ export const MIN_START_BRANCH_PROTOCOL = 14;
  */
 export const MIN_STEER_PROTOCOL = 15;
 
+/**
+ * The first protocol whose desktop reads a steer's `report: true` and posts the steer events (`steer` in the turn, `steer_outcome` turn-less) in place of the
+ * labelled quote it used before. A desktop below it refuses a steer that carries the key, so the backend signs it only at this protocol or above; a backend that
+ * does not know the events never signs it, so a desktop never posts an event an older backend would refuse (a refused turn post ends the turn's posting).
+ * `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_STEER_EVENT_PROTOCOL = 16;
+
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;
 

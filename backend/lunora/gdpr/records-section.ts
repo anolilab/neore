@@ -43,8 +43,38 @@ export const storeRecordsExportSection = internalAction
             const args = { ...(cursor !== undefined && { cursor }), userId };
 
             switch (name) {
+                case "apiKeys": {
+                    return await ctx.runQuery(internal.auth.gdpr.collectApiKeysForExport, args);
+                }
+                case "chatImportJobs": {
+                    return await ctx.runQuery(internal.chat_import.gdpr.collectChatImportJobsForExport, args);
+                }
+                case "memoryCleanups": {
+                    return await ctx.runQuery(internal.memory.gdpr.collectMemoryCleanupsForExport, args);
+                }
+                case "messengerResets": {
+                    return await ctx.runQuery(internal.messenger.gdpr.collectMessengerResetsForExport, args);
+                }
+                case "organizationInvitations": {
+                    return await ctx.runQuery(internal.auth.gdpr.collectOrganizationInvitationsForExport, args);
+                }
+                case "pageInvitesAccepted": {
+                    return await ctx.runQuery(internal.pages.gdpr.collectPageInvitesAcceptedForExport, args);
+                }
+                case "pageInvitesSent": {
+                    return await ctx.runQuery(internal.pages.gdpr.collectPageInvitesSentForExport, args);
+                }
+                case "signUpInvitations": {
+                    return await ctx.runQuery(internal.auth.gdpr.collectSignUpInvitationsForExport, args);
+                }
+                case "skillInvocations": {
+                    return await ctx.runQuery(internal.skills.gdpr.collectSkillInvocationsForExport, args);
+                }
                 case "systemPromptPresets": {
                     return await ctx.runQuery(internal.system_prompts.gdpr.collectSystemPromptPresetsForExport, args);
+                }
+                case "teamMemberships": {
+                    return await ctx.runQuery(internal.auth.gdpr.collectTeamMembershipsForExport, args);
                 }
                 case "threadVariables": {
                     return await ctx.runQuery(internal.prompts.gdpr.collectThreadVariablesForExport, args);

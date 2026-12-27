@@ -20,7 +20,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { isSafeUrl, validateDomain } from "./utilities";
+import { isSafeUrl, siteEntry, siteRulesOf, validateDomain } from "./utilities";
 
 describe("SSRF: validateDomain", () => {
     it("should allow valid public URLs", () => {
@@ -104,6 +104,8 @@ describe("SSRF: validateDomain", () => {
 
     it("blocks a loopback or metadata host spelled with trailing dots", () => {
         expect(isSafeUrl("http://localhost../")).toBe(false);
+        // Every name under it is this machine too.
+        expect(isSafeUrl("http://app.localhost/")).toBe(false);
         expect(isSafeUrl("http://metadata.google.internal../")).toBe(false);
         expect(isSafeUrl("http://127.0.0.1../")).toBe(false);
         expect(validateDomain("https://./")).toBe("Invalid URL");
@@ -170,5 +172,46 @@ describe("isSafeUrl (the shipped guard, not a copy)", () => {
     it("still allows a mapped PUBLIC address", () => {
         expect(isSafeUrl("http://[::ffff:8.8.8.8]")).toBe(true);
         expect(isSafeUrl("http://[2606:4700:4700::1111]")).toBe(true);
+    });
+});
+
+describe("the person's lists of sites", () => {
+    it.each([
+        ["bücher.de", "xn--bcher-kva.de"],
+        ["https://X.com/shop?a=1", "x.com"],
+        ["x.com:443", "x.com"],
+        ["  shop.example.  ", "shop.example"],
+        ["*.Example.com", "*.example.com"],
+        ["*.https://example.com", "*.example.com"],
+        ["", ""],
+        ["*.", ""],
+        ["http://", ""],
+        ["a b", ""],
+        ["*", ""],
+        [".example.com", ""],
+        ["*.*.x.com", ""],
+        ["*..x.com", ""],
+        ["a..b.com", ""],
+        ["x*.com", ""],
+    ])("reads %j as the host %j", (entry, host) => {
+        expect(siteEntry(entry)).toBe(host);
+    });
+
+    it("matches an address by the host of an entry however it was written", () => {
+        const settings = { domainBlocklist: ["bücher.de", "https://x.com", "y.com:443", "*.z.com"] };
+
+        for (const url of ["https://bücher.de/", "https://x.com/a", "https://y.com/", "https://sub.z.com/"]) {
+            expect(validateDomain(url, settings)).toContain("is blocked by your settings");
+        }
+
+        expect(validateDomain("https://fine.example/", settings)).toBeNull();
+        expect(siteRulesOf(settings)).toStrictEqual({ allow: [], block: ["xn--bcher-kva.de", "x.com", "y.com", "*.z.com"] });
+    });
+
+    it("keeps an allowlist that names no host closed, instead of reading it as no list", () => {
+        const settings = { domainAllowlist: ["not a host"] };
+
+        expect(validateDomain("https://example.com/", settings)).toContain("is not in your allowed domains list");
+        expect(siteRulesOf(settings)).toStrictEqual({ allow: [""], block: [] });
     });
 });

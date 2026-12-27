@@ -371,7 +371,7 @@ describe("Door for a coding agent", () => {
             { isPage: false },
         );
 
-        await expect(ask(`${base}/v1/chat/completions`, { body: ASK })).rejects.toThrow();
+        await expect(ask(`${base}/v1/chat/completions`, { body: ASK })).rejects.toMatchObject({ code: "ECONNRESET" });
         await vi.waitFor(() => expect(log[0]).toMatchObject({ cause: "dropped" }));
         expect((await ask(`${base}/v1/chat/completions`, { body: ASK })).status).toBe(200);
     });

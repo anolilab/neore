@@ -297,7 +297,6 @@ Use this tool when you need to visit websites, fill forms, scrape data, or inter
         ): Promise<BrowserResult> =>
             (await context.runAction(internal.chat.tools.browser_node.executeBrowserAction, {
                 action: step.action,
-                browserSettings: (context as { browserSettings?: unknown }).browserSettings,
                 direction: step.direction,
                 ...(step.approvalLook === true && { approvalLook: true }),
                 ...(step.approvedCallId !== undefined && { approvedCallId: step.approvedCallId }),
@@ -496,7 +495,6 @@ Use this tool when you need to visit websites, fill forms, scrape data, or inter
                     action: "extract",
                     approvalLook: true,
                     ...(asking && { askDecision: true }),
-                    browserSettings: (context as { browserSettings?: unknown }).browserSettings,
                     decisionCallId: options.toolCallId,
                     selector,
                     threadId: threadId as Id<"threads">,

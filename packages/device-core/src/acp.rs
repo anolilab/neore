@@ -33,7 +33,7 @@ use crate::acp_worktree::{
 pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
 use crate::agent_env::MAX_ENV_VALUE_BYTES;
-use crate::agent_env::{app_vars, built_env};
+use crate::agent_env::{app_vars, built_env, default_ctype};
 use crate::agent_policy::{
     check_gateway_start, prepare, AgentPolicy, GatewayStart, Secrets, ShellPolicy, MODEL_ROUTE_NAME,
 };
@@ -759,6 +759,47 @@ impl DeviceState {
         Ok(self.acp_view())
     }
 
+    /// The environment the repository's setup script runs with in the new worktree `folder`: the built list an agent starts from, and
+    /// nothing the person set for agents, which can hold keys, since the script is repository code. `PATH` alone is theirs when they set one
+    /// for every agent, else the login shell's; either way it holds no relative entry and none inside the worktree.
+    pub fn acp_setup_env(&self, folder: &str) -> Result<BTreeMap<String, String>, String> {
+        let root = validate_roots(&[folder.to_owned()])?
+            .pop()
+            .ok_or("choose a folder")?;
+        let cwd = PathBuf::from(&root);
+        let mut env = built_env(app_vars(std::env::vars_os()));
+
+        match self.settings().acp_env.0.get("PATH") {
+            Some(path) => {
+                env.insert("PATH".to_owned(), path.clone());
+            }
+            None => {
+                crate::login_path::extend_path(&mut env, &cwd, crate::login_path::login_path());
+            }
+        }
+
+        let path = std::ffi::OsString::from(env.get("PATH").cloned().unwrap_or_default());
+
+        if let Ok(path) =
+            crate::agent_policy::clean_path(&path, std::slice::from_ref(&cwd)).into_string()
+        {
+            env.insert("PATH".to_owned(), path);
+        }
+
+        // As for an agent on this computer: a script started from the Dock is not left with no character set.
+        default_ctype(&mut env, cfg!(target_os = "macos"));
+
+        for (name, value) in [
+            ("NEORE", "1".to_owned()),
+            ("NEORE_SETUP", "fresh".to_owned()),
+            ("NEORE_REPO_DIR", root),
+        ] {
+            env.insert(name.to_owned(), value);
+        }
+
+        Ok(env)
+    }
+
     /// What to spawn for `agent_key`. `folder` is the session's working folder; `None` is a version probe, which
     /// runs in an empty scratch folder and opens no session.
     pub fn acp_spawn_plan(
@@ -868,6 +909,10 @@ impl DeviceState {
             &settings.acp_env,
             &agent.env,
         )?;
+
+        // An agent on this computer only: `agent_env` also builds the variables sent to a server, whose host judges its own locale.
+        default_ctype(&mut env.0, cfg!(target_os = "macos"));
+
         let secret_names: BTreeSet<String> = settings
             .acp_env
             .0
@@ -1290,6 +1335,26 @@ mod tests {
     }
 
     #[test]
+    fn a_setup_script_gets_no_variable_a_person_set_for_agents_but_the_path() {
+        let (state, dir) = state("setup-env");
+        let work = dir.join("work");
+        fs::create_dir_all(&work).unwrap();
+        set_env(&state, None, "OPENAI_API_KEY", "sk-secret").unwrap();
+        set_env(&state, None, "PATH", "/usr/bin:relative:/bin").unwrap();
+
+        let env = state.acp_setup_env(work.to_str().unwrap()).unwrap();
+
+        assert!(!env.contains_key("OPENAI_API_KEY"), "{env:?}");
+        assert_eq!(env.get("NEORE").map(String::as_str), Some("1"));
+        assert_eq!(env.get("NEORE_SETUP").map(String::as_str), Some("fresh"));
+        assert!(env.contains_key("NEORE_REPO_DIR"));
+
+        if cfg!(unix) {
+            assert_eq!(env.get("PATH").map(String::as_str), Some("/usr/bin:/bin"));
+        }
+    }
+
+    #[test]
     fn the_built_environment_is_a_list_not_a_copy() {
         let env = built_env(vars(&[
             ("PATH", "/usr/bin"),
@@ -1418,6 +1483,46 @@ mod tests {
             .insert("ELECTRON_RUN_AS_NODE".into(), "1".into());
 
         assert!(agent_env(false, BTreeMap::new(), &stored.acp_env, &EnvVars::default()).is_err());
+    }
+
+    #[test]
+    fn the_variables_for_a_server_get_no_locale_of_this_computer() {
+        // `agent_env` also builds what is sent to a server's host, which sets a locale from its own. Meaningful on a Mac runner,
+        // where this computer's default would otherwise ride along.
+        let env = agent_env(
+            false,
+            BTreeMap::new(),
+            &EnvVars::default(),
+            &EnvVars::default(),
+        )
+        .unwrap();
+
+        assert!(!env.0.contains_key("LC_CTYPE"));
+    }
+
+    #[test]
+    fn an_agent_on_this_mac_gets_a_character_set_when_nothing_says_one() {
+        let (state, _dir) = state("ctype");
+
+        save(&state, "alpha");
+
+        // Empty values say nothing, and the person's variables come after the app's: the runner's own locale is out of play.
+        for name in ["LC_ALL", "LC_CTYPE", "LANG"] {
+            set_env(&state, Some("alpha"), name, "").unwrap();
+        }
+
+        let plan = state.acp_spawn_plan("alpha", None).unwrap();
+        let _probe = probe_scratch(&plan);
+
+        // The rule is tested as data in `agent_env.rs`; this checks the wiring, on a Mac runner.
+        assert_eq!(
+            plan.env.0.get("LC_CTYPE").map(String::as_str),
+            Some(if cfg!(target_os = "macos") {
+                crate::agent_env::MAC_CTYPE
+            } else {
+                ""
+            })
+        );
     }
 
     #[test]

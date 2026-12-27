@@ -36,6 +36,47 @@ msgstr "-- 普通 --"
 msgid ", unread"
 msgstr "，未读"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "配置"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "依赖"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "文档"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "生成的文件"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "按类型对文件分组"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "新文件，第 {number} 行"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "旧文件，第 {number} 行"
+
+#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "并排显示（空间足够时）"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "测试"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "已查看 {done}/{total}"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "…（{omitted, plural, other {还有 # 个字符未显示}}；批准将执行整个调用）"
@@ -1083,6 +1124,14 @@ msgstr "{computer} 上 {folderLabel} 中的 {agentLabel}"
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} 上的 {agentLabel}"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of memory."
+msgstr "“<0>{chat}</0>”中的 {agentName} 占用了 {amount} 内存。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of the processor."
+msgstr "“<0>{chat}</0>”中的 {agentName} 占用了 {amount} 的处理器。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed in on {computerName}. Your next message starts it."
@@ -9950,6 +9999,7 @@ msgstr "Cloudflare Workers AI 模型在 Cloudflare 有可用容量的任何地�
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
+#: src/features/develop/components/files-tab.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -22412,7 +22462,7 @@ msgstr "正在优化..."
 msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "涉及 {0, plural, other {# 个文件}}"
 
-#. placeholder {0}: request.folder
+#. placeholder {0}: spelled(request.folder)
 #: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "位于 {0}"
@@ -25397,6 +25447,7 @@ msgstr "已锁定"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -41663,6 +41714,7 @@ msgstr "股票"
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -43772,6 +43824,10 @@ msgstr "无法在那台电脑上启动代理。"
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "智能体无法完成登录。它自己的消息显示在电脑上。"
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "代理拒绝继续处理这条消息。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "智能体未接受该更改"
@@ -43796,6 +43852,10 @@ msgstr "代理未能启动。你的下一条消息会再次启动它。"
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "智能体未提供该选项"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "代理结束了本轮，但没有给出回答。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43914,6 +43974,14 @@ msgstr "智能体将开启一个新会话，并附上此聊天的摘要。"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "代理仍然记得整个对话，包括之后的回合。你的下一条消息会告知它文件已被恢复。"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "代理达到单条消息的步骤上限而停止。发送消息即可让它继续。"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "代理达到输出上限而停止，回答可能不完整。"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
@@ -46235,7 +46303,7 @@ msgstr "此{requestNoun}已关联了所能保留的最多聊天数。"
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "此{requestNoun}位于一个无法在此合并的堆栈中。请在{hostLabel}上合并。"
 
-#. placeholder {0}: stack.baseBranch
+#. placeholder {0}: spelled(stack.baseBranch)
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
@@ -47711,6 +47779,10 @@ msgstr "该建议已过期。"
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "此任务尚未运行。"
+
+#: src/features/chat/host/unseen-text.tsx
+msgid "This text contains hidden characters. Each one is shown as its code, where it stands. Check it before you allow it."
+msgstr "此文本包含隐藏字符。每个字符都会在原位置显示为其编码。请在允许之前仔细检查。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
@@ -49509,6 +49581,7 @@ msgstr "无标题"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx

@@ -14,6 +14,7 @@ import type { FC } from "react";
 
 import { useScheduleLabel } from "@/features/tasks/hooks/use-schedule-label";
 
+import { spelled, UNSEEN_BLOCK, UnseenText } from "../host/unseen-text";
 import { formatMoment } from "./follow-up-schedule";
 
 /** The saved call's input as a follow-up, or `null` when it is not one (a card never guesses). */
@@ -60,8 +61,10 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
 
     // The instant the creating write stores (the shared parser rounds to the second), not what a plain date parse reads.
     const at = followUp.when === undefined ? undefined : parseFollowUpInstant(followUp.when);
-    const cron = followUp.cron ?? "";
-    const scheduleZone = followUp.timezone ?? "UTC";
+    const cronText = followUp.cron ?? "";
+    // The schedule as the agent wrote it is shown beside the label made from it: spelled, for the label falls back to it.
+    const cron = spelled(cronText);
+    const scheduleZone = spelled(followUp.timezone ?? "UTC");
     const waitingForZone = settingsError === null ? t`Loading your time zone…` : t`Your time zone is not known yet.`;
     let reminderMoment = followUp.when ?? "";
 
@@ -96,19 +99,25 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
             <dl className="mt-2 space-y-2 text-sm">
                 <div>
                     <dt className="text-muted-foreground text-xs">{t`Name`}</dt>
-                    <dd className="font-medium">{followUp.title}</dd>
+                    <dd className="font-medium">
+                        <UnseenText kind="prose" text={followUp.title} />
+                    </dd>
                 </div>
                 <div>
                     <dt className="text-muted-foreground text-xs">{followUp.kind === "reminder" ? t`Reminder, once, at` : t`Task, repeating`}</dt>
                     <dd>
                         {followUp.kind === "reminder" ? (
                             <>
-                                <span>{reminderMoment}</span>
+                                <span>
+                                    <UnseenText kind="prose" text={reminderMoment} />
+                                </span>
                                 {timeZone !== null && <span className="text-muted-foreground block text-xs">{t`Your time zone: ${timeZone}`}</span>}
                             </>
                         ) : (
                             <>
-                                <span>{scheduleLabel(cron, followUp.timezone)}</span>
+                                <span>
+                                    <UnseenText kind="prose" text={scheduleLabel(cronText, followUp.timezone)} />
+                                </span>
                                 <span className="text-muted-foreground block text-xs">{t`Schedule (${scheduleZone}): ${cron}`}</span>
                                 {nextRun !== null && (
                                     <span className="block text-xs">{timeZone === null ? waitingForZone : t`Next run for you: ${nextRunText}`}</span>
@@ -121,10 +130,11 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
                     <dt className="text-muted-foreground text-xs">{t`Exactly what it will be told to do, with nobody present`}</dt>
                     <dd>
                         <pre
-                            className="surface-well mt-1 max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
+                            className={`surface-well mt-1 max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap ${UNSEEN_BLOCK.className}`}
                             data-testid="follow-up-prompt"
+                            dir={UNSEEN_BLOCK.dir}
                         >
-                            {followUp.instructions}
+                            <UnseenText kind="prose" text={followUp.instructions} />
                         </pre>
                     </dd>
                 </div>

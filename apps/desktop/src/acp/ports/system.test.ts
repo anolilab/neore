@@ -43,7 +43,7 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")("
     it("is a failed read, not an empty answer, when lsof reports a real error", async () => {
         answer(exitOne(), "", "lsof: illegal option -- x");
 
-        await expect(realPortsSystem.listeners([30])).rejects.toThrow();
+        await expect(realPortsSystem.listeners([30])).rejects.toThrow("exit 1");
     });
 
     // Only lsof exists in this file (see the fs mock): its read sees this user's sockets only, and says so.
@@ -62,6 +62,6 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")("
     it("fails the read instead of answering empty when lsof fails", async () => {
         answer(Object.assign(new Error("boom"), { code: 2 }), "", "");
 
-        await expect(readPortListeners()).rejects.toThrow();
+        await expect(readPortListeners()).rejects.toThrow("boom");
     });
 });

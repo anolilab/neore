@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AppLockGate } from "@/app-lock/app-lock-gate";
 import { AuthProvider } from "@/auth/auth-context";
 import { useAuth } from "@/auth/auth-state";
+import { agentChangesText } from "@/chat/agent-changes/text";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import { searchText } from "@/chat/search/text";
 import { computersText } from "@/computers/text";
@@ -168,6 +169,7 @@ const SignInGate = () => {
             <Stack.Screen name="settings" options={{ title: "Settings" }} />
             <Stack.Screen name="sign-in" options={{ title: "Sign in" }} />
             <Stack.Screen name="chat/[threadId]" options={{ title: "Chat" }} />
+            <Stack.Screen name="agent-changes" options={{ title: agentChangesText().title }} />
             <Stack.Screen name="browser/[threadId]" options={{ title: "Browser" }} />
             <Stack.Screen name="computers" options={{ title: computersText().title }} />
             <Stack.Screen name="projects/index" options={{ title: "Projects" }} />

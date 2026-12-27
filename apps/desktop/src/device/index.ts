@@ -52,6 +52,8 @@ import { runRequestedStart } from "../acp/requested-start";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
+import { SetupApprovals } from "../acp/setup/approvals";
+import { approvedFolderOf, WorktreeSetup } from "../acp/setup/worktree-setup";
 import { shellPolicyChange } from "../acp/shell-policy";
 import { AgentSignIn } from "../acp/sign-in";
 import { postSigned } from "../acp/signed-post";
@@ -60,10 +62,11 @@ import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
 import { isRefusedHere, refusedFiles, trustQuestion } from "../acp/untrusted-project";
 import { findUv } from "../acp/uv-tools";
+import { WORKTREE_PHRASES } from "../acp/worktree";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
-import { fetchWork, startFolderOf } from "../acp/worktree-start";
+import { fetchWork, startFolderOf, WorktreeStartFailed } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { Browser } from "../browser";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
@@ -78,6 +81,7 @@ import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
 import { reportLoadFailure } from "../load-failure";
 import type { LocalFolders } from "../open-folder";
+import { revealFolder } from "../open-targets";
 import type { SimulatorPanel } from "../simulator";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
@@ -88,6 +92,7 @@ import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
 import { createLoadMonitor, systemLoad } from "./load";
+import { createAgentLoadSampler, systemProcessReader } from "./load-agents";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
 import { McpImport } from "./mcp-import";
@@ -141,6 +146,7 @@ import {
     readSessionId,
     readSessionTitle,
     readSettingsUpdate,
+    readSetupHash,
     readSigned,
     readSignInMethodId,
     readSshAlias,
@@ -197,6 +203,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         remote?: RemoteAgents;
         saved?: SavedSessions;
         servers?: ServerAgents;
+        setup?: WorktreeSetup;
         signIn?: AgentSignIn;
         sweep?: WorktreeSweep;
         transport?: HostTransport;
@@ -217,6 +224,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** Low memory, low disk and a busy processor, sampled when the page asks before a heartbeat. */
     const load = createLoadMonitor(systemLoad());
+    const agentLoad = createAgentLoadSampler(systemProcessReader());
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
     const worktreeLocks = new WorktreeLocks();
@@ -510,11 +518,21 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return true;
     };
 
+    /**
+     * The settings file could not be read, so "not paired" and every empty list are not the person's: nothing may be deleted, forgotten or
+     * given up for them.
+     */
+    const areSettingsUnread = (): boolean => requireTransport().settingsGet().settingsUnread;
+
     /** Whether the account removed the pairing that stands now. */
     const isPairingRemoved = (): boolean => removed.has(requireTransport().status().deviceId ?? "");
 
     /** An unpair or another pairing is the person's own answer to a removal, and so is a server they removed here. */
     const forgetUnpairedRemovals = (): void => {
+        if (areSettingsUnread()) {
+            return;
+        }
+
         const { deviceId } = requireTransport().status();
 
         removed.retain([...deviceId ? [deviceId] : [], ...requireTransport().settingsGet().hosts.map((host) => host.deviceId)]);
@@ -726,7 +744,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         console.error("[neore-desktop] device execution unavailable", error);
     }
 
-    if (state.core !== undefined) {
+    // "None" would sign the profiles out.
+    if (state.core !== undefined && !areSettingsUnread()) {
         options.browser?.ownedBy(requireTransport().status().deviceId ?? null);
     }
 
@@ -1006,20 +1025,36 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             finished: async () => await state.commands?.finished(call.callId),
             // The repository's folder is held while a worktree is found or made: the container is shared, and the removal of the last worktree takes it away.
             // Not while the work of another computer is fetched, which can take minutes.
-            folderOf: async (start) => {
+            folderOf: async (start, onNewCheckout) => {
                 if (server !== undefined || start.worktree === undefined) {
                     return await startFolderOf(start, requireCore(), { onServer: server !== undefined });
                 }
 
                 const work = await fetchWork(start, requireCore(), receiveWork);
 
-                return await worktreeLocks.run(folderKey(start.folderId), async () => await startFolderOf(start, requireCore(), { ...(work !== undefined && { work }) }));
+                return await worktreeLocks.run(
+                    folderKey(start.folderId),
+                    async () => await startFolderOf(start, requireCore(), { onNewCheckout, ...(work !== undefined && { work }) }),
+                );
             },
             // The saved history this start loads or forks may hold guidance an earlier process was sent, when the switch is on.
             guidanceMayBeHeld: contextAllowed(call.deviceId),
             log: (message, error) => console.error(message, (error as Error).message),
             manager: () => server?.acp ?? requireAcp(),
             poster: () => server?.poster ?? requireHost(requireCore()),
+            // Outside the folder's lock: it can take minutes, and other starts and removals of the repository go on meanwhile.
+            ...(server === undefined && {
+                setup: {
+                    // A Stop, an unpair, a removal or another pairing while the script ran: the agent this start was for is not wanted any more.
+                    assertStillWanted: (start) => {
+                        if (unpairing || isPairingRemoved() || pairingMoved(call) || requireSetup().wasStopped(start.sessionId)) {
+                            throw new WorktreeStartFailed(WORKTREE_PHRASES.cancelled);
+                        }
+                    },
+                    begin: async (start, worktree) => await requireSetup().begin(start.sessionId, start.folderPath, worktree),
+                    starting: (start) => requireSetup().starting(start.sessionId, start.threadId),
+                },
+            }),
             projectUntrusted: ({ agentLabel, folderLabel, sessionId }) => {
                 announceUntrustedProject(agentLabel, folderLabel);
 
@@ -1104,9 +1139,43 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return signal;
     };
 
+    /**
+     * The repository's `.neore/setup` in new worktrees, approved in the local window only. Its runs are registered with the commits and clones:
+     * a quit asks first, the worktree counts as in use, and an unpair, a removal or a withdrawn folder approval stops them.
+     */
+    const requireSetup = (): WorktreeSetup => {
+        const userData = app.getPath("userData");
+
+        state.setup ??= new WorktreeSetup({
+            approvals: new SetupApprovals(path.join(userData, "acp-setup-approvals.json")),
+            environment: async (worktree) => JSON.parse(await requireCore().acpSetupEnvAsync(worktree)) as Record<string, string>,
+            log: (message) => console.error(message),
+            logDirectory: path.join(userData, "worktree-setup"),
+            runs: { begin: beginRun, cancel: (id) => cloneRuns.cancel(id), end: (id) => cloneRuns.end(id) },
+            // No kept `sudo` password: the script is the repository's, not an agent the person is watching.
+            // Made at a run, not now: the approvals are read and dropped without the native module.
+            spawn: (plan, key) => agentSpawner(loadAgentRuns())(plan, key),
+        });
+
+        return state.setup;
+    };
+
+    /** The approved folder a window's setup channel names, by the core's own list. */
+    const setupFolderOf = (folderId: unknown): string => approvedFolderOf(JSON.parse(requireCore().acpView()) as AcpView, readFolderId(folderId));
+
+    /** A setup approval goes with the folder's last agent approval, so approving the folder again starts with none. */
+    const dropUnapprovedSetups = async (view: AcpView): Promise<void> => {
+        try {
+            await requireSetup().keepOnly(new Set(view.consents.map((consent) => consent.folderPath)));
+        } catch (error) {
+            console.error(`[acp-setup] a setup approval could not be dropped: ${(error as Error).message}`);
+        }
+    };
+
     /** A commit under way for a folder this view no longer covers (an approval withdrawn, a worktree switched off or removed): its later git steps do not start. */
     const stopUnapprovedCommits = (view: AcpView): void => {
         cloneRuns.abortOutside(coveredPaths(view));
+        void dropUnapprovedSetups(view);
     };
 
     /** Gives the posts the local poster has queued (the ends of withdrawn turns) a bounded time to reach the backend, before the pairing that signs them goes. */
@@ -1379,7 +1448,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** A `send`: words added to a running turn are acknowledged at once and run apart (`steerInBackground`); any other is sent now or held until its session opens (`acp/early-sends.ts`). */
     const sendCommand = (command: Extract<AcpCommand, { kind: "send" }>, call: AppliedCall, server: Pick<ServerRuntime, "acp" | "early"> | undefined) => {
         if (command.steerTurnId !== undefined) {
-            steerInBackground(server?.acp ?? requireAcp(), command.sessionId, command.text, command.steerTurnId);
+            steerInBackground(server?.acp ?? requireAcp(), command.sessionId, command.text, command.steerTurnId, command.steerReport === true ? { callId: call.callId } : undefined);
 
             return "accepted" as const;
         }
@@ -1388,10 +1457,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /** Words added to a running turn (`AcpManager.steerRemote`), run apart from the call: the agent's answer can wait for a tool, and the call's own time is shorter. A failure is only logged. */
-    const steerInBackground = (manager: Pick<AcpManager, "steerRemote">, sessionId: string, text: string, turnId: string): void => {
+    const steerInBackground = (manager: Pick<AcpManager, "steerRemote">, sessionId: string, text: string, turnId: string, report?: { callId: string }): void => {
         void (async () => {
             try {
-                await manager.steerRemote(sessionId, text, turnId);
+                await manager.steerRemote(sessionId, text, turnId, report);
             } catch (error) {
                 console.error(`a message into a running turn was not sent: ${error instanceof Error ? error.message.slice(0, 200) : "failed"}`);
             }
@@ -1434,6 +1503,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             case "cancel": {
                 // The turn may have ended already; that is not a refusal.
                 (server?.acp ?? requireAcp()).cancelTurn(command.sessionId, command.turnId, { keepQueue: command.keepQueue === true });
+                // A Stop of the thread ends the setup that runs for it, waited for or not.
+                state.setup?.stop(command.sessionId);
                 (server?.early ?? requireEarly()).cancel(command.sessionId, command.turnId);
 
                 // A running clone has no turn: the backend names it by its call id, in the turn's place. Clones run on this computer only.
@@ -1631,9 +1702,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     // What the start found left over (the command log, the turns running) is dealt with before guidance can be switched on: a held message
     // replayed under a switch turned on meanwhile would be delivered.
-    const recovery: Promise<void> | undefined = state.core === undefined ? undefined : recoverFromRestart(state.core);
+    // Without the pairing every held message would be refused and dropped, and the worktrees kept would be forgotten: all of it waits for a start
+    // that can read the settings.
+    const recovery: Promise<void> | undefined = state.core === undefined || areSettingsUnread() ? undefined : recoverFromRestart(state.core);
 
     // Asked on launch (once the restart's own recovery is over), when a session ends (a worktree it held may be free to go) and every few hours.
+    let hasQuit = false;
     const startCleanup = async (): Promise<void> => {
         try {
             await recovery;
@@ -1648,6 +1722,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             console.error(`[neore-desktop] the saved sessions marked for deletion could not be read: ${error instanceof Error ? error.message : String(error)}`);
         }
 
+        // `will-quit` stops these two only if they have started by then.
+        if (hasQuit) {
+            return;
+        }
+
         // Before the worktrees: it only lists what is there, and works through it by itself.
         requireCheckpoints().start();
 
@@ -1658,7 +1737,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
-    if (state.core !== undefined) {
+    if (recovery !== undefined) {
         const cleaned = startCleanup();
 
         options.onStartCleanup?.(cleaned);
@@ -1701,6 +1780,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     app.on("will-quit", () => {
+        hasQuit = true;
         clearInterval(reap);
         state.sweep?.stop();
         state.checkpoints?.stop();
@@ -1800,7 +1880,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     relay(DEVICE_CHANNEL.loadReport, async () => {
         const warnings = await load.sample();
 
-        return requireTransport().loadReport(warnings);
+        return requireTransport().loadReport(warnings, await agentLoad(state.acp?.busyAgentProcesses() ?? [], warnings));
     });
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {
@@ -2540,14 +2620,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpUpdate, (update) => updateAndAsk(readAcpUpdate(update)));
 
     // A registered worktree, by the folder's id and its own: the path, the repository and the container are the core's, never the window's.
-    local(LOCAL_CHANNEL.acpWorktreeOpen, (folderId, id) => {
+    local(LOCAL_CHANNEL.acpWorktreeOpen, async (folderId, id) => {
         const worktree = registeredWorktree(JSON.parse(requireCore().acpView()) as AcpView, readFolderId(folderId), readWorktreeId(id));
 
         if (worktree === undefined) {
             throw new Error("That worktree is not registered.");
         }
 
-        shell.showItemInFolder(worktree.path);
+        await revealFolder(worktree.path, (folder) => shell.showItemInFolder(folder));
     });
 
     // Removed through the cleanup's own path: inside the worktree's lock, only while nothing runs there, and the backend is told what became of it.
@@ -2785,9 +2865,19 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // A prompt typed in this window waits for the backend's word on a fork of the chat (`AcpManager.sendLocal`); the page sees the refusal's own words.
     local(LOCAL_CHANNEL.acpSend, async (id, prompt) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt)));
 
-    local(LOCAL_CHANNEL.acpCancel, (id) => requireAcp().cancel(readSessionId(id)));
+    local(LOCAL_CHANNEL.acpCancel, (id) => {
+        const sessionId = readSessionId(id);
 
-    local(LOCAL_CHANNEL.acpClose, (id) => requireAcp().close(readSessionId(id)));
+        state.setup?.stop(sessionId);
+        requireAcp().cancel(sessionId);
+    });
+
+    local(LOCAL_CHANNEL.acpClose, async (id) => {
+        const sessionId = readSessionId(id);
+
+        state.setup?.stop(sessionId);
+        await requireAcp().close(sessionId);
+    });
 
     local(LOCAL_CHANNEL.acpForget, (id) => requireAcp().remove(readSessionId(id)));
 
@@ -2797,6 +2887,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpHooksApprove, (id, hash) => requireAcp().approveHooks(readSessionId(id), readHooksHash(hash)));
 
     local(LOCAL_CHANNEL.acpHooksRevoke, (id) => requireAcp().revokeHooks(readSessionId(id)));
+
+    // As for hooks: the setup script is repository content, so only this window reads it in full and approves one version by its hash.
+    local(LOCAL_CHANNEL.acpSetup, async (folderId) => await requireSetup().view(setupFolderOf(folderId)));
+
+    local(LOCAL_CHANNEL.acpSetupApprove, async (folderId, hash) => {
+        // The hash first: what is no hash is refused before the folder is even looked up.
+        const shownHash = readSetupHash(hash);
+
+        await requireSetup().approve(setupFolderOf(folderId), shownHash);
+    });
+
+    local(LOCAL_CHANNEL.acpSetupRevoke, async (folderId) => await requireSetup().revoke(setupFolderOf(folderId)));
+
+    local(LOCAL_CHANNEL.acpSetupHold, (folderId, hold) => {
+        if (typeof hold !== "boolean") {
+            throw new TypeError("device: the choice to wait must be on or off");
+        }
+
+        requireSetup().setHold(setupFolderOf(folderId), hold);
+    });
 
     local(LOCAL_CHANNEL.acpHookRun, (id, hookId, hash) => requireAcp().runHook(readSessionId(id), readHookId(hookId), readHooksHash(hash)));
 

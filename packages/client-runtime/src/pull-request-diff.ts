@@ -1,5 +1,7 @@
 /** A pull request's patch as lines a screen can draw, number and comment on. Shared by the web and the phone. */
 
+import type { PatchLine } from "./patch-lines";
+
 /** Which side of the diff a line number counts: the file before the change, or after it. */
 export type DiffSide = "new" | "old";
 
@@ -112,3 +114,66 @@ export const diffLineTarget = ({ kind, newLine, oldLine, place }: NumberedDiffLi
 
     return newLine === null ? null : { line: newLine, place, side: "new" };
 };
+
+/** A row of a diff read side by side, by position in the patch: one line across both sides, or one on each. An unchanged line is on both. */
+export type DiffPair = { full: number } | { new: number | null; old: number | null };
+
+/**
+ * Lines as rows side by side. In a block of removed and added lines the first of one stands beside the first of the
+ * other, and the longer side ends beside nothing. "No newline at end of file" stays on the side of the line before it.
+ */
+const pairKinds = (kinds: ReadonlyArray<DiffLineKind>): DiffPair[] => {
+    const pairs: DiffPair[] = [];
+    let removed: number[] = [];
+    let added: number[] = [];
+
+    const finishBlock = (): void => {
+        for (let row = 0; row < Math.max(removed.length, added.length); row += 1) {
+            pairs.push({ new: added[row] ?? null, old: removed[row] ?? null });
+        }
+
+        removed = [];
+        added = [];
+    };
+
+    for (const [index, kind] of kinds.entries()) {
+        if (kind === "remove") {
+            // Removed lines after added ones are the next block.
+            if (added.length > 0) {
+                finishBlock();
+            }
+
+            removed.push(index);
+        } else if (kind === "add") {
+            added.push(index);
+        } else if (kind === "meta" && added.length > 0) {
+            added.push(index);
+        } else if (kind === "meta" && removed.length > 0) {
+            removed.push(index);
+        } else {
+            finishBlock();
+            pairs.push(kind === "context" ? { new: index, old: index } : { full: index });
+        }
+    }
+
+    finishBlock();
+
+    return pairs;
+};
+
+/** The lines of a numbered patch as rows side by side. A line without a number is no line of a file, so it goes across both. */
+export const pairDiffLines = (lines: ReadonlyArray<Pick<NumberedDiffLine, "kind" | "place">>): DiffPair[] =>
+    pairKinds(lines.map(({ kind, place }) => (kind === "context" && place === null ? "hunk" : kind)));
+
+/** The same for the lines of an agent's patch (`classifyPatch`). */
+export const pairPatchLines = (lines: ReadonlyArray<Pick<PatchLine, "kind" | "text">>): DiffPair[] =>
+    pairKinds(
+        lines.map(({ kind, text }) => {
+            if (kind === "context" && text.startsWith("\\")) {
+                return "meta";
+            }
+
+            // What stands between two files ("diff --git", "index") counts as context there, without the space of a line of a file.
+            return kind === "header" || (kind === "context" && text !== "" && !text.startsWith(" ")) ? "hunk" : kind;
+        }),
+    );

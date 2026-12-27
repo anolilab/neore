@@ -14,6 +14,7 @@ import type { OwnTurnPart } from "@neore/backend/agent/own-turn-shape";
 import { editableTextOf } from "@neore/backend/attached-parts";
 import type { Id } from "@neore/backend/dataModel";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
+import { REVIEW_MESSAGE_START } from "@neore/client-runtime";
 import { Message, MessageAction, MessageActions, MessageContent as MessageContentWrapper } from "@neore/ui/components/ai-elements/message";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
@@ -52,7 +53,6 @@ import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import MessageSelectCheckbox from "@/features/chat/forward/message-select-checkbox";
 import SelectMessagesAction from "@/features/chat/forward/select-messages-action";
 import { MessageSpeakerLabel } from "@/features/chat/group/speaker-label";
-import { REVIEW_MESSAGE_START } from "@/features/chat/host/diff-comments";
 import MessageTranslation from "@/features/chat/translation/message-translation";
 import TranslateAction from "@/features/chat/translation/translate-action";
 import SaveEvalCaseAction from "@/features/evals/components/save-eval-case-action";
@@ -71,6 +71,7 @@ import ForkBranchDialog from "./fork-branch-dialog";
 import GenerationModelMenu from "./generation-model-menu";
 import HostChangesOfThread from "./host-changes-of-thread";
 import HostQuestionsRecord from "./host-questions-record";
+import HostStopNote from "./host-stop-note";
 import MemoryUsageAction from "./memory-usage-action";
 import { MessageRunByLine, UserMessageLead } from "./message-author";
 import MessageBranchSwitcher from "./message-branch-switcher";
@@ -554,6 +555,7 @@ const MessageItem: FC<MessageItemProps> = memo(
                 {message.role === "assistant" && (
                     // Cards, not message text: they keep out of its typography. The wrapper is no box, so they stay items of the row.
                     <div className="not-prose contents">
+                        {message.hostStop && <HostStopNote stop={message.hostStop} />}
                         {message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
                         {message.usageLimit && isLast && <UsageLimitOffer />}
                         {message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}

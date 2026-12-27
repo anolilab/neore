@@ -1,6 +1,7 @@
 "use client";
 
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { describeRange } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
@@ -12,7 +13,6 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
-import { describeRange } from "@/features/chat/host/diff-comments";
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
 import { handleReviewPartKey } from "@/features/keyboard/lib/review-keys";
 import type { UIMessage } from "@/lib/agent";
@@ -24,6 +24,7 @@ import HostDiffViewer from "./host-diff-viewer";
 import ReviewFileNote from "./review-file-note";
 import ReviewKeysHint from "./review-keys-hint";
 import ReviewPath from "./review-path";
+import SideBySideToggle from "./side-by-side-toggle";
 import useTurnState from "./use-turn-state";
 
 /** A file nobody changed is the one to follow up, so it alone stands out. A changed file is no more than that: the comment may still be open. */
@@ -322,6 +323,7 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                         <div onKeyDown={handleReviewPartKey} role="presentation">
                             <div aria-describedby={keysId} aria-label={t`Changed files`} className="flex flex-col gap-6" role="group">
                                 <ReviewKeysHint id={keysId} />
+                                <SideBySideToggle />
                                 {turns.map((turn) => (
                                     <TurnChanges
                                         focusPath={asked?.messageId === turn.messageId ? asked.path : undefined}

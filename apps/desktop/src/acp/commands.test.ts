@@ -161,7 +161,7 @@ describe("a coding-agent command", () => {
 
         // A receipt that cannot be written means the command is not acted on and the call is not acknowledged.
         writeFileSync(path.join(directory, "a-file"), "x");
-        await expect(make(applied, { file: path.join(directory, "a-file", "receipts.json") }).execute(envelopeFor("c1"), "sig")).rejects.toThrow();
+        await expect(make(applied, { file: path.join(directory, "a-file", "receipts.json") }).execute(envelopeFor("c1"), "sig")).rejects.toMatchObject({ code: "ENOTDIR" });
         expect(applied).toEqual([]);
 
         // The restarted process finds no receipt for it, runs it, and acknowledges any later delivery without running it again.
@@ -308,7 +308,7 @@ describe("a receipt log that cannot be read", () => {
         const applied: AcpCommand[] = [];
         const commands = make(applied);
 
-        await expect(deliver(commands, "c1")).rejects.toThrow();
+        await expect(deliver(commands, "c1")).rejects.toThrow("The command receipt log could not be read; coding-agent commands resume once");
         expect(applied).toEqual([]);
     });
 
@@ -319,12 +319,12 @@ describe("a receipt log that cannot be read", () => {
         const applied: AcpCommand[] = [];
         const commands = make(applied, { now: () => clock });
 
-        await expect(deliver(commands, "c1")).rejects.toThrow();
+        await expect(deliver(commands, "c1")).rejects.toThrow("The command receipt log could not be read; coding-agent commands resume once");
         expect(existsSync(receiptFile)).toBe(false);
         expect(readdirSync(directory).some((name) => name.includes(".unreadable-"))).toBe(true);
 
         clock += 14 * 60_000;
-        await expect(deliver(commands, "c1")).rejects.toThrow();
+        await expect(deliver(commands, "c1")).rejects.toThrow("The command receipt log could not be read; coding-agent commands resume once");
 
         clock += 2 * 60_000;
         expect(await deliver(commands, "c1")).toBe("accepted");
@@ -751,7 +751,7 @@ describe("a send with account guidance", () => {
         // The log cannot be written any more: its temporary file is refused.
         injected.refuseTemporary = true;
 
-        await expect(commands.finished("c1", true)).rejects.toThrow();
+        await expect(commands.finished("c1", true)).rejects.toThrow("ENOSPC");
         await expect(commands.finished("c2")).resolves.toBeUndefined();
 
         // The envelope is out of memory either way, so the next write that works takes it out of the log for good.
@@ -767,10 +767,10 @@ describe("a send with account guidance", () => {
         expect(commands.revocationsPending).toBe(false);
 
         injected.refuseTemporary = true;
-        await expect(commands.finished("c1", true)).rejects.toThrow();
+        await expect(commands.finished("c1", true)).rejects.toThrow("ENOSPC");
         expect(commands.revocationsPending).toBe(true);
         // Another try while the log still cannot be written says so again, and the revocation stays pending.
-        await expect(commands.settleRevocations()).rejects.toThrow();
+        await expect(commands.settleRevocations()).rejects.toThrow("ENOSPC");
         expect(commands.revocationsPending).toBe(true);
         expect(open()).toContain("GUIDANCE-TEXT");
 
@@ -982,7 +982,7 @@ describe("a send with account guidance", () => {
         await restarted.recover();
         expect(open()).toContain("GUIDANCE-TEXT");
         expect(restarted.revocationsPending).toBe(true);
-        await expect(restarted.settleRevocations()).rejects.toThrow();
+        await expect(restarted.settleRevocations()).rejects.toThrow("ENOSPC");
 
         injected.refuseTemporary = false;
         await restarted.settleRevocations();

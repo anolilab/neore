@@ -324,6 +324,29 @@ describe("createLowRiskApprover", () => {
         expect(records).toEqual([["call-1", { at: 1234, by: "quick-check", model: "utility-model", reason: "Reads a forecast." }]]);
     });
 
+    it("leaves a call whose arguments hold a hidden character to the person, before the budget or the model is asked", async () => {
+        const { base, outcomes, records } = dependencies();
+
+        await expect(createLowRiskApprover(base)(call({ input: { city: "Berlin\u{202E}" } }))).resolves.toBe(false);
+        expect(outcomes).toEqual(["kept-for-person"]);
+        expect(base.consumeBudget).not.toHaveBeenCalled();
+        expect(base.classify).not.toHaveBeenCalled();
+        expect(records).toEqual([]);
+    });
+
+    it("leaves a call to the person whose argument holds a carriage return, which its JSON text would have shown as `\\r`", async () => {
+        const { base, outcomes } = dependencies();
+
+        await expect(createLowRiskApprover(base)(call({ input: { city: "Berlin\r" } }))).resolves.toBe(false);
+        expect(outcomes).toEqual(["kept-for-person"]);
+    });
+
+    it("still approves a call whose arguments hold an accent and an emoji sequence", async () => {
+        const { base } = dependencies();
+
+        await expect(createLowRiskApprover(base)(call({ input: { city: "Z\u{FC}rich \u{1F468}\u{200D}\u{1F469}" } }))).resolves.toBe(true);
+    });
+
     it("leaves the call to the person when the classifier says it is not low risk", async () => {
         const { base, records } = dependencies({
             classify: async () => {

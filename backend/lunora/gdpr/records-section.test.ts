@@ -6,7 +6,18 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import {
+    collectApiKeysForExport,
+    collectOrganizationInvitationsForExport,
+    collectSignUpInvitationsForExport,
+    collectTeamMembershipsForExport,
+} from "../auth/gdpr";
 import { browserExportPrefix } from "../browser/export-pages";
+import { collectChatImportJobsForExport } from "../chat-import/gdpr";
+import { collectMemoryCleanupsForExport } from "../memory/gdpr";
+import { collectMessengerResetsForExport } from "../messenger/gdpr";
+import { collectSkillInvocationsForExport } from "../skills/gdpr";
+import { collectPageInvitesAcceptedForExport, collectPageInvitesSentForExport } from "../pages/gdpr";
 import { collectThreadVariablesForExport, collectUserVariableDefaultsForExport } from "../prompts/gdpr";
 import schema from "../schema";
 import { collectSystemPromptPresetsForExport } from "../system-prompts/gdpr";
@@ -23,7 +34,17 @@ const OTHER = "user-other";
 const RUN = "request-1:instance-1";
 
 const COLLECTORS: Record<string, unknown> = {
+    collectApiKeysForExport,
+    collectChatImportJobsForExport,
+    collectMemoryCleanupsForExport,
+    collectMessengerResetsForExport,
+    collectOrganizationInvitationsForExport,
+    collectPageInvitesAcceptedForExport,
+    collectPageInvitesSentForExport,
+    collectSignUpInvitationsForExport,
+    collectSkillInvocationsForExport,
     collectSystemPromptPresetsForExport,
+    collectTeamMembershipsForExport,
     collectThreadVariablesForExport,
     collectUserVariableDefaultsForExport,
 };
@@ -268,5 +289,405 @@ describe("storing a section", () => {
         stops = [false, true];
         await expect(store("systemPromptPresets")).rejects.toThrow("The export has stopped");
         expect([...objects.keys()]).toStrictEqual([]);
+    });
+});
+
+describe("the identity sections", () => {
+    /** The person's account, with an address as a person types one: the invitations are matched on it trimmed and in lower case. */
+    const insertAccount = async (emailVerified = true): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert(
+                "user",
+                { _id: USER, createdAt: 1, email: " Dana@Example.com ", emailVerified, name: "Dana", updatedAt: 1 },
+                { allowExplicitId: true },
+            );
+        });
+    };
+
+    const text = (section: RecordSection): string => objects.get(keyOf(section)) ?? "";
+
+    it("stores the API keys' metadata, every key of more than a page, and never a key, its start or anything free-form", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 30; index += 1) {
+                await ctx.db.insert("apikey", {
+                    configId: "CONFIG-SENTINEL",
+                    createdAt: 1,
+                    enabled: true,
+                    key: `KEY-SECRET-SENTINEL-${String(index)}`,
+                    metadata: "METADATA-SENTINEL",
+                    name: `key ${String(index)}`,
+                    permissions: '{"chat":["read"]}',
+                    prefix: "neo_",
+                    referenceId: USER,
+                    requestCount: index,
+                    start: "START-SENTINEL",
+                    updatedAt: 2,
+                });
+            }
+
+            await ctx.db.insert("apikey", {
+                configId: "c",
+                createdAt: 1,
+                key: "OTHER-PERSON-KEY-SENTINEL",
+                name: "OTHER-PERSON-SENTINEL",
+                referenceId: OTHER,
+                updatedAt: 1,
+            });
+        });
+
+        await expect(store("apiKeys")).resolves.toStrictEqual({ stored: true });
+
+        const { cut, rows } = stored("apiKeys");
+
+        expect(cut).toBe(false);
+        expect(rows).toHaveLength(30);
+        expect(new Set(rows.map((row) => row["id"])).size).toBe(30);
+        expect(rows[0]).toMatchObject({ createdAt: 1, enabled: true, permissions: '{"chat":["read"]}', prefix: "neo_", updatedAt: 2 });
+
+        for (const row of rows) {
+            expect(
+                Object.keys(row).every((key) => ["createdAt", "enabled", "id", "name", "permissions", "prefix", "requestCount", "updatedAt"].includes(key)),
+            ).toBe(true);
+        }
+
+        for (const sentinel of ["KEY-SECRET-SENTINEL", "START-SENTINEL", "METADATA-SENTINEL", "CONFIG-SENTINEL", "OTHER-PERSON", USER]) {
+            expect(text("apiKeys")).not.toContain(sentinel);
+        }
+    });
+
+    it("stores the person's team memberships, and neither the membership key nor anyone else's", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("teamMember", { createdAt: 5, membershipKey: "MEMBERSHIP-KEY-SENTINEL", role: "admin", teamId: "team-1", userId: USER });
+            await ctx.db.insert("teamMember", { createdAt: 6, role: "member", teamId: "team-1", userId: OTHER });
+        });
+
+        await store("teamMemberships");
+
+        const { rows } = stored("teamMemberships");
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ createdAt: 5, role: "admin", teamId: "team-1" });
+        expect(Object.keys(rows[0]!).toSorted(byText)).toStrictEqual(["createdAt", "id", "role", "teamId"]);
+        expect(text("teamMemberships")).not.toContain("MEMBERSHIP-KEY-SENTINEL");
+        expect(text("teamMemberships")).not.toContain(OTHER);
+    });
+
+    it("stores the organization invitations sent to the person's address, matched as the erasure matches them, without who sent them or the address", async () => {
+        await insertAccount();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("invitation", {
+                createdAt: 1,
+                email: "dana@example.com",
+                expiresAt: 9,
+                inviterId: "INVITER-SENTINEL",
+                organizationId: "org-1",
+                role: "member",
+                status: "pending",
+                teamId: "team-9",
+            });
+            await ctx.db.insert("invitation", {
+                createdAt: 2,
+                email: "other@example.com",
+                expiresAt: 9,
+                inviterId: "x",
+                organizationId: "org-1",
+                status: "pending",
+            });
+            await ctx.db.insert("invitation", {
+                createdAt: 3,
+                email: "third-party@example.com",
+                expiresAt: 9,
+                inviterId: USER,
+                organizationId: "org-2",
+                status: "pending",
+            });
+        });
+
+        await expect(store("organizationInvitations")).resolves.toStrictEqual({ stored: true });
+
+        const { rows } = stored("organizationInvitations");
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ createdAt: 1, expiresAt: 9, organizationId: "org-1", role: "member", status: "pending", teamId: "team-9" });
+
+        // The one the person sent names someone else's address, and the one received names the sender: neither is exported.
+        for (const sentinel of ["INVITER-SENTINEL", "dana@example.com", "other@example.com", "third-party@example.com", "org-2", USER]) {
+            expect(text("organizationInvitations").toLowerCase()).not.toContain(sentinel.toLowerCase());
+        }
+    });
+
+    it("stores the sign-up invitations sent to the person's address, without the token or who sent them", async () => {
+        await insertAccount();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("signUpInvitation", {
+                acceptedAt: 7,
+                createdAt: 1,
+                email: "dana@example.com",
+                expiresAt: 9,
+                invitedBy: "INVITER-SENTINEL",
+                tokenHash: "TOKEN-SENTINEL",
+            });
+            await ctx.db.insert("signUpInvitation", {
+                createdAt: 1,
+                email: "other@example.com",
+                expiresAt: 9,
+                invitedBy: USER,
+                tokenHash: "OTHER-TOKEN-SENTINEL",
+            });
+        });
+
+        await store("signUpInvitations");
+
+        const { rows } = stored("signUpInvitations");
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ acceptedAt: 7, createdAt: 1, expiresAt: 9 });
+
+        for (const sentinel of ["INVITER-SENTINEL", "TOKEN-SENTINEL", "dana@example.com", "other@example.com"]) {
+            expect(text("signUpInvitations")).not.toContain(sentinel);
+        }
+    });
+
+    it("stores no invitation for an account whose address was never confirmed, whoever it was sent to", async () => {
+        await insertAccount(false);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("invitation", {
+                createdAt: 1,
+                email: "dana@example.com",
+                expiresAt: 9,
+                inviterId: "x",
+                organizationId: "org-1",
+                role: "admin",
+                status: "pending",
+            });
+            await ctx.db.insert("signUpInvitation", { createdAt: 1, email: "dana@example.com", expiresAt: 9, invitedBy: "x", tokenHash: "TOKEN-SENTINEL" });
+        });
+
+        await expect(store("organizationInvitations")).resolves.toStrictEqual({ stored: false });
+        await expect(store("signUpInvitations")).resolves.toStrictEqual({ stored: false });
+    });
+
+    it("stores nothing for an account with no address, and for one that does not exist", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("invitation", { createdAt: 1, email: "", expiresAt: 9, inviterId: "x", organizationId: "org-1", status: "pending" });
+        });
+
+        await expect(store("organizationInvitations")).resolves.toStrictEqual({ stored: false });
+        await expect(store("signUpInvitations")).resolves.toStrictEqual({ stored: false });
+    });
+
+    it("stores the page invites the person made and the ones they accepted, each without the other side, the owner or the token", async () => {
+        const pageId = await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("pages", {
+                    content: "c",
+                    contentRevision: 0,
+                    createdAt: 1,
+                    order: 1,
+                    revision: 0,
+                    searchText: "c",
+                    title: "P",
+                    updatedAt: 1,
+                    userId: USER,
+                }),
+        );
+
+        await harness.run(async (ctx: any) => {
+            // Made by the person; accepted by someone else.
+            await ctx.db.insert("pageInvites", {
+                acceptedAt: 5,
+                acceptedBy: "ACCEPTOR-SENTINEL",
+                createdAt: 1,
+                expiresAt: 9,
+                ownerId: "OWNER-SENTINEL",
+                pageId,
+                permission: "write",
+                status: "accepted",
+                tokenHash: "TOKEN-SENTINEL",
+                userId: USER,
+            });
+            // Made by someone else; accepted by the person.
+            await ctx.db.insert("pageInvites", {
+                acceptedAs: "ACCEPTED-AS-SENTINEL",
+                acceptedAt: 6,
+                acceptedBy: USER,
+                createdAt: 2,
+                expiresAt: 9,
+                ownerId: OTHER,
+                pageId,
+                permission: "read",
+                status: "accepted",
+                tokenHash: "OTHER-TOKEN-SENTINEL",
+                userId: "INVITER-SENTINEL",
+            });
+            // Neither made nor accepted by the person.
+            await ctx.db.insert("pageInvites", {
+                createdAt: 3,
+                expiresAt: 9,
+                pageId,
+                permission: "read",
+                status: "pending",
+                tokenHash: "STRANGER-TOKEN-SENTINEL",
+                userId: OTHER,
+            });
+        });
+
+        await store("pageInvitesSent");
+        await store("pageInvitesAccepted");
+
+        const sent = stored("pageInvitesSent").rows;
+        const accepted = stored("pageInvitesAccepted").rows;
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({ acceptedAt: 5, createdAt: 1, expiresAt: 9, pageId, permission: "write", status: "accepted" });
+        expect(accepted).toHaveLength(1);
+        expect(accepted[0]).toMatchObject({ acceptedAt: 6, createdAt: 2, expiresAt: 9, pageId, permission: "read", status: "accepted" });
+
+        for (const section of ["pageInvitesSent", "pageInvitesAccepted"] as const) {
+            for (const sentinel of ["ACCEPTOR-SENTINEL", "OWNER-SENTINEL", "TOKEN-SENTINEL", "ACCEPTED-AS-SENTINEL", "INVITER-SENTINEL", OTHER, USER]) {
+                expect(text(section)).not.toContain(sentinel);
+            }
+        }
+    });
+});
+
+describe("the run-log sections", () => {
+    const text = (section: RecordSection): string => objects.get(keyOf(section)) ?? "";
+    const SKILL = "skill-1";
+
+    it("stores the person's chat-import runs, every one of more than a page, without the stored file's key or the run id, and cuts a very long error", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 14; index += 1) {
+                await ctx.db.insert("chatImportJobs", {
+                    createdAt: index,
+                    errorMessage: index === 0 ? "e".repeat(20_000) : undefined,
+                    importedConversations: index,
+                    provider: "chatgpt",
+                    r2Key: "R2-KEY-SENTINEL",
+                    runId: "RUN-ID-SENTINEL",
+                    status: "completed",
+                    totalConversations: 20,
+                    userId: USER,
+                });
+            }
+
+            await ctx.db.insert("chatImportJobs", {
+                createdAt: 1,
+                importedConversations: 1,
+                provider: "claude",
+                status: "failed",
+                totalConversations: 1,
+                userId: OTHER,
+            });
+        });
+
+        await expect(store("chatImportJobs")).resolves.toStrictEqual({ stored: true });
+
+        const { cut, rows } = stored("chatImportJobs");
+
+        expect(cut).toBe(false);
+        expect(rows).toHaveLength(14);
+        expect(new Set(rows.map((row) => row["id"])).size).toBe(14);
+        expect(rows.every((row) => row["provider"] === "chatgpt")).toBe(true);
+        expect(rows.filter((row) => row["truncated"] !== undefined)).toHaveLength(1);
+        expect(String(rows.find((row) => row["truncated"] !== undefined)?.["errorMessage"]).length).toBeLessThan(5000);
+
+        for (const row of rows) {
+            expect(
+                Object.keys(row).every((key) =>
+                    ["createdAt", "errorMessage", "id", "importedConversations", "provider", "status", "totalConversations", "truncated"].includes(key),
+                ),
+            ).toBe(true);
+        }
+
+        for (const sentinel of ["R2-KEY-SENTINEL", "RUN-ID-SENTINEL", USER, OTHER]) {
+            expect(text("chatImportJobs")).not.toContain(sentinel);
+        }
+    });
+
+    it("stores the person's pending memory clean-ups without the memory, vector or ids they name, and no one else's", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 14; index += 1) {
+                await ctx.db.insert("memoryCleanups", {
+                    attempts: index,
+                    dueAt: 10 + index,
+                    embeddingId: "EMBEDDING-SENTINEL",
+                    ids: ["IDS-SENTINEL"],
+                    kind: "digests",
+                    memoryId: "MEMORY-SENTINEL",
+                    userId: USER,
+                });
+            }
+
+            await ctx.db.insert("memoryCleanups", { dueAt: 1, kind: "vector", memoryId: "OTHER-MEMORY-SENTINEL", userId: OTHER });
+        });
+
+        await expect(store("memoryCleanups")).resolves.toStrictEqual({ stored: true });
+
+        const { rows } = stored("memoryCleanups");
+
+        expect(rows).toHaveLength(14);
+        expect(rows[0]).toMatchObject({ kind: "digests" });
+
+        for (const sentinel of ["EMBEDDING-SENTINEL", "IDS-SENTINEL", "MEMORY-SENTINEL", USER]) {
+            expect(text("memoryCleanups")).not.toContain(sentinel);
+        }
+    });
+
+    it("stores the person's messenger connections still being detached, and no one else's", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 14; index += 1) {
+                await ctx.db.insert("messengerClearings", { attemptedAt: index, connectionId: `connection-${String(index)}`, userId: USER });
+            }
+
+            await ctx.db.insert("messengerClearings", { attemptedAt: 1, connectionId: "OTHER-CONNECTION-SENTINEL", userId: OTHER });
+        });
+
+        await expect(store("messengerResets")).resolves.toStrictEqual({ stored: true });
+
+        const { rows } = stored("messengerResets");
+
+        expect(rows).toHaveLength(14);
+        expect(rows.map((row) => String(row["connectionId"])).toSorted(byText)).toStrictEqual(
+            Array.from({ length: 14 }, (_unused, index) => `connection-${String(index)}`).toSorted(byText),
+        );
+        expect(text("messengerResets")).not.toContain("OTHER-CONNECTION-SENTINEL");
+    });
+
+    it("stores the log of skills run in the person's chats, parameters whole while they fit and left out, and said so, when they do not", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 14; index += 1) {
+                await ctx.db.insert("skillInvocations", {
+                    createdAt: index,
+                    parameters: index === 0 ? { text: "p".repeat(100_000) } : { topic: `topic-${String(index)}` },
+                    skillId: SKILL,
+                    status: "success",
+                    threadId: `thread-${String(index)}`,
+                    trigger: "chat",
+                    userId: USER,
+                });
+            }
+
+            await ctx.db.insert("skillInvocations", {
+                createdAt: 1,
+                parameters: { topic: "OTHER-PARAMETERS-SENTINEL" },
+                skillId: SKILL,
+                status: "success",
+                threadId: "OTHER-THREAD-SENTINEL",
+                trigger: "chat",
+                userId: OTHER,
+            });
+        });
+
+        await expect(store("skillInvocations")).resolves.toStrictEqual({ stored: true });
+
+        const { rows } = stored("skillInvocations");
+
+        expect(rows).toHaveLength(14);
+        expect(rows.filter((row) => row["truncated"] !== undefined)).toHaveLength(1);
+        expect(rows.find((row) => row["truncated"] !== undefined)?.["parameters"]).toBeUndefined();
+        expect(rows.find((row) => row["truncated"] !== undefined)?.["truncated"]).toStrictEqual(["parameters"]);
+        expect(rows.filter((row) => row["parameters"] !== undefined)).toHaveLength(13);
+        expect(text("skillInvocations")).not.toContain("OTHER-");
     });
 });

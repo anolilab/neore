@@ -20,9 +20,10 @@
  * The remote launch has not been run against a real server; it follows the documentation only.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { writeFileAtomicSync } from "./atomic-file";
 import { readSshAlias } from "./device/validate.js";
 
 /** The shell's own file manager, opened with `shell.openPath`. */
@@ -141,7 +142,8 @@ export type OpenSpawner = (command: string, args: ReadonlyArray<string>) => Prom
 /** Detached, no shell, no inherited streams: the editor outlives Neore and never reads its terminal. */
 export const nodeSpawner: OpenSpawner = (command, args) =>
     new Promise((resolve) => {
-        const child = spawn(command, [...args], { detached: true, shell: false, stdio: "ignore" });
+        // An editor that finds an `APPIMAGE` takes it for its own.
+        const child = spawn(command, [...args], { detached: true, env: { ...process.env, APPIMAGE: undefined }, shell: false, stdio: "ignore" });
 
         child.once("error", () => resolve(false));
         child.once("spawn", () => {
@@ -149,6 +151,106 @@ export const nodeSpawner: OpenSpawner = (command, args) =>
             resolve(true);
         });
     });
+
+/** How long `xdg-open` is waited for: some file managers keep it running while they stay open, which counts as opened. */
+const XDG_OPEN_PATIENCE_MS = 3000;
+
+/** `opened`: it exited with 0, or was still running after the wait. `failed`: it exited with another code. `missing`: it could not be started. */
+export type XdgOpenResult = "failed" | "missing" | "opened";
+
+/** Opens a path or address with `xdg-open` and answers how it went. */
+export type XdgOpener = (target: string) => Promise<XdgOpenResult>;
+
+/**
+ * Starts `xdg-open` for the person, without `APPIMAGE` (see `nodeSpawner`) and detached from the app's lifetime, and waits for its exit: 2 is a path that is not there,
+ * 3 a missing tool, 4 an action that failed, which `shell.openPath` and `shell.openExternal` report and a plain spawn does not. `command` and `patience` are for tests.
+ */
+export const xdgOpen = (target: string, command = "xdg-open", patience = XDG_OPEN_PATIENCE_MS): Promise<XdgOpenResult> =>
+    new Promise((resolve) => {
+        // The person's own `xdg-open`, found on their PATH like the editors are.
+        // eslint-disable-next-line sonarjs/no-os-command-from-path
+        const child = spawn(command, [target], { detached: true, env: { ...process.env, APPIMAGE: undefined }, shell: false, stdio: "ignore" });
+        const timer = setTimeout(() => {
+            child.unref();
+            resolve("opened");
+        }, patience);
+
+        child.once("error", () => {
+            clearTimeout(timer);
+            resolve("missing");
+        });
+        child.once("exit", (code) => {
+            clearTimeout(timer);
+            resolve(code === 0 ? "opened" : "failed");
+        });
+    });
+
+/** Whether Electron's own start of the file manager or browser would pass on the AppImage's file: on Linux, in an AppImage. */
+const viaXdgOpen = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform): boolean => platform === "linux" && env.APPIMAGE !== undefined;
+
+/**
+ * Opens `folder` in the file manager the way `shell.openPath` does, and answers its error text or an empty string. In an AppImage on Linux that is `xdg-open`,
+ * which leaves `APPIMAGE` out: the file manager or browser it finds would take the app's file for its own.
+ */
+export const openFolderPath = async (
+    folder: string,
+    openPath: (folder: string) => Promise<string>,
+    opener: XdgOpener = xdgOpen,
+    env: NodeJS.ProcessEnv = process.env,
+    platform: NodeJS.Platform = process.platform,
+): Promise<string> => {
+    if (!viaXdgOpen(env, platform)) {
+        return await openPath(folder);
+    }
+
+    const result = await opener(folder);
+
+    if (result === "missing") {
+        return await openPath(folder);
+    }
+
+    return result === "opened" ? "" : "xdg-open did not open it";
+};
+
+/** Shows `folder` in the file manager, as `showItemInFolder` does; see [`openFolderPath`]. */
+export const revealFolder = async (
+    folder: string,
+    showItemInFolder: (folder: string) => void,
+    opener: XdgOpener = xdgOpen,
+    env: NodeJS.ProcessEnv = process.env,
+    platform: NodeJS.Platform = process.platform,
+): Promise<void> => {
+    if (!viaXdgOpen(env, platform) || (await opener(folder)) === "missing") {
+        showItemInFolder(folder);
+    }
+};
+
+/** The schemes handed to `xdg-open`: what the callers open in a browser or a mail app. */
+const XDG_OPEN_SCHEMES = new Set(["http:", "https:", "mailto:"]);
+
+/**
+ * Opens an address in the system's browser or mail app the way `shell.openExternal` does, and throws when it did not open. In an AppImage on Linux an
+ * `http:`, `https:` or `mailto:` address goes to `xdg-open`, which leaves `APPIMAGE` out, as the parsed address in one argument and never through a shell:
+ * the text the caller checked can differ from what `xdg-open` reads (it takes a line that starts with `file:` for a path). A backslash left in a query,
+ * a fragment or a `mailto:` is written `%5C`, since the `echo` of some shells turns `\n` into a line. Anything else, and a missing `xdg-open`, is
+ * Electron's own.
+ */
+export const openAddress = async (
+    url: string,
+    openExternal: (url: string) => Promise<void>,
+    opener: XdgOpener = xdgOpen,
+    env: NodeJS.ProcessEnv = process.env,
+    platform: NodeJS.Platform = process.platform,
+): Promise<void> => {
+    const parsed = viaXdgOpen(env, platform) ? URL.parse(url) : null;
+    const result = parsed !== null && XDG_OPEN_SCHEMES.has(parsed.protocol) ? await opener(parsed.href.replaceAll("\\", "%5C")) : "missing";
+
+    if (result === "missing") {
+        await openExternal(url);
+    } else if (result === "failed") {
+        throw new Error("xdg-open did not open it");
+    }
+};
 
 /** The last pick: an id from the table, or `undefined`. */
 export const readLastTarget = (file: string): string | undefined => {
@@ -164,7 +266,7 @@ export const readLastTarget = (file: string): string | undefined => {
 /** Keeps the pick as an id and nothing else. A failed write only loses the ordering. */
 export const rememberTarget = (file: string, id: string): void => {
     try {
-        writeFileSync(file, JSON.stringify({ last: id }));
+        writeFileAtomicSync(file, JSON.stringify({ last: id }));
     } catch {
         // The ordering is a convenience.
     }

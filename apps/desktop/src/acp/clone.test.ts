@@ -324,6 +324,7 @@ describe("what git is run with", () => {
 
     it("turns every prompt for a secret off and drops variables that redirect git's config or transport", () => {
         const env = gitEnvironment({
+            APPIMAGE: "/home/me/Neore.AppImage",
             GIT_ASKPASS: "/bin/ask",
             GIT_CONFIG_COUNT: "1",
             GIT_CONFIG_GLOBAL: "/elsewhere/evil",
@@ -341,6 +342,7 @@ describe("what git is run with", () => {
         expect(env.GIT_LFS_SKIP_SMUDGE).toBe("1");
         expect(env.GIT_TERMINAL_PROMPT).toBe("0");
         expect(env.GIT_ASKPASS).toBe("");
+        expect(env.APPIMAGE).toBeUndefined();
         expect(env.GIT_DIR).toBeUndefined();
         expect(env.GIT_WORK_TREE).toBeUndefined();
         expect(env.GIT_CONFIG_COUNT).toBeUndefined();

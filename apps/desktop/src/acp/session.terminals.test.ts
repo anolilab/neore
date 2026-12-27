@@ -26,6 +26,7 @@ const fakeHost = () => {
         output: vi.fn(() => {
             return { exitStatus: null, output: "building...\nok", truncated: false };
         }),
+        pid: vi.fn((): number | undefined => 9001),
         release: vi.fn(),
         start: vi.fn(async () => 41),
         wait: vi.fn(async () => await exited),
@@ -60,7 +61,14 @@ const answerTo = async (agent: MemoryAgent, id: number): Promise<Record<string, 
     return agent.written.find((frame) => frame.id === id && !("method" in frame)) ?? {};
 };
 
-const open = async (options: { cancelGraceMs?: number; folderIsRemote?: boolean; gate: PermissionGate; host: TerminalHost; observer?: SessionObserver }) => {
+const open = async (options: {
+    cancelGraceMs?: number;
+    folderIsRemote?: boolean;
+    gate: PermissionGate;
+    host: TerminalHost;
+    observer?: SessionObserver;
+    pid?: number;
+}) => {
     const agent = memoryAgent();
     const session = new AgentSession({
         agentKey: "example",
@@ -69,7 +77,7 @@ const open = async (options: { cancelGraceMs?: number; folderIsRemote?: boolean;
         folder: "/work",
         gate: options.gate,
         onChange: () => {},
-        process: agent.process,
+        process: { ...agent.process, pid: options.pid },
         terminals: options.host,
         ...options.cancelGraceMs !== undefined && { cancelGraceMs: options.cancelGraceMs },
         ...options.folderIsRemote === true && { folderIsRemote: true },
@@ -194,6 +202,20 @@ describe("a session's terminals", () => {
 
         finish({ exitCode: 0, signal: null });
         await expect.poll(() => session.terminalCount()).toBe(0);
+    });
+
+    it("are roots of the session's process trees beside the agent while their command runs", async () => {
+        const { finish, host } = fakeHost();
+        const { agent, session } = await open({ gate: allow([]), host, pid: 100 });
+
+        expect(session.processRoots).toStrictEqual([100]);
+        await busy(agent, session);
+        create(agent, 5);
+        await answerTo(agent, 5);
+        expect(session.processRoots).toStrictEqual([100, 9001]);
+
+        finish({ exitCode: 0, signal: null });
+        await expect.poll(() => session.processRoots).toStrictEqual([100]);
     });
 
     it("are not offered where the computer could not start one", async () => {
@@ -368,6 +390,7 @@ describe("a session's terminals", () => {
             output: vi.fn(() => {
                 return { exitStatus: null, output: "", truncated: false };
             }),
+            pid: vi.fn(() => undefined),
             release: vi.fn(),
             start: vi.fn(async () => await starting),
             wait: vi.fn(async () => await new Promise<TerminalExitStatus>(() => {})),

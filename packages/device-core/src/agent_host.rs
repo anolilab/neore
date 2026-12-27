@@ -35,7 +35,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::agent_env::{app_vars, built_env, validate_env_var};
+use crate::agent_env::{app_vars, built_env, default_ctype, validate_env_var};
 use crate::frame::{CHUNK_HEADER_BYTES, CHUNK_TAG, STDERR_TAG};
 use crate::outbox::Outbox;
 
@@ -229,6 +229,8 @@ fn agent_environment(
 
         env.insert(name.clone(), value.clone());
     }
+
+    default_ctype(&mut env, cfg!(target_os = "macos"));
 
     Ok(env)
 }

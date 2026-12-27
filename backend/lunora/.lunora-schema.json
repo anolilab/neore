@@ -29,6 +29,7 @@
     "add-steer-text-length",
     "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
+    "add-turn-end-stop-persistent-chunks",
     "add-usage-limit-persistent-chunks",
     "add-wait-left-persistent-chunks",
     "add-worktree-persistent-chunks",
@@ -10262,6 +10263,42 @@
             }
           ]
         },
+        "steerOutcome": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"applied\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"dropped\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"handed_back\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"sent\""
+            }
+          ]
+        },
         "taintedBy": {
           "kind": "array",
           "nullable": false,
@@ -10804,6 +10841,68 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "loadAgents": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "highCpu": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "agentName": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "amount": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "threadId": {
+                  "kind": "id",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "ref": "threads"
+                }
+              }
+            },
+            "lowMemory": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "agentName": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "amount": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "threadId": {
+                  "kind": "id",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "ref": "threads"
+                }
+              }
+            }
+          }
         },
         "loadReportedAt": {
           "kind": "number",
@@ -26441,6 +26540,79 @@
               "optional": false,
               "unique": false,
               "fields": {
+                "callId": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                },
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"steer\""
+                },
+                "text": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
+                "callId": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                },
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"steer_outcome\""
+                },
+                "outcome": {
+                  "kind": "union",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "members": [
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"dropped\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"handed_back\""
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
                 "code": {
                   "kind": "union",
                   "nullable": false,
@@ -26792,6 +26964,13 @@
                       "literal": "\"interrupted\""
                     }
                   ]
+                },
+                "stop": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
                 },
                 "summary": {
                   "kind": "object",

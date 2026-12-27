@@ -1,4 +1,8 @@
+import { Platform } from "react-native";
+
 import { COLORS } from "@/lib/colors";
+
+export const CODE_FONT = Platform.select({ default: "monospace", ios: "Menlo" });
 
 /** Shared by the pull request screens. Every control is at least 44 pt high. */
 export const BUTTON = { alignItems: "center", backgroundColor: COLORS.ink, borderRadius: 8, justifyContent: "center", minHeight: 44, paddingHorizontal: 16 } as const;

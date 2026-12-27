@@ -82,7 +82,7 @@ vi.mock("electron", async () => {
     BrowserWindow.getFocusedWindow = () => null;
 
     return {
-        app: { accessibilitySupportEnabled: false, on: (event: string, listener: (event?: unknown, payload?: unknown) => void) => fake.appListeners.set(event, listener) },
+        app: { accessibilitySupportEnabled: false, getSystemLocale: () => "en-US", on: (event: string, listener: (event?: unknown, payload?: unknown) => void) => fake.appListeners.set(event, listener) },
         BrowserWindow,
         clipboard: {
             readText: () => fake.clipboardText,
@@ -338,7 +338,7 @@ describe("a terminal on a server, on a Windows desktop", () => {
         platform.mockRestore();
 
         expect(windows.sshAvailability.available).toBe(false);
-        await expect(windows.openSsh({ args, attach: args, closeForwards, deviceId: "host-1", forward, label: "deploy@build.example.com" })).rejects.toThrow();
+        await expect(windows.openSsh({ args, attach: args, closeForwards, deviceId: "host-1", forward, label: "deploy@build.example.com" })).rejects.toThrow("The terminal needs Windows 10 version 1903 or later.");
         expect(args).not.toHaveBeenCalled();
         expect(fake.windows).toHaveLength(0);
     });

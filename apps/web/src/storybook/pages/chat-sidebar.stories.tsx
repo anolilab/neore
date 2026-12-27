@@ -532,6 +532,7 @@ const REVIEW_REQUESTS = {
         {
             answerable: true,
             approvalId: "approval-notion",
+            hidesText: false,
             input: JSON.stringify(
                 {
                     content: Array.from({ length: 14 }, (_, index) => `Migration step ${String(index + 1)}: copy the invoices table and check its row counts`),
@@ -544,7 +545,14 @@ const REVIEW_REQUESTS = {
             server: "Notion",
             tool: "create_page",
         },
-        { answerable: true, approvalId: "approval-files", input: JSON.stringify({ path: "notes/migration.md" }, null, 2), server: null, tool: "write_file" },
+        {
+            answerable: true,
+            approvalId: "approval-files",
+            hidesText: false,
+            input: JSON.stringify({ path: "notes/migration.md" }, null, 2),
+            server: null,
+            tool: "write_file",
+        },
     ],
     status: "ok",
 } as ReturnOf<typeof api.chat.open_approvals.getOpenApprovals>;

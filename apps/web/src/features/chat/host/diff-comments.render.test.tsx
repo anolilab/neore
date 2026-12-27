@@ -5,6 +5,7 @@
  * count, and the one send that goes through the host composer's own path.
  */
 
+import { MAX_DRAFT_COMMENTS } from "@neore/client-runtime";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -94,7 +95,7 @@ class InertResizeObserver {
 }
 /* eslint-enable class-methods-use-this */
 
-const { MAX_DRAFT_COMMENTS, useDiffCommentStore } = await import("@/features/chat/host/diff-comments-store");
+const { useDiffCommentStore } = await import("@/features/chat/host/diff-comments-store");
 const { useUnfinishedCommentsStore } = await import("@/features/chat/host/unfinished-comments-store");
 const { default: HostChanges } = await import("@/features/chat/thread/host-changes");
 const { default: DiffCommentsDraft } = await import("@/features/chat/host/diff-comments-draft");

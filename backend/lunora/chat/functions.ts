@@ -83,6 +83,7 @@ import { viaAdminOf } from "../sharing-history/record";
 import { GOAL_CONTINUATION_AGENT } from "./goals/shared";
 import { readChildThreads } from "./lib/child-threads";
 import { withoutQuotes } from "./lib/search-phrases";
+import { MAX_SITE_ENTRIES, siteEntry } from "./tools/utilities";
 import { capSearchTerms, hasCjkPair, matchesPhrases, matchesQueryTerms, phraseTermsOf, queryTerms } from "./lib/search-terms";
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
 import { gateOutcomeOf, lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
@@ -1092,8 +1093,10 @@ export const getThreadUIMessages = liteAuthQuery
         }),
         threadId: v.id("threads"),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
+        /** Leave the patches of a coding agent's replies out of the page. The phone app asks for it and reads one with `getAgentPatch`. */
+        withoutPatches: v.optional(v.boolean()),
     })
-    .query(async ({ args: { fullToolOutputs, paginationOpts, threadId, unlockProof }, ctx: context }): Promise<PaginationResult<UIMessage>> => {
+    .query(async ({ args: { fullToolOutputs, paginationOpts, threadId, unlockProof, withoutPatches }, ctx: context }): Promise<PaginationResult<UIMessage>> => {
         const { userId } = context.user;
 
         // Cap numItems to prevent large fetches, ensure at least 1 (paginate rejects 0)
@@ -1159,7 +1162,7 @@ export const getThreadUIMessages = liteAuthQuery
         // An organization reader's private-tool parts are withheld on the stored rows, before the conversion that could derive text from them.
         const sourceRows = organization ? orgReaderRowsBeforeUi(rawMessages.page) : rawMessages.page;
         const displayDocs = await signDocsForDisplay(context, sourceRows as unknown as MessageDoc[], organization ? { chatOnly: threadId } : {});
-        const branchedMessages = withBranchInfo(toUIMessages(displayDocs), pathPage?.branches);
+        const branchedMessages = withBranchInfo(toUIMessages(displayDocs, { withoutPatches }), pathPage?.branches);
         // A large tool result the page does not paint is fetched on expand (`getToolOutput`). A redacted view drops tool parts anyway.
         const uiMessages =
             access.kind === "full" && !fullToolOutputs ? trimToolOutputs(branchedMessages, threadId, toolResultRowIds(rawMessages.page)) : branchedMessages;
@@ -4740,8 +4743,28 @@ export const updateBrowserSettings = authMutation
             enabled: v.optional(v.boolean()),
         }),
     })
-    .mutation(async ({ args: { browserSettings }, ctx: context }) => {
+    .mutation(async ({ args: { browserSettings: given }, ctx: context }) => {
         const { userId } = context.user;
+        const { domainAllowlist, domainBlocklist } = given;
+
+        if ((domainAllowlist?.length ?? 0) > MAX_SITE_ENTRIES || (domainBlocklist?.length ?? 0) > MAX_SITE_ENTRIES) {
+            throw new LunoraError("BAD_REQUEST", `A list of sites holds at most ${String(MAX_SITE_ENTRIES)} entries`);
+        }
+
+        // Each entry as the host a URL has (`https://x.com`, `x.com:443`, `bücher.de`); one that names no host is dropped.
+        const listed = (entries: string[] | undefined): string[] | undefined => entries?.flatMap((entry) => siteEntry(entry) || []);
+        const allowed = listed(domainAllowlist);
+
+        // An allowlist that lost every entry would read as no list, and so allow every site.
+        if (allowed?.length === 0 && (domainAllowlist?.length ?? 0) > 0) {
+            throw new LunoraError("BAD_REQUEST", "None of the allowed sites is a site address");
+        }
+
+        const browserSettings = {
+            ...given,
+            ...(allowed !== undefined && { domainAllowlist: allowed }),
+            ...(domainBlocklist !== undefined && { domainBlocklist: listed(domainBlocklist) }),
+        };
 
         // Find or create aiUserPreferences
         const prefs = await context.db

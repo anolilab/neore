@@ -8,7 +8,9 @@
  * - a stream that ends in an error pauses it too, so one failure does not
  *   cascade into firing every queued prompt at a broken backend;
  * - a queue restored after a reload is always paused: nothing a user can no
- *   longer remember typing is sent without them asking for it. Its attachments
+ *   longer remember typing is sent without them asking for it. A message queued
+ *   in this visit alone is sent while its chat is off screen
+ *   (`thread/offscreen-queue-sender.tsx`). Its attachments
  *   come back by their uploaded file ids, never their bytes.
  * - a HELD prompt (`heldAt`) was sent by the person and is only waiting for its
  *   coding agent, so a pause does not keep it back, nor does a reload soon after.
