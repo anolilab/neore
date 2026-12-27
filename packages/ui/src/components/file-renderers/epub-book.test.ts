@@ -988,7 +988,7 @@ describe("a chapter's style sheets", () => {
             },
         );
 
-        await expect(opened.read("c1", controller.signal)).rejects.toThrow();
+        await expect(opened.read("c1", controller.signal)).rejects.toMatchObject({ name: "AbortError" });
         // The chapter's own read, the first picture's read that was in flight, and no more.
         expect(reads).toBe(2);
         spy.mockRestore();

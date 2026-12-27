@@ -90,9 +90,9 @@ describe("a direct connection", () => {
         near.send(Buffer.from("still here"));
         await expect.poll(() => got).toEqual(["still here"]);
 
-        const gone = expect(accept()).rejects.toThrow();
+        const gone = expect(accept()).rejects.toThrow("direct: no connection");
 
-        await expect(connectDirect({ address: "127.0.0.1", key: KEY, port, share: SHARE }, AbortSignal.abort())).rejects.toThrow();
+        await expect(connectDirect({ address: "127.0.0.1", key: KEY, port, share: SHARE }, AbortSignal.abort())).rejects.toThrow("direct: no connection");
         server.emit("connection", net.connect(port, "127.0.0.1").destroy());
         await gone;
     });
@@ -113,7 +113,7 @@ describe("a direct connection", () => {
 
     it("does not come about without the key, and the one who has it says nothing", async () => {
         const said: Buffer[] = [];
-        const refused = expect(accept()).rejects.toThrow();
+        const refused = expect(accept()).rejects.toThrow("Unsupported state or unable to authenticate data");
         const stranger = net.connect(port, "127.0.0.1");
 
         stranger.on("data", (bytes) => {
@@ -125,14 +125,14 @@ describe("a direct connection", () => {
         await once(stranger, "close");
         expect(said).toEqual([]);
 
-        const other = expect(accept()).rejects.toThrow();
+        const other = expect(accept()).rejects.toThrow("Unsupported state or unable to authenticate data");
 
-        await expect(connect({ key: Buffer.alloc(32, 6) })).rejects.toThrow();
+        await expect(connect({ key: Buffer.alloc(32, 6) })).rejects.toThrow("direct: no connection");
         await other;
 
-        const another = expect(accept()).rejects.toThrow();
+        const another = expect(accept()).rejects.toThrow("Unsupported state or unable to authenticate data");
 
-        await expect(connect({ share: "other" })).rejects.toThrow();
+        await expect(connect({ share: "other" })).rejects.toThrow("direct: no connection");
         await another;
     });
 

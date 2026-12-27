@@ -166,8 +166,10 @@ describe("a start that asks for a worktree", () => {
     it("makes it, registers it by ids alone, and runs the agent in the folder the core names for it", async () => {
         const folder = await makeRepo();
         const core = fakeCore(folder);
-        const result = await resolveStartFolder(requestOf(folder), core, { create: withRoom });
+        const onNewCheckout = vi.fn();
+        const result = await resolveStartFolder(requestOf(folder), core, { create: withRoom, onNewCheckout });
 
+        expect(onNewCheckout).toHaveBeenCalledOnce();
         expect(result).toEqual({ branch: `neore/${ID}`, folder: path.join(`${folder}.neore-worktrees`, ID), kind: "worktree" });
         expect(existsSync(path.join(`${folder}.neore-worktrees`, ID, "a.txt"))).toBe(true);
         expect(core.registered).toHaveLength(1);
@@ -184,10 +186,13 @@ describe("a start that asks for a worktree", () => {
 
         const registered = entry(folder, { containerDev: String((first.registered[0] as { containerDev: string }).containerDev), containerIno: String((first.registered[0] as { containerIno: string }).containerIno) });
         const create = vi.fn(withRoom);
-        const again = await resolveStartFolder(requestOf(folder), fakeCore(folder, [registered]), { create });
+        const onNewCheckout = vi.fn();
+        const again = await resolveStartFolder(requestOf(folder), fakeCore(folder, [registered]), { create, onNewCheckout });
 
         expect(again).toMatchObject({ branch: `neore/${ID}`, kind: "worktree" });
         expect(create).not.toHaveBeenCalled();
+        // A worktree that was there is not set up again.
+        expect(onNewCheckout).not.toHaveBeenCalled();
     });
 
     it("makes the folder again from the thread's own branch when it is gone, forgetting the stale entry first, and keeps what was committed", async () => {
@@ -206,9 +211,11 @@ describe("a start that asks for a worktree", () => {
 
         const { containerDev, containerIno } = first.registered[0] as { containerDev: string; containerIno: string };
         const core = fakeCore(folder, [entry(folder, { containerDev, containerIno })]);
-        const again = await resolveStartFolder(requestOf(folder), core, { create: withRoom });
+        const onNewCheckout = vi.fn();
+        const again = await resolveStartFolder(requestOf(folder), core, { create: withRoom, onNewCheckout });
 
         expect(again).toMatchObject({ branch: `neore/${ID}`, kind: "worktree" });
+        expect(onNewCheckout).toHaveBeenCalledOnce();
         expect(core.unregistered).toEqual([ID]);
         expect(readFileSync(path.join(made.folder, "work.txt"), "utf8")).toBe("saved\n");
     });

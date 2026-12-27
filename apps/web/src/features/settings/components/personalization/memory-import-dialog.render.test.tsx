@@ -204,7 +204,7 @@ describe("memory import dialog", () => {
         await waitFor(() => expect(calls.save).toHaveBeenCalledOnce());
         fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
 
-        await expect(waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 300 })).rejects.toThrow();
+        await expect(waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 300 })).rejects.toThrow("to be null");
 
         released = true;
 

@@ -60,15 +60,23 @@ describe(askSmallJob, () => {
     });
 
     it.each([
-        ["a refusal that names no field", { error: "messages is empty" }],
-        ["a refusal that names two", { error: "temperature and max_tokens are not supported" }],
-        ["a server error, whatever it names", { error: "temperature sensor failed", status: 500 }],
-        ["a server that cannot be reached", new TypeError("Failed to fetch")],
-        ["a stopped job", new DOMException("aborted", "AbortError")],
-    ])("does not ask again after %s", async (_label, answer) => {
+        ["a refusal that names no field", { error: "messages is empty" }, { name: "LocalHttpError", message: "messages is empty" }],
+        [
+            "a refusal that names two",
+            { error: "temperature and max_tokens are not supported" },
+            { name: "LocalHttpError", message: "temperature and max_tokens are not supported" },
+        ],
+        [
+            "a server error, whatever it names",
+            { error: "temperature sensor failed", status: 500 },
+            { name: "LocalHttpError", message: "temperature sensor failed" },
+        ],
+        ["a server that cannot be reached", new TypeError("Failed to fetch"), { name: "TypeError", message: "Failed to fetch" }],
+        ["a stopped job", new DOMException("aborted", "AbortError"), { name: "AbortError" }],
+    ])("does not ask again after %s", async (_label, answer, rejection) => {
         const { ask, sent } = server(answer);
 
-        await expect(ask()).rejects.toThrow();
+        await expect(ask()).rejects.toMatchObject(rejection);
         expect(sent).toHaveLength(1);
     });
 });

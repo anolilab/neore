@@ -250,6 +250,18 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   and the repository's own hooks run as they do for the shared folder. A protocol-6 desktop starts threads in a worktree but drops the key, so the
   backend sends `worktreeId` only to protocol 7 (`MIN_WORKTREE_COMMIT_PROTOCOL`). The run is kept under the worktree's path: a switch off, an unpair or
   a pairing stops its later git steps, and removing the worktree is refused while it runs (`CloneRuns.isRunningIn`).
+  **Setup in a new worktree** (`apps/desktop/src/acp/setup/`): the repository's `.neore/setup` runs only in a checkout this start made
+  (`resolveStartFolder`'s `onNewCheckout`), and only the text the person approved in the local window, by its SHA-256 per folder.
+  bash is given THAT TEXT (`bash -c`, `$0` = `./.neore/setup`), never the path: opening the file again let a swap right after the spawn
+  run unapproved lines. The price is an empty `BASH_SOURCE`; a copy kept by the app or standard input would move `$0` too and send a
+  script's `cd` elsewhere. A file with anything that shows nothing is refused (`shown.ts`'s set; a BOM too). The environment is
+  `acp_setup_env`: the built list, the login `PATH`, the Mac character set default and `NEORE*`, and none of the person's agent
+  variables, since the script is repository code. It is spawned like an agent (`agentSpawner`), registered with the commits
+  (`CloneRuns`: quit, removal, unpair). Runs belong to the THREAD, so a Stop of a later session (switch, `/clear`) ends them and their
+  note goes to the thread's live session (`tellThread`); a Stop or unpair during a held start starts no agent. The approval goes with
+  the folder's last consent. Its notes are fixed: those for a script that was not run go to the chat alone (an agent told that could
+  run it itself), and only a run's end reaches the agent. A start in a worktree gets `WORKTREE_SETUP_MS` longer to open, because the
+  backend cannot know whether a script will run.
 - **Command servers from other agents' files, in the local window** (`mcp_import/commands.rs`, `engine/mcp_commands.rs`,
   `apps/desktop/src/device/mcp-commands.ts`, `device/window/mcp-commands-panel.ts`). The page's read never carries a command, an argument or a
   variable value, and this path never leaves the computer: it is reached only over `LOCAL_CHANNEL.mcpCommands*`, so the sender check of

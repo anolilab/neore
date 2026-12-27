@@ -353,16 +353,38 @@ gh workflow run windows-nul-signed.yml -f sign=true -f persist=true      # also 
 gh workflow run windows-nul-signed.yml -f sign=false                     # the unsigned build, as a control
 ```
 
-`ref` (default `main`) is a branch, a tag or a 40-digit commit SHA; anything else is refused before the checkout.
+`ref` (default `main`) is a 40-digit commit SHA or the name of an **existing branch** (for an unsigned control, an existing tag too). A
+short SHA, `refs/pull/5/head`, `main/status` and anything else is refused before any checkout. The `resolve` job (which checks out and
+runs nothing of the ref) turns it into one full SHA, and the build, the signature and the tests all use that SHA, not the ref.
+**A signed run (`sign=true`) must be dispatched from `main` and its SHA must be a commit `main` already contains** (the GitHub compare
+API, `identical` or `behind`; any other answer, or an error, refuses it). The environment's branch policy judges the branch the workflow
+runs from and says nothing of `ref`, so this rule is the workflow's own. The `sign` job repeats it as its first step, after the
+approval, with the SHA the `resolve` job gave (and checks that both jobs agree the run signs): a commit taken off `main` while the job
+waited, or an old run started again, is refused, and an API error is a refusal. **An unsigned control (`sign=false`) holds no secret, but
+it runs the ref's code on a runner whose Rust cache is scoped by the ref the workflow runs from**, and `main`'s cache is restored in jobs
+that hold secrets. So a control of a commit that is on `main` may be dispatched from `main`; a control of any other commit must be
+dispatched **from that branch** (`gh workflow run ... --ref <branch>`, never from `main`) and builds exactly that branch's commit at the
+moment of the dispatch; anything else is refused. The run's name shows the mode, the ref and the commit of the workflow file, and the
+pending `sign` job is named with the full SHA it would sign.
 
 - **What the owner creates, once, by hand.** The environment **`windows-signing`** (Settings, Environments) with required reviewers, and in
   it the secrets **`WINDOWS_SIGNING_CERT_BASE64`** (the `.pfx`, base64) and **`WINDOWS_SIGNING_CERT_PASSWORD`**. No value is in the
   repository. Only the `sign` job reads them, after a reviewer approves it; with either empty the job writes why to its summary and fails
   (it never falls back to the unsigned file). The timestamp server is the workflow's `TIMESTAMP_URL` (`http://timestamp.digicert.com`);
   change it there if the certificate's issuer names another. `signtool verify /pa` passes only for a certificate that chains to a root the
-  runner trusts (one from a public CA does; a self-signed one does not, and the job fails at that step).
-- **Jobs.** `build` (prints the commit and the SHA-256 the reviewer approves) then `sign` (certificate imported to the runner's store, the
-  file deleted at once, the store entry removed in an `always()` step; the certificate is never uploaded) then `test`, which runs the
+  runner trusts (one from a public CA does; a self-signed one does not, and the job fails at that step). **The certificate route is
+  undecided.** A downloadable `.pfx` is often no longer issued for a code-signing certificate (since 2023 the key must sit on a hardware
+  token or in a cloud HSM), so the secrets above may never exist in that form; nothing signs until a certificate does, and no cloud
+  signing service is wired in here.
+- **Jobs.** `resolve`, then `build` (the Rust toolchain is pinned to a version, so the signed build can be reproduced; prints the commit and
+  the SHA-256 the reviewer approves, and passes the hash on) then `sign` (first the on-main check above; then it checks that the downloaded
+  file is exactly one `neore-host.exe` whose SHA-256 is the build's, and fails on a mismatch before the certificate is touched. **That
+  hash check only catches a file changed or swapped after the build** (the artifact, its storage); the build job made the hash too, so
+  against a hostile build it says nothing, and there the controls are the on-main rule and the reviewer reading the commit. The
+  certificate is then imported to the runner's store without the exportable flag, which only stops a tool that honours it, and the file
+  deleted at once. The store's thumbprints are read before the import, and right after the signing, before anything else runs on the
+  runner (the upload action included), every certificate the `.pfx` added (the chain too) is removed with its key in an `always()` step
+  that fails the job if one is left; the certificate is never uploaded; no Harden Runner agent runs in this job) then `test`, which runs the
   host under test from a folder of administrators on `windows-latest`: it records Windows, Defender (signatures, real-time protection,
   behavior monitor, exclusions), reads the NUL device's list **before and prints it without asserting it** (hosted images differ, and
   this is itself the measurement), then `windows-nul-status`, `windows-allow-nul`, a confined `cmd /c "echo hi > nul"` and the confined
@@ -370,7 +392,10 @@ gh workflow run windows-nul-signed.yml -f sign=false                     # the u
   and the list again, which must equal the first. With `persist` it also runs `--persist`, starts the task once by hand, and removes
   everything; then it runs the suite's own `NEORE_NUL_TASK_TEST=1` test as an **unsigned control** (that test starts the unsigned debug
   host the test build made, not the signed file). A last `always()` step takes the entry, the task, the copy and the record out and checks
-  the list is back.
+  the list is back. The host files (`neore-host-unsigned`, `neore-host-signed`) live one day and a last job deletes them once `test` is done
+  (it is the one job with `actions: write`), so a signed build does not stay downloadable on a public repository. Two consequences: a
+  reviewer who approves **more than a day after the build** finds the unsigned file gone, and the `sign` job fails at the download (it fails
+  closed; start a fresh dispatch); and "Re-run failed jobs" after the delete job has run fails at the download too, for the same reason.
 - **The tier.** The test reads the decision (`DECISION ...`, not asserted: `NEORE_EXPECT_TIER` is unset). If the image has no process
   container or no AppContainer access, the summary says "could not test" for the confined checks; that is a limit of the runner and not a
   result about the entry. With a tier and the entry in place, a failing redirect or git is a failure of the workflow.
@@ -383,7 +408,12 @@ gh workflow run windows-nul-signed.yml -f sign=false                     # the u
 - **What it cannot be.** A hosted runner is not a managed computer: it has Microsoft's image defaults, no group policy and no second endpoint
   product. A pass there does not replace the run on a managed computer that `--persist` still needs. The workflow was not dispatched when it
   was written: the PowerShell, the `GetKernelObjectSecurity` read of the device and the signing steps have not run yet, so the first dispatch
-  is itself a test of the workflow.
+  is itself a test of the workflow. What was checked without a Windows runner: `actionlint`, `zizmor`, the bash steps with `shellcheck`, and
+  `apps/desktop/src/windows-nul-signed-workflow.test.ts`, which parses the file (triggers, permissions, the environment, the order of the
+  sign steps, the removal before the upload) and **runs the two bash steps that decide which commit may be signed against a stub `gh`**
+  (each compare answer, an API error, a wrong branch); the PowerShell was only read, and its rules (the hash comparison, the removal of the
+  certificates, reading each certificate again from the store before asking for its private key, which the certificate cmdlets of
+  PowerShell 7 do not report on what they return) are pinned by text, not run.
 
 ### What is not shown
 
