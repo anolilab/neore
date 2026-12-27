@@ -406,8 +406,13 @@ fn admission(
                 .iter()
                 .filter(|known| known.folder_id == folder_id && !known.removing)
                 .count();
+            let overall = settings
+                .acp_worktrees
+                .iter()
+                .filter(|known| !known.removing)
+                .count();
 
-            if in_folder >= MAX_PER_FOLDER || settings.acp_worktrees.len() >= MAX_WORKTREES {
+            if in_folder >= MAX_PER_FOLDER || overall >= MAX_WORKTREES {
                 Err(START_TOO_MANY)
             } else {
                 Ok(())

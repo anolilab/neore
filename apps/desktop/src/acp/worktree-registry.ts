@@ -181,7 +181,8 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
                 throw error;
             }
 
-            if (error.reason === "remove_failed") {
+            // The mark comes back only where git provably deleted nothing: it refused, or it never started. Any other failure may have come after a first deletion.
+            if (error.reason === "remove_failed" || error.reason === "git_missing") {
                 core.acpWorktreeRemoving(folderId, id, false);
             }
 

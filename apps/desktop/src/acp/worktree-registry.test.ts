@@ -85,6 +85,21 @@ describe("removing a registered worktree", () => {
         expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
     });
 
+    it("takes the mark back when git was never started, and keeps it for any other failure of the step", async () => {
+        const core = coreFor();
+        const failWith = (reason: "git_failed" | "git_missing") => async (): Promise<never> => {
+                throw new WorktreeRefused(reason);
+            };
+
+        await expect(removeRegistered(core, "f1", "0a1b2c3d", { remove: failWith("git_missing") })).resolves.toMatchObject({ status: "blocked" });
+        expect(core.acpWorktreeRemoving.mock.calls).toEqual([["f1", "0a1b2c3d", false]]);
+
+        const other = coreFor();
+
+        await expect(removeRegistered(other, "f1", "0a1b2c3d", { remove: failWith("git_failed") })).resolves.toMatchObject({ status: "blocked" });
+        expect(other.acpWorktreeRemoving).not.toHaveBeenCalled();
+    });
+
     it.each<[string, Inspection, boolean, string]>([
         ["half of it is gone", unsaved({ tracked: 900 }), true, "stopped"],
         ["it is no worktree any more", { reason: "not_a_worktree", status: "unreadable" }, true, "stopped"],

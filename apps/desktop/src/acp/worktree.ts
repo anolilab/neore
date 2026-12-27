@@ -1348,6 +1348,48 @@ const blockedBy = async (root: string): Promise<RemoveResult | undefined> => {
     }
 };
 
+/**
+ * Whether the worktree is whole after a removal that did not finish: every tracked file is still there. Fails closed: a look that cannot be
+ * made, or a worktree that git no longer knows, is not whole.
+ */
+const untouched = async (request: WorktreeRequest, context: Context): Promise<boolean> => {
+    const { inspection } = await inspectWith(request, context);
+
+    return inspection.status === "clean" || (inspection.status === "unsaved" && inspection.tracked === 0);
+};
+
+interface RemovalRun {
+    context: Context;
+    located: Located;
+    request: WorktreeRequest;
+    root: string;
+    step: Step;
+}
+
+/**
+ * Runs `git worktree remove` and says whether git refused it. A deadline is not a refusal. A step that failed is one only when every tracked file
+ * is still there, since only the folder shows whether git began; any other failure is thrown as it is.
+ */
+const runRemoval = async ({ context, located, request, root, step }: RemovalRun): Promise<boolean> => {
+    try {
+        const removal = await step(["-c", "core.longpaths=true", "worktree", "remove", "--", root], { timeoutMs: context.limits.removeTimeoutMs });
+
+        // Git looks again itself and refuses before it changes anything; once it deletes, its record of the worktree goes too, whatever it could delete.
+        // A git that something outside the app ended (a signal) gave no such answer: it may have deleted files and not yet its record.
+        return removal.code !== 0 && removal.signal === undefined && (await exists(located.gitDirectory));
+    } catch (error) {
+        if (error instanceof WorktreeRefused && error.reason === "timed_out") {
+            return false;
+        }
+
+        if (error instanceof WorktreeRefused && error.reason === "git_failed" && (await exists(root)) && (await untouched(request, context))) {
+            throw new WorktreeRefused("remove_failed");
+        }
+
+        throw error;
+    }
+};
+
 export interface RemovalRequest extends WorktreeRequest {
     /** Called right before git begins to delete, for the caller to write that down: a computer that goes off meanwhile leaves the rest of the folder. */
     onBegin?: () => void;
@@ -1390,18 +1432,7 @@ export const removeWorktree = async (request: RemovalRequest, dependencies: Work
 
     request.onBegin?.();
 
-    let refused = false;
-
-    try {
-        const removal = await step(["-c", "core.longpaths=true", "worktree", "remove", "--", root], { timeoutMs: context.limits.removeTimeoutMs });
-
-        // Git looks again itself and refuses before it changes anything; once it deletes, its record of the worktree goes too, whatever it could delete.
-        refused = removal.code !== 0 && (await exists(located.gitDirectory));
-    } catch (error) {
-        if (!(error instanceof WorktreeRefused && error.reason === "timed_out")) {
-            throw error;
-        }
-    }
+    const refused = await runRemoval({ context, located, request, root, step });
 
     if (!(await exists(root))) {
         if (await exists(located.gitDirectory)) {
@@ -1411,7 +1442,9 @@ export const removeWorktree = async (request: RemovalRequest, dependencies: Work
         return { status: "removed" };
     }
 
-    if (refused) {
+    // Whatever the exit says, a refusal is believed only when the tracked files are all still there: a git that was killed after it began to delete
+    // leaves its record behind, and taking the mark back would offer to commit the deletions.
+    if (refused && (await untouched(request, context))) {
         throw new WorktreeRefused("remove_failed");
     }
 

@@ -159,7 +159,7 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 folder_id: "f1".into(),
                 id: "0a1b2c3d".into(),
                 path: "/code/repo.neore-worktrees/0a1b2c3d".into(),
-                removing: false,
+                removing: row["removing"] == true,
                 thread_id: "t".into(),
             });
         }
@@ -982,4 +982,34 @@ fn a_branch_name_is_judged_as_the_backend_judges_it() {
 
     assert!(valid_branch(&"x".repeat(100)));
     assert!(!valid_branch(&"x".repeat(101)));
+}
+
+#[test]
+fn a_worktree_git_is_deleting_takes_no_place_of_the_overall_limit_either() {
+    let fill = |marked: usize| {
+        let mut settings = Settings::default();
+
+        // A hundred, spread over twenty folders, the first `marked` of them being deleted.
+        for n in 0..MAX_WORKTREES {
+            settings.acp_worktrees.push(AcpWorktree {
+                branch: format!("neore/{n:08x}"),
+                container_dev: "1".into(),
+                container_ino: "2".into(),
+                created_at: 1,
+                folder_id: format!("f{}", n % 20),
+                id: format!("{n:08x}"),
+                path: format!("/code/repo{}.neore-worktrees/{n:08x}", n % 20),
+                removing: n < marked,
+                thread_id: "t".into(),
+            });
+        }
+
+        settings
+    };
+
+    assert_eq!(
+        admission(&fill(0), "fnew", "ffffffff", "t"),
+        Err(START_TOO_MANY)
+    );
+    assert_eq!(admission(&fill(1), "fnew", "ffffffff", "t"), Ok(()));
 }

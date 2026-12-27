@@ -1,6 +1,7 @@
 [
   {"name": "the approved folder itself", "agent": "claude", "path": "/code/repo", "approved": true, "switch": true, "registered": true, "expect": "folder"},
   {"name": "its registered worktree while the switch is on", "agent": "claude", "path": "/code/repo.neore-worktrees/0a1b2c3d", "approved": true, "switch": true, "registered": true, "expect": "worktree"},
+  {"name": "a worktree git is deleting", "agent": "claude", "path": "/code/repo.neore-worktrees/0a1b2c3d", "approved": true, "switch": true, "registered": true, "removing": true, "expect": null},
   {"name": "the worktree while the switch is off", "agent": "claude", "path": "/code/repo.neore-worktrees/0a1b2c3d", "approved": true, "switch": false, "registered": true, "expect": null},
   {"name": "a worktree nobody registered", "agent": "claude", "path": "/code/repo.neore-worktrees/0a1b2c3d", "approved": true, "switch": true, "registered": false, "expect": null},
   {"name": "the folder when nothing is approved", "agent": "claude", "path": "/code/repo", "approved": false, "switch": true, "registered": true, "expect": null},

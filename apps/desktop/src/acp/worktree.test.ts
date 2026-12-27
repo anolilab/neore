@@ -1337,4 +1337,69 @@ describe("a removal that git does not finish", () => {
         expect(isHalfRemoved(await inspectWorktree(request))).toBe(true);
         expect(existsSync(path.join(root, "src", "b.txt"))).toBe(true);
     });
+
+    it("is stopped, not refused, when something outside the app ended git after it began to delete", async () => {
+        const { request, root } = await setup();
+        // Killed by the system, with its signal reported: git deleted a file and has not yet dropped its record.
+        const killed = halfway(root, async () => {
+            return { code: 1, signal: "SIGKILL", stdout: "" };
+        });
+
+        expect(await removeWorktree(request, { git: killed })).toStrictEqual({ status: "stopped" });
+
+        git(root, "checkout", "--", "a.txt");
+
+        // The same death with no signal reported: only the folder shows that git had begun.
+        const unreported = halfway(root, async () => {
+            return { code: 1, stdout: "" };
+        });
+
+        expect(await removeWorktree(request, { git: unreported })).toStrictEqual({ status: "stopped" });
+        expect(isHalfRemoved(await inspectWorktree(request))).toBe(true);
+    });
+
+    it("is refused, with the mark to be taken back, when git changed nothing", async () => {
+        const { request } = await setup();
+        const declined: Git = async (args, options) => args.includes("remove") ? { code: 128, stdout: "" } : await runGitCommand(args, options);
+
+        await expect(removeWorktree(request, { git: declined })).rejects.toMatchObject(refused("remove_failed"));
+    });
+
+    it("is refused when git could not be run at all, and left marked when it may have begun", async () => {
+        const { request, root } = await setup();
+        const failing = (before: () => Promise<void>): Git =>
+            async (args, options) => {
+                if (!args.includes("remove")) {
+                    return await runGitCommand(args, options);
+                }
+
+                await before();
+
+                throw new Error("spawn EACCES");
+            };
+
+        // Nothing was deleted: the failure is a refusal, so the mark goes back.
+        await expect(removeWorktree(request, { git: failing(async () => {}) })).rejects.toMatchObject(refused("remove_failed"));
+
+        // A file was deleted first: the failure keeps its own word, which the registry does not take the mark back for.
+        await expect(
+            removeWorktree(request, {
+                git: failing(async () => {
+                    await rm(path.join(root, "a.txt"));
+                }),
+            }),
+        ).rejects.toMatchObject(refused("git_failed"));
+
+        // Git that is not there changed nothing either.
+        const missing: Git = async (args, options) => {
+            if (args.includes("remove")) {
+                throw new Error(GIT_MISSING);
+            }
+
+            return await runGitCommand(args, options);
+        };
+
+        git(root, "checkout", "--", "a.txt");
+        await expect(removeWorktree(request, { git: missing })).rejects.toMatchObject(refused("git_missing"));
+    });
 });
