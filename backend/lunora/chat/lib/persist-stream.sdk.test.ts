@@ -134,6 +134,10 @@ describe("pipeToPersistentChunks against streamText", () => {
         toolGate.resolve();
         await result.consumeStream();
         await vi.waitFor(() => expect(toolDone.value).toBe(true));
+        // One turn of the event loop lets whatever follows the late tool result run.
+        await new Promise((resolve) => {
+            setImmediate(resolve);
+        });
 
         // No step finished after the abort, so the agent saves nothing into the reply the stop already ended.
         expect(finished).toStrictEqual([]);
