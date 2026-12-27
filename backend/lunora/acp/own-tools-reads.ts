@@ -140,7 +140,11 @@ const readableChat = async (ctx: Reader, userId: string, scope: AgentScope, chat
     return first !== null && ownerTypedText(first, userId) !== undefined ? thread : null;
 };
 
-const titleOf = (thread: Doc<"threads">): ForMasking => forMasking(thread.title?.trim() || "Untitled", CHAT_TITLE_MAX_CHARS);
+const titleOf = (thread: Doc<"threads">): { title: string; titleCut: boolean } => {
+    const { cut, text } = forMasking(thread.title?.trim() || "Untitled", CHAT_TITLE_MAX_CHARS);
+
+    return { title: text, titleCut: cut };
+};
 
 const vScopeArgs = {
     agentThreadId: v.string().max(MAX_LENGTH.id),
@@ -191,8 +195,7 @@ export const listChatsForAgent = internalQuery
                           {
                               id: thread._id as string,
                               runsOnComputer: thread.runner === "host",
-                              title: titleOf(thread).text,
-                              titleCut: titleOf(thread).cut,
+                              ...titleOf(thread),
                               updatedAt: thread.updatedAt ?? null,
                           },
                       ],
@@ -257,7 +260,6 @@ export const readChatForAgent = internalQuery
             more,
             prompts: prompts.toReversed(),
             runsOnComputer: thread.runner === "host",
-            title: titleOf(thread).text,
-            titleCut: titleOf(thread).cut,
+            ...titleOf(thread),
         };
     });
