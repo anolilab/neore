@@ -5,7 +5,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FC } from "react";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
@@ -229,6 +229,10 @@ const mac = {
 // The row loads the computer menu lazily; loading it up front keeps the first test from racing the chunk's import under load.
 beforeAll(async () => {
     await import("./composer-runs-on");
+});
+
+afterEach(() => {
+    vi.useRealTimers();
 });
 
 beforeEach(() => {

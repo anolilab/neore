@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 
@@ -43,10 +43,17 @@ const show = (change: object = {}) => {
     );
 };
 
+const { createObjectURL, revokeObjectURL } = URL;
+
 beforeEach(() => {
     useChatUIStore.getState().reset();
     URL.createObjectURL = () => "blob:note";
     URL.revokeObjectURL = () => {};
+});
+
+afterEach(() => {
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
 });
 
 describe("the voice note card", () => {
