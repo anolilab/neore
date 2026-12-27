@@ -37,7 +37,7 @@ import ComposerInputArea from "@/features/chat/thread/composer-input-area";
 import ComposerSearchMode from "@/features/chat/thread/composer-search-mode";
 import ThreadWelcome from "@/features/chat/thread/thread-welcome";
 import ThreadWelcomeSuggestions from "@/features/chat/thread/thread-welcome-suggestions";
-import { RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
+import { RAIL_CONTROL, RAIL_ICON, RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
 import { NAV_LINK_DEFS } from "@/features/layout/components/sidebar-shortcut";
 import SiteHeader from "@/features/layout/components/site-header";
 
@@ -112,7 +112,7 @@ const SignedOutRail: FC = () => {
                                             onClick={isChat ? undefined : askToSignIn}
                                             type="button"
                                         >
-                                            <Icon aria-hidden="true" className="text-brand-black dark:text-brand-white size-5 shrink-0" strokeWidth={1.5} />
+                                            <Icon aria-hidden="true" className="text-brand-black dark:text-brand-white size-4.5 shrink-0" strokeWidth={1.5} />
                                             <span className={RAIL_NAV_NAME}>{name}</span>
                                         </button>
                                     }
@@ -124,14 +124,19 @@ const SignedOutRail: FC = () => {
                 </div>
 
                 <div className="mt-auto mb-2 flex flex-col items-center gap-1">
-                    <button aria-label={t`Open Settings`} className={cn(RAIL_ITEM, RAIL_IDLE)} onClick={askToSignIn} type="button">
-                        <Cog className="size-5" strokeWidth={1.5} />
+                    <button aria-label={t`Open Settings`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_IDLE)} onClick={askToSignIn} type="button">
+                        <Cog className={RAIL_ICON} strokeWidth={1.5} />
                     </button>
-                    <button aria-label={t`Help`} className={cn(RAIL_ITEM, RAIL_IDLE)} onClick={askToSignIn} type="button">
-                        <HelpCircle className="size-5" strokeWidth={1.5} />
+                    <button aria-label={t`Help`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_IDLE)} onClick={askToSignIn} type="button">
+                        <HelpCircle className={RAIL_ICON} strokeWidth={1.5} />
                     </button>
-                    <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, "hover:bg-surface-row-hover")} onClick={askToSignIn} type="button">
-                        <UserRound className="text-brand-black dark:text-brand-white size-5" strokeWidth={1.5} />
+                    <button
+                        aria-label={t`Open user menu`}
+                        className={cn(RAIL_ITEM, RAIL_CONTROL, "hover:bg-surface-row-hover")}
+                        onClick={askToSignIn}
+                        type="button"
+                    >
+                        <UserRound className="text-brand-black dark:text-brand-white size-4.5" strokeWidth={1.5} />
                     </button>
                 </div>
             </div>

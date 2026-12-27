@@ -893,3 +893,14 @@ export const widenStartFailureChunks = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A stored `turn_end` event's shape gained an optional `stop`: why the agent stopped without a whole answer. The chunk never keeps it (the saved
+ * reply does), and a row written before it has none. A no-op, so `lunora prepare` records the added optional key in the baseline.
+ */
+export const addStopToTurnEndChunks = defineMigration({
+    id: "add-turn-end-stop-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

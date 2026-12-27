@@ -4,6 +4,7 @@
  * relay, who may call the local window's commands, where events go, and what
  * happens to a prompt when its window closes.
  */
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -192,12 +193,21 @@ vi.mock("../acp/commit", async (importOriginal) => {
     return { ...original, commitAndPush: vi.fn(original.commitAndPush) };
 });
 
+/** As it is, unless a test stands in for the checkout a start makes. */
+vi.mock("../acp/worktree-start", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../acp/worktree-start")>();
+
+    return { ...original, startFolderOf: vi.fn(original.startFolderOf) };
+});
+
 const registryFetch = vi.hoisted(() => vi.fn());
 
 const { registerDeviceIpc } = await import("./index");
 const { SESSION_CHECK_MS } = await import("../acp/ingest");
 const { AgentSignIn } = await import("../acp/sign-in");
 const { cloneRepo } = await import("../acp/clone");
+const { startFolderOf } = await import("../acp/worktree-start");
+const { stubProcess } = await import("../acp/testing/stub-process");
 const { commitAndPush } = await import("../acp/commit");
 const { WorktreeLocks } = await import("../acp/worktree-locks");
 const { HostCommands } = await import("../acp/commands");
@@ -208,6 +218,7 @@ const { dialog } = await import("electron");
 const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
 const { Scratch } = await import("../acp/testing/harness");
 const { REGISTRY_URL } = await import("../acp/registry");
+const { Checkpoints } = await import("../acp/checkpoints");
 const { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } = await import("./channels");
 const { CHAT_SERVERS_CHANNEL, INFERENCE_CHANNEL } = await import("../inference/channels");
 
@@ -318,6 +329,7 @@ const makeCore = () => {
             throw new Error("not approved on this computer");
         }),
         acpSetRepoKeys: vi.fn((_keys: string): boolean => false),
+        acpSetupEnvAsync: vi.fn(async (_folder: string) => JSON.stringify({ PATH: "/usr/bin:/bin" })),
         acpSign: vi.fn((_envelope: string, _signature: string, outcome: string) =>
             JSON.stringify({ payload: JSON.stringify({ outcome }), signature: "signed" }),
         ),
@@ -748,6 +760,22 @@ describe("relay channels (the site window)", () => {
         core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents: [], envNames: [], folderFeatures: {}, worktrees: [] }));
         await expect(invoke(LOCAL_CHANNEL.acpWorktreeRemove, localEvent(), "0123456789abcdef", "0a1b2c3d")).resolves.toMatchObject({ status: "refused" });
         expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
+    });
+
+    it("take the setup script's approval from the device window alone, by ids and a hash", async () => {
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        for (const channel of [LOCAL_CHANNEL.acpSetup, LOCAL_CHANNEL.acpSetupApprove, LOCAL_CHANNEL.acpSetupHold, LOCAL_CHANNEL.acpSetupRevoke]) {
+            expect(() => invoke(channel, siteEvent(), "0123456789abcdef", "a".repeat(64))).toThrow("device: not the device window");
+        }
+
+        core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents: [], envNames: [], folderFeatures: {}, worktrees: [] }));
+
+        // A path is not an id, a word is not a hash, and a folder nobody approved has no script to approve.
+        await expect(invoke(LOCAL_CHANNEL.acpSetup, localEvent(), "/home/me/repo")).rejects.toThrow("device: folder is invalid");
+        await expect(invoke(LOCAL_CHANNEL.acpSetupApprove, localEvent(), "0123456789abcdef", "yes")).rejects.toThrow("device: setup script hash is invalid");
+        await expect(invoke(LOCAL_CHANNEL.acpSetupApprove, localEvent(), "0123456789abcdef", "a".repeat(64))).rejects.toThrow("not approved on this computer");
+        await expect(invoke(LOCAL_CHANNEL.acpSetup, localEvent(), "0123456789abcdef")).rejects.toThrow("not approved on this computer");
     });
 
     describe("the worktree cleanup", () => {
@@ -3824,6 +3852,22 @@ describe("the copies kept for file checkpoints", () => {
         expect(left()).toStrictEqual([approved, `${approved}-0a1b2c3d`, never, waiting, `${waiting}-0a1b2c3d`, held, `${held}-0a1b2c3d`].toSorted((first, second) => first.localeCompare(second)));
     });
 
+    it("are not looked after by an app that quit while it was still starting", async () => {
+        await Promise.all(startCleanups);
+
+        const start = vi.spyOn(Checkpoints.prototype, "start");
+
+        registerDeviceIpc(options);
+        await Promise.all(startCleanups);
+        expect(start).toHaveBeenCalledOnce();
+
+        registerDeviceIpc(options);
+        emitApp("will-quit");
+        await Promise.all(startCleanups);
+        expect(start).toHaveBeenCalledOnce();
+        start.mockRestore();
+    });
+
     // A folder that cannot be listed is not an empty one: root can read anything, so there is nothing to refuse.
     describe.skipIf(process.getuid?.() === 0)("when the copies cannot be listed", () => {
         afterEach(() => {
@@ -4081,5 +4125,194 @@ describe("command servers of other agents' user-level files", () => {
     it("check the shape of what the window sends", async () => {
         expect(() => invoke(LOCAL_CHANNEL.mcpCommandsAdd, localEvent(), "r", "0:0")).toThrow("device: ticked rows are invalid");
         expect(() => invoke(LOCAL_CHANNEL.mcpCommandsCancel, localEvent(), 7)).toThrow("device: review is invalid");
+    });
+});
+
+describe("the setup script of a start's worktree", () => {
+    const SCRIPT = "sleep 30\n";
+    const FOLDER_PATH = "/code/repo";
+    let script: ReturnType<typeof stubProcess>;
+    let checkout = "";
+
+    /** An approved script in the checkout the next start makes; the agent's own plan fails, so only whether it is asked for is seen. */
+    const arrange = (hold: boolean): void => {
+        checkout = path.join(fake.userData, "checkout");
+        mkdirSync(path.join(checkout, ".neore"), { recursive: true });
+        writeFileSync(path.join(checkout, ".neore", "setup"), SCRIPT);
+        writeFileSync(
+            path.join(fake.userData, "acp-setup-approvals.json"),
+            JSON.stringify({ approvals: { [FOLDER_PATH]: { hash: createHash("sha256").update(SCRIPT).digest("hex"), hold } }, version: 1 }),
+        );
+        script = stubProcess();
+        spawnAgent.mockReset();
+        spawnAgent.mockImplementation(script.spawn);
+        core.acpSpawnPlanAsync.mockImplementation(() => {
+            throw new Error("that folder is not allowed");
+        });
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "desk-1", platform: "macos" }));
+    };
+
+    const command = (sessionId: string) => {
+        return {
+            agentKey: "claude",
+            agentLabel: "Claude",
+            folderId: "f1",
+            folderLabel: "repo",
+            folderPath: FOLDER_PATH,
+            kind: "start",
+            sessionId,
+            threadId: "t1",
+            worktree: { id: "0a1b2c3d" },
+        };
+    };
+
+    const deliver = async (callId: string, delivered: object, server: string | null = null): Promise<void> => {
+        core.acpPrepare.mockReturnValue(
+            JSON.stringify({ callId, command: delivered, deviceId: server === null ? "desk-1" : "srv-1", expiresAt: Date.now() + 60_000, guidanceEpoch: 0, refusal: null, server }),
+        );
+        await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+    };
+
+    /** A start that makes the checkout, up to where its script runs. */
+    const startWithCheckout = async (sessionId: string): Promise<void> => {
+        vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
+            dependencies?.onNewCheckout?.();
+
+            return checkout;
+        });
+        await deliver(`call-${sessionId}`, command(sessionId));
+        await vi.waitFor(() => expect(script.spawn).toHaveBeenCalledOnce());
+    };
+
+    const agentAskedFor = (): number => core.acpSpawnPlanAsync.mock.calls.length;
+
+    /** Resolves once a requested start has given up, which it logs. */
+    const startGivenUp = async (log: ReturnType<typeof vi.spyOn>): Promise<void> => {
+        await vi.waitFor(() => expect(log).toHaveBeenCalledWith("[neore-desktop] a requested coding agent did not start:", expect.anything()));
+    };
+
+    it("is ended by a Stop of the thread's next session, which did not make the checkout", async () => {
+        arrange(false);
+        await startWithCheckout("s1");
+
+        vi.mocked(startFolderOf).mockImplementationOnce(async () => checkout);
+        await deliver("call-s2", command("s2"));
+        expect(script.child.killNow).not.toHaveBeenCalled();
+
+        await deliver("call-stop", { kind: "cancel", sessionId: "s2", turnId: "turn-1" });
+
+        expect(script.child.killNow).toHaveBeenCalled();
+    });
+
+    it("starts no agent when a Stop or an unpair comes while the agent is held for it", async () => {
+        arrange(true);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        await startWithCheckout("s1");
+        await deliver("call-stop", { kind: "cancel", sessionId: "s1", turnId: "turn-1" });
+
+        expect(script.child.killNow).toHaveBeenCalled();
+        await startGivenUp(log);
+        expect(agentAskedFor()).toBe(0);
+        log.mockRestore();
+    });
+
+    it("is ended by an unpair, and the agent it held does not start", async () => {
+        arrange(true);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        await startWithCheckout("s1");
+        core.settingsUpdate.mockImplementation(() => {
+            core.guidanceEpoch.mockReturnValue(1);
+
+            return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+        });
+
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+        expect(script.child.killNow).toHaveBeenCalled();
+        await startGivenUp(log);
+        expect(agentAskedFor()).toBe(0);
+        log.mockRestore();
+    });
+
+    it.each([
+        ["a cancel", LOCAL_CHANNEL.acpCancel],
+        ["a close", LOCAL_CHANNEL.acpClose],
+    ])("is ended by %s in the device window", async (_name, channel) => {
+        arrange(false);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        await startWithCheckout("s1");
+
+        // The window has no session by this id any more: the script is ended all the same.
+        try {
+            await invoke(channel, localEvent(), "s1");
+        } catch {
+            // Saying there is no such session is the manager's part.
+        }
+
+        expect(script.child.killNow).toHaveBeenCalled();
+    });
+
+    it("is ended by the app quitting", async () => {
+        arrange(true);
+        await startWithCheckout("s1");
+
+        emitApp("will-quit");
+
+        expect(script.child.killNow).toHaveBeenCalled();
+    });
+
+    it("loses its approval with the folder's last agent approval", async () => {
+        arrange(true);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        const approvals = path.join(fake.userData, "acp-setup-approvals.json");
+        const approved = () => Object.keys((JSON.parse(readFileSync(approvals, "utf8")) as { approvals: object }).approvals);
+        const view = (consents: object[]) => JSON.stringify({ agents: [], consents, envNames: [], folderFeatures: {}, worktrees: [] });
+        const consent = { agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: FOLDER_PATH };
+
+        // Still approved for an agent: it stays.
+        core.acpUpdate.mockReturnValue(view([consent]));
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "codex", folderId: "f1", op: "revoke" });
+        expect(approved()).toEqual([FOLDER_PATH]);
+
+        core.acpUpdate.mockReturnValue(view([]));
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "claude", folderId: "f1", op: "revoke" });
+
+        await vi.waitFor(() => expect(approved()).toEqual([]));
+    });
+
+    it("is never run for a start on a server", async () => {
+        arrange(false);
+        core.settingsGet.mockReturnValue(
+            JSON.stringify({
+                hosts: [
+                    {
+                        acpAgents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }],
+                        acpConsents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: FOLDER_PATH }],
+                        deviceId: "srv-1",
+                        name: "build-box",
+                    },
+                ],
+                paired: true,
+                roots: [],
+            }),
+        );
+        vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
+            dependencies?.onNewCheckout?.();
+
+            return checkout;
+        });
+
+        await deliver("call-server", command("s1"), "build-box");
+        // The server's own start goes on, to its agent.
+        await vi.waitFor(() => expect(core.acpHostSpawnPlan).toHaveBeenCalled());
+
+        expect(core.acpSetupEnvAsync).not.toHaveBeenCalled();
+        expect(script.spawn).not.toHaveBeenCalled();
     });
 });

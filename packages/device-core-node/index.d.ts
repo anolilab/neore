@@ -318,6 +318,11 @@ export declare class DeviceCore {
    */
   acpSpawnPlanAsync(agentKey: string, folder?: string | undefined | null, gatewayToken?: string | undefined | null, gatewayUrl?: string | undefined | null): Promise<string>
   /**
+   * The environment the repository's setup script runs with in the new worktree `folder` (`acp_setup_env`), JSON. Off the calling
+   * thread: the first answer of a run asks the login shell for its `PATH`.
+   */
+  acpSetupEnvAsync(folder: string): Promise<string>
+  /**
    * The files of an approved folder that tell coding agents to run something by themselves, by their place in the project: what the
    * question whether to trust it names. Off the calling thread: it reads files.
    */

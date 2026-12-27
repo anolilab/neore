@@ -393,7 +393,7 @@ describe(commitAndPush, () => {
 
         await writeFile(path.join(folder, "a.txt"), "changed\n");
 
-        await expect(commitAndPush(request(folder, { paths: ["*.txt"] }), withPush({ calls: [] }))).rejects.toThrow();
+        await expect(commitAndPush(request(folder, { paths: ["*.txt"] }), withPush({ calls: [] }))).rejects.toThrow("none of this chat's files has a change to commit");
         expect(git(folder, "diff", "--cached", "--name-only")).toBe("");
     });
 

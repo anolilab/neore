@@ -11,6 +11,7 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { agentPatches } from "@/chat/agent-changes/phone-agent-patches";
 import type { AttachmentList } from "@/chat/attachments/attachment-list";
 import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
@@ -59,7 +60,17 @@ const harness = vi.hoisted(() => {
         /** The screen's live queries, in the order it opened them. */
         live: [] as { name: string; onValue: (value: unknown) => void }[],
         /** Messages the newest page holds after its two. */
-        newerMessages: [] as { _creationTime: number; error?: string; id: string; parts: { text: string; type: string }[]; role: string; status: string }[],
+        newerMessages: [] as {
+            _creationTime: number;
+            error?: string;
+            hostChanges?: unknown;
+            hostStop?: string;
+            id: string;
+            parts: { text: string; type: string }[];
+            role: string;
+            status: string;
+            userId?: string;
+        }[],
         /** Holds a read of the newest page until it resolves, when a test sets it. */
         newestPageGate: undefined as (() => Promise<void>) | undefined,
         /** Set when a newest page was handed back, after its gate: the read has landed. */
@@ -69,6 +80,8 @@ const harness = vi.hoisted(() => {
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
         /** Called when a newest page was handed back: a test awaits it instead of polling for the flag. */
         onNewestServed: undefined as (() => void) | undefined,
+        /** The arguments of the last read of a page. */
+        pageArgs: undefined as unknown,
         /** What the picker hands over, once a test lets it (`settlePick`). */
         pickedFiles: [] as { name: string; type: string; uri: string }[],
         /** The route's `share` param: the share a new chat opens with. */
@@ -118,9 +131,14 @@ const stable = vi.hoisted(() => {
 
     return {
         client: {
-            query: async (_query: unknown, args: { clientMessageId?: string; paginationOpts?: { cursor: string | null }; streamId?: string }) => {
+            query: async (_query: unknown, args: { clientMessageId?: string; messageId?: string; paginationOpts?: { cursor: string | null }; streamId?: string }) => {
                 if (args.streamId !== undefined) {
                     return harness.hostTurn;
+                }
+
+                // A coding agent's patch (`getAgentPatch`).
+                if (args.messageId !== undefined) {
+                    return { patch: "the patch" };
                 }
 
                 // The coding agent's session of the chat (`getHostSession`): none, unless a test gives it one.
@@ -132,6 +150,8 @@ const stable = vi.hoisted(() => {
                 if (args.clientMessageId !== undefined) {
                     return args.clientMessageId === harness.savedStartFor ? harness.savedStart : { outcome: "none" };
                 }
+
+                harness.pageArgs = args;
 
                 const cursor = args.paginationOpts?.cursor ?? null;
 
@@ -248,6 +268,7 @@ vi.mock(import("react-native"), () => ({
             },
         },
     ),
+    useColorScheme: () => "light",
     useWindowDimensions: () => {
         return { fontScale: 1 };
     },
@@ -677,6 +698,70 @@ describe("the chat screen's composer", () => {
         await openChat();
 
         expect(mounted.container?.textContent).not.toContain(subAgentQuestionText().waiting);
+    });
+
+    describe("the files a turn on the person's computer changed", () => {
+        const withChanges = (userId: string) => {
+            harness.newerMessages = [
+                {
+                    _creationTime: 3,
+                    hostChanges: { files: [{ added: 1, path: "src/a.ts", removed: 0 }], patchRowId: "r1" },
+                    id: "a2",
+                    parts: [{ text: "Fixed it.", type: "text" }],
+                    role: "assistant",
+                    status: "success",
+                    userId,
+                },
+            ];
+        };
+        const openFile = () => [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.getAttribute("aria-label")?.startsWith("src/a.ts"));
+
+        afterEach(() => {
+            harness.newerMessages = [];
+            agentPatches.clear();
+            Reflect.deleteProperty(stable.router, "push");
+        });
+
+        it("open their diff, which goes with the chat when it is left", async () => {
+            const push = vi.fn<(route: string) => void>();
+
+            Object.assign(stable.router, { push });
+            withChanges("u1");
+            await openChat();
+            act(() => openFile()?.click());
+
+            // The patches stay on the server until one is asked for.
+            expect(harness.pageArgs).toMatchObject({ withoutPatches: true });
+            // Neither the chat nor the file is in the route.
+            expect(push).toHaveBeenCalledExactlyOnceWith("/agent-changes");
+            expect(agentPatches.get().opened).toMatchObject({ path: "src/a.ts", threadId: "t1" });
+
+            await agentPatches.load("t1", "r1");
+
+            expect(agentPatches.get().patches.size).toBe(1);
+
+            act(() => mounted.root?.render(null));
+
+            expect(agentPatches.get()).toStrictEqual({ opened: undefined, patches: new Map() });
+        });
+
+        it("go with the chat when the server refuses it", async () => {
+            withChanges("u1");
+            await openChat();
+            await agentPatches.load("t1", "r1");
+            act(() => returnedPrompts.forget("t1"));
+
+            expect(openFile()).toBeUndefined();
+            expect(agentPatches.get().patches.size).toBe(0);
+        });
+
+        it("are not shown to a person the chat is shared with", async () => {
+            withChanges("the-owner");
+            await openChat();
+
+            expect(mounted.container?.textContent).toContain("Fixed it.");
+            expect(mounted.container?.textContent).not.toContain("src/a.ts");
+        });
     });
 
     it("types into the real composer without rendering the screen or its message list again", async () => {
@@ -2532,6 +2617,19 @@ describe("the chat screen of a chat that runs on a computer", () => {
         await open();
 
         expect(content()).toContain("The computer did not answer.");
+    });
+
+    it("says in its own words why an answer is missing or cut off, apart from the agent's", async () => {
+        harness.newerMessages = [
+            { _creationTime: 3, error: "Saved in English.", hostStop: "refusal", id: "a2", parts: [], role: "assistant", status: "failed" },
+            { _creationTime: 4, error: "Saved in English.", hostStop: "max_tokens", id: "a3", parts: [{ text: "Half an ans", type: "text" }], role: "assistant", status: "failed" },
+        ];
+        await open();
+
+        expect(content()).toContain("The agent declined to go on with this message.");
+        expect(content()).toContain("Half an ans");
+        expect(content()).toContain("The agent stopped at its output limit, so its answer may be cut off.");
+        expect(content()).not.toContain("Saved in English.");
     });
 
     it("offers Continue after a turn that was cut off, and leaves the typed text alone", async () => {

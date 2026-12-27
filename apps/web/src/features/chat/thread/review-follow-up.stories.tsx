@@ -7,6 +7,7 @@ import { ChatMessagesContext, ChatStreamingContext, ChatThreadContext } from "@/
 import type { ChatMessagesContextValue, ChatStreamingContextValue, ThreadData } from "@/features/chat/core/context/chat-context-types";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
 import { useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
+import { useDiffViewStore } from "@/features/develop/lib/diff-view-store";
 import type { UIMessage } from "@/lib/agent";
 import { ago, HOUR } from "@/storybook/clock";
 import {
@@ -282,6 +283,52 @@ export const DialogLongLinesAndMissingDiff: Story = {
         await expect(getComputedStyle(lines).direction === "rtl" ? box.right - (bar?.right ?? 0) : (bar?.left ?? 0) - box.left).toBeCloseTo(0, 0);
         await expect(dialog.queryByRole("button", { name: reply(2) })).not.toBeInTheDocument();
         await expect(dialog.getByText("The diff of this reply is not available. Its files and their line counts are shown.")).toBeInTheDocument();
+    },
+};
+
+/**
+ * The old file beside the new one. A long line wraps and its row stays in line. A selection on the new side takes the removed line in between
+ * with it, as the comment quotes it. A phone has no room for two sides and does not offer the choice.
+ */
+export const DialogSideBySide: Story = {
+    beforeEach: () => () => {
+        useDiffViewStore.setState({ sideBySide: false });
+    },
+    parameters: { chat: { replies: [LONG_LINES] } satisfies ChatParameters },
+    play: async () => {
+        const popup = await openDialog();
+        const dialog = within(popup);
+        const isWide = globalThis.matchMedia("(min-width: 768px)").matches;
+
+        if (!isWide) {
+            await expect(dialog.queryByRole("button", { name: "Side by side, where there is room" })).not.toBeInTheDocument();
+
+            return;
+        }
+
+        await userEvent.click(dialog.getByRole("button", { name: "Side by side, where there is room" }));
+
+        const lines = dialog.getByRole("listbox", { name: "Lines of src/billing/invoice.ts" });
+        const removed = dialog.getByRole("option", { name: /^Line 62, removed:/u });
+        const added = dialog.getByRole("option", { name: /^Line 62, added:/u });
+
+        await expect(lines.scrollWidth).toBe(lines.clientWidth);
+        await expect(removed.getBoundingClientRect().top).toBe(added.getBoundingClientRect().top);
+        await expect(removed.getBoundingClientRect().height).toBe(added.getBoundingClientRect().height);
+
+        await userEvent.click(dialog.getByRole("option", { name: /^Line 61, unchanged:/u }));
+        await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+        await expect(added).toHaveFocus();
+        await expect(removed).toHaveAttribute("aria-selected", "true");
+        await userEvent.click(dialog.getByRole("button", { name: "Comment on lines 61-62" }));
+        await userEvent.keyboard("Say which currencies.");
+        await userEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+
+        // Both lines are marked, the mark in place of the line between the two sides.
+        const mark = getComputedStyle(removed);
+
+        await expect(mark.borderLeftWidth).toBe("2px");
+        await expect(getComputedStyle(added).borderLeft).toBe(mark.borderLeft);
     },
 };
 

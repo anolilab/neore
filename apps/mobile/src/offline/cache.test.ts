@@ -145,6 +145,19 @@ describe("share text", () => {
         expect(saved?.text).toBe("Move the review\n[Attachment]");
     });
 
+    it("saves nothing of the files a coding agent changed on the person's computer", async () => {
+        const { cache, database } = makeCache();
+        const scoped = await owned(cache);
+        const row = { ...message("m1", "t1", 1, { text: "Fixed it." }), hostChanges: { files: [{ added: 1, path: "src/private.ts", removed: 0 }], patch: "+a private line" } };
+
+        await scoped.saveMessages("t1", [row]);
+
+        const stored = JSON.stringify(await database.getAllAsync("SELECT * FROM cached_messages", []));
+
+        expect(stored).toContain("Fixed it.");
+        expect(stored).not.toContain("private");
+    });
+
     it("keeps the display text and the share text apart through a save and a read", async () => {
         const { cache } = makeCache();
         const scoped = await owned(cache);

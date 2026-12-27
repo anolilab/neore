@@ -46,6 +46,15 @@ export const storeRecordsExportSection = internalAction
                 case "apiKeys": {
                     return await ctx.runQuery(internal.auth.gdpr.collectApiKeysForExport, args);
                 }
+                case "chatImportJobs": {
+                    return await ctx.runQuery(internal.chat_import.gdpr.collectChatImportJobsForExport, args);
+                }
+                case "memoryCleanups": {
+                    return await ctx.runQuery(internal.memory.gdpr.collectMemoryCleanupsForExport, args);
+                }
+                case "messengerResets": {
+                    return await ctx.runQuery(internal.messenger.gdpr.collectMessengerResetsForExport, args);
+                }
                 case "organizationInvitations": {
                     return await ctx.runQuery(internal.auth.gdpr.collectOrganizationInvitationsForExport, args);
                 }
@@ -57,6 +66,9 @@ export const storeRecordsExportSection = internalAction
                 }
                 case "signUpInvitations": {
                     return await ctx.runQuery(internal.auth.gdpr.collectSignUpInvitationsForExport, args);
+                }
+                case "skillInvocations": {
+                    return await ctx.runQuery(internal.skills.gdpr.collectSkillInvocationsForExport, args);
                 }
                 case "systemPromptPresets": {
                     return await ctx.runQuery(internal.system_prompts.gdpr.collectSystemPromptPresetsForExport, args);

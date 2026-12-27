@@ -8,6 +8,7 @@ import { SquarePen } from "lucide-react";
 import type { FC } from "react";
 
 import { NEW_THREAD_ATTRIBUTE } from "@/features/chat/shared/focus-handoff";
+import { RAIL_CONTROL, RAIL_ICON } from "@/features/layout/components/rail-nav-item";
 
 import useShortcutHint from "./hooks/use-shortcut-hint";
 
@@ -34,7 +35,7 @@ const NewThreadButton: FC<NewThreadButtonProperties> = ({ className, labelled = 
                         aria-label={labelled ? undefined : t`New chat`}
                         className={cn(
                             "text-foreground",
-                            labelled ? "h-[34px] flex-1 justify-start gap-2 px-2.5 text-[13.5px] font-medium" : "size-10 p-0 any-pointer-coarse:size-11",
+                            labelled ? "h-[34px] flex-1 justify-start gap-2 px-2.5 text-[13.5px] font-medium" : cn("p-0", RAIL_CONTROL),
                             className,
                         )}
                         onClick={() => {
@@ -43,7 +44,7 @@ const NewThreadButton: FC<NewThreadButtonProperties> = ({ className, labelled = 
                         size="sm"
                         variant="ghost"
                     >
-                        <SquarePen aria-hidden="true" className={labelled ? "size-4" : "size-5"} strokeWidth={labelled ? undefined : 1.5} />
+                        <SquarePen aria-hidden="true" className={labelled ? "size-4" : RAIL_ICON} strokeWidth={labelled ? undefined : 1.5} />
                         {labelled && t`New chat`}
                     </Button>
                 }
