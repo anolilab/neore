@@ -699,9 +699,9 @@ describe("the run-log sections", () => {
 describe("the audit-line and note-grant sections", () => {
     const text = (section: RecordSection): string => objects.get(keyOf(section)) ?? "";
 
-    it("stores what an administrator did to the person, without the administrator's id, address, request address or details, and no one else's", async () => {
+    it("stores the entries about the person, as the one acted on and as the administrator, without another person's id, address, request address or details", async () => {
         await harness.run(async (ctx: any) => {
-            for (let index = 0; index < 14; index += 1) {
+            for (let index = 0; index < 8; index += 1) {
                 await ctx.db.insert("auditLog", {
                     action: "ban_user",
                     adminEmail: "ADMIN-EMAIL-SENTINEL@example.com",
@@ -714,22 +714,61 @@ describe("the audit-line and note-grant sections", () => {
                 });
             }
 
-            await ctx.db.insert("auditLog", { action: "unban_user", adminEmail: "a@example.com", adminId: USER, targetUserId: OTHER, timestamp: 5 });
+            for (let index = 0; index < 7; index += 1) {
+                await ctx.db.insert("auditLog", {
+                    action: "unban_user",
+                    adminEmail: "OWN-ADDRESS-SENTINEL@example.com",
+                    adminId: USER,
+                    details: JSON.stringify({ reason: "OTHER-DETAILS-SENTINEL" }),
+                    ipAddress: "198.51.100.7",
+                    targetUserEmail: "OTHER-TARGET-EMAIL-SENTINEL@example.com",
+                    targetUserId: OTHER,
+                    timestamp: 2000 + index,
+                });
+            }
+
+            await ctx.db.insert("auditLog", {
+                action: "set_role",
+                adminEmail: "x@example.com",
+                adminId: "user-third",
+                targetUserId: "user-fourth",
+                timestamp: 5,
+            });
         });
 
         await expect(store("auditLog")).resolves.toStrictEqual({ stored: true });
 
         const { cut, rows } = stored("auditLog");
+        const targets = rows.filter((row) => row["role"] === "target");
+        const actors = rows.filter((row) => row["role"] === "actor");
 
         expect(cut).toBe(false);
-        expect(rows).toHaveLength(14);
-        expect(rows.every((row) => row["action"] === "ban_user")).toBe(true);
+        expect(rows).toHaveLength(15);
+        expect(targets).toHaveLength(8);
+        expect(targets.every((row) => row["action"] === "ban_user")).toBe(true);
+        expect(actors).toHaveLength(7);
+        expect(actors.every((row) => row["action"] === "unban_user" && row["ipAddress"] === "198.51.100.7")).toBe(true);
 
-        for (const row of rows) {
-            expect(Object.keys(row).toSorted((a, b) => a.localeCompare(b))).toStrictEqual(["action", "id", "timestamp"]);
+        for (const row of targets) {
+            expect(Object.keys(row).toSorted(byText)).toStrictEqual(["action", "id", "role", "timestamp"]);
         }
 
-        for (const sentinel of ["ADMIN-EMAIL-SENTINEL", "ADMIN-ID-SENTINEL", "DETAILS-SENTINEL", "203.0.113.9", "TARGET-EMAIL-SENTINEL", OTHER, "unban_user"]) {
+        for (const row of actors) {
+            expect(Object.keys(row).toSorted(byText)).toStrictEqual(["action", "id", "ipAddress", "role", "timestamp"]);
+        }
+
+        for (const sentinel of [
+            "ADMIN-EMAIL-SENTINEL",
+            "ADMIN-ID-SENTINEL",
+            "DETAILS-SENTINEL",
+            "203.0.113.9",
+            "TARGET-EMAIL-SENTINEL",
+            "OWN-ADDRESS-SENTINEL",
+            OTHER,
+            "user-third",
+            "user-fourth",
+            "set_role",
+        ]) {
             expect(text("auditLog")).not.toContain(sentinel);
         }
     });
@@ -785,9 +824,9 @@ describe("the audit-line and note-grant sections", () => {
             });
         });
 
-        await expect(store("projectNoteGrants")).resolves.toStrictEqual({ stored: true });
+        await expect(store("projectNotesAccess")).resolves.toStrictEqual({ stored: true });
 
-        const { cut, rows } = stored("projectNoteGrants");
+        const { cut, rows } = stored("projectNotesAccess");
 
         expect(cut).toBe(false);
         expect(rows).toHaveLength(13);
@@ -800,7 +839,7 @@ describe("the audit-line and note-grant sections", () => {
         }
 
         for (const sentinel of ["MEMBER-ID-SENTINEL", "GRANTEE-ID-SENTINEL", "user-third", OTHER, USER]) {
-            expect(text("projectNoteGrants")).not.toContain(sentinel);
+            expect(text("projectNotesAccess")).not.toContain(sentinel);
         }
     });
 });

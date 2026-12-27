@@ -40,9 +40,10 @@ export const anonymiseAuditLogOf = async (ctx: MutationCtx, userId: string): Pro
 };
 
 /**
- * One page of the entries that name the person as the one an administrator acted on, for the export's records (`gdpr/records-section.ts`):
- * what was done and when. Not the administrator's id, address or request address, and not the details, which carry what the
- * administrator typed: those name the administrator, who is another person.
+ * One page of the entries about the person, for the export's records (`gdpr/records-section.ts`): those where an administrator acted on
+ * them (`role: "target"`) and those where they were the administrator (`role: "actor"`). What was done and when, and for the person's own
+ * actions the address the request came from. Nothing that names another person: not the administrator's id or address on an entry about
+ * the person, not the id, address or details (which carry what was changed about them or typed about them) on an entry of their own.
  */
 export const collectAuditLogForExport = internalQuery
     .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
@@ -51,13 +52,21 @@ export const collectAuditLogForExport = internalQuery
         const page = await ctx.db.auditLog.findMany({
             ...(cursor !== undefined && cursor !== null && { cursor }),
             limit: RECORD_PAGE_ROWS,
-            where: { targetUserId: userId },
+            where: { OR: [{ adminId: userId }, { targetUserId: userId }] },
         });
 
         return {
             cursor: page.isDone ? null : (page.continueCursor ?? null),
             rows: page.page.map((row) => {
-                return { action: row.action, id: row._id, timestamp: row.timestamp };
+                return row.adminId === userId
+                    ? {
+                          action: row.action,
+                          id: row._id,
+                          ...(row.ipAddress !== undefined && { ipAddress: row.ipAddress }),
+                          role: "actor",
+                          timestamp: row.timestamp,
+                      }
+                    : { action: row.action, id: row._id, role: "target", timestamp: row.timestamp };
             }),
         };
     });

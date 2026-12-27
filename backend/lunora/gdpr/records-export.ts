@@ -23,7 +23,7 @@ export const RECORD_SECTIONS = [
     "messengerResets",
     "skillInvocations",
     "auditLog",
-    "projectNoteGrants",
+    "projectNotesAccess",
 ] as const;
 
 export type RecordSection = (typeof RECORD_SECTIONS)[number];

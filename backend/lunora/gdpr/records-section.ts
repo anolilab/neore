@@ -67,7 +67,7 @@ export const storeRecordsExportSection = internalAction
                 case "pageInvitesSent": {
                     return await ctx.runQuery(internal.pages.gdpr.collectPageInvitesSentForExport, args);
                 }
-                case "projectNoteGrants": {
+                case "projectNotesAccess": {
                     return await ctx.runQuery(internal.project_notes.gdpr.collectProjectNoteGrantsForExport, args);
                 }
                 case "signUpInvitations": {
