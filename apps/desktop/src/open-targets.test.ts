@@ -8,8 +8,8 @@ import path from "node:path";
 
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-import type { OpenEnvironment, OpenTarget } from "./open-targets.js";
-import { FILES_TARGET, isTargetId, launchEditor, listTargets, nodeSpawner, openFolderPath, readLastTarget, rememberTarget, revealFolder } from "./open-targets.js";
+import type { OpenEnvironment, OpenTarget, XdgOpenResult } from "./open-targets.js";
+import { FILES_TARGET, isTargetId, launchEditor, listTargets, nodeSpawner, openAddress, openFolderPath, readLastTarget, rememberTarget, revealFolder, xdgOpen } from "./open-targets.js";
 
 const environment = (installed: string[], overrides: Partial<OpenEnvironment> = {}): OpenEnvironment => {
     return {
@@ -162,47 +162,115 @@ describe("a program started for the person", () => {
     });
 });
 
-describe("the file manager in an AppImage", () => {
-    const spawner = () => {
-        const calls: string[][] = [];
+describe.skipIf(process.platform === "win32")("xdg-open for the person", () => {
+    const folder = mkdtempSync(path.join(os.tmpdir(), "neore-xdg-"));
+    /** A stand-in for `xdg-open`: writes what it was given and the AppImage variable, and exits with `code`. */
+    const stub = (name: string, code: number, wait = 0): string => {
+        const file = path.join(folder, name);
 
-        return {
-            calls,
-            spawn: async (command: string, args: ReadonlyArray<string>) => {
-                calls.push([command, ...args]);
+        writeFileSync(file, `#!/bin/sh\nprintf '%s %s' "$1" "\${APPIMAGE-absent}" > '${file}.out'\nsleep ${wait}\nexit ${code}\n`, { mode: 0o755 });
 
-                return true;
-            },
-        };
+        return file;
     };
 
-    it("opens a folder through xdg-open, which leaves APPIMAGE out, and Electron's own everywhere else", async () => {
-        const { calls, spawn } = spawner();
+    afterAll(() => rmSync(folder, { force: true, recursive: true }));
+
+    it("answers by the exit code, and leaves APPIMAGE out", async () => {
+        const before = process.env.APPIMAGE;
+
+        process.env.APPIMAGE = "/home/me/Neore.AppImage";
+
+        try {
+            expect(await xdgOpen("/home/me/work", stub("ok", 0))).toBe("opened");
+            expect(readFileSync(path.join(folder, "ok.out"), "utf8")).toBe("/home/me/work absent");
+            expect(await xdgOpen("/gone", stub("gone", 2))).toBe("failed");
+            expect(await xdgOpen("/x", path.join(folder, "none"))).toBe("missing");
+        } finally {
+            if (before === undefined) {
+                delete process.env.APPIMAGE;
+            } else {
+                process.env.APPIMAGE = before;
+            }
+        }
+    });
+
+    it("counts a file manager that stays running as opened", async () => {
+        expect(await xdgOpen("/home/me/work", stub("stays", 0, 1), 100)).toBe("opened");
+    });
+});
+
+describe("the file manager and the browser in an AppImage", () => {
+    const inImage = { APPIMAGE: "/x.AppImage" };
+    const opening = (result: XdgOpenResult) => vi.fn(async (_target: string) => result);
+
+    it("opens a folder through xdg-open, and Electron's own everywhere else", async () => {
+        const opener = opening("opened");
         const openPath = vi.fn(async () => "");
 
-        await expect(openFolderPath("/home/me/work", openPath, spawn, { APPIMAGE: "/x.AppImage" }, "linux")).resolves.toBe("");
-        expect(calls).toStrictEqual([["xdg-open", "/home/me/work"]]);
+        await expect(openFolderPath("/home/me/work", openPath, opener, inImage, "linux")).resolves.toBe("");
+        expect(opener).toHaveBeenCalledExactlyOnceWith("/home/me/work");
         expect(openPath).not.toHaveBeenCalled();
 
-        await openFolderPath("/home/me/work", openPath, spawn, {}, "linux");
-        await openFolderPath("/home/me/work", openPath, spawn, { APPIMAGE: "/x.AppImage" }, "darwin");
+        await openFolderPath("/home/me/work", openPath, opener, {}, "linux");
+        await openFolderPath("/home/me/work", openPath, opener, inImage, "darwin");
 
         expect(openPath).toHaveBeenCalledTimes(2);
-        expect(calls).toHaveLength(1);
+        expect(opener).toHaveBeenCalledTimes(1);
     });
 
-    it("says when xdg-open did not start", async () => {
-        await expect(openFolderPath("/w", async () => "", async () => false, { APPIMAGE: "/x" }, "linux")).resolves.not.toBe("");
+    it("reports a folder xdg-open could not open, so it is not taken for opened", async () => {
+        await expect(openFolderPath("/w", async () => "", opening("failed"), inImage, "linux")).resolves.not.toBe("");
     });
 
-    it("reveals a folder the same way", () => {
-        const { calls, spawn } = spawner();
+    it("falls back to Electron's own where xdg-open is missing", async () => {
+        const openPath = vi.fn(async () => "");
         const show = vi.fn();
 
-        revealFolder("/home/me/wt", show, spawn, { APPIMAGE: "/x.AppImage" }, "linux");
-        revealFolder("/home/me/wt", show, spawn, {}, "linux");
+        await expect(openFolderPath("/w", openPath, opening("missing"), inImage, "linux")).resolves.toBe("");
+        await revealFolder("/w", show, opening("missing"), inImage, "linux");
 
-        expect(calls).toStrictEqual([["xdg-open", "/home/me/wt"]]);
+        expect(openPath).toHaveBeenCalledExactlyOnceWith("/w");
+        expect(show).toHaveBeenCalledExactlyOnceWith("/w");
+    });
+
+    it("reveals a folder the same way", async () => {
+        const opener = opening("opened");
+        const show = vi.fn();
+
+        await revealFolder("/home/me/wt", show, opener, inImage, "linux");
+        await revealFolder("/home/me/wt", show, opener, {}, "linux");
+
+        expect(opener).toHaveBeenCalledExactlyOnceWith("/home/me/wt");
         expect(show).toHaveBeenCalledExactlyOnceWith("/home/me/wt");
+    });
+
+    it("opens an address through xdg-open as one argument, throws when it failed, and falls back where it is missing", async () => {
+        const openExternal = vi.fn(async (_url: string) => {});
+        const url = "https://example.com/a b?x=1&y=$(touch z)";
+        const opener = opening("opened");
+
+        await openAddress(url, openExternal, opener, inImage, "linux");
+        expect(opener).toHaveBeenCalledExactlyOnceWith(url);
+        expect(openExternal).not.toHaveBeenCalled();
+
+        await expect(openAddress(url, openExternal, opening("failed"), inImage, "linux")).rejects.toThrow();
+        expect(openExternal).not.toHaveBeenCalled();
+
+        await openAddress(url, openExternal, opening("missing"), inImage, "linux");
+        await openAddress(url, openExternal, opener, {}, "linux");
+        await openAddress(url, openExternal, opener, inImage, "darwin");
+
+        expect(openExternal).toHaveBeenCalledTimes(3);
+        expect(opener).toHaveBeenCalledTimes(1);
+    });
+
+    it("never hands xdg-open something that is not an address, where it could be an option", async () => {
+        const openExternal = vi.fn(async (_url: string) => {});
+        const opener = opening("opened");
+
+        await openAddress("--help", openExternal, opener, inImage, "linux");
+
+        expect(opener).not.toHaveBeenCalled();
+        expect(openExternal).toHaveBeenCalledExactlyOnceWith("--help");
     });
 });

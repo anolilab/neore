@@ -2548,7 +2548,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             throw new Error("That worktree is not registered.");
         }
 
-        revealFolder(worktree.path, (folder) => shell.showItemInFolder(folder));
+        void revealFolder(worktree.path, (folder) => shell.showItemInFolder(folder));
     });
 
     // Removed through the cleanup's own path: inside the worktree's lock, only while nothing runs there, and the backend is told what became of it.

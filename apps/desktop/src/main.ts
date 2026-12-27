@@ -76,7 +76,7 @@ import { createMenuDelivery } from "./menu-delivery.js";
 import { createShellNotifier } from "./notifier.js";
 import type { LocalFolders } from "./open-folder.js";
 import { createOpenFolderHandlers, nodeFolderIo } from "./open-folder.js";
-import { nodeEnvironment, nodeSpawner, openFolderPath } from "./open-targets.js";
+import { nodeEnvironment, nodeSpawner, openAddress, openFolderPath } from "./open-targets.js";
 import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
@@ -292,7 +292,7 @@ const canHideOnClose = (): boolean => process.platform === "darwin" || state.tra
 
 const openInBrowser = async (url: string): Promise<void> => {
     try {
-        await shell.openExternal(url);
+        await openAddress(url, async (target) => await shell.openExternal(target));
     } catch {
         // The system's own words can hold the address, which can hold a sign-in.
         log("could not open the browser");
@@ -302,7 +302,7 @@ const openInBrowser = async (url: string): Promise<void> => {
 /** Opens an agent's sign-in link. `openInBrowser` logs a failed open, and the link is the agent's word: a failure here says nothing of it. */
 const openSignInLink = async (url: string): Promise<void> => {
     try {
-        await shell.openExternal(url);
+        await openAddress(url, async (target) => await shell.openExternal(target));
     } catch {
         log("could not open the browser for an agent's sign-in");
     }

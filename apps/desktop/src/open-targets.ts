@@ -151,17 +151,50 @@ export const nodeSpawner: OpenSpawner = (command, args) =>
         });
     });
 
-/** Whether a folder is to be opened through `xdg-open`: in an AppImage on Linux, whose file Electron's own start of the file manager would pass on in the environment. */
+/** How long `xdg-open` is waited for: some file managers keep it running while they stay open, which counts as opened. */
+const XDG_OPEN_PATIENCE_MS = 3000;
+
+/** `opened`: it exited with 0, or was still running after the wait. `failed`: it exited with another code. `missing`: it could not be started. */
+export type XdgOpenResult = "failed" | "missing" | "opened";
+
+/** Opens a path or address with `xdg-open` and answers how it went. */
+export type XdgOpener = (target: string) => Promise<XdgOpenResult>;
+
+/**
+ * Starts `xdg-open` for the person, without `APPIMAGE` (see `nodeSpawner`) and detached from the app's lifetime, and waits for its exit: 2 is a path that is not there,
+ * 3 a missing tool, 4 an action that failed, which `shell.openPath` and `shell.openExternal` report and a plain spawn does not. `command` and `patience` are for tests.
+ */
+export const xdgOpen = (target: string, command = "xdg-open", patience = XDG_OPEN_PATIENCE_MS): Promise<XdgOpenResult> =>
+    new Promise((resolve) => {
+        // The person's own `xdg-open`, found on their PATH like the editors are.
+        // eslint-disable-next-line sonarjs/no-os-command-from-path
+        const child = spawn(command, [target], { detached: true, env: { ...process.env, APPIMAGE: undefined }, shell: false, stdio: "ignore" });
+        const timer = setTimeout(() => {
+            child.unref();
+            resolve("opened");
+        }, patience);
+
+        child.once("error", () => {
+            clearTimeout(timer);
+            resolve("missing");
+        });
+        child.once("exit", (code) => {
+            clearTimeout(timer);
+            resolve(code === 0 ? "opened" : "failed");
+        });
+    });
+
+/** Whether Electron's own start of the file manager or browser would pass on the AppImage's file: on Linux, in an AppImage. */
 const viaXdgOpen = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform): boolean => platform === "linux" && env.APPIMAGE !== undefined;
 
 /**
- * Opens `folder` in the file manager the way `shell.openPath` does, and answers its error text or an empty string. In an AppImage on Linux that is `xdg-open`
- * through `spawner`, which leaves `APPIMAGE` out: the file manager or browser it finds would take the app's file for its own.
+ * Opens `folder` in the file manager the way `shell.openPath` does, and answers its error text or an empty string. In an AppImage on Linux that is `xdg-open`,
+ * which leaves `APPIMAGE` out: the file manager or browser it finds would take the app's file for its own.
  */
 export const openFolderPath = async (
     folder: string,
     openPath: (folder: string) => Promise<string>,
-    spawner: OpenSpawner = nodeSpawner,
+    opener: XdgOpener = xdgOpen,
     env: NodeJS.ProcessEnv = process.env,
     platform: NodeJS.Platform = process.platform,
 ): Promise<string> => {
@@ -169,21 +202,48 @@ export const openFolderPath = async (
         return await openPath(folder);
     }
 
-    return (await spawner("xdg-open", [folder])) ? "" : "xdg-open did not start";
+    const result = await opener(folder);
+
+    if (result === "missing") {
+        return await openPath(folder);
+    }
+
+    return result === "opened" ? "" : "xdg-open did not open it";
 };
 
 /** Shows `folder` in the file manager, as `showItemInFolder` does; see [`openFolderPath`]. */
-export const revealFolder = (
+export const revealFolder = async (
     folder: string,
     showItemInFolder: (folder: string) => void,
-    spawner: OpenSpawner = nodeSpawner,
+    opener: XdgOpener = xdgOpen,
     env: NodeJS.ProcessEnv = process.env,
     platform: NodeJS.Platform = process.platform,
-): void => {
-    if (viaXdgOpen(env, platform)) {
-        void spawner("xdg-open", [folder]);
-    } else {
+): Promise<void> => {
+    if (!viaXdgOpen(env, platform) || (await opener(folder)) === "missing") {
         showItemInFolder(folder);
+    }
+};
+
+/** What starts a scheme's address in `xdg-open` and not as one of its options. */
+const HAS_SCHEME = /^[a-z][\d+.a-z-]*:/iu;
+
+/**
+ * Opens an address in the system's browser or mail app the way `shell.openExternal` does, and throws when it did not open. In an AppImage on Linux that is
+ * `xdg-open`, as one argument and never through a shell, which leaves `APPIMAGE` out; where `xdg-open` is missing, Electron's own. The callers allow `http:`, `https:` and `mailto:` only.
+ */
+export const openAddress = async (
+    url: string,
+    openExternal: (url: string) => Promise<void>,
+    opener: XdgOpener = xdgOpen,
+    env: NodeJS.ProcessEnv = process.env,
+    platform: NodeJS.Platform = process.platform,
+): Promise<void> => {
+    const result = viaXdgOpen(env, platform) && HAS_SCHEME.test(url) ? await opener(url) : "missing";
+
+    if (result === "missing") {
+        await openExternal(url);
+    } else if (result === "failed") {
+        throw new Error("xdg-open did not open it");
     }
 };
 
