@@ -229,7 +229,8 @@ impl NonceSet {
 /// 13: `acp_handoff` and a start's `worktree.handoff`, the backend's `MIN_HANDOFF_PROTOCOL`.
 /// 14: a start's `worktree.startBranches`, the backend's `MIN_START_BRANCH_PROTOCOL`.
 /// 15: a send's `steer: { turnId }`, words added to the running turn, the backend's `MIN_STEER_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 15;
+/// 16: a steer's `report: true`, the backend takes the steer events (`steer`, `steer_outcome`), the backend's `MIN_STEER_EVENT_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 16;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;

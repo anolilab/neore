@@ -165,6 +165,23 @@ export interface LinkedServerEvent {
     waiting: boolean;
 }
 
+/**
+ * The person's words the agent took at a safe point of the turn (protocol 16: only when the signed call asked for the report). `callId` is the signed call that
+ * carried them. The backend draws them as a divider where they stand and records on the call that they were applied.
+ */
+export interface SteerEvent {
+    callId: string;
+    kind: "steer";
+    text: string;
+}
+
+/** What became of words added to a turn that did not go into it: they start as the next message, or were dropped. Posted turn-less, by the call's id. */
+export interface SteerOutcomeEvent {
+    callId: string;
+    kind: "steer_outcome";
+    outcome: "dropped" | "handed_back";
+}
+
 /** The agent's plan for the turn, whole (`plan.ts`): each one replaces the one before. */
 export interface PlanEvent {
     entries: PlanEntry[];
@@ -215,6 +232,7 @@ export type HostEvent =
     | QuestionRefusedEvent
     | QuestionRequestEvent
     | QuestionResolvedEvent
+    | SteerEvent
     | (HostSessionInfo & { kind: "session_open" })
     | TurnEndEvent
     | { kind: "child_end"; spawnId: string; status: "cancelled" | "completed" | "failed"; text?: string }
@@ -318,6 +336,10 @@ export interface SessionObserver {
     sessionOpened: (sessionId: string, info: HostSessionInfo, threadId?: string) => void;
     /** The agent reported something about itself outside a turn (its usage now, or its advertised commands). Coalesced by the poster. */
     sessionState?: (sessionId: string, patch: SessionStatePatch) => void;
+    /** The words of a steer the agent took, at this turn's next safe point (`steer`): told only for a call that asked for the report. */
+    steerApplied?: (sessionId: string, turnId: string, callId: string, words: string) => void;
+    /** Words of a steer that did not go into the turn: they start as the next message (`handed_back`) or were dropped. Turn-less. */
+    steerOutcome?: (sessionId: string, callId: string, outcome: SteerOutcomeEvent["outcome"]) => void;
     text: (sessionId: string, turnId: string, delta: string) => void;
     thought: (sessionId: string, turnId: string, delta: string) => void;
     /** `output` is the tail of what the call printed, masked and cut (`tool-output.ts`); `exit` is set once its terminal has exited. */

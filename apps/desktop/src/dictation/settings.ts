@@ -1,4 +1,5 @@
 import { StateFile } from "../state-file";
+import { normalizeWords } from "./words";
 
 /** What the recogniser may be told to listen for: the nine languages the speech benchmark covers (Appendix A), and detection. */
 export const LANGUAGES = ["auto", "en", "de", "es", "fr", "it", "pl", "pt", "ja", "zh"] as const;
@@ -13,9 +14,11 @@ export interface DictationSettings {
     language: Language;
     /** The chosen model id, or `undefined` for this machine's default. */
     model: string | undefined;
+    /** Names and terms the recogniser is primed with so it spells them right. Local only: they live in this file and nowhere else. */
+    words: ReadonlyArray<string>;
 }
 
-export const DEFAULT_SETTINGS: DictationSettings = { enabled: false, language: "auto", model: undefined };
+export const DEFAULT_SETTINGS: DictationSettings = { enabled: false, language: "auto", model: undefined, words: [] };
 
 /** What a caller may change. Every field is checked; a bad one is a refusal, never a stored value. */
 export type SettingsUpdate = Partial<DictationSettings>;
@@ -34,12 +37,13 @@ export const parseSettings = (raw: string | undefined, knownModels: ReadonlySet<
         return DEFAULT_SETTINGS;
     }
 
-    const { enabled, language, model } = data as Record<string, unknown>;
+    const { enabled, language, model, words } = data as Record<string, unknown>;
 
     return {
         enabled: enabled === true,
         language: isLanguage(language) ? language : DEFAULT_SETTINGS.language,
         model: typeof model === "string" && knownModels.has(model) ? model : undefined,
+        words: normalizeWords(words),
     };
 };
 
@@ -58,6 +62,8 @@ export const parseUpdate = (payload: unknown, knownModels: ReadonlySet<string>):
             update.language = value;
         } else if (key === "model" && typeof value === "string" && knownModels.has(value)) {
             update.model = value;
+        } else if (key === "words" && Array.isArray(value) && value.every((word) => typeof word === "string")) {
+            update.words = normalizeWords(value);
         } else {
             throw new TypeError(`dictation settings: unexpected ${key}`);
         }
@@ -82,7 +88,7 @@ export const createSettingsStore = (file: string, knownModels: ReadonlySet<strin
     return {
         get: () => current,
         update: (update) => {
-            const next = { ...current, ...update };
+            const next = { ...current, ...update, words: normalizeWords(update.words ?? current.words) };
 
             stored.write(`${JSON.stringify(next, null, 2)}\n`);
             current = next;

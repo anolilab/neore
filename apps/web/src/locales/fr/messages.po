@@ -36,6 +36,46 @@ msgstr "-- NORMAL --"
 msgid ", unread"
 msgstr ", non lue"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "Configuration"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "Dépendances"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "Documentation"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "Générés"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "Grouper les fichiers par type"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "Nouveau fichier, ligne {number}"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "Ancien fichier, ligne {number}"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "Côte à côte, si la place suffit"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "Tests"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "{done} sur {total} vus"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "… ({omitted, plural, one {# caractère supplémentaire non affiché} other {# caractères supplémentaires non affichés}} ; approuver exécute l’appel entier)"
@@ -9950,6 +9990,7 @@ msgstr "Les modèles Cloudflare Workers AI s'exécutent là où Cloudflare dispo
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
+#: src/features/develop/components/files-tab.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx

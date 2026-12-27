@@ -1391,7 +1391,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** A `send`: words added to a running turn are acknowledged at once and run apart (`steerInBackground`); any other is sent now or held until its session opens (`acp/early-sends.ts`). */
     const sendCommand = (command: Extract<AcpCommand, { kind: "send" }>, call: AppliedCall, server: Pick<ServerRuntime, "acp" | "early"> | undefined) => {
         if (command.steerTurnId !== undefined) {
-            steerInBackground(server?.acp ?? requireAcp(), command.sessionId, command.text, command.steerTurnId);
+            steerInBackground(server?.acp ?? requireAcp(), command.sessionId, command.text, command.steerTurnId, command.steerReport === true ? { callId: call.callId } : undefined);
 
             return "accepted" as const;
         }
@@ -1400,10 +1400,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /** Words added to a running turn (`AcpManager.steerRemote`), run apart from the call: the agent's answer can wait for a tool, and the call's own time is shorter. A failure is only logged. */
-    const steerInBackground = (manager: Pick<AcpManager, "steerRemote">, sessionId: string, text: string, turnId: string): void => {
+    const steerInBackground = (manager: Pick<AcpManager, "steerRemote">, sessionId: string, text: string, turnId: string, report?: { callId: string }): void => {
         void (async () => {
             try {
-                await manager.steerRemote(sessionId, text, turnId);
+                await manager.steerRemote(sessionId, text, turnId, report);
             } catch (error) {
                 console.error(`a message into a running turn was not sent: ${error instanceof Error ? error.message.slice(0, 200) : "failed"}`);
             }
