@@ -79,6 +79,7 @@ import { E2B_API_KEY } from "../../env";
 import type { StoredOAuthClient } from "../../connectors/lib/grant-runtime";
 import { revokeStoredGrant } from "../../connectors/lib/grant-runtime";
 import { BATCH, deleteOneByOne, type BatchResult, full } from "../batch";
+import { queueOrganizationOfErasedMember } from "./organization-of-erased-member";
 import { forgetMessengerCredentials } from "../../messenger/lib/forget";
 import { FETCH_TIMEOUT_SHORT_MS, fetchWithDeadline } from "../../lib/fetch-timeout";
 import { gdprLogger } from "../../lib/logger";
@@ -511,6 +512,14 @@ export const deleteUserIdentity = internalMutation
             context.db,
             skillRatings.map((rating) => rating.skillId),
             userId,
+        );
+
+        // An organization this person was a member of may have no member left: it goes too, unless something else is its future
+        // (`organization-of-erased-member.ts`). Queued before the member rows go, so a stop in between leaves the rows to queue it from.
+        await Promise.all(
+            [...new Set(identity.members.map((member) => member.organizationId))].map(
+                async (organizationId) => await queueOrganizationOfErasedMember(organizationId, userId),
+            ),
         );
 
         // Sequential, one table at a time: every delete fires the audit triggers.

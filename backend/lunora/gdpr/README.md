@@ -247,6 +247,16 @@ const status = await ctx.runQuery(api.gdpr.functions.getDeletionStatus, {});
 
 **Important:** Deletion is immediate and irreversible. Users must type "DELETE" to confirm.
 
+**An organization the person was the last member of** goes with them, unless something else is its future
+(`gdpr/steps/organization-of-erased-member.ts`, queued by `deleteUserIdentity` for each organization the person was a member of, before
+their member rows go). It stays, and the log names only its id and a code, while another member is in it (`has_member`), an
+invitation that is pending or accepted has not run out (`open_invitation`, looked at again after it does), an active person of its directory
+or a connected directory or an open domain may still join (`pending_joiner`), a Team plan still bills (`live_subscription`: five more looks over about two days, then a
+warning), or its row cannot be put back (`unreadable_row`). It is done in two steps, so that the row is saved before it is deleted: the second
+deletes it and reads members and plans again from the primary, and somebody who appeared in between puts it back unchanged. Only then the same jobs as for an organization's deletion run
+(`auth/organization-erasure.ts`). What a former member filed under it (chats, projects, prompts) stays theirs and open to them, as after any
+organization's deletion.
+
 ### Consent Management
 
 **Implementation:** Integration with `c15t` library
