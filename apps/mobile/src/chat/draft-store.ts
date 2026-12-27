@@ -16,6 +16,8 @@ export interface DraftStore {
     restart: (text: string) => void;
     set: (update: string | ((current: string) => string)) => void;
     subscribe: (listener: () => void) => () => void;
+    /** Tells the listeners again, with the text as it is: what keeps the box has to look at it again (words left out of what was kept are in it once more). */
+    touch: () => void;
 }
 
 export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => {
@@ -68,6 +70,7 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
                 listeners.delete(listener);
             };
         },
+        touch: () => write(value),
     };
 };
 

@@ -143,6 +143,9 @@ const isHeldIn = (box: string, words: string): boolean => withoutParagraph(box, 
 /** `box` with what was sent taken off its front, when it is still there: what was typed after it stays. Otherwise the box as it is. */
 export const withoutSentPrefix = (box: string, sent: string): string => (box.startsWith(sent) ? box.slice(sent.length).trimStart() : box);
 
+/** `box` with `words` taken out: where they stand as a paragraph of their own, else off its front. What is around them stays. */
+export const withoutAddedWords = (box: string, words: string): string => withoutParagraph(box, words) ?? withoutSentPrefix(box.trimStart(), words);
+
 /** `words` as a paragraph after `current` (or alone, when there is none). */
 export const appendParagraph = (current: string | undefined, words: string): string => (current === undefined || current === "" ? words : `${current}${BREAK}${words}`);
 
@@ -293,6 +296,11 @@ export const createSteerWords = (newId: () => string) => {
         return { reasons: returned.map((steer) => steer.reason ?? "failed"), text: [joined(all), rest].filter((part) => part.trim() !== "").join("\n\n") };
     };
 
+    /** The words that came back and that nobody wants any more are forgotten, ids included. */
+    const discardReturned = (threadId: string): void => {
+        setSteers(threadId, (current) => current.filter((steer) => steer.state !== "returned"));
+    };
+
     /**
      * Sends words into the thread's turn and keeps what became of them: taken (their call is waited for), the turn is over (the caller sends them the ordinary way),
      * or refused (kept under their id when they may be in the turn). The caller drops or gives back the steer by `steerId` once it has put its screen right.
@@ -309,7 +317,8 @@ export const createSteerWords = (newId: () => string) => {
         // An earlier try of these words was never answered: an answer that does not read the first try says nothing of it.
         const tried = hasAttempt(threadId, words);
         const steerId = begin(threadId, words);
-        const result = await send({ requestId: requestId(threadId, words), steer: true, text: words, threadId });
+        // A send that throws says nothing of whether the backend took the words: it reads as a lost answer, so the words keep their id and the steer is not left `sending`.
+        const result = await send({ requestId: requestId(threadId, words), steer: true, text: words, threadId }).catch((): HostSendResult => ({ error: "unreachable", ok: false }));
 
         if (result.ok) {
             settle(threadId, words);
@@ -349,6 +358,7 @@ export const createSteerWords = (newId: () => string) => {
             steers = {};
             notify();
         },
+        discardReturned,
         drop,
         forgetOthers,
         giveBack,
