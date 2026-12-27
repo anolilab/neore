@@ -381,17 +381,18 @@ export const getPullRequestFileText = authAction
             return { file: await readFileAtHead({ changedFiles, readComparison: driver.readComparison }, request, args, args) };
         });
 
-        if (outcome.status === "ok" && "reason" in outcome.file) {
-            const { reason } = outcome.file;
+        if (outcome.status !== "ok") {
+            ctx.log.event("source_control.get_file_text", { status: outcome.status });
 
-            ctx.log.event("source_control.get_file_text", { reason, status: "refused" });
-
-            return { reason, status: "refused" as const };
+            return outcome;
         }
 
-        ctx.log.event("source_control.get_file_text", { status: outcome.status });
+        const { file } = outcome;
+        const answer = "reason" in file ? { reason: file.reason, status: "refused" as const } : { status: "ok" as const, text: file.text };
 
-        return outcome.status === "ok" ? { status: outcome.status, text: outcome.file.text } : outcome;
+        ctx.log.event("source_control.get_file_text", { ...("reason" in file && { reason: file.reason }), status: answer.status });
+
+        return answer;
     });
 
 export const getPullRequestChecks = authAction
