@@ -231,6 +231,20 @@ describe("saving an edited MCP server", () => {
         expect(calls.success).not.toHaveBeenCalled();
     });
 
+    it("treats a save answered with nothing as saved", async () => {
+        const user = userEvent.setup();
+
+        calls.save.mockResolvedValueOnce(null as never);
+        await openEditor(user);
+        await typeUrl(user, "https://other.example/mcp");
+        await user.click(screen.getByRole("button", { name: "Update Server" }));
+
+        await waitFor(() => {
+            expect(calls.success).toHaveBeenCalledWith("MCP server updated");
+        });
+        expect(calls.error).not.toHaveBeenCalled();
+    });
+
     it("saves an unrelated edit of an older entry whose saved address already carries a login", async () => {
         const user = userEvent.setup();
 

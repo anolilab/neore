@@ -301,9 +301,11 @@ const MCPSettings: FC = () => {
                 updatedServers[editingIndex] = serverData;
             }
 
-            const { endedAllows } = await updateAIUserPreferences({
+            const result = await updateAIUserPreferences({
                 mcpServers: updatedServers,
             });
+            // A backend not yet deployed answers nothing: the save went through all the same.
+            const endedAllows = result?.endedAllows ?? [];
 
             // Stays until it is closed: a later run that goes without one of these tools does not say so.
             if (previous && endedAllows.length > 0) {

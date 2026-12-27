@@ -564,7 +564,7 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
 
     const overrides = (await context.runQuery(internal.chat.tool_permissions.getToolPermissionsQuery, { userId: user._id })) as ToolPermissionOverrides;
     // An app's call runs under the mode the model would get, so the proxy is no way around it. The person's own choice decides before
-    // anything connects; without one the server's annotations do, and a tool the server does not list resolves as unannotated, `ask`.
+    // anything connects; without one the server's annotations do. A tool the server does not list is refused below, before anything runs.
     const descriptorOf = await serverToolDescriptors(serverConfig);
     const descriptor = descriptorOf(toolName);
     const chosen = isToolPermissionMode(storedToolMode(overrides, descriptor.key))
@@ -582,11 +582,12 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
         const outcome = await withServerClient(serverConfig, async (client) => {
             const listed = await readListedTool(client, toolName);
 
-            if (listed && !isMcpToolVisibleTo("app", listed)) {
+            // A tool not found in the listing (not listed, or past the pages read) has no visibility to judge, so it is refused, never run on a grant.
+            if (!listed || !isMcpToolVisibleTo("app", listed)) {
                 return { refused: `${serverConfig.name} does not offer tool "${toolName}" to its app` };
             }
 
-            const annotations = listed && (listed.annotations ?? {});
+            const annotations = listed.annotations ?? {};
 
             if (access === "read_only" && !toolOfferedAt(access, annotations)) {
                 return { refused: `Tool "${toolName}" can change data, and your teammate's access to ${serverConfig.name} is read only` };

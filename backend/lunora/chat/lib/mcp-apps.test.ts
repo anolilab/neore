@@ -155,6 +155,7 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => {
                     tools: [
                         { annotations: { readOnlyHint: true }, inputSchema: { type: "object" }, name: "search" },
                         { inputSchema: { type: "object" }, name: "create_page" },
+                        { inputSchema: { type: "object" }, name: "send_email" },
                         { _meta: { ui: { visibility: ["model"] } }, annotations: { readOnlyHint: true }, inputSchema: { type: "object" }, name: "chat_only" },
                     ],
                 };
@@ -524,6 +525,16 @@ describe("MCP Apps proxy with an OAuth grant", () => {
         state.overrides = { "connector:notion:chat_only": "auto" };
 
         const response = await callMCPToolFromAppHttpAction(context, post({ arguments: {}, serverName: "Notion", toolName: "chat_only" }));
+
+        expect(response.status).toBe(403);
+        await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("does not offer") });
+    });
+
+    it("refuses a tool its server does not list, also one that is always allowed", async () => {
+        oauthConfig("fresh");
+        state.overrides = { "connector:notion:ghost": "auto" };
+
+        const response = await callMCPToolFromAppHttpAction(context, post({ arguments: {}, serverName: "Notion", toolName: "ghost" }));
 
         expect(response.status).toBe(403);
         await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("does not offer") });

@@ -278,7 +278,11 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
             throw new LunoraError("BAD_REQUEST", `Put credentials in a header, not in the address of an MCP server: ${credentialed.join(", ")}`);
         }
 
-        const following = await columnsFollowingServers({ ...settings, ...toStore } as Partial<Doc<"aiUserPreferences">>, servers);
+        const following = await columnsFollowingServers(
+            { ...settings, ...toStore } as Partial<Doc<"aiUserPreferences">>,
+            servers,
+            (settings as { mcpServers?: { name: string; url: string }[] } | null)?.mcpServers,
+        );
 
         Object.assign(toStore, following.columns);
         ({ endedAllows } = following);
