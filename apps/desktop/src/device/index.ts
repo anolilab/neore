@@ -41,7 +41,6 @@ import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
 import { openPreviewWindow } from "../acp/preview/window";
-import type { Spawner } from "../acp/process";
 import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
 import type { AgentQuotas } from "../acp/quota";
@@ -1133,13 +1132,6 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
      */
     const requireSetup = (): WorktreeSetup => {
         const userData = app.getPath("userData");
-        // Made with the first run: the approvals are read and dropped without the native module.
-        let spawner: Spawner | undefined;
-        const spawn: Spawner = (plan, key) => {
-            spawner ??= agentSpawner(loadAgentRuns());
-
-            return spawner(plan, key);
-        };
 
         state.setup ??= new WorktreeSetup({
             approvals: new SetupApprovals(path.join(userData, "acp-setup-approvals.json")),
@@ -1148,7 +1140,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             logDirectory: path.join(userData, "worktree-setup"),
             runs: { begin: beginRun, cancel: (id) => cloneRuns.cancel(id), end: (id) => cloneRuns.end(id) },
             // No kept `sudo` password: the script is the repository's, not an agent the person is watching.
-            spawn,
+            // Made at a run, not now: the approvals are read and dropped without the native module.
+            spawn: (plan, key) => agentSpawner(loadAgentRuns())(plan, key),
         });
 
         return state.setup;
