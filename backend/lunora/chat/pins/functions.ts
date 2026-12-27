@@ -421,7 +421,7 @@ export const PENDING_RESTORE_WORST = 1 + 2 * PENDING_RESTORE_BATCH;
  * gone, and a dispatch that repeats the restore changes nothing.
  */
 export const dispatchPendingPinRestores = async (context: MutationCtx): Promise<void> => {
-    const now = Date.now();
+    const { now } = context;
     const { page } = await context.db.pendingPinRestores.findMany({
         consistency: "primary",
         limit: PENDING_RESTORE_BATCH,
@@ -478,7 +478,7 @@ export const dropRoutesWithoutPins = async (
 
     // A guest merge is moving this account's pins, and the route it has not transferred yet is still the only way to find them: none is
     // taken until the merge ends. An erasure is not waited for: its drain removes every route, and a refused write takes back its own.
-    if ((await isAccountMoving(context, userId, Date.now())) && !(await isErasing(context, userId))) {
+    if ((await isAccountMoving(context, userId, context.now)) && !(await isErasing(context, userId))) {
         await scheduleRouteCleanup(context, threadId, userId, { delayMs: PIN_WRITE_LEASE_MS, survivesRollback: refusal });
 
         return;
@@ -585,7 +585,7 @@ export const finishRouteCleanup = async (context: MutationCtx, threadId: Id<"thr
 
         // The route still names this shard, which no longer holds the thread: the owner's merge has cleared it but not yet re-pointed the
         // route. Wait for that merge and try again; once it has ended, nothing more is due here.
-        if (await isAccountMoving(context, movedTo, Date.now())) {
+        if (await isAccountMoving(context, movedTo, context.now)) {
             await runAfterOnShard(context.scheduler, PIN_WRITE_LEASE_MS, internal.chat.pins.functions.finishPinRouteCleanup, { threadId, userId }, movedTo);
         }
 
@@ -602,7 +602,7 @@ export const finishRouteCleanup = async (context: MutationCtx, threadId: Id<"thr
     // The thread's owner is merging: the thread and its pins are moving to another shard, and this shard's view is partial until the
     // merge ends. The merge re-points the route to the new owner, so the pass waits and runs on the route's owner, which holds the thread
     // by then. It does not return here, since no further pass would ever run.
-    if (thread.userId !== undefined && (await isAccountMoving(context, thread.userId, Date.now()))) {
+    if (thread.userId !== undefined && (await isAccountMoving(context, thread.userId, context.now))) {
         await runAfterOnShard(context.scheduler, PIN_WRITE_LEASE_MS, internal.chat.pins.functions.finishPinRouteCleanup, { threadId, userId }, routeOwner);
 
         return;
