@@ -411,3 +411,26 @@ select {
     gap: 4px;
     margin: 8px 0;
 }
+
+/* A command or a file an agent wrote: its own direction, so a right-to-left letter cannot reorder the words around it. */
+.isolated {
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+
+/* A character nobody would see, written out where it stands. Inverse colors, so it cannot be read as part of the text. */
+.unseen {
+    background: var(--warn-fg);
+    color: var(--warn-bg);
+    border-radius: 3px;
+    padding: 0 3px;
+    font-size: 0.85em;
+    white-space: nowrap;
+}
+
+/* Explained by what is around it (a joiner inside a word): shown, and not an alarm. */
+.unseen.quiet {
+    background: transparent;
+    color: var(--muted);
+    outline: 1px dotted var(--muted);
+}
