@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+
+import type { UsageDayModel } from "./usage-series";
+import { buildSeries, makerKeyOf, niceCeiling, stackHeights } from "./usage-series";
+
+const row = (overrides: Partial<UsageDayModel> = {}): UsageDayModel => {
+    return { completionTokens: 10, costMicrodollars: 1000, date: "2026-12-10", modelId: "anthropic/claude-a", promptTokens: 90, requestCount: 1, ...overrides };
+};
+
+const resolve = (id: string) => (id === "x/known" ? { maker: "Google", name: "Known" } : {});
+
+describe("makerKeyOf", () => {
+    it("takes the catalogue's maker first, then the id's own prefix, and groups the rest", () => {
+        expect(makerKeyOf("x/known", { maker: "Google" })).toBe("google");
+        expect(makerKeyOf("openai/gpt-5", {})).toBe("openai");
+        expect(makerKeyOf("moonshotai/kimi", {})).toBe("other");
+        expect(makerKeyOf("no-slash", {})).toBe("other");
+    });
+
+    it("matches the maker's name however it is written", () => {
+        expect(makerKeyOf("a/b", { maker: "xAI" })).toBe("xai");
+        expect(makerKeyOf("a/b", { maker: "Open AI" })).toBe("openai");
+    });
+});
+
+describe("buildSeries", () => {
+    const rows = [
+        row({ costMicrodollars: 3000, date: "2026-12-09" }),
+        row({ costMicrodollars: 1000, date: "2026-12-10", modelId: "openai/gpt-5", requestCount: 2 }),
+        row({ costMicrodollars: 500, date: "2026-12-10", modelId: "moonshotai/kimi" }),
+        row({ costMicrodollars: 250, date: "2026-12-11", modelId: "x/known" }),
+    ];
+
+    it("counts every row once: the total is the sum of the rows, whatever the window", () => {
+        for (const days of [7, 30, 90]) {
+            const series = buildSeries(rows, { days, metric: "cost", resolve, today: "2026-12-11" });
+
+            expect(series.total).toBe(4750);
+            expect(series.totals.reduce((sum, value) => sum + value, 0)).toBe(4750);
+            expect(series.requests).toBe(5);
+            expect(series.makers.reduce((sum, maker) => sum + maker.value, 0)).toBe(4750);
+            expect(series.models.reduce((sum, model) => sum + model.value, 0)).toBe(4750);
+        }
+    });
+
+    it("keeps each maker's colour whatever the window and the metric", () => {
+        const tokenOf = (days: number, metric: "cost" | "tokens") =>
+            Object.fromEntries(buildSeries(rows, { days, metric, resolve, today: "2026-12-11" }).makers.map((maker) => [maker.key, maker.token]));
+
+        expect(tokenOf(7, "cost")).toEqual(tokenOf(90, "tokens"));
+        expect(tokenOf(7, "cost")).toMatchObject({ anthropic: "--chart-2", google: "--chart-3", openai: "--chart-1" });
+    });
+
+    it("draws every day of the window, with the empty ones at zero", () => {
+        const series = buildSeries(rows, { days: 7, metric: "cost", resolve, today: "2026-12-11" });
+
+        expect(series.days).toEqual(["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]);
+        expect(series.totals).toEqual([0, 0, 0, 0, 3000, 1500, 250]);
+    });
+
+    it("adds the older, partial date only when it has usage", () => {
+        const early = buildSeries([row({ date: "2026-12-04" })], { days: 7, metric: "cost", resolve, today: "2026-12-11" });
+
+        expect(early.days[0]).toBe("2026-12-04");
+        expect(early.days).toHaveLength(8);
+        expect(buildSeries([], { days: 7, metric: "cost", resolve, today: "2026-12-11" }).days).toHaveLength(7);
+    });
+
+    it("widens the axis for a row outside the window instead of dropping it", () => {
+        const series = buildSeries([row({ date: "2026-12-12" }), row({ date: "2026-11-01" })], { days: 7, metric: "cost", resolve, today: "2026-12-11" });
+
+        expect(series.total).toBe(2000);
+        expect(series.days[0]).toBe("2026-11-01");
+        expect(series.days.at(-1)).toBe("2026-12-12");
+    });
+
+    it("stacks the makers in a fixed order and lists them by size", () => {
+        const series = buildSeries(rows, { days: 7, metric: "cost", resolve, today: "2026-12-11" });
+
+        expect(series.stack.map((band) => band.key)).toEqual(["anthropic", "openai", "google", "other"]);
+        expect(series.makers.map((maker) => maker.key)).toEqual(["anthropic", "openai", "other", "google"]);
+        expect(series.makers[0]?.share).toBeCloseTo(3000 / 4750);
+    });
+
+    it("measures tokens as input plus output, and names the models", () => {
+        const series = buildSeries(rows, { days: 7, metric: "tokens", resolve, today: "2026-12-11" });
+
+        expect(series.total).toBe(400);
+        expect(series.models.find((model) => model.id === "x/known")).toMatchObject({ cost: 250, name: "Known", tokens: 100 });
+    });
+
+    it("is empty and zero without rows", () => {
+        expect(buildSeries([], { days: 30, metric: "cost", resolve, today: "2026-12-11" })).toMatchObject({ empty: true, makers: [], total: 0 });
+    });
+});
+
+describe("stackHeights", () => {
+    const series = buildSeries([row({ costMicrodollars: 300 }), row({ costMicrodollars: 100, modelId: "openai/gpt-5" })], {
+        days: 1,
+        metric: "cost",
+        resolve,
+        today: "2026-12-10",
+    });
+
+    it("stacks to the whole height in share mode", () => {
+        const bands = stackHeights(series, "share", 1);
+
+        expect(bands[0]?.lower.at(-1)).toBe(0);
+        expect(bands[0]?.upper.at(-1)).toBeCloseTo(0.75);
+        expect(bands[1]?.lower.at(-1)).toBeCloseTo(0.75);
+        expect(bands[1]?.upper.at(-1)).toBe(1);
+    });
+
+    it("measures against the ceiling in amount mode, and leaves an empty day flat", () => {
+        const bands = stackHeights(series, "amount", 800);
+
+        expect(bands[1]?.upper.at(-1)).toBeCloseTo(0.5);
+        expect(stackHeights(buildSeries([], { days: 1, metric: "cost", resolve, today: "2026-12-10" }), "share", 1)).toEqual([]);
+    });
+});
+
+describe("niceCeiling", () => {
+    it.each([
+        [0, 1],
+        [0.7, 1],
+        [1.1, 2],
+        [4.2, 5],
+        [5.1, 10],
+        [230, 500],
+        [1000, 1000],
+    ])("rounds %d up to %d", (value, expected) => {
+        expect(niceCeiling(value)).toBe(expected);
+    });
+});

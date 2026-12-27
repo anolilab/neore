@@ -28,6 +28,7 @@ import {
     WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { FC } from "react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -264,6 +265,9 @@ const UsageSettings: FC = () => {
                 <div>
                     <Heading className="text-[15px] font-semibold">{t`Usage & Cost`}</Heading>
                     <p className="text-muted-foreground text-sm">{t`Track your LLM token usage, cost, and set budget alerts`}</p>
+                    <Link className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-4" to="/usage">
+                        {t`See your usage over time`}
+                    </Link>
                 </div>
 
                 <span className="sr-only" id={periodLabelId}>

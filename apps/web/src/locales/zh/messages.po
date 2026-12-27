@@ -618,6 +618,11 @@ msgstr "{0, plural, other {添加 # 个已关闭的服务器}}"
 msgid "{0, plural, one {Comparing # model} other {Comparing # models}}"
 msgstr "{0, plural, other {正在对比 # 个模型}}"
 
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-summary.tsx
+msgid "{0, plural, one {in # request} other {in # requests}}"
+msgstr "{0, plural, other {共#次请求}}"
+
 #. placeholder {0}: kept.length
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "{0, plural, one {Save # memory} other {Save # memories}}"
@@ -644,6 +649,11 @@ msgstr "{0, plural, other {再显示 # 条结果}}"
 #: src/features/chat/thread/widgets/video-search-results.tsx
 msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, other {再显示 # 个视频}}"
+
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-summary.tsx
+msgid "{0, plural, one {tokens in # request} other {tokens in # requests}}"
+msgstr "{0, plural, other {共#次请求中的令牌}}"
 
 #. placeholder {0}: threadIds.length
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
@@ -1004,6 +1014,12 @@ msgstr "共 {3} 个：{0} 个已评分 · {1} 个出错 · {2} 个已跳过"
 msgid "{0} times"
 msgstr "{0} 次"
 
+#. placeholder {0}: formatDay(firstDay(rows) ?? today, locale)
+#. placeholder {1}: formatDay(today, locale)
+#: src/features/usage/components/usage-page.tsx
+msgid "{0} to {1}"
+msgstr "{0}至{1}"
+
 #. placeholder {0}: progress.needsReview
 #: src/features/tasks/components/goal-list.tsx
 msgid "{0} to review"
@@ -1064,6 +1080,11 @@ msgstr "{0}，{1} 位参与者。其参与者将作为技能一并包含。"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}，身份为 {1}"
+
+#. placeholder {0}: model.name
+#: src/features/usage/components/usage-models.tsx
+msgid "{0}: share of the total"
+msgstr "{0}：占总量的比例"
 
 #. placeholder {0}: formatTokenCount(usedTokens, i18n.locale)
 #. placeholder {1}: formatTokenCount(contextWindow, i18n.locale)
@@ -1343,6 +1364,10 @@ msgstr "{count, plural, other {另有 # 个项目保留：无法显示其名称�
 #: src/features/chat/thread/composer-references-button.tsx
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, other {已附加 #/{maxReferenceImages} 张参考图}}"
+
+#: src/features/usage/components/usage-summary.tsx
+msgid "{count, plural, one {# request} other {# requests}}"
+msgstr "{count, plural, other {#次请求}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
@@ -2155,6 +2180,10 @@ msgstr "{pages, plural, other {# 页}}"
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{percent} used"
 msgstr "已使用 {percent}"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "{period} days"
+msgstr "{period}天"
 
 #: src/features/workflow/components/nodes/pool-select.tsx
 msgid "{pool} (one at a time)"
@@ -5455,6 +5484,7 @@ msgid "amoled"
 msgstr "amoled"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Amount"
 msgstr "金额"
 
@@ -7946,6 +7976,10 @@ msgstr "预算提醒已创建"
 msgid "Budget alert deleted"
 msgstr "预算提醒已删除"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Budget alerts"
+msgstr "预算提醒"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Budget Alerts"
@@ -10128,6 +10162,10 @@ msgstr "编程智能体"
 msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "编程智能体 — Claude Code 和 Codex 在一个窗口中"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Coding agents on your own computer are not in these figures."
+msgstr "你自己电脑上的编程智能体不计入这些数据。"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."
 msgstr "如果该设备上的桌面应用是最新版本，在其上运行的编程代理会在大约一分钟内停止。如果设备处于离线状态，它们会继续运行，直到设备重新连接。"
@@ -11929,6 +11967,7 @@ msgstr "圆角半径"
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Cost"
 msgstr "费用"
@@ -11949,6 +11988,10 @@ msgstr "按模型统计费用"
 #: src/features/evals/components/run-dialog.tsx
 msgid "Cost cap (USD)"
 msgstr "费用上限（美元）"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Cost per day by maker, {count, plural, one {# day} other {# days}}"
+msgstr "按提供商统计的每日费用，{count, plural, other {#天}}"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
 #: src/features/chat/host/host-composer.tsx
@@ -12446,6 +12489,10 @@ msgstr "无法加载你保存的选择，因此在重新读取前“跳过”和
 #: src/features/tasks/components/draft-task-dialog.tsx
 msgid "Could not load your tasks and goals."
 msgstr "无法加载你的任务和目标。"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "Could not load your usage."
+msgstr "无法加载你的用量。"
 
 #: src/features/chat/core/hooks/use-link-project.ts
 msgid "Could not look for a project with {shown}. The chat starts outside a project."
@@ -13677,6 +13724,7 @@ msgstr "日期和时间"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Day"
 msgstr "日期"
 
@@ -21744,6 +21792,10 @@ msgstr "{0} 与其他{1}模型相比如何？"
 #~ msgid "How does smart routing work?"
 #~ msgstr "智能路由如何工作？"
 
+#: src/features/usage/components/usage-chart.tsx
+msgid "How each day splits between makers"
+msgstr "每天的费用如何在各提供商之间分配"
+
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 #: src/features/marketing/search-pages/compare-page.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
@@ -27329,6 +27381,7 @@ msgstr "模型：OpenAI Whisper"
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/usage/components/usage-models.tsx
 msgid "Models"
 msgstr "模型"
 
@@ -30246,6 +30299,10 @@ msgstr "没有任何对话被归档，请重试。"
 msgid "Nothing was posted. Try again in a moment."
 msgstr "未发布任何内容。请稍后重试。"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Nothing yet"
+msgstr "暂无数据"
+
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
 msgstr "不收费。导入包含在免费方案中，每天有 20 条消息。Pro 每月 $20，有 1,000 条消息和全部模型。"
@@ -32041,6 +32098,7 @@ msgstr "原始系统提示词"
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/settings/components/chat/models-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Other"
 msgstr "其他"
 
@@ -32063,6 +32121,10 @@ msgstr "此仓库中已暂存了其他文件。"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other image models"
 msgstr "其他图像模型"
+
+#: src/features/usage/components/usage-models.tsx
+msgid "Other models"
+msgstr "其他模型"
 
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 msgid "Other models with a nickname"
@@ -32808,6 +32870,7 @@ msgid "Performance Reviewer"
 msgstr "性能审查员"
 
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Period"
 msgstr "期间"
@@ -38478,6 +38541,10 @@ msgstr "查看新功能 →"
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "查看你的 AI 工具在电脑上保存了哪些技能，并把想要的导入你的账户。电脑在告知或发送任何内容之前都会先询问你，并且不会更改电脑上的任何内容。"
 
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "See your usage over time"
+msgstr "查看你的用量变化"
+
 #: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Seed"
@@ -39360,6 +39427,7 @@ msgid "share"
 msgstr "共享"
 
 #: src/features/pages/components/page-view.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Share"
 msgstr "分享"
 
@@ -39763,6 +39831,10 @@ msgstr "显示提示词"
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "显示密钥"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Show the split as"
+msgstr "拆分显示为"
 
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
@@ -46016,7 +46088,7 @@ msgstr "裁剪后的视频超过 {0} MB。请选择更短的范围。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The turn could not take your message, so it runs next as a message."
-msgstr ""
+msgstr "该轮对话无法接收你的消息，因此它将作为单独的消息接着运行。"
 
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "The two passcodes do not match."
@@ -47441,9 +47513,18 @@ msgstr "此消息超过 {limit} 个字符的上限。请缩短它，或将其作
 msgid "This message is over the limit of {limit} characters. Shorten it."
 msgstr "此消息超过 {limit} 个字符的上限。请缩短它。"
 
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "This message is still being sent. Wait a moment, then try again."
+msgstr "这条消息仍在发送中。请稍等片刻再试。"
+
 #: src/features/chat/thread/copy-prompt-link-action.tsx
 msgid "This message is too long to copy as a prompt link."
 msgstr "此消息过长，无法复制为提示词链接。"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
+msgstr "这条消息已发送过一次，之后又有改动。请先查看聊天记录，再作为新消息重新发送。"
 
 #: src/features/chat/host/host-send-errors.ts
 msgid "This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message."
@@ -48272,8 +48353,13 @@ msgstr "令牌。请立即复制：它只显示一次。"
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Tokens"
 msgstr "Token"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Tokens per day by maker, {count, plural, one {# day} other {# days}}"
+msgstr "按提供商统计的每日令牌，{count, plural, other {#天}}"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Tokens used on your own endpoint are not charged as credits. Daily message limits still apply."
@@ -48574,6 +48660,7 @@ msgid "Toronto"
 msgstr "多伦多"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Total"
 msgstr "总计"
 
@@ -48886,6 +48973,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/sharing-history/components/history-list.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/features/vault/components/site-logins.tsx
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
@@ -50058,6 +50146,7 @@ msgstr "美国"
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/usage/components/usage-page.tsx
 msgid "Usage"
 msgstr "用量"
 
@@ -50217,6 +50306,10 @@ msgstr "使用身份验证器应用"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
 msgstr "使用最新文本"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Use the left and right arrow keys to move between days."
+msgstr "用左右方向键在各天之间移动。"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"
@@ -52692,7 +52785,7 @@ msgstr "你（另一个标签页）"
 
 #: src/features/chat/thread/host-steer-divider.tsx
 msgid "You added to the turn"
-msgstr ""
+msgstr "你已向该轮对话添加内容"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "You are a helpful assistant that summarizes emails..."
@@ -53577,11 +53670,11 @@ msgstr "你的消息正在等待此对话的所有者。在对方发送之前不
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Your message was added to the turn."
-msgstr ""
+msgstr "你的消息已添加到该轮对话。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Your message was not added to the turn."
-msgstr ""
+msgstr "你的消息未能添加到该轮对话。"
 
 #: src/features/chat/thread/message-author.tsx
 msgid "Your message:"
@@ -53955,6 +54048,10 @@ msgstr "你未保存的版本"
 msgid "Your unsent drafts are gone from this browser. Your chats are safe in your account."
 msgstr "未发送的草稿已从此浏览器中清除。你的聊天安全保存在账户中。"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Your usage shows here after your first reply in this period."
+msgstr "在这段时间内的首次回复之后，你的用量会显示在这里。"
+
 #: src/features/workflow/components/run/run-step.tsx
 msgid "Your version of the result"
 msgstr "你的结果版本"
@@ -54091,11 +54188,3 @@ msgstr "苏黎世"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ 分数"
-
-#: src/features/chat/core/context/chat-context.tsx
-msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
-msgstr "这条消息已发送过一次，之后又有改动。请先查看聊天记录，再作为新消息重新发送。"
-
-#: src/features/chat/core/context/chat-context.tsx
-msgid "This message is still being sent. Wait a moment, then try again."
-msgstr "这条消息仍在发送中。请稍等片刻再试。"

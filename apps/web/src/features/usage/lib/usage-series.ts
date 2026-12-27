@@ -1,0 +1,224 @@
+import { addDays } from "@/features/settings/lib/usage-activity";
+
+import { filled } from "./filled";
+
+export type UsageMetric = "cost" | "tokens";
+
+/** One UTC day of one model's usage, as `getMyUsageByDay` answers it. */
+export interface UsageDayModel {
+    completionTokens: number;
+    costMicrodollars: number;
+    date: string;
+    modelId: string;
+    promptTokens: number;
+    requestCount: number;
+}
+
+export interface ModelInfo {
+    /** The maker's display name, when the catalogue knows the model. */
+    maker?: string;
+    /** The model's display name, when the catalogue knows it. */
+    name?: string;
+}
+
+export type ResolveModel = (modelId: string) => ModelInfo;
+
+/**
+ * The makers that have a colour of their own, in the order their bands are stacked (first at the foot). A maker keeps
+ * its colour whatever the period or the person's other usage; every other maker is grouped as "other", in grey.
+ */
+export const MAKERS = [
+    { key: "anthropic", label: "Anthropic", token: "--chart-2" },
+    { key: "openai", label: "OpenAI", token: "--chart-1" },
+    { key: "google", label: "Google", token: "--chart-3" },
+    { key: "xai", label: "xAI", token: "--chart-4" },
+] as const;
+
+export const OTHER_KEY = "other";
+export const OTHER_TOKEN = "--muted-foreground";
+
+export type MakerKey = (typeof MAKERS)[number]["key"] | typeof OTHER_KEY;
+
+export interface MakerSummary {
+    key: MakerKey;
+    /** `undefined` for "other", which the page names in the person's language. */
+    label: string | undefined;
+    requests: number;
+    share: number;
+    token: string;
+    value: number;
+}
+
+export interface ModelSummary {
+    cost: number;
+    id: string;
+    makerKey: MakerKey;
+    name: string;
+    requests: number;
+    share: number;
+    token: string;
+    tokens: number;
+    value: number;
+}
+
+export interface StackBand {
+    key: MakerKey;
+    token: string;
+    /** One value per day of `days`. */
+    values: number[];
+}
+
+export interface UsageSeries {
+    /** Every UTC day from the first to the last, oldest first, including days without usage. */
+    days: string[];
+    empty: boolean;
+    makers: MakerSummary[];
+    models: ModelSummary[];
+    requests: number;
+    /** The bands in stacking order, foot first; only makers with usage in the window. */
+    stack: StackBand[];
+    total: number;
+    /** The sum of every maker's value, per day. */
+    totals: number[];
+}
+
+const valueOf = (row: UsageDayModel, metric: UsageMetric): number => (metric === "cost" ? row.costMicrodollars : row.promptTokens + row.completionTokens);
+
+const byText = (a: string, b: string): number => a.localeCompare(b);
+
+const normalise = (value: string): string => value.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
+
+/** The maker a model belongs to: its catalogue entry's, else the part of its id before the first slash. */
+export const makerKeyOf = (modelId: string, info: ModelInfo): MakerKey => {
+    const key = normalise(info.maker ?? modelId.split("/", 1)[0] ?? "");
+
+    return MAKERS.find((maker) => maker.key === key)?.key ?? OTHER_KEY;
+};
+
+const makerMeta = (key: MakerKey): { label: string | undefined; token: string } => {
+    const maker = MAKERS.find((entry) => entry.key === key);
+
+    return { label: maker?.label, token: maker?.token ?? OTHER_TOKEN };
+};
+
+const STACK_ORDER: MakerKey[] = [...MAKERS.map((maker) => maker.key), OTHER_KEY];
+
+/**
+ * The first and last day of the chart. The gateway's window is a rolling `days` times 24 hours, so it reaches into
+ * `days + 1` UTC dates, the oldest only in part; that date is drawn only when it has usage. A date outside the window
+ * (a clock that is off) widens the axis rather than being left out of the total.
+ */
+const axisOf = (rows: UsageDayModel[], today: string, days: number): string[] => {
+    const dates = rows.map((row) => row.date).toSorted(byText);
+    const earliest = addDays(today, -days);
+    const startsEarly = dates.some((date) => date <= earliest);
+    const first = [startsEarly ? earliest : addDays(today, -(days - 1)), dates[0] ?? today].toSorted(byText)[0] ?? today;
+    const last = [today, dates.at(-1) ?? today].toSorted(byText).at(-1) ?? today;
+    const axis: string[] = [];
+
+    for (let day = first; day <= last; day = addDays(day, 1)) {
+        axis.push(day);
+    }
+
+    return axis;
+};
+
+/** Everything the page draws, from the gateway's rows. Every row is counted once, so the total equals the sum of the rows. */
+export const buildSeries = (rows: UsageDayModel[], options: { days: number; metric: UsageMetric; resolve: ResolveModel; today: string }): UsageSeries => {
+    const { days, metric, resolve, today } = options;
+    const axis = axisOf(rows, today, days);
+    const index = new Map(axis.map((day, position) => [day, position]));
+    const perMaker = new Map<MakerKey, { requests: number; values: number[] }>();
+    const perModel = new Map<string, { cost: number; requests: number; tokens: number }>();
+
+    for (const row of rows) {
+        const key = makerKeyOf(row.modelId, resolve(row.modelId));
+        const maker = perMaker.get(key) ?? { requests: 0, values: filled(axis.length, 0) };
+        const position = index.get(row.date) ?? 0;
+
+        maker.values[position] = (maker.values[position] ?? 0) + valueOf(row, metric);
+        maker.requests += row.requestCount;
+        perMaker.set(key, maker);
+
+        const model = perModel.get(row.modelId) ?? { cost: 0, requests: 0, tokens: 0 };
+
+        model.cost += row.costMicrodollars;
+        model.requests += row.requestCount;
+        model.tokens += row.promptTokens + row.completionTokens;
+        perModel.set(row.modelId, model);
+    }
+
+    const stack: StackBand[] = STACK_ORDER.filter((key) => perMaker.has(key)).map((key) => {
+        return { key, token: makerMeta(key).token, values: perMaker.get(key)?.values ?? [] };
+    });
+    const totals = axis.map((_day, position) => stack.reduce((sum, band) => sum + (band.values[position] ?? 0), 0));
+    const total = totals.reduce((sum, value) => sum + value, 0);
+    const share = (value: number): number => (total > 0 ? value / total : 0);
+    const makers: MakerSummary[] = stack
+        .map((band) => {
+            const value = band.values.reduce((sum, entry) => sum + entry, 0);
+
+            return { ...makerMeta(band.key), key: band.key, requests: perMaker.get(band.key)?.requests ?? 0, share: share(value), value };
+        })
+        .toSorted((a, b) => b.value - a.value);
+    const models: ModelSummary[] = [...perModel]
+        .map(([id, stats]) => {
+            const key = makerKeyOf(id, resolve(id));
+            const value = metric === "cost" ? stats.cost : stats.tokens;
+
+            return { ...stats, id, makerKey: key, name: resolve(id).name ?? id, share: share(value), token: makerMeta(key).token, value };
+        })
+        .toSorted((a, b) => b.value - a.value || a.id.localeCompare(b.id));
+
+    return {
+        days: axis,
+        empty: rows.length === 0,
+        makers,
+        models,
+        requests: rows.reduce((sum, row) => sum + row.requestCount, 0),
+        stack,
+        total,
+        totals,
+    };
+};
+
+/** The smallest 1, 2 or 5 times a power of ten that is at least `value`: a top for an axis that reads cleanly. */
+export const niceCeiling = (value: number): number => {
+    if (value <= 0) {
+        return 1;
+    }
+
+    const magnitude = 10 ** Math.floor(Math.log10(value));
+    const step = [1, 2, 5, 10].find((candidate) => candidate * magnitude >= value) ?? 10;
+
+    return step * magnitude;
+};
+
+/** Height of each band from `lower` to `upper` as 0 to 1, per day: against that day's total (share) or against `ceiling` (amount). */
+export const stackHeights = (
+    series: UsageSeries,
+    mode: "amount" | "share",
+    ceiling: number,
+): { key: MakerKey; lower: number[]; token: string; upper: number[] }[] => {
+    const running = series.days.map(() => 0);
+    const fraction = (value: number, day: number): number => {
+        const whole = mode === "share" ? (series.totals[day] ?? 0) : ceiling;
+
+        return whole > 0 ? value / whole : 0;
+    };
+
+    return series.stack.map((band) => {
+        const lower: number[] = [];
+        const upper: number[] = [];
+
+        for (const [day, value] of band.values.entries()) {
+            const base = running[day] ?? 0;
+
+            running[day] = base + value;
+            lower.push(fraction(base, day));
+            upper.push(fraction(base + value, day));
+        }
+
+        return { key: band.key, lower, token: band.token, upper };
+    });
+};

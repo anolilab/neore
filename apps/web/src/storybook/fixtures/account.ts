@@ -47,6 +47,11 @@ export const usageFixtures = (): LunoraFixture[] => {
             totalPromptTokens: 2_268_000,
             totalRequests: 374,
         }),
+        lunora(api.saas.usage_functions.getMyUsageByDay, (args) => {
+            const days = args.days ?? 30;
+
+            return { days, rows: usageByDayRows(days) };
+        }),
         lunora(api.saas.usage_functions.listMyNotificationRules, [
             {
                 action: "notify",
@@ -105,6 +110,43 @@ export const usageFixtures = (): LunoraFixture[] => {
             truncated: false,
         } as never),
     ];
+};
+
+/** What the usage page reads: cost and tokens per UTC day and model for the last `days` days, a few makers' worth. */
+export const usageByDayRows = (days: number): ReturnType<typeof usageByDayRow>[] => {
+    const models = [
+        { id: "anthropic/claude-opus-5.6", cost: 5200, tokens: 160_000, calls: 3 },
+        { id: "anthropic/claude-sonnet-5.6", cost: 2100, tokens: 190_000, calls: 6 },
+        { id: "openai/gpt-5", cost: 3300, tokens: 120_000, calls: 4 },
+        { id: "google/gemini-2.5-pro", cost: 900, tokens: 90_000, calls: 3 },
+        { id: "moonshotai/kimi-k2-thinking", cost: 250, tokens: 40_000, calls: 2 },
+    ];
+
+    return Array.from({ length: days + 1 }, (_, back) => back)
+        .toReversed()
+        .flatMap((back) => {
+            const date = day(back);
+
+            return models.flatMap((model, index) => {
+                // A deterministic wobble, so the days differ and some models rest on some days.
+                const wave = ((back * 7 + index * 13) % 11) / 10;
+
+                return wave < 0.15 ? [] : [usageByDayRow(date, model, wave)];
+            });
+        });
+};
+
+const usageByDayRow = (date: string, model: { calls: number; cost: number; id: string; tokens: number }, wave: number) => {
+    const tokens = Math.round(model.tokens * wave);
+
+    return {
+        completionTokens: Math.round(tokens * 0.2),
+        costMicrodollars: Math.round(model.cost * wave * 1000),
+        date,
+        modelId: model.id,
+        promptTokens: Math.round(tokens * 0.8),
+        requestCount: Math.max(1, Math.round(model.calls * wave)),
+    };
 };
 
 /** Devices tab: two paired computers and a server, and a few audited calls. */
