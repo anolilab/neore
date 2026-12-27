@@ -8,7 +8,7 @@
   from a read proves no deletion, except in a COMPLETE first-page list read: after every list read, and when an open chat is no longer shown, the phone asks
   about what it has saved and was not listed (`chat/gone-chats.ts`, `getGoneChats`) and forgets what is deleted, locked or in the trash. A read stamps its rows with the moment it STARTED. `canWrite` stays false after
   a reconnect until a request has answered. The file lives in the cache directory, which no backup copies. Bump `SCHEMA_VERSION` with any `SCHEMA` change.
-- **An agent's changes** (`src/chat/agent-changes/`, [reference](../../docs/agents/mobile.md#an-agents-changes)) — a patch lives in `agentPatches` alone: never in the offline copy, a route or a log.
+- **An agent's changes** (`src/chat/agent-changes/`, [reference](../../docs/agents/mobile.md#an-agents-changes)) — a patch lives in `agentPatches` alone, drafted comments in `diffComments`: never in the offline copy, a route or a log. A draft empties when the server has its message.
 - **Collections** (`src/chat/collections/`, [reference](../../docs/agents/mobile.md#collections)) — a person's own chats filed under a name. A chat renders
   once, inside its section. The header's state shows only after a live read, never from the saved copy. Every collection write is one `onlineOnly: true` call;
   "Archive all" asks first. The members ride the FIRST read of the list only, and that read clears `collection_id` of every saved chat it does not list.
@@ -105,7 +105,7 @@
   collection sit in one fold, closed at first. A snooze with no end, and one that waits for a pull request, hold a time that is never printed: `snoozeLineOf`.
 - **Secrets in the message box** (`src/chat/secrets/`) — a secret that arrives by paste, share or dictation is taken out of the draft: its value stays in memory for
   that box alone (gone with the text, the chat or the account), a token stands in its place, and a send with one undecided opens the review first. Every send goes
-  through `useComposerSecrets().send`; what arrives behind the review waits. A decision counts until the box is empty: dropped earlier, the review loops. Detector:
+  through `useComposerSecrets().send` (comments on an agent's diff: `comments-draft.tsx` checks what was typed); what arrives behind the review waits. A decision counts until the box is empty: dropped earlier, the review loops. Detector:
   `@neore/ai/utils`; places: `@neore/backend/secret-destination`, both the web's too. A value goes only to `saveComposerSecret`, never into a log or the offline copy.
 - **App lock** (`src/app-lock/`, [reference](../../docs/agents/mobile.md#app-lock)) — optional, off by default, this phone only. `AppLockGate` builds nothing of the app before the first unlock of a
   launch, then covers it. An unreadable setting is a lock. Work that takes the person to another app and back (a picker, a permission prompt) goes through

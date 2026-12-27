@@ -58,7 +58,7 @@ describe(createAgentPatches, () => {
         answers[0]?.resolve("one");
         answers[1]?.resolve("two");
         await Promise.all(asked);
-        patches.open({ changes: { files: FILES, patchRowId: "r1" }, path: "a.ts", threadId: "t1" });
+        patches.open({ changes: { files: FILES, patchRowId: "r1" }, messageId: "m1", path: "a.ts", threadId: "t1" });
         patches.forget("t2");
 
         expect(patches.get().opened?.threadId).toBe("t1");

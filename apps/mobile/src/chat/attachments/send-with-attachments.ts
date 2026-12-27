@@ -10,6 +10,8 @@ export interface ComposedMessage {
     /** The mark the text carried at the press. */
     draftFrom?: ReturnType<DraftStore["draftFrom"]>;
     files: ReadonlyArray<SentFile>;
+    /** The comments drafted on an agent's diffs: they are not in the message box, which stays as it is. */
+    isComments?: boolean;
     /** The app's own words (Continue), not the message box's, which stays as it is. */
     isFixed?: boolean;
     text: string;

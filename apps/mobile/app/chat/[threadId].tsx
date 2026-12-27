@@ -19,8 +19,10 @@ import { useAuth } from "@/auth/auth-state";
 import { fetchAccessToken } from "@/auth/grant";
 import { secureGrantStore } from "@/auth/secure-store";
 import { BrowserLink } from "@/browser/browser-link";
-import type { AgentChanges } from "@/chat/agent-changes/agent-patches";
+import type { AgentChanges, OpenedDiff } from "@/chat/agent-changes/agent-patches";
+import { CommentsDraft } from "@/chat/agent-changes/comments-draft";
 import { agentPatches } from "@/chat/agent-changes/phone-agent-patches";
+import { diffComments } from "@/chat/agent-changes/phone-diff-comments";
 import type { AttachControl } from "@/chat/attachments/attach-menu";
 import { AttachmentChips } from "@/chat/attachments/attachment-chips";
 import type { SentFile } from "@/chat/attachments/attachment-list";
@@ -390,7 +392,7 @@ const partsOf = (message: ComposedMessage | ReturnedPrompt) => {
 
     const isFixed = message.isFixed === true;
 
-    return { composed: isFixed ? undefined : message, files: message.files, from: undefined, isFixed, prompt: message.text.trim() };
+    return { composed: isFixed || message.isComments === true ? undefined : message, files: message.files, from: undefined, isFixed, prompt: message.text.trim() };
 };
 
 /** Adding files to the message: not in a chat on a computer, which takes text only, and not before the server said which one this is. */
@@ -1196,6 +1198,7 @@ const Chat = () => {
 
             // The start answered, so the server has the message: its record is done, even if the screen was left meanwhile.
             returnedPrompts.remove(recordId);
+            diffComments.accepted(started.threadId, prompt);
 
             if (isStoppedAfterStart({ controller, ids: { assistant: assistantId, user: userId }, sendSession })) {
                 return;
@@ -1440,8 +1443,8 @@ const Chat = () => {
     // Stable, so a memoised row is not re-rendered for a new handler.
     const openFile = useCallback(async (file: ChatFile) => await openThreadFile(threadId ?? routeThreadId, file, () => isFocusedRef.current && !isRefused.current), [routeThreadId, threadId]);
     const openChanges = useCallback(
-        (changedThreadId: string, changes: AgentChanges, path: string) => {
-            agentPatches.open({ changes, path, threadId: changedThreadId });
+        (opened: OpenedDiff) => {
+            agentPatches.open(opened);
             router.push("/agent-changes");
         },
         [router],
@@ -1492,6 +1495,19 @@ const Chat = () => {
         text: hostText,
         threadId: readableThreadId,
     });
+
+    // The comments on the agent's diffs, as one message beside the one in the box. They leave the draft when the server has it (`accepted`).
+    const sendComments = (text: string) => {
+        const replaced = diffComments.sending(chatKey, text);
+        const item = replaced === undefined ? undefined : returnedPrompts.withPrompt(chatKey, replaced);
+
+        if (item) {
+            returnedPrompts.remove(item.id);
+        }
+
+        settleQuietly(send({ files: [], isComments: true, text }));
+        settleQuietly(listRef.current?.scrollToEnd({ animated: false }));
+    };
 
     // Deleted (or locked) elsewhere while it is open: the server is asked, since a sign-in that lapsed reads the same here. What it says is
     // gone leaves the phone, and the refusal that records clears this screen.
@@ -1641,6 +1657,15 @@ const Chat = () => {
                     onContinue={() => settleQuietly(send({ files: [], isFixed: true, text: hostText.continuePrompt }))}
                     session={host.shown}
                     text={hostText}
+                />
+                <CommentsDraft
+                    chat={chatKey}
+                    comments={diffComments}
+                    isBlocked={isSendBlocked}
+                    isShown={isFocused}
+                    onSend={sendComments}
+                    reason={sendReason}
+                    session={host.session}
                 />
                 <AttachmentChips attachments={attachments} />
                 <AddedToTurnNotice
