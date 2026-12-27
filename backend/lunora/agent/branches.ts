@@ -662,7 +662,13 @@ export const getMaxOrder = internalQuery
  * under the prompt instead, so the branch keeps that agent (`regenerateParentOf`).
  */
 export const setActiveLeaf = internalMutation
-    .input({ messageId: v.id("messages"), runModel: v.optional(v.string().max(MAX_LENGTH.short)), threadId: v.id("threads") })
+    .input({
+        messageId: v.id("messages"),
+        /** A regenerate by a session that is not the owner's own: the reply follows what it sent (a system prompt), with no row of its own. */
+        notOwn: v.optional(v.boolean()),
+        runModel: v.optional(v.string().max(MAX_LENGTH.short)),
+        threadId: v.id("threads"),
+    })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         await setActiveLeafHandler(ctx, args);
@@ -673,13 +679,17 @@ export const setActiveLeaf = internalMutation
 /** `setActiveLeaf`'s body, so the harness can drive it. */
 export const setActiveLeafHandler = async (
     ctx: MutationContext,
-    args: { messageId: Id<"messages">; runModel?: string; threadId: Id<"threads"> },
+    args: { messageId: Id<"messages">; notOwn?: boolean; runModel?: string; threadId: Id<"threads"> },
 ): Promise<void> => {
     const thread = await ctx.db.get("threads", args.threadId);
     const leafId = thread ? await regenerateParentOf(ctx, thread, args.messageId, args.runModel) : args.messageId;
 
     await ctx.db.patch("threads", args.threadId, { activeLeafMessageId: leafId });
     await syncActiveAgent(ctx, args.threadId, leafId);
+
+    if (args.notOwn === true) {
+        await markOthersWords(ctx, args.threadId, Date.now());
+    }
 };
 
 /**

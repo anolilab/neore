@@ -76,11 +76,11 @@ const insertRun = async (approvalId: string) =>
             await ctx.db.insert("toolApprovalRuns", { approvalId, config: CONFIG, createdAt: Date.now(), status: "pending", threadId, userId: OWNER }),
     );
 
-const reply = async (answer: string | null, options: { approvalId?: string; callerId?: string } = {}) =>
+const reply = async (answer: string | null, options: { answeredByImpersonator?: boolean; approvalId?: string; callerId?: string } = {}) =>
     await harness.run(
         async (ctx: any) =>
             await claimAskUserAnswer(ctx, {
-                answeredByImpersonator: false,
+                answeredByImpersonator: options.answeredByImpersonator ?? false,
                 approvalId: options.approvalId ?? "ask-1",
                 callerId: options.callerId ?? OWNER,
                 reply: answer === null ? { kind: "dismiss" } : { answer, kind: "answer" },
@@ -157,6 +157,18 @@ describe("claimAskUserAnswer", () => {
         await expect(reply(" ".repeat(3))).rejects.toThrow(ANSWER_WITH);
         await expect(reply("x".repeat(ASK_USER_ANSWER_MAX + 1))).rejects.toThrow(ANSWER_WITH);
         expect(await statuses()).toStrictEqual(["pending"]);
+    });
+
+    it.each([
+        ["the owner's own answer", "Blue", false, false],
+        ["a dismissal by a session not the owner's own", null, true, false],
+        ["an answer by a session not the owner's own (an admin acting as them, an extension's grant)", "Blue", true, true],
+    ])("marks the chat as holding others' words only for %s", async (_name, answer, answeredByImpersonator, marked) => {
+        await reply(answer, { answeredByImpersonator });
+
+        const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId));
+
+        expect(thread.othersWordsAt !== undefined).toBe(marked);
     });
 
     it("refuses anyone but the owner", async () => {

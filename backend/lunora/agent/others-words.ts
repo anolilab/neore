@@ -26,7 +26,8 @@ import type { TriggerBuilder, TriggerCtx } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { messageCarriesGuestText, promptCannotBeQuoted } from "../chat/lib/attached-text";
+import { carriesQuotedLines, messageCarriesGuestText, promptCannotBeQuoted } from "../chat/lib/attached-text";
+import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
 
 /** The mark version a chat must be stamped with to read as clean. Raise it when a writer of other words is found that did not set the mark. */
 export const WORDS_MARK_VERSION = 1;
@@ -59,11 +60,22 @@ interface MessageRow {
 
 const roleOf = (row: MessageRow): unknown => (row.message as { role?: unknown } | undefined)?.role;
 
+const textsOf = (message: unknown): string[] => {
+    const content = (message as { content?: unknown } | undefined)?.content;
+
+    if (typeof content === "string") {
+        return [content];
+    }
+
+    return Array.isArray(content) ? content.flatMap((part: { text?: unknown }) => (typeof part.text === "string" ? [part.text] : [])) : [];
+};
+
 /**
  * Whether a user row holds words its owner did not wholly type: another author or another person's terms, a guest's note or a
- * teammate's steer, an outside agent's or the app's text (a task's or trigger's prompt with its event, a goal's round), any not-typed
- * mark (a prompt link, the desktop shell, a saved prompt, forwarded messages, Restore to input, a browser extension, an admin acting as
- * the owner, any mark not known). A row with no author counts as another's. Any other role is `false`.
+ * teammate's steer, an outside agent's or the app's text (a task's or trigger's prompt with its event), a goal's round (the goal and a
+ * review written from tool results), any not-typed mark (a prompt link, the desktop shell, a saved prompt, forwarded messages, Restore
+ * to input, a browser extension, an admin acting as the owner, any mark not known), and quoted lines (`>`: a quote chip, a rich paste,
+ * text selected in a page), which arrive unmarked. A row with no author counts as another's. Any other role is `false`.
  */
 export const isOthersUserRow = (row: MessageRow, ownerId: string): boolean => {
     if (roleOf(row) !== "user") {
@@ -75,8 +87,10 @@ export const isOthersUserRow = (row: MessageRow, ownerId: string): boolean => {
     return (
         row.userId !== ownerId ||
         (row.maskOwner !== undefined && row.maskOwner !== ownerId) ||
+        row.agentName === GOAL_CONTINUATION_AGENT ||
         messageCarriesGuestText(message) ||
-        promptCannotBeQuoted(message)
+        promptCannotBeQuoted(message) ||
+        textsOf(row.message).some((text) => carriesQuotedLines(text))
     );
 };
 

@@ -444,6 +444,25 @@ describe("which chats an agent reads", () => {
             });
         });
 
+        it("leave out a reply another account wrote or masked, one that did not finish, and another writer's report", async () => {
+            const { device } = await ready();
+            const mine = await opened({ ...stamped, title: "Mine" }, "My question");
+
+            await say(mine, 0, "assistant", "OTHER_AUTHOR", state.other);
+            await say(mine, 0, "assistant", "OTHER_MASK", state.owner, { maskOwner: state.other, stepOrder: 2 });
+            await say(mine, 0, "assistant", "NOT_FINISHED", state.owner, { status: "failed", stepOrder: 3 });
+            await say(mine, 0, "assistant", "A_REPORT", state.owner, { agentName: "Sub-agent", stepOrder: 4 });
+            await say(mine, 0, "assistant", "The model's reply.", state.owner, { stepOrder: 5 });
+
+            expect(await texts(device, mine)).toEqual({
+                replies: true,
+                texts: [
+                    ["user", "My question"],
+                    ["assistant", "The model's reply."],
+                ],
+            });
+        });
+
         it("are never read from a chat created before the mark, or under an older mark version", async () => {
             const { device } = await ready();
 

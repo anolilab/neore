@@ -1,7 +1,8 @@
 import type { ImageModelV2, JSONValue, LanguageModelV3 } from "@ai-sdk/provider";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { isHostRunThread, refuseHostThread } from "../acp/lib/host-thread";
-import { stampWordsMark, wordsMarkStamp } from "../agent/others-words";
+import { markOthersWords, stampWordsMark, wordsMarkStamp } from "../agent/others-words";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { rowsAfterContextReset } from "../agent/context-reset";
 import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
 import { withoutSwitchIds } from "../agent/agent-switch-logic";
@@ -679,8 +680,11 @@ export const createThread = authMutation
                 },
                 threadId: threadId as Id<"threads">,
             });
-            // A chat the person starts here and types into: it holds only their words until a writer marks it.
-            await stampWordsMark(context, threadId as Id<"threads">);
+            // A chat the person starts here and types into: it holds only their words until a writer marks it. One an admin acting as them, or a
+            // browser extension's grant, made (its system prompt among them) is never stamped.
+            if (!(await callerSessionNotOwn(context))) {
+                await stampWordsMark(context, threadId as Id<"threads">);
+            }
 
             // Create temporary thread record if requested
             if (temporary) {
@@ -1499,6 +1503,8 @@ export const updateThreadModel = internalMutation
     .input({
         autoModel: v.optional(v.boolean()),
         customSystemPrompt: v.optional(v.string()),
+        /** The caller is an admin acting as the owner: a system prompt it writes is not the owner's words (`agent/others-words.ts`). */
+        customSystemPromptNotOwn: v.optional(v.boolean()),
         dictationLanguage: v.optional(v.string()),
         enabledFeatures: v.optional(v.array(v.string())),
         model: v.string(),
@@ -1511,7 +1517,18 @@ export const updateThreadModel = internalMutation
     .output(v.null())
     .mutation(
         async ({
-            args: { autoModel, customSystemPrompt, dictationLanguage, enabledFeatures, model, order, reasoningEffort, statelessMode, threadId },
+            args: {
+                autoModel,
+                customSystemPrompt,
+                customSystemPromptNotOwn,
+                dictationLanguage,
+                enabledFeatures,
+                model,
+                order,
+                reasoningEffort,
+                statelessMode,
+                threadId,
+            },
             ctx: context,
         }) => {
             const thread = await context.runQuery(internal.agent.threads.getThreadInternal, {
@@ -1520,6 +1537,10 @@ export const updateThreadModel = internalMutation
 
             if (!thread) {
                 throwThreadNotFound(`Thread ${threadId} not found`);
+            }
+
+            if (customSystemPrompt !== undefined && customSystemPromptNotOwn === true) {
+                await markOthersWords(context, threadId as Id<"threads">, Date.now());
             }
 
             // Update settings (model, enabledFeatures, reasoningEffort, statelessMode, customSystemPrompt)
@@ -1672,6 +1693,7 @@ export const updateThread = authAction
                 await context.runMutation(internal.chat.functions.updateThreadModel, {
                     autoModel: autoModelForWrite,
                     customSystemPrompt,
+                    ...(impersonatedBy && { customSystemPromptNotOwn: true }),
                     enabledFeatures,
                     model: effectiveModel,
                     order,

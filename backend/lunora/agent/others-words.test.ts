@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
 import { appWrittenTextPart, guestTextPart, outsideAgentTextPart } from "../chat/lib/attached-text";
+import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
 import { TEAMMATE_STEER_GUEST_ID } from "../lib/guest-text";
 import { withNotTypedMarks } from "../lib/not-typed-text";
 import { holdsOnlyOwnersWords, isOthersUserRow, markOthersWords, WORDS_MARK_VERSION, wordsMarkStamp } from "./others-words";
@@ -17,7 +18,7 @@ import { createThreadAccess, createThreadInvite } from "./sharing";
 
 const OWNER = "user-owner";
 /** What writes the stamp: the helper, the patch, or the field spelled out. */
-const STAMP_RE = /wordsMarkStamp\(|stampWordsMark\(|wordsMarkVersion:/u;
+const STAMP_RE = /wordsMarkStamp\(|stampWordsMark\(|wordsMarkVersion:/gu;
 const OTHER = "user-other";
 
 type Row = Record<string, unknown>;
@@ -78,6 +79,8 @@ describe("a user row its owner did not wholly type marks the chat", () => {
         ["forwarded messages", async () => await userRow([withNotTypedMarks({ text: "> quoted", type: "text" }, { draft: "forwarded" })])],
         ["Restore to input of another's message", async () => await userRow([withNotTypedMarks({ text: "theirs", type: "text" }, { draft: "collaborator" })])],
         ["an admin acting as the owner", async () => await userRow([withNotTypedMarks({ text: "admin's words", type: "text" }, { impersonated: true })])],
+        ["a goal's round", async () => await userRow("Keep going: the review says the tests still fail.", { agentName: GOAL_CONTINUATION_AGENT })],
+        ["quoted lines (a quote chip, a rich paste, a page's selected text)", async () => await userRow("> Someone else wrote this\n\nWhat do you think?")],
     ])("%s", async (_name, write) => {
         await write();
 
@@ -173,7 +176,8 @@ describe("the mark lasts", () => {
  * read as clean whatever it copied, so the stamp's writers are listed here and a new one fails until it is judged.
  */
 describe("who stamps", () => {
-    const STAMPERS = new Set(["agent/others-words.ts", "chat/functions.ts", "chat/local-models.ts"]);
+    /** Each file that stamps, and how many times: a new stamp in a listed file fails as a new file would. */
+    const STAMPERS = { "agent/others-words.ts": 3, "chat/functions.ts": 2, "chat/local-models.ts": 1 };
     const root = join(import.meta.dirname, "..");
 
     const sources = (directory: string): string[] =>
@@ -188,11 +192,12 @@ describe("who stamps", () => {
         });
 
     it("is only the composer's new chat, a chat created to type into, and a local model's first turn", () => {
-        const found = sources(root)
-            .filter((path) => STAMP_RE.test(readFileSync(path, "utf8")))
-            .map((path) => relative(root, path))
-            .filter((path) => path !== "schema.ts" && path !== "agent/validators.ts");
+        const found = Object.fromEntries(
+            sources(root)
+                .map((path) => [relative(root, path), readFileSync(path, "utf8").match(STAMP_RE)?.length ?? 0] as const)
+                .filter(([path, count]) => count > 0 && path !== "schema.ts" && path !== "agent/validators.ts"),
+        );
 
-        expect(new Set(found)).toEqual(STAMPERS);
+        expect(found).toEqual(STAMPERS);
     });
 });

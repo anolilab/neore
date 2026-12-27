@@ -34,6 +34,7 @@ import { isChildRunThread, isTypedChatKind } from "../chat/lib/typed-chat-kind";
 import { loadEligibleThread } from "../devices/internal";
 import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
 import { isThreadLocked } from "../lib/thread-lock";
+import { isLeadAgentName } from "../vault/site-login-turn";
 import { MAX_LENGTH } from "../lib/validators";
 
 /** Chats one list call may name. */
@@ -70,11 +71,15 @@ export const finishCut = (masked: string, cut: boolean, max: number): string => 
     return cut || kept.length > max ? `${kept.slice(0, max)}…` : kept;
 };
 
-/** The text parts of a finished assistant row of the owner's own chat, joined; never its reasoning, tool calls or files. `undefined` for any other row. */
+/**
+ * The text parts of a finished reply of the chat's own model, joined; never its reasoning, tool calls or files. `undefined` for any other
+ * row: a sub-agent's or worker's report, a coding agent's result, a side answer or a group speaker's row names another writer
+ * (`isLeadAgentName`).
+ */
 const replyText = (row: Doc<"messages">, ownerId: string): string | undefined => {
     const message = row.message as { content?: unknown; role?: string } | undefined;
 
-    if (message?.role !== "assistant" || row.status !== "success" || row.tool || row.userId !== ownerId) {
+    if (message?.role !== "assistant" || row.status !== "success" || row.tool || row.userId !== ownerId || !isLeadAgentName(row.agentName)) {
         return undefined;
     }
 

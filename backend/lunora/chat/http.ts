@@ -1993,6 +1993,9 @@ const runChatStartOnShard = async (
         // thread at the prompt puts it on the displayed path once it exists.
         await context.runMutation(internal.agent.branches.setActiveLeaf, {
             messageId: prompt._id as Id<"messages">,
+            // A regenerate saves no prompt to carry the session's mark, and the reply follows what it sent (a system prompt): an admin acting
+            // as the owner, an extension's grant or a sign-in that could not be placed marks the chat (`agent/others-words.ts`).
+            ...((placed === undefined || placed.impersonating === true || placed.extension === true) && { notOwn: true }),
             runModel: effectiveModel,
             threadId: validThreadId as Id<"threads">,
         });

@@ -7,6 +7,7 @@
  * job, and that procedure refuses `askUser` in turn), and an answer must be
  * non-empty text within {@link ASK_USER_ANSWER_MAX}. A throw rolls the claim back.
  */
+import { markOthersWords } from "../../agent/others-words";
 import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../../_generated/dataModel";
@@ -113,6 +114,12 @@ export const claimAskUserAnswer = async (
 
     if (claim.kind !== "claimed" || reply.kind === "dismiss") {
         return claim;
+    }
+
+    // The answer reaches the model as the tool's result, with no row of its own: a session that is not the owner's own wrote it, so the chat no
+    // longer holds the owner's words alone (`agent/others-words.ts`). Rolled back with the claim if a check below refuses.
+    if (answeredByImpersonator) {
+        await markOthersWords(ctx, threadId, Date.now());
     }
 
     // The form of the reply must be the form of the question: one question takes text, several take a list.
