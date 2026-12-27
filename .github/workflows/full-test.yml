@@ -71,6 +71,15 @@ jobs:
                   NODE_OPTIONS: "--max-old-space-size=4096"
               run: "pnpm --filter @neore/backend run codegen"
 
+            # `build:packages` leaves out the desktop's native addon, and on Linux in CI the desktop tests fail without it.
+            - name: "Install libdbus for the Linux keyring"
+              shell: "bash"
+              run: "bash .github/scripts/apt-retry.sh sudo apt-get install -y libdbus-1-dev pkg-config"
+
+            - name: "Build the device-execution addon"
+              shell: "bash"
+              run: "pnpm --filter @neore/device-core-node run build"
+
             # Not the `affected` variant: this measures the whole tree.
             # The last recorded timings, so the new record averages with them rather than with the committed seed.
             - name: "Restore the test timings"

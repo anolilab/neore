@@ -1692,6 +1692,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const recovery: Promise<void> | undefined = state.core === undefined ? undefined : recoverFromRestart(state.core);
 
     // Asked on launch (once the restart's own recovery is over), when a session ends (a worktree it held may be free to go) and every few hours.
+    let hasQuit = false;
     const startCleanup = async (): Promise<void> => {
         try {
             await recovery;
@@ -1704,6 +1705,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             await requireSavedSessions().retryPending();
         } catch (error) {
             console.error(`[neore-desktop] the saved sessions marked for deletion could not be read: ${error instanceof Error ? error.message : String(error)}`);
+        }
+
+        // `will-quit` stops these two only if they have started by then.
+        if (hasQuit) {
+            return;
         }
 
         // Before the worktrees: it only lists what is there, and works through it by itself.
@@ -1759,6 +1765,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     app.on("will-quit", () => {
+        hasQuit = true;
         clearInterval(reap);
         state.sweep?.stop();
         state.checkpoints?.stop();

@@ -57,8 +57,8 @@ you come first.
 <br clear="all">
 
 <picture>
-  <source media="(max-width: 543px)" srcset="docs/images/readme/chats-narrow.webp">
-  <img align="top" width="100%" src="docs/images/readme/chats.webp" alt="The Neore app. The list on the left starts with a chat that needs approval. The open chat plans a product launch.">
+  <source media="(max-width: 543px)" srcset="docs/images/readme/chats-narrow.svg">
+  <img align="top" width="100%" src="docs/images/readme/chats.svg" alt="The Neore app. The list on the left starts with a chat that needs approval. The open chat plans a product launch.">
 </picture>
 
 <picture>
@@ -74,8 +74,8 @@ your own keys.
 <br clear="all">
 
 <picture>
-  <source media="(max-width: 543px)" srcset="docs/images/readme/models-narrow.webp">
-  <img align="top" width="100%" src="docs/images/readme/models.webp" alt="Twelve model makers, each on its own band of colour: OpenAI, Anthropic, Google, Qwen, DeepSeek, Mistral, Z.ai, Moonshot, MiniMax, xAI, Meta and Cohere.">
+  <source media="(max-width: 543px)" srcset="docs/images/readme/models-narrow.svg">
+  <img align="top" width="100%" src="docs/images/readme/models.svg" alt="Twelve model makers, each on its own band of colour: OpenAI, Anthropic, Google, Qwen, DeepSeek, Mistral, Z.ai, Moonshot, MiniMax, xAI, Meta and Cohere.">
 </picture>
 
 <picture>
@@ -92,8 +92,8 @@ can answer for you.
 <br clear="all">
 
 <picture>
-  <source media="(max-width: 543px)" srcset="docs/images/readme/approval-narrow.webp">
-  <img align="top" width="100%" src="docs/images/readme/approval.webp" alt="The approval window on your computer. It asks: Allow shell_run? It shows the command, with the buttons Deny, Always allow this tool, and Allow once.">
+  <source media="(max-width: 543px)" srcset="docs/images/readme/approval-narrow.svg">
+  <img align="top" width="100%" src="docs/images/readme/approval.svg" alt="The approval window on your computer. It asks: Allow shell_run? It shows the command, with the buttons Deny, Always allow this tool, and Allow once.">
 </picture>
 
 <picture>
@@ -109,8 +109,8 @@ from a webhook, when a web page changes, or when a chat gets a reply.
 <br clear="all">
 
 <picture>
-  <source media="(max-width: 543px)" srcset="docs/images/readme/day-narrow.webp">
-  <img align="top" width="100%" src="docs/images/readme/day.webp" alt="8:00, every day. The 24 hours of a day are thin lines, and the one at 8:00 is wide open.">
+  <source media="(max-width: 543px)" srcset="docs/images/readme/day-narrow.svg">
+  <img align="top" width="100%" src="docs/images/readme/day.svg" alt="8:00, every day. The 24 hours of a day are thin lines, and the one at 8:00 is wide open.">
 </picture>
 
 <picture>
@@ -126,9 +126,29 @@ offers only Deny, because you should read the command first.
 <br clear="all">
 
 <picture>
-  <source media="(max-width: 543px)" srcset="docs/images/readme/answer-narrow.webp">
-  <img align="top" width="100%" src="docs/images/readme/answer.webp" alt="A phone with an alert from Neore for the tool searchDocs, and the buttons Approve and Deny.">
+  <source media="(max-width: 543px)" srcset="docs/images/readme/answer-narrow.svg">
+  <img align="top" width="100%" src="docs/images/readme/answer.svg" alt="A phone with an alert from Neore for the tool searchDocs, and the buttons Approve and Deny.">
 </picture>
+
+<picture>
+  <source media="(max-width: 1279px)" srcset="docs/images/readme/none.svg">
+  <img align="right" src="docs/images/readme/run-agents.svg" alt="">
+</picture>
+
+## Coding agents on your own computer
+
+Claude Code, Codex, Gemini CLI, GitHub Copilot and others from the
+[agent registry](docs/devices.mdx#coding-agents-on-a-computer) work in the folders you share, on macOS and Linux. Their
+chats are in the same list as all the others.
+
+- **[A branch for every chat](docs/devices.mdx#give-each-chat-its-own-copy-of-the-repository).** With worktrees on, two agents in one repository do not get in each other's way. A week after you archive a chat its worktree goes, but only if nothing in it would be lost.
+- **[Comments on the diff](docs/devices.mdx#what-changed-after-your-review).** Every reply keeps what it changed. Mark a line, write what is wrong, and the agent gets it.
+- **[A way back](docs/devices.mdx#keep-copies-of-your-files-for-each-turn).** With checkpoints on, your files are copied before and after each turn, and you can restore them.
+- **[From the laptop to the desktop](docs/devices.mdx#continue-a-chat-on-another-computer).** A chat can go on at another of your computers and take its unfinished work along.
+- **[Servers](docs/devices.mdx#coding-agents-on-a-computer).** Add one over SSH, and its chats show up beside the others.
+- **[After a restart](docs/devices.mdx#when-the-app-on-your-computer-stops).** Agents stop when the desktop app stops. The chat stays, and your next message goes on in the same folder.
+
+<br clear="all">
 
 <picture>
   <source media="(max-width: 1279px)" srcset="docs/images/readme/none.svg">
@@ -139,7 +159,9 @@ offers only Deny, because you should read the command first.
 
 - **[Memory](docs/memory.mdx).** It remembers facts from your chats. When one changes, the new fact replaces the old one.
 - **[Knowledge base](docs/knowledge-base.mdx).** Upload PDF, DOCX, TXT or Markdown files, and it searches them while it answers.
-- **[Coding agents](docs/coding-agents.mdx).** Claude Code or OpenAI Codex changes a repository in a cloud sandbox and shows you the diff.
+- **[Cloud coding agents](docs/coding-agents.mdx).** Claude Code or OpenAI Codex changes a repository in a cloud sandbox and shows you the diff.
+- **[Pull requests that start work](docs/triggers.mdx#provider-presets).** A new pull request on GitHub or GitLab can start a chat.
+- **[Search](docs/chat.mdx#chat-search-and-filtering).** Look through every chat and its messages, also for an exact phrase in quotes.
 - **[Sharing](docs/chat.mdx).** Invite people by email to read, write or manage a chat, or make a public link you can revoke.
 - **[Voice](docs/voice.mdx), [workflows](docs/workflows.mdx) and [skills](docs/skills.mdx).** The [docs](docs/index.mdx) cover the rest.
 

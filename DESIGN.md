@@ -235,7 +235,8 @@ The app has three steps: the canvas, a raised panel, and a pressed-in well for c
 
 ## Motion & Micro-interaction
 
-Motion answers something the person did. Nothing loops and nothing slides in while scrolling.
+Motion answers something the person did. Nothing loops and nothing slides in while scrolling. The one exception is the pictures of
+the README, where nobody can press anything: [`docs/brand`](docs/brand/README.md) has their rules.
 
 - Controls change state in 120ms. Anything done from the keyboard hundreds of times a day does not animate.
 - A band of light opens when it is chosen. The gate opens when the person comes in, and shuts when they sign out.

@@ -218,6 +218,7 @@ const { dialog } = await import("electron");
 const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
 const { Scratch } = await import("../acp/testing/harness");
 const { REGISTRY_URL } = await import("../acp/registry");
+const { Checkpoints } = await import("../acp/checkpoints");
 const { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } = await import("./channels");
 const { CHAT_SERVERS_CHANNEL, INFERENCE_CHANNEL } = await import("../inference/channels");
 
@@ -3809,6 +3810,22 @@ describe("the copies kept for file checkpoints", () => {
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { key: "alpha", op: "removeAgent" });
 
         expect(left()).toStrictEqual([approved, `${approved}-0a1b2c3d`, never, waiting, `${waiting}-0a1b2c3d`, held, `${held}-0a1b2c3d`].toSorted((first, second) => first.localeCompare(second)));
+    });
+
+    it("are not looked after by an app that quit while it was still starting", async () => {
+        await Promise.all(startCleanups);
+
+        const start = vi.spyOn(Checkpoints.prototype, "start");
+
+        registerDeviceIpc(options);
+        await Promise.all(startCleanups);
+        expect(start).toHaveBeenCalledOnce();
+
+        registerDeviceIpc(options);
+        emitApp("will-quit");
+        await Promise.all(startCleanups);
+        expect(start).toHaveBeenCalledOnce();
+        start.mockRestore();
     });
 
     // A folder that cannot be listed is not an empty one: root can read anything, so there is nothing to refuse.

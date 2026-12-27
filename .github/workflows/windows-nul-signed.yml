@@ -10,13 +10,20 @@
 #
 #   gh workflow run windows-nul-signed.yml -f sign=true -f persist=false
 #
-# Jobs: `build` (the release host the way `apps/desktop/scripts/host-bundle.mjs` builds it), `sign` (only with `sign=true`; the
-# protected environment `windows-signing` holds the certificate, nothing else in this file can read a secret) and `test` (the
-# steps on a runner, the Defender state and detections written to the job summary).
+# `ref` is a 40-digit commit SHA or the name of an existing branch (an existing tag too, for an unsigned control). A signed run
+# (`sign=true`) is dispatched from `main` and builds only a commit `main` already contains. An unsigned control of a commit that
+# is NOT on `main` must be dispatched from that branch (`--ref <branch>`, never from `main`) and builds that branch's commit, so
+# the Rust cache it uses is the branch's own and not the one `main`'s jobs with secrets restore.
+#
+# Jobs: `resolve` (turns `ref` into one full commit SHA and applies those rules; it checks
+# out and runs nothing of the ref), `build` (that exact SHA, built the way `apps/desktop/scripts/host-bundle.mjs` builds it),
+# `sign` (only with `sign=true`; the protected environment `windows-signing` holds the certificate, nothing else in this file can
+# read a secret) and `test` (the steps on a runner, the Defender state and detections written to the job summary). A last job
+# deletes the host files of the run.
 #
 # WHAT THE OWNER MUST SET UP BY HAND, once (nothing here creates or fills them):
-#   - the environment `windows-signing` (Settings > Environments), with required reviewers, restricted to the branches that
-#     may sign;
+#   - the environment `windows-signing` (Settings > Environments), with required reviewers, restricted to the branch `main`. That
+#     policy judges the branch the workflow RUNS from, not `ref`; what `ref` may be for a signed run is `resolve`'s rule;
 #   - in that environment, the secrets `WINDOWS_SIGNING_CERT_BASE64` (the .pfx, base64) and `WINDOWS_SIGNING_CERT_PASSWORD`
 #     (its password). With either empty the `sign` job fails and says so in its summary; it never falls back to an unsigned file.
 # `TIMESTAMP_URL` below is the RFC 3161 timestamp server; change it here if the certificate's issuer names another.
@@ -25,11 +32,14 @@
 
 name: "Windows NUL step (signed build)"
 
+# What a reviewer of the pending `sign` job sees in the list of runs: the mode, the ref asked for and the commit of this file.
+run-name: "Windows NUL step (${{ inputs.sign && 'signed' || 'unsigned control' }}) of ${{ inputs.ref }}, workflow at ${{ github.sha }}"
+
 on: # yamllint disable-line rule:truthy
     workflow_dispatch:
         inputs:
             ref:
-                description: "Branch, tag or 40-hex commit SHA to build and test"
+                description: "40-hex commit SHA or an existing branch name (a tag too, with sign=false) to build and test; with sign=true a commit on main"
                 required: false
                 default: "main"
                 type: "string"
@@ -61,47 +71,132 @@ defaults:
         shell: "pwsh"
 
 jobs:
-    build:
-        name: "Build the Windows host (x64)"
-        runs-on: "windows-latest"
-        timeout-minutes: 60
+    # Runs no code of the ref: no checkout, only the API. The ref is read once into one full SHA, and everything after it
+    # (the build, the tests, the approval) names that SHA, never the ref, which a branch or a tag could move meanwhile.
+    resolve:
+        name: "Resolve the commit"
+        runs-on: "ubuntu-latest"
+        timeout-minutes: 5
+        defaults:
+            run:
+                shell: "bash"
         outputs:
             sha: "${{ steps.resolve.outputs.sha }}"
+            sign: "${{ steps.resolve.outputs.sign }}"
         steps:
             - name: "Harden Runner"
               uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
-            # The value is only ever read from the environment: a branch or tag name, or a full SHA, and nothing that git or a
-            # shell could take for an option or a second word.
-            - name: "Check the ref"
+            # The values are only ever read from the environment: a branch or tag name, or a full SHA, and nothing that git or a
+            # shell could take for an option or a second word. The name must be an existing branch (or, for an unsigned control, tag),
+            # so `refs/pull/5/head`, a short SHA and `main/status` are refused. A signed run builds only a commit that is already on
+            # `main` (the branch policy of the environment judges the ref the workflow runs from, which says nothing of `ref`), and the
+            # workflow itself must be the one on `main`. An unsigned control may build another commit, but then it must be dispatched
+            # from that branch: the job caches by the ref it runs from, and `main`'s cache is restored in jobs that hold secrets.
+            - name: "Resolve the ref to a commit"
+              id: "resolve"
               env:
+                  GH_TOKEN: "${{ github.token }}"
                   REF: "${{ inputs.ref }}"
+                  SIGN: "${{ inputs.sign }}"
+                  WORKFLOW_REF: "${{ github.ref }}"
+                  WORKFLOW_SHA: "${{ github.sha }}"
               run: |
-                  if ($env:REF -notmatch '^([0-9a-fA-F]{40}|[A-Za-z0-9][A-Za-z0-9._/-]{0,199})$' -or $env:REF -match '\.\.|//|/$|\.$|\.lock$') {
-                      Write-Output '::error title=Invalid ref::ref must be a plain branch name, a tag name or a 40-digit commit SHA'
+                  set -euo pipefail
+                  refuse() {
+                      echo "::error title=$1::$2"
                       exit 1
                   }
+                  if [[ ! "$REF" =~ ^([0-9a-fA-F]{40}|[A-Za-z0-9][A-Za-z0-9._/-]{0,199})$ ]] || [[ "$REF" =~ \.\.|//|/$|\.$|\.lock$ ]]; then
+                      refuse 'Invalid ref' 'ref must be a 40-digit commit SHA or the name of an existing branch'
+                  fi
+                  if [[ "$REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+                      sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${REF}" --jq .sha)" || refuse 'Unresolved ref' 'the commit was not found'
+                  elif sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/heads/${REF}" --jq .sha 2>/dev/null)"; then
+                      :
+                  elif [[ "$SIGN" != "true" ]] && sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/tags/${REF}" --jq .sha 2>/dev/null)"; then
+                      :
+                  else
+                      refuse 'Invalid ref' 'ref must be a 40-digit commit SHA or the name of an existing branch (an existing tag too, for an unsigned control)'
+                  fi
+                  if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+                      refuse 'Unresolved ref' 'the ref did not resolve to one commit'
+                  fi
+                  main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)" || refuse 'main not read' 'the tip of main could not be read'
+                  # Compared as main...commit: `behind` is a commit that main already contains, `identical` is main's own tip.
+                  if ! status="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${main_sha}...${sha}" --jq .status 2>/dev/null)"; then
+                      status='unavailable'
+                  fi
+                  on_main=false
+                  if [[ "$status" == "identical" || "$status" == "behind" ]]; then
+                      on_main=true
+                  fi
+                  if [[ "$SIGN" == "true" ]]; then
+                      if [[ "$WORKFLOW_REF" != "refs/heads/main" ]]; then
+                          refuse 'Not run from main' 'a signed run must be dispatched from the branch main'
+                      fi
+                      if [[ "$on_main" != "true" ]]; then
+                          refuse 'Commit not on main' "a signed run builds only a commit that is on main (compare says: ${status})"
+                      fi
+                      reach="yes, on main (tip of main: ${main_sha})"
+                  elif [[ "$on_main" == "true" ]]; then
+                      reach="yes, on main (tip of main: ${main_sha})"
+                  else
+                      if [[ "$WORKFLOW_REF" != refs/heads/* || "$WORKFLOW_REF" == "refs/heads/main" || "$sha" != "$WORKFLOW_SHA" ]]; then
+                          refuse 'Dispatch from the branch' 'an unsigned control of a commit that is not on main must be dispatched from that branch (not from main) and builds that branch'"'"'s commit'
+                      fi
+                      reach="no (unsigned control, dispatched from ${WORKFLOW_REF})"
+                  fi
+                  {
+                      echo '### Commit'
+                      echo
+                      echo "- ref asked for: \`${REF}\`"
+                      echo "- commit: \`${sha}\`"
+                      echo "- signed run: ${SIGN}"
+                      echo "- reachable from main: ${reach}"
+                      echo
+                      echo 'The build, the signature and the tests all use this commit.'
+                  } >> "$GITHUB_STEP_SUMMARY"
+                  echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+                  echo "sign=${SIGN}" >> "$GITHUB_OUTPUT"
+
+    build:
+        name: "Build the Windows host (x64)"
+        needs: "resolve"
+        runs-on: "windows-latest"
+        timeout-minutes: 60
+        outputs:
+            hash: "${{ steps.unsigned.outputs.hash }}"
+            sha: "${{ steps.verify.outputs.sha }}"
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
 
             - name: "Git checkout"
               uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
               with:
-                  ref: "${{ inputs.ref }}"
+                  ref: "${{ needs.resolve.outputs.sha }}"
                   persist-credentials: false
 
-            - name: "Resolve the commit"
-              id: "resolve"
+            - name: "Check the commit"
+              id: "verify"
+              env:
+                  EXPECTED: "${{ needs.resolve.outputs.sha }}"
               run: |
                   $sha = (git rev-parse HEAD).Trim()
-                  if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') { throw 'could not resolve the commit' }
+                  if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$' -or $sha -ne $env:EXPECTED) { throw 'the checked-out commit is not the one that was resolved' }
                   Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "sha=$sha" -Encoding utf8
 
-            - name: "Install Rust (stable)"
+            # Pinned: the signed build must be reproducible, and "stable" moves. Raise it on purpose, in its own change.
+            - name: "Install Rust (1.99.1)"
               timeout-minutes: 10
               uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
               with:
-                  toolchain: "stable"
+                  toolchain: "1.99.1"
 
             # No Rust build cache here, as in desktop.yml's `host` job: what this job builds is what gets signed.
             # The runner's own Node runs the script (it uses nothing but the standard library). It builds with
@@ -114,6 +209,7 @@ jobs:
                   if ($LASTEXITCODE -ne 0) { throw 'host-bundle build failed' }
 
             - name: "Check the host imports no C runtime DLL"
+              id: "unsigned"
               run: |
                   $built = 'apps/desktop/host-bundle/neore-host-x86_64-pc-windows-msvc.exe'
                   node apps/desktop/scripts/host-bundle.mjs imports $built
@@ -121,6 +217,8 @@ jobs:
                   New-Item -ItemType Directory -Path unsigned -Force | Out-Null
                   Copy-Item -LiteralPath $built -Destination unsigned/neore-host.exe
                   $hash = (Get-FileHash -LiteralPath unsigned/neore-host.exe -Algorithm SHA256).Hash
+                  # What the `sign` job must find again, before it touches the certificate.
+                  Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "hash=$hash" -Encoding utf8
                   $summary = @(
                       '### Build'
                       ''
@@ -134,30 +232,63 @@ jobs:
                   Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
               env:
                   REF: "${{ inputs.ref }}"
-                  SHA: "${{ steps.resolve.outputs.sha }}"
+                  SHA: "${{ steps.verify.outputs.sha }}"
 
             - name: "Upload the unsigned host"
               uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
               with:
                   name: "neore-host-unsigned"
                   if-no-files-found: "error"
-                  retention-days: 7
+                  retention-days: 1
                   path: "unsigned/neore-host.exe"
 
     # The only job with a secret. It checks out nothing: no code of the ref under test runs while the certificate is on the
     # runner, only this file's own steps on the one file the `build` job made.
+    #
+    # No Harden Runner here: its agent only audits on a hosted Windows runner, and a third-party agent has no place next to the key.
     sign:
-        name: "Sign the host (Authenticode)"
+        # The full commit is in the name, so a reviewer of the pending job reads what they approve.
+        name: "Sign the host (Authenticode) ${{ needs.build.outputs.sha }}"
         if: "inputs.sign"
-        needs: "build"
+        needs: ["resolve", "build"]
         runs-on: "windows-latest"
         timeout-minutes: 20
-        environment: "windows-signing"
+        environment:
+            name: "windows-signing"
+            url: "${{ github.server_url }}/${{ github.repository }}/commit/${{ needs.build.outputs.sha }}"
         steps:
-            - name: "Harden Runner"
-              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
-              with:
-                  egress-policy: "audit"
+            # The on-main rule again, now, after the approval: a commit taken off main while this job waited (or a re-run of an old
+            # run) is refused. It fails closed: an API error is a refusal. It needs nothing of the secrets and runs before they exist
+            # on the runner.
+            - name: "Check the commit is still on main"
+              shell: "bash"
+              env:
+                  GH_TOKEN: "${{ github.token }}"
+                  RESOLVED_SIGN: "${{ needs.resolve.outputs.sign }}"
+                  SHA: "${{ needs.resolve.outputs.sha }}"
+                  SIGN: "${{ inputs.sign }}"
+                  WORKFLOW_REF: "${{ github.ref }}"
+              run: |
+                  set -euo pipefail
+                  refuse() {
+                      echo "::error title=$1::$2"
+                      exit 1
+                  }
+                  if [[ "$SIGN" != "true" || "$RESOLVED_SIGN" != "true" ]]; then
+                      refuse 'Run does not sign' 'this job runs only for a signed run, and the resolve job must agree'
+                  fi
+                  if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+                      refuse 'No commit' 'the resolve job gave no commit'
+                  fi
+                  if [[ "$WORKFLOW_REF" != "refs/heads/main" ]]; then
+                      refuse 'Not run from main' 'a signed run must be dispatched from the branch main'
+                  fi
+                  main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)" || refuse 'main not read' 'the tip of main could not be read'
+                  status="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${main_sha}...${SHA}" --jq .status 2>/dev/null)" || refuse 'Commit not checked' 'the commit could not be compared with main'
+                  if [[ "$status" != "identical" && "$status" != "behind" ]]; then
+                      refuse 'Commit not on main' "the commit is no longer on main (compare says: ${status})"
+                  fi
+                  echo "the commit ${SHA} is on main (tip of main: ${main_sha})"
 
             - name: "Download the unsigned host"
               uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
@@ -165,8 +296,31 @@ jobs:
                   name: "neore-host-unsigned"
                   path: "unsigned"
 
-            # The certificate is decoded into a folder of its own, imported without an exportable key, and the file is deleted
-            # at once. Neither the secret nor the decoded bytes are printed; an `always()` step removes what is left.
+            # Before the certificate is touched: the file about to be signed is the one the `build` job made and printed. This
+            # catches a file changed or swapped after the build (the artifact, its storage). It does NOT catch a hostile build: the
+            # build job made the hash too. Against that the controls are the on-main rule and the reviewer reading the commit.
+            - name: "Check the file is the one that was built"
+              env:
+                  EXPECTED: "${{ needs.build.outputs.hash }}"
+                  SHA: "${{ needs.build.outputs.sha }}"
+              run: |
+                  $files = @(Get-ChildItem -LiteralPath unsigned -Recurse -File)
+                  if ($files.Count -ne 1 -or $files[0].Name -ne 'neore-host.exe') { throw 'the downloaded artifact is not exactly one neore-host.exe' }
+                  $actual = (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash
+                  Write-Output "commit:   $env:SHA"
+                  Write-Output "expected: $env:EXPECTED"
+                  Write-Output "actual:   $actual"
+                  if ($env:EXPECTED -notmatch '^[0-9A-Fa-f]{64}$') { throw 'the build job gave no SHA-256 to compare with' }
+                  if ($actual -ne $env:EXPECTED) {
+                      Write-Output '::error title=Unsigned file changed::the downloaded file is not the one the build job made; nothing was imported or signed'
+                      exit 1
+                  }
+
+            # The certificate is decoded into a folder of its own, imported without the exportable flag, and the file is deleted
+            # at once. That flag only stops a tool that honours it from exporting the key; code running as this user could still
+            # use the key to sign, so nothing but this file's own steps may run while the certificate is here: the step that removes
+            # it comes right after the signing, before the file is uploaded. Neither the secret nor the decoded bytes are printed.
+            # What the .pfx adds to the store is what is new after the import (the chain included), so the store is read before.
             - name: "Import the signing certificate"
               id: "import"
               env:
@@ -185,6 +339,10 @@ jobs:
                       Write-Output '::error title=Signing secrets missing::WINDOWS_SIGNING_CERT_BASE64 or WINDOWS_SIGNING_CERT_PASSWORD is empty in the windows-signing environment'
                       exit 1
                   }
+                  # Written at once, before anything is imported: the removal step takes out what the import adds to this list.
+                  $before = @(Get-ChildItem -Path 'Cert:\CurrentUser\My' | ForEach-Object { $_.Thumbprint })
+                  Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "before=$($before -join ',')" -Encoding utf8
+                  Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'snapshot=taken' -Encoding utf8
                   $folder = Join-Path $env:RUNNER_TEMP 'signing'
                   New-Item -ItemType Directory -Path $folder -Force | Out-Null
                   $pfx = Join-Path $folder 'certificate.pfx'
@@ -203,12 +361,19 @@ jobs:
                   } finally {
                       Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
                   }
-                  $cert = $imported | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+                  # Only the thumbprints are taken from the import: in PowerShell 7 the certificate cmdlets run through the Windows PowerShell
+                  # compatibility layer, which hands back a certificate rebuilt from its bytes, so `HasPrivateKey` on it is false. Each one
+                  # is read again from the store, where it is the real object.
+                  $thumbprints = @($imported | ForEach-Object { $_.Thumbprint })
+                  $cert = $null
+                  foreach ($thumbprint in $thumbprints) {
+                      $found = Get-Item -Path "Cert:\CurrentUser\My\$thumbprint" -ErrorAction SilentlyContinue
+                      if ($null -ne $found -and $found.HasPrivateKey) { $cert = $found; break }
+                  }
                   if ($null -eq $cert) {
                       Write-Output '::error title=No private key::the .pfx holds no certificate with a private key'
                       exit 1
                   }
-                  # Written at once, so the always() step can remove this certificate even if a later check fails.
                   Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "thumbprint=$($cert.Thumbprint)" -Encoding utf8
                   $codeSigning = @($cert.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' }).Count -gt 0
                   Write-Output "certificate: $($cert.Subject), thumbprint $($cert.Thumbprint), valid until $($cert.NotAfter.ToString('yyyy-MM-dd')), code signing: $codeSigning"
@@ -259,26 +424,48 @@ jobs:
                   ) -join "`n"
                   Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
 
+            # Right after the signing and before anything else uses the runner (the upload action included): every certificate the
+            # .pfx added to the store goes, with its key, whatever happened before. The provider takes `-DeleteKey` for a certificate
+            # that has none as well, so it is always given.
+            - name: "Remove the certificate from this runner"
+              if: "always()"
+              env:
+                  BEFORE: "${{ steps.import.outputs.before }}"
+                  SNAPSHOT: "${{ steps.import.outputs.snapshot }}"
+              run: |
+                  Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'signing') -Recurse -Force -ErrorAction SilentlyContinue
+                  if ($env:SNAPSHOT -ne 'taken') {
+                      Write-Output 'the import did not start: no certificate was added to the store'
+                      exit 0
+                  }
+                  $before = @($env:BEFORE -split ',' | Where-Object { $_ })
+                  $added = @(Get-ChildItem -Path 'Cert:\CurrentUser\My' | ForEach-Object { $_.Thumbprint } | Where-Object { $before -notcontains $_ })
+                  $left = 0
+                  foreach ($thumbprint in $added) {
+                      $path = "Cert:\CurrentUser\My\$thumbprint"
+                      try {
+                          Remove-Item -Path $path -DeleteKey -Force -ErrorAction Stop
+                      } catch {
+                          Write-Output "::warning title=Certificate not removed::$($_.Exception.Message)"
+                          # Its key may be left whatever the store says.
+                          $left += 1
+                      }
+                      if (Test-Path -Path $path) { $left += 1 }
+                  }
+                  $remaining = @(Get-ChildItem -Path 'Cert:\CurrentUser\My' | ForEach-Object { $_.Thumbprint } | Where-Object { $before -notcontains $_ })
+                  Write-Output "certificates the .pfx added: $($added.Count), left in the store: $($remaining.Count), removals that failed: $left"
+                  if ($left -ne 0 -or $remaining.Count -ne 0) {
+                      Write-Output '::error title=Certificate left on the runner::a certificate of the signing .pfx, or its private key, may still be on the runner'
+                      exit 1
+                  }
+
             - name: "Upload the signed host"
               uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
               with:
                   name: "neore-host-signed"
                   if-no-files-found: "error"
-                  retention-days: 7
+                  retention-days: 1
                   path: "signed/neore-host.exe"
-
-            - name: "Remove the certificate from this runner"
-              if: "always()"
-              env:
-                  THUMBPRINT: "${{ steps.import.outputs.thumbprint }}"
-              run: |
-                  Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'signing') -Recurse -Force -ErrorAction SilentlyContinue
-                  if (-not [string]::IsNullOrWhiteSpace($env:THUMBPRINT)) {
-                      Get-ChildItem -Path 'Cert:\CurrentUser\My' | Where-Object { $_.Thumbprint -eq $env:THUMBPRINT } |
-                          Remove-Item -DeleteKey -Force -ErrorAction SilentlyContinue
-                  }
-                  $left = @(Get-ChildItem -Path 'Cert:\CurrentUser\My' | Where-Object { $_.Thumbprint -eq $env:THUMBPRINT }).Count
-                  Write-Output "certificates of this thumbprint left in the store: $left"
 
     test:
         name: "Test the NUL step (${{ inputs.sign && 'signed' || 'unsigned control' }})"
@@ -828,3 +1015,30 @@ jobs:
                   if-no-files-found: "warn"
                   retention-days: 14
                   path: "logs"
+
+    # The host files (the unsigned one and the signed one) are of use to `test` alone: once it is done, or skipped or failed, they
+    # are deleted, so a signed build does not stay downloadable on a public repository for the day they would otherwise live.
+    # The one job that may write to artifacts; it reads nothing of the ref and holds no secret.
+    delete-host-files:
+        name: "Delete the host files"
+        if: "always()"
+        needs: ["build", "sign", "test"]
+        runs-on: "ubuntu-latest"
+        timeout-minutes: 10
+        permissions:
+            actions: "write" # deletes this run's two host artifacts, and nothing else (the workflow's own grant is contents: read)
+        defaults:
+            run:
+                shell: "bash"
+        steps:
+            - name: "Delete the artifacts"
+              env:
+                  GH_TOKEN: "${{ github.token }}"
+                  RUN_ID: "${{ github.run_id }}"
+              run: |
+                  set -euo pipefail
+                  ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts" --jq '.artifacts[] | select(.name == "neore-host-signed" or .name == "neore-host-unsigned") | .id')"
+                  for id in $ids; do
+                      gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}"
+                      echo "deleted artifact ${id}"
+                  done
