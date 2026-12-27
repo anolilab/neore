@@ -58,17 +58,16 @@ server nor a connected app can produce), answered by the backend alone: no outsi
   `read_failing_checks`, the cloud tools' code in `source-control/pr-agent-host.ts`). Every tool that would change something waits for the
   owner's decisions in the private plan for agents on a computer: do not add one here without them.
 - **Which chats** (`acp/own-tools-reads.ts`): for the VERIFIED device's owner only, from the session's chat, which must be the owner's
-  alone and not a sub-agent's or worker's (its report reaches a lead chat that may be shared later). A chat is readable when it is the
-  owner's and nobody else's text is in it (`isDeviceEligibleThread`), not a sub-agent's or worker's (the lead's model wrote its brief), not
-  locked, temporary or being deleted, in the same space as the agent's chat (a personal one is unset or `""`), and in the computer's project
-  scope; anything else reads as missing. A read returns only the owner's own turns: a chat shared once keeps the turns others began, and a
-  reply is judged by the prompt before it, since a continuation after an approval is saved under the owner; a prompt marked as guest
-  text (`isGuestTextPart`: a copied chat's, a guest's note, a teammate's steer) is someone else's though saved under the owner, and a
-  chat whose first row is one (a copy, titled from the other person's chat) is not readable; a reply whose prompt lies before the rows
-  read is left out. Titles and messages are masked with the person's sensitive terms, as for a model, before they are cut: the reads cut
-  `MAX_SENSITIVE_TERM_LENGTH` later and say so, and the action masks, then drops that margin (`finishCut`).
-  `read_chat` returns assistant replies too, under List Chats' Ask and Off, unlike `searchPastChats` (typed words only, off with memory).
-  The PR reads get `agentReadDependenciesFor`, which has no `setWatch`.
+  alone and not a sub-agent's or worker's (its report reaches a lead chat that may be shared later). It reads on POSITIVE evidence only, as `searchPastChats` does:
+  another person's words reach the owner's rows in too many ways (a chat shared once, guest notes, steers, copies, trigger quotes, an
+  admin's text, forwarded quotes) and a reply can repeat any of them. A chat is readable when it is the owner's and nobody else's text
+  can be in it now (`isDeviceEligibleThread`), one a person types into (`isTypedChatKind`: no helper-agent, task, trigger, eval, pull
+  request, messenger or untagged chat such as a copy, import, branch or side chat), its first row is a prompt the owner typed (titles
+  come from it), not locked, trashed, temporary or being deleted, in the agent's space (personal: unset or `""`), and in the computer's
+  project scope; anything else reads as missing. `read_chat` returns only `quotableTypedText` of the owner's own successful user rows,
+  never a reply; whether replies may be added is an owner decision in the private plan. Titles and prompts are masked with the person's
+  sensitive terms before they are cut: the reads cut `MAX_SENSITIVE_TERM_LENGTH` later and say so, and the action masks, then drops that
+  margin (`finishCut`). The PR reads get `agentReadDependenciesFor`, which has no `setWatch`.
 - **Every tool is a `call`**, so the nonce and the refusal of a turn an admin began apply; a session the backend does not know yet calls
   nothing. The person's Ask and Off for the matching cloud tool (`builtin:readPullRequest`, `builtin:readFailingChecks`, and the
   sidebar's `builtin:listChats` for both chat tools) and the organization's cap hold; `full` lifts nothing.
@@ -87,7 +86,7 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 | The MCP server | Attack the agent with its tool descriptions or results | Same exposure as in a chat, and the person chose the server. Descriptions are cut in Neore's own agent; other agents have their own rules |
 | The MCP server | Change a tool after it was approved | The fingerprint |
 | An admin acting as the person | Allow a server or a call, or have an agent read | Refused: the switch, the answer to a question, and every call of a turn they began |
-| The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only their own unshared, unlocked chats of the same space and project scope |
+| The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only titles and what they typed, never a reply, of their own unshared, unlocked chats of the same space and project scope |
 | The agent | Read another account's chat or pull request through Neore's own tools | Every read is for the verified device's owner, compared explicitly; a pull request must be linked to the agent's own chat by that owner |
 | Another account on the computer | Take the port of the local server when it is let go | It is kept for as long as the app runs |
 

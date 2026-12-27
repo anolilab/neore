@@ -5,8 +5,8 @@
  * Read-only on purpose; every tool that would change something waits for the owner's decisions in the private plan for agents on a
  * computer. What it reads:
  *
- * - the owner's chats, as `acp/own-tools-reads.ts` allows them: their own, nobody else's text in them, unlocked, the agent's space, the
- *   computer's project scope;
+ * - the owner's chats, as `acp/own-tools-reads.ts` allows them (their own chats they type into, unlocked, the agent's space, the
+ *   computer's project scope): titles, and what the owner typed, never a reply;
  * - pull requests LINKED to the agent's chat, through the same code and with the same refusals as a cloud chat's pull request tools
  *   (`source-control/pr-agent-host.ts`).
  *
@@ -58,7 +58,7 @@ const target = {
 const OWN_TOOLS: ReadonlyArray<OwnTool> = [
     {
         builtin: "listChats",
-        description: `List the person's own chats in Neore, newest first by when each was started: id, title, when it last changed, and whether it runs on a computer. Only chats in the same space as this one, that nobody else writes in and that are not locked. A page can be shorter than limit; page on with nextCursor until it is null. ${UNTRUSTED}`,
+        description: `List the person's own chats in Neore, newest first by when each was started: id, title, when it last changed, and whether it runs on a computer. Only chats the person types into, in the same space as this one, that nobody else writes in and that are not locked. A page can be shorter than limit; page on with nextCursor until it is null. ${UNTRUSTED}`,
         inputSchema: {
             additionalProperties: false,
             properties: {
@@ -73,7 +73,7 @@ const OWN_TOOLS: ReadonlyArray<OwnTool> = [
     {
         // Reading a chat is what listing them is for: the person's Off and Ask for listing chats hold for it too.
         builtin: "listChats",
-        description: `Read the last messages of one of the person's chats (an id from list_chats), oldest first. Long messages are cut; more: true means earlier messages were left out. ${UNTRUSTED}`,
+        description: `Read what the person typed in one of their chats (an id from list_chats), oldest first: their own prompts only, never the replies, and nothing anyone else wrote. Long prompts are cut; more: true means earlier prompts were left out. ${UNTRUSTED}`,
         inputSchema: {
             additionalProperties: false,
             properties: {
@@ -268,8 +268,8 @@ const readChat = async (ctx: ShardContext, scope: CallScope, input: Record<strin
 
     return ran({
         ...rest,
-        messages: chat.messages.map(({ cut, ...message }) => {
-            return { ...message, text: masked(mask, message.text, cut, MESSAGE_MAX_CHARS) };
+        prompts: chat.prompts.map(({ cut, ...prompt }) => {
+            return { ...prompt, text: masked(mask, prompt.text, cut, MESSAGE_MAX_CHARS) };
         }),
         title: masked(mask, chat.title, titleCut, CHAT_TITLE_MAX_CHARS),
     });
