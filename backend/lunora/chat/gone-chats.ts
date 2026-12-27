@@ -11,7 +11,7 @@ import { authQuery } from "../lib/crpc";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 
-/** Chats per call: the phone keeps at most 320 (its list, chats with saved messages and followed ones). */
+/** Chats per call: a phone that holds more (its list, chats with saved messages, followed ones, and those of messages that did not go out) asks in several calls. */
 const GONE_CHATS_MAX = 400;
 
 /**

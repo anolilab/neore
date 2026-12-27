@@ -10,7 +10,11 @@ interface ReturnedPromptListProps {
     /** Whether Resend is off for every item: sending waits, or the phone is offline. */
     isResendBlocked: boolean;
     items: ReadonlyArray<ReturnedPrompt>;
+    /** The items that are on the phone: any other says that it is gone when the app is closed. */
+    kept: ReadonlySet<string>;
     onDiscard: (id: string) => void;
+    /** Takes the files out of an item, whose uploads the server may have deleted by now. */
+    onRemoveFiles: (id: string) => void;
     onResend: (item: ReturnedPrompt) => void;
     /** The items a resend is still settling: their Discard and Resend are off, in whichever screen began it. */
     resending: ReadonlySet<string>;
@@ -23,6 +27,13 @@ const preview = (prompt: string): string => {
     }
 
     return `${prompt.slice(0, 40)}…`;
+};
+
+/** Why an item goes when the app is closed, unlike the others. */
+const MEMORY_ONLY: Record<NonNullable<ReturnedPrompt["memoryOnly"]> | "not_kept", string> = {
+    not_kept: "It could not be saved on this phone: it is gone when the app is closed.",
+    secret: "It holds a secret, so it is not saved on this phone: it is gone when the app is closed.",
+    too_long: "It is too long to be saved on this phone: it is gone when the app is closed.",
 };
 
 /** The most the list takes of the screen, so the message box stays in view with the keyboard open; it scrolls past this. */
@@ -73,7 +84,7 @@ const PromptText = ({ prompt }: { prompt: string }) => {
  * The prompts that did not go through, each its own item above the message box. Resend sends the prompt again under its own
  * id; Discard drops it. Nothing here is merged into the composer.
  */
-export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend, resending }: ReturnedPromptListProps) => {
+export const ReturnedPromptList = ({ isResendBlocked, items, kept, onDiscard, onRemoveFiles, onResend, resending }: ReturnedPromptListProps) => {
     if (items.length === 0) {
         return null;
     }
@@ -87,6 +98,7 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
         >
             {items.map((item, index) => {
                 const isSettling = resending.has(item.id);
+                const memoryOnly = item.memoryOnly ?? (kept.has(item.id) ? undefined : "not_kept");
                 const message = messageTextOf(item.prompt, item.files);
                 // The place in the list tells two prompts that start alike apart.
                 const place = `message ${String(index + 1)} of ${String(items.length)}: ${preview(message)}`;
@@ -95,6 +107,7 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                 <View key={item.id} style={{ borderColor: COLORS.line, borderRadius: 8, borderWidth: 1, gap: 6, padding: 10 }}>
                     <PromptText prompt={message} />
                     <Text style={{ color: COLORS.quiet, fontSize: 12 }}>{item.reason}</Text>
+                    {memoryOnly === undefined ? null : <Text style={{ color: COLORS.quiet, fontSize: 12 }}>{MEMORY_ONLY[memoryOnly]}</Text>}
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
                         <Pressable
                             accessibilityHint="Removes this message from the list. It is not sent."
@@ -107,6 +120,22 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                         >
                             <Text>Discard</Text>
                         </Pressable>
+                        {/* Without its files it is another message, under an id of its own: not one the server may hold already. */}
+                        {item.files === undefined || item.prompt === "" || item.mayHaveBeenSent === true
+                            ? null
+                            : (
+                            <Pressable
+                                accessibilityHint="Keeps the text of this message, without its files. Nothing is sent."
+                                accessibilityLabel={`Remove files, ${place}`}
+                                accessibilityRole="button"
+                                accessibilityState={{ disabled: isSettling }}
+                                disabled={isSettling}
+                                onPress={() => onRemoveFiles(item.id)}
+                                style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, opacity: isSettling ? 0.4 : 1, paddingHorizontal: 12 }}
+                            >
+                                <Text>Remove files</Text>
+                            </Pressable>
+                            )}
                         <Pressable
                             accessibilityHint="Sends this message again, unchanged."
                             accessibilityLabel={`Resend, ${place}`}

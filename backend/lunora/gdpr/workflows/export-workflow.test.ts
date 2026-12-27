@@ -11,6 +11,7 @@ import { LunoraError } from "lunorash/server";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { BROWSER_EXPORT_PAGES } from "../../browser/export-pages";
+import { RECORD_SECTIONS } from "../records-export";
 import { UsageExportError, usageObjectKey } from "../usage-export-steps";
 import { GRANT_REVISIONS_EXPORT_PAGES } from "../../agent/export-pages";
 import { TASK_SUGGESTIONS_EXPORT_PAGES } from "../../tasks/export-pages";
@@ -371,6 +372,29 @@ describe("data export workflow: grant revisions", () => {
             `${generated?.["browserPrefix"] as string}thread-issue-links.json`,
         ]);
         expect(generated).toMatchObject({ threadIssueLinksStored: true });
+    });
+
+    it("stores each of the person's own small tables under the run's prefix, a step each, and hands the export file only the names of the sections that are there", async () => {
+        let call = 0;
+
+        stubs["gdpr_records_section:storeRecordsExportSection"] = () => {
+            call += 1;
+
+            return { stored: call === 2 };
+        };
+
+        await execute();
+
+        const generated = ran("gdpr_steps:generateExportFile")[0]?.args;
+        const prefix = generated?.["browserPrefix"] as string;
+        const stores = ran("gdpr_records_section:storeRecordsExportSection");
+
+        expect(stores.map((store) => store.args["section"])).toStrictEqual([...RECORD_SECTIONS]);
+        expect(stores.map((store) => store.args["key"])).toStrictEqual(RECORD_SECTIONS.map((section) => `${prefix}records-${section}.json`));
+        expect(new Set(stores.map((store) => store.dedupId)).size).toBe(RECORD_SECTIONS.length);
+        expect(stepNames).toEqual(expect.arrayContaining(RECORD_SECTIONS.map((section) => `store-records-${section}`)));
+        expect(generated).toMatchObject({ recordSections: [RECORD_SECTIONS[1]] });
+        expect(generated).not.toHaveProperty("records");
     });
 
     it("stores the team notes under the run's prefix, and hands the export file only that they are there", async () => {

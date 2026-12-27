@@ -347,7 +347,7 @@ const countStepUpAttempt = async (adapter: GuardAdapter, row: TwoFactorRow, now:
 
 export interface AccessGuardOptions {
     /** Tells the account's address that two-factor was turned on or off. Whoever did it may not be the person it belongs to. */
-    onTwoFactorChanged?: (change: { email: string; enabled: boolean; userId: string }) => Promise<void>;
+    onTwoFactorChanged?: (change: { email: string; enabled: boolean; headers?: Headers; userId: string }) => Promise<void>;
     /** The Worker's reader (`organization-security/access-reader.ts`). Without it (options built with no database, in tests) sessions still record their proof and nothing is refused. */
     read?: AccessReader;
 }
@@ -404,7 +404,12 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                         await ctx.context.internalAdapter.updateSession(session.session.token, { secondFactorAt: Date.now(), secondFactorKind: "totp" });
 
                         if (isSetup) {
-                            await onTwoFactorChanged?.({ email: String(session.user.email), enabled: true, userId: session.user.id });
+                            await onTwoFactorChanged?.({
+                                email: String(session.user.email),
+                                enabled: true,
+                                headers: ctx.request?.headers,
+                                userId: session.user.id,
+                            });
                         }
                     }),
                     matcher: (ctx) => SECOND_FACTOR_PATHS.has(ctx.path ?? ""),
@@ -414,7 +419,7 @@ export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuar
                         const user = ctx.context.session?.user;
 
                         if (user && !(ctx.context.returned instanceof APIError)) {
-                            await onTwoFactorChanged?.({ email: user.email, enabled: false, userId: user.id });
+                            await onTwoFactorChanged?.({ email: user.email, enabled: false, headers: ctx.request?.headers, userId: user.id });
                         }
                     }),
                     matcher: (ctx) => ctx.path === "/two-factor/disable",

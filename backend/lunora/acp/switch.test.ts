@@ -1356,7 +1356,10 @@ describe("what a switch may target", () => {
         const source = await cloudThread();
         const stranger = await insertUser();
 
-        await expect(switchTo(source, hostTarget(device, CLAUDE), stranger)).rejects.toThrow();
+        await expect(switchTo(source, hostTarget(device, CLAUDE), stranger)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Thread not found or you do not have access to it.",
+        });
 
         // A collaborator with a write grant may pick a cloud model, not start something on the owner's computer.
         await run(
@@ -1700,7 +1703,11 @@ describe("native reattach (S4)", () => {
         });
 
         // Another agent would be handed the conversation, and the newest turn does not fit beside a prompt.
-        await expect(switchTo(threadId, hostTarget(device, CODEX))).rejects.toThrow();
+        await expect(switchTo(threadId, hostTarget(device, CODEX))).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message:
+                "The latest message in this conversation is too long to hand over to another model. Shorten or split it, or switch to a model with a larger context window.",
+        });
 
         // The agent's own session needs none of it.
         await switchTo(threadId, hostTarget(device, CLAUDE));
@@ -2148,7 +2155,7 @@ describe("a saved session is reattached only if it received the conversation", (
 
         expect((await lastStart()).nativeSessionId).toBeUndefined();
         expect((await dividers(threadId)).at(-1)?.mode).toBe("portable");
-    }, 20_000); // Walks a long history past the search bound; over the 5 s default on a loaded CI runner.
+    });
 
     it("reattaches once the agent has been prompted with it", async () => {
         const device = await pairedDevice(ownerId);

@@ -40,7 +40,7 @@ vi.mock("@lingui/react/macro", () => {
 
     return {
         useLingui: () => {
-            return { i18n: { locale: "en" }, t };
+            return { i18n: { _: String, locale: "en" }, t };
         },
     };
 });

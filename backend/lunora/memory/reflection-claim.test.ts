@@ -79,7 +79,14 @@ describe("a reflection claim outside the night window", () => {
 
                 expect(next).toBeGreaterThan(now);
                 expect(
-                    checkReflectionEligibility({ lastActiveAt: next - HOUR, lastRunLocalDay: undefined, memoryEnabled: true, now: next, timeZone: zone }),
+                    checkReflectionEligibility({
+                        accountClosed: false,
+                        lastActiveAt: next - HOUR,
+                        lastRunLocalDay: undefined,
+                        memoryEnabled: true,
+                        now: next,
+                        timeZone: zone,
+                    }),
                 ).toMatchObject({
                     eligible: true,
                 });

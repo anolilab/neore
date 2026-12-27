@@ -358,7 +358,10 @@ describe("createFollowUp", () => {
             }
         });
 
-        await expect(create(A, threadId)).rejects.toThrow();
+        await expect(create(A, threadId)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "You can have 10 event triggers, routines and tasks that check first switched on at a time. Turn one off first.",
+        });
         expect(routeWrites).toStrictEqual([]);
         expect(await rowsOf("triggers", A)).toHaveLength(10);
     });
@@ -411,7 +414,7 @@ describe("createFollowUp", () => {
             });
         const task = { cron: "0 8 * * 1", kind: "task", timezone: "UTC", toolCallId: "call-rollback", when: undefined };
 
-        await expect(create(A, threadId, task)).rejects.toThrow();
+        await expect(create(A, threadId, task)).rejects.toMatchObject({ code: "BAD_REQUEST", message: "You can have at most 20 recurring tasks" });
         expect(await claims()).toHaveLength(0);
 
         // The approval is redelivered once the person has room: it creates, and a third delivery finds the claim.
@@ -504,7 +507,10 @@ describe("createFollowUp", () => {
         const first = await seedThread(A);
         const second = await seedThread(A);
 
-        await expect(create(A, first, { toolCallId: "" })).rejects.toThrow();
+        await expect(create(A, first, { toolCallId: "" })).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.toolCallId"),
+        });
         expect(await rowsOf("triggers", A)).toHaveLength(0);
 
         expect(await statusOf(A, first, { toolCallId: "call-shared" })).toBe("created");

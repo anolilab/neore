@@ -54,6 +54,12 @@ export const CREEM_TEST_MODE = read("CREEM_TEST_MODE");
 export const TRUSTED_EXTENSION_REDIRECT_URIS = read("TRUSTED_EXTENSION_REDIRECT_URIS");
 export const ENCRYPTION_KEY = read("ENCRYPTION_KEY");
 
+/**
+ * The shared secret of the document-jobs Worker, sent as `x-internal-secret` (`lib/document-jobs-client.ts`). Bound only where the Worker is
+ * deployed (`alchemy.run.ts`); empty = documents never go to it, whatever the flag says.
+ */
+export const DOCUMENT_JOBS_SECRET = read("DOCUMENT_JOBS_SECRET");
+
 /** Watching the agent's cloud browser (`browser/live-view.ts`): the account and a token with Browser Rendering Write. Either empty = off. */
 export const CLOUDFLARE_ACCOUNT_ID = read("CLOUDFLARE_ACCOUNT_ID");
 export const BROWSER_LIVE_VIEW_API_TOKEN = read("BROWSER_LIVE_VIEW_API_TOKEN");

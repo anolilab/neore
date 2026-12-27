@@ -37,6 +37,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { claimOnce, hasClaim } from "../lib/claim-once";
 import { HttpError } from "../lib/fetch-timeout";
 import { gdprLogger } from "../lib/logger";
+import { patchRow } from "../lib/patch";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import {
@@ -228,9 +229,11 @@ export const schedulePostHogRetry = internalMutation
         requestId: v.id("gdprRequests"),
         userEmail: v.string().max(MAX_LENGTH.short),
         userId: v.string().max(MAX_LENGTH.id),
+        // The workflow's copy of the confirmation mail's language, restored with the address.
+        userLanguage: v.optional(v.string().max(MAX_LENGTH.short)),
     })
     .output(v.boolean())
-    .mutation(async ({ args: { failureId, requestId, userEmail, userId }, ctx: context }) => {
+    .mutation(async ({ args: { failureId, requestId, userEmail, userId, userLanguage }, ctx: context }) => {
         const request = await context.db.get("gdprRequests", requestId);
 
         if (request?.userId !== userId || (request.status !== "processing" && request.status !== "failed")) {
@@ -245,7 +248,7 @@ export const schedulePostHogRetry = internalMutation
             // A re-run that fails after an earlier chain ended finds the address minimised: the workflow's
             // own copy goes back on the request for this chain's confirmation (it is minimised again at its end).
             if (request.userEmail === "" && userEmail !== "") {
-                await context.db.patch("gdprRequests", requestId, { userEmail });
+                await context.db.patch("gdprRequests", requestId, { userEmail, ...(userLanguage !== undefined && { userLanguage }) });
             }
 
             await scheduleAttempt(context, { attempt: 1, chain: (await chainCount(context, requestId, userId)) + 1, requestId, userId });
@@ -587,7 +590,7 @@ export const settleRetryConfirmation = internalMutation
             await record(context, "deletion_confirmation_sent", userId, { requestId });
         }
 
-        await context.db.patch("gdprRequests", requestId, { userEmail: "" });
+        await patchRow(context.db, "gdprRequests", request, { userEmail: "", userLanguage: undefined });
 
         return null;
     });
@@ -616,7 +619,7 @@ const sendConfirmation = async (context: ActionCtx, target: RetryTarget, userEma
 
         if (isClaimed || isResend) {
             isAttempted = true;
-            await context.runAction(internal.gdpr.steps.email_steps.sendDeletionConfirmedEmailAction, { userEmail });
+            await context.runAction(internal.gdpr.steps.email_steps.sendDeletionConfirmedEmailAction, { requestId: target.requestId, userEmail });
             isSent = true;
         }
     } catch (error) {

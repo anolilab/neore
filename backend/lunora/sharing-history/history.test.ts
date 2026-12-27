@@ -131,7 +131,10 @@ describe("the kinds", () => {
             await expect(insert({ kind })).resolves.toEqual(expect.any(String));
         }
 
-        await expect(insert({ kind: "thread.bogus" })).rejects.toBeDefined();
+        await expect(insert({ kind: "thread.bogus" })).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("sharingEvents.kind: expected union of 22 member(s) (closest:"),
+        });
     });
 });
 

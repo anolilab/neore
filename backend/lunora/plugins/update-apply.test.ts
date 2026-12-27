@@ -10,6 +10,11 @@ import { diffUpdate, markerFor } from "./logic";
 import { loadInstalledForUpdate } from "./update";
 import { beginUpdate, failUpdate, finishUpdate, removeChild, setAsideChild, updateSkillChild } from "./update-apply";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 // The fields each write to a skill row sets, in order: a version number must not advance ahead of the history row it describes.
 const skillWrites = vi.hoisted(() => {
     return { before: undefined as undefined | ((db: any) => Promise<void>), calls: [] as string[][], pendingAtVersion: undefined as undefined | string };
@@ -86,11 +91,7 @@ const REVISED = { ...ANALYST, instructions: "Analyse in detail." };
 describe("applying an update", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        // The registry is lazy: a function is registered only once its module has been evaluated.
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

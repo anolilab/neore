@@ -140,17 +140,11 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const errors = validateSkillForm(value);
-                const mapped = Object.fromEntries(Object.entries(errors).map(([field, key]) => [field, [messageFor(key)]]));
+            // The annotation lets the form type the errors its fields read.
+            onChange: ({ value }: { value: SkillFormValues }) => {
+                const fields = Object.fromEntries(Object.entries(validateSkillForm(value)).map(([field, key]) => [field, { message: messageFor(key) }]));
 
-                return Object.keys(mapped).length > 0 ? mapped : undefined;
-            },
-            onSubmit: ({ value }) => {
-                const errors = validateSkillForm(value);
-                const mapped = Object.fromEntries(Object.entries(errors).map(([field, key]) => [field, [messageFor(key)]]));
-
-                return Object.keys(mapped).length > 0 ? mapped : undefined;
+                return Object.keys(fields).length > 0 ? { fields } : undefined;
             },
         },
     });
@@ -467,7 +461,7 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
                                                                 conflicting={additionalTools}
                                                                 description={t`Tools the assistant must not use while this skill runs.`}
                                                                 disabled={toolsLocked}
-                                                                errorMessage={field.state.meta.errors[0] ? String(field.state.meta.errors[0]) : undefined}
+                                                                errorMessage={field.state.meta.errors[0]?.message}
                                                                 legend={t`Disabled tools`}
                                                                 onChange={field.handleChange}
                                                                 tools={tools}

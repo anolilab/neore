@@ -32,7 +32,7 @@ afterEach(() => {
 
 describe("queued mail", () => {
     it("enqueues deliverEmail with the rendered message", async () => {
-        await sendMagicLink({ to: "user@example.com", url: "https://app.test/magic/m1" });
+        await sendMagicLink({ locale: "en", to: "user@example.com", url: "https://app.test/magic/m1" });
 
         expect(jobsQueueMessages).toHaveLength(1);
 
@@ -95,7 +95,10 @@ describe("a leftover Resend key", () => {
         try {
             const fresh = await import("./mailer");
 
-            await expect(fresh.mailer().send({ html: "<p>hi</p>", subject: "Hi", to: "user@example.com" })).rejects.toThrow();
+            await expect(fresh.mailer().send({ html: "<p>hi</p>", subject: "Hi", to: "user@example.com" })).rejects.toMatchObject({
+                code: "INTERNAL",
+                message: expect.stringContaining("no transport configured"),
+            });
             expect(fetchSpy).not.toHaveBeenCalled();
             expect(fresh.deliversMail()).toBe(false);
         } finally {

@@ -1124,7 +1124,10 @@ describe("webhook payload filters", () => {
     });
 
     it("refuses a path longer than the argument cap", async () => {
-        await expect(as().mutation(createTrigger as never, { ...webhook, filters: [{ op: "exists", path: "a".repeat(201) }] } as never)).rejects.toThrow();
+        await expect(as().mutation(createTrigger as never, { ...webhook, filters: [{ op: "exists", path: "a".repeat(201) }] } as never)).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.filters"),
+        });
     });
 
     it("keeps filters to webhook triggers", async () => {
@@ -1259,7 +1262,10 @@ describe("getTriggerExecutions", () => {
         expect(await as().query(getTriggerExecutions as never, { limit: 100, triggerId } as never)).toHaveLength(3);
 
         for (const limit of [0, 101, -1, 1.5, NaN, Infinity]) {
-            await expect(as().query(getTriggerExecutions as never, { limit, triggerId } as never)).rejects.toThrow();
+            await expect(as().query(getTriggerExecutions as never, { limit, triggerId } as never)).rejects.toMatchObject({
+                code: "VALIDATION_ERROR",
+                message: expect.stringContaining("args.limit"),
+            });
         }
     });
 });
@@ -1831,7 +1837,10 @@ describe("a routine that checks first", () => {
         await expect(as().mutation(createTrigger as never, { ...base, type: "webhook" } as never)).rejects.toThrow("scheduled routine");
         await expect(as().mutation(createTrigger as never, { ...base, eventSource: PAGE, type: "event" } as never)).rejects.toThrow("scheduled routine");
         await expect(create({ precheck: { sources: [{ kind: "page", url: "http://127.0.0.1/admin" }] } })).rejects.toThrow("public");
-        await expect(create({ precheck: { sources: [] } })).rejects.toThrow();
+        await expect(create({ precheck: { sources: [] } })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "Pick between one and 3 sources to check first.",
+        });
     });
 
     it("refuses a thread the caller cannot read, and accepts one they own", async () => {

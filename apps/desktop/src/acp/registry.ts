@@ -12,6 +12,7 @@
  * and not installable.
  */
 
+import { readCapped } from "./capped-body";
 import { isPrivateHost } from "./private-host";
 
 export const REGISTRY_URL = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
@@ -472,28 +473,6 @@ export const resolveInstall = (agent: RegistryAgent, platform: string | undefine
     const reason = unfit(agent, target, format);
 
     return reason ?? { agent, format, kind: "binary", sha256: target.sha256, target };
-};
-
-export const readCapped = async (response: Response, max: number): Promise<string> => {
-    if (response.body === null) {
-        throw new Error("The registry sent no content.");
-    }
-
-    const chunks: Uint8Array[] = [];
-    let received = 0;
-
-    // Leaving the loop early cancels the stream.
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-        received += chunk.byteLength;
-
-        if (received > max) {
-            throw new Error("The registry answer is larger than expected.");
-        }
-
-        chunks.push(chunk);
-    }
-
-    return Buffer.concat(chunks).toString("utf8");
 };
 
 const MAX_REDIRECTS = 5;

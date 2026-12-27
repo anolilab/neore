@@ -156,7 +156,10 @@ describe("former public fast paths", () => {
 
     it("getThreadAccess (grantee e-mails) refuses a stranger", async () => {
         await withHarness(async (harness, threadId) => {
-            await expect(as(harness, STRANGER).query(getThreadAccess as never, { threadId } as never)).rejects.toThrow();
+            await expect(as(harness, STRANGER).query(getThreadAccess as never, { threadId } as never)).rejects.toMatchObject({
+                code: "FORBIDDEN",
+                message: "Access denied",
+            });
         });
     });
 
@@ -202,7 +205,10 @@ describe("former public fast paths", () => {
 describe("vault", () => {
     it("getAttachmentsForChat denies a member of the chat's organization and allows owner and grantee", async () => {
         await withHarness(async (harness, threadId) => {
-            await expect(as(harness, STRANGER).query(getAttachmentsForChat as never, { chatId: threadId } as never)).rejects.toThrow();
+            await expect(as(harness, STRANGER).query(getAttachmentsForChat as never, { chatId: threadId } as never)).rejects.toMatchObject({
+                code: "FORBIDDEN",
+                message: "Not authorized to access this chat",
+            });
             expect(await as(harness, OWNER).query(getAttachmentsForChat as never, { chatId: threadId } as never)).toHaveLength(1);
             expect(await as(harness, GRANTEE).query(getAttachmentsForChat as never, { chatId: threadId } as never)).toHaveLength(1);
         });

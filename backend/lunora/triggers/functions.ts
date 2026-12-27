@@ -56,7 +56,7 @@ import { notifyQuietly } from "../notifications/notify";
 import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
-import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } from "../tasks/account";
+import { admitAccount, ANONYMOUS_TASKS_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } from "./failure-streak";
 import type { RunOutcome } from "./failure-streak";
@@ -1752,11 +1752,10 @@ export const admitTriggerRun = internalMutation
             }
         }
 
-        const account = await loadTaskAccount(ctx, trigger.userId);
-        const problem = taskAccessProblem(account);
+        const admitted = await admitAccount(ctx, trigger.userId, ANONYMOUS_TASKS_MESSAGE);
 
-        if (problem || !account) {
-            return await refused(problem ?? "Your account no longer exists.");
+        if ("problem" in admitted) {
+            return await refused(admitted.problem);
         }
 
         // An owner who left the trigger's organization cannot run it (`runHeadlessAgent` refuses too): refused before the
@@ -1783,7 +1782,7 @@ export const admitTriggerRun = internalMutation
             return ADMISSION_SKIPS.duplicate;
         }
 
-        if (!(await chargeRound(ctx, trigger.userId, account))) {
+        if (!(await chargeRound(ctx, trigger.userId, admitted.account))) {
             return await refused(DAILY_LIMIT_MESSAGE);
         }
 

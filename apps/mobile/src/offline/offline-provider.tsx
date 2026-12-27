@@ -7,6 +7,7 @@ import { useAuth } from "../auth/auth-state";
 import { sweepChatFiles } from "../chat/files/file-tools";
 import { withChatFiles } from "../chat/files/with-chat-files";
 import { bindLastThreadOwner } from "../chat/last-thread-store";
+import { unsentKeeper } from "../chat/unsent-keeper";
 import { withCatch } from "../lib/guarded";
 import { getClient } from "../lib/lunora";
 import type { ScopedCache } from "./cache";
@@ -111,19 +112,34 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
     useEffect(() => {
         const offlineCache = getOfflineCache();
         let isCancelled = false;
+        let stopKeeping: (() => void) | undefined;
 
         sweepChatFiles();
 
+        const open = async (owner: string) => {
+            // Like the cache, the saved chat to reopen accepts saves from this account only.
+            bindLastThreadOwner(owner);
+            await offlineCache.bindOwner(owner);
+
+            return withChatFiles(offlineCache.forOwner(owner));
+        };
         const update = async () => {
             if (status === "signed-out") {
                 await offlineCache.clear();
             } else if (status === "signed-in" && userId !== undefined) {
-                // Like the cache, the saved chat to reopen accepts saves from this account only.
-                bindLastThreadOwner(userId);
-                await offlineCache.bindOwner(userId);
+                const opening = open(userId);
+                // Bound before the cache is open: a send made meanwhile waits for it, and a sign-out stops the read of what an earlier run left.
+                const keeper = unsentKeeper.bind(opening);
+
+                stopKeeping = keeper.stop;
+
+                const cache = await opening;
+
+                // Before any screen reads the cache: a draft whose words are a message that did not go out is not restored beside it.
+                await keeper.started;
 
                 if (!isCancelled) {
-                    setBound({ cache: withChatFiles(offlineCache.forOwner(userId)), userId });
+                    setBound({ cache, userId });
                 }
             }
         };
@@ -139,6 +155,7 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
 
         return () => {
             isCancelled = true;
+            stopKeeping?.();
         };
     }, [status, userId]);
 

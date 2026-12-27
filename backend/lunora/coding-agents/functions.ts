@@ -31,7 +31,7 @@ import { patchById, patchRow } from "../lib/patch";
 import { createRatelimit, type RateLimitKey } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
 import { pullRequestAccessOf, serversOf } from "../source-control/host-drivers";
-import { ACCOUNT_CLOSED_MESSAGE, loadTaskAccount } from "../tasks/account";
+import { admitAccount } from "../tasks/account";
 import type { CommitAuthor } from "./commands";
 import {
     approvalRepoKey,
@@ -315,18 +315,10 @@ export const TOO_MANY_RUNS_MESSAGE = "You have started too many coding agent run
 
 /** Why `userId` may not start a run now, or the hourly limit a start takes one unit of. Charges nothing. */
 const startStanding = async (ctx: QueryCtx, userId: string): Promise<{ limitKey: RateLimitKey } | { problem: string }> => {
-    const account = await loadTaskAccount(ctx, userId);
+    const admitted = await admitAccount(ctx, userId, "Coding agents need an account. Sign up to delegate work to one.");
 
-    if (!account) {
-        return { problem: "Your account no longer exists." };
-    }
-
-    if (account.isClosed) {
-        return { problem: ACCOUNT_CLOSED_MESSAGE };
-    }
-
-    if (account.isAnonymous) {
-        return { problem: "Coding agents need an account. Sign up to delegate work to one." };
+    if ("problem" in admitted) {
+        return admitted;
     }
 
     if (await isAccountDeletionUnderway(ctx, userId)) {
@@ -344,7 +336,7 @@ const startStanding = async (ctx: QueryCtx, userId: string): Promise<{ limitKey:
         }
     }
 
-    return { limitKey: `codingAgent/run:${account.tier}` };
+    return { limitKey: `codingAgent/run:${admitted.account.tier}` };
 };
 
 /** Why `userId` may not start a run now, or `undefined`. Charges the rate limit when it may. */
@@ -447,6 +439,16 @@ const insertRun = async (ctx: MutationCtx, args: NewRun): Promise<{ error: strin
         return { error: problem };
     }
 
+    // A run that outlived its chat's deletion starts nothing: the delete has passed, and nothing would delete this run.
+    if (args.threadId !== undefined && (await threadIsGone(ctx, args.threadId))) {
+        return { error: "This chat was deleted" };
+    }
+
+    // The same for a task: its deletion took its runs, and one started now would never be deleted.
+    if (args.taskId !== undefined && (await ctx.db.get("tasks", args.taskId)) === null) {
+        return { error: "This task was deleted" };
+    }
+
     const { now } = ctx;
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: every caller passes the run's owner from the server side (startSetupFix: ctx.user.userId; a task: its owner from the claim; the chat tool: the authenticated user). createRun is internal.
     const runId = await ctx.db.insert("codingAgentRuns", {
@@ -473,6 +475,19 @@ const insertRun = async (ctx: MutationCtx, args: NewRun): Promise<{ error: strin
     await ctx.scheduler.runAfter(RUN_TIMEOUT_MS + REAPER_GRACE_MS, internal.coding_agents.execute.reapRun, { runId });
 
     return { runId };
+};
+
+/** Whether the chat a run names is deleted or being deleted; an id that names no chat at all is left to the caller. */
+const threadIsGone = async (ctx: Pick<MutationCtx, "db">, threadId: string): Promise<boolean> => {
+    const id = ctx.db.normalizeId("threads", threadId);
+
+    if (id === null) {
+        return false;
+    }
+
+    const thread = await ctx.db.get("threads", id);
+
+    return thread === null || thread.deletingAt !== undefined;
 };
 
 export const createRun = internalMutation

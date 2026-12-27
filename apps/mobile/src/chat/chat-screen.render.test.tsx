@@ -16,6 +16,8 @@ import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
 import { SESSION_STARTING_WAIT_MS, START_IN_PROGRESS_RETRY_MS } from "@/chat/start-send";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
+import { giveBack } from "@/chat/test-returned-prompt";
+import { unsentKeeper } from "@/chat/unsent-keeper";
 import { STOPPED_BEFORE_SENDING_MESSAGE } from "@/chat/unsent-send";
 import { incomingShares } from "@/share-in/share-store";
 
@@ -42,7 +44,7 @@ const harness = vi.hoisted(() => {
         /** What `getHostSession` answers: `null` for a chat that runs in the cloud. */
         hostSession: null as { status: string } | null,
         /** What a read of the running computer turn answers (`getStreamBody`). */
-        hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[]; waitsForServer?: true }; text: string } | undefined,
+        hostTurn: undefined as { hostActivity?: { silentMinutes?: number; tools: { status: string; title: string }[]; waitsForServer?: true }; text: string } | undefined,
         /** The keyboard's listeners by event, and what the screen asked the focused input to do. */
         keyboardListeners: {} as Record<string, () => void>,
         /** The message list's own handlers, which the native list calls, and the layout of the room around it. */
@@ -93,6 +95,7 @@ const harness = vi.hoisted(() => {
         startedFiles: [] as (string[] | undefined)[],
         /** The `clientMessageId` of each start the screen sent, in order. */
         startedIds: [] as string[],
+        startedModels: [] as string[],
         /** The prompt of each start the screen sent, in order. */
         startedPrompts: [] as string[],
         /** The `threadId` each start named, in order: none for a new chat. */
@@ -372,11 +375,12 @@ vi.mock(import("@/chat/chat-api"), async (importOriginal) => {
 
     return {
         ...original,
-        startChat: async ({ body }: { body: { clientMessageId: string; draftFrom?: string; fileIds?: string[]; prompt: string; threadId?: string } }) => {
+        startChat: async ({ body }: { body: { clientMessageId: string; draftFrom?: string; fileIds?: string[]; model: string; prompt: string; threadId?: string } }) => {
             harness.startedPrompts.push(body.prompt);
             harness.startedDrafts.push(body.draftFrom);
             harness.startedFiles.push(body.fileIds);
             harness.startedIds.push(body.clientMessageId);
+            harness.startedModels.push(body.model);
             harness.startedTargets.push(body.threadId);
 
             if (!harness.holdStart) {
@@ -609,6 +613,7 @@ describe("the chat screen's composer", () => {
         harness.settleStart = undefined;
         harness.holdStart = true;
         harness.startedIds = [];
+        harness.startedModels = [];
         harness.startedDrafts = [];
         harness.startedFiles = [];
         harness.startedPrompts = [];
@@ -867,14 +872,14 @@ describe("the chat screen's composer", () => {
         const item = returnedPrompts.list("t1")[0] as { id: string };
 
         act(() => {
-            returnedPrompts.setResending(item.id, true);
+            returnedPrompts.beginResend(item.id, { clientMessageId: "a", model: "m" });
         });
 
         expect(buttonNamed("Discard")?.disabled).toBe(true);
         expect(buttonNamed("Resend")?.disabled).toBe(true);
 
         act(() => {
-            returnedPrompts.setResending(item.id, false);
+            returnedPrompts.endSend(item.id);
         });
 
         expect(buttonNamed("Discard")?.disabled).toBe(false);
@@ -925,7 +930,7 @@ describe("the chat screen's composer", () => {
         await openChat();
         typeInto("Mine, not sent yet");
         act(() => {
-            returnedPrompts.add("t1", { clientMessageId: "first-id", prompt: "From elsewhere", reason: "x" });
+            giveBack(returnedPrompts, "t1", { clientMessageId: "first-id", prompt: "From elsewhere" });
         });
         harness.startedThreadId = "t9";
         harness.startedDuplicate = true;
@@ -951,10 +956,119 @@ describe("the chat screen's composer", () => {
         expect(mounted.container?.textContent).toContain("sent to the chat it first reached");
     });
 
+    it("resends a message an earlier run of the app left as its first send was, and drops it when the server says it has it", async () => {
+        await openChat();
+        act(() => {
+            returnedPrompts.restore([
+                {
+                    chat: "t1",
+                    createdAt: 1,
+                    item: { clientMessageId: "first-id", id: "left-1", mayHaveBeenSent: true, model: "an-earlier-default", prompt: "Left behind", reason: "The app was closed.", threadId: "t1" },
+                },
+            ]);
+        });
+
+        // It is shown, and nothing went out by itself.
+        expect(mounted.container?.textContent).toContain("Left behind");
+        expect(harness.startedIds).toStrictEqual([]);
+
+        harness.startedDuplicate = true;
+        harness.holdStart = false;
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toStrictEqual(["first-id"]);
+            });
+        });
+        await vi.waitFor(() => {
+            expect(returnedPrompts.entries()).toStrictEqual([]);
+        });
+
+        expect(harness.startedModels).toStrictEqual(["an-earlier-default"]);
+        expect(harness.startedTargets).toStrictEqual(["t1"]);
+    });
+
+    it("keeps a new chat's message that lost its files as an item, so leaving the chat loses nothing, and sends its text under an id of its own", async () => {
+        const chat = "new:earlier-1";
+
+        giveBack(returnedPrompts, chat, { clientMessageId: "with-files", draftFrom: "shellLink", files: [{ id: "f1", name: "plan.pdf" }], prompt: "Read this" });
+        harness.routeThreadId = "new";
+        harness.routeUnsaved = chat;
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        typeInto("Typed since");
+        act(() => {
+            buttonNamed("Remove files")?.click();
+        });
+
+        // The box of a chat opened from the list is not kept: the text stays where it is.
+        expect(messageBox().value).toBe("Typed since");
+        act(() => {
+            mounted.root?.unmount();
+        });
+        expect(returnedPrompts.list(chat)).toMatchObject([{ clientMessageId: null, prompt: "Read this" }]);
+
+        mounted.root = createRoot(mounted.container as HTMLElement);
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedDrafts).toStrictEqual(["shellLink"]);
+            });
+        });
+
+        expect(harness.startedFiles).toStrictEqual([undefined]);
+        expect(harness.startedIds).toStrictEqual(["client-message-id-1"]);
+    });
+
+    it("keeps the id a resend goes out under when the item had none, so an app that is killed meanwhile resends that one", async () => {
+        await openChat();
+        act(() => {
+            giveBack(returnedPrompts, "t1", { clientMessageId: null, prompt: "Its id was another request's", threadId: "t1" });
+        });
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(1);
+            });
+        });
+
+        expect(returnedPrompts.entries()).toMatchObject([{ item: { clientMessageId: harness.startedIds[0], model: harness.startedModels[0] }, state: "resending" }]);
+    });
+
+    it("lets the files go of a message that may have been sent, once the server says it has neither them nor the message", async () => {
+        const { ChatError } = await import("@/chat/chat-api");
+
+        await openChat();
+        act(() => {
+            giveBack(returnedPrompts, "t1", { clientMessageId: "a", files: [{ id: "f1", name: "plan.pdf" }], mayHaveBeenSent: true, prompt: "Read this", threadId: "t1" });
+        });
+        expect(buttonNamed("Remove files")).toBeUndefined();
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.settleStart).toBeDefined();
+            });
+        });
+        await act(async () => {
+            harness.settleStart?.(new ChatError("File not found", { isRefusal: true, status: 404 }));
+            await vi.waitFor(() => {
+                expect(buttonNamed("Remove files")).toBeDefined();
+            });
+        });
+
+        expect(mounted.container?.textContent).toContain("Its files are no longer on the server.");
+        expect(mounted.container?.textContent).not.toContain("may have been sent");
+    });
+
     it("says a resend that made a new chat made one, not that it went back to a chat it reached", async () => {
         await openChat();
         act(() => {
-            returnedPrompts.add("t1", { clientMessageId: "never-saved", prompt: "Never saved", reason: "x" });
+            giveBack(returnedPrompts, "t1", { clientMessageId: "never-saved", prompt: "Never saved" });
         });
         harness.startedThreadId = "t9";
         harness.holdStart = false;
@@ -1016,7 +1130,7 @@ describe("the chat screen's composer", () => {
         const item = returnedPrompts.list("t1")[0] as { id: string };
 
         act(() => {
-            returnedPrompts.setResending(item.id, true);
+            returnedPrompts.beginResend(item.id, { clientMessageId: "a", model: "m" });
         });
         typeInto("Go on");
         harness.holdStart = false;
@@ -1030,7 +1144,7 @@ describe("the chat screen's composer", () => {
     });
 
     it("ignores an unsaved param that is not an unsaved chat's key, so a crafted link borrows no chat's prompts", async () => {
-        returnedPrompts.add("t1", { clientMessageId: "a", prompt: "Not for a stranger", reason: "x" });
+        giveBack(returnedPrompts, "t1", { clientMessageId: "a", prompt: "Not for a stranger" });
         harness.routeThreadId = "new";
         harness.routeUnsaved = "t1";
         act(() => {
@@ -1053,7 +1167,7 @@ describe("the chat screen's composer", () => {
         expect(returnedPrompts.unsavedChats()[0]?.key).not.toBe("new:99");
     });
 
-    it("keeps a prompt whose chat is in the trash, with a reason, instead of dropping it", async () => {
+    it("sends nothing, and says where the message is, when the chat it was saved into is in the trash: nothing of that chat stays here", async () => {
         harness.routeThreadId = "new";
         harness.savedStart = { outcome: "trashed", threadId: "t8" };
         act(() => {
@@ -1068,25 +1182,16 @@ describe("the chat screen's composer", () => {
             buttonNamed("Resend")?.click();
         });
         await vi.waitFor(() => {
-            expect(mounted.container?.textContent).toContain("in the trash");
+            expect(mounted.container?.textContent).toContain("Its chat is in the trash: restore the chat to see it.");
         });
 
-        // Not sent, not dropped, and the chat is not marked gone: restoring it brings it back.
         expect(harness.startedIds).toHaveLength(0);
-        expect(mounted.container?.textContent).toContain("Trashed chat prompt");
+        expect(mounted.container?.textContent).not.toContain("Trashed chat prompt");
+        expect(returnedPrompts.entries()).toStrictEqual([]);
+
+        // Restored, it is a chat like any other: a read of it opens it again.
+        returnedPrompts.allow("t8", Date.now() + 1);
         expect(returnedPrompts.isRefused("t8")).toBe(false);
-
-        // A second Resend asks again, so a chat still in the trash is not sent to, and the prompt is still there.
-        harness.holdStart = false;
-        await act(async () => {
-            buttonNamed("Resend")?.click();
-        });
-        await vi.waitFor(() => {
-            expect(mounted.container?.textContent).toContain("in the trash");
-        });
-
-        expect(harness.startedIds).toHaveLength(0);
-        expect(mounted.container?.textContent).toContain("Trashed chat prompt");
     });
 
     it("lists a new chat left with a failed prompt, and reopens it with that prompt", async () => {
@@ -1165,7 +1270,7 @@ describe("the chat screen's composer", () => {
         await openChat();
         // A prompt a new chat's failed send left, moved here when that chat's first message opened this thread.
         act(() => {
-            returnedPrompts.add("t1", { clientMessageId: "moved-id", mayHaveBeenSent: true, prompt: "Moved prompt", reason: "x" });
+            giveBack(returnedPrompts, "t1", { clientMessageId: "moved-id", mayHaveBeenSent: true, prompt: "Moved prompt" });
         });
         typeInto("Moved prompt");
         harness.holdStart = false;
@@ -1485,7 +1590,7 @@ describe("the chat screen's composer", () => {
         harness.newestPageGate = undefined;
         act(() => {
             returnedPrompts.allow("t1", Date.now() + 1);
-            returnedPrompts.add("t1", { clientMessageId: "kept", prompt: "Queued after it reopened", reason: "x" });
+            giveBack(returnedPrompts, "t1", { clientMessageId: "kept", prompt: "Queued after it reopened" });
         });
         stable.offline.refreshTick = 1;
         act(() => {
@@ -1612,7 +1717,7 @@ describe("the chat screen's composer", () => {
     });
 
     it("shows no returned prompt of a chat the server refuses", async () => {
-        returnedPrompts.add("t1", { clientMessageId: "a", prompt: "Saved but unseen", reason: "x" });
+        giveBack(returnedPrompts, "t1", { clientMessageId: "a", prompt: "Saved but unseen" });
         harness.newestPageGate = async () => {
             throw Object.assign(new Error("Forbidden"), { code: "FORBIDDEN" });
         };
@@ -2126,6 +2231,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
         vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
         harness.live = [];
         harness.startedIds = [];
+        harness.startedModels = [];
         harness.announcements = [];
         harness.routeThreadId = "t1";
         harness.uuids = 0;
@@ -2238,6 +2344,33 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(content()).not.toContain("linked server");
     });
 
+    it("says how long a silent agent has given no sign, aloud only once, until it moves again", async () => {
+        await open();
+        harness.hostTurn = { hostActivity: { silentMinutes: 12, tools: [] }, text: "" };
+        push("getActiveStreamForThread", { hostState: "running", streamId: "s9" });
+        await until(() => {
+            expect(content()).toContain("No sign from it for 12 min. Stop ends its turn.");
+        });
+
+        harness.hostTurn = { hostActivity: { silentMinutes: 13, tools: [] }, text: "" };
+        act(() => {
+            vi.advanceTimersByTime(HOST_TURN_POLL_MS);
+        });
+        await until(() => {
+            expect(content()).toContain("No sign from it for 13 min.");
+        });
+        expect(harness.announcements.filter((said) => said === "The agent may be stuck.")).toHaveLength(1);
+
+        harness.hostTurn = { text: "Looking at it." };
+        act(() => {
+            vi.advanceTimersByTime(HOST_TURN_POLL_MS);
+        });
+        await until(() => {
+            expect(content()).toContain("Looking at it.");
+        });
+        expect(content()).not.toContain("No sign from it");
+    });
+
     it("keeps a refused message with the reason, and never sends it to the cloud instead", async () => {
         answer = () => Response.json({ error: "offline" }, { status: 409 });
         await open();
@@ -2248,6 +2381,52 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(content()).not.toContain("may have been sent");
         expect(posted).toHaveLength(1);
         expect(harness.startedIds).toStrictEqual([]);
+    });
+
+    it("resends a message an earlier run left under its id, and drops it when the computer had it already", async () => {
+        await open();
+        act(() => {
+            returnedPrompts.restore([
+                { chat: "t1", createdAt: 1, item: { clientMessageId: "first-id", id: "left-1", mayHaveBeenSent: true, prompt: "Fix the build", reason: "The app was closed.", threadId: "t1" } },
+            ]);
+        });
+
+        expect(posted).toHaveLength(0);
+
+        answer = () => Response.json({ duplicate: true, messageId: "m2", streamId: "s9", streamToken: "x" });
+        await press("Resend", () => expect(posted).toHaveLength(1));
+
+        expect(posted[0]?.body).toStrictEqual({ requestId: "first-id", text: "Fix the build", threadId: "t1" });
+        expect(returnedPrompts.entries()).toStrictEqual([]);
+    });
+
+    it("sends nothing before the message is on the phone", async () => {
+        let written = (): void => {};
+        const { stop } = unsentKeeper.bind(
+            Promise.resolve({
+                loadUnsentPrompts: async () => [],
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in this package's TypeScript lib
+                saveUnsentPrompts: async () => await new Promise<void>((resolve) => {
+                    written = resolve;
+                }),
+            }),
+        );
+
+        try {
+            answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            await open();
+            type("Fix the build");
+            await press("Send", () => expect(returnedPrompts.entries()).toHaveLength(1));
+            expect(posted).toHaveLength(0);
+
+            written();
+            await until(() => {
+                expect(posted).toHaveLength(1);
+            });
+            written();
+        } finally {
+            stop();
+        }
     });
 
     describe("whose agent is opening its session again", () => {
@@ -2280,6 +2459,18 @@ describe("the chat screen of a chat that runs on a computer", () => {
                 { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
             ]);
             expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        it("is kept for the phone while it waits, as a message on its way, and no more once it went", async () => {
+            expect(returnedPrompts.entries()).toMatchObject([
+                { chat: "t1", item: { clientMessageId: "client-message-id-1", prompt: "Fix the build", threadId: "t1" }, state: "sending" },
+            ]);
+
+            answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            await pause(START_IN_PROGRESS_RETRY_MS);
+
+            expect(posted).toHaveLength(2);
+            expect(returnedPrompts.entries()).toStrictEqual([]);
         });
 
         it("gives the message back with the reason when the session cannot start", async () => {

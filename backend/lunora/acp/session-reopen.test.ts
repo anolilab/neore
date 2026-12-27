@@ -437,8 +437,8 @@ describe("a switch between two agents of a computer", () => {
                 });
             });
 
-        await expect(write({ branch: "bad..name", id: "0123abcd" })).rejects.toThrow();
-        await expect(write({ id: "NOT-HEX" })).rejects.toThrow();
+        await expect(write({ branch: "bad..name", id: "0123abcd" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "the worktree could not be made" });
+        await expect(write({ id: "NOT-HEX" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "the worktree could not be made" });
         expect(await sessionsOf(threadId)).toHaveLength(1);
 
         await write({ branch: "neore/0123abcd", id: "0123abcd" });

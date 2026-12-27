@@ -67,6 +67,7 @@ jobs:
                   READ_ONLY: "true"
                   # The same switch and secret as the deploy: drift must see the same stack the deploy makes.
                   DOCUMENT_JOBS_ENABLED: "${{ vars.DOCUMENT_JOBS_ENABLED }}"
+                  DOCUMENT_JOBS_EU_VERIFIED: "${{ vars.DOCUMENT_JOBS_EU_VERIFIED }}"
                   # "true" (with DOCUMENT_JOBS_ENABLED) gives document-jobs a workers.dev URL for the staging placement check; leave it unset otherwise.
                   DOCUMENT_JOBS_PROBE: "${{ vars.DOCUMENT_JOBS_PROBE }}"
                   DOCUMENT_JOBS_SECRET: "${{ secrets.DOCUMENT_JOBS_SECRET }}"

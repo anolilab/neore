@@ -66,7 +66,15 @@ import { systemDb } from "../lib/rls/scope";
 import { readLimitState } from "../lib/limit-state";
 import { createRatelimit, type RateLimitKey } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
-import { ACCOUNT_CLOSED_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, roundQuotaKeys } from "../tasks/account";
+import {
+    ACCOUNT_CLOSED_MESSAGE,
+    ACCOUNT_GONE_MESSAGE,
+    admitAccount,
+    chargeRound,
+    DAILY_LIMIT_MESSAGE,
+    loadTaskAccount,
+    roundQuotaKeys,
+} from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { threadGateOutcome, throwUnlessGranted } from "../chat/lib/thread-gate";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
@@ -205,18 +213,10 @@ const admitDelegator = async (
     ctx: QueryCtx,
     args: Pick<CreateSubAgentRunArgs, "parentThreadId" | "userId">,
 ): Promise<Pick<CommonAdmission, "account" | "parent"> | { error: string }> => {
-    const account = await loadTaskAccount(ctx, args.userId);
+    const admitted = await admitAccount(ctx, args.userId, "Sub-agents need an account. Sign up to delegate work to them.");
 
-    if (!account) {
-        return { error: "Your account no longer exists." };
-    }
-
-    if (account.isClosed) {
-        return { error: ACCOUNT_CLOSED_MESSAGE };
-    }
-
-    if (account.isAnonymous) {
-        return { error: "Sub-agents need an account. Sign up to delegate work to them." };
+    if ("problem" in admitted) {
+        return { error: admitted.problem };
     }
 
     if (await isAccountDeletionUnderway(ctx, args.userId)) {
@@ -236,7 +236,7 @@ const admitDelegator = async (
         return { error: "This chat is being deleted." };
     }
 
-    return { account, parent };
+    return { account: admitted.account, parent };
 };
 
 /** The checks every run shares, in order: the task, the skill, the allowlist and who delegates ({@link admitDelegator}). */
@@ -1261,7 +1261,7 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
             const account = await loadTaskAccount(ctx, run.userId);
 
             if (!account || !(await chargeRound(ctx, run.userId, account))) {
-                await finishRun(ctx, run._id, { error: account ? DAILY_LIMIT_MESSAGE : "Your account no longer exists.", kind: "failed" });
+                await finishRun(ctx, run._id, { error: account ? DAILY_LIMIT_MESSAGE : ACCOUNT_GONE_MESSAGE, kind: "failed" });
 
                 return null;
             }

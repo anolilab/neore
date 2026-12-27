@@ -275,7 +275,10 @@ describe("setOrganizationPolicy", () => {
     });
 
     it("refuses an anonymous caller", async () => {
-        await expect(harness.mutation(setOrganizationPolicy as never, { document: JSON.stringify(POLICY) } as never)).rejects.toBeDefined();
+        await expect(harness.mutation(setOrganizationPolicy as never, { document: JSON.stringify(POLICY) } as never)).rejects.toMatchObject({
+            code: "UNAUTHORIZED",
+            message: "Please sign in to continue",
+        });
     });
 
     it("patches the same row on a second write and moves the revision", async () => {
@@ -545,7 +548,7 @@ describe("two first saves from different shards", () => {
             seed(async (db) => {
                 await db.insert("organizationPolicyCreations", { createdAt: 1, organizationId: ORG });
             }),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "CONFLICT", message: 'unique constraint violation on "organizationPolicyCreations"' });
         expect(await locksOf(ORG)).toHaveLength(1);
     });
 

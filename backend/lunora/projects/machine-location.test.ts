@@ -98,7 +98,10 @@ describe("createProject machine and folder", () => {
     it("refuses a path over 1024 bytes, counting bytes and not characters", async () => {
         const machineId = await insertDevice(OWNER);
 
-        await expect(create({ machineId, path: `/${"a".repeat(MAX_PROJECT_PATH_BYTES)}` })).rejects.toThrow();
+        await expect(create({ machineId, path: `/${"a".repeat(MAX_PROJECT_PATH_BYTES)}` })).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.path"),
+        });
         // 600 characters of 2 bytes each fit the argument cap but not the byte cap.
         await expect(create({ machineId, path: `/${"é".repeat(600)}` })).rejects.toThrow(BAD_PATH);
         expect(await stored(await create({ machineId, path: `/${"a".repeat(MAX_PROJECT_PATH_BYTES - 1)}` }))).toBeTruthy();
@@ -108,7 +111,7 @@ describe("createProject machine and folder", () => {
         const machineId = await insertDevice(OWNER);
 
         await expect(create({ machineId })).rejects.toThrow(BAD_PATH);
-        await expect(create({ path: "/tmp/app" })).rejects.toThrow();
+        await expect(create({ path: "/tmp/app" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "A folder needs a machine" });
     });
 
     describe("reads by an organization member", () => {

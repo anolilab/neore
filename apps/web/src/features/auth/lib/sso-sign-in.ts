@@ -35,6 +35,8 @@ const REASONS: Record<string, MessageDescriptor> = {
     SSO_JOIN_FIRST: msg`You have a Neore account already. Sign in another way and join your company in Settings, under Organizations. After that you can sign in here.`,
     SSO_NOT_A_MEMBER: msg`You are not in this organization. Ask one of its owners to invite you.`,
     SSO_NOT_AVAILABLE: msg`There is no single sign-on for this address.`,
+    // The organization's business, not the person's: it says nothing of the plan.
+    TEAM_PLAN_REQUIRED: msg`Your company sign-in worked, but this organization cannot add new people at the moment. Ask an owner of the organization.`,
     SSO_OTHER_BROWSER: msg`This sign-in was started in another browser, or too long ago. Start it again here.`,
 };
 

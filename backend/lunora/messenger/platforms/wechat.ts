@@ -66,11 +66,97 @@ export const validateWeChatSignature = async (
     return timingSafeEqual(signature.toLowerCase(), await sha1OfSorted(parts));
 };
 
-/** Read one element's text out of WeChat's flat XML (CDATA or plain). */
-export const readXmlField = (xml: string, tag: string): string | undefined => {
-    const match = new RegExp(String.raw`<${tag}>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]*))\s*</${tag}>`).exec(xml);
+const XML_SPACE_RE = /\s/u;
 
-    return match ? (match[1] ?? match[2]) : undefined;
+/** How many characters a reader looked at; the tests hold it to a multiple of the body. Production passes none. */
+export interface XmlReadStats {
+    read: number;
+}
+
+/**
+ * Read one element's text out of WeChat's flat XML (CDATA or plain): `<tag>`, white space, the text, white space, `</tag>`. The first
+ * element that has that shape wins. One forward scan: each `<tag>` is looked at once, a CDATA section that has no end is looked for once
+ * (no later one has an end either), and the white space after a section's end is read once however many openers stand before it. A body
+ * is a stranger's until its signature is checked, and a pattern with `\s*` around the text rereads a long run of white space from every
+ * split point.
+ */
+export const readXmlField = (xml: string, tag: string, stats?: XmlReadStats): string | undefined => {
+    const open = `<${tag}>`;
+    const close = `</${tag}>`;
+    // Where the next search for a closing tag goes on. Starts only move forward, so a closing tag turned down for one start is turned
+    // down for the later ones.
+    let searchFrom = 0;
+    let isOutOfEnds = false;
+
+    const read = (characters: number): void => {
+        if (stats) {
+            stats.read += characters;
+        }
+    };
+
+    const skipSpaces = (from: number): number => {
+        let at = from;
+
+        while (at < xml.length && XML_SPACE_RE.test(xml.charAt(at))) {
+            at += 1;
+        }
+
+        read(at - from + 1);
+
+        return at;
+    };
+
+    const indexFrom = (needle: string, from: number): number => {
+        const found = xml.indexOf(needle, from);
+
+        read((found === -1 ? xml.length : found) - from + 1);
+
+        return found;
+    };
+
+    /** The index of the first `]]>` at or after `from` that only white space separates from a closing tag; -1 when there is none. */
+    const endOfSection = (from: number): number => {
+        for (let closing = isOutOfEnds ? -1 : indexFrom(close, Math.max(searchFrom, from)); closing !== -1; closing = indexFrom(close, closing + 1)) {
+            let end = closing;
+
+            while (end > from && XML_SPACE_RE.test(xml.charAt(end - 1))) {
+                end -= 1;
+            }
+
+            read(closing - end);
+            searchFrom = closing + 1;
+
+            if (end - 3 >= from && xml.startsWith("]]>", end - 3)) {
+                return end - 3;
+            }
+        }
+
+        isOutOfEnds = true;
+
+        return -1;
+    };
+
+    for (let at = indexFrom(open, 0); at !== -1; at = indexFrom(open, at + 1)) {
+        const from = skipSpaces(at + open.length);
+
+        if (xml.startsWith("<![CDATA[", from)) {
+            const end = endOfSection(from + 9);
+
+            if (end !== -1) {
+                return xml.slice(from + 9, end);
+            }
+
+            continue;
+        }
+
+        const stop = indexFrom("<", from);
+
+        if (stop !== -1 && xml.startsWith(close, stop)) {
+            return xml.slice(from, stop);
+        }
+    }
+
+    return undefined;
 };
 
 const importAesKey = async (encodingAesKey: string): Promise<{ iv: Uint8Array; key: CryptoKey }> => {
@@ -166,10 +252,23 @@ const weChatAttachments = (xml: string, type: string): InboundAttachment[] => {
 };
 
 /**
- * A user message, or null for events (subscribe, menu clicks…). Images and
+ * The most a decrypted message may hold. A message is a few fields and a text of a few thousand characters; the fields are read by
+ * pattern, and a body that repeats one without closing it makes every attempt read to the end.
+ */
+export const MAX_WECHAT_MESSAGE_CHARS = 64 * 1024;
+
+/** The most a webhook body may hold: the encrypted message in base64, with its envelope. Past it the body is refused before any field is read. */
+export const MAX_WECHAT_BODY_CHARS = 128 * 1024;
+
+/**
+ * A user message, or null for events (subscribe, menu clicks…) and for a body over {@link MAX_WECHAT_MESSAGE_CHARS}. Images and
  * voice notes are media; video, locations and links become `"unsupported"`.
  */
 export const parseWeChatMessage = (xml: string): InboundMessage | null => {
+    if (xml.length > MAX_WECHAT_MESSAGE_CHARS) {
+        return null;
+    }
+
     const type = readXmlField(xml, "MsgType");
     const from = readXmlField(xml, "FromUserName");
     const messageId = readXmlField(xml, "MsgId");

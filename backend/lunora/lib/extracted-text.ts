@@ -20,6 +20,9 @@ export const MAX_EXTRACTED_TEXT_BYTES = 64 * 1024 * 1024;
 /** The R2 key of a file's extracted text. Kept apart from `agent-files/` so no chat-file key pattern matches it. */
 export const extractedTextKeyFor = (fileId: Id<"chatFiles"> | string): string => `extracted/${fileId}.txt`;
 
+/** Everything a document job (`services/document-jobs`) writes for a file lives under this prefix; the file's erasure empties it. */
+export const extractedPrefixFor = (fileId: Id<"chatFiles"> | string): string => `extracted/${fileId}/`;
+
 const EXTRACTED_KEY = /^extracted\/([^/]+)\.txt$/u;
 
 /** The id of the file whose extracted text `key` is, or `undefined` for any other key. */

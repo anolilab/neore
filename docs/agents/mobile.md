@@ -37,7 +37,7 @@ to `apps/mobile` unless they start with a top-level folder.
   `expo-sqlite` copy of the thread list, the last 50 messages of the 20 newest threads, and host/worker status. Every
   row has `syncedAt`; every upsert is guarded in SQL (`updated_at`, then `synced_at`) and `mergeRows` keeps the newer
   copy and drops nothing, because a row absent from either side proves no deletion (eviction by the caps is not a
-  delete either). There is deliberately no outbox table: offline, `write-gate.ts` disables the composer, send,
+  delete either). There is deliberately no outbox (nothing saved is ever sent by the app itself): offline, `write-gate.ts` disables the composer, send,
   approve, cancel and start controls, and `reconnect.ts` only re-runs reads. Any Lunora `.mutation(` call in the app
   must pass `onlineOnly: true` (actions are never queued and take no such option), or the client queues it and replays it on reconnect (`reconnect.test.ts`
   scans for it). The cache is bound to one account (`bindOwner`; a different id empties it) and `clear()` runs on
@@ -68,6 +68,28 @@ to `apps/mobile` unless they start with a top-level folder.
   messages (`forgetThreads`, `pruneThreads`: refused, locked, deleted), with the account at sign-out, and are never written for a refused chat.
   The text written is `DraftSecrets.forStorage`: every secret as a token, no value, so after a restart a token reads as a missing secret and Send
   asks first. Words that are already a returned prompt of the chat are not restored.
+
+### Messages that did not go out
+
+`chat/returned-prompts.ts` holds one record of each message: `sending` from before its first request, `settled` once that failed (an item above the message
+box), `resending` while a resend is out. The store alone changes or drops a record. `chat/unsent-keeper.ts` copies the records into `unsent_prompts` after each
+change, one write after another from the store as it is by then, and never drops a row by itself; the cache does not either.
+
+- **Order.** The request waits for the write, and the write for a cache that is still opening: a message that was sent and then forgotten could be sent again
+  under another id. A phone that cannot write holds no send up. The keeper is bound before the screens read the cache, so the saved draft of the same words is
+  not restored beside its message, and a sent draft is removed only after the write.
+- **After a kill** the messages are shown again and wait for their person. One that was out reads "may have been sent", and its Resend uses the id it went out
+  under, which the server remembers for a year (`duplicate: true`). The id is bound to the whole request, its model included, so the record keeps the `model`:
+  an update that changes the default would else be refused with `CLIENT_MESSAGE_ID_REUSED`, and the next Resend would save a second message.
+- **What goes.** All of them at sign-out (`unsentKeeper.signOut`, which also stops a read of the phone still under way) and with another account; those of a chat
+  that is refused, locked, deleted or in the trash. The server may have saved a new chat's lost message into a chat the phone never heard of: after every list
+  read `followSavedStart` asks where it is and links it, or drops it with its chat. In the trash too: the message is in that chat, and restoring it shows it.
+- **What is not written.** A message in which the detector finds a secret, or over `MAX_KEPT_PROMPT_CHARS` (`memoryOnly`: a token would not be the message), all
+  but the newest `MAX_UNSENT_PROMPTS`, and what the disk refuses. Each says that it is gone when the app is closed (`kept`). None is kept past
+  `UNSENT_PROMPT_TTL_MS`, 30 days from its first send.
+- **Files** are kept by the ids of their uploads, which the server deletes after a day when no message names them (`UNTOUCHED_FILE_RETENTION_MS`). "Remove files"
+  keeps the text as an item, which gets a new id when it is sent. It is not offered while the message may have been sent: the server answers "File not found"
+  only for a message it never saved, and that answer brings the button. A file that was not uploaded yet stays with the message box and is lost with it.
 
 ## COLLECTIONS
 

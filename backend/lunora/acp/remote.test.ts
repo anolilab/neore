@@ -557,7 +557,11 @@ describe("forkHostThread", () => {
         });
         // No longer a member of the chat's organization, in a space of their own.
         activeOrganization.current = { id: "org-b", name: "Other", role: "member", slug: null };
-        await expect(fork(threadId, "fork-gone")).rejects.toThrow();
+        await expect(fork(threadId, "fork-gone")).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message:
+                "You are no longer a member of the organization this was created in, so it has been stopped. Create it again in your personal space to keep it running.",
+        });
 
         // A member again, but the organization's cap is below `auto`.
         await run(async (ctx) => {
@@ -762,7 +766,7 @@ describe("forkHostThread", () => {
 
         expect(copied).toHaveLength(1100);
         expect(copied).toEqual(expected);
-    }, 600_000);
+    });
 
     it("forks a long branched chat whose stored leaf is gone, along the displayed path and none of the abandoned side", async () => {
         const { threadId } = await started();
@@ -955,7 +959,7 @@ describe("forkHostThread", () => {
                 await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
                 await expectNothingCopied(threadId, probe);
             });
-        }, 120_000);
+        });
 
         it("refuses a stale stored leaf with large rows below it the same way", async () => {
             const { threadId } = await started();
@@ -969,7 +973,7 @@ describe("forkHostThread", () => {
                 await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
                 await expectNothingCopied(threadId, probe);
             });
-        }, 120_000);
+        });
 
         it("refuses a chat that switched to another branch after the fork began with the conflict, not the size error of descending it", async () => {
             const { threadId } = await started();
@@ -1042,7 +1046,7 @@ describe("forkHostThread", () => {
             await expect(
                 run(async (ctx) => await ctx.runQuery(remote.forkEndsPath as never, { endId: answered!._id, threadId } as never)),
             ).rejects.toMatchObject(tooLong());
-        }, 120_000);
+        });
 
         it("still passes a short tail of agent-switch dividers after the settled message", async () => {
             const { threadId } = await started();
@@ -1346,7 +1350,7 @@ describe("forkHostThread", () => {
         await run(async (ctx) => {
             await ctx.db.patch("acpSessions", source!._id, { capabilities: report({ reason: "not_offered", supported: false }) });
         });
-        await expect(fork(threadId, "new")).rejects.toThrow();
+        await expect(fork(threadId, "new")).rejects.toMatchObject({ code: "BAD_REQUEST", message: "This agent cannot fork a session." });
 
         expect(await fork(threadId, "kept")).toEqual({ started: false, threadId: first.threadId });
     });
@@ -2542,7 +2546,10 @@ describe("forkHostThread", () => {
                             userId: ownerId,
                         } as never),
                 ),
-            ).rejects.toThrow();
+            ).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: "That agent is not approved for that folder on this computer. Approve it in the desktop app first.",
+            });
             expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
         });
 
@@ -2861,7 +2868,10 @@ describe("forkHostThread", () => {
                             userId: ownerId,
                         } as never),
                 ),
-            ).rejects.toThrow();
+            ).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: "That agent is not approved for that folder on this computer. Approve it in the desktop app first.",
+            });
             expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
         });
 

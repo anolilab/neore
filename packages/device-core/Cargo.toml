@@ -122,6 +122,11 @@ required-features = ["agent"]
 name = "agent_loop_guard"
 required-features = ["agent"]
 
+# The `s11` arm: a message sent while a turn runs joins it at the next safe point, or is handed back.
+[[test]]
+name = "agent_steer"
+required-features = ["agent"]
+
 [[test]]
 name = "agent_session"
 required-features = ["agent"]

@@ -249,6 +249,16 @@ describe("bans and sessions", () => {
         await expect(harness.run(async (ctx: any) => await judgeAccount(ctx, memberId))).resolves.toMatchObject({ status: closed ? "banned" : "ok" });
     });
 
+    it("counts a suspension up to the moment it ends, as the access check does", async () => {
+        const end = 1_800_000_000_000;
+        const counted = async (now: number) => await as(adminId).query(getDashboardStats as never, { now } as never);
+
+        await seed(async (db) => await db.patch("user", memberId, { banExpires: end, banned: true }));
+
+        await expect(counted(end)).resolves.toMatchObject({ totalBannedUsers: 1 });
+        await expect(counted(end + 1)).resolves.toMatchObject({ totalBannedUsers: 0 });
+    });
+
     it("refuses to ban oneself or another admin", async () => {
         await expect(as(adminId).mutation(banUser as never, { userId: adminId } as never)).rejects.toMatchObject(forbidden);
         await expect(as(adminId).mutation(banUser as never, { userId: otherAdminId } as never)).rejects.toMatchObject(forbidden);
@@ -258,7 +268,7 @@ describe("bans and sessions", () => {
         expect(row.banned).toBeUndefined();
     });
 
-    it("writes the ban and its audit entry, and leaves the rest to two jobs on the banned user's shard, the tokens first", async () => {
+    it("writes the ban and its audit entry, and leaves the rest to jobs of their own on the banned user's shard, the tokens first", async () => {
         jobsQueueMessages.length = 0;
 
         await as(adminId).mutation(banUser as never, { userId: memberId } as never);
@@ -272,17 +282,21 @@ describe("bans and sessions", () => {
         expect(jobsQueueMessages.map((message) => message.body)).toEqual([
             expect.objectContaining({ functionPath: expect.stringContaining("revokeTokensOfClosedAccount"), shardKey: memberId }),
             expect.objectContaining({ args: { userId: memberId }, functionPath: expect.stringContaining("stopSuspendedAccount"), shardKey: memberId }),
+            expect.objectContaining({ args: { userId: memberId }, functionPath: expect.stringContaining("endSignInsOfSuspendedAccount"), shardKey: memberId }),
         ]);
     });
 
-    it("sends the second job when the queue refuses the first, and says that it failed", async () => {
+    it("sends the other jobs when the queue refuses the first, and says that it failed", async () => {
         jobsQueueMessages.length = 0;
         vi.spyOn(env.QUEUE_JOBS as { send: () => Promise<void> }, "send").mockRejectedValueOnce(new Error("the queue is down"));
 
         await expect(as(adminId).mutation(banUser as never, { userId: memberId } as never)).rejects.toThrow("the queue is down");
 
         expect(await readUser(memberId)).toMatchObject({ banned: true });
-        expect(jobsQueueMessages.map((message) => message.body.functionPath)).toEqual([expect.stringContaining("stopSuspendedAccount")]);
+        expect(jobsQueueMessages.map((message) => message.body.functionPath)).toEqual([
+            expect.stringContaining("stopSuspendedAccount"),
+            expect.stringContaining("endSignInsOfSuspendedAccount"),
+        ]);
     });
 
     it("revokes every session of another user, never the caller's own", async () => {

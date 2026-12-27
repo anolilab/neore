@@ -304,7 +304,7 @@ describe("content reads of a locked chat", () => {
     it("getThreadUIMessages gives a stranger no messages", async () => {
         const result = as(STRANGER).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 10 }, threadId } as never);
 
-        await expect(result).rejects.toBeDefined();
+        await expect(result).rejects.toMatchObject({ code: "UNAUTHORIZED", message: "Access denied to this thread" });
     });
 
     it("getThread returns the stub to the owner without a proof, and the row with one", async () => {

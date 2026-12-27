@@ -3,7 +3,7 @@ import { CardContent } from "@neore/ui/components/card";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Switch } from "@neore/ui/components/switch";
 import { useQuery } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import type { SettingsCardProperties } from "@/components/settings/settings-card";
 import SettingsCard from "@/components/settings/settings-card";
@@ -13,6 +13,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import { useOwnedOrganizationSecurity } from "../hooks/use-organization-security";
 import { useSignInRule } from "../hooks/use-sign-in-rule";
 import OwnSignInFirst from "./own-sign-in-first";
+import TurnOffForGoodDialog from "./turn-off-for-good-dialog";
 
 /** How many members without a second factor are named before the rest become a number. */
 const NAMED_MEMBERS = 5;
@@ -25,10 +26,12 @@ const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const switchId = useId();
+    const [isTurningOff, setIsTurningOff] = useState(false);
     const security = useOwnedOrganizationSecurity();
     const isRequired = security !== undefined && security.rules.signInRule !== null;
     // A rule that is on keeps its switch when the feature is taken away, so the owner can end it.
-    const isShown = isRequired || security?.features?.signInRule === true;
+    // Without Team a rule that is not set is offered in the Security card instead (`security-card.tsx`).
+    const isShown = isRequired || (security?.features?.signInRule === true && security.rules.isTeamPlan !== false);
     const memberOptions = crpc.organization_security.functions.listMembersWithoutSecondFactor.queryOptions({}, { live: false });
     const { data: readiness } = useQuery({ ...memberOptions, enabled: isShown });
     const { asks, isSaving, save, setAsks } = useSignInRule(security);
@@ -37,6 +40,7 @@ const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
         return null;
     }
 
+    const turnOff = async () => await save(null, t`Two-factor sign-in is no longer required`);
     const requireIt = async () => await save("strong", t`Every member now needs two-factor sign-in`);
 
     const missing = readiness?.members ?? [];
@@ -58,13 +62,15 @@ const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
                     control={
                         <Switch
                             checked={isRequired}
-                            disabled={isSaving}
+                            disabled={isSaving || (!isRequired && security.rules.isTeamPlan === false)}
                             id={switchId}
                             onCheckedChange={(checked) => {
                                 if (checked) {
                                     setAsks("confirm");
+                                } else if (security.rules.isTeamPlan === false) {
+                                    setIsTurningOff(true);
                                 } else {
-                                    void save(null, t`Two-factor sign-in is no longer required`);
+                                    void turnOff();
                                 }
                             }}
                         />
@@ -95,6 +101,7 @@ const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
                 open={asks === "confirm"}
                 title={t`Require two-factor sign-in?`}
             />
+            <TurnOffForGoodDialog isSaving={isSaving} onConfirm={turnOff} onOpenChange={setIsTurningOff} open={isTurningOff} />
             <OwnSignInFirst asks={asks} onAsk={setAsks} onConfirmed={requireIt} />
         </SettingsCard>
     );

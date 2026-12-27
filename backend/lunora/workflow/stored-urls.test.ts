@@ -173,10 +173,13 @@ describe("persisted workflow rows", () => {
 
         expect(stored.content.nodes[0].data.imageUrl).toBe(toStorageRef(KEY));
 
-        await expect(stranger.query(listVersions as never, { projectId } as never)).rejects.toThrow();
+        await expect(stranger.query(listVersions as never, { projectId } as never)).rejects.toMatchObject({ code: "NOT_FOUND", message: "Workflow not found" });
         // Row-level security hides a stranger's version row: the answer a missing id gets.
         await expect(stranger.query(restoreVersion as never, { versionId } as never)).resolves.toBeNull();
-        await expect(stranger.mutation(saveVersion as never, { content, projectId } as never)).rejects.toThrow();
+        await expect(stranger.mutation(saveVersion as never, { content, projectId } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Workflow not found",
+        });
         expect(await owner.query(listVersions as never, { projectId } as never)).toHaveLength(1);
     });
 
