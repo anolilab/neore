@@ -245,11 +245,11 @@ export const useAddToTurn = ({
 
             return { control, isAdding, label: text.addToTurn, onAdd: add };
         },
-        /** Put in the box by the person: they are never merged into it by themselves. */
         dismissGivenBack: () => setGivenBack(undefined),
         givenBack,
         isAdding,
         notice,
+        /** Words the computer never took go back into the box only when the person asks: nothing merges them by itself. */
         putBack: () => {
             if (givenBack === undefined) {
                 return;
