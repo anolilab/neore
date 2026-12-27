@@ -41,7 +41,8 @@ afterAll(() => {
 
 /** A folder whose three files a turn has rewritten, and a restore to before it whose writer can be stopped inside a file. */
 const makeRestore = async ({ DeviceCore: Core, isSecretPath }: Addon) => {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), "restore-core-")));
+    const made = mkdtempSync(path.join(tmpdir(), "restore-core-"));
+    const base = realpathSync(made);
     const folder = path.join(base, "folder");
     const data = path.join(base, "data");
     const root = { folderId: "folder-1", path: folder };

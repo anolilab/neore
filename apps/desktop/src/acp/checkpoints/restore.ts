@@ -345,10 +345,12 @@ const phraseOf = (restored: number, skipped: number, outside: boolean): RestoreP
 const finishJournal = async (env: Environment, journal: Journal, outside: boolean): Promise<ApplyResult> => {
     // A file that was put in place and is not there any more (taken away since, or lost with a power cut) is never told as restored.
     for (const op of journal.ops) {
-        if (op.done && op.entry !== undefined && statOf(env.writer, op.path) === null) {
-            op.done = false;
-            op.skipped = true;
+        if (!op.done || op.entry === undefined || statOf(env.writer, op.path) !== null) {
+            continue;
         }
+
+        op.done = false;
+        op.skipped = true;
     }
 
     const restored = journal.ops.filter((op) => op.done).length;
@@ -613,7 +615,7 @@ const undoCutOffRows = (writer: RootWriter, journal: Journal): void => {
     for (const op of journal.ops) {
         const { expect } = op;
 
-        if (op.done || op.skipped || expect === "absent") {
+        if (expect === "absent" || op.done || op.skipped) {
             continue;
         }
 

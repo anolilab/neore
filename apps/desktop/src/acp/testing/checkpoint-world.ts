@@ -34,10 +34,10 @@ export interface World {
         crashAfterWrite: number | undefined;
         /** The app stops inside this change, counted from now on, after the old file went aside and before the name is used again (`install` and `remove` in `writer.rs`). */
         cutOffAt: number | undefined;
-        /** The word the writer refuses a step with, before it touches anything. */
-        refuse: ((step: "putBack" | "stat" | "write", relativePath: string) => string | undefined) | undefined;
         enabled: boolean;
         failWriteAfter: number | undefined;
+        /** The word the writer refuses a step with, before it touches anything. */
+        refuse: ((step: "putBack" | "stat" | "write", relativePath: string) => string | undefined) | undefined;
         /** The pairing that restore calls are signed under is over. */
         withdrawn: boolean;
     };
@@ -171,7 +171,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
                 return false;
             }
 
-            if (aside === undefined || (isReplaced && !left.some(({ count, stamp }) => count < aside.count && stamp.ino !== was.ino))) {
+            if (aside === undefined || (isReplaced && left.every(({ count, stamp }) => count >= aside.count || stamp.ino === was.ino))) {
                 throw new WriteRefused("changed");
             }
 

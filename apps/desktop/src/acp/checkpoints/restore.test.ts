@@ -538,7 +538,7 @@ describe("a restore that does not finish, and undoing one", () => {
 
         it.each(["finish", "undo"] as const)("tells of a deleted file that changed after it went aside (%s)", async (action) => {
             const { file, id, made } = await cutOff(1);
-            const [aside = ""] = Object.keys(made.readAll()).filter((name) => LEFT.test(name));
+            const aside = Object.keys(made.readAll()).find((name) => LEFT.test(name)) ?? "";
 
             appendFileSync(path.join(made.folder, aside), "more\n");
 
@@ -571,8 +571,8 @@ describe("a restore that does not finish, and undoing one", () => {
         const all = (version: string): Record<string, string> => Object.fromEntries(FILES.map((file) => [file, `${file} ${version}\n`]));
         const named = (made: World): Record<string, string> => Object.fromEntries(Object.entries(made.readAll()).filter(([file]) => !LEFT.test(file)));
         const writeAll = (made: World, version: string): void => {
-            for (const [file, text] of Object.entries(all(version))) {
-                made.write(file, text);
+            for (const file of FILES) {
+                made.write(file, `${file} ${version}\n`);
             }
         };
         const openJournal = async (made: World) => {
@@ -583,13 +583,15 @@ describe("a restore that does not finish, and undoing one", () => {
 
         /** The app stops right after the first file landed, and again inside the second one while the first stop is finished. */
         const stopTwice = async (made: World, start: () => Promise<unknown>): Promise<Journal> => {
+            const { set } = made;
+
             made.crashIn(1);
             await expect(start()).rejects.toThrow("the app stopped here");
-            made.set.crashAfterWrite = undefined;
+            set.crashAfterWrite = undefined;
 
             const { id } = await openJournal(made);
 
-            made.set.cutOffAt = 1;
+            set.cutOffAt = 1;
             await expect(made.checkpoints.finish(made.root, id)).rejects.toThrow("the app stopped here");
             expect(made.readAll()).not.toHaveProperty(["m.txt"]);
 
