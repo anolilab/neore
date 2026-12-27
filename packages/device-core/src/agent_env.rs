@@ -122,7 +122,7 @@ pub const MAC_CTYPE: &str = "en_US.UTF-8";
 /// An app started from the Dock has no locale, and a program in the C locale takes every letter beyond ASCII for
 /// unknown bytes. On a Mac (`mac`, a parameter so the rule is tested everywhere), `LC_CTYPE` is set when none of
 /// [`LOCALE_NAMES`] is; a locale the app or the person set stays as it is. Called on the finished environment, after the
-/// person's variables.
+/// person's variables, by the machine the agent runs on: never on the variables a desktop sends to a server.
 pub fn default_ctype(env: &mut BTreeMap<String, String>, mac: bool) {
     let unset = LOCALE_NAMES
         .iter()

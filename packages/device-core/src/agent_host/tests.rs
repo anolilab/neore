@@ -117,6 +117,7 @@ fn the_persons_variables_cannot_replace_the_forwarded_agent_socket() {
 
 #[test]
 fn an_agent_on_a_mac_server_gets_a_character_set_unless_one_is_set() {
+    // The rule is tested as data in `agent_env.rs`; this checks the wiring, on a Mac runner.
     let none = agent_environment(vars(&[("PATH", "/usr/bin")]), &BTreeMap::new()).unwrap();
 
     assert_eq!(

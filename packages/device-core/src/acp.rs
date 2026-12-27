@@ -506,8 +506,6 @@ pub fn agent_env(
         overlay(&mut env, layer);
     }
 
-    default_ctype(&mut env, cfg!(target_os = "macos"));
-
     Ok(EnvVars(env))
 }
 
@@ -870,6 +868,10 @@ impl DeviceState {
             &settings.acp_env,
             &agent.env,
         )?;
+
+        // An agent on this computer only: `agent_env` also builds the variables sent to a server, whose host judges its own locale.
+        default_ctype(&mut env.0, cfg!(target_os = "macos"));
+
         let secret_names: BTreeSet<String> = settings
             .acp_env
             .0
@@ -1423,26 +1425,34 @@ mod tests {
     }
 
     #[test]
-    fn an_agent_on_a_mac_gets_a_character_set_after_the_persons_variables() {
-        let none = EnvVars::default();
-        let ctype = |agent: &EnvVars| {
-            agent_env(false, BTreeMap::new(), &none, agent)
-                .unwrap()
-                .0
-                .get("LC_CTYPE")
-                .cloned()
-        };
-        let lang = EnvVars(BTreeMap::from([(
-            "LANG".to_owned(),
-            "ja_JP.eucJP".to_owned(),
-        )]));
+    fn the_variables_for_a_server_get_no_locale_of_this_computer() {
+        // `agent_env` also builds what is sent to a server's host, which sets a locale from its own. Meaningful on a Mac runner,
+        // where this computer's default would otherwise ride along.
+        let env = agent_env(
+            false,
+            BTreeMap::new(),
+            &EnvVars::default(),
+            &EnvVars::default(),
+        )
+        .unwrap();
 
-        assert_eq!(
-            ctype(&none).as_deref(),
-            cfg!(target_os = "macos").then_some(crate::agent_env::MAC_CTYPE)
-        );
-        // The person's own locale is judged too, so the default never overrides it.
-        assert_eq!(ctype(&lang), None);
+        assert!(!env.0.contains_key("LC_CTYPE"));
+    }
+
+    #[test]
+    fn an_agent_on_this_mac_always_has_a_character_set() {
+        let (state, _dir) = state("ctype");
+
+        save(&state, "alpha");
+
+        let plan = state.acp_spawn_plan("alpha", None).unwrap();
+        let _probe = probe_scratch(&plan);
+        let says = ["LC_ALL", "LC_CTYPE", "LANG"]
+            .iter()
+            .any(|name| plan.env.0.get(*name).is_some_and(|value| !value.is_empty()));
+
+        // The rule is tested as data in `agent_env.rs`; this checks the wiring, on a Mac runner.
+        assert!(says || !cfg!(target_os = "macos"));
     }
 
     #[test]
