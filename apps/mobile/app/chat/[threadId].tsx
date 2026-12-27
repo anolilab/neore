@@ -1441,16 +1441,6 @@ const Chat = () => {
         text: hostText,
         threadId: readableThreadId,
     });
-    // Words the box holds that may be in the turn already go out alone under their id, whichever button is pressed; anything else is an ordinary send.
-    const sendOrAdd = () => {
-        if (addToTurn.hasHeld()) {
-            settleQuietly(addToTurn.add());
-
-            return;
-        }
-
-        sendComposed();
-    };
 
     // Deleted (or locked) elsewhere while it is open: the server is asked, since a sign-in that lapsed reads the same here. What it says is
     // gone leaves the phone, and the refusal that records clears this screen.
@@ -1621,7 +1611,7 @@ const Chat = () => {
                     isSendBlocked={isSendBlocked}
                     isShown={isFocused}
                     onAddAfterReview={() => settleQuietly(addToTurn.add())}
-                    onSend={sendOrAdd}
+                    onSend={() => settleQuietly(addToTurn.sendOrAdd(sendComposed))}
                     safeBottom={safeBottom}
                     savedDraft={savedDraft}
                     sendReason={sendReason}

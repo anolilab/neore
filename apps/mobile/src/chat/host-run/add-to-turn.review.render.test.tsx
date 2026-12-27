@@ -96,6 +96,7 @@ describe("adding to the turn through the box and its review", () => {
     const posts: { requestId: string; text: string }[] = [];
     const answers: (HostSendResult | Promise<HostSendResult>)[] = [];
     const saved: (string | undefined)[] = [];
+    const ordinary: string[] = [];
     const secretClient = { mutation: vi.fn().mockResolvedValue({ saved: true }), query: vi.fn().mockResolvedValue({ mcpServers: [] }) } as unknown as SecretClient;
     const turnClient = (): AddToTurnClient =>
         ({
@@ -160,7 +161,11 @@ describe("adding to the turn through the box and its review", () => {
                     onAddAfterReview={() => {
                         addToTurn.add();
                     }}
-                    onSend={() => {}}
+                    onSend={() => {
+                        addToTurn.sendOrAdd(() => {
+                            ordinary.push(draft.current.get());
+                        });
+                    }}
                     safeBottom={0}
                     savedDraft={withSaved ? savedDraft : undefined}
                     sendReason={undefined}
@@ -199,6 +204,7 @@ describe("adding to the turn through the box and its review", () => {
         posts.length = 0;
         answers.length = 0;
         saved.length = 0;
+        ordinary.length = 0;
         draft.current = createDraftStore();
         mounted.container = document.createElement("div");
         mounted.root = createRoot(mounted.container);
@@ -276,5 +282,61 @@ describe("adding to the turn through the box and its review", () => {
             await Promise.resolve();
         });
         mounted.root = createRoot(mounted.container);
+    });
+
+    it("keeps the words for the chat again when the add is refused and they stay in the box", async () => {
+        const gate = Promise.withResolvers<HostSendResult>();
+        const later = async () => {
+            await act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 40);
+                });
+            });
+        };
+
+        answers.push(gate.promise);
+        act(() => {
+            mounted.root.render(<Screen withSaved />);
+        });
+        await act(async () => {
+            await Promise.resolve();
+        });
+        type("go left");
+        open();
+        await press("Add to this turn");
+        // The keeper writes the box while the request is out, without the words.
+        await later();
+        await act(async () => {
+            gate.resolve({ error: "unreachable", ok: false });
+            await Promise.resolve();
+        });
+        await later();
+
+        expect(draft.current.get()).toBe("go left");
+        expect(saved.at(-1)).toBe("go left");
+    });
+
+    it("sends words that may be in the turn already alone, under their id, when Send is pressed with more in the box", async () => {
+        answers.push({ error: "unreachable", ok: false }, { callId: "call-1", ok: true });
+        act(() => {
+            mounted.root.render(<Screen />);
+        });
+        type("go left");
+        open();
+        await press("Add to this turn");
+
+        type("go left\n\nand then right");
+        await press("Send");
+
+        expect(ordinary).toEqual([]);
+        expect(posts).toHaveLength(2);
+        expect(posts[1]).toEqual({ requestId: posts[0]?.requestId, text: "go left" });
+        expect(draft.current.get()).toBe("and then right");
+
+        // What is left is an ordinary message.
+        await press("Send");
+
+        expect(ordinary).toEqual(["and then right"]);
+        expect(posts).toHaveLength(2);
     });
 });

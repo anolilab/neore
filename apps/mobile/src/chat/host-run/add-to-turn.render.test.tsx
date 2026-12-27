@@ -2,6 +2,7 @@
 
 /** "Add to this turn" on the phone: the web's rules, over a fake client and a fake send. */
 import type { HostSendResult } from "@neore/client-runtime";
+import { STEER_GRACE_MS } from "@neore/client-runtime";
 import { act, useEffect } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
@@ -364,6 +365,37 @@ describe("words added to the turn that runs, on the phone", () => {
         });
 
         expect(seen.latest?.notice).toBeUndefined();
+    });
+
+    it("keeps reading a call for a while after the turn ended, then lets it go without a word", async () => {
+        answers.push({ callId: "call-1", ok: true, steered: true });
+        render();
+        await add();
+        render({ isTurnRunning: false });
+        await tick();
+
+        // Within the grace: still waited on, and what the agent did is still told.
+        expect(steerWords.steersOf("t1")).toHaveLength(1);
+
+        deliveries["call-1"] = "handed_back";
+        await tick();
+
+        expect(noticeNow()).toBe(text.runsNext);
+        expect(steerWords.steersOf("t1")).toHaveLength(0);
+    });
+
+    it("forgets a call the computer says no more of once the grace after the turn has passed", async () => {
+        answers.push({ callId: "call-1", ok: true, steered: true });
+        render();
+        await add();
+        render({ isTurnRunning: false });
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(STEER_GRACE_MS + STEER_POLL_MS);
+        });
+
+        expect(steerWords.steersOf("t1")).toHaveLength(0);
+        expect(seen.latest?.notice).toBeUndefined();
+        expect(seen.latest?.returned).toBeUndefined();
     });
 
     it("does not give back words the computer took and lost, which the agent may have", async () => {

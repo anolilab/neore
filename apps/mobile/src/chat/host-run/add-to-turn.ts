@@ -292,8 +292,9 @@ export const useAddToTurn = ({
             return;
         }
 
-        // Not in the turn: the words stay in the box, and what became of the try is said.
+        // Not in the turn: the words stay in the box (and are kept for the chat again: what was kept while the request was out left them out), and what became of the try is said.
         steerWords.drop(threadId, outcome.steerId);
+        draft.touch();
         tell(outcome.kind === "turn_over" ? { kind: "turn_over" } : { error: outcome.error, kind: "refused", mayBeTaken: outcome.mayBeTaken });
     };
 
@@ -332,5 +333,15 @@ export const useAddToTurn = ({
             }
         },
         returned: returned.length === 0 ? undefined : { reason: returnedText(returned[0] as Steer, text), words: returned.map((steer) => steer.words).join("\n\n") },
+        /** Words that may be in the turn already go out again alone under their id on Send too, never inside a new message; anything else is an ordinary send. */
+        sendOrAdd: (ordinary: () => void): Promise<void> | undefined => {
+            if (threadId !== undefined && heldWordsOf(threadId, draft.get().trim()) !== undefined) {
+                return add();
+            }
+
+            ordinary();
+
+            return undefined;
+        },
     };
 };
