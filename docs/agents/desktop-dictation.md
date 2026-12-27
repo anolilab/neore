@@ -38,7 +38,7 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
     mode 0600) and starts the helper with that one argument. The name is relative to `cwd` on purpose: the helper opens it with a narrow-character
     path, which a profile folder with non-ASCII letters would break on Windows. The file is removed when the helper ends (exit, kill, failed start)
     after the ended listeners have run, with retries and never throwing (a scanner can hold it for a moment on Windows; a failure there must not
-    stop the transcript), and `sweepPromptFiles` removes leftovers at start-up, before the shortcut can start a dictation (the app was killed while a helper ran). An empty list passes nothing and writes nothing.
+    stop the transcript), and `sweepLeftoverFiles` removes leftovers at start-up, before the shortcut can start a dictation: argument files (the app was killed while a helper ran) and an unfinished settings write, `settings.json.<uuid>.tmp`, which holds the words. A quit removes the file at once (`kill({ removeNow: true })`), without the retries: on Windows that works only where the system lets go of the file (the helper or a scanner may still hold it); otherwise the next start's sweep removes it. An empty list passes nothing and writes nothing.
     The file's lines are one argument each, so a line break in the model path is refused.
   - **The helper's stderr is not kept while words are in use.** On a bad argument the helper's usage text prints the prompt back, and
     `RecognizerError.detail` goes to the log, so `detail` is the exit code or signal alone.
@@ -54,8 +54,11 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
     still get through. The `real-helper` test runs a silent clip with words and expects none of them in the text.
   - **Saving.** The window saves the box 600 ms after the last key and when it loses focus, and shows the stored list then (a word a limit cut
     disappears from the box). A closing window is held for up to a second while its page saves what is unsaved (`SETTINGS_EVENT.flush`, answered
-    with `SETTINGS_CHANNEL.flushed`); a quit never waits, since a refused close would cancel it. This close path has not been run in a real
-    window (no test drives one).
+    with `SETTINGS_CHANNEL.flushed`; each request is numbered and an answer to an older one is ignored; `close-hold.ts`); a quit never waits, since a refused close would cancel it, but a quit that another
+    `before-quit` listener holds (the quit guard, answered "Keep running") is not a quit (`createQuitWatch` reads `defaultPrevented`), so the hold
+    stays on for the rest of the run; a quit nobody held but that was called off later (a page's `beforeunload`) is forgotten when a window is
+    opened (`reset`). Opening the window again while a close waits cancels that close. The dictation e2e types and closes
+    at once and checks `settings.json`, and leaves the box after a cut to check it shows the stored list.
   - A helper that cannot be started (the argument file cannot be written) ends the dictation with the engine's message like any other start
     failure (`controller.ts#watchStart`).
   - The `real-helper` test runs one clip with words on every OS CI covers, which is what shows the shipped binary accepts the argument file.

@@ -227,8 +227,8 @@ words.addEventListener("blur", () => {
         void run(() => api.get());
     }
 });
-api.onFlush(() => {
-    void saveWords().then(() => api.flushed());
+api.onFlush((request) => {
+    void saveWords().then(() => api.flushed(request));
 });
 enabled.addEventListener("change", () => {
     void change({ enabled: enabled.checked });
