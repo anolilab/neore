@@ -246,11 +246,12 @@ describe("the file manager and the browser in an AppImage", () => {
 
     it("opens an address through xdg-open as one argument, throws when it failed, and falls back where it is missing", async () => {
         const openExternal = vi.fn(async (_url: string) => {});
-        const url = "https://example.com/a b?x=1&y=$(touch z)";
+        const url = "https://example.com/a%20b?x=1&y=$(touch z)";
         const opener = opening("opened");
 
         await openAddress(url, openExternal, opener, inImage, "linux");
-        expect(opener).toHaveBeenCalledExactlyOnceWith(url);
+        await openAddress("mailto:me@example.com", openExternal, opener, inImage, "linux");
+        expect(opener.mock.calls).toStrictEqual([[new URL(url).href], ["mailto:me@example.com"]]);
         expect(openExternal).not.toHaveBeenCalled();
 
         await expect(openAddress(url, openExternal, opening("failed"), inImage, "linux")).rejects.toThrow();
@@ -261,16 +262,30 @@ describe("the file manager and the browser in an AppImage", () => {
         await openAddress(url, openExternal, opener, inImage, "darwin");
 
         expect(openExternal).toHaveBeenCalledTimes(3);
-        expect(opener).toHaveBeenCalledTimes(1);
+        expect(opener).toHaveBeenCalledTimes(2);
     });
 
-    it("never hands xdg-open something that is not an address, where it could be an option", async () => {
+    /** `URL.parse` drops tabs and newlines and takes a backslash for a slash: what `xdg-open` reads line by line is the parsed address, never the raw text. */
+    it.each([
+        ["a newline before a file: line", "https://x.com/\nfile:///etc/passwd", "https://x.com/file:///etc/passwd"],
+        ["a tab", "https://x.com/\tpath", "https://x.com/path"],
+        ["spaces around it", "  https://x.com/a  ", "https://x.com/a"],
+        ["a backslash", String.raw`https://x.com\a`, "https://x.com/a"],
+    ])("hands xdg-open the parsed address of %s, never the raw text", async (_name, raw, parsed) => {
+        const opener = opening("opened");
+
+        await openAddress(raw, vi.fn(async () => {}), opener, inImage, "linux");
+
+        expect(opener).toHaveBeenCalledExactlyOnceWith(parsed);
+    });
+
+    it.each(["file:///etc/passwd", ["javascript", "alert(1)"].join(":"), "neore://sign-in", "--help", "x.com/a", ""])("never hands xdg-open %j", async (raw) => {
         const openExternal = vi.fn(async (_url: string) => {});
         const opener = opening("opened");
 
-        await openAddress("--help", openExternal, opener, inImage, "linux");
+        await openAddress(raw, openExternal, opener, inImage, "linux");
 
         expect(opener).not.toHaveBeenCalled();
-        expect(openExternal).toHaveBeenCalledExactlyOnceWith("--help");
+        expect(openExternal).toHaveBeenCalledExactlyOnceWith(raw);
     });
 });

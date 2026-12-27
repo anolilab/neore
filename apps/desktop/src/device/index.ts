@@ -2541,14 +2541,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpUpdate, (update) => updateAndAsk(readAcpUpdate(update)));
 
     // A registered worktree, by the folder's id and its own: the path, the repository and the container are the core's, never the window's.
-    local(LOCAL_CHANNEL.acpWorktreeOpen, (folderId, id) => {
+    local(LOCAL_CHANNEL.acpWorktreeOpen, async (folderId, id) => {
         const worktree = registeredWorktree(JSON.parse(requireCore().acpView()) as AcpView, readFolderId(folderId), readWorktreeId(id));
 
         if (worktree === undefined) {
             throw new Error("That worktree is not registered.");
         }
 
-        void revealFolder(worktree.path, (folder) => shell.showItemInFolder(folder));
+        await revealFolder(worktree.path, (folder) => shell.showItemInFolder(folder));
     });
 
     // Removed through the cleanup's own path: inside the worktree's lock, only while nothing runs there, and the backend is told what became of it.

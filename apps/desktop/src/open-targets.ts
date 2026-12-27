@@ -224,12 +224,14 @@ export const revealFolder = async (
     }
 };
 
-/** What starts a scheme's address in `xdg-open` and not as one of its options. */
-const HAS_SCHEME = /^[a-z][\d+.a-z-]*:/iu;
+/** The schemes handed to `xdg-open`: what the callers open in a browser or a mail app. */
+const XDG_OPEN_SCHEMES = new Set(["http:", "https:", "mailto:"]);
 
 /**
- * Opens an address in the system's browser or mail app the way `shell.openExternal` does, and throws when it did not open. In an AppImage on Linux that is
- * `xdg-open`, as one argument and never through a shell, which leaves `APPIMAGE` out; where `xdg-open` is missing, Electron's own. The callers allow `http:`, `https:` and `mailto:` only.
+ * Opens an address in the system's browser or mail app the way `shell.openExternal` does, and throws when it did not open. In an AppImage on Linux an
+ * `http:`, `https:` or `mailto:` address goes to `xdg-open`, which leaves `APPIMAGE` out, as the parsed address in one argument and never through a shell:
+ * the text the caller checked can differ from what `xdg-open` reads (it takes a line that starts with `file:` for a path). Anything else, and a missing
+ * `xdg-open`, is Electron's own.
  */
 export const openAddress = async (
     url: string,
@@ -238,7 +240,8 @@ export const openAddress = async (
     env: NodeJS.ProcessEnv = process.env,
     platform: NodeJS.Platform = process.platform,
 ): Promise<void> => {
-    const result = viaXdgOpen(env, platform) && HAS_SCHEME.test(url) ? await opener(url) : "missing";
+    const parsed = viaXdgOpen(env, platform) ? URL.parse(url) : null;
+    const result = parsed !== null && XDG_OPEN_SCHEMES.has(parsed.protocol) ? await opener(parsed.href) : "missing";
 
     if (result === "missing") {
         await openExternal(url);
