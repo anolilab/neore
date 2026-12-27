@@ -1440,19 +1440,28 @@ mod tests {
     }
 
     #[test]
-    fn an_agent_on_this_mac_always_has_a_character_set() {
+    fn an_agent_on_this_mac_gets_a_character_set_when_nothing_says_one() {
         let (state, _dir) = state("ctype");
 
         save(&state, "alpha");
 
+        // Empty values say nothing, and the person's variables come after the app's: the runner's own locale is out of play.
+        for name in ["LC_ALL", "LC_CTYPE", "LANG"] {
+            set_env(&state, Some("alpha"), name, "").unwrap();
+        }
+
         let plan = state.acp_spawn_plan("alpha", None).unwrap();
         let _probe = probe_scratch(&plan);
-        let says = ["LC_ALL", "LC_CTYPE", "LANG"]
-            .iter()
-            .any(|name| plan.env.0.get(*name).is_some_and(|value| !value.is_empty()));
 
         // The rule is tested as data in `agent_env.rs`; this checks the wiring, on a Mac runner.
-        assert!(says || !cfg!(target_os = "macos"));
+        assert_eq!(
+            plan.env.0.get("LC_CTYPE").map(String::as_str),
+            Some(if cfg!(target_os = "macos") {
+                crate::agent_env::MAC_CTYPE
+            } else {
+                ""
+            })
+        );
     }
 
     #[test]
