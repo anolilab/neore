@@ -30,9 +30,32 @@ describe("a reply the person added words to", () => {
         expect(textOf(piecesOf(reply([{ text: "abc", type: "text" }], [{ at: 99, words: "last" }])))).toEqual(["abc", "[last]"]);
     });
 
-    it("is drawn the ordinary way when it has none, or has no text to cut", () => {
+    it("is drawn the ordinary way when it has none", () => {
         expect(piecesOf(reply([{ text: "abc", type: "text" }]))).toBeUndefined();
         expect(piecesOf(reply([{ text: "abc", type: "text" }], []))).toBeUndefined();
-        expect(piecesOf(reply([{ type: "file" }], [{ at: 0, words: "x" }]))).toBeUndefined();
+    });
+
+    it("keeps the words of a reply that wrote no text, after what it did write", () => {
+        expect(textOf(piecesOf(reply([{ type: "file" }], [{ at: 0, words: "x" }])))).toEqual(["<file>", "[x]"]);
+        expect(
+            textOf(
+                piecesOf(
+                    reply(
+                        [],
+                        [
+                            { at: 0, words: "x" },
+                            { at: 0, words: "y" },
+                        ],
+                    ),
+                ),
+            ),
+        ).toEqual(["", "[x]", "[y]"]);
+    });
+
+    it("lets only the last piece of a reply still being written stream", () => {
+        const streaming = { ...reply([{ text: "on it and then", type: "text" }], [{ at: 5, words: "go left" }]), status: "streaming" } as UIMessage;
+        const statuses = piecesOf(streaming)?.flatMap((piece) => (piece.kind === "message" ? [piece.message.status] : []));
+
+        expect(statuses).toEqual(["success", "streaming"]);
     });
 });

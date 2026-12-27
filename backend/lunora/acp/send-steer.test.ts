@@ -500,6 +500,61 @@ describe("the report of what became of words added to a turn", () => {
         expect(JSON.stringify(reply?.message)).not.toContain("go left");
     });
 
+    /** A turn that only used tools: its first two events are the prompt and a tool call, and no text was written. */
+    const toolsOnlyTurn = async () => {
+        const device = await pairedDevice(ownerId, 16);
+        const threadId = await hostThread(device);
+
+        expect((await sendAs(ownerId, threadId, "go right")).outcome).toBe("sent");
+        await report(device, threadId, [
+            { kind: "turn_start", text: "go right" },
+            { id: "t1", kind: "tool", status: "completed", title: "ls", toolKind: "execute" },
+        ]);
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+
+        return { call: (await sentCalls())[1] as Row, device, threadId };
+    };
+
+    it("is saved with the reply and shown live for a turn that used tools and wrote no text", async () => {
+        const { call, device, threadId } = await toolsOnlyTurn();
+
+        await postMore(device, threadId, [{ callId: call._id, kind: "steer", text: "go left" }]);
+
+        const live = await run(async (ctx) => await liveHostStream(ctx, threadId as never));
+        const body = await as(ownerId).query((await import("../chat/streaming")).getStreamBody as never, { streamId: live?._id } as never);
+
+        expect((body as Row).hostSteers).toEqual([{ at: 0, words: "go left" }]);
+
+        await run(async (ctx) => await finishHostTurn(ctx, live as never, { reason: "finished" }, Date.now()));
+
+        const reply = (await rows("messages", { threadId })).find((row) => row.message?.role === "assistant");
+
+        expect(reply?.providerMetadata?.neore?.hostSteers).toEqual([{ at: 0, words: "go left" }]);
+    });
+
+    it("says in the reply that words were cut or left out, never silently", async () => {
+        const { call, device, threadId } = await toolsOnlyTurn();
+        const long = "x".repeat(5000);
+
+        await postMore(device, threadId, [
+            { callId: call._id, kind: "steer", text: long },
+            ...Array.from({ length: 22 }, (_, index) => ({ callId: call._id, kind: "steer", text: `more ${String(index)}` })),
+        ]);
+
+        const live = await run(async (ctx) => await liveHostStream(ctx, threadId as never));
+
+        await run(async (ctx) => await finishHostTurn(ctx, live as never, { reason: "finished" }, Date.now()));
+
+        const reply = (await rows("messages", { threadId })).find((row) => row.message?.role === "assistant");
+        const steers = reply?.providerMetadata?.neore?.hostSteers as { at: number; words: string }[];
+
+        expect(steers[0]?.words).toHaveLength(4000);
+        expect(steers[0]?.words.endsWith("…")).toBe(true);
+        // The twenty-first place is an ellipsis, and the rest are not kept.
+        expect(steers).toHaveLength(21);
+        expect(steers.at(-1)?.words).toBe("…");
+    });
+
     it("is shown in the live turn at the same place", async () => {
         const { device, threadId } = await runningTurn(16);
 

@@ -1,9 +1,9 @@
 import type { Id } from "@neore/backend/dataModel";
 import type { Steer, SteerVerdict } from "@neore/client-runtime";
-import { givesBackWords, steerStillWatched, steerVerdictOf } from "@neore/client-runtime";
+import { settleDelivery } from "@neore/client-runtime";
 import { useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -28,33 +28,24 @@ export const SteerWatcher: FC<{ isTurnRunning: boolean; onVerdict: (verdict: Ste
         refetchInterval: 2000,
     });
     const { id } = steer;
+    // When the turn was last seen to stop running: a computer says what became of words that did not go in only after it, so the call is read a while longer.
+    const endedAt = useRef<number | undefined>(undefined);
 
     useEffect(() => {
-        if (delivery === undefined || delivery === null || delivery === "pending") {
-            return;
-        }
+        endedAt.current = isTurnRunning ? undefined : (endedAt.current ?? Date.now());
+    }, [isTurnRunning]);
 
-        const verdict = steerVerdictOf(delivery);
+    useEffect(() => {
+        const settled = settleDelivery(delivery, steer, Date.now(), { endedAt: endedAt.current, isRunning: isTurnRunning });
 
-        if (verdict !== undefined) {
-            onVerdict(verdict);
+        if (settled.kind === "verdict") {
+            onVerdict(settled.verdict);
             dropSteer(threadId, id);
-
-            return;
-        }
-
-        if (givesBackWords(delivery)) {
+        } else if (settled.kind === "give_back") {
             returnSteer(threadId, id);
-
-            return;
+        } else if (settled.kind === "drop") {
+            dropSteer(threadId, id);
         }
-
-        // Taken by the computer, and the agent has not said what it did with the words yet: wait while the turn runs.
-        if (delivery === "delivered" && steerStillWatched(steer, Date.now(), isTurnRunning)) {
-            return;
-        }
-
-        dropSteer(threadId, id);
         // The read is repeated while the call is watched, so the clock above is looked at again with each answer.
     }, [dataUpdatedAt, delivery, id, isTurnRunning, onVerdict, steer, threadId]);
 

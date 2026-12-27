@@ -170,13 +170,11 @@ export const getStreamBody = optionalAuthQuery
         const { userId: authorId, ...streamBody } = await persistentTextStreaming.getStreamBody(ctx, input.streamId as StreamId);
         // A reply being written is its author's until it is saved masked: another viewer of a shared thread sees it running, with no words.
         const viewer = ctx.user && !ctx.user.impersonatedBy ? ctx.user.userId : null;
-        const visibleBody = (await liveTextVisibleTo(ctx, access.thread, authorId, viewer, Date.now()))
-            ? streamBody
-            : { ...streamBody, reasoning: "", text: "" };
-        // Words are places in the text: none is shown when its text is not.
-        const body = visibleBody.text === "" && visibleBody.hostSteers !== undefined ? { ...visibleBody } : visibleBody;
+        const isTextVisible = await liveTextVisibleTo(ctx, access.thread, authorId, viewer, Date.now());
+        const body = isTextVisible ? streamBody : { ...streamBody, reasoning: "", text: "" };
 
-        if (visibleBody.text === "") {
+        // Words added to a coding agent's turn stand at places in its text: they are shown whenever the text is, also for a turn that only used tools and wrote none.
+        if (!isTextVisible) {
             delete body.hostSteers;
         }
 

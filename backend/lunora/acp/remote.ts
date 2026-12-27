@@ -1335,7 +1335,7 @@ export const getHostPendingPermissions = authQuery
  * applied: a Stop, or a turn that failed). Otherwise `delivered` once the call completed, `failed` when it
  * ended without the computer taking it (it never claimed it in time, the turn was stopped first) or answered that it refused or failed it, `unknown` when the
  * computer claimed it and then lost it (its lease or deadline lapsed) or said a restart cut it short, so the agent may have the words, `pending` until then. Only the
- * delivery: whether the agent then applied the words is not told here, so the composer gives the words back only on `failed`. The owner's own steer in the owner's own thread.
+ * delivery and, from a computer that reports it, the agent's own word: a computer that says no more leaves `delivered`, and the composer gives the words back only on `failed`. The owner's own steer in the owner's own thread.
  */
 export const getHostSteerDelivery = authQuery
     .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })

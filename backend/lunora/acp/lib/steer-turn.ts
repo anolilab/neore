@@ -9,7 +9,7 @@ import { liveHostStream } from "./waiting-requests";
 /**
  * Adds words to the turn that runs in a host thread (steering, `docs/agents/device-core.md`, "The steering arm"): the signed `acp_send` names the running turn
  * in `steer`, and nothing else is written. No message, no stream and no session state change: the words are the person's message only once the
- * computer says it applied them, and then they stand in that turn's text (`apps/desktop/src/acp/session.ts#steer`). A second stream would hide
+ * computer says it applied them, and then they stand where the agent took them: as a `steer` event of the turn at protocol 16, otherwise as a quote in its text (`apps/desktop/src/acp/session.ts#steer`). A second stream would hide
  * the turn from every reader of `liveHostStream`.
  *
  * Refused when no turn runs (`turn_not_running`: the caller sends it as an ordinary message), so a steer never starts one.

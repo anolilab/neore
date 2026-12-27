@@ -16,5 +16,7 @@ describe("the divider of words added to a turn", () => {
         expect(screen.getByText(/go \*\*left\*\*/u).textContent).toContain("![x](https://example.com/a.png)");
         // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the assertion is about what is not in the DOM
         expect(container.querySelector("img, strong")).toBeNull();
+        // Words in a right-to-left language read from the right whatever the page's direction.
+        expect(screen.getByText(/go \*\*left\*\*/u).getAttribute("dir")).toBe("auto");
     });
 });

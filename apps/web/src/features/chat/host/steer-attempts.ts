@@ -27,6 +27,7 @@ export const mergeReturnedSteers = steerWords.mergeReturned;
 export const returnSteer = steerWords.giveBack;
 export const settleSteerRequest = steerWords.settle;
 export const steerRequestId = steerWords.requestId;
+export const steersOf = steerWords.steersOf;
 export const trackSteer = steerWords.track;
 
 /** The thread's steers, in the order they were sent. */

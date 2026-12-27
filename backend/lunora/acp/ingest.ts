@@ -39,6 +39,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
+import { patchDeviceCall } from "../devices/lib/call-writes";
 import type { SteerOutcome } from "./lib/host-steers";
 import { fixedReasonOf, recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
@@ -439,7 +440,7 @@ const recordSteerOutcome = async (
         return;
     }
 
-    await ctx.db.patch("deviceCalls", call._id, { steerOutcome: event.outcome });
+    await patchDeviceCall(ctx, call._id, { steerOutcome: event.outcome });
 };
 
 /** The post that carries a `steer_outcome`: one event, turn-less, on its own (the words did not go into a turn, so no turn takes the post). */

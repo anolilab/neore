@@ -1954,7 +1954,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             )}
             {steers.map((steer) =>
                 steer.state === "waiting" && steer.callId !== undefined ? (
-                    <SteerWatcher isTurnRunning={running} key={steer.id} onVerdict={tellVerdict} steer={steer} threadId={threadId} />
+                    <SteerWatcher isTurnRunning={running || live === undefined} key={steer.id} onVerdict={tellVerdict} steer={steer} threadId={threadId} />
                 ) : null,
             )}
         </div>

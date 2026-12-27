@@ -159,13 +159,28 @@ export const appendChildEvent = (transcript: HostTranscript, event: ChildEvent):
 export const isChildEvent = (event: Doc<"persistentChunks">["event"]): event is ChildEvent =>
     event?.kind === "child_text" || event?.kind === "child_tool" || event?.kind === "child_end";
 
-/** Keeps the place the person's words were taken at, in the text so far. Past the count the words are dropped from the reply, never the turn. */
-export const addSteerToTranscript = (transcript: HostTranscript, words: string): void => {
-    const steers = (transcript.steers ??= []);
+/** What a reply or a live turn shows where the words of a steer are cut or left out: an ellipsis, in no language. */
+const MORE = "…";
 
+/** The person's words as a reply keeps them: cut to {@link MAX_REPLY_STEER_CHARS}, with an ellipsis that says so. */
+export const savedSteerWords = (words: string): string =>
+    words.length > MAX_REPLY_STEER_CHARS ? `${cutText(words, MAX_REPLY_STEER_CHARS - 1)}${MORE}` : words;
+
+/**
+ * Adds a place the person's words were taken at, in order. Past {@link MAX_REPLY_STEERS} one last place holds an ellipsis in the words' stead, so the reply says
+ * that more were added than it shows; the words of those are in the turn's stored events, never in the reply.
+ */
+export const addSteerPlace = (steers: SavedHostSteer[], at: number, words: string): void => {
     if (steers.length < MAX_REPLY_STEERS) {
-        steers.push({ at: transcript.text.length, words: cutText(words, MAX_REPLY_STEER_CHARS) });
+        steers.push({ at, words: savedSteerWords(words) });
+    } else if (steers.length === MAX_REPLY_STEERS) {
+        steers.push({ at, words: MORE });
     }
+};
+
+/** Keeps the place the person's words were taken at, in the text so far. */
+export const addSteerToTranscript = (transcript: HostTranscript, words: string): void => {
+    addSteerPlace((transcript.steers ??= []), transcript.text.length, words);
 };
 
 /** Adds one chunk's text to the transcript, cut at the reply cap; only the part that still fits is joined on. */
@@ -261,6 +276,7 @@ export const buildHostReply = (input: {
         reasoning.length === 0 &&
         children.length === 0 &&
         media.length === 0 &&
+        (input.transcript.steers ?? []).length === 0 &&
         input.changes === undefined &&
         questions.length === 0
     ) {

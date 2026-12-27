@@ -7,7 +7,7 @@
 /** What became of words added to a turn, as the computer reports it: `applied` at the agent's next safe point, `handed_back` (they start as the next message), `dropped`. */
 export type SteerOutcome = "applied" | "dropped" | "handed_back";
 
-/** A reply keeps at most this many added words, each cut to this many characters (the live turn keeps the whole of what the chunk holds). */
+/** A reply keeps at most this many added words, each cut to this many characters; the live turn the same. Beyond them one more place holds an ellipsis in the words' stead. */
 export const MAX_REPLY_STEERS = 20;
 export const MAX_REPLY_STEER_CHARS = 4000;
 
@@ -31,7 +31,7 @@ export const readHostSteers = (providerMetadata: unknown): SavedHostSteer[] | un
         return typeof at === "number" && Number.isInteger(at) && at >= 0 && typeof words === "string" ? [{ at, words }] : [];
     });
 
-    return steers.length > 0 ? steers.slice(0, MAX_REPLY_STEERS) : undefined;
+    return steers.length > 0 ? steers.slice(0, MAX_REPLY_STEERS + 1) : undefined;
 };
 
 /** One piece of a reply as it is drawn: the agent's text, or a divider holding what the person added. */

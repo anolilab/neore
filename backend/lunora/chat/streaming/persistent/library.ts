@@ -14,9 +14,9 @@ import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
 import { internal } from "../../../_generated/internal";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../_generated/server";
-import { cutText } from "../../../lib/cut-text";
 import { type HostActivity, hostActivityOf } from "../../../acp/lib/activity";
-import { MAX_REPLY_STEER_CHARS, MAX_REPLY_STEERS, type SavedHostSteer } from "../../../acp/lib/host-steers";
+import { MAX_REPLY_STEER_CHARS, type SavedHostSteer } from "../../../acp/lib/host-steers";
+import { addSteerPlace } from "../../../acp/lib/reply";
 import { silentMinutesOf } from "../../../acp/lib/silence";
 import { stopHostTurn } from "../../../acp/lib/finish";
 import { enqueueJob, enqueueJobAfterCommit } from "../../../lib/job-queue";
@@ -895,8 +895,8 @@ export const getStreamText = internalQuery
                     let length = 0;
 
                     for (const chunk of chunks) {
-                        if (chunk.event?.kind === "steer" && hostSteers.length < MAX_REPLY_STEERS) {
-                            hostSteers.push({ at: length, words: cutText(chunk.event.text, MAX_REPLY_STEER_CHARS) });
+                        if (chunk.event?.kind === "steer") {
+                            addSteerPlace(hostSteers, length, chunk.event.text);
                         }
 
                         length += chunk.text.length;

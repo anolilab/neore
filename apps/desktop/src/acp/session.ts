@@ -1355,6 +1355,9 @@ export class AgentSession {
      * text before this place has gone out (`observeDelta`); an unmasked text has all gone out already.
      */
     private reportSteered(turn: Turn, callId: string, words: string): void {
+        turn.added.push(words);
+        this.options.onChange();
+
         if (this.options.process.secretLength === 0) {
             this.observeDelta(turn, "text", false);
             this.observe((observer) => observer.steerApplied?.(this.id, turn.id, callId, words));

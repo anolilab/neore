@@ -206,7 +206,8 @@ vi.mock("@/lib/lunora/crpc", async () => {
 });
 
 const { default: HostComposer } = await import("./host-composer");
-const { steerRequestId } = await import("./steer-attempts");
+const { steerRequestId, steersOf } = await import("./steer-attempts");
+const { STEER_GRACE_MS } = await import("@neore/client-runtime");
 const { usePromptQueueStore } = await import("@/features/chat/core/stores/prompt-queue-store");
 
 const ALWAYS = /always/iu;
@@ -1299,7 +1300,7 @@ describe("the coding-agent composer", () => {
             expect(box.value).toBe("");
         });
 
-        it("says nothing for a computer that reports no outcome, and forgets the call when the turn ends", async () => {
+        it("says nothing for a computer that reports no outcome, and forgets the call a while after the turn ends", async () => {
             const user = userEvent.setup();
 
             harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
@@ -1314,13 +1315,45 @@ describe("the coding-agent composer", () => {
             await user.click(await add());
             await waitFor(() => expect(box.value).toBe(""));
             await deliveryIs("delivered");
+            await waitFor(() => expect(steersOf("thread-1")).toHaveLength(1));
+
+            // The turn ends: the call is still read for a while, since its computer may yet say what became of the words.
+            await endTurn();
             await new Promise<void>((resolve) => {
                 setTimeout(resolve, 100);
             });
+            expect(steersOf("thread-1")).toHaveLength(1);
+
+            // Past that while, a computer that has said nothing never will: the call is forgotten, and nothing was said.
+            vi.useFakeTimers({ now: Date.now() + STEER_GRACE_MS + 1000, toFake: ["Date"] });
+            await deliveryIs("delivered");
+            await waitFor(() => expect(steersOf("thread-1")).toHaveLength(0));
+            vi.useRealTimers();
             expect(box.value).toBe("");
             expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
             expect(vi.mocked(toast.info)).not.toHaveBeenCalled();
             expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
+        });
+
+        it("tells what the agent did with the words when the computer says so after the turn ended", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            mount({ ...session(), ...STEERS, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            vi.mocked(toast.info).mockClear();
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            await deliveryIs("delivered");
+            await endTurn();
+            // The page has seen the turn end (nothing can be added to it any more) before the computer says anything.
+            await waitFor(() => expect(screen.queryByRole("button", { name: "Add to this turn" })).toBeNull());
+            // The turn's end came first: the words were handed back after the fork hold, as the next message.
+            await deliveryIs("handed_back");
+            await waitFor(() => expect(vi.mocked(toast.info)).toHaveBeenCalledWith("The turn could not take your message, so it runs next as a message."));
         });
 
         it("keeps what it is waiting for when the chat is left and opened again", async () => {

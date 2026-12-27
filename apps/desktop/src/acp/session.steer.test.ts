@@ -460,6 +460,8 @@ describe("words the backend names a turn for", () => {
         expect(steered).toHaveLength(1);
         expect(steered[0]?.slice(1)).toEqual(["turn-1", "call-1", "go left"]);
         expect(session.snapshot().turns[0]?.text ?? "").not.toContain("go left");
+        // The computer's own window shows them beside the reply, since the reply's text does not hold them.
+        expect(session.snapshot().turns[0]?.added).toEqual(["go left"]);
     });
 
     it("are placed where the agent took them even while the end of the reply is held back to mask a value", async () => {

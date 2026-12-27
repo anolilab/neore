@@ -12,7 +12,9 @@ const HostSteerDivider: FC<{ words: string }> = ({ words }) => (
         <figcaption className="text-muted-foreground mb-1 text-xs font-medium">
             <Trans>You added to the turn</Trans>
         </figcaption>
-        <p className="wrap-break-word whitespace-pre-wrap">{words}</p>
+        <p className="wrap-break-word whitespace-pre-wrap" dir="auto">
+            {words}
+        </p>
     </figure>
 );
 

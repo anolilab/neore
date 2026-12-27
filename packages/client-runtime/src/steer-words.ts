@@ -46,9 +46,53 @@ export const steerVerdictOf = (delivery: SteerDelivery | null | undefined): Stee
 /** How long a call the computer has taken is watched for what became of its words: a turn can run a tool for a long time before the agent's next safe point. */
 export const STEER_WATCH_MS = 20 * 60_000;
 
-/** Whether a steer whose call was `delivered` is still waited on: while its turn runs and the wait has not outlasted what a turn takes. */
-export const steerStillWatched = (steer: Pick<Steer, "trackedAt">, now: number, isTurnRunning: boolean): boolean =>
-    isTurnRunning && steer.trackedAt !== undefined && now - steer.trackedAt < STEER_WATCH_MS;
+/**
+ * How long after its turn ends a call that is only `delivered` is still waited on: the computer posts what it did with words that did not go in (`handed_back`,
+ * `dropped`) after the turn's end can have been recorded (it waits for the fork hold first), so an end is not yet an answer. A computer that reports nothing
+ * never answers, and is forgotten without a word once this has passed.
+ */
+export const STEER_GRACE_MS = 2 * 60_000;
+
+/** The turn a steer was added to, as the client sees it: whether it runs (or is not known yet, which counts as running), and when it was last seen to end. */
+export interface SteerTurn {
+    endedAt?: number;
+    isRunning: boolean;
+}
+
+/** Whether a steer whose call was `delivered` is still waited on: while its turn runs, and for a while after it ends, within what a turn takes. */
+export const steerStillWatched = (steer: Pick<Steer, "trackedAt">, now: number, turn: SteerTurn): boolean => {
+    if (steer.trackedAt === undefined || now - steer.trackedAt >= STEER_WATCH_MS) {
+        return false;
+    }
+
+    return turn.isRunning || (turn.endedAt !== undefined && now - turn.endedAt < STEER_GRACE_MS);
+};
+
+/** What to do with a steer once the backend has said what it did of its call. */
+export type SteerSettled = { kind: "drop" } | { kind: "give_back" } | { kind: "verdict"; verdict: SteerVerdict } | { kind: "wait" };
+
+/**
+ * The one judgement of a delivery, for the web and the phone: `pending` waits; the agent's verdict is told and the steer forgotten; a call the computer never took
+ * gives its words back; and a call that is only `delivered` is waited on while its turn runs and shortly after, since a computer that says no more never will, and is
+ * then forgotten without a word. Anything else, a value this build does not know included, is forgotten: it must never leave the steer waiting and read every 2 seconds.
+ */
+export const settleDelivery = (delivery: SteerDelivery | null | undefined, steer: Pick<Steer, "trackedAt">, now: number, turn: SteerTurn): SteerSettled => {
+    if (delivery === undefined || delivery === null || delivery === "pending") {
+        return { kind: "wait" };
+    }
+
+    const verdict = steerVerdictOf(delivery);
+
+    if (verdict !== undefined) {
+        return { kind: "verdict", verdict };
+    }
+
+    if (givesBackWords(delivery)) {
+        return { kind: "give_back" };
+    }
+
+    return delivery === "delivered" && steerStillWatched(steer, now, turn) ? { kind: "wait" } : { kind: "drop" };
+};
 
 /**
  * What a refusal of the add is judged by before the backend looks for the first try: such an answer says nothing of whether an earlier one was taken. The same
