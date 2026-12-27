@@ -170,6 +170,10 @@ Users can request a complete export of all their personal data in JSON format. T
    page is stored, the rest is left out and the section says `truncated: true`, and the rest of the export is written. The
    actions are read last, as by far the largest, so a cut drops the newest actions before any session, site or extension is dropped.
 
+The invitations to organizations and to sign up (`records` sections `organizationInvitations` and `signUpInvitations`) are matched on the
+account's address only while that address is confirmed: a server without mail does not require it, and an unconfirmed address may be
+someone else's, whose invitations the account's export must not list. Erasure matches on the address either way.
+
 **Workflow Steps:**
 
 1. User requests export via `requestDataExport` mutation
