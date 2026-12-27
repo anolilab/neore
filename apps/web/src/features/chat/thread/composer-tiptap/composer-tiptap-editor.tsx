@@ -373,9 +373,13 @@ const ComposerTiptapEditor = ({
         editable: !disabled,
         // Not tiptap's `autofocus`, which is settled before the editor is there: the person can have gone elsewhere since.
         onCreate: ({ editor: created }) => {
-            if (isAutoFocused && mayComposerTakeFocus()) {
-                created.commands.focus("end");
+            if (!isAutoFocused || !mayComposerTakeFocus()) {
+                return;
             }
+
+            // At once, not by the `focus` command: that one focuses a frame later, when the person can have clicked elsewhere.
+            created.chain().setTextSelection(created.state.doc.content.size).scrollIntoView().run();
+            created.view.focus();
         },
         editorProps: {
             attributes: composerEditorAttributes({ describedBy, invalid, label: t`Message` }),
