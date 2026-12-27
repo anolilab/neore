@@ -25,7 +25,7 @@ describe("createCloseHold", () => {
         expect(hold.onClose()).toBe(true);
         expect(ask).toHaveBeenCalledTimes(1);
         expect(close).not.toHaveBeenCalled();
-        hold.answered();
+        hold.answered(1);
         expect(close).toHaveBeenCalledTimes(1);
         // The close that follows is the real one.
         expect(hold.onClose()).toBe(false);
@@ -54,7 +54,7 @@ describe("createCloseHold", () => {
         hold.onClose();
         hold.cancel();
         vi.advanceTimersByTime(5000);
-        hold.answered();
+        hold.answered(1);
         expect(close).not.toHaveBeenCalled();
         expect(hold.onClose()).toBe(true);
         expect(ask).toHaveBeenCalledTimes(2);
@@ -63,8 +63,22 @@ describe("createCloseHold", () => {
     it("ignores an answer nobody asked for", () => {
         const { close, hold } = harness();
 
-        hold.answered();
+        hold.answered(1);
         expect(close).not.toHaveBeenCalled();
+    });
+
+    it("numbers each request, so an old answer cannot finish a newer close", () => {
+        const { ask, close, hold } = harness();
+
+        hold.onClose();
+        hold.cancel();
+        hold.onClose();
+        expect(ask.mock.calls).toStrictEqual([[1], [2]]);
+        // The first window's answer arrives late, after the second close began.
+        hold.answered(1);
+        expect(close).not.toHaveBeenCalled();
+        hold.answered(2);
+        expect(close).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -83,5 +97,13 @@ describe("createQuitWatch", () => {
         expect(watch.quitting()).toBe(false);
         watch.onBeforeQuit({ defaultPrevented: false });
         expect(watch.quitting()).toBe(true);
+    });
+
+    it("forgets a quit that was called off, when a window is opened", () => {
+        const watch = createQuitWatch();
+
+        watch.onBeforeQuit({ defaultPrevented: false });
+        watch.reset();
+        expect(watch.quitting()).toBe(false);
     });
 });

@@ -68,6 +68,9 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
     };
 
     const open = (): void => {
+        // A quit that was called off after `before-quit` (a page's `beforeunload`) must not turn the save on close off for good.
+        quit.reset();
+
         const existing = live();
 
         if (existing !== undefined) {
@@ -113,7 +116,7 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
         webContents.on("will-attach-webview", (event) => event.preventDefault());
         // The words are saved as they are typed, with a short delay: a window closed in that moment asks its page to save them first.
         const hold = createCloseHold({
-            ask: () => webContents.send(SETTINGS_EVENT.flush),
+            ask: (request) => webContents.send(SETTINGS_EVENT.flush, request),
             close: () => {
                 if (!created.isDestroyed()) {
                     created.close();
@@ -152,8 +155,10 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
         };
 
         app.on("before-quit", quit.onBeforeQuit);
-        handle(SETTINGS_CHANNEL.flushed, () => {
-            closeHold?.answered();
+        handle(SETTINGS_CHANNEL.flushed, (request) => {
+            if (typeof request === "number") {
+                closeHold?.answered(request);
+            }
         });
         handle(SETTINGS_CHANNEL.get, () => api.view());
         handle(SETTINGS_CHANNEL.update, async (payload) => {
