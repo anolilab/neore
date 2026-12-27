@@ -17,7 +17,7 @@ import { browserIdOf, NO_PROVIDER_SESSION, rendererCallBudget, rendererCallHold 
 import { isServiceBound, serviceFetch } from "../../lib/services";
 import { type ClickTargetLook, purchaseTargetNeedsApproval } from "../lib/purchase-gate";
 import { toolLimitKey } from "./tool-limits";
-import { validateDomain } from "./utilities";
+import { siteRulesOf, validateDomain } from "./utilities";
 
 ("use node");
 
@@ -40,7 +40,6 @@ export const executeBrowserAction = internalAction
         approvedCallId: v.optional(v.string()),
         /** An `ask`-mode decision look (`chat/tools/browser.ts`): every target it reads is recorded, since every call asks. */
         askDecision: v.optional(v.boolean()),
-        browserSettings: v.optional(v.any()),
         /** How this click is dispatched (`browserClickMode`, chosen by the tool): see the renderer's `clickMode`. */
         clickMode: v.optional(v.union(v.literal("page"), v.literal("pointer"), v.literal("all"))),
         /** The approval look of this tool call: its target is recorded for the decision, so the approved click can be checked against it. */
@@ -63,15 +62,18 @@ export const executeBrowserAction = internalAction
         userTier: v.optional(v.string()),
     })
     .action(async ({ args, ctx }) => {
-        const { action, browserSettings, threadId, userId } = args;
+        const { action, threadId, userId } = args;
 
         // ── Cloudflare Browser Rendering path — the browser-renderer Worker,
         // over its service binding. Absent binding → the "not configured" error
         // below, instead of a failure inside the client.
         if (isServiceBound(ctx, "browserRenderer")) {
-            // Domain validation for navigate actions
+            // The person's allowed and blocked sites, for the address asked for and (`sites`) for all the browser goes on to open.
+            const settings = await ctx.runQuery(internal.browser.functions.getBrowserDomainSettings, { userId });
+            const sites = siteRulesOf(settings);
+
             if (action === "navigate" && args.url) {
-                const domainError = validateDomain(args.url, browserSettings as any);
+                const domainError = validateDomain(args.url, settings);
 
                 if (domainError) {
                     return { error: domainError, success: false };
@@ -220,7 +222,7 @@ export const executeBrowserAction = internalAction
                 }
 
                 const sent: BrowserActionRequest = looksFirst
-                    ? { action: "screenshot", sessionId: cfSessionId }
+                    ? { action: "screenshot", sessionId: cfSessionId, sites }
                     : {
                           action,
                           direction: args.direction as "up" | "down" | undefined,
@@ -231,6 +233,7 @@ export const executeBrowserAction = internalAction
                           fullPage: args.fullPage,
                           selector: args.selector,
                           sessionId: cfSessionId,
+                          sites,
                           text: args.text,
                           url: args.url,
                           ...(args.approvalLook === true && { visibleOnly: true }),
@@ -285,6 +288,8 @@ export const executeBrowserAction = internalAction
                     ({ data, error, response } = await browserAction({ body: { ...sent, sessionId: undefined }, client, signal: callSignal }));
                 }
 
+                reportUnguardedBrowser(ctx, response);
+
                 if (response?.status === 410) {
                     await ctx.runMutation(internal.browser.functions.logAction, {
                         action: sent.action,
@@ -307,8 +312,9 @@ export const executeBrowserAction = internalAction
                     return returned === undefined ? retired : handedBackResult(retired, returned);
                 }
 
-                // A sign-in with a saved login holds the browser: the renderer ran nothing, so the hold ends here.
-                if (response?.status === 409) {
+                // A sign-in with a saved login holds the browser, or the page it is on may not be opened: the renderer ran nothing, so the
+                // hold ends here.
+                if (response?.status === 409 || response?.status === 403) {
                     await ctx.runMutation(internal.browser.functions.endSessionUse, held);
                     await refund();
 
@@ -325,9 +331,13 @@ export const executeBrowserAction = internalAction
                             .catch(() => undefined);
                     }
 
-                    const busy = { error: BROWSER_BUSY_SIGNING_IN, success: false };
+                    const reason = (error as { error?: unknown } | undefined)?.error;
+                    const unrun = {
+                        error: response.status === 403 && typeof reason === "string" ? sanitizeBrowserError(reason) : BROWSER_BUSY_SIGNING_IN,
+                        success: false,
+                    };
 
-                    return returned === undefined ? busy : handedBackResult(busy, returned);
+                    return returned === undefined ? unrun : handedBackResult(unrun, returned);
                 }
 
                 // The renderer lost the session's hold during the action: it may have run, so its charge is kept, the browser
@@ -590,6 +600,23 @@ export const sanitizeBrowserError = (error: unknown): string => {
             // Hex-looking tokens >= 24 chars
             .replaceAll(/\b[a-f0-9]{24,}\b/gi, "[redacted-token]")
     );
+};
+
+/**
+ * An error line, which reaches our error reports, when the renderer says that a browser took no request interception: it says so once per
+ * browser. Redirects to a private address are not judged there.
+ */
+export const reportUnguardedBrowser = (
+    ctx: { log: { error: (event: string, data: Record<string, unknown>) => void } },
+    response: Pick<Response, "headers"> | undefined,
+): void => {
+    const reason = response?.headers?.get?.("x-browser-unguarded");
+
+    if (typeof reason === "string") {
+        ctx.log.error("browser.interception_refused", {
+            error: new Error(`The cloud browser takes no request interception: ${sanitizeBrowserError(decodeURIComponent(reason))}`),
+        });
+    }
 };
 
 export const closeBrowserSession = internalAction

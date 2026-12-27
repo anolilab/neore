@@ -1401,6 +1401,18 @@ describe("opening a page while in control", () => {
         expect(after.control).not.toHaveProperty("navigatingUntil");
     });
 
+    it.each([400, 403])("tells the person why the renderer refused a page, as it says it (%i)", async (status) => {
+        await addSession();
+        await take(OWNER);
+        renderer.mockResolvedValueOnce({
+            data: undefined,
+            error: { error: 'Domain "elsewhere.example" is not in your allowed domains list', success: false },
+            response: { headers: new Headers({ "x-browser-action": "not-run" }), ok: false, status },
+        });
+
+        await expect(navigate(OWNER)).resolves.toEqual({ error: 'Domain "elsewhere.example" is not in your allowed domains list', status: "refused" });
+    });
+
     it("forgets a browser the renderer retired for good, and tells the person it is gone", async () => {
         await addSession();
         await take(OWNER);
@@ -1827,6 +1839,21 @@ describe("a still frame of the browser", () => {
         // A watching phone keeps no browser alive and holds no agent action off.
         await expect(session()).resolves.toMatchObject({ lastActivityAt: NOW - 1000 });
         await expect(session()).resolves.not.toHaveProperty("inUseHolds");
+    });
+
+    it("sends the owner's lists of sites with the read, and shows no frame the renderer refused for them", async () => {
+        await addSession({ lastActivityAt: NOW - 1000 });
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("aiUserPreferences", { browserSettings: { domainBlocklist: ["Blocked.example"] }, userId: OWNER }),
+        );
+        renderer.mockResolvedValueOnce({
+            data: undefined,
+            error: { error: "The browser is on a page that may not be opened, so nothing was run", success: false },
+            response: { headers: new Headers({ "x-browser-action": "not-run" }), ok: false, status: 403 },
+        });
+
+        await expect(frame(READER)).resolves.toStrictEqual({ status: "unavailable" });
+        expect(renderer.mock.calls[0]?.[0]).toMatchObject({ body: { reconnectOnly: true, sites: { allow: [], block: ["blocked.example"] } } });
     });
 
     it("refuses a stranger and a locked chat without asking the renderer", async () => {
