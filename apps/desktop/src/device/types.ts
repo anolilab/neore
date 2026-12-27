@@ -184,6 +184,8 @@ export interface Prompt {
           | {
               allowAlways: boolean;
               detail: string;
+              /** `detail` or `input` holds a hidden character that nothing explains (each is already written `<U+202E>` in them). */
+              hiddenCharacters: boolean;
               /** The server the call runs on; absent for this computer. */
               host?: string;
               input: string;

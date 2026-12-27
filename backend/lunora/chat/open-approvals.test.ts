@@ -164,9 +164,34 @@ describe("getOpenApprovals", () => {
 
         await expect(read()).resolves.toStrictEqual({
             complete: true,
-            requests: [{ answerable: true, approvalId: "a1", input: JSON.stringify({ query: "q" }, null, 2), server: "Notion", tool: "search" }],
+            requests: [
+                { answerable: true, approvalId: "a1", hidesText: false, input: JSON.stringify({ query: "q" }, null, 2), server: "Notion", tool: "search" },
+            ],
             status: "ok",
         });
+    });
+
+    it("says when the arguments hide text, judged on their strings and not on the JSON they are printed as", async () => {
+        await pause([
+            { approvalId: "a1", input: { command: "ls\r" }, label: { server: "Notion", tool: "search" }, toolName: "mcp_Notion__search" },
+            {
+                approvalId: "a2",
+                input: { content: "\u{FEFF}text", path: "a.txt" },
+                label: { server: "Notion", tool: "fs_write" },
+                toolName: "mcp_Notion__fs_write",
+            },
+            { approvalId: "a3", input: { note: "plain" }, label: { server: "Notion", tool: "search" }, toolName: "mcp_Notion__search" },
+        ]);
+
+        const listed = (await read()) as { requests: { approvalId: string; hidesText?: boolean; input?: string }[] };
+
+        expect(listed.requests.map(({ approvalId, hidesText }) => [approvalId, hidesText])).toStrictEqual([
+            ["a1", true],
+            ["a2", true],
+            ["a3", false],
+        ]);
+        // The text shown is the JSON, where the carriage return is only a visible `\r`.
+        expect(listed.requests[0]?.input).toContain(String.raw`ls\r`);
     });
 
     it("answers a chat that is not the caller's as a missing one", async () => {

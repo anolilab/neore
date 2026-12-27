@@ -105,6 +105,7 @@ const SubAgentApprovals: FC<{ composerThreadId: string | undefined; parentThread
                     canAlwaysAllow={!request.alwaysRefused}
                     heading={t`${name} wants to run "${tool}"`}
                     input={input}
+                    inputHidesText={request.hidesText}
                     isOwner
                     server={request.server}
                     threadId={request.childThreadId}
