@@ -1530,7 +1530,7 @@ describe("load warnings", () => {
         await beat(deviceId, await signLoad(deviceId, secret, { lowDisk: true }));
 
         const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(gdpr.collectDevicesForExport, { userId: ownerId }))) as {
-            devices: { loadAgents?: Record<string, unknown>; loadReportedAt?: number; loadWarnings?: Record<string, boolean> }[];
+            devices: { loadReportedAt?: number; loadWarnings?: Record<string, boolean> }[];
         };
 
         expect(exported.devices[0]).toMatchObject({ loadReportedAt: expect.any(Number), loadWarnings: { lowDisk: true } });

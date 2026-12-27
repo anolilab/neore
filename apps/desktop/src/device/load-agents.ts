@@ -116,22 +116,22 @@ export const parsePsUsage = (output: string): ProcessUsage[] =>
             : [];
     });
 
-export const macProcessReader = (ps: () => Promise<string> = async () => await runPs(["-axo", "pid=,ppid=,rss=,pcpu="])): ProcessReader => {
+const macProcessReader = (): ProcessReader => {
     return {
         cores: availableParallelism(),
         cpu: "now",
         memoryKb: async (row) => row.memoryKb ?? 0,
-        table: async () => parsePsUsage(await ps()),
+        table: async () => parsePsUsage(await runPs(["-axo", "pid=,ppid=,rss=,pcpu="])),
     };
 };
 
 /** `undefined` on Windows: the warnings stay general there. */
-export const systemProcessReader = (platform: NodeJS.Platform = process.platform): ProcessReader | undefined => {
-    if (platform === "linux") {
+export const systemProcessReader = (): ProcessReader | undefined => {
+    if (process.platform === "linux") {
         return linuxProcessReader();
     }
 
-    return platform === "darwin" ? macProcessReader() : undefined;
+    return process.platform === "darwin" ? macProcessReader() : undefined;
 };
 
 /** The session with the largest amount; none when every amount rounds to nothing. */

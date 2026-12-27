@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
+import type { AgentSessionProcess } from "../device/load-agents";
 import type { AgentLinks } from "../inference/links";
 import type { SessionLink } from "../inference/session-link";
 import { isFirstPartyAgent, requireSupported } from "./agent-platform";
@@ -1342,8 +1343,8 @@ export class AcpManager {
     }
 
     /** The sessions that run a turn on this computer, with the roots of their processes: what a load warning may name, since a Stop reaches only a turn. */
-    public busyAgentProcesses(): { agentName: string; pids: number[]; sessionId: string }[] {
-        const busy: { agentName: string; pids: number[]; sessionId: string }[] = [];
+    public busyAgentProcesses(): AgentSessionProcess[] {
+        const busy: AgentSessionProcess[] = [];
 
         for (const session of this.sessions.values()) {
             const { agentLabel, id, status } = session.summary();
