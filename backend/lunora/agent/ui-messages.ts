@@ -18,6 +18,7 @@ import type { Infer } from "lunorash/server";
 
 import type { ShownHostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
+import { type HostStop, readHostStop } from "../acp/lib/host-stop";
 import type { SavedHostQuestion } from "../acp/lib/question-read";
 import { readHostSteers, type SavedHostSteer } from "../acp/lib/host-steers";
 import { readHostQuestions } from "../acp/lib/question-read";
@@ -80,6 +81,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     hostQuestions?: SavedHostQuestion[];
     /** Where in the reply the person added words to the running turn (`acp/lib/host-steers.ts`): drawn as dividers in the text. */
     hostSteers?: SavedHostSteer[];
+    /** Why a coding agent's turn left no whole answer (`acp/lib/host-stop.ts`): each client words it. */
+    hostStop?: HostStop;
     key: string;
     /** A coding agent's reply that ran on the person's own model server (`acp/lib/reply.ts`): it cost nothing. Which server is not known here. */
     linkedServer?: true;
@@ -543,6 +546,18 @@ const usageLimitOf = (group: ReadonlyArray<MessageDoc>): { usageLimit?: { resetA
     return {};
 };
 
+const hostStopOf = (group: ReadonlyArray<MessageDoc>): { hostStop?: HostStop } => {
+    for (const row of group) {
+        const hostStop = readHostStop(row.providerMetadata);
+
+        if (hostStop) {
+            return { hostStop };
+        }
+    }
+
+    return {};
+};
+
 /** The group's row that carries the media run's record (`chat/lib/media-run-stamp.ts`), as the UI message's `mediaRun`. */
 const mediaRunOf = (group: ReadonlyArray<MessageDoc>): { mediaRun?: MediaTileRun } => {
     for (const row of group) {
@@ -604,6 +619,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...memoryUsageOf(group),
         ...hostChangesOf(group, options),
         ...hostQuestionsOf(group),
+        ...hostStopOf(group),
         ...hostSteersOf(group),
         ...usageLimitOf(group),
         ...connectorStatesOf(group),

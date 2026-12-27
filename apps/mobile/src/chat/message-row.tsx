@@ -56,6 +56,7 @@ export const MessageRowView = memo(({ onOpenChanges, onOpenFile, onShare, row }:
             {row.isFromDeletedUser === true && row.role === "user" && <Text style={{ fontSize: 12, opacity: 0.6 }}>{deletedUserText()}</Text>}
             {hasOnlyParts ? null : <RowText row={row} />}
             {row.files === undefined ? null : <MessageFiles files={row.files} onOpen={onOpenFile} threadId={row.threadId} />}
+            {row.stopNote === undefined ? null : <Text style={{ fontSize: 12, opacity: 0.6 }}>{row.stopNote}</Text>}
             {row.voiceTranscript === undefined ? null : <VoiceTranscript text={row.voiceTranscript} />}
             {row.hostChanges === undefined ? null : <ChangedFiles changes={row.hostChanges} onOpen={(changes, path) => onOpenChanges(row.threadId, changes, path)} />}
             {row.hostQuestions === undefined ? null : <HostQuestionsRecord questions={row.hostQuestions} />}

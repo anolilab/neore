@@ -28,7 +28,7 @@ The rules for working in `backend/lunora/`. Each section's detail and reasoning 
 - Build every client-reachable procedure from a `lib/crpc.ts` builder; auth is the builder choice (`authQuery`, `authMutation`, `adminAction`, …), not a flag.
 - `action`/`publicAction` have no database access; `internal*` builders are server-only, with no auth.
 - Rate limiting is opt-in: `.use(rateLimit("<name>"))` after `.input(...)`. Never add `requireDevelopment()` to a base builder.
-- Throw `LunoraError` with a code from `lib/error-codes.ts` or the standard set; never `CRPCError`.
+- Throw `LunoraError` with a code from `lib/error-codes.ts` or the standard set; never `CRPCError`. `lib/error-codes.guard.test.ts` fails on a literal code outside both, and on a catalogue code with no web text (`MESSAGES` in `apps/web/src/features/auth/lib/error-messages.ts`) and no reason in its internal list.
 - Bound every list (`limit`, cursor, or `.page` on a named ceiling).
 - Never put secrets in procedure args or returns: `_generated/api.ts` carries them to the client.
 
