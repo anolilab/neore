@@ -33,7 +33,7 @@ use crate::acp_worktree::{
 pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
 use crate::agent_env::MAX_ENV_VALUE_BYTES;
-use crate::agent_env::{app_vars, built_env};
+use crate::agent_env::{app_vars, built_env, default_ctype};
 use crate::agent_policy::{
     check_gateway_start, prepare, AgentPolicy, GatewayStart, Secrets, ShellPolicy, MODEL_ROUTE_NAME,
 };
@@ -505,6 +505,8 @@ pub fn agent_env(
 
         overlay(&mut env, layer);
     }
+
+    default_ctype(&mut env, cfg!(target_os = "macos"));
 
     Ok(EnvVars(env))
 }
@@ -1418,6 +1420,29 @@ mod tests {
             .insert("ELECTRON_RUN_AS_NODE".into(), "1".into());
 
         assert!(agent_env(false, BTreeMap::new(), &stored.acp_env, &EnvVars::default()).is_err());
+    }
+
+    #[test]
+    fn an_agent_on_a_mac_gets_a_character_set_after_the_persons_variables() {
+        let none = EnvVars::default();
+        let ctype = |agent: &EnvVars| {
+            agent_env(false, BTreeMap::new(), &none, agent)
+                .unwrap()
+                .0
+                .get("LC_CTYPE")
+                .cloned()
+        };
+        let lang = EnvVars(BTreeMap::from([(
+            "LANG".to_owned(),
+            "ja_JP.eucJP".to_owned(),
+        )]));
+
+        assert_eq!(
+            ctype(&none).as_deref(),
+            cfg!(target_os = "macos").then_some(crate::agent_env::MAC_CTYPE)
+        );
+        // The person's own locale is judged too, so the default never overrides it.
+        assert_eq!(ctype(&lang), None);
     }
 
     #[test]

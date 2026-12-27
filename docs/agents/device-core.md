@@ -537,6 +537,11 @@ environment (`login_path::extend_path`, on a computer and on a server), the shel
 entries and ones inside the agent's folder are left out, so a repository cannot answer for `node` or for the agent itself. A `PATH` the
 person set for the agent, or for all agents, is the last word. The list of variables an agent is given (`BUILT_ENV_NAMES`) did not grow.
 
+**The character set on a Mac** (`agent_env::default_ctype`): such an app has no locale either, and a program in the C locale takes every
+letter beyond ASCII for unknown bytes. When none of `LC_ALL`, `LC_CTYPE` and `LANG` says anything (empty counts as nothing), judged after
+the person's variables, an agent on a Mac gets `LC_CTYPE=en_US.UTF-8`, on a computer and on a server: only the character set, so messages,
+numbers and dates stay as they were. Not tried on a Mac; the rule is tested as data everywhere.
+
 **The person's ssh agent** (`Settings.acp_ssh_agent`, off by default, `login_path::agent_socket`) is a switch of the local window and no entry of
 that list: with `SSH_AUTH_SOCK` every command an agent runs, unasked by Neore, can log in with every key loaded there. The person chose a switch
 over passing it on always and over leaving it out (2026-12-25). It goes to agents other than Neore's own, in a folder, never to a version probe;
