@@ -276,8 +276,15 @@ export const useAddToTurn = ({
             return;
         }
 
-        // The box that held them is gone: they wait for the person in the store, with why, not in a draft that was not saved with them.
+        // The box that held them is gone: they wait for the person in the store, with why, not in a draft that was not saved with them. Words the person did not
+        // type (a suggestion, a share) are not kept: the store has no mark to carry, and they would come back as typed ones.
         if (!isMounted.current) {
+            if (from !== undefined) {
+                steerWords.drop(threadId, outcome.steerId);
+
+                return;
+            }
+
             const reason = outcome.kind === "turn_over" ? "turn_not_running" : outcome.error;
 
             steerWords.giveBack(threadId, outcome.steerId, reason, outcome.kind === "refused" && outcome.mayBeTaken);

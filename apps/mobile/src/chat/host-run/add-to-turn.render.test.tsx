@@ -424,6 +424,32 @@ describe("words added to the turn that runs, on the phone", () => {
         expect(seen.latest?.returned?.reason).toBe(text.mayBeTaken);
     });
 
+    it("does not keep words the person did not type for later when the chat was left before they were refused, which would bring them back as typed", async () => {
+        const gate = Promise.withResolvers<HostSendResult>();
+
+        draft = createDraftStore();
+        draft.fill("Try the other fixture", "suggestion");
+        answers.push(gate.promise);
+        render();
+
+        let pending: Promise<void> | undefined;
+
+        act(() => {
+            pending = seen.latest?.add();
+        });
+        act(() => {
+            mounted.root.unmount();
+        });
+        await act(async () => {
+            gate.resolve({ error: "not_allowed", ok: false });
+            await pending;
+        });
+        mounted.root = createRoot(mounted.container);
+        render();
+
+        expect(seen.latest?.returned).toBeUndefined();
+    });
+
     it("names where words the person did not type came from, and says so when the server refuses them", async () => {
         draft = createDraftStore();
         draft.fill("Try the other fixture", "suggestion");
