@@ -284,6 +284,8 @@ describe("which chats an agent reads", () => {
         const untagged = await opened({ tags: undefined });
         const trigger = await opened({ tags: ["trigger"] });
         const develop = await opened({ tags: ["chat", "develop"] });
+        // A chat run on a computer: a prompt saved there may come from a repository's hook or an imported transcript.
+        const onComputer = await opened({ runner: "host", tags: ["chat", "host"] });
         // A chat whose first row is no prompt the owner typed: its title may come from someone else's words.
         const noPrompt = await chat({});
         const repliedFirst = await chat({});
@@ -311,6 +313,7 @@ describe("which chats an agent reads", () => {
             untagged,
             trigger,
             develop,
+            onComputer,
             noPrompt,
             repliedFirst,
             adminFirst,
@@ -324,7 +327,8 @@ describe("which chats an agent reads", () => {
         const listable = [];
 
         for (let index = 0; index < 7; index += 1) {
-            listable.push(await opened({ title: `Mine ${String(index)}` }));
+            // Personal chats are unset or `""` once moved out of a team: the pages run across both.
+            listable.push(await opened({ ...(index % 2 === 1 && { organizationId: "" }), title: `Mine ${String(index)}` }));
             await chat({ title: `No prompt ${String(index)}` });
         }
 
@@ -359,7 +363,12 @@ describe("which chats an agent reads", () => {
 
         const read = await call(device, "read_chat", { chatId: mine });
 
-        expect(output(read)).toMatchObject({ id: mine, more: false, prompts: [{ text: "What is the deploy key called?" }], title: "Mine" });
+        expect(output(read)).toMatchObject({
+            id: mine,
+            more: false,
+            prompts: [{ text: "What is the deploy key called?" }],
+            title: "What is the deploy key called?",
+        });
         expect(JSON.stringify(read)).not.toContain("DEPLOY_TOKEN");
 
         for (const hidden of [strangers, locked, otherSpace, "not-an-id"]) {
@@ -387,11 +396,24 @@ describe("which chats an agent reads", () => {
         await say(mine, 6, "user", "Forwarded quotes", state.owner, marked("Forwarded quotes", { draft: "forwarded" }));
         await say(mine, 7, "user", "A teammate's message restored", state.owner, marked("A teammate's message restored", { draft: "collaborator" }));
         await say(mine, 8, "user", "No typed words", state.owner, { typedText: undefined });
+        await say(mine, 8, "user", "A row with no author", state.owner, { userId: undefined });
         await say(mine, 9, "user", "My next question");
 
         const read = output(await call(device, "read_chat", { chatId: mine }));
 
         expect((read.prompts as Row[]).map((prompt) => prompt.text)).toEqual(["My question", "My next question"]);
+    });
+
+    it("names a chat by the owner's first prompt, never by a stored title someone else may have set", async () => {
+        const { device } = await ready();
+        const renamed = await opened({ title: "A grantee's renaming" }, "My\n  own words");
+
+        const listed = output(await call(device, "list_chats"));
+        const read = output(await call(device, "read_chat", { chatId: renamed }));
+
+        expect((listed.chats as Row[]).find((entry) => entry.id === renamed)).toMatchObject({ title: "My own words" });
+        expect(read.title).toBe("My own words");
+        expect(JSON.stringify([listed, read])).not.toContain("grantee");
     });
 
     it("never lists or reads a sub-agent's or a worker's chat", async () => {
@@ -426,7 +448,8 @@ describe("which chats an agent reads", () => {
         // A term across the point where text is cut is masked whole, never left with its start showing.
         const longTerm = `${"Quokka".repeat(16)}Zeta`;
         const mine = await opened({ title: "Project Bluebird plan" }, "Ship Bluebird on Friday");
-        const long = await opened({ title: `${"t".repeat(195)} Bluebird` }, `${"x".repeat(3995)} Bluebird`);
+        const long = await opened({}, `${"x".repeat(3995)} Bluebird`);
+        const longTitle = await opened({}, `${"t".repeat(195)} Bluebird ${"t".repeat(300)}`);
         // A long term masked early in the text pulls a term cut in half at the end back inside the limit: that half is never shown.
         const sliding = await opened({ title: "Sliding" }, `${longTerm} ${"x".repeat(3948)} ${longTerm} ${"y".repeat(300)}`);
         const { setSensitiveTerms } = await import("../chat/sensitive-terms-store");
@@ -437,6 +460,7 @@ describe("which chats an agent reads", () => {
             await call(device, "list_chats"),
             await call(device, "read_chat", { chatId: mine }),
             await call(device, "read_chat", { chatId: long }),
+            await call(device, "read_chat", { chatId: longTitle }),
             await call(device, "read_chat", { chatId: sliding }),
         ]);
 

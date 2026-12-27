@@ -62,10 +62,11 @@ server nor a connected app can produce), answered by the backend alone: no outsi
   another person's words reach the owner's rows in too many ways (a chat shared once, guest notes, steers, copies, trigger quotes, an
   admin's text, forwarded quotes) and a reply can repeat any of them. A chat is readable when it is the owner's and nobody else's text
   can be in it now (`isDeviceEligibleThread`), one a person types into (`isTypedChatKind`: no helper-agent, task, trigger, eval, pull
-  request, messenger or untagged chat such as a copy, import, branch or side chat), its first row is a prompt the owner typed (titles
-  come from it), not locked, trashed, temporary or being deleted, in the agent's space (personal: unset or `""`), and in the computer's
+  request, messenger or untagged chat such as a copy, import, branch or side chat), not run on a computer (a prompt saved there may
+  come from a repository's hook or an imported transcript, stored like a typed one), its first row is a prompt the owner typed, not locked, trashed, temporary or being deleted, in the agent's space (personal: unset or `""`), and in the computer's
   project scope; anything else reads as missing. `read_chat` returns only `quotableTypedText` of the owner's own successful user rows,
-  never a reply; whether replies may be added is an owner decision in the private plan. Titles and prompts are masked with the person's
+  never a reply, and names a chat by the start of that first prompt, never by its stored title (a grantee may have renamed it, a
+  model may have written it from someone else's words); whether replies may be added is an owner decision in the private plan. Titles and prompts are masked with the person's
   sensitive terms before they are cut: the reads cut `MAX_SENSITIVE_TERM_LENGTH` later and say so, and the action masks, then drops that
   margin (`finishCut`). The PR reads get `agentReadDependenciesFor`, which has no `setWatch`.
 - **Every tool is a `call`**, so the nonce and the refusal of a turn an admin began apply; a session the backend does not know yet calls
@@ -86,7 +87,7 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 | The MCP server | Attack the agent with its tool descriptions or results | Same exposure as in a chat, and the person chose the server. Descriptions are cut in Neore's own agent; other agents have their own rules |
 | The MCP server | Change a tool after it was approved | The fingerprint |
 | An admin acting as the person | Allow a server or a call, or have an agent read | Refused: the switch, the answer to a question, and every call of a turn they began |
-| The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only titles and what they typed, never a reply, of their own unshared, unlocked chats of the same space and project scope |
+| The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only what they typed, never a reply or a stored title, of their own unshared, unlocked cloud chats of the same space and project scope |
 | The agent | Read another account's chat or pull request through Neore's own tools | Every read is for the verified device's owner, compared explicitly; a pull request must be linked to the agent's own chat by that owner |
 | Another account on the computer | Take the port of the local server when it is let go | It is kept for as long as the app runs |
 

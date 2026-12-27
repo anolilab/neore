@@ -52,7 +52,7 @@ export const CodingAgentSwitch: FC<CodingAgentSwitchProps> = ({ server, sharesAd
         : t`Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change.`;
 
     if (isNeoreTools) {
-        details = t`Claude Code, Codex and other agents in the desktop app can read the titles of your own chats and what you typed in them, never the replies, in the same space and the computer's projects, and the ${requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others, group or public chats, or locked ones. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change.`;
+        details = t`Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the ${requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change.`;
     }
 
     const handleChange = (next: boolean) => {

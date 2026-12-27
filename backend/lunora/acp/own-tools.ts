@@ -58,7 +58,7 @@ const target = {
 const OWN_TOOLS: ReadonlyArray<OwnTool> = [
     {
         builtin: "listChats",
-        description: `List the person's own chats in Neore, newest first by when each was started: id, title, when it last changed, and whether it runs on a computer. Only chats the person types into, in the same space as this one, that nobody else writes in and that are not locked. A page can be shorter than limit; page on with nextCursor until it is null. ${UNTRUSTED}`,
+        description: `List the person's own chats in Neore, newest first by when each was started: id, when it was started, and a title made from the start of the person's first message. Only chats the person types into, in the same space as this one, that nobody else writes in, that do not run on a computer and that are not locked. A page can be shorter than limit; page on with nextCursor until it is null. ${UNTRUSTED}`,
         inputSchema: {
             additionalProperties: false,
             properties: {
@@ -213,7 +213,7 @@ const listChats = async (ctx: ShardContext, scope: CallScope, input: Record<stri
         return badInput("cursor must be an earlier nextCursor and limit a whole number from 1 to 50.");
     }
 
-    let listed: { chats: { id: string; runsOnComputer: boolean; title: string; titleCut: boolean; updatedAt: number | null }[]; nextCursor: string | null };
+    let listed: { chats: { id: string; startedAt: number; title: string; titleCut: boolean }[]; nextCursor: string | null };
 
     try {
         listed = await ctx.runQuery(internal.acp.own_tools_reads.listChatsForAgent, {

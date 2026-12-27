@@ -9,7 +9,10 @@
  *   organization, not public, not a group chat, not a messenger conversation);
  * - it is a chat a person types into (`isTypedChatKind`: no sub-agent, worker, task, trigger, eval, pull request or messenger chat,
  *   and no untagged chat: a copy, an import, a branch or a side chat);
- * - its first row is a prompt the owner typed, so its title comes from their words;
+ * - it does not run on a computer: a prompt saved there may have been fired by a repository's hook or replayed from an imported
+ *   transcript, and is stored like a typed one;
+ * - its first row is a prompt the owner typed. A chat is named by the start of that prompt, never by its stored title, which a
+ *   grantee may have renamed or a model may have written from someone else's words;
  * - it is not locked, trashed, temporary, or being deleted;
  * - it is in the same space as the agent's chat (the same organization, or both personal);
  * - the computer's project scope admits it, as it would a device tool in that chat.
@@ -76,7 +79,7 @@ const ownerTypedText = (row: Doc<"messages">, ownerId: string): string | undefin
         return undefined;
     }
 
-    if (row.maskOwner !== undefined && row.maskOwner !== ownerId) {
+    if (row.userId !== ownerId || (row.maskOwner !== undefined && row.maskOwner !== ownerId)) {
         return undefined;
     }
 
@@ -107,14 +110,21 @@ const agentScopeOf = async (ctx: Reader, userId: string, deviceId: string, agent
     return agentThread && device && !isThreadLocked(agentThread) && !isChildRunThread(agentThread) ? { agentThread, device } : null;
 };
 
-/** The chat when the rules at the top of this file let the agent read it, else `null`. */
-const readableChat = async (ctx: Reader, userId: string, scope: AgentScope, chatId: string): Promise<Doc<"threads"> | null> => {
+interface ReadableChat {
+    /** The owner's typed words of the chat's first row, which name it. */
+    opening: string;
+    thread: Doc<"threads">;
+}
+
+/** The chat and its opening words when the rules at the top of this file let the agent read it, else `null`. */
+const readableChat = async (ctx: Reader, userId: string, scope: AgentScope, chatId: string): Promise<ReadableChat | null> => {
     const threadId = ctx.db.normalizeId("threads", chatId);
     const thread = threadId === null ? null : await loadEligibleThread(ctx, threadId, userId);
 
     if (
         thread === null ||
         !isTypedChatKind(thread) ||
+        thread.runner === "host" ||
         isThreadLocked(thread) ||
         thread.deleted === true ||
         thread.isTemporary === true ||
@@ -134,14 +144,16 @@ const readableChat = async (ctx: Reader, userId: string, scope: AgentScope, chat
         return null;
     }
 
-    // A chat's title comes from its first prompt: anything but the owner's typed words there, and the chat is not read at all.
+    // Anything but the owner's typed words in the first row, and the chat is not read at all.
     const first = await ctx.db.messages.findFirst({ orderBy: [{ order: "asc" }, { stepOrder: "asc" }], where: { threadId: thread._id } });
+    const opening = first === null ? undefined : ownerTypedText(first, userId);
 
-    return first !== null && ownerTypedText(first, userId) !== undefined ? thread : null;
+    return opening === undefined ? null : { opening, thread };
 };
 
-const titleOf = (thread: Doc<"threads">): { title: string; titleCut: boolean } => {
-    const { cut, text } = forMasking(thread.title?.trim() || "Untitled", CHAT_TITLE_MAX_CHARS);
+/** The chat's name for the agent: the start of the owner's first prompt. */
+const titleOf = (opening: string): { title: string; titleCut: boolean } => {
+    const { cut, text } = forMasking(opening.replaceAll(/\s+/gu, " "), CHAT_TITLE_MAX_CHARS);
 
     return { title: text, titleCut: cut };
 };
@@ -154,10 +166,9 @@ const vScopeArgs = {
 
 const vListedChat = v.object({
     id: v.string(),
-    runsOnComputer: v.boolean(),
+    startedAt: v.number(),
     title: v.string(),
     titleCut: v.boolean(),
-    updatedAt: v.union(v.number(), v.null()),
 });
 
 /**
@@ -188,17 +199,8 @@ export const listChatsForAgent = internalQuery
         const chats = await Promise.all(page.page.map(async (row) => await readableChat(ctx, args.userId, scope, row._id as string)));
 
         return {
-            chats: chats.flatMap((thread) =>
-                thread === null
-                    ? []
-                    : [
-                          {
-                              id: thread._id as string,
-                              runsOnComputer: thread.runner === "host",
-                              ...titleOf(thread),
-                              updatedAt: thread.updatedAt ?? null,
-                          },
-                      ],
+            chats: chats.flatMap((chat) =>
+                chat === null ? [] : [{ id: chat.thread._id as string, startedAt: chat.thread._creationTime, ...titleOf(chat.opening) }],
             ),
             nextCursor: page.isDone ? null : (page.continueCursor ?? null),
         };
@@ -216,7 +218,6 @@ export const readChatForAgent = internalQuery
                 id: v.string(),
                 more: v.boolean(),
                 prompts: v.array(vReadPrompt),
-                runsOnComputer: v.boolean(),
                 title: v.string(),
                 titleCut: v.boolean(),
             }),
@@ -224,11 +225,13 @@ export const readChatForAgent = internalQuery
     )
     .query(async ({ args, ctx }) => {
         const scope = await agentScopeOf(ctx, args.userId, args.deviceId, args.agentThreadId);
-        const thread = scope === null ? null : await readableChat(ctx, args.userId, scope, args.chatId);
+        const chat = scope === null ? null : await readableChat(ctx, args.userId, scope, args.chatId);
 
-        if (thread === null) {
+        if (chat === null) {
             return null;
         }
+
+        const { opening, thread } = chat;
 
         // Replies, tool steps and dividers are skipped, so more rows are read than prompts are returned.
         const window = args.limit * 4;
@@ -259,7 +262,6 @@ export const readChatForAgent = internalQuery
             id: thread._id as string,
             more,
             prompts: prompts.toReversed(),
-            runsOnComputer: thread.runner === "host",
-            ...titleOf(thread),
+            ...titleOf(opening),
         };
     });
