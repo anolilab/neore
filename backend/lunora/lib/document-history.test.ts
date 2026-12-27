@@ -10,6 +10,8 @@ import { eraseHistoryOfOrganization, listUserActivity } from "./document-history
 const ORG = "org-1";
 const OTHER_ORG = "org-2";
 
+const byName = (a: string, b: string): number => a.localeCompare(b);
+
 describe("eraseHistoryOfOrganization", () => {
     let t: ReturnType<typeof lunoraTest>;
 
@@ -68,7 +70,7 @@ describe("eraseHistoryOfOrganization", () => {
 
         const activity = await run(async (ctx) => await ctx.runQuery(listUserActivity, { userId: "user-member" }));
 
-        expect((activity as { tableName: string }[]).map((row) => row.tableName).toSorted()).toStrictEqual(["files", "files", "prompts", "prompts"]);
+        expect((activity as { tableName: string }[]).map((row) => row.tableName).toSorted(byName)).toStrictEqual(["files", "files", "prompts", "prompts"]);
     });
 
     it("is not stopped by entries that stay, however many come before the ones that go", async () => {
@@ -87,10 +89,10 @@ describe("eraseHistoryOfOrganization", () => {
         const naming = Object.entries(AUDIT_TABLES)
             .filter(([, attribution]) => attribution.organizationId !== undefined)
             .map(([table]) => table)
-            .toSorted();
+            .toSorted(byName);
 
-        expect(Object.keys(ORGANIZATION_HISTORY).toSorted()).toStrictEqual(naming);
-        expect(HISTORY_GONE_WITH_ORGANIZATION.toSorted()).toStrictEqual([
+        expect(Object.keys(ORGANIZATION_HISTORY).toSorted(byName)).toStrictEqual(naming);
+        expect(HISTORY_GONE_WITH_ORGANIZATION.toSorted(byName)).toStrictEqual([
             "invitation",
             "member",
             "memberCredits",
