@@ -717,7 +717,7 @@ describe("what is unsaved", () => {
         await writeFile(path.join(root, ".env"), "TOKEN=1\n");
         await writeFile(path.join(root, "local.db"), "12345");
 
-        expect(await inspectWorktree(request)).toStrictEqual({ hidden: 0, ignoredBytes: 13, ignoredFiles: 2, inProgress: false, repositories: 0, status: "unsaved", tracked: 4, unreachable: false, untracked: 1 });
+        expect(await inspectWorktree(request)).toStrictEqual({ deleted: 0, hidden: 0, ignoredBytes: 13, ignoredFiles: 2, inProgress: false, repositories: 0, status: "unsaved", tracked: 4, unreachable: false, untracked: 1 });
     });
 
     it.each([
@@ -1363,6 +1363,36 @@ describe("a removal that git does not finish", () => {
         const killed: Git = async (args, options) => (args.includes("remove") ? { code: 1, signal: "SIGKILL", stdout: "" } : await runGitCommand(args, options));
 
         expect(await removeWorktree(request, { git: killed })).toStrictEqual({ status: "stopped" });
+    });
+
+    it("is refused, with the mark to be taken back, when git refuses after a tracked file was edited", async () => {
+        const { request, root } = await setup();
+        const edited: Git = async (args, options) => {
+            if (!args.includes("remove")) {
+                return await runGitCommand(args, options);
+            }
+
+            await writeFile(path.join(root, "a.txt"), "edited meanwhile\n");
+
+            return { code: 128, stdout: "" };
+        };
+
+        await expect(removeWorktree(request, { git: edited })).rejects.toMatchObject(refused("remove_failed"));
+        expect(isHalfRemoved(await inspectWorktree(request))).toBe(false);
+    });
+
+    it("tells a tracked file that was edited from one that is gone", async () => {
+        const { request, root } = await setup();
+
+        await writeFile(path.join(root, "a.txt"), "edited\n");
+
+        expect(await inspectWorktree(request)).toMatchObject({ deleted: 0, status: "unsaved", tracked: 1 });
+        expect(isHalfRemoved(await inspectWorktree(request))).toBe(false);
+
+        await rm(path.join(root, "a.txt"));
+
+        expect(await inspectWorktree(request)).toMatchObject({ deleted: 1, status: "unsaved", tracked: 1 });
+        expect(isHalfRemoved(await inspectWorktree(request))).toBe(true);
     });
 
     it("is refused, with the mark to be taken back, when git changed nothing", async () => {

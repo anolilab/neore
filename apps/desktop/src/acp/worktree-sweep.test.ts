@@ -139,7 +139,7 @@ const makeBackend = (states: Record<string, Answer | "omit">) => {
 };
 
 const unsaved = (overrides: Partial<Extract<Inspection, { status: "unsaved" }>> = {}): Inspection => {
-    return { hidden: 0, ignoredBytes: 0, ignoredFiles: 0, inProgress: false, repositories: 0, status: "unsaved", tracked: 0, unreachable: false, untracked: 0, ...overrides };
+    return { deleted: 0, hidden: 0, ignoredBytes: 0, ignoredFiles: 0, inProgress: false, repositories: 0, status: "unsaved", tracked: 0, unreachable: false, untracked: 0, ...overrides };
 };
 
 interface Rig {
@@ -569,7 +569,7 @@ describe("the cleanup of worktrees whose chat is gone", () => {
             .mockResolvedValue({ inspection: { reason: "not_a_worktree", status: "unreadable" }, status: "kept" });
         const save = vi.fn();
         const states: Record<string, Answer> = { "0a1b2c3d": { since: 0, state: "deleted" } };
-        const { core, sweep } = rig([entry("0a1b2c3d")], states, { inspect: async () => unsaved({ tracked: 900 }), remove, save });
+        const { core, sweep } = rig([entry("0a1b2c3d")], states, { inspect: async () => unsaved({ deleted: 900, tracked: 900 }), remove, save });
         const row = expect.objectContaining({ id: "0a1b2c3d", isHalfRemoved: true, message: expect.stringContaining("stopped halfway") });
 
         await sweep.run();

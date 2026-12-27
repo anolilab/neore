@@ -1094,6 +1094,8 @@ export type Inspection =
     | { status: "missing" }
     | { reason: UnreadableReason; status: "unreadable" }
     | {
+          /** Tracked files that are not in the folder any more: what a removal that stopped halfway leaves, which an edit never does. */
+          deleted: number;
           /** Files marked skip-worktree or assume-unchanged, and folders where a submodule would be that hold something: git does not report changes to either. */
           hidden: number;
           ignoredBytes: number;
@@ -1286,9 +1288,10 @@ const inspectLocated = async (located: Located, context: Context, signal: AbortS
     const ignoredStatus = await readStatus("--untracked-files=normal", "--ignored=traditional");
     const hidden = await countHidden(run, located.root, context.limits);
     const unreachable = await isUnreachable(run);
+    const gone = await run(["ls-files", "--deleted", "-z"], { maxOutputBytes: context.limits.outputBytes });
 
     // A status cut off at the output limit comes back as a failed step: it never reads as an empty one.
-    if (hidden === undefined || unreachable === undefined || status.code !== 0 || ignoredStatus.code !== 0) {
+    if (hidden === undefined || unreachable === undefined || status.code !== 0 || ignoredStatus.code !== 0 || gone.code !== 0) {
         return { reason: "git_failed", status: "unreadable" };
     }
 
@@ -1300,7 +1303,7 @@ const inspectLocated = async (located: Located, context: Context, signal: AbortS
         return { status: "clean" };
     }
 
-    return { hidden, ignoredBytes: bytes, ignoredFiles: files, inProgress, repositories, status: "unsaved", tracked: counts.tracked, unreachable, untracked: counts.untracked };
+    return { deleted: gone.stdout.split("\0").filter((name) => name !== "").length, hidden, ignoredBytes: bytes, ignoredFiles: files, inProgress, repositories, status: "unsaved", tracked: counts.tracked, unreachable, untracked: counts.untracked };
 };
 
 /** The inspection, with the one context a removal goes on to use, and where the worktree was found. */
@@ -1324,9 +1327,9 @@ export const inspectWorktree = async (request: WorktreeRequest, dependencies: Wo
     return inspection;
 };
 
-/** Whether a worktree whose removal was begun looks like what a git that stopped half way leaves: tracked files are gone, or it is no worktree any more. */
+/** Whether a worktree whose removal was begun looks like what a git that stopped half way leaves: a tracked file is gone (an edited one is not), or it is no worktree any more. */
 export const isHalfRemoved = (inspection: Inspection): boolean =>
-    (inspection.status === "unreadable" && inspection.reason === "not_a_worktree") || (inspection.status === "unsaved" && inspection.tracked > 0);
+    (inspection.status === "unreadable" && inspection.reason === "not_a_worktree") || (inspection.status === "unsaved" && inspection.deleted > 0);
 
 export type RemoveResult =
     // A program works in the folder (a terminal, a development server): the folder is untouched.
@@ -1355,7 +1358,7 @@ const blockedBy = async (root: string): Promise<RemoveResult | undefined> => {
 const untouched = async (request: WorktreeRequest, context: Context): Promise<boolean> => {
     const { inspection } = await inspectWith(request, context);
 
-    return inspection.status === "clean" || (inspection.status === "unsaved" && inspection.tracked === 0);
+    return inspection.status === "clean" || (inspection.status === "unsaved" && inspection.deleted === 0);
 };
 
 interface RemovalRun {

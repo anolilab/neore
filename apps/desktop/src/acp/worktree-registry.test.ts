@@ -27,7 +27,7 @@ const coreFor = (shown: AcpView = view) => {
     return { acpView: () => JSON.stringify(shown), acpWorktreeRemoving: vi.fn((_folderId: string, _id: string, _isRemoving: boolean) => true), acpWorktreeUnregister: vi.fn(() => true) };
 };
 const unsaved = (overrides: Partial<Extract<Inspection, { status: "unsaved" }>> = {}): Inspection => {
-    return { hidden: 0, ignoredBytes: 0, ignoredFiles: 0, inProgress: false, repositories: 0, status: "unsaved", tracked: 0, unreachable: false, untracked: 0, ...overrides };
+    return { deleted: 0, hidden: 0, ignoredBytes: 0, ignoredFiles: 0, inProgress: false, repositories: 0, status: "unsaved", tracked: 0, unreachable: false, untracked: 0, ...overrides };
 };
 
 /** Lets everything that is ready to run run, so a step that is held back has had its chance: no time passes. */
@@ -118,11 +118,12 @@ describe("removing a registered worktree", () => {
     });
 
     it.each<[string, Inspection, boolean, string]>([
-        ["half of it is gone", unsaved({ tracked: 900 }), true, "stopped"],
+        ["half of it is gone", unsaved({ deleted: 900, tracked: 900 }), true, "stopped"],
+        ["a file of it was edited", unsaved({ tracked: 1 }), true, "kept"],
         ["it is no worktree any more", { reason: "not_a_worktree", status: "unreadable" }, true, "stopped"],
         ["it is whole, with new work", unsaved({ untracked: 1 }), true, "kept"],
         ["it could not be looked at", { reason: "mounted", status: "unreadable" }, true, "kept"],
-        ["it was never begun", unsaved({ tracked: 900 }), false, "kept"],
+        ["it was never begun", unsaved({ deleted: 900, tracked: 900 }), false, "kept"],
     ])("tells what an earlier removal left from work: %s", async (_name, inspection, isMarked, status) => {
         const core = coreFor({ ...view, worktrees: [{ ...worktree, ...(isMarked && { removing: true }) }] });
         const outcome = await removeRegistered(core, "f1", "0a1b2c3d", {
@@ -132,7 +133,7 @@ describe("removing a registered worktree", () => {
         });
 
         expect(outcome).toMatchObject({ status });
-        expect(core.acpWorktreeRemoving).toHaveBeenCalledTimes(isMarked && inspection.status === "unsaved" && inspection.tracked === 0 ? 1 : 0);
+        expect(core.acpWorktreeRemoving).toHaveBeenCalledTimes(isMarked && inspection.status === "unsaved" && inspection.deleted === 0 ? 1 : 0);
         expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
     });
 
