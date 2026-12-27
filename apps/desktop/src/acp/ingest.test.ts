@@ -3,9 +3,10 @@
  * at 250 ms, a retry that carries the same batch, a 409 that is answered by resending, the keepalive, and a turn
  * a restart cut off ending as `interrupted` at the position the backend names.
  */
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setImmediate as realTick } from "node:timers/promises";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -1812,6 +1813,85 @@ describe("a restart", () => {
         expect(backend.chunks.get("t-old")?.at(-1)).toEqual({ kind: "turn_end", reason: "interrupted" });
         // The held message's own turn is not ended: it has a channel, and runs when its session opens.
         expect(backend.chunks.get("t-held")?.some((event) => event.kind === "turn_end")).toBe(false);
+    });
+
+    /** A read that fails is tried again after short pauses: the fake clock passes each one once the failed read has come back. */
+    const withPauses = async <Value>(work: Promise<Value>): Promise<Value> => {
+        let finished = false;
+        const watched = (async () => {
+            try {
+                await work;
+            } finally {
+                finished = true;
+            }
+        })();
+
+        for (let turns = 0; !finished && turns < 200; turns += 1) {
+            // eslint-disable-next-line no-await-in-loop -- one look at a time
+            await realTick();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await settle(100);
+        }
+
+        await watched;
+
+        return await work;
+    };
+
+    // A file the user may not read (root may read anything, and on Windows a mode only makes a file read-only, so there is nothing to refuse).
+    it.skipIf(process.getuid?.() === 0 || process.platform === "win32")("leaves a running-turns file that cannot be read alone, and keeps what it holds once it can be read", async () => {
+        const file = path.join(scratch, "acp-host-turns.json");
+
+        await writeFile(file, JSON.stringify({ turns: [{ sessionId: "old", threadId: "thread-9", turnId: "t-old" }] }));
+        await chmod(file, 0o000);
+
+        const host = poster();
+
+        expect(await withPauses(host.readLeftovers())).toEqual([]);
+        host.turnHeld("s2", "t-held", "go", "thread-2");
+        await withPauses(host.persisted());
+        await chmod(file, 0o600);
+
+        // Nothing was written over it, and the person was told it could not be read, not that it could not be recorded.
+        expect(await runningTurns()).toEqual({ turns: [{ sessionId: "old", threadId: "thread-9", turnId: "t-old" }] });
+        expect(logs.some((line) => line.includes("could not be read"))).toBe(true);
+        expect(logs.some((line) => line.includes("could not record"))).toBe(false);
+
+        // Readable now: the next write takes in what the file held, beside this run's turns.
+        host.turnHeld("s3", "t-more", "go", "thread-3");
+        await withPauses(host.persisted());
+
+        expect(await runningTurns()).toMatchObject({
+            turns: expect.arrayContaining([
+                expect.objectContaining({ turnId: "t-old" }),
+                expect.objectContaining({ turnId: "t-held" }),
+                expect.objectContaining({ turnId: "t-more" }),
+            ]),
+        });
+    });
+
+    it.skipIf(process.getuid?.() === 0 || process.platform === "win32")("does not list a turn again that already has a channel when the file is read late", async () => {
+        const file = path.join(scratch, "acp-host-turns.json");
+
+        await writeFile(file, JSON.stringify({ turns: [{ sessionId: "s1", threadId: "thread-9", turnId: "t-old" }] }));
+        await chmod(file, 0o000);
+
+        const host = poster();
+
+        await withPauses(host.readLeftovers());
+        // The same turn is taken up again by a replayed message, and the file can be read at the next write.
+        host.turnHeld("s1", "t-old", "go", "thread-9");
+        await withPauses(host.persisted());
+        await chmod(file, 0o600);
+        host.turnHeld("s3", "t-more", "go", "thread-3");
+        await host.persisted();
+        host.turnEnded("s1", "t-old", "end_turn");
+        await settle(POST_INTERVAL_MS * 3);
+        host.turnHeld("s4", "t-last", "go", "thread-4");
+        await host.persisted();
+
+        // t-old ended: it is not listed as one the last run left.
+        expect(JSON.stringify(await runningTurns())).not.toContain("t-old");
     });
 
     it("records a running turn on disk once its thread is known", async () => {
