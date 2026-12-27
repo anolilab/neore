@@ -41988,6 +41988,12 @@
           "optional": true,
           "unique": false
         },
+        "othersWordsAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "parentThreadIds": {
           "kind": "array",
           "nullable": false,
@@ -42405,6 +42411,12 @@
           "unique": false
         },
         "userTurnCount": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "wordsMarkVersion": {
           "kind": "number",
           "nullable": false,
           "optional": true,
