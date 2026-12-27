@@ -4371,6 +4371,10 @@ msgstr "スターを付ける"
 msgid "Add to task"
 msgstr "タスクに追加"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "Add to this turn"
+msgstr "このターンに追加"
+
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Add variable"
 msgstr "変数を追加"
@@ -12711,6 +12715,10 @@ msgstr "修正を開始できませんでした。"
 msgid "Could not start the test drive."
 msgstr "試用を開始できませんでした。"
 
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "Could not stop reading this document. Try again in a moment."
+msgstr "このドキュメントの読み取りを停止できませんでした。しばらくしてからもう一度お試しください。"
+
 #: src/features/chat/host/host-preview.tsx
 msgid "Could not stop sharing. Try again, or stop it on your computer."
 msgstr "共有を停止できませんでした。もう一度試すか、パソコンで停止してください。"
@@ -19503,12 +19511,12 @@ msgid "Focus chat: {title}"
 msgstr "チャットにフォーカス: {title}"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
-msgstr "{requestNoun}のファイルにフォーカスがあり、入力欄にはなく、表示済みの印を使えるとき"
-
-#: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
 msgstr "{requestNoun}のファイルまたはエージェントの差分にフォーカスがあり、入力欄にはないとき"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
+msgstr "{requestNoun}のファイルにフォーカスがあり、入力欄にはなく、表示済みの印を使えるとき"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -34933,7 +34941,15 @@ msgstr "読み取り専用のスナップショット"
 msgid "Read, write and review"
 msgstr "閲覧・編集・レビュー"
 
-#: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading — page {pagesDone} of {pagesTotal}"
+msgstr "読み込み中：{pagesTotal} ページ中 {pagesDone} ページ目"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading \"{attachmentName}\": {percent} done"
+msgstr "「{attachmentName}」を読み込み中：{percent} 完了"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading \"{attachmentName}\"…"
 msgstr "「{attachmentName}」を読み込んでいます…"
 
@@ -34959,13 +34975,14 @@ msgid "Reading the reviews…"
 msgstr "レビューを読み込み中…"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document took too long."
+msgstr "このドキュメントの読み取りに時間がかかりすぎました。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading this document was stopped."
 msgstr "このドキュメントの読み取りを停止しました。"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
-msgid "Reading this document took too long."
-msgstr "このドキュメントの読み取りに時間がかかりすぎました。"
-
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
 msgstr "読み込み中…"
@@ -41642,6 +41659,7 @@ msgstr "株式"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
@@ -41703,6 +41721,10 @@ msgstr "プレビューを停止"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "読み上げを停止"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Stop reading {attachmentName}"
+msgstr "{attachmentName} の読み取りを停止"
 
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Stop requiring single sign-on?"
@@ -43804,6 +43826,10 @@ msgstr "エージェントがブラウザー操作を終えるところです。
 msgid "The agent is not available."
 msgstr "エージェントは利用できません。"
 
+#: src/features/chat/host/host-send-errors.ts
+msgid "The agent is not working on a message right now."
+msgstr "エージェントは現在、メッセージの処理中ではありません。"
+
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
 msgstr "このエージェントは自分だけが利用でき、最初は無効になっています。使うには「スキル」で有効にしてください。編集や削除もそこで行えます。"
@@ -45049,6 +45075,10 @@ msgstr "メッセージ入力欄が表示され、入力欄に入力していな
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "メッセージを送信できませんでした。接続を確認して、もう一度お試しください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The message may already have been added to the turn. Check the reply before you send it again."
+msgstr "メッセージはすでにこのターンに追加されている可能性があります。もう一度送信する前に、返信を確認してください。"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "The message or the file names are not ones the computer will take."
@@ -50069,7 +50099,7 @@ msgstr "ご自身の Google Gemini、Azure OpenAI、Amazon Bedrock、Mistral の
 msgid "Used"
 msgstr "使用済み"
 
-#. placeholder {0}: formatToolName(tool)
+#. placeholder {0}: toolLabel(tool, removedLabel)
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "Used {0}"
 msgstr "{0} を使用しました"
@@ -53150,6 +53180,10 @@ msgstr "お使いのコンピュータから応答がありませんでした。
 #: src/features/chat/host/host-questions.tsx
 msgid "Your computer did not take the answer. Send it again."
 msgstr "パソコンが回答を受け取りませんでした。もう一度送信してください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your computer did not take the message, so it is back in the box."
+msgstr "お使いのコンピュータがメッセージを受け付けなかったため、入力欄に戻しました。"
 
 #: src/features/chat/host/host-preview.tsx
 msgid "Your computer has not answered for a while. The page may not load until it is back."
