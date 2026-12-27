@@ -247,6 +247,9 @@ export const executeTrigger = internalAction
             async () => await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { ...(trigger.botId && { botId: trigger.botId }), userId }),
         );
 
+        // A suspended owner's run that a pause would have kept: admission refuses it, and nothing before admission looks at it.
+        let isSuspended = false;
+
         if (held?.scope !== undefined) {
             const kept = await beforeRun(async () => await ctx.runMutation(internal.triggers.held_runs.holdTriggerRun, { args, triggerId }));
 
@@ -254,7 +257,11 @@ export const executeTrigger = internalAction
                 await releaseFiring("was not kept through a pause");
             }
 
-            return;
+            if (kept !== "suspended") {
+                return;
+            }
+
+            isSuspended = true;
         }
 
         // A bot routine runs on the bot's model, with the bot's instructions ahead of the routine's own.
@@ -269,17 +276,20 @@ export const executeTrigger = internalAction
         // snapshot, so the window must reach back to it. Counting an event twice is harmless; missing one is not.
         // A run that passes the check takes the window before it writes anything, so an overlapping run (the next slot
         // starts while this one is still working) cannot post the same activity again.
-        const takesWindow = manual !== true && trigger.quietWhenEmpty === true && canBeQuiet({ botId: bot ? botId : undefined, type: trigger.type });
+        const takesWindow =
+            !isSuspended && manual !== true && trigger.quietWhenEmpty === true && canBeQuiet({ botId: bot ? botId : undefined, type: trigger.type });
         const windowStart = Date.now();
-        const skipped = await isQuietRunSkipped(
-            { ...trigger, botId: bot ? botId : undefined },
-            (since) => ctx.runQuery(internal.triggers.quiet_inputs.loadQuietSnapshot, { since, userId }),
-            { manual: manual === true },
-        ).catch((error: unknown) => {
-            console.error(`[Triggers] Quiet check failed for ${triggerId}, posting the run:`, error);
+        const skipped =
+            !isSuspended &&
+            (await isQuietRunSkipped(
+                { ...trigger, botId: bot ? botId : undefined },
+                (since) => ctx.runQuery(internal.triggers.quiet_inputs.loadQuietSnapshot, { since, userId }),
+                { manual: manual === true },
+            ).catch((error: unknown) => {
+                console.error(`[Triggers] Quiet check failed for ${triggerId}, posting the run:`, error);
 
-            return false;
-        });
+                return false;
+            }));
 
         if (skipped) {
             await ctx.runMutation(internal.triggers.functions.recordFilteredExecution, { firing, reason: "Nothing to report", triggerId });
@@ -294,7 +304,7 @@ export const executeTrigger = internalAction
         let precheckParts: PrecheckPart[] | undefined;
         let precheckUnreadable = false;
 
-        if (isPrechecked(trigger, manual === true)) {
+        if (!isSuspended && isPrechecked(trigger, manual === true)) {
             const now = Date.now();
             const decision = await precheckRun(
                 precheckPortsFor(ctx, trigger, userId, now),
