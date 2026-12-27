@@ -345,8 +345,26 @@ export const updateParkedAttachment = (id: string, updates: Partial<PendingAttac
     return false;
 };
 
+const parkedListeners = new Set<() => void>();
+
+/** Told whenever a chat's parked model state is set, taken or pruned: what holds a queued message back on it may have changed. */
+export const subscribeParkedModelStates = (listener: () => void): (() => void) => {
+    parkedListeners.add(listener);
+
+    return () => {
+        parkedListeners.delete(listener);
+    };
+};
+
+const announceParked = (): void => {
+    for (const listener of parkedListeners) {
+        listener();
+    }
+};
+
 export const saveParkedModelState = (threadId: string, state: ParkedModelState): void => {
     parkedModels.set(threadId, state);
+    announceParked();
 };
 
 export const peekParkedModelState = (threadId: string): ParkedModelState | undefined => parkedModels.get(threadId);
@@ -357,6 +375,10 @@ export const takeParkedModelState = (threadId: string): ParkedModelState | undef
 
     parkedModels.delete(threadId);
 
+    if (state !== undefined) {
+        announceParked();
+    }
+
     return state;
 };
 
@@ -365,9 +387,18 @@ export const takeParkedModelState = (threadId: string): ParkedModelState | undef
  * still be reopened, and its unsent model choices come back with it.
  */
 export const pruneParkedModelStates = (keep: ReadonlyArray<string>): void => {
+    let pruned = false;
+
     for (const threadId of parkedModels.keys()) {
-        if (!keep.includes(threadId) && !drafts.has(threadId)) {
-            parkedModels.delete(threadId);
+        if (keep.includes(threadId) || drafts.has(threadId)) {
+            continue;
         }
+
+        parkedModels.delete(threadId);
+        pruned = true;
+    }
+
+    if (pruned) {
+        announceParked();
     }
 };

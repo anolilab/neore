@@ -8,8 +8,8 @@
  * send path or a store with it.
  */
 
-/** The queue messages marked, by id. */
-const ids = new Set<string>();
+/** The queue messages marked, by id, with the chat each was queued in. */
+const ids = new Map<string, string>();
 /** The chats that have had a message marked: the sender is mounted once there is one. */
 const threads = new Set<string>();
 const listeners = new Set<() => void>();
@@ -22,7 +22,7 @@ const announce = (): void => {
 
 /** Marks a message the person queued in this visit. Only a composer's own queueing calls this, never a restore. */
 export const markThisVisit = (threadId: string, id: string): void => {
-    ids.add(id);
+    ids.set(id, threadId);
 
     if (!threads.has(threadId)) {
         threads.add(threadId);
@@ -34,8 +34,23 @@ export const isThisVisit = (id: string): boolean => ids.has(id);
 
 /** An edit gives a message a new id: it is still the person's message of this visit. */
 export const carryThisVisit = (from: string, to: string): void => {
-    if (ids.has(from)) {
-        ids.add(to);
+    const threadId = ids.get(from);
+
+    if (threadId !== undefined) {
+        ids.set(to, threadId);
+    }
+};
+
+/**
+ * Takes the permission back from everything queued in a chat. A media run has no stream, so the sender cannot tell when it ends: a
+ * message queued behind one (or moved behind one, or queued in the second before its placeholder shows) could start beside it.
+ * Called when a media run starts in the chat; what is left in its queue then waits for the person.
+ */
+export const unmarkThisVisitIn = (threadId: string): void => {
+    for (const [id, owner] of ids) {
+        if (owner === threadId) {
+            ids.delete(id);
+        }
     }
 };
 
