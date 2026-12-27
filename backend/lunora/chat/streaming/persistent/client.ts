@@ -25,6 +25,8 @@ export type StreamBody = {
     hostActivity?: HostActivity;
     /** A coding agent's turn only: where the host is with it (`acp/`). */
     hostState?: "accepted" | "ended" | "received" | "running";
+    /** A coding agent's turn only: where in `text` the person added words to it (`acp/lib/host-steers.ts`). */
+    hostSteers?: { at: number; words: string }[];
     reasoning: string;
     speaker?: { name: string; skillId: string };
     status: StreamStatus;
@@ -107,11 +109,14 @@ export class PersistentTextStreaming {
      * @returns The body of the stream including text, reasoning, and status.
      */
     async getStreamBody(ctx: RunQueryContext, streamId: StreamId): Promise<StreamBody> {
-        const { hostActivity, hostState, reasoning, speaker, status, text, toolProgress, userId } = await ctx.runQuery(this.api.getStreamText, { streamId });
+        const { hostActivity, hostState, hostSteers, reasoning, speaker, status, text, toolProgress, userId } = await ctx.runQuery(this.api.getStreamText, {
+            streamId,
+        });
 
         return {
             ...(hostActivity && { hostActivity }),
             ...(hostState !== undefined && { hostState }),
+            ...(hostSteers && { hostSteers }),
             reasoning: reasoning ?? "",
             ...(speaker && { speaker }),
             status: status as StreamStatus,

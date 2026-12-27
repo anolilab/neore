@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import type { HostSendResult } from "./host-send";
-import { appendParagraph, createSteerWords, givesBackWords, prependParagraph, steerMayBeTaken, withoutParagraph, withoutSentPrefix } from "./steer-words";
+import {
+    appendParagraph,
+    createSteerWords,
+    givesBackWords,
+    prependParagraph,
+    steerMayBeTaken,
+    settleDelivery,
+    STEER_GRACE_MS,
+    steerStillWatched,
+    steerVerdictOf,
+    STEER_WATCH_MS,
+    withoutParagraph,
+    withoutSentPrefix,
+} from "./steer-words";
 
 const make = () => {
     let counter = 0;
@@ -213,5 +226,51 @@ describe("words held among other paragraphs", () => {
         expect(appendParagraph("A", "B")).toBe("A\n\nB");
         expect(prependParagraph("A", "  ")).toBe("A");
         expect(prependParagraph("A", "B")).toBe("A\n\nB");
+    });
+});
+
+describe("what a delivery says of the words", () => {
+    it("is a verdict only when the agent did something with them", () => {
+        expect(steerVerdictOf("applied")).toBe("applied");
+        expect(steerVerdictOf("handed_back")).toBe("handed_back");
+        expect(steerVerdictOf("dropped")).toBe("dropped");
+
+        for (const nothing of ["delivered", "failed", "pending", "unknown", null, undefined] as const) {
+            expect(steerVerdictOf(nothing)).toBeUndefined();
+        }
+    });
+
+    it("keeps a delivered call watched while its turn runs and shortly after it ends, and gives up after", () => {
+        const running = { isRunning: true };
+
+        expect(steerStillWatched({ trackedAt: 1000 }, 1000 + STEER_WATCH_MS - 1, running)).toBe(true);
+        expect(steerStillWatched({ trackedAt: 1000 }, 1000 + STEER_WATCH_MS, running)).toBe(false);
+        // The turn ended: its computer may still say what became of the words.
+        expect(steerStillWatched({ trackedAt: 1000 }, 5000, { endedAt: 4000, isRunning: false })).toBe(true);
+        expect(steerStillWatched({ trackedAt: 1000 }, 4000 + STEER_GRACE_MS, { endedAt: 4000, isRunning: false })).toBe(false);
+        expect(steerStillWatched({ trackedAt: 1000 }, 2000, { isRunning: false })).toBe(false);
+        expect(steerStillWatched({}, 2000, running)).toBe(false);
+    });
+});
+
+describe("what is done with a steer once its call is read", () => {
+    const steer = { trackedAt: 1000 };
+    const running = { isRunning: true };
+
+    it("waits for a call not yet answered, and for a delivered one while its turn runs or has just ended", () => {
+        expect(settleDelivery(undefined, steer, 2000, running)).toEqual({ kind: "wait" });
+        expect(settleDelivery("pending", steer, 2000, running)).toEqual({ kind: "wait" });
+        expect(settleDelivery("delivered", steer, 2000, running)).toEqual({ kind: "wait" });
+        expect(settleDelivery("delivered", steer, 5000, { endedAt: 4000, isRunning: false })).toEqual({ kind: "wait" });
+        expect(settleDelivery("delivered", steer, 2000, { isRunning: false })).toEqual({ kind: "drop" });
+        expect(settleDelivery("delivered", steer, 1000 + STEER_WATCH_MS, running)).toEqual({ kind: "drop" });
+    });
+
+    it("tells a verdict even after the turn ended, gives words back only for a call the computer never took, and forgets one it lost or one this build does not know", () => {
+        expect(settleDelivery("applied", steer, 2000, running)).toEqual({ kind: "verdict", verdict: "applied" });
+        expect(settleDelivery("handed_back", steer, 9000, { endedAt: 4000, isRunning: false })).toEqual({ kind: "verdict", verdict: "handed_back" });
+        expect(settleDelivery("failed", steer, 2000, running)).toEqual({ kind: "give_back" });
+        expect(settleDelivery("unknown", steer, 2000, running)).toEqual({ kind: "drop" });
+        expect(settleDelivery("something_new" as never, steer, 2000, running)).toEqual({ kind: "drop" });
     });
 });

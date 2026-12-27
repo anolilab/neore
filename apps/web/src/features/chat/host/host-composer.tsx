@@ -12,14 +12,14 @@ import { useLingui } from "@lingui/react/macro";
 import { capabilityOf, followUpControl, isAvailable } from "@neore/ai/capabilities";
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
-import type { HostSendError } from "@neore/client-runtime";
+import type { HostSendError, SteerVerdict } from "@neore/client-runtime";
 import { MAX_HOST_PROMPT_CHARS, useUnlockProof, withoutParagraph, withoutSentPrefix } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowUp, Loader2 } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
-import { lazy, Suspense, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
@@ -315,6 +315,19 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // A call the computer never took (it was asleep, the turn was stopped first), or a request that was refused after the box was gone, gives the words
     // back, oldest first, in front of what was typed since. A call it took, or one still on its way, keeps them out of the box: the agent may apply them.
+    // What the agent did with words added to the turn, said once the computer reports it (a computer that reports nothing leaves the sender with the box already cleared).
+    const tellVerdict = useCallback(
+        (verdict: SteerVerdict) => {
+            if (verdict === "applied") {
+                toast.success(t`Your message was added to the turn.`);
+            } else if (verdict === "handed_back") {
+                toast.info(t`The turn could not take your message, so it runs next as a message.`);
+            } else {
+                toast.error(t`Your message was not added to the turn.`);
+            }
+        },
+        [t],
+    );
     const hasReturnedSteer = steers.some((steer) => steer.state === "returned");
 
     useEffect(() => {
@@ -1080,6 +1093,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         const words = held ?? composed;
         const typed = held ?? text;
         const sentQuotes = held === undefined ? quotes.map((quote) => quote.id) : [];
+
         // The words are in flight, not a draft: a box that goes meanwhile must not keep them, or they would be added again when the chat is back.
         directSend.current = { draft: typed, quotes: sentQuotes };
         keepDraftNow();
@@ -1941,7 +1955,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             )}
             {steers.map((steer) =>
                 steer.state === "waiting" && steer.callId !== undefined ? (
-                    <SteerWatcher callId={steer.callId} id={steer.id} key={steer.id} threadId={threadId} />
+                    <SteerWatcher isTurnRunning={running || live === undefined} key={steer.id} onVerdict={tellVerdict} steer={steer} threadId={threadId} />
                 ) : null,
             )}
         </div>

@@ -48,7 +48,7 @@ const isStoredPatch = (patch: unknown): boolean =>
     patch === undefined || typeof patch === "string" || (typeof patch === "object" && patch !== null && (patch as { tooLarge?: unknown }).tooLarge === true);
 
 /** The notes of a host reply that have a field of their own on the UI message: the parts of a message do not carry them. */
-const REPLY_NOTE_KEYS: ReadonlyArray<string> = ["hostChanges", "hostQuestions"];
+const REPLY_NOTE_KEYS: ReadonlyArray<string> = ["hostChanges", "hostQuestions", "hostSteers"];
 
 /** The row's metadata for the parts of a message: the summary and the questions have their own fields, so the patch and the answers are not copied onto every part. */
 export const withoutHostChanges = <T>(providerMetadata: T): T => {
