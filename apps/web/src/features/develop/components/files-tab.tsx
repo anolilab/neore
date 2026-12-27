@@ -4,6 +4,8 @@ import { plural } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { areViewedMarksKeptHere, isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
+import type { FileKind } from "@neore/backend/source-control/file-kinds";
+import { FILE_KINDS, fileKindOf } from "@neore/backend/source-control/file-kinds";
 import type { ReviewThread, ViewedState } from "@neore/backend/source-control/types";
 import { countViewed, parseDiffLines } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
@@ -12,7 +14,7 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 import { ChevronRight } from "lucide-react";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
-import { memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { handleReviewKey } from "@/features/keyboard/lib/review-keys";
 
@@ -30,6 +32,7 @@ import type { DraftEditStore } from "./draft-edits";
 import { createDraftEditStore, DraftEditsContext } from "./draft-edits";
 import type { ReadFailureStatus } from "./failure-notice";
 import FailureNotice from "./failure-notice";
+import KeepInPlace from "./keep-in-place";
 import NewCommentCard, { useNewComments } from "./new-comment-card";
 import type { NewCommentStore } from "./new-comment-session";
 import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
@@ -543,6 +546,7 @@ const FilesTabContent = ({
     const draft = useReviewDraft(reviewable ? address : undefined);
     const threads = useReviewThreads(address, reviewable);
     const viewed = useViewedFiles(address, viewedEnabled);
+    const groupByKind = useDiffViewStore((state) => state.groupByKind);
     const hideViewed = useDiffViewStore((state) => state.hideViewed);
     const actions = useReviewActions(address);
     const [viewedError, setViewedError] = useState<string | null>(null);
@@ -568,6 +572,11 @@ const FilesTabContent = ({
             ...new Map((files.data?.pages ?? NONE).flatMap((page) => (page.status === "ok" ? page.files : [])).map((file) => [fileKeyOf(file), file])).values(),
         ],
         [files.data],
+    );
+    // Within a kind the host's order stays. The keys and "viewed" go by this order too, as it is the order of the rows.
+    const ordered = useMemo(
+        () => (groupByKind ? listed.toSorted((a, b) => FILE_KINDS.indexOf(fileKindOf(a.path)) - FILE_KINDS.indexOf(fileKindOf(b.path))) : listed),
+        [groupByKind, listed],
     );
     const threadGroups = useMemo(() => groupByFile(listed, loadedThreads), [listed, loadedThreads]);
     const patchSha = files.loadedHeadSha;
@@ -797,7 +806,22 @@ const FilesTabContent = ({
     };
     // Which files have a comment or a thread is known once both were read to the end: until then none is hidden.
     const conversationsRead = !reviewable || (draft.data !== undefined && threads.data !== undefined && !threads.hasNextPage && reviewFailure === undefined);
-    const shown = hideViewed && viewedEnabled && conversationsRead ? listed.filter((file) => !isDone(file)) : listed;
+    const shown = hideViewed && viewedEnabled && conversationsRead ? ordered.filter((file) => !isDone(file)) : ordered;
+    const kindLabels: Record<FileKind, string> = {
+        code: t`Code`,
+        configuration: t`Configuration`,
+        dependencies: t`Dependencies`,
+        docs: t`Docs`,
+        generated: t`Generated`,
+        tests: t`Tests`,
+    };
+    const progressOf = (kind: FileKind): string => {
+        const paths = listed.flatMap(({ path }) => (fileKindOf(path) === kind ? [path] : []));
+        const total = paths.length;
+        const done = countViewed(paths, viewedStates);
+
+        return viewedEnabled ? t`Viewed ${done} of ${total}` : String(total);
+    };
     const hiddenCount = listed.length - shown.length;
 
     return (
@@ -876,27 +900,43 @@ const FilesTabContent = ({
                             ? t`Press J or K for the next or previous change, N or P for the next or previous file, V to mark a file as viewed, U for the next file not viewed.`
                             : t`Press J or K for the next or previous change, N or P for the next or previous file.`}
                     </p>
-                    <ul className="surface-raised overflow-hidden rounded-xl empty:hidden">
-                        {shown.map((file) => {
+                    <KeepInPlace
+                        className="surface-raised overflow-hidden rounded-xl empty:hidden"
+                        order={shown.map((file) => fileKeyOf(file)).join("\u{0}")}
+                        rowInUse={(list) =>
+                            [...list.children].find((row) => row.contains(document.activeElement)) ?? pressed.current?.closest("[data-review-file]")
+                        }
+                    >
+                        {shown.map((file, index) => {
                             const key = fileKeyOf(file);
+                            const kind = fileKindOf(file.path);
+                            const previous = shown[index - 1];
+                            const startsKind = groupByKind && (previous === undefined || fileKindOf(previous.path) !== kind);
 
                             return (
-                                <FileRow
-                                    context={context}
-                                    draftComments={draftGroups.byFile.get(key) ?? NONE}
-                                    file={file}
-                                    focus={focus ?? null}
-                                    key={key}
-                                    locked={draft.data?.submitting === true}
-                                    onToggleViewed={onToggleViewed}
-                                    showDiff={showDiff}
-                                    threads={threadGroups.byFile.get(key) ?? NONE}
-                                    viewed={viewedStates.get(file.path)}
-                                    viewedPending={viewedPending.has(file.path)}
-                                />
+                                <Fragment key={key}>
+                                    {startsKind && (
+                                        <li className="border-border/50 bg-muted/40 flex items-baseline justify-between gap-2 border-b px-4 py-1.5 text-xs">
+                                            <h3 className="font-medium">{kindLabels[kind]}</h3>
+                                            <span className="text-muted-foreground font-mono">{progressOf(kind)}</span>
+                                        </li>
+                                    )}
+                                    <FileRow
+                                        context={context}
+                                        draftComments={draftGroups.byFile.get(key) ?? NONE}
+                                        file={file}
+                                        focus={focus ?? null}
+                                        locked={draft.data?.submitting === true}
+                                        onToggleViewed={onToggleViewed}
+                                        showDiff={showDiff}
+                                        threads={threadGroups.byFile.get(key) ?? NONE}
+                                        viewed={viewedStates.get(file.path)}
+                                        viewedPending={viewedPending.has(file.path)}
+                                    />
+                                </Fragment>
                             );
                         })}
-                    </ul>
+                    </KeepInPlace>
                 </div>
             </div>
             {!loading && (strayThreads.length > 0 || strayDrafts.length > 0) && (
