@@ -16,6 +16,11 @@ describe("what crosses to the core's writer", () => {
         const calls: unknown[][] = [];
         const writer = coreWriter(
             {
+                checkpointPutBack: (...args) => {
+                    calls.push(args);
+
+                    return true;
+                },
                 checkpointRemove: () => undefined,
                 checkpointRemoveEmptyDir: () => undefined,
                 checkpointStat: (...args) => {
@@ -32,7 +37,11 @@ describe("what crosses to the core's writer", () => {
         );
 
         expect(writer.stat("a/b.txt")).toEqual(stamp);
-        expect(calls).toEqual([["f1", "0a1b2c3d", "a/b.txt"]]);
+        expect(writer.putBack("a/b.txt", stamp)).toBe(true);
+        expect(calls).toEqual([
+            ["f1", "0a1b2c3d", "a/b.txt"],
+            ["f1", "0a1b2c3d", "a/b.txt", expectText({ is: stamp })],
+        ]);
         expect(() => writer.writeFile("a/b.txt", Buffer.from("x"), false, { is: stamp })).toThrow(WriteRefused);
         expect(() => writer.writeFile("a/b.txt", Buffer.from("x"), false, "any")).toThrow("changed");
     });

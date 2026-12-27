@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -11,6 +11,9 @@ import { CheckpointStore, removeFolderStores, removeUnapprovedStores } from "./s
 import type { PlanRow } from "./types";
 
 const world = trackedWorlds();
+
+/** What the writer names a file it moved aside, or has made ready. */
+const LEFT = /^\.neore-restore-/u;
 
 /** Whether the disk the tests run on takes `Foo` and `foo` for one name, as macOS does by default. */
 const foldsCase = ((): boolean => {
@@ -450,6 +453,90 @@ describe("a restore that does not finish, and undoing one", () => {
 
         await made.checkpoints.finish(made.root, journals[0]?.id ?? "");
         expect(made.readAll()).toEqual(before);
+    });
+
+    describe("cut off after the old file went aside and before its name was used again", () => {
+        const named = (made: World): Record<string, string> => Object.fromEntries(Object.entries(made.readAll()).filter(([file]) => !LEFT.test(file)));
+        /** Three turns, and a restore to before the second that the app stopped in while it worked on row `at` (deletions of b.txt and c.txt, then a.txt). */
+        const cutOff = async (at: number) => {
+            const made = world();
+            const [, second] = await threeTurns(made);
+            const before = made.readAll();
+            const plan = await planOf(made, second);
+
+            made.set.cutOffAt = at;
+            await expect(made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).rejects.toThrow("the app stopped here");
+
+            const [journal] = await made.checkpoints.interrupted(made.root);
+            const file = journal?.ops[at - 1]?.path ?? "";
+
+            expect(Object.keys(made.readAll())).not.toContain(file);
+
+            return { before, file, id: journal?.id ?? "", made };
+        };
+
+        it.each([1, 2, 3])("finishes the restore, whichever row it was (%i)", async (at) => {
+            const { id, made } = await cutOff(at);
+
+            expect(await made.checkpoints.finish(made.root, id)).toMatchObject({ phrase: "restored", restored: 3, skipped: 0 });
+            expect(named(made)).toEqual({ "a.txt": "a v1\n", "unrelated.txt": "mine\n" });
+            // The old file went as it would have. What stays is the new content the cut-off write had made ready: nothing says whose it is.
+            expect(Object.keys(made.readAll()).filter((file) => LEFT.test(file))).toEqual(at === 3 ? [".neore-restore-7-0-99"] : []);
+        });
+
+        it.each([1, 2, 3])("undoes the restore, whichever row it was (%i)", async (at) => {
+            const { before, id, made } = await cutOff(at);
+
+            expect(await made.checkpoints.undo(made.root, id)).toMatchObject({ phrase: "restored", skipped: 0 });
+            expect(named(made)).toEqual(before);
+        });
+
+        it("finishes an undo that was cut off the same way", async () => {
+            const made = world();
+            const [, second] = await threeTurns(made);
+            const before = made.readAll();
+            const plan = await planOf(made, second);
+            const done = await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows));
+
+            made.set.cutOffAt = 1;
+            await expect(made.checkpoints.undo(made.root, done.status === "done" ? done.result.restoreId : "")).rejects.toThrow("the app stopped here");
+            expect(made.readAll()).not.toHaveProperty(["a.txt"]);
+
+            const [undo] = await made.checkpoints.interrupted(made.root);
+
+            expect(await made.checkpoints.finish(made.root, undo?.id ?? "")).toMatchObject({ phrase: "restored", skipped: 0 });
+            expect(named(made)).toEqual(before);
+        });
+
+        it("keeps a file saved under the name since, and says that it was left", async () => {
+            for (const action of ["finish", "undo"] as const) {
+                // eslint-disable-next-line no-await-in-loop -- one world after the other
+                const { file, id, made } = await cutOff(3);
+
+                made.write(file, "saved by the person\n");
+
+                // eslint-disable-next-line no-await-in-loop -- as above
+                expect(await made.checkpoints[action](made.root, id)).toMatchObject(action === "finish" ? { phrase: "partly_restored", skipped: 1 } : { restored: 2 });
+                expect(made.readAll()[file]).toBe("saved by the person\n");
+                expect(made.readAll()[".neore-restore-7-1-100"]).toBe("a v2\n");
+            }
+        });
+
+        it("touches nothing when the old file cannot be told, and says that one was left", async () => {
+            for (const action of ["finish", "undo"] as const) {
+                // eslint-disable-next-line no-await-in-loop -- one world after the other
+                const { file, id, made } = await cutOff(3);
+
+                // A second name of the same file: both have the captured identity.
+                linkSync(path.join(made.folder, ".neore-restore-7-1-100"), path.join(made.folder, ".neore-restore-7-5-5"));
+
+                // eslint-disable-next-line no-await-in-loop -- as above
+                expect(await made.checkpoints[action](made.root, id)).toMatchObject({ phrase: "partly_restored", skipped: 1 });
+                expect(made.readAll()).not.toHaveProperty([file]);
+                expect(made.readAll()[".neore-restore-7-1-100"]).toBe("a v2\n");
+                expect(made.readAll()[".neore-restore-7-5-5"]).toBe("a v2\n");
+            }
+        });
     });
 
     it("does not finish or undo while a session of the root runs or with the switch off", async () => {

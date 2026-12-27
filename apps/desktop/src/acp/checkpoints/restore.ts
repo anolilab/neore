@@ -531,10 +531,39 @@ const alreadyApplied = async (env: Environment, op: JournalOp, toDelete: Readonl
 const notDeleted = (writer: RootWriter, journal: Journal): Way[] => journal.ops.filter((op) => op.op === "delete" && !op.done).map((op) => wayTo(writer, op.path));
 
 /**
+ * Undoes the half of a row the app stopped in: the writer moves the old file aside before it uses the name again, and in between the name is
+ * missing. Rows run one after the other and each is journaled, so only the first one left can be that row; its file goes back and it has not
+ * begun. Returns the row when its file is still missing: gone since, or nothing beside it can be told to be it.
+ */
+const undoCutOffRow = (writer: RootWriter, journal: Journal): JournalOp | undefined => {
+    const row = journal.ops.find((op) => !op.done && !op.skipped);
+
+    if (row === undefined || row.expect === "absent") {
+        return undefined;
+    }
+
+    try {
+        writer.putBack(row.path, row.expect);
+    } catch (error) {
+        if (!(error instanceof WriteRefused)) {
+            throw error;
+        }
+
+        row.skipped = true;
+
+        return row;
+    }
+
+    return row.op !== "delete" && statOf(writer, row.path) === null ? row : undefined;
+};
+
+/**
  * Runs the rows an interrupted restore had not done ("Finish restore"). A file that already holds the restored content is done (the app died
  * after writing it); one that is neither that nor what it was is the person's own and is skipped.
  */
 export const finishJournalOps = async (env: Environment, journal: Journal): Promise<ApplyResult> => {
+    undoCutOffRow(env.writer, journal);
+
     const toDelete = notDeleted(env.writer, journal);
 
     for (const op of journal.ops) {
@@ -550,13 +579,15 @@ export const finishJournalOps = async (env: Environment, journal: Journal): Prom
 
 /**
  * Puts back, for each row the restore did, what the folder held just before it (the journal's pre-restore tree): "Undo restore". A file that
- * is no longer what the restore left is the person's own since and stays. A row the restore never got to left its file as it was.
+ * is no longer what the restore left is the person's own since and stays. A row the restore never got to left its file as it was, and one it
+ * was cut off in is taken back first; if its file cannot be found, the undo says that one was left.
  *
  * The undo is a journal of its own, so that an undo the app stops in is finished or undone like any other restore; the restore's journal is
  * closed first, and is never run again.
  */
 export const undoJournal = async (env: Environment, journal: Journal): Promise<ApplyResult> => {
     const before = await listTree(env.plain, journal.preRestore);
+    const missing = undoCutOffRow(env.writer, journal);
     const toDelete = notDeleted(env.writer, journal);
     const looked: { applied: boolean; op: JournalOp; stamp: Stamp | null | undefined }[] = [];
 
@@ -594,6 +625,10 @@ export const undoJournal = async (env: Environment, journal: Journal): Promise<A
             skipped: !makesRoom && (!applied || stamp === undefined),
         };
     });
+
+    if (missing !== undefined) {
+        inverse.push({ ...missing, entry: before.get(missing.path), skipped: true });
+    }
 
     const contents = await readBlobs(env.plain, inverse.flatMap((op) => (op.entry === undefined ? [] : [op.entry.oid])));
     const undo: Journal = { ...journal, id: randomBytes(8).toString("hex"), ops: inOrder(inverse), startedAt: env.clock(), state: "applying", undoOf: journal.id };

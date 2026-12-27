@@ -11,6 +11,9 @@
 //! A write may name what it expects to find at the last component (`Expect`): the identity read when the restore was
 //! planned. It is compared right before the replace, and a file that changed since is left alone (`Changed`).
 //!
+//! A replace or a removal takes two steps: the old file goes aside under a temp name, then its name is used again or stays free. An app
+//! that stops in between leaves the name missing; [`put_back_cut_off`] undoes that first step.
+//!
 //! Unix only; elsewhere every call is refused.
 
 use std::path::Path;
@@ -135,7 +138,7 @@ mod unix {
         judged, Expect, Observed, SourceLook, Stamp, StampKind, WriteError, COPY_MAX_BYTES,
         MAX_LINK_TARGET,
     };
-    use crate::fs::confined::{open_dir, openat, traverse, SEARCH};
+    use crate::fs::confined::{names_in, open_dir, openat, traverse, SEARCH};
     use sha2::{Digest, Sha256};
     use std::ffi::{CString, OsStr};
     use std::fs::File;
@@ -275,6 +278,21 @@ mod unix {
         }
     }
 
+    const TEMP_PREFIX: &str = ".neore-restore-";
+
+    /// Whether a name has the exact shape of [`temp_name`].
+    fn is_temp_name(name: &[u8]) -> bool {
+        let Some(rest) = name.strip_prefix(TEMP_PREFIX.as_bytes()) else {
+            return false;
+        };
+        let parts: Vec<_> = rest.split(|byte| *byte == b'-').collect();
+
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|part| !part.is_empty() && part.iter().all(u8::is_ascii_digit))
+    }
+
     fn temp_name() -> CString {
         let count = COUNTER.fetch_add(1, Ordering::SeqCst);
         let nanos = std::time::SystemTime::now()
@@ -282,7 +300,7 @@ mod unix {
             .map_or(0, |elapsed| elapsed.subsec_nanos());
 
         CString::new(format!(
-            ".neore-restore-{}-{count}-{nanos}",
+            "{TEMP_PREFIX}{}-{count}-{nanos}",
             std::process::id()
         ))
         .expect("a temp name holds no NUL")
@@ -352,10 +370,60 @@ mod unix {
     #[cfg(not(test))]
     fn hook(_step: &str) {}
 
-    /// Makes `temp` the file called `name`, unless something is called that already: `Changed` then, and nothing was replaced. A hard link
-    /// is the one step that refuses to replace on every unix, so a save that lands between the last look and this is never overwritten.
+    /// Renames `from` to `to` in one step that refuses to replace (`EEXIST`). Not every system and file system has it.
+    fn rename_new(dir: &OwnedFd, from: &CString, to: &CString) -> std::io::Result<()> {
+        #[cfg(target_vendor = "apple")]
+        // SAFETY: both names are NUL-terminated and `dir` is open.
+        let done = unsafe {
+            libc::renameatx_np(
+                dir.as_raw_fd(),
+                from.as_ptr(),
+                dir.as_raw_fd(),
+                to.as_ptr(),
+                libc::RENAME_EXCL,
+            )
+        } == 0;
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        // By number: not every C library this is built against has the function.
+        // SAFETY: both names are NUL-terminated and `dir` is open.
+        let done = unsafe {
+            libc::syscall(
+                libc::SYS_renameat2,
+                dir.as_raw_fd(),
+                from.as_ptr(),
+                dir.as_raw_fd(),
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        } == 0;
+        #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "android")))]
+        let done = {
+            let _ = (dir, from, to);
+
+            return Err(std::io::Error::from_raw_os_error(libc::ENOTSUP));
+        };
+
+        if done {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+
+    /// Makes `temp` the file called `name`, unless something is called that already: `Changed` then, and nothing was replaced, so a save
+    /// that lands between the last look and this is never overwritten. One rename where the file system has it, so an app that stops here
+    /// never leaves one file under two names; else a hard link, and `temp` is still there afterwards.
     fn link_new(dir: &OwnedFd, temp: &CString, name: &CString) -> Result<(), WriteError> {
         hook("before_link");
+
+        match rename_new(dir, temp, name) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.raw_os_error() == Some(libc::EEXIST) => {
+                return Err(WriteError::Changed)
+            }
+            // Whatever keeps this rename from working, the link says for itself whether it can be done.
+            Err(_) => {}
+        }
 
         // SAFETY: both names are NUL-terminated and `dir` is open.
         let made = unsafe {
@@ -408,7 +476,8 @@ mod unix {
 
     /// Makes `temp` the file called `name` while the file there is the one that was captured. The old file is moved aside first, so the
     /// identity that is checked is the identity of the file that is replaced, and anything saved after that lands under a free name and is
-    /// kept: a check followed by a rename would let a save in between be overwritten.
+    /// kept: a check followed by a rename would let a save in between be overwritten. A file that is another one already is not moved at
+    /// all: an app that stops while it is aside could not tell it again ([`put_back_cut_off`]).
     fn install(
         dir: &OwnedFd,
         name: &CString,
@@ -419,11 +488,18 @@ mod unix {
             Expect::Any => rename(dir, temp, name),
             Expect::Absent => {
                 link_new(dir, temp, name)?;
+                hook("after_link");
                 let _ = unlink(dir, temp, 0);
 
                 Ok(())
             }
             Expect::Is(wanted) => {
+                if leaf(dir, name)?.as_ref() != Some(wanted) {
+                    return Err(WriteError::Changed);
+                }
+
+                hook("before_aside");
+
                 let aside = temp_name();
 
                 move_aside(dir, name, &aside)?;
@@ -435,6 +511,7 @@ mod unix {
 
                 match link_new(dir, temp, name) {
                     Ok(()) => {
+                        hook("after_link");
                         let _ = unlink(dir, temp, 0);
                         let _ = unlink(dir, &aside, 0);
 
@@ -657,7 +734,13 @@ mod unix {
             },
             Expect::Absent => found.map_or(Ok(()), |_| Err(WriteError::Changed)),
             Expect::Is(wanted) => {
-                // Moved aside, and only then looked at: what is deleted is the file that was checked, never one saved in between.
+                if found.as_ref() != Some(wanted) {
+                    return Err(WriteError::Changed);
+                }
+
+                hook("before_aside");
+
+                // Moved aside, and looked at again: what is deleted is the file that was checked, never one saved in between.
                 let aside = temp_name();
 
                 move_aside(&dir, &name, &aside)?;
@@ -669,6 +752,54 @@ mod unix {
 
                 unlink(&dir, &aside, 0).map_err(|_| WriteError::Io)
             }
+        }
+    }
+
+    pub fn put_back_cut_off(root: &Path, rel: &str, wanted: &Stamp) -> Result<bool, WriteError> {
+        let segments = judged(rel)?;
+        let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
+        let Some(dir) = parent(root, folders, false)? else {
+            return Ok(false);
+        };
+        let name = c_name(last)?;
+
+        if leaf(&dir, &name)?.is_some() || !matches!(wanted.kind, StampKind::File | StampKind::Link)
+        {
+            return Ok(false);
+        }
+
+        let mut asides = Vec::new();
+
+        names_in(&dir, |entry| {
+            if is_temp_name(entry.to_bytes()) {
+                asides.push(entry.to_owned());
+            }
+
+            true
+        })
+        .map_err(|_| WriteError::Io)?;
+
+        let mut found = None;
+
+        for aside in asides {
+            if leaf(&dir, &aside)?.as_ref() == Some(wanted) && found.replace(aside).is_some() {
+                return Err(WriteError::Changed);
+            }
+        }
+
+        let Some(aside) = found else {
+            return Ok(false);
+        };
+
+        match link_new(&dir, &aside, &name) {
+            Ok(()) => {
+                let _ = unlink(&dir, &aside, 0);
+
+                Ok(true)
+            }
+            // A file took the name meanwhile: it stays, and so does the one aside.
+            Err(WriteError::Changed) => Ok(false),
+            Err(error) => Err(error),
         }
     }
 
@@ -1002,6 +1133,20 @@ pub fn copy(
     #[cfg(not(unix))]
     {
         let _ = (from, to, rel, expect);
+        Err(WriteError::Unsupported)
+    }
+}
+
+/// Undoes the first step of a [`write_file`], [`write_link`] or [`remove`] the app stopped in: the file or link that went aside goes back
+/// under its name. Only while nothing has the name, and only for the one name beside it that has the shape of this writer's and is, by its
+/// identity, the captured file; one with two such names is `Changed`, and neither is touched. A link is moved itself, never followed.
+/// Returns whether it was put back. Any other leftover stays as it is.
+pub fn put_back_cut_off(root: &Path, rel: &str, wanted: &Stamp) -> Result<bool, WriteError> {
+    #[cfg(unix)]
+    return unix::put_back_cut_off(root, rel, wanted);
+    #[cfg(not(unix))]
+    {
+        let _ = (root, rel, wanted);
         Err(WriteError::Unsupported)
     }
 }

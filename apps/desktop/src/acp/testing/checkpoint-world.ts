@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -32,6 +32,8 @@ export interface World {
         beforeWrite: ((relativePath: string) => void) | undefined;
         busy: boolean;
         crashAfterWrite: number | undefined;
+        /** The app stops inside this change, counted from now on, after the old file went aside and before the name is used again (`install` and `remove` in `writer.rs`). */
+        cutOffAt: number | undefined;
         enabled: boolean;
         failWriteAfter: number | undefined;
         /** The pairing that restore calls are signed under is over. */
@@ -83,7 +85,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
     mkdirSync(folder, { recursive: true });
     mkdirSync(dataDirectory, { recursive: true });
 
-    const set: World["set"] = { beforeStat: undefined, beforeWrite: undefined, busy: false, crashAfterWrite: undefined, enabled: true, failWriteAfter: undefined, withdrawn: false };
+    const set: World["set"] = { beforeStat: undefined, beforeWrite: undefined, busy: false, crashAfterWrite: undefined, cutOffAt: undefined, enabled: true, failWriteAfter: undefined, withdrawn: false };
     const shared = options.shared?.(folder, dataDirectory) ?? [folder];
     let writes = 0;
     const looks = new Map<string, number>();
@@ -106,14 +108,58 @@ export const makeWorld = (options: WorldOptions = {}): World => {
 
         return `${abs(relativePath)}.new-${String(writes)}`;
     };
+    const cutOff = (relativePath: string, ready?: string): void => {
+        if (set.cutOffAt === undefined) {
+            return;
+        }
+
+        set.cutOffAt -= 1;
+
+        if (set.cutOffAt > 0 || stampOfSync(abs(relativePath)) === null) {
+            return;
+        }
+
+        const beside = (name: string): string => path.join(path.dirname(abs(relativePath)), name);
+
+        set.cutOffAt = undefined;
+        renameSync(abs(relativePath), beside(".neore-restore-7-1-100"));
+
+        if (ready !== undefined) {
+            renameSync(ready, beside(".neore-restore-7-0-99"));
+        }
+
+        throw new Error("the app stopped here");
+    };
     const landed = (): void => {
         if (set.crashAfterWrite === writes) {
             throw new Error("the app stopped here");
         }
     };
     const writer: RootWriter = {
+        putBack: (relativePath, was) => {
+            const directory = path.dirname(abs(relativePath));
+
+            if (stampOfSync(abs(relativePath)) !== null || !existsSync(directory)) {
+                return false;
+            }
+
+            const [aside, second] = readdirSync(directory).filter(
+                (name) => name.startsWith(".neore-restore-") && JSON.stringify(stampOfSync(path.join(directory, name))) === JSON.stringify(was),
+            );
+
+            if (second !== undefined) {
+                throw new WriteRefused("changed");
+            }
+
+            if (aside !== undefined) {
+                renameSync(path.join(directory, aside), abs(relativePath));
+            }
+
+            return aside !== undefined;
+        },
         remove: (relativePath, expect) => {
             begin(relativePath, expect);
+            cutOff(relativePath);
             rmSync(abs(relativePath), { force: true });
             landed();
         },
@@ -144,6 +190,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
 
             writeFileSync(temporary, bytes);
             chmodSync(temporary, executable ? 0o755 : 0o644);
+            cutOff(relativePath, temporary);
             renameSync(temporary, abs(relativePath));
             landed();
         },
@@ -151,6 +198,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
             const temporary = begin(relativePath, expect);
 
             symlinkSync(target, temporary);
+            cutOff(relativePath, temporary);
             renameSync(temporary, abs(relativePath));
             landed();
         },
