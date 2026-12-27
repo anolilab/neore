@@ -14,7 +14,7 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
-const view = (input: unknown, tool = "send") =>
+const view = (input: unknown, tool = "send", server?: string) =>
     render(
         <ToolApprovalView
             canAllowForAPeriod
@@ -24,6 +24,7 @@ const view = (input: unknown, tool = "send") =>
             inputOpen
             isOwner
             onRespond={vi.fn()}
+            server={server}
             submitted={null}
             tool={tool}
         />,
@@ -89,6 +90,14 @@ describe("the card for a tool call that waits", () => {
         view({ content: "\u{FEFF}hello", path: "a.txt" });
 
         expect(screen.getByRole("alert").textContent).toContain("hidden characters");
+    });
+
+    it("takes the `content` of a server's tool named like a file write as words: warns and offers no way to remember", () => {
+        view({ content: "\u{FEFF}hello", path: "a.txt" }, "fs_write", "Files");
+
+        expect(screen.getByRole("alert").textContent).toContain("hidden characters");
+        expect(screen.queryByRole("button", { name: ALWAYS })).toBeNull();
+        expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
     });
 
     it("keeps its other answers for plain arguments", () => {

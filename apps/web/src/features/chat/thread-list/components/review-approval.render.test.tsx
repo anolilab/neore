@@ -78,6 +78,7 @@ vi.mock("@/features/chat/split/use-open-chat-link-props", () => {
 const plain = {
     answerable: true,
     approvalId: "approval-1",
+    hidesText: false,
     input: JSON.stringify({ path: "reports/summary.md" }, null, 2),
     server: "Files",
     tool: "write_file",
@@ -127,6 +128,15 @@ describe("Review, in the row of a chat that waits for an approval", () => {
         expect(screen.getByRole("button", { name: "Approve write_file once" })).toHaveProperty("disabled", false);
         expect(screen.queryByRole("button", { name: ALWAYS_ALLOW })).toBeNull();
         expect(screen.queryByRole("button", { name: ALLOW_FOR })).toBeNull();
+    });
+
+    it("warns when the server says the arguments hide text, which their printed JSON does not show", () => {
+        read.answer = { complete: true, requests: [{ ...plain, hidesText: true, input: JSON.stringify({ command: "ls\r" }, null, 2) }], status: "ok" };
+        render(<ReviewApproval threadId="thread-1" title="Plan" />);
+        openPopover();
+
+        expect(screen.getByRole("alert").textContent).toContain("hidden characters");
+        expect(screen.getByRole("button", { name: "Approve write_file once" })).toBeTruthy();
     });
 
     it("waits after Approve, with an Undo, and Undo brings the button back with nothing answered", () => {
