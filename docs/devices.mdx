@@ -206,6 +206,16 @@ Your sign-in stays with Neore: the agent asks, Neore makes the call, and the age
 - A server you turned off for a chat, or left out of a project, is left out for coding agents too
 - Agents on an SSH server and in a cloud sandbox do not get your servers
 
+### Let an agent read your chats and pull requests
+
+A coding agent on your own computer can also read what you typed in your Neore chats and the pull requests of its chat. This is off until you switch on **Let coding agents read my chats and pull requests** under **Settings → Chat → Devices**, then start a new chat with the agent.
+
+- It reads your own chats in the same space as its chat (the same organization, or your personal chats), within the projects the computer may use. It never sees a chat shared with others, a group chat, a public, locked or trashed chat, a chat a helper agent, a task or an automation works in, a pull request's chat, a chat that runs on a computer, a copy of someone else's chat, or another person's chat
+- It reads only the pull requests linked to its own chat, with your source-control account, and their failing checks
+- It reads what you typed, never the replies, and names each chat by the start of your first message, never by its title. Anything you did not type yourself is left out: a teammate's or a guest's words, quotes you forwarded, a message put back from someone else. Your sensitive terms stay hidden
+- It cannot change anything. The tools are read-only and follow the **Ask** or **Off** you set for **List Chats**, **Read Pull Request** and **Read Failing Checks**
+- What an agent reads, it can send anywhere it can reach from your computer. Switch it on only for agents you trust
+
 ### Sign in with your Claude or ChatGPT plan
 
 On your own computer, Claude and Codex can use the plan you already

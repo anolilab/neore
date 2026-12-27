@@ -9574,6 +9574,10 @@ msgstr "Claude Code o OpenAI Codex lavora in una cartella del tuo computer o in 
 msgid "Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change."
 msgstr "Claude Code, Codex e altri agenti nell’app desktop possono chiamare i suoi strumenti. Il tuo accesso resta in Neore. Tutto ciò che non è di sola lettura ti chiede prima il permesso. Le nuove chat applicano la modifica."
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "Claude Code, Codex e gli altri agenti dell'app desktop possono leggere ciò che hai scritto nelle tue chat, mai le risposte, nello stesso spazio e nei progetti del computer, e le {requestNouns} collegate alla loro chat. Non possono modificare nulla e non vedono mai chat condivise con altri, chat di gruppo, pubbliche o bloccate, né chat che girano su un computer. Un agente può inviare ciò che legge ovunque possa arrivare, quindi attivalo solo per agenti di cui ti fidi. Le nuove chat applicano la modifica."
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
 msgstr "Claude Code, nel cloud"
@@ -24496,6 +24500,10 @@ msgstr "Fai modificare a Claude Code il mio repository su GitHub. Repository: �
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Let Codex find out why the login test fails once in a while."
 msgstr "Fai scoprire a Codex perché il test di accesso ogni tanto fallisce."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Let coding agents read my chats and {requestNouns}"
+msgstr "Consenti agli agenti di programmazione di leggere le mie chat e {requestNouns}"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"

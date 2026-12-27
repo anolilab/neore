@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { NEORE_TOOLS_KEY } from "@neore/backend/acp/own-tools-key";
 import { serverKeyOf } from "@neore/backend/bots/tool-selectors";
 import { Label } from "@neore/ui/components/label";
 import { Switch } from "@neore/ui/components/switch";
@@ -6,11 +7,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useId } from "react";
 
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
 interface CodingAgentSwitchProps {
-    server: { connectorSlug: string } | { url: string };
+    /** `neoreTools`: Neore's own read-only tools (the person's chats, the chat's linked pull requests), not a server of theirs. */
+    server: { connectorSlug: string } | { neoreTools: true } | { url: string };
     /** Another saved server has the same address: neither can be allowed, since an allowed address could not say which one it means. */
     sharesAddress?: boolean;
 }
@@ -23,13 +26,15 @@ export const CodingAgentSwitch: FC<CodingAgentSwitchProps> = ({ server, sharesAd
     const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
+    const { requestNouns } = useRequestWords();
     const switchId = useId();
     const detailsId = useId();
     const allowedOptions = crpc.acp.connected_servers.listCodingAgentServers.queryOptions({});
     const { data: allowed } = useQuery(allowedOptions);
     const { data: devices } = useQuery(crpc.devices.functions.listDevices.queryOptions({}));
     const { isPending, mutate } = useMutation(crpc.acp.connected_servers.setCodingAgentServer.mutationOptions());
-    const serverKey = serverKeyOf(server);
+    const isNeoreTools = "neoreTools" in server;
+    const serverKey = isNeoreTools ? NEORE_TOOLS_KEY : serverKeyOf(server);
 
     if (allowed === undefined || serverKey === undefined) {
         return null;
@@ -40,6 +45,14 @@ export const CodingAgentSwitch: FC<CodingAgentSwitchProps> = ({ server, sharesAd
     // A server over SSH and a machine paired by code run no agent that could use it.
     if (!isAllowed && !devices?.some((device) => device.transport === undefined)) {
         return null;
+    }
+
+    let details = sharesAddress
+        ? t`Another of your servers has the same address, so coding agents can use neither. Remove one of them first.`
+        : t`Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change.`;
+
+    if (isNeoreTools) {
+        details = t`Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the ${requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change.`;
     }
 
     const handleChange = (next: boolean) => {
@@ -57,11 +70,11 @@ export const CodingAgentSwitch: FC<CodingAgentSwitchProps> = ({ server, sharesAd
     return (
         <div className="mt-2 flex items-start justify-between gap-4 border-t pt-2">
             <div className="space-y-0.5">
-                <Label htmlFor={switchId}>{t`Use in coding agents on my computers`}</Label>
+                <Label htmlFor={switchId}>
+                    {isNeoreTools ? t`Let coding agents read my chats and ${requestNouns}` : t`Use in coding agents on my computers`}
+                </Label>
                 <p className="text-muted-foreground text-xs" id={detailsId}>
-                    {sharesAddress
-                        ? t`Another of your servers has the same address, so coding agents can use neither. Remove one of them first.`
-                        : t`Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change.`}
+                    {details}
                 </p>
             </div>
             <Switch
