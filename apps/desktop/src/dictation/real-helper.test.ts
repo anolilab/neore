@@ -78,4 +78,14 @@ describe.runIf(cli !== undefined && clip !== undefined && models.length > 0)("th
             expect(factor, `the default model took ${factor.toFixed(2)} times the clip; this platform is too slow to be offered`).toBeLessThanOrEqual(BUDGET);
         }
     });
+
+    it.each(models.slice(0, 1))("accepts the person's own words as its prompt through its argument file with %s, still recognises the clip, and leaves no file behind", { timeout: 300_000 }, async (_name, modelPath) => {
+        const pcm = pcmOf(readFileSync(clip as string));
+        const recognizer = startRecognizer({ cwd: directory, helper: { args: [], command: cli as string }, language: "en", modelPath, words: ["Neore", "Lunora", "Zoë"] });
+        const { text } = await recognizer.transcribe(pcm);
+
+        await recognizer.exited();
+        expect(text.toLowerCase()).toContain(process.env.NEORE_WHISPER_EXPECT ?? "");
+        expect(await readdir(directory)).toStrictEqual([]);
+    });
 });

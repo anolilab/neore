@@ -40,5 +40,11 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
     The file's lines are one argument each, so a line break in the model path is refused.
   - **The helper's stderr is not kept while words are in use.** On a bad argument the helper's usage text prints the prompt back, and
     `RecognizerError.detail` goes to the log, so `detail` is the exit code or signal alone.
-  - Not verified against a real helper on every OS: `fake-whisper-cli.mjs` reads a lone `@file` the way the pinned source does, and
-    the `real-helper` test (`NEORE_WHISPER_CLI`) does not set words.
+  - **The model path** now reaches the helper as UTF-8 text from the file, not as a Windows code-page argument. The pinned source opens a
+    model as UTF-8 on MSVC (`whisper_init_from_file_with_params_no_state` converts the path to wide characters), so this is at least as safe
+    for a profile folder with non-ASCII letters as the command line was.
+  - A helper that cannot be started (the argument file cannot be written) ends the dictation with the engine's message like any other start
+    failure (`controller.ts#watchStart`).
+  - The `real-helper` test runs one clip with words on every OS CI covers, which is what shows the shipped binary accepts the argument file.
+    It has not been run here (no built helper on this machine), and no real microphone run was made on macOS or Windows;
+    `fake-whisper-cli.mjs` reads a lone `@file` the way the pinned source does.
