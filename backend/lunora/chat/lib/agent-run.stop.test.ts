@@ -4,7 +4,7 @@
  * end, is rethrown as it was. Covers the main run's final write and a resumed continuation.
  */
 import { LunoraError } from "lunorash/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../../_generated/internal";
 import { endStoppedRun, finishRun, resumeApprovedRun } from "./agent-run";
@@ -89,6 +89,10 @@ const STOP_ARGS = {
     threadId: "thread-1",
     userId: "user-1",
 };
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe("a stop during a long tool step", () => {
     it("is found while the run writes nothing, the reply is saved as stopped, and the tool's signal is aborted", async () => {
