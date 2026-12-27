@@ -1127,6 +1127,9 @@ export const clearHostSessionHandler = async (
         await endSessionRow(ctx, current.session, now);
     }
 
+    // The stopped prompt is behind the reset now.
+    await cancelLimitContinue(ctx, current.session);
+
     ctx.log.event("acp.clear_context", { threadId: thread._id });
 
     return { messageId };

@@ -161,6 +161,43 @@ const inputRefusal = (
     return hasRefusedCharacter(context) ? "context_unsupported" : undefined;
 };
 
+/**
+ * Whether the device can hold one more call of this kind, by the budget {@link createAcpCall} answers `busy` from: for a caller that must
+ * know before it spends anything on the call.
+ *
+ * A pending call past its claim window can no longer be claimed (it expires on its own): it must not block a cancel. A clone whose lease
+ * lapsed is the exception: it is claimed again, and its first window may still answer, so it keeps the computer's one clone.
+ * Stop, an option change and a clone have budgets of their own, so three answers waiting to be delivered cannot swallow any of them.
+ * A clone, a commit and a restore answer when their work ends, long after the claim window: claimed once, they keep their slot until their deadline.
+ */
+export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, kind: AcpCallKind, now: number): Promise<boolean> => {
+    const limit = openBudgetOf(kind);
+    const budgetOf = (name: string): string => {
+        if (isAcpAuthTool(name)) {
+            return "auth";
+        }
+
+        return ["acp_cancel", "acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore", "acp_set_config"].includes(name) ? name : "other";
+    };
+    const open = await countOpenCalls(
+        ctx,
+        deviceId,
+        (call) =>
+            isAcpTool(call.toolName) &&
+            !(
+                call.status === "pending" &&
+                (!isLongRunningAcpCall(call.toolName) || call.claimedAt === undefined) &&
+                now - call.createdAt > ACP_CLAIM_WINDOW_MS
+            ) &&
+            // A clone back in the queue past its deadline can no longer be claimed or answered: only the expiry check is left to run.
+            !(isLongRunningAcpCall(call.toolName) && call.status === "pending" && now >= call.deadline) &&
+            budgetOf(call.toolName) === budgetOf(kind),
+        limit,
+    );
+
+    return open < limit;
+};
+
 export const createAcpCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
     args: {
@@ -240,35 +277,7 @@ export const createAcpCall = async (
         return { error: refusal };
     }
 
-    // A pending call past its claim window can no longer be claimed (it expires on its own): it must not block a cancel. A clone whose lease
-    // lapsed is the exception: it is claimed again, and its first window may still answer, so it keeps the computer's one clone.
-    // Stop, an option change and a clone have budgets of their own, so three answers waiting to be delivered cannot swallow any of them.
-    const limit = openBudgetOf(kind);
-    const budgetOf = (name: string): string => {
-        if (isAcpAuthTool(name)) {
-            return "auth";
-        }
-
-        return ["acp_cancel", "acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore", "acp_set_config"].includes(name) ? name : "other";
-    };
-    // A clone, a commit and a restore answer when their work ends, long after the claim window: claimed once, they keep their slot until their deadline.
-    const open = await countOpenCalls(
-        ctx,
-        deviceId,
-        (call) =>
-            isAcpTool(call.toolName) &&
-            !(
-                call.status === "pending" &&
-                (!isLongRunningAcpCall(call.toolName) || call.claimedAt === undefined) &&
-                now - call.createdAt > ACP_CLAIM_WINDOW_MS
-            ) &&
-            // A clone back in the queue past its deadline can no longer be claimed or answered: only the expiry check is left to run.
-            !(isLongRunningAcpCall(call.toolName) && call.status === "pending" && now >= call.deadline) &&
-            budgetOf(call.toolName) === budgetOf(kind),
-        limit,
-    );
-
-    if (open >= limit) {
+    if (!(await hasOpenCallRoom(ctx, deviceId, kind, now))) {
         return { error: "busy" };
     }
 

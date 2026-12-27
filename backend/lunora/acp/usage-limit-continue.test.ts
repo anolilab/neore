@@ -48,7 +48,7 @@ const { applyHostEvents } = await import("./ingest");
 const { hostFixtures, SESSION_OPEN } = await import("../../test/acp-host-fixtures");
 const continuing = await import("./usage-limit-continue");
 const { usageLimitOfferHandler } = await import("./usage-limit-offer");
-const { writeSwitch } = await import("./switch");
+const { clearHostSessionHandler, writeSwitch } = await import("./switch");
 const { sessionOfThread } = await import("./lib/sessions");
 const { leafRowOf } = await import("../agent/agent-switch");
 
@@ -273,17 +273,6 @@ describe("continuing a chat when its usage limit resets", () => {
     it.each<[string, (context: { deviceId: string; threadId: string }) => Promise<void>]>([
         // Its start failed: a send by hand would open a new session, a wish does not.
         ["session_ended", async ({ threadId }) => await patchSession(threadId, { openFailed: true, status: "ended" })],
-        [
-            "session_ended",
-            // Replaced: the chat runs in another session now.
-            async ({ threadId }) =>
-                await run(async (ctx) => {
-                    const { limitContinue, ...row } = omitIds((await sessionOfThread(ctx, threadId as never)) as Row);
-
-                    expect(limitContinue).toBeDefined();
-                    await ctx.db.insert("acpSessions", { ...row, createdAt: Date.now() + 1, hostSessionId: "host-s2" } as never);
-                }),
-        ],
         ["offline", async ({ deviceId }) => await run(async (ctx) => await ctx.db.patch("devices", deviceId as never, { lastSeenAt: 0 }))],
         ["archived", async ({ threadId }) => await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { status: "archived" }))],
         ["locked", async ({ threadId }) => await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { lockedAt: 1 }))],
@@ -324,6 +313,7 @@ describe("continuing a chat when its usage limit resets", () => {
                 ),
         ],
         ["not_allowed", async () => await run(async (ctx) => await ctx.db.patch("user", ownerId as never, { banned: true }))],
+        ["paused", async () => await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: ownerId }))],
         // The job comes long after its time.
         [
             "unavailable",
@@ -344,6 +334,72 @@ describe("continuing a chat when its usage limit resets", () => {
         expect((await session(threadId)).limitContinue).toMatchObject({ reason });
     });
 
+    it("writes nothing onto a session the chat moved to before the job ran", async () => {
+        const { threadId } = await stoppedThread();
+
+        await optIn(threadId);
+
+        const waiting = await session(threadId);
+
+        // Replaced by a path that leaves the wish where it was, and the newer session has a wish of its own.
+        await run(async (ctx) => {
+            const { limitContinue, ...row } = omitIds((await sessionOfThread(ctx, threadId as never)) as Row);
+
+            await ctx.db.insert("acpSessions", {
+                ...row,
+                createdAt: Date.now() + 1,
+                hostSessionId: "host-s2",
+                limitContinue: { ...limitContinue, token: "newer" },
+            } as never);
+        });
+        await runJob(waiting as never);
+
+        expect(await acpSends()).toHaveLength(1);
+        expect((await session(threadId)).limitContinue).toMatchObject({ token: "newer" });
+        expect((await session(threadId)).limitContinue.reason).toBeUndefined();
+        expect((await rows("acpSessions", { _id: waiting._id }))[0]?.limitContinue).toMatchObject({ reason: "session_ended" });
+    });
+
+    it("drops the wish when the context is cleared, so a later one is not written over", async () => {
+        const { device, threadId } = await stoppedThread();
+
+        await optIn(threadId);
+
+        const first = await session(threadId);
+
+        await run(async (ctx) => await clearHostSessionHandler(ctx, { clientId: "clear-1", threadId: threadId as never, userId: ownerId }));
+
+        expect((await rows("acpSessions", { _id: first._id }))[0]?.limitContinue).toBeUndefined();
+
+        // The fresh agent opens, takes a prompt, hits the limit again and is asked to continue.
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [SESSION_OPEN],
+                    sessionId: (await sessionOfThread(ctx, threadId as never))?.hostSessionId as string,
+                }),
+        );
+        await computerTookTheSends();
+        await fixtures.sendText(threadId, "and the tests");
+        await stopOnLimit(device.deviceId, threadId, Date.now() + HOUR);
+        await optIn(threadId);
+
+        const second = await session(threadId);
+
+        await runJob(first as never);
+
+        expect((await session(threadId)).limitContinue).toEqual(second.limitContinue);
+
+        await computerTookTheSends();
+
+        const before = (await acpSends()).length;
+
+        await runJob(second as never);
+
+        expect(await acpSends()).toHaveLength(before + 1);
+    });
+
     it("sends for every chat of one computer, putting off those it has no room for", async () => {
         const device = await fixtures.pairedDevice(ownerId);
         const threadIds: string[] = [];
@@ -358,9 +414,20 @@ describe("continuing a chat when its usage limit resets", () => {
             threadIds.push(threadId);
         }
 
+        /** What is left of the person's send limit. */
+        const sendsLeft = async () => {
+            const limits = await rows("rateLimits");
+
+            return Number(limits.find((row) => String(row.key).startsWith("hosts%2Fsend"))?.value);
+        };
+        const leftBefore = await sendsLeft();
+
         for (const threadId of threadIds) {
             await runJob((await session(threadId)) as never);
         }
+
+        // Three sent; the two the computer had no room for were asked of nothing.
+        expect(leftBefore - (await sendsLeft())).toBe(3);
 
         const putOff = await Promise.all(threadIds.slice(3).map(async (threadId) => await session(threadId)));
 
@@ -441,13 +508,14 @@ describe("continuing a chat when its usage limit resets", () => {
         expect((JSON.parse(sends[1]?.input as string) as Row).text).toContain("fix the build");
     });
 
-    it("stops showing a wish as waiting once it cannot send", async () => {
+    it("stops showing a wish as waiting once it cannot send, and keeps it open to be taken back", async () => {
         const { threadId } = await stoppedThread();
 
         await optIn(threadId);
         await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { status: "archived" }));
         await expect(offer(threadId)).resolves.toMatchObject({
-            autoContinue: { reason: "archived", rerun: { text: "fix the build" }, state: "failed" },
+            autoContinue: { pending: true, reason: "archived", state: "failed" },
+            rerun: { text: "fix the build" },
         });
 
         await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { status: "active" }));
@@ -455,11 +523,14 @@ describe("continuing a chat when its usage limit resets", () => {
 
         // Its job never ran.
         await patchSession(threadId, { limitContinue: { ...(await session(threadId)).limitContinue, at: Date.now() - HOUR } });
-        await expect(offer(threadId)).resolves.toMatchObject({ autoContinue: { reason: "unavailable", state: "failed" } });
+        await expect(offer(threadId)).resolves.toMatchObject({ autoContinue: { pending: true, reason: "unavailable", state: "failed" } });
+
+        // What the job found is the end of it.
+        await patchSession(threadId, { limitContinue: { ...(await session(threadId)).limitContinue, reason: "offline" } });
+        await expect(offer(threadId)).resolves.not.toHaveProperty("autoContinue.pending");
 
         await patchSession(threadId, { status: "ended" });
-        await expect(offer(threadId)).resolves.toMatchObject({ autoContinue: { reason: "session_ended", state: "failed" } });
-        await expect(offer(threadId)).resolves.not.toHaveProperty("autoContinue.rerun");
+        await expect(offer(threadId)).resolves.not.toHaveProperty("rerun");
     });
 
     it("keeps the wish when the computer refuses the start of a switch, and drops it when the switch goes through", async () => {

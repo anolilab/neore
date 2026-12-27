@@ -46777,6 +46777,18 @@ msgid "This chat will continue by itself at {continueTime}."
 msgstr "このチャットは {continueTime} に自動で続行します。"
 
 #: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is archived."
+msgstr "アーカイブされている間、このチャットは自動では続行されません。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is locked."
+msgstr "ロックされている間、このチャットは自動では続行されません。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: it was paused."
+msgstr "このチャットは自動では続行されません。一時停止されていました。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
 msgid "This chat will not continue by itself: the agent was already working."
 msgstr "このチャットは自動では続行されません。エージェントはすでに作業中でした。"
 

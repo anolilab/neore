@@ -46777,6 +46777,18 @@ msgid "This chat will continue by itself at {continueTime}."
 msgstr "此对话将于 {continueTime} 自动继续。"
 
 #: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is archived."
+msgstr "对话归档期间不会自动继续。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is locked."
+msgstr "对话锁定期间不会自动继续。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: it was paused."
+msgstr "此对话不会自动继续：当时已暂停。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
 msgid "This chat will not continue by itself: the agent was already working."
 msgstr "此对话不会自动继续：智能体已在工作中。"
 

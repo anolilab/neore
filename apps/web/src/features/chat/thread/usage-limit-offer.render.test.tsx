@@ -215,70 +215,121 @@ const stopped = (extra: object) => {
 };
 
 const CONTINUE = "Continue when the limit resets";
+const RERUN = { id: "rerun-p-m", text: "fix the build" };
+
+/** A wish that waits, as the backend says it: its job runs at `at`, and none may send after `expiresAt`. */
+const waiting = (at: number) => {
+    return { at, expiresAt: at + 60_000, state: "waiting" };
+};
+
+const focused = async (element: Element) => await waitFor(() => expect(element.matches(":focus")).toBe(true));
 
 describe("the offer after a usage limit", () => {
-    it("offers to continue only while the reset is ahead, and asks only on a click", async () => {
-        harness.offer = stopped({ autoContinue: { state: "available" }, resetAt: Date.now() - 1000 });
+    it("offers to continue only while the reset is ahead, then to run the prompt again", async () => {
+        harness.offer = stopped({ autoContinue: { state: "available" }, rerun: RERUN, resetAt: Date.now() - 1000 });
 
         const { unmount } = show();
 
-        await screen.findByRole("button", { name: "Switch agent" });
+        await screen.findByRole("button", { name: "Run it again" });
         expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull();
         unmount();
 
         // A faked clock that still runs, so the queries resolve.
         vi.useFakeTimers({ shouldAdvanceTime: true });
-        harness.offer = stopped({ autoContinue: { state: "available" }, resetAt: Date.now() + 60_000 });
+        harness.offer = stopped({ autoContinue: { state: "available" }, rerun: RERUN, resetAt: Date.now() + 60_000 });
         show();
         await screen.findByRole("button", { name: CONTINUE });
+        expect(screen.queryByRole("button", { name: "Run it again" })).toBeNull();
         expect(harness.continued).toEqual([]);
 
         // The reset passes with the card on screen.
         await act(async () => await vi.advanceTimersByTimeAsync(61_000));
         expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull();
+        expect(screen.getByRole("button", { name: "Run it again" })).toBeDefined();
     });
 
     it("moves the focus to the control that takes the pressed one's place", async () => {
         const resetAt = Date.now() + 60_000;
-        const available = stopped({ autoContinue: { state: "available" }, resetAt });
+        const available = stopped({ autoContinue: { state: "available" }, rerun: RERUN, resetAt });
         const user = userEvent.setup();
 
         harness.offer = available;
-        harness.after = stopped({ autoContinue: { at: resetAt, state: "waiting" }, resetAt });
+        harness.after = stopped({ autoContinue: waiting(resetAt), rerun: RERUN, resetAt });
         show();
         await user.click(await screen.findByRole("button", { name: CONTINUE }));
-
-        const cancel = await screen.findByRole("button", { name: "Cancel" });
-
-        await waitFor(() => expect(cancel.matches(":focus")).toBe(true));
+        await focused(await screen.findByRole("button", { name: "Cancel" }));
         expect(screen.getByRole("status").textContent).toBe("This chat will continue by itself at soon.");
 
         harness.after = available;
         await user.keyboard("{Enter}");
-
-        const again = await screen.findByRole("button", { name: CONTINUE });
-
-        await waitFor(() => expect(again.matches(":focus")).toBe(true));
+        await focused(await screen.findByRole("button", { name: CONTINUE }));
         expect(harness.continued).toEqual([
             ["continue", { threadId: "t1" }],
             ["cancel", { threadId: "t1" }],
         ]);
     });
 
-    it("says why the chat does not continue, and runs the stopped prompt again on a click", async () => {
-        const rerun = { id: "rerun-p-m", text: "fix the build" };
+    const past = Date.now() - 1000;
+    const stillWaiting = stopped({ autoContinue: waiting(Date.now() + 30_000), rerun: RERUN, resetAt: past });
+    // "Run it again" is on screen already, beside the Cancel.
+    const held = stopped({ autoContinue: { pending: true, reason: "archived", state: "failed" }, rerun: RERUN, resetAt: past });
+    const withPrompt = stopped({ autoContinue: { state: "available" }, rerun: RERUN, resetAt: past });
+    // The chat is archived, so nothing is left of the wish.
+    const bare = stopped({ resetAt: past });
 
-        harness.offer = stopped({ autoContinue: { reason: "offline", rerun, state: "failed" }, resetAt: Date.now() - 1000 });
+    it.each([
+        ["Run it again", "a waiting wish", stillWaiting, withPrompt],
+        ["Run it again", "a wish held up", held, withPrompt],
+        ["Switch agent", "a waiting wish", stillWaiting, bare],
+        ["Switch agent", "a wish held up", held, bare],
+    ])("keeps the focus on the card, on %s, after cancelling %s", async (name, _from, before, after) => {
+        const user = userEvent.setup();
+
+        harness.offer = before;
+        harness.after = after;
+        show();
+        await user.click(await screen.findByRole("button", { name: "Cancel" }));
+        await focused(await screen.findByRole("button", { name }));
+    });
+
+    it("says why the chat does not continue, and runs the stopped prompt again on a click", async () => {
+        harness.offer = stopped({ autoContinue: { reason: "offline", state: "failed" }, rerun: RERUN, resetAt: Date.now() - 1000 });
         show();
 
         const status = await screen.findByRole("status");
 
         expect(status.textContent).toBe("This chat will not continue by itself: the computer was not reachable.");
         expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
         expect(harness.hostSends).toEqual([]);
         await userEvent.click(screen.getByRole("button", { name: "Run it again" }));
 
         await waitFor(() => expect(harness.hostSends).toEqual([{ draftFrom: undefined, requestId: "rerun-p-m", text: "fix the build", threadId: "t1" }]));
+    });
+
+    it("keeps Cancel while the wish still stands, and says what is in its way", async () => {
+        harness.offer = stopped({ autoContinue: { pending: true, reason: "archived", state: "failed" }, resetAt: Date.now() + 60_000 });
+        show();
+
+        const status = await screen.findByRole("status");
+
+        expect(status.textContent).toBe("This chat will not continue by itself while it is archived.");
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(harness.continued).toEqual([["cancel", { threadId: "t1" }]]);
+    });
+
+    it("stops promising a time once its job can no longer send", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        harness.offer = stopped({ autoContinue: waiting(Date.now() + 60_000), rerun: RERUN, resetAt: Date.now() - 1000 });
+        show();
+        await screen.findByRole("button", { name: "Cancel" });
+
+        await act(async () => await vi.advanceTimersByTimeAsync(121_000));
+
+        expect(screen.getByRole("status").textContent).toBe("This chat will not continue by itself.");
+        expect(screen.getByRole("button", { name: "Run it again" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Cancel" })).toBeDefined();
     });
 
     it("switches only when an agent is picked, and leaves out the one that ran out", async () => {

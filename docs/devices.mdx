@@ -304,11 +304,12 @@ Once the agent is signed in, click **Approve a folder…** and then
   app. A minute after that time, your message is sent to the same agent
   once more. It is off unless you choose it, for that one stop, and you can
   cancel it until then. If the desktop app was closed and opened again, the
-  chat picks its agent up first. Nothing is sent if you have sent something
-  else or switched the agent in the meantime, if the chat is archived or
-  locked, if the agent's session has ended for another reason, or if your
-  computer cannot be reached. The reply then says so, and you can run your
-  message again yourself.
+  chat picks its agent up first. It is also dropped when you send something
+  else, switch the agent, clear the context, move the chat to a worktree or
+  continue it on another computer. Nothing is sent if the chat is archived,
+  locked or paused at that time, if the agent's session has ended for another
+  reason, or if your computer cannot be reached. The reply then says so, and
+  you can run your message again yourself.
 - Your provider decides which plans include this use, so check its terms.
 - If you add `ANTHROPIC_API_KEY` under **Environment variables** in the
   same window, Claude uses that key instead of your plan, and Anthropic

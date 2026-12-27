@@ -4929,6 +4929,13 @@
                   "nullable": false,
                   "optional": false,
                   "unique": false,
+                  "literal": "\"paused\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
                   "literal": "\"session_ended\""
                 },
                 {

@@ -47,19 +47,27 @@ type Target = { agentKey: string; folderId: string; hostId: Id<"devices">; kind:
 /** The longest wait one timer takes: a reset further off is looked at again then. */
 const MAX_TIMER_MS = 2_147_483_647;
 
-/** Why the chat does not continue by itself: the backend keeps a fixed word, worded here. */
-const ContinueFailedNote: FC<{ reason: string }> = ({ reason }) => {
+/** The button that takes the focus after a press, by what it does next: marked with `data-press`. */
+const PRESS_SELECTORS = { cancel: '[data-press="cancel"]', continue: '[data-press="continue"]' };
+
+/** Why the chat does not continue by itself: the backend keeps a fixed word, worded here. `isPending`: the wish still stands. */
+const ContinueFailedNote: FC<{ isPending: boolean; reason: string }> = ({ isPending, reason }) => {
     const { t } = useLingui();
 
     switch (reason) {
         case "archived": {
-            return t`This chat will not continue by itself: the chat was archived.`;
+            return isPending
+                ? t`This chat will not continue by itself while it is archived.`
+                : t`This chat will not continue by itself: the chat was archived.`;
         }
         case "locked": {
-            return t`This chat will not continue by itself: the chat was locked.`;
+            return isPending ? t`This chat will not continue by itself while it is locked.` : t`This chat will not continue by itself: the chat was locked.`;
         }
         case "offline": {
             return t`This chat will not continue by itself: the computer was not reachable.`;
+        }
+        case "paused": {
+            return t`This chat will not continue by itself: it was paused.`;
         }
         case "session_ended": {
             return t`This chat will not continue by itself: the agent's session has ended.`;
@@ -102,18 +110,32 @@ const OwnUsageLimitOffer: FC = () => {
     const clickIds = useRef(new Map<string, string>());
     // A press takes its own button away: the focus follows to the one that takes its place.
     const focusNext = useRef<"cancel" | "continue">(undefined);
+    const card = useRef<HTMLDivElement>(null);
     const resetAt = offer?.kind === "switch" ? offer.resetAt : undefined;
+    const expiresAt = offer?.kind === "switch" && offer.autoContinue?.state === "waiting" ? offer.autoContinue.expiresAt : undefined;
+    // What changes with time alone: the reset passing, and after it a wish whose job never came.
+    const wakeAt = resetAt !== undefined && resetAt > now ? resetAt : expiresAt;
 
-    // Continuing is offered only for a reset still ahead, so the card looks again when it passes.
     useEffect(() => {
-        if (resetAt === undefined || resetAt <= now) {
+        if (wakeAt === undefined || wakeAt <= now) {
             return undefined;
         }
 
-        const timer = setTimeout(() => setNow(Date.now()), Math.min(resetAt - Date.now(), MAX_TIMER_MS));
+        const timer = setTimeout(() => setNow(Date.now()), Math.min(wakeAt - Date.now(), MAX_TIMER_MS));
 
         return () => clearTimeout(timer);
-    }, [now, resetAt]);
+    }, [now, wakeAt]);
+
+    // After every render, not from a ref on the button: the one to take the focus may have been on screen already.
+    useEffect(() => {
+        const next = focusNext.current;
+        const button = next === undefined ? null : card.current?.querySelector<HTMLButtonElement>(PRESS_SELECTORS[next]);
+
+        if (button) {
+            focusNext.current = undefined;
+            button.focus();
+        }
+    });
 
     if (!offer || !threadId) {
         return null;
@@ -186,19 +208,16 @@ const OwnUsageLimitOffer: FC = () => {
 
     const agentName = offer.agentLabel;
     const { autoContinue } = offer;
+    // A wish whose job is past its time reads as the backend would read it on the next look.
+    const lapsed = autoContinue?.state === "waiting" && now >= autoContinue.expiresAt ? { pending: true, reason: "unavailable" } : undefined;
+    const failed = autoContinue?.state === "failed" ? autoContinue : lapsed;
+    const isWaiting = autoContinue?.state === "waiting" && lapsed === undefined;
     // Offered only for a reset still ahead; the backend judges it again.
     const canContinue = autoContinue?.state === "available" && resetAt !== undefined && resetAt > now;
+    const canCancel = isWaiting || failed?.pending === true;
+    // Once nothing more is offered or to come: the reset has passed with no wish, or the wish will not send.
+    const rerun = failed !== undefined || (autoContinue?.state === "available" && !canContinue) ? offer.rerun : undefined;
     const continueTime = autoContinue?.state === "waiting" ? i18n.date(new Date(autoContinue.at), { dateStyle: "medium", timeStyle: "short" }) : "";
-    const isNoted = autoContinue?.state === "waiting" || autoContinue?.state === "failed";
-    const rerun = autoContinue?.state === "failed" ? autoContinue.rerun : undefined;
-    const focusIfNext = (node: HTMLButtonElement | null) => {
-        if (!node || node.dataset.press !== focusNext.current) {
-            return;
-        }
-
-        focusNext.current = undefined;
-        node.focus();
-    };
     const press = (mutation: typeof continuing, next: "cancel" | "continue") => {
         focusNext.current = next;
         mutation.mutate(
@@ -225,12 +244,19 @@ const OwnUsageLimitOffer: FC = () => {
     const textModels = models.filter((model) => model.enabled && model.mode === "text" && enabledModelOf(model.id, { mode: "text" }) !== undefined);
 
     return (
-        <div className="bg-muted mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+        <div className="bg-muted mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm" ref={card}>
             <p className="min-w-0 flex-1">{t`${agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed.`}</p>
             <DropdownMenu onOpenChange={() => setNow(Date.now())}>
                 <DropdownMenuTrigger
                     render={
-                        <Button className="min-h-11" disabled={switching.isPending} type="button" variant="outline">
+                        <Button
+                            className="min-h-11"
+                            // Takes the focus after a cancel that leaves nothing else to press.
+                            data-press={canContinue || canCancel || rerun ? undefined : "continue"}
+                            disabled={switching.isPending}
+                            type="button"
+                            variant="outline"
+                        >
                             {t`Switch agent`}
                         </Button>
                     }
@@ -271,7 +297,6 @@ const OwnUsageLimitOffer: FC = () => {
                     data-press="continue"
                     disabled={continuing.isPending}
                     onClick={() => press(continuing, "cancel")}
-                    ref={focusIfNext}
                     type="button"
                     variant="outline"
                 >
@@ -279,17 +304,16 @@ const OwnUsageLimitOffer: FC = () => {
                 </Button>
             )}
             {/* Mounted before it says anything, so what it comes to say is announced. */}
-            <p className={isNoted ? "min-w-0 basis-full" : "sr-only"} role="status">
-                {autoContinue?.state === "waiting" && t`This chat will continue by itself at ${continueTime}.`}
-                {autoContinue?.state === "failed" && <ContinueFailedNote reason={autoContinue.reason} />}
+            <p className={isWaiting || failed ? "min-w-0 basis-full" : "sr-only"} role="status">
+                {isWaiting && t`This chat will continue by itself at ${continueTime}.`}
+                {failed && <ContinueFailedNote isPending={failed.pending === true} reason={failed.reason} />}
             </p>
-            {autoContinue?.state === "waiting" && (
+            {canCancel && (
                 <Button
                     className="min-h-11"
                     data-press="cancel"
                     disabled={cancelling.isPending}
                     onClick={() => press(cancelling, "continue")}
-                    ref={focusIfNext}
                     type="button"
                     variant="ghost"
                 >
@@ -297,7 +321,14 @@ const OwnUsageLimitOffer: FC = () => {
                 </Button>
             )}
             {rerun && (
-                <Button className="min-h-11" disabled={sentId === rerun.id} onClick={() => runAgain(rerun)} type="button" variant="outline">
+                <Button
+                    className="min-h-11"
+                    data-press={canCancel ? undefined : "continue"}
+                    disabled={sentId === rerun.id}
+                    onClick={() => runAgain(rerun)}
+                    type="button"
+                    variant="outline"
+                >
                     {t`Run it again`}
                 </Button>
             )}

@@ -35,11 +35,27 @@ type Row = Doc<"messages">;
 /** A stopped prompt to be run again by the person, under the id that makes two presses one turn. */
 type Rerun = { draftFrom?: ReturnType<typeof draftFromOfMarks>; id: string; text: string };
 
-/** What the stopped chat says about continuing by itself at the reset: it can be asked for, it waits, or it sent nothing and why. */
-type AutoContinue = { at: number; state: "waiting" } | { reason: Infer<typeof vLimitContinueReason>; rerun?: Rerun; state: "failed" } | { state: "available" };
+/**
+ * What the stopped chat says about continuing by itself at the reset: it can be asked for; it waits, until `expiresAt`, after which
+ * no job may send it; or it will not send and why, `pending` while the wish still stands and can be taken back.
+ */
+type AutoContinue =
+    | { at: number; expiresAt: number; state: "waiting" }
+    | { pending?: true; reason: Infer<typeof vLimitContinueReason>; state: "failed" }
+    | { state: "available" };
 
 export type UsageLimitOffer =
-    | { agentKey: string; agentLabel: string; autoContinue?: AutoContinue; deviceId: string; folderId: string; kind: "switch"; resetAt?: number }
+    | {
+          agentKey: string;
+          agentLabel: string;
+          autoContinue?: AutoContinue;
+          deviceId: string;
+          folderId: string;
+          kind: "switch";
+          /** The stopped prompt, where sending it by hand can still go through. */
+          rerun?: Rerun;
+          resetAt?: number;
+      }
     | (Rerun & { kind: "rerun" });
 
 const ownThread = async (ctx: QueryCtx, threadId: Id<"threads">, userId: string): Promise<Doc<"threads"> | null> => {
@@ -103,13 +119,10 @@ const autoContinueOf = async (ctx: QueryCtx, stop: { reply: Row; session: Doc<"a
         marker.reason ?? (await continueBlockOf(ctx, session, thread)) ?? (ctx.now - marker.at > CONTINUE_STALE_MS ? ("unavailable" as const) : undefined);
 
     if (reason === undefined) {
-        return { at: marker.at, state: "waiting" };
+        return { at: marker.at, expiresAt: marker.at + CONTINUE_STALE_MS, state: "waiting" };
     }
 
-    // Offered where a send by hand can still go through.
-    const rerun = session.status !== "ended" || (await reopenableSession(ctx, session)) ? await rerunOf(ctx, reply, reply._id) : undefined;
-
-    return { reason, state: "failed", ...(rerun && { rerun }) };
+    return { reason, state: "failed", ...(marker.reason === undefined && { pending: true as const }) };
 };
 
 export const usageLimitOfferHandler = async (
@@ -142,6 +155,8 @@ export const usageLimitOfferHandler = async (
         }
 
         const autoContinue = await autoContinueOf(ctx, { reply: leaf, session, thread });
+        const sendable = autoContinue !== undefined && (session.status !== "ended" || (await reopenableSession(ctx, session)));
+        const rerun = sendable ? await rerunOf(ctx, leaf, leaf._id) : undefined;
 
         return {
             agentKey: session.agentKey,
@@ -151,6 +166,7 @@ export const usageLimitOfferHandler = async (
             kind: "switch",
             ...limit,
             ...(autoContinue && { autoContinue }),
+            ...(rerun && { rerun }),
         };
     }
 
@@ -176,13 +192,14 @@ const vOffer = v.union(
         autoContinue: v.optional(
             v.union(
                 v.object({ state: v.literal("available") }),
-                v.object({ at: v.number(), state: v.literal("waiting") }),
-                v.object({ reason: vLimitContinueReason, rerun: v.optional(v.object(vRerunFields)), state: v.literal("failed") }),
+                v.object({ at: v.number(), expiresAt: v.number(), state: v.literal("waiting") }),
+                v.object({ pending: v.optional(v.literal(true)), reason: vLimitContinueReason, state: v.literal("failed") }),
             ),
         ),
         deviceId: v.string(),
         folderId: v.string(),
         kind: v.literal("switch"),
+        rerun: v.optional(v.object(vRerunFields)),
         resetAt: v.optional(v.number()),
     }),
     v.object({ ...vRerunFields, kind: v.literal("rerun") }),

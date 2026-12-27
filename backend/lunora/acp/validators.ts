@@ -55,6 +55,7 @@ export const vLimitContinueReason = v.union(
     v.literal("newer_message"),
     v.literal("not_allowed"),
     v.literal("offline"),
+    v.literal("paused"),
     v.literal("session_ended"),
     v.literal("turn_running"),
     v.literal("unavailable"),

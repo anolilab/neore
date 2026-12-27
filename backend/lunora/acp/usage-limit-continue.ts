@@ -4,8 +4,8 @@
  *
  * The job sends what "Run it again" sends, through the same function (`send.ts#sendToHostFor`), and only while nothing has moved on:
  * the reply is still the newest, its session is the chat's and open (or one the app's stop ended, which the send reopens), no turn
- * runs, and the account is not closed. It sends once. A refusal that passes by itself is tried again a few times; any other is kept
- * on the session and shown. A newer turn and a switch take the wish back (`lib/limit-continue.ts`).
+ * runs, the account is not closed, and nothing of the chat is paused. It sends once. A refusal that passes by itself is tried again
+ * a few times; any other is kept on the session and shown. A newer turn and a switch take the wish back (`lib/limit-continue.ts`).
  */
 import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
@@ -15,6 +15,8 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { callerPlace } from "../auth/session-organization";
+import { pauseScopeOfThread } from "../chat/lib/pause-scope";
+import { hasOpenCallRoom } from "../devices/lib/acp-call";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { notTypedMarksOfDraftFrom } from "../lib/not-typed-text";
 import { patchById, patchRow } from "../lib/patch";
@@ -157,6 +159,11 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
         return block;
     }
 
+    // A pause of the bot or of everything starts nothing new, and nobody is pressing send here.
+    if ((await pauseScopeOfThread(ctx, thread._id, session.userId)) !== undefined) {
+        return "paused";
+    }
+
     const reply = await newestTurnRow(ctx, thread);
 
     if (!reply || (reply._id as string) !== marker.replyId) {
@@ -167,6 +174,11 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
 
     if (!prompt) {
         return "unavailable";
+    }
+
+    // Asked first: the send spends the person's send limit before the computer can answer `busy`.
+    if (!(await hasOpenCallRoom(ctx, current.deviceId, "acp_send", ctx.now))) {
+        return "later";
     }
 
     const { outcome } = await sendToHostFor(ctx, {
@@ -182,6 +194,7 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
 
     switch (outcome) {
         case "busy":
+        case "fork_pending":
         case "moving":
         case "rate_limited":
         case "session_starting": {
@@ -219,24 +232,37 @@ export const continueAfterReset = internalMutation
             return null;
         }
 
+        // Read before the send, which may open a new session for the chat.
+        const before = await sessionOfThread(ctx, session.threadId);
+        const wasNewest = before?._id === session._id;
+
         // Taken off first: the turn the send starts takes back whatever wish it finds.
         await patchRow(ctx.db, "acpSessions", session, { limitContinue: undefined });
 
         const result = await sendStoppedPrompt(ctx, session, marker);
 
-        if (result !== undefined) {
-            // The send may have opened a new session for the chat: the wish, or why it failed, is read from the newest.
-            const holder = (await sessionOfThread(ctx, session.threadId)) ?? session;
-            const tries = (marker.tries ?? 0) + 1;
+        ctx.log.event("acp.continue_after_reset", { outcome: result ?? "sent" });
 
-            if (result === "later" && tries <= LIMIT_CONTINUE_RETRIES) {
-                await scheduleContinue(ctx, holder, { ...marker, tries }, LIMIT_CONTINUE_RETRY_MS);
-            } else {
-                await patchById(ctx.db, "acpSessions", holder._id, { limitContinue: { ...marker, reason: result === "later" ? "unavailable" : result } });
-            }
+        if (result === undefined) {
+            return null;
         }
 
-        ctx.log.event("acp.continue_after_reset", { outcome: result ?? "sent" });
+        // The wish, or why it failed, stays on this job's session, or moves to the one its send just opened: never to one the chat moved to
+        // before, which may hold a newer wish.
+        const newest = wasNewest ? await sessionOfThread(ctx, session.threadId) : null;
+        const holder = newest ?? (await ctx.db.get("acpSessions", session._id));
+
+        if (!holder || (holder.limitContinue !== undefined && holder.limitContinue.token !== marker.token)) {
+            return null;
+        }
+
+        const tries = (marker.tries ?? 0) + 1;
+
+        if (result === "later" && tries <= LIMIT_CONTINUE_RETRIES) {
+            await scheduleContinue(ctx, holder, { ...marker, tries }, LIMIT_CONTINUE_RETRY_MS);
+        } else {
+            await patchById(ctx.db, "acpSessions", holder._id, { limitContinue: { ...marker, reason: result === "later" ? "unavailable" : result } });
+        }
 
         return null;
     });
