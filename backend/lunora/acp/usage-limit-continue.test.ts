@@ -324,6 +324,11 @@ describe("continuing a chat when its usage limit resets", () => {
                 ),
         ],
         ["not_allowed", async () => await run(async (ctx) => await ctx.db.patch("user", ownerId as never, { banned: true }))],
+        // The job comes long after its time.
+        [
+            "unavailable",
+            async ({ threadId }) => await patchSession(threadId, { limitContinue: { ...(await session(threadId)).limitContinue, at: Date.now() - HOUR } }),
+        ],
     ])("sends nothing and keeps why: %s", async (reason, change) => {
         const { device, threadId } = await stoppedThread();
 

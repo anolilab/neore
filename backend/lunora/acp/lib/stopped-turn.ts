@@ -23,6 +23,9 @@ const MAX_SELF_SWITCHES = 10;
 /** The furthest reset a chat may be set to continue at: a plan's longest window is a month, and the time is the computer's word. */
 const MAX_CONTINUE_WAIT_MS = 35 * 24 * 60 * 60 * 1000;
 
+/** A wish this far past its time is over: the reply shows it as failed, so a job that comes this late sends nothing. */
+export const CONTINUE_STALE_MS = 15 * 60_000;
+
 type Row = Doc<"messages">;
 
 /** `leaf`, or the row before the dividers from an agent to itself that end the path; null when none is found. */

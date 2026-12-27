@@ -26,14 +26,11 @@ import { MAX_LENGTH } from "../lib/validators";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 import { isHostRunThread } from "./lib/host-thread";
 import { reopenableSession, sessionOfThread } from "./lib/sessions";
-import { continuableResetAt, continueBlockOf, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
+import { CONTINUE_STALE_MS, continuableResetAt, continueBlockOf, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
 import { readUsageLimit } from "./lib/usage-limit";
 import { vLimitContinueReason } from "./validators";
 
 type Row = Doc<"messages">;
-
-/** A waiting wish this far past its time has no job left to run it. */
-const CONTINUE_STALE_MS = 15 * 60_000;
 
 /** A stopped prompt to be run again by the person, under the id that makes two presses one turn. */
 type Rerun = { draftFrom?: ReturnType<typeof draftFromOfMarks>; id: string; text: string };

@@ -25,7 +25,7 @@ import { isWorkerThread } from "../sub-agents/worker-thread";
 import { isHostRunThread, ownHostThread } from "./lib/host-thread";
 import { cancelLimitContinue } from "./lib/limit-continue";
 import { sessionOfThread } from "./lib/sessions";
-import { continuableResetAt, continueBlockOf, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
+import { CONTINUE_STALE_MS, continuableResetAt, continueBlockOf, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
 import { sendToHostFor } from "./send";
 import type { vLimitContinueReason } from "./validators";
 
@@ -131,6 +131,11 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
     // Nobody signs in for this send: an account suspended or closed by a directory since gets none.
     if (await isAccountClosed(ctx, session.userId)) {
         return "not_allowed";
+    }
+
+    // The reply has shown it as failed by now, so it must not send after all.
+    if (ctx.now - marker.at > CONTINUE_STALE_MS) {
+        return "unavailable";
     }
 
     const thread = await ctx.db.threads.findFirst({ where: { _id: session.threadId, userId: session.userId } });

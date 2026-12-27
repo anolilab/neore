@@ -4,9 +4,9 @@
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => {
     return {
@@ -206,6 +206,10 @@ beforeEach(() => {
     });
 });
 
+afterEach(() => {
+    vi.useRealTimers();
+});
+
 const stopped = (extra: object) => {
     return { agentKey: "claude", agentLabel: "Claude Code", deviceId: "d1", folderId: "f1", kind: "switch", ...extra };
 };
@@ -222,13 +226,16 @@ describe("the offer after a usage limit", () => {
         expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull();
         unmount();
 
-        harness.offer = stopped({ autoContinue: { state: "available" }, resetAt: Date.now() + 300 });
+        // A faked clock that still runs, so the queries resolve.
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        harness.offer = stopped({ autoContinue: { state: "available" }, resetAt: Date.now() + 60_000 });
         show();
         await screen.findByRole("button", { name: CONTINUE });
         expect(harness.continued).toEqual([]);
 
         // The reset passes with the card on screen.
-        await waitFor(() => expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull());
+        await act(async () => await vi.advanceTimersByTimeAsync(61_000));
+        expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull();
     });
 
     it("moves the focus to the control that takes the pressed one's place", async () => {
