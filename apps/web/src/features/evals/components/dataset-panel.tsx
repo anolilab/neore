@@ -9,8 +9,8 @@ import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
+import { FileArrowUpIcon, GitDiffIcon, LockIcon, LockOpenIcon, PencilSimpleIcon, PlayIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileUp, GitCompare, Lock, LockOpen, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -105,21 +105,21 @@ const DatasetPanel = ({ dataset, onDelete, onEdit }: DatasetPanelProps) => {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button aria-label={t`Edit dataset`} onClick={onEdit} size="icon" variant="ghost">
-                        <Pencil aria-hidden />
+                        <PencilSimpleIcon aria-hidden />
                     </Button>
                     <Button aria-label={t`Delete dataset`} onClick={onDelete} size="icon" variant="ghost">
-                        <Trash2 aria-hidden />
+                        <TrashIcon aria-hidden />
                     </Button>
                     <Button onClick={() => setImportOpen(true)} variant="outline">
-                        <FileUp aria-hidden />
+                        <FileArrowUpIcon aria-hidden />
                         {t`Import`}
                     </Button>
                     <Button onClick={() => setCaseDialog({ editing: null, open: true })} variant="outline">
-                        <Plus aria-hidden />
+                        <PlusIcon aria-hidden />
                         {t`Add case`}
                     </Button>
                     <Button disabled={cases.length === 0} onClick={() => setRunOpen(true)}>
-                        <Play aria-hidden />
+                        <PlayIcon aria-hidden />
                         {t`Run`}
                     </Button>
                 </div>
@@ -174,7 +174,7 @@ const DatasetPanel = ({ dataset, onDelete, onEdit }: DatasetPanelProps) => {
                                                         size="icon"
                                                         variant="ghost"
                                                     >
-                                                        <Pencil aria-hidden />
+                                                        <PencilSimpleIcon aria-hidden />
                                                     </Button>
                                                     <Button
                                                         aria-label={
@@ -189,7 +189,7 @@ const DatasetPanel = ({ dataset, onDelete, onEdit }: DatasetPanelProps) => {
                                                         size="icon"
                                                         variant="ghost"
                                                     >
-                                                        {evalCase.frozen ? <Lock aria-hidden /> : <LockOpen aria-hidden />}
+                                                        {evalCase.frozen ? <LockIcon aria-hidden /> : <LockOpenIcon aria-hidden />}
                                                     </Button>
                                                     <Button
                                                         aria-label={t`Delete case ${String(index + 1)}`}
@@ -198,7 +198,7 @@ const DatasetPanel = ({ dataset, onDelete, onEdit }: DatasetPanelProps) => {
                                                         size="icon"
                                                         variant="ghost"
                                                     >
-                                                        <Trash2 aria-hidden />
+                                                        <TrashIcon aria-hidden />
                                                     </Button>
                                                 </div>
                                             </TableCell>
@@ -218,7 +218,7 @@ const DatasetPanel = ({ dataset, onDelete, onEdit }: DatasetPanelProps) => {
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <p className="text-muted-foreground text-xs">{t`Tick two runs to compare them.`}</p>
                                 <Button disabled={!comparePair} onClick={() => setRunView({ kind: "compare" })} size="sm" variant="outline">
-                                    <GitCompare aria-hidden />
+                                    <GitDiffIcon aria-hidden />
                                     {t`Compare`}
                                 </Button>
                             </div>

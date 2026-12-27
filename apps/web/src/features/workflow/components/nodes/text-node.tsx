@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { TextTIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Label } from "@ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
@@ -7,7 +8,6 @@ import { TiptapEditorMinimal } from "@ui/components/tiptap-editor";
 import { ToggleGroup, ToggleGroupItem } from "@ui/components/toggle-group";
 import cn from "@ui/utils/cn";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Type } from "lucide-react";
 import { memo, useId, useMemo, useRef } from "react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
@@ -122,7 +122,7 @@ const TextNodeComponent = (props: NodeProps<Node<TextNodeData>>) => {
     const bareTokenCause = useMemo(() => jsonCheck?.status === "invalid" && isBareTokenCause(template), [jsonCheck, template]);
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Type className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<TextTIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <div className="space-y-1.5">
                     <Label className="text-muted-foreground text-xs" htmlFor={selectId}>

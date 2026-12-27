@@ -100,6 +100,7 @@ describe("pipeToPersistentChunks against streamText", () => {
         const toolDone = { value: false };
         const stop = new AbortController();
         const status = { current: "streaming" };
+        const toolGate = Promise.withResolvers<void>();
         const result = streamText({
             abortSignal: stop.signal,
             model: modelOf(calls),
@@ -112,9 +113,9 @@ describe("pipeToPersistentChunks against streamText", () => {
                 slow: tool({
                     description: "ignores its signal and ends after the stop",
                     execute: async () => {
-                        await new Promise((resolve) => {
-                            setTimeout(resolve, 80);
-                        });
+                        // The stop lands while the tool runs; it ends once the test has seen the stop.
+                        status.current = "done";
+                        await toolGate.promise;
                         toolDone.value = true;
 
                         return "late";
@@ -125,19 +126,17 @@ describe("pipeToPersistentChunks against streamText", () => {
         });
         const ctx = { runMutation: async () => undefined, runQuery: async () => status.current };
 
-        setTimeout(() => {
-            status.current = "done";
-        }, 20);
-
         const error = await pipeToPersistentChunks(ctx as never, "stream-1", result.fullStream, { stopPollMs: 10 }).catch((error_: unknown) => error_);
 
         expect(isStreamWriteRefused(error)).toBe(true);
 
         stop.abort();
+        toolGate.resolve();
         await result.consumeStream();
         await vi.waitFor(() => expect(toolDone.value).toBe(true));
+        // One turn of the event loop lets whatever follows the late tool result run.
         await new Promise((resolve) => {
-            setTimeout(resolve, 30);
+            setImmediate(resolve);
         });
 
         // No step finished after the abort, so the agent saves nothing into the reply the stop already ended.

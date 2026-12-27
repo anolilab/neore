@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
+import type { AgentSessionProcess } from "../device/load-agents";
 import type { AgentLinks } from "../inference/links";
 import type { SessionLink } from "../inference/session-link";
 import { isFirstPartyAgent, requireSupported } from "./agent-platform";
@@ -363,6 +364,9 @@ export class AcpManager {
 
     private readonly sessions = new Map<string, AgentSession>();
 
+    /** Lines for a thread that had no session when they came ({@link AcpManager.tellThread}), by thread id. */
+    private readonly owedNotes = new Map<string, { isForAgent: boolean; note: string }[]>();
+
     /** The root (folder and worktree) each host session works in, for the checkpoints of its turns and for judging whether a restore of a root may start. */
     private readonly roots = new WeakMap<AgentSession, CheckpointRoot>();
 
@@ -646,6 +650,10 @@ export class AcpManager {
 
                 this.sessions.set(created.id, created);
 
+                if (remote !== undefined) {
+                    this.sayOwedNotes(created, remote.threadId);
+                }
+
                 if (root !== undefined) {
                     this.roots.set(created, root);
                 }
@@ -902,6 +910,28 @@ export class AcpManager {
                 release();
             }
         };
+    }
+
+    /**
+     * Says one of the app's own lines in the thread's session ({@link AgentSession.tell}), whichever that is by now. With none (a switch or a
+     * `/clear` is between two), the next one of the thread says it.
+     */
+    public tellThread(threadId: string, note: string, options: { isForAgent: boolean }): void {
+        let live: AgentSession | undefined;
+
+        for (const session of this.sessions.values()) {
+            if (session.threadId === threadId && session.summary().status !== "ended") {
+                live = session;
+            }
+        }
+
+        if (live === undefined) {
+            this.owedNotes.set(threadId, [...(this.owedNotes.get(threadId) ?? []), { ...options, note }]);
+
+            return;
+        }
+
+        live.tell(note, options);
     }
 
     /** Stops the turn the backend named, if that session still runs it. A turn that already ended is not an error. */
@@ -1341,6 +1371,22 @@ export class AcpManager {
         return this.sendChains.size > 0;
     }
 
+    /** The sessions that run a turn on this computer, with the roots of their processes: what a load warning may name, since a Stop reaches only a turn. */
+    public busyAgentProcesses(): AgentSessionProcess[] {
+        const busy: AgentSessionProcess[] = [];
+
+        for (const session of this.sessions.values()) {
+            const { agentLabel, id, status } = session.summary();
+            const pids = session.processRoots;
+
+            if (status === "busy" && pids.length > 0) {
+                busy.push({ agentName: agentLabel, pids, sessionId: id });
+            }
+        }
+
+        return busy;
+    }
+
     public summaries(): SessionSummary[] {
         return Array.from(this.sessions.values(), (session) => session.summary());
     }
@@ -1385,6 +1431,16 @@ export class AcpManager {
     public retire(): void {
         this.refuse();
         this.killAll();
+    }
+
+    private sayOwedNotes(session: AgentSession, threadId: string): void {
+        const owed = this.owedNotes.get(threadId) ?? [];
+
+        for (const { isForAgent, note } of owed) {
+            session.tell(note, { isForAgent });
+        }
+
+        this.owedNotes.delete(threadId);
     }
 
     /** Closes every session this computer still runs for the thread. */

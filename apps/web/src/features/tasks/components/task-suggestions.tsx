@@ -2,8 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { CalendarDotsIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClockIcon } from "lucide-react";
 import type { FC, RefObject } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -235,7 +235,7 @@ const TaskSuggestionsList: FC<TaskSuggestionsProps> = ({ fallbackFocus }) => {
                             >
                                 <div className="min-w-0 flex-1 space-y-1">
                                     <p className="flex items-center gap-2 text-sm font-medium">
-                                        <CalendarClockIcon aria-hidden="true" className="text-muted-foreground h-4 w-4 shrink-0" />
+                                        <CalendarDotsIcon aria-hidden="true" className="text-muted-foreground h-4 w-4 shrink-0" />
                                         <span className="truncate">{title}</span>
                                     </p>
                                     <p

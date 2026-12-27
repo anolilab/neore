@@ -1,5 +1,5 @@
 import LucideIconByName from "@neore/ui/components/lucide-icon-by-name";
-import { Folder } from "lucide-react";
+import { FolderIcon } from "@phosphor-icons/react";
 
 import IconPlaceholder from "./icon-placeholder";
 
@@ -12,7 +12,7 @@ const ProjectIcon = ({ color, name }: { color: string; name: string }) => (
         className="size-3"
         fallback={<IconPlaceholder />}
         name={name}
-        notFound={<Folder className="size-3" style={{ color }} />}
+        notFound={<FolderIcon className="size-3" style={{ color }} />}
         style={{ color }}
     />
 );

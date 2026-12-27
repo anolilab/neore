@@ -18,28 +18,28 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@neore/ui/components/switch";
 import { Textarea } from "@neore/ui/components/textarea";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
-import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import {
-    AlertTriangle,
-    Calendar,
-    CheckCircle2,
-    ChevronDown,
-    ChevronRight,
-    Clock,
-    Copy,
-    ExternalLink,
-    Filter,
-    Globe,
-    KeyRound,
-    Loader2,
-    Pencil,
-    Play,
-    Plus,
-    Trash2,
-    X,
-    XCircle,
-    Zap,
-} from "lucide-react";
+    ArrowSquareOutIcon,
+    CalendarBlankIcon,
+    CaretDownIcon,
+    CaretRightIcon,
+    CheckCircleIcon,
+    CircleNotchIcon,
+    ClockIcon,
+    CopyIcon,
+    FunnelIcon,
+    GlobeIcon,
+    KeyIcon,
+    LightningIcon,
+    PencilSimpleIcon,
+    PlayIcon,
+    PlusIcon,
+    TrashIcon,
+    WarningIcon,
+    XCircleIcon,
+    XIcon,
+} from "@phosphor-icons/react";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useCallback, useId, useState } from "react";
 import { toast } from "sonner";
@@ -502,7 +502,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                     }
                     onClick={onSubmit}
                 >
-                    {isPending && <Loader2 aria-hidden="true" className="mr-1.5 size-4 animate-spin" />}
+                    {isPending && <CircleNotchIcon aria-hidden="true" className="mr-1.5 size-4 animate-spin" />}
                     {title}
                 </Button>
             </div>
@@ -533,19 +533,19 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
 const ExecutionStatusIcon = ({ status }: { status: string }) => {
     switch (status) {
         case "completed": {
-            return <CheckCircle2 aria-hidden="true" className="size-3 text-green-500" />;
+            return <CheckCircleIcon aria-hidden="true" className="size-3 text-green-500" />;
         }
         case "failed": {
-            return <XCircle aria-hidden="true" className="size-3 text-red-500" />;
+            return <XCircleIcon aria-hidden="true" className="size-3 text-red-500" />;
         }
         case "filtered": {
-            return <Filter aria-hidden="true" className="text-muted-foreground size-3" />;
+            return <FunnelIcon aria-hidden="true" className="text-muted-foreground size-3" />;
         }
         case "running": {
-            return <Loader2 aria-hidden="true" className="size-3 animate-spin text-blue-500" />;
+            return <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin text-blue-500" />;
         }
         default: {
-            return <Clock aria-hidden="true" className="text-muted-foreground size-3" />;
+            return <ClockIcon aria-hidden="true" className="text-muted-foreground size-3" />;
         }
     }
 };
@@ -557,7 +557,7 @@ const TriggerTypeBadge = ({ type }: { type: string }) => {
         case "event": {
             return (
                 <Badge variant="outline">
-                    <Zap aria-hidden="true" className="mr-1 size-3" />
+                    <LightningIcon aria-hidden="true" className="mr-1 size-3" />
                     {t`Event`}
                 </Badge>
             );
@@ -565,7 +565,7 @@ const TriggerTypeBadge = ({ type }: { type: string }) => {
         case "schedule": {
             return (
                 <Badge variant="outline">
-                    <Calendar aria-hidden="true" className="mr-1 size-3" />
+                    <CalendarBlankIcon aria-hidden="true" className="mr-1 size-3" />
                     {t`Schedule`}
                 </Badge>
             );
@@ -573,7 +573,7 @@ const TriggerTypeBadge = ({ type }: { type: string }) => {
         case "webhook": {
             return (
                 <Badge variant="outline">
-                    <Globe aria-hidden="true" className="mr-1 size-3" />
+                    <GlobeIcon aria-hidden="true" className="mr-1 size-3" />
                     {t`Webhook`}
                 </Badge>
             );
@@ -877,7 +877,7 @@ const TriggerSettings: FC = () => {
     if (isLoading) {
         return (
             <div className="flex items-center gap-2 py-8">
-                <Loader2 className="text-muted-foreground size-4 animate-spin" />
+                <CircleNotchIcon className="text-muted-foreground size-4 animate-spin" />
                 <span className="text-muted-foreground text-sm">{t`Loading triggers...`}</span>
             </div>
         );
@@ -915,11 +915,11 @@ const TriggerSettings: FC = () => {
                             size="sm"
                             variant="outline"
                         >
-                            <Copy aria-hidden="true" className="mr-1.5 size-3" />
+                            <CopyIcon aria-hidden="true" className="mr-1.5 size-3" />
                             {t`Copy`}
                         </Button>
                         <Button aria-label={t`Dismiss webhook secret`} onClick={() => dismissWebhookSecret(shown.id)} size="sm" variant="ghost">
-                            <X aria-hidden="true" className="size-4" />
+                            <XIcon aria-hidden="true" className="size-4" />
                         </Button>
                     </div>
                 </SettingsCard>
@@ -931,7 +931,7 @@ const TriggerSettings: FC = () => {
                 actionLabel={
                     showCreateForm ? undefined : (
                         <>
-                            <Plus aria-hidden="true" className="mr-1.5 size-4" />
+                            <PlusIcon aria-hidden="true" className="mr-1.5 size-4" />
                             {t`New Trigger`}
                         </>
                     )
@@ -990,7 +990,7 @@ const TriggerSettings: FC = () => {
                                             <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                                                 {trigger.cronExpression && (
                                                     <span className="flex items-center gap-1">
-                                                        <Clock aria-hidden="true" className="size-3" />
+                                                        <ClockIcon aria-hidden="true" className="size-3" />
                                                         {trigger.cronExpression}
                                                         {` (${trigger.timezone ?? "UTC"})`}
                                                         {trigger.timezoneMode === "follow" && ` · ${t`follows your time zone`}`}
@@ -998,7 +998,7 @@ const TriggerSettings: FC = () => {
                                                 )}
                                                 {trigger.eventSource && (
                                                     <span className="flex items-center gap-1">
-                                                        <Zap aria-hidden="true" className="size-3" />
+                                                        <LightningIcon aria-hidden="true" className="size-3" />
                                                         {describeEventSource(trigger.eventSource)}
                                                     </span>
                                                 )}
@@ -1032,7 +1032,7 @@ const TriggerSettings: FC = () => {
                                                         onClick={() => handleCopyWebhookUrl(trigger._id)}
                                                         type="button"
                                                     >
-                                                        <Copy className="size-3" />
+                                                        <CopyIcon className="size-3" />
                                                     </button>
                                                 </div>
                                             )}
@@ -1049,7 +1049,7 @@ const TriggerSettings: FC = () => {
 
                                             {trigger.lastError && (
                                                 <div className="mt-2 flex items-start gap-1.5 text-xs text-red-600 dark:text-red-400">
-                                                    <AlertTriangle aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                                                    <WarningIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
                                                     <span className="line-clamp-2">{trigger.lastError}</span>
                                                 </div>
                                             )}
@@ -1067,15 +1067,15 @@ const TriggerSettings: FC = () => {
                                                 variant="ghost"
                                             >
                                                 {testRunning === trigger._id ? (
-                                                    <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                                                    <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                                                 ) : (
-                                                    <Play aria-hidden="true" className="size-4" />
+                                                    <PlayIcon aria-hidden="true" className="size-4" />
                                                 )}
                                             </Button>
 
                                             {/* Edit */}
                                             <Button aria-label={t`Edit trigger`} onClick={() => startEditing(trigger)} size="sm" variant="ghost">
-                                                <Pencil aria-hidden="true" className="size-4" />
+                                                <PencilSimpleIcon aria-hidden="true" className="size-4" />
                                             </Button>
 
                                             {/* Enable/disable */}
@@ -1095,7 +1095,7 @@ const TriggerSettings: FC = () => {
                                                     size="sm"
                                                     variant="ghost"
                                                 >
-                                                    <KeyRound aria-hidden="true" className="size-4" />
+                                                    <KeyIcon aria-hidden="true" className="size-4" />
                                                 </Button>
                                             )}
 
@@ -1107,7 +1107,7 @@ const TriggerSettings: FC = () => {
                                                 size="sm"
                                                 variant="ghost"
                                             >
-                                                <Trash2 aria-hidden="true" className="size-4 text-red-500" />
+                                                <TrashIcon aria-hidden="true" className="size-4 text-red-500" />
                                             </Button>
                                         </div>
                                     </div>
@@ -1119,9 +1119,9 @@ const TriggerSettings: FC = () => {
                                         type="button"
                                     >
                                         {isExpanded ? (
-                                            <ChevronDown aria-hidden="true" className="size-3" />
+                                            <CaretDownIcon aria-hidden="true" className="size-3" />
                                         ) : (
-                                            <ChevronRight aria-hidden="true" className="size-3" />
+                                            <CaretRightIcon aria-hidden="true" className="size-3" />
                                         )}
                                         {t`Execution History`}
                                     </button>
@@ -1130,7 +1130,7 @@ const TriggerSettings: FC = () => {
                                         <div className="mt-2 space-y-1.5">
                                             {executionsLoading && (
                                                 <div className="flex items-center gap-2 py-2">
-                                                    <Loader2 className="text-muted-foreground size-3 animate-spin" />
+                                                    <CircleNotchIcon className="text-muted-foreground size-3 animate-spin" />
                                                     <span className="text-muted-foreground text-xs">{t`Loading...`}</span>
                                                 </div>
                                             )}
@@ -1166,7 +1166,7 @@ const TriggerSettings: FC = () => {
                                                                         className="text-primary-text flex items-center gap-0.5 hover:underline"
                                                                         href={`/chat/${exec.threadId}`}
                                                                     >
-                                                                        <ExternalLink aria-hidden="true" className="size-3" />
+                                                                        <ArrowSquareOutIcon aria-hidden="true" className="size-3" />
                                                                         {t`Chat`}
                                                                     </a>
                                                                 )}
@@ -1175,7 +1175,7 @@ const TriggerSettings: FC = () => {
                                                                         className="text-primary-text flex items-center gap-0.5 hover:underline"
                                                                         href={`/workflow/${trigger.workflow.projectId}/runs/${exec.workflowExecutionId}`}
                                                                     >
-                                                                        <ExternalLink aria-hidden="true" className="size-3" />
+                                                                        <ArrowSquareOutIcon aria-hidden="true" className="size-3" />
                                                                         {t`Workflow run`}
                                                                     </a>
                                                                 )}
@@ -1203,7 +1203,7 @@ const TriggerSettings: FC = () => {
                 ) : (
                     !showCreateForm && (
                         <div className="flex flex-col items-center justify-center py-8 text-center">
-                            <Zap aria-hidden="true" className="text-muted-foreground mb-3 size-8 opacity-40" />
+                            <LightningIcon aria-hidden="true" className="text-muted-foreground mb-3 size-8 opacity-40" />
                             <CardHeading className="text-sm font-medium">{t`No triggers yet`}</CardHeading>
                             <p className="text-muted-foreground mt-1 max-w-sm text-xs">
                                 {t`Create your first trigger to automate agent execution on a schedule or via webhooks.`}
@@ -1216,7 +1216,7 @@ const TriggerSettings: FC = () => {
             <SettingsCard title={t`How Triggers Work`}>
                 <div className="text-muted-foreground space-y-3 py-3 text-sm">
                     <div className="flex items-start gap-2">
-                        <Calendar aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                        <CalendarBlankIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                         <div>
                             <Trans>
                                 <span className="text-foreground font-medium">Schedule</span> — Run on a cron schedule (e.g., daily at 8 AM). Uses standard
@@ -1225,7 +1225,7 @@ const TriggerSettings: FC = () => {
                         </div>
                     </div>
                     <div className="flex items-start gap-2">
-                        <Globe aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                        <GlobeIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                         <div>
                             <Trans>
                                 <span className="text-foreground font-medium">Webhook</span> — Receive HTTP POST requests from external services (Stripe,

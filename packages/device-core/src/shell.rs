@@ -2131,6 +2131,14 @@ impl Terminal {
         state.exit.clone()
     }
 
+    /// The shell's pid while the command runs, for reading what its process tree uses; `None` once it has ended, when the
+    /// number may be another process's.
+    pub fn running_pid(&self) -> Option<u32> {
+        let state = self.shared.state.lock().unwrap();
+
+        (!state.reaped && state.exit.is_none()).then_some(state.pid)
+    }
+
     /// Ends the command and everything it started. Its output stays readable.
     pub fn kill(&self) {
         self.shared.state.lock().unwrap().kill = true;

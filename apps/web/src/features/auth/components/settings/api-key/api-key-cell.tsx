@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import cn from "@neore/ui/utils/cn";
-import { KeyRoundIcon } from "lucide-react";
+import { KeyIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -65,7 +65,7 @@ const APIKeyCell = ({ apiKey, className, classNames, refetch }: APIKeyCellProper
         <>
             <Card className={cn("surface-row-card rounded-none flex-row items-center gap-3 truncate px-0 py-3", className, classNames?.cell)}>
                 <span aria-hidden="true" className="surface-well grid size-[30px] shrink-0 place-items-center rounded-lg">
-                    <KeyRoundIcon className={cn("text-muted-foreground size-4", classNames?.icon)} />
+                    <KeyIcon className={cn("text-muted-foreground size-4", classNames?.icon)} />
                 </span>
 
                 <div className="flex flex-col truncate">

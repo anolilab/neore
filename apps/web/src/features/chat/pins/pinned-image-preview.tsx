@@ -8,7 +8,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { imageOrdinals } from "@neore/chat-ui/utils/image-ordinals";
 import { originsOf } from "@neore/ui/hooks/use-fetchable-origins";
-import { ImageIcon } from "lucide-react";
+import { ImageIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useChatMessages } from "@/features/chat/core/context/chat-context-hooks";

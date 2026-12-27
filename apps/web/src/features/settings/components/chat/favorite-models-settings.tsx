@@ -6,7 +6,7 @@ import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Sortable, SortableContent, SortableItem, SortableItemHandle, SortableOverlay } from "@neore/ui/components/ui/sortable";
-import { GripVertical } from "lucide-react";
+import { DotsSixVerticalIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useMemo, useState } from "react";
 
@@ -146,7 +146,7 @@ const FavoriteModelsSettings: FC = () => {
                                             size="icon"
                                             variant="ghost"
                                         >
-                                            <GripVertical aria-hidden="true" />
+                                            <DotsSixVerticalIcon aria-hidden="true" />
                                         </Button>
                                     }
                                 />

@@ -9,15 +9,15 @@ import { internal } from "../../_generated/internal";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { EXA_API_KEY, FIRECRAWL_API_KEY } from "../../env";
+import { readHtmlPage } from "../../lib/html-page";
 import { checkRateLimit } from "../../lib/rate-limiter";
 import toonEncodeOutput from "./toon-encode";
-import { fetchWithTimeout, formatError, truncateText, withRetry } from "./utilities";
+import { fetchWithTimeout, formatError, readPageText, truncateText, withRetry } from "./utilities";
+
+/** The time one page has to answer, its body included. */
+const PAGE_TIMEOUT_MS = 30_000;
 
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-const TITLE_TAG_RE = /<title[^>]*>([^<]+)<\/title>/i;
-const META_DESCRIPTION_RE = /<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i;
-const META_DESCRIPTION_RE_2 = /<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']+)["']/i;
-const PATTERN_RE = /<body[^>]*>([\s\S]*?)<\/body>/i;
 
 export interface RetrievedContent {
     author?: string;
@@ -25,6 +25,8 @@ export interface RetrievedContent {
     description?: string;
     images?: string[];
     language?: string;
+    /** Set when the end of the page was not read. */
+    note?: string;
     publishedDate?: string;
     title: string;
     type: "article" | "video" | "social" | "other";
@@ -245,13 +247,19 @@ const retrieveWithFetch = async (url: string): Promise<RetrievedContent | null> 
         return null;
     }
 
+    const startedAt = Date.now();
+
     try {
-        const response = await fetchWithTimeout(url, {
-            headers: {
-                Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "User-Agent": "Mozilla/5.0 (compatible; NeoreBot/1.0)",
+        const response = await fetchWithTimeout(
+            url,
+            {
+                headers: {
+                    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "User-Agent": "Mozilla/5.0 (compatible; NeoreBot/1.0)",
+                },
             },
-        });
+            PAGE_TIMEOUT_MS,
+        );
 
         if (!response.ok) {
             // Cancel the body we are about to discard — an unread response
@@ -272,27 +280,15 @@ const retrieveWithFetch = async (url: string): Promise<RetrievedContent | null> 
             return null;
         }
 
-        const html = await response.text();
+        const { note, text: html } = await readPageText(response, startedAt, PAGE_TIMEOUT_MS);
 
-        // Simple HTML parsing
-        const titleMatch = html.match(TITLE_TAG_RE);
-        const descMatch = html.match(META_DESCRIPTION_RE);
-        const ogDescMatch = html.match(META_DESCRIPTION_RE_2);
-
-        // Extract text content (basic approach)
-        const bodyMatch = html.match(PATTERN_RE);
-        let content = bodyMatch?.[1] ?? html;
-
-        // Remove scripts and styles
-        content = content.replaceAll(/<script[^>]*>[\s\S]*?<\/script>/gi, "");
-        content = content.replaceAll(/<style[^>]*>[\s\S]*?<\/style>/gi, "");
-        content = content.replaceAll(/<[^<>]*>/g, " ");
-        content = content.replaceAll(/\s+/g, " ").trim();
+        const page = readHtmlPage(html);
 
         return {
-            content: truncateText(content, 10_000),
-            description: ogDescMatch?.[1] ?? descMatch?.[1],
-            title: titleMatch?.[1]?.trim() ?? url,
+            content: truncateText(page.text, 10_000),
+            description: page.description,
+            ...(note && { note }),
+            title: page.title ?? url,
             type: detectContentType(url),
             url,
         };

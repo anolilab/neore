@@ -2,8 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { ArrowCounterClockwiseIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDownIcon, RotateCcwIcon } from "lucide-react";
 import type { FC } from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
@@ -101,7 +101,7 @@ const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }
                     size="sm"
                     variant="outline"
                 >
-                    <RotateCcwIcon aria-hidden="true" className="mr-2 h-3 w-3" />
+                    <ArrowCounterClockwiseIcon aria-hidden="true" className="mr-2 h-3 w-3" />
                     {isPending ? t`Bringing back…` : t`Bring back`}
                 </Button>
             )}
@@ -343,7 +343,7 @@ const RetiredMemories: FC<RetiredMemoriesProps> = ({ onBroughtBack, readCount })
                 variant="ghost"
             >
                 {t`Retired memories`}
-                <ChevronDownIcon aria-hidden="true" className={open ? "h-4 w-4 rotate-180" : "h-4 w-4"} />
+                <CaretDownIcon aria-hidden="true" className={open ? "h-4 w-4 rotate-180" : "h-4 w-4"} />
             </Button>
             <span className="sr-only" role="status">
                 {announcement}

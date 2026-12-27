@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import app from "./index";
 import { signIn } from "./login";
+import { INTERCEPTION_MS } from "./request-guard";
 import { SessionLock } from "./session-lock";
 
 /** The fake binding's RPCs, which the real launcher calls: `launch` to start a browser, `connectSession` to reconnect. */
@@ -138,7 +139,9 @@ interface Body {
     origin?: string;
     password?: string;
     reconnectOnly?: boolean;
+    selector?: string;
     sessionId?: string;
+    sites?: { allow?: string[]; block?: string[] };
     url?: string;
     username?: string;
 }
@@ -281,6 +284,39 @@ describe("POST /login", () => {
         expect(connectedAnswer.status).toBe(500);
         await expect(connectedAnswer.json()).resolves.not.toHaveProperty("sessionClosed");
         expect(connectedClose).not.toHaveBeenCalled();
+    });
+
+    it("answers a browser that takes no interception, while the call has lists, as a sign-in that typed nothing, and leaves the caller's browser open", async () => {
+        const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+        const { env, pending } = binding();
+        const close = vi.fn(async () => undefined);
+        const page = {
+            context: () => {
+                return { route: async () => undefined };
+            },
+            setDefaultTimeout: () => undefined,
+            url: () => "about:blank",
+        };
+        const browser = {
+            close,
+            contexts: () => [{ pages: () => [page] }],
+            newBrowserCDPSession: async () => {
+                throw new Error("Not allowed");
+            },
+            sessionId: () => "kept",
+        };
+        const answer = post(env, "/login", { ...LOGIN, budgetMs: 20_000, sessionId: "kept", sites: { block: ["ads.example"] } });
+
+        await vi.advanceTimersByTimeAsync(0);
+        pending[0]?.(browser);
+
+        const response = await answer;
+
+        expect(response.status).toBe(403);
+        expect(response.headers.get("x-browser-action")).toBe("not-run");
+        await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("could not be held"), sessionId: "kept", success: false });
+        expect(close).not.toHaveBeenCalled();
+        logged.mockRestore();
     });
 
     it("says the caller's session is closed when its reconnect failed and the browser launched instead cannot be set up", async () => {
@@ -641,7 +677,9 @@ describe("the session hold every isolate shares", () => {
         const page = {
             context: () => context,
             evaluate: async () => evaluating.promise,
+            frames: () => [],
             setDefaultTimeout: () => undefined,
+            url: () => "https://example.com/",
         };
         const answer = post(env, "/action", { action: "extract", sessionId: "lost" });
 
@@ -691,6 +729,7 @@ describe("the session hold every isolate shares", () => {
             evaluate: async () => {
                 return { height: 844, width: 390 };
             },
+            frames: () => [],
             screenshot: vi.fn(async () => new Uint8Array([1, 2, 3])),
             setDefaultTimeout: () => undefined,
             title: async () => "A page",
@@ -713,6 +752,53 @@ describe("the session hold every isolate shares", () => {
             viewport: { height: 844, width: 390 },
         });
         expect(page.screenshot).toHaveBeenCalledWith(expect.objectContaining({ fullPage: false }));
+    });
+
+    it("takes a person's frame of the page without guarding the browser: no interception, route or worker stop for a read that navigates nowhere", async () => {
+        const { env, pending } = binding();
+        const route = vi.fn(async () => undefined);
+        const newBrowserCDPSession = vi.fn(async () => {
+            throw new Error("A read takes no session of its own");
+        });
+        const page = {
+            context: () => {
+                return { newCDPSession: newBrowserCDPSession, pages: () => [page], route };
+            },
+            evaluate: async () => {
+                return { height: 844, width: 390 };
+            },
+            frames: () => [],
+            screenshot: async () => new Uint8Array([1, 2, 3]),
+            setDefaultTimeout: () => undefined,
+            title: async () => "A page",
+            url: () => "https://example.com/",
+            viewportSize: () => null,
+        };
+        const answer = post(env, "/action", { action: "screenshot", reconnectOnly: true, sessionId: "kept", sites: { block: ["ads.example"] } });
+
+        await vi.advanceTimersByTimeAsync(0);
+        pending[0]?.({ close: async () => undefined, contexts: () => [{ pages: () => [page] }], newBrowserCDPSession, sessionId: () => "kept" });
+
+        const response = await answer;
+
+        await expect(response.json()).resolves.toMatchObject({ screenshot: "AQID", success: true });
+        expect(response.headers.get("x-browser-unguarded")).toBeNull();
+        expect(newBrowserCDPSession).not.toHaveBeenCalled();
+        expect(route).not.toHaveBeenCalled();
+    });
+
+    it.each(["click", "type", "navigate", "extract", "scroll"])("refuses a reconnect-only %s, which would run on a browser nothing guards", async (action) => {
+        const { env } = binding();
+        const response = await post(env, "/action", {
+            action,
+            reconnectOnly: true,
+            selector: "#go",
+            sessionId: "kept",
+            url: "https://example.com/",
+        });
+
+        expect(response.status).toBe(400);
+        expect(response.headers.get("x-browser-action")).toBe("not-run");
     });
 
     it("answers a failure, not a gone session, when a reconnect-only connect fails on a session the provider still lists", async () => {
@@ -742,6 +828,7 @@ describe("the session hold every isolate shares", () => {
             evaluate: async () => {
                 return { height: 844, width: 390 };
             },
+            frames: () => [],
             screenshot: vi.fn(async ({ quality }: { quality: number }) => new Uint8Array(quality === 40 ? 10 : 100)),
             setDefaultTimeout: () => undefined,
             title: async () => "A page",
@@ -768,6 +855,7 @@ describe("the session hold every isolate shares", () => {
             evaluate: async () => {
                 return { height: 844, width: 390 };
             },
+            frames: () => [],
             screenshot: vi.fn(async () => new Uint8Array(100)),
             setDefaultTimeout: () => undefined,
             title: async () => "A page",
@@ -811,6 +899,7 @@ describe("the session hold every isolate shares", () => {
             evaluate: async () => {
                 return { height: 844, width: "x" };
             },
+            frames: () => [],
             screenshot: vi.fn(async () => new Uint8Array([1, 2, 3])),
             setDefaultTimeout: () => undefined,
             title: async () => "A page",
@@ -916,5 +1005,272 @@ describe("the session hold every isolate shares", () => {
             sessionCloseUnconfirmed: true,
             success: false,
         });
+    });
+});
+
+describe("the sites a call may open", () => {
+    interface Paused {
+        frameId: string;
+        request: { url: string };
+        requestId: string;
+        resourceType: string;
+    }
+
+    interface Answer {
+        content?: string;
+        error?: string;
+        success: boolean;
+    }
+
+    interface Asked {
+        /** The frame asking: the page's own unless it says another. */
+        frameId?: string;
+        type: string;
+        url: string;
+    }
+
+    let sessions = 0;
+
+    beforeEach(() => {
+        sessions += 1;
+    });
+
+    /** A browser on `at` whose guard is asked about `requests` while the page loads or is clicked. A click opens the `windows`. */
+    const guardedBrowser = (at: string, requests: Asked[], answers: string[] = [], windows: string[] = [], framed: string[] = []) => {
+        const sessionId = `sites-${String(sessions)}`;
+        const mainFrame = { url: () => current };
+        const frames = [
+            mainFrame,
+            ...framed.map((address) => {
+                return { url: () => address };
+            }),
+        ];
+        let onPaused: ((event: Paused) => void) | undefined;
+        let current = at;
+        let tabs = ["main"];
+        const ask = () => {
+            for (const { frameId = "main", type, url } of requests) {
+                onPaused?.({ frameId, request: { url }, requestId: url, resourceType: type });
+            }
+        };
+        const context = {
+            newCDPSession: async () => {
+                return {
+                    on: () => undefined,
+                    send: async () => {
+                        return { targetInfo: { targetId: "main" } };
+                    },
+                };
+            },
+            pages: () => [page],
+            route: async () => undefined,
+        };
+        const page = {
+            click: async () => {
+                ask();
+                tabs = ["main", ...windows];
+
+                if (windows.length === 0) {
+                    current = "chrome-error://chromewebdata/";
+                }
+            },
+            context: () => context,
+            evaluate: async () => "text",
+            frames: () => frames,
+            goto: async () => {
+                ask();
+
+                throw new Error("page.goto: net::ERR_BLOCKED_BY_CLIENT at https://good.example/");
+            },
+            mainFrame: () => mainFrame,
+            setDefaultTimeout: () => undefined,
+            title: async () => "A page",
+            url: () => current,
+            waitForLoadState: async () => undefined,
+            waitForTimeout: async () => undefined,
+            waitForURL: async () => undefined,
+        };
+
+        return {
+            close: async () => undefined,
+            contexts: () => [{ pages: () => [page] }],
+            newBrowserCDPSession: async (): Promise<unknown> => {
+                return {
+                    on: (_event: string, listener: (event: Paused) => void) => {
+                        onPaused = listener;
+                    },
+                    send: async (method: string, { requestId }: { requestId?: string } = {}) => {
+                        if (requestId !== undefined) {
+                            answers.push(`${method} ${requestId}`);
+                        }
+
+                        return {
+                            targetInfos: tabs.map((targetId) => {
+                                return { targetId, type: "page", url: "https://good.example/" };
+                            }),
+                        };
+                    },
+                };
+            },
+            sessionId: () => sessionId,
+        };
+    };
+
+    const respond = async (body: Body, browser: ReturnType<typeof guardedBrowser>): Promise<Response> => {
+        const { env, pending } = binding();
+        const answer = post(env, "/action", { sessionId: browser.sessionId(), ...body });
+
+        await vi.waitFor(() => expect(pending).toHaveLength(1));
+        pending[0]?.(browser as never);
+
+        return await answer;
+    };
+
+    const send = async (body: Body, browser: ReturnType<typeof guardedBrowser>): Promise<Answer> => {
+        const response = await respond(body, browser);
+
+        return await response.json();
+    };
+
+    const sites = { allow: ["*.good.example"], block: ["ads.good.example"] };
+    const elsewhere = 'Domain "elsewhere.example" is not in your allowed domains list';
+
+    it("holds each page and frame to the lists, and every request to the private-address check, and says why a page did not open", async () => {
+        const answers: string[] = [];
+        const requests = [
+            { type: "Document", url: "https://good.example/" },
+            { type: "Image", url: "https://cdn.example/logo.png" },
+            { type: "Image", url: "http://169.254.169.254/latest" },
+            { frameId: "frame", type: "Document", url: "https://ads.good.example/" },
+            { type: "Document", url: "https://elsewhere.example/" },
+        ];
+        const answer = await send({ action: "navigate", sites, url: "https://good.example/" }, guardedBrowser("about:blank", requests, answers));
+
+        expect(answers).toStrictEqual([
+            "Fetch.continueRequest https://good.example/",
+            "Fetch.continueRequest https://cdn.example/logo.png",
+            "Fetch.failRequest http://169.254.169.254/latest",
+            "Fetch.failRequest https://ads.good.example/",
+            "Fetch.failRequest https://elsewhere.example/",
+        ]);
+        expect(answer).toMatchObject({ error: `Redirected to blocked URL: ${elsewhere}`, success: false });
+    });
+
+    it("does not take a refused frame for the reason the page itself did not load", async () => {
+        const browser = guardedBrowser("about:blank", [{ frameId: "frame", type: "Document", url: "https://elsewhere.example/" }]);
+
+        await expect(send({ action: "navigate", sites, url: "https://good.example/" }, browser)).resolves.toMatchObject({
+            error: expect.not.stringContaining("elsewhere.example"),
+            success: false,
+        });
+    });
+
+    it.each([
+        ["the page", "main", []],
+        ["a window of its own", "window", ["window"]],
+    ])("does not call a click done that led to a page that was not opened, in %s", async (_where, frameId, windows) => {
+        const browser = guardedBrowser("https://good.example/", [{ frameId, type: "Document", url: "https://elsewhere.example/" }], [], windows);
+
+        await expect(send({ action: "click", selector: "#go", sites }, browser)).resolves.toMatchObject({
+            error: expect.stringContaining(elsewhere),
+            success: false,
+        });
+    });
+
+    it("runs nothing on a page the browser moved to between two calls, and says so for the charge", async () => {
+        const browser = guardedBrowser("https://elsewhere.example/", []);
+        const refused = await respond({ action: "extract", sites }, browser);
+
+        expect(refused.status).toBe(403);
+        expect(refused.headers.get("x-browser-action")).toBe("not-run");
+        await expect(refused.json()).resolves.toMatchObject({ error: expect.stringContaining("nothing was run"), success: false });
+        // Without lists only a private address is refused there.
+        await expect(send({ action: "extract" }, browser)).resolves.toMatchObject({ content: "text", success: true });
+    });
+
+    it.each([
+        ["a blocked site", "https://ads.good.example/", "is blocked by your settings"],
+        ["a site that is not allowed", "https://elsewhere.example/", "is not in your allowed domains list"],
+        ["a private address", "http://169.254.169.254/latest", "is blocked for security reasons"],
+    ])("runs nothing on an allowed page whose frame was set to %s between two calls", async (_what, frame, reason) => {
+        const browser = guardedBrowser("https://good.example/", [], [], [], [frame, "about:blank"]);
+        const refused = await respond({ action: "screenshot", sites }, browser);
+
+        expect(refused.status).toBe(403);
+        expect(refused.headers.get("x-browser-action")).toBe("not-run");
+        await expect(refused.json()).resolves.toMatchObject({ error: expect.stringContaining(reason), success: false });
+    });
+
+    it.each([
+        ["the page", "https://elsewhere.example/", [], "is not in your allowed domains list"],
+        ["a frame of the page", "https://good.example/", ["http://169.254.169.254/latest/meta-data/"], "is blocked for security reasons"],
+        ["a frame of the page", "https://good.example/", ["https://ads.good.example/"], "is blocked by your settings"],
+    ])("shows a person no still frame when %s moved to a refused address since the last call", async (_what, at, framed, reason) => {
+        const browser = guardedBrowser(at, [], [], [], framed);
+        const refused = await respond({ action: "screenshot", reconnectOnly: true, sites }, browser);
+
+        expect(refused.status).toBe(403);
+        expect(refused.headers.get("x-browser-action")).toBe("not-run");
+        await expect(refused.json()).resolves.toMatchObject({ error: expect.stringContaining(reason), success: false });
+    });
+
+    it("runs on an allowed page whose frames are allowed too", async () => {
+        const browser = guardedBrowser("https://good.example/", [], [], [], ["https://cdn.good.example/widget", "about:blank"]);
+
+        await expect(send({ action: "extract", sites }, browser)).resolves.toMatchObject({ success: true });
+    });
+
+    it.each(["https://localhost/", "https://foo.localhost/", "https://a.b.localhost./", "https://LOCALHOST../"])(
+        "refuses this machine's own name (%s)",
+        async (url) => {
+            const { env } = binding();
+            const response = await post(env, "/action", { action: "navigate", url });
+
+            await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("is blocked for security reasons"), success: false });
+        },
+    );
+
+    it("goes on without lists in a browser that takes no interception, tells of it once, and runs nothing with them", async () => {
+        const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+        const browser = {
+            ...guardedBrowser("https://good.example/", []),
+            newBrowserCDPSession: async () => {
+                throw new Error("Not allowed: é");
+            },
+        };
+        const first = await respond({ action: "extract" }, browser);
+        const second = await respond({ action: "extract" }, browser);
+
+        await expect(first.json()).resolves.toMatchObject({ success: true });
+        expect(decodeURIComponent(first.headers.get("x-browser-unguarded") ?? "")).toBe("Error: Not allowed: é");
+        expect(second.headers.has("x-browser-unguarded")).toBe(false);
+        expect(logged).toHaveBeenCalledOnce();
+
+        const held = await respond({ action: "extract", sites }, browser);
+
+        expect(held.status).toBe(403);
+        expect(held.headers.get("x-browser-action")).toBe("not-run");
+        await expect(held.json()).resolves.toMatchObject({ error: expect.stringContaining("could not be held"), success: false });
+        logged.mockRestore();
+    });
+
+    it("does not wait for a browser that never answers the interception", async () => {
+        const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+        const browser = { ...guardedBrowser("https://good.example/", []), newBrowserCDPSession: async () => await new Promise<never>(() => {}) };
+
+        const { env, pending } = binding();
+        const answer = post(env, "/action", { action: "extract", sessionId: browser.sessionId() });
+
+        await vi.waitFor(() => expect(pending).toHaveLength(1));
+        vi.useFakeTimers();
+        pending[0]?.(browser);
+        await vi.advanceTimersByTimeAsync(INTERCEPTION_MS);
+        vi.useRealTimers();
+
+        const response = await answer;
+
+        await expect(response.json()).resolves.toMatchObject({ success: true });
+        expect(decodeURIComponent(response.headers.get("x-browser-unguarded") ?? "")).toContain("did not answer within");
+        logged.mockRestore();
     });
 });

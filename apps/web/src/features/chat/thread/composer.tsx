@@ -22,8 +22,8 @@ import type { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import cn from "@neore/ui/utils/cn";
+import { ChatCircleIcon, ImageIcon, VideoCameraIcon, WaveformIcon } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AudioLines, Image, MessageCircle, Video } from "lucide-react";
 import { AnimatePresence, domAnimation, LazyMotion, m, useReducedMotion } from "motion/react";
 import type { FC, ReactNode, RefObject } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -134,14 +134,14 @@ interface ComposerProps {
     welcomeBelow?: boolean;
 }
 
-type ComposerModeOption = { icon: typeof Image; id: ComposerMode; label: MessageDescriptor };
+type ComposerModeOption = { icon: typeof ImageIcon; id: ComposerMode; label: MessageDescriptor };
 
 // COMPOSER_MODE_OPTIONS is a non-empty array, so [0] is always defined
 const COMPOSER_MODE_OPTIONS: ComposerModeOption[] = [
-    { icon: MessageCircle, id: "text", label: msg`Chat` },
-    { icon: Image, id: "image", label: msg`Image` },
-    { icon: Video, id: "video", label: msg`Video` },
-    { icon: AudioLines, id: "audio", label: msg`Audio` },
+    { icon: ChatCircleIcon, id: "text", label: msg`Chat` },
+    { icon: ImageIcon, id: "image", label: msg`Image` },
+    { icon: VideoCameraIcon, id: "video", label: msg`Video` },
+    { icon: WaveformIcon, id: "audio", label: msg`Audio` },
 ];
 
 const isComposerMode = (value: unknown): value is ComposerMode => COMPOSER_MODE_OPTIONS.some((option) => option.id === value);

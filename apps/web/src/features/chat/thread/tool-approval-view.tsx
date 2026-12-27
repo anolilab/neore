@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { Check, Clock, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { CheckIcon, ClockIcon, ShieldCheckIcon, ShieldWarningIcon, XIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import { useId, useMemo } from "react";
 
@@ -107,7 +107,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     const content = (
         <>
             <div className="flex items-start gap-2">
-                <ShieldAlert aria-hidden="true" className={cn("text-attention mt-0.5 shrink-0", isLarge ? "size-6" : "size-4")} />
+                <ShieldWarningIcon aria-hidden="true" className={cn("text-attention mt-0.5 shrink-0", isLarge ? "size-6" : "size-4")} />
                 <div className="min-w-0 flex-1">
                     <p className={cn("font-medium", isLarge ? "text-lg" : "text-sm", UNSEEN_BLOCK.className)} dir={UNSEEN_BLOCK.dir} id={headingId}>
                         <UnseenText kind="prose" text={heading} />
@@ -155,7 +155,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                         onClick={() => onRespond("approve")}
                         size={buttonSize}
                     >
-                        <Check aria-hidden="true" />
+                        <CheckIcon aria-hidden="true" />
                         {t`Approve`}
                     </RequestButton>
                     <RequestButton
@@ -167,7 +167,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                         size={buttonSize}
                         variant="outline"
                     >
-                        <X aria-hidden="true" />
+                        <XIcon aria-hidden="true" />
                         {t`Deny`}
                     </RequestButton>
                     {canAlwaysAllow && !onceOnly && mayRemember && (
@@ -179,20 +179,20 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                             size={buttonSize}
                             variant="ghost"
                         >
-                            <ShieldCheck aria-hidden="true" />
+                            <ShieldCheckIcon aria-hidden="true" />
                             {t`Always allow`}
                         </Button>
                     )}
                     {canAllowForAPeriod && !onceOnly && mayRemember && (
                         <>
                             <Button className={touchSize} disabled={disabled} onClick={() => onRespond("hour")} size={buttonSize} variant="ghost">
-                                <Clock aria-hidden="true" />
+                                <ClockIcon aria-hidden="true" />
                                 {t`Allow for 1 hour`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}
                                 <span className="sr-only">, {tool}</span>
                             </Button>
                             <Button className={touchSize} disabled={disabled} onClick={() => onRespond("today")} size={buttonSize} variant="ghost">
-                                <Clock aria-hidden="true" />
+                                <ClockIcon aria-hidden="true" />
                                 {t`Allow for today`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}
                                 <span className="sr-only">, {tool}</span>

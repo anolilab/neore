@@ -21,8 +21,8 @@ import { Heading, HeadingSection } from "@neore/ui/components/heading";
 import { Label } from "@neore/ui/components/label";
 import { Switch } from "@neore/ui/components/switch";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
+import { CaretRightIcon, InfoIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Info } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useState } from "react";
 
@@ -204,7 +204,7 @@ const TimedAllows: FC<TimedAllowsProps> = ({ grants, isRevoking, onRevoke }) => 
 
     return (
         <SettingsCard
-            description={t`These tools run without asking until the time shown. Revoke one to be asked again from your next message.`}
+            description={t`These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name.`}
             title={t`Allowed for a limited time`}
         >
             {active.map(([key, expiresAt]) => {
@@ -263,7 +263,7 @@ const QuickCheckSetting: FC<QuickCheckProps> = ({ checked, isManaged, isSaving, 
             <div className="flex items-start justify-between gap-4 py-3">
                 <Collapsible className="min-w-0 flex-1">
                     <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-xs transition-colors">
-                        <ChevronRight aria-hidden="true" className="size-3 transition-transform group-data-[panel-open]:rotate-90" />
+                        <CaretRightIcon aria-hidden="true" className="size-3 transition-transform group-data-[panel-open]:rotate-90" />
                         {t`Details`}
                     </CollapsibleTrigger>
                     <CollapsibleContent className="space-y-2 pt-2">
@@ -445,7 +445,7 @@ const ToolPermissionsSettings: FC = () => {
     return (
         <div className="space-y-8">
             <p className="text-muted-foreground flex items-start gap-1.5 px-1 text-xs leading-normal">
-                <Info aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                <InfoIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
                 <span>{t`Auto: runs without asking. Ask: pauses for your Approve / Deny. Off: the assistant never sees the tool. Automations (triggers, messenger bots, workflows) cannot ask, so "Ask" tools are unavailable there. MCP tools default to Ask unless the server marks them read-only.`}</span>
             </p>
 

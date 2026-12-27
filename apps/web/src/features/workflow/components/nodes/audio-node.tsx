@@ -1,11 +1,11 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { SpeakerHighIcon } from "@phosphor-icons/react";
 import { Label } from "@ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 import { Textarea } from "@ui/components/textarea";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Volume2 } from "lucide-react";
 import { memo } from "react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
@@ -41,7 +41,7 @@ const AudioNodeComponent = (props: NodeProps<Node<AudioNodeData>>) => {
     };
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Volume2 className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<SpeakerHighIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <div className="space-y-1.5">
                     <Label className="text-muted-foreground text-xs" htmlFor={`${id}-text`}>

@@ -3,8 +3,8 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
+import { DownloadSimpleIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { DownloadIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef } from "react";
 
@@ -89,7 +89,7 @@ const MemoryExportButton: FC = () => {
                 }}
                 variant="outline"
             >
-                <DownloadIcon aria-hidden="true" className="mr-2 h-4 w-4" />
+                <DownloadSimpleIcon aria-hidden="true" className="mr-2 h-4 w-4" />
                 {isPending ? t`Preparing your memories…` : t`Download memories (Markdown)`}
             </Button>
             <span className="sr-only" role="status">

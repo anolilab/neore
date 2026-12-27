@@ -396,7 +396,7 @@ describe("a restore that does not finish, and undoing one", () => {
         const plan = await planOf(made, second);
 
         made.set.failWriteAfter = 2;
-        await expect(made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).rejects.toThrow();
+        await expect(made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).rejects.toThrow("the app stopped here");
         made.set.failWriteAfter = undefined;
 
         const [journal] = await made.checkpoints.interrupted(made.root);

@@ -1,8 +1,8 @@
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { useLingui } from "@lingui/react/macro";
+import { XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import cn from "@ui/utils/cn";
-import { XIcon } from "lucide-react";
 import * as React from "react";
 
 export interface SheetProps extends Omit<SheetPrimitive.Root.Props, "onOpenChange"> {

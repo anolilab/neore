@@ -11,7 +11,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { AlertCircle, RefreshCw, X } from "lucide-react";
+import { ArrowsClockwiseIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { toast } from "sonner";
 
@@ -52,7 +52,7 @@ const ChatError: FC<ChatErrorProps> = ({ className }) => {
 
     return (
         <Alert aria-live="polite" className={cn("animate-in fade-in slide-in-from-bottom-2 duration-200", className)} variant="destructive">
-            <AlertCircle className="size-4" />
+            <WarningCircleIcon className="size-4" />
             <AlertTitle>
                 <Trans>An error occurred</Trans>
             </AlertTitle>
@@ -60,7 +60,7 @@ const ChatError: FC<ChatErrorProps> = ({ className }) => {
             <AlertAction className="flex items-center gap-2">
                 {isRetryable && !isRateLimited && (
                     <Button className="h-6 gap-1.5 text-xs" onClick={handleRetry} size="sm" variant="outline">
-                        <RefreshCw className="size-3" />
+                        <ArrowsClockwiseIcon className="size-3" />
                         <Trans>Retry</Trans>
                     </Button>
                 )}
@@ -72,7 +72,7 @@ const ChatError: FC<ChatErrorProps> = ({ className }) => {
                 )}
 
                 <Button aria-label={t`Dismiss error`} className="size-6" onClick={clearError} size="icon" variant="ghost">
-                    <X className="size-3" />
+                    <XIcon className="size-3" />
                 </Button>
             </AlertAction>
         </Alert>

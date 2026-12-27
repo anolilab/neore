@@ -15,7 +15,7 @@ import { QUESTION_TEXT_ANSWER_MAX } from "@neore/backend/acp/question-limits";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Textarea } from "@neore/ui/components/textarea";
-import { Loader2, MessageCircleQuestion } from "lucide-react";
+import { ChatCircleDotsIcon, CircleNotchIcon } from "@phosphor-icons/react";
 import type { FC, FormEvent } from "react";
 import { useId, useRef, useState } from "react";
 
@@ -394,7 +394,7 @@ const HostQuestionCard: FC<HostQuestionCardProps> = ({ agent, failure, onAnswer,
         <li>
             <div aria-labelledby={headingId} className="surface-flat rounded-xl p-3" data-request-card="" role="group">
                 <div className="flex items-start gap-2">
-                    <MessageCircleQuestion aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
+                    <ChatCircleDotsIcon aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
                     <div className="min-w-0 flex-1">
                         <p className="text-muted-foreground text-xs" id={headingId}>
                             {t`${agent} has a question`}
@@ -431,7 +431,7 @@ const HostQuestionCard: FC<HostQuestionCardProps> = ({ agent, failure, onAnswer,
                     )}
                     <div className="flex flex-wrap gap-2">
                         <RequestButton answer="primary" disabled={locked} size="sm" type="submit">
-                            {send === "sending" && <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+                            {send === "sending" && <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                             {t`Send answer`}
                         </RequestButton>
                         <Button disabled={locked} onClick={onDecline} size="sm" type="button" variant="ghost">

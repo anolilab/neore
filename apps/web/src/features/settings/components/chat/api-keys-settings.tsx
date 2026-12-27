@@ -6,8 +6,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { CheckCircleIcon, EyeIcon, EyeSlashIcon, KeyIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckCircle, Eye, EyeOff, KeyRound, Trash2 } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -379,18 +379,18 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
                         <>
                             <span className="text-muted-foreground font-mono text-sm">{last4 ? `••••${last4}` : "••••••••"}</span>
                             <Button onClick={() => setShowInput(true)} size="sm" variant="ghost">
-                                <Eye aria-hidden="true" className="mr-1 h-4 w-4" />
+                                <EyeIcon aria-hidden="true" className="mr-1 h-4 w-4" />
                                 {t`Replace`}
                             </Button>
                             <Button disabled={isClearing} onClick={handleClear} size="sm" variant="ghost">
-                                <Trash2 aria-hidden="true" className="text-destructive mr-1 h-4 w-4" />
+                                <TrashIcon aria-hidden="true" className="text-destructive mr-1 h-4 w-4" />
                                 {t`Clear`}
                             </Button>
                         </>
                     )}
                     {!isSet && !showInput && (
                         <Button onClick={() => setShowInput(true)} size="sm" variant="outline">
-                            <KeyRound aria-hidden="true" className="mr-1 h-4 w-4" />
+                            <KeyIcon aria-hidden="true" className="mr-1 h-4 w-4" />
                             {t`Add Key`}
                         </Button>
                     )}
@@ -402,7 +402,7 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
                     {name}
                     {isSet && (
                         <Badge className="gap-1 text-xs" variant="secondary">
-                            <CheckCircle aria-hidden="true" className="h-3 w-3 text-green-500" />
+                            <CheckCircleIcon aria-hidden="true" className="h-3 w-3 text-green-500" />
                             {t`Configured`}
                         </Badge>
                     )}
@@ -447,7 +447,7 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
                         size="sm"
                         variant="ghost"
                     >
-                        <EyeOff aria-hidden="true" className="h-4 w-4" />
+                        <EyeSlashIcon aria-hidden="true" className="h-4 w-4" />
                     </Button>
                 </div>
             )}

@@ -1,6 +1,5 @@
-import { readFile } from "node:fs/promises";
-
 import { writeFileAtomic } from "../atomic-file";
+import { readState } from "../state-file";
 import { worktreeKey } from "./worktree-locks";
 
 /** The keys the file holds: only strings of a sane length. */
@@ -13,7 +12,8 @@ const keysOf = (parsed: unknown): string[] => {
 /**
  * The worktrees the person chose to keep ("Keep" on the card of one held back for unsaved work): the cleanup of archived and deleted chats never
  * asks about them again. Only keys of the form `<folderId>/<worktreeId>`, in one small file under the app's data folder; the file is the person's
- * word, so one that is missing, unreadable or malformed means "nothing is kept" (the cleanup then still keeps whatever holds unsaved work).
+ * word, so one that is missing or malformed means "nothing is kept" (the cleanup then still keeps whatever holds unsaved work), and one that
+ * cannot be read means that everything may be.
  */
 export class WorktreeKeeps {
     private readonly keys = new Set<string>();
@@ -24,6 +24,9 @@ export class WorktreeKeeps {
     /** The end of the queue of changes. `add` and `prune` (with their writes) run one after the other, so two writes never share the temporary file. */
     private tail: Promise<void> = Promise.resolve();
 
+    /** The file is there and could not be read: nothing is written over it. */
+    private isUnreadable = false;
+
     public constructor(
         private readonly file: string,
         private readonly log: (message: string) => void = () => {},
@@ -32,7 +35,7 @@ export class WorktreeKeeps {
     public async has(folderId: string, id: string): Promise<boolean> {
         await this.load();
 
-        return this.keys.has(worktreeKey(folderId, id));
+        return this.isUnreadable || this.keys.has(worktreeKey(folderId, id));
     }
 
     public async add(folderId: string, id: string): Promise<void> {
@@ -82,14 +85,25 @@ export class WorktreeKeeps {
 
     private async load(): Promise<void> {
         this.loading ??= (async () => {
+            let text: string | undefined;
+
             try {
-                const stored = keysOf(JSON.parse(await readFile(this.file, "utf8")));
+                text = await readState(this.file);
+            } catch (error) {
+                this.isUnreadable = true;
+                this.log(`[neore-desktop] the kept worktrees could not be read: ${error instanceof Error ? error.message : String(error)}`);
+
+                return;
+            }
+
+            try {
+                const stored = keysOf(JSON.parse(text ?? "{}"));
 
                 for (const key of stored) {
                     this.keys.add(key);
                 }
             } catch {
-                // No file yet, or one that is not ours: nothing is kept.
+                // Not ours: nothing is kept.
             }
         })();
 
@@ -97,6 +111,10 @@ export class WorktreeKeeps {
     }
 
     private async save(): Promise<void> {
+        if (this.isUnreadable) {
+            return;
+        }
+
         try {
             await writeFileAtomic(this.file, JSON.stringify({ keeps: [...this.keys].toSorted((a, b) => a.localeCompare(b)) }), { mode: 0o600 });
         } catch (error) {

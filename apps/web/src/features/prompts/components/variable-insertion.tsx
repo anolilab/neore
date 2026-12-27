@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandSeparator } from "@neore/ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/responsive-popover";
-import { Braces, Plus } from "lucide-react";
+import { BracketsCurlyIcon, PlusIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import type { PromptVariable } from "../lib/prompt-variables";
@@ -51,7 +51,7 @@ const VariableInsertion = ({ customVariables = EMPTY_CUSTOM_VARIABLES, onInsert 
             <PopoverTrigger
                 render={
                     <Button size="sm" type="button" variant="outline">
-                        <Braces className="mr-2 size-4" />
+                        <BracketsCurlyIcon className="mr-2 size-4" />
                         {t`Insert Variable`}
                     </Button>
                 }
@@ -65,7 +65,7 @@ const VariableInsertion = ({ customVariables = EMPTY_CUSTOM_VARIABLES, onInsert 
                                 <p className="text-muted-foreground mb-2 text-sm">{t`No matching variable found.`}</p>
                                 {customName.trim() && (
                                     <Button className="w-full" onClick={handleCreateCustom} size="sm" variant="secondary">
-                                        <Plus className="mr-2 size-4" />
+                                        <PlusIcon className="mr-2 size-4" />
                                         {t`Create`} <code className="mx-1">{`{{${customName.trim()}}}`}</code>
                                     </Button>
                                 )}

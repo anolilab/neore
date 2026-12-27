@@ -16,8 +16,8 @@ import {
     ComboboxValue,
 } from "@neore/ui/components/combobox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { CaretUpDownIcon, GlobeIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDownIcon, Globe, SearchIcon } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useMemo } from "react";
 
@@ -131,13 +131,13 @@ const ComposerLanguageSelector: FC = () => {
                             }
                         >
                             <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                                <Globe aria-hidden="true" className="size-3 shrink-0" />
+                                <GlobeIcon aria-hidden="true" className="size-3 shrink-0" />
                                 {/* The name carries the language, so a narrow strip shows the globe alone. */}
                                 <span className="@max-[48rem]/strip:hidden">
                                     <ComboboxValue />
                                 </span>
                             </div>
-                            <ChevronsUpDownIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-50 @max-[48rem]/strip:hidden" />
+                            <CaretUpDownIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-50 @max-[48rem]/strip:hidden" />
                         </ComboboxTrigger>
                     }
                 />
@@ -159,7 +159,7 @@ const ComposerLanguageSelector: FC = () => {
                         placeholder={t`Search languages...`}
                         showTrigger={false}
                         size="sm"
-                        startAddon={<SearchIcon className="size-3" />}
+                        startAddon={<MagnifyingGlassIcon className="size-3" />}
                     />
                 </div>
                 <ComboboxEmpty>{t`No languages found`}</ComboboxEmpty>

@@ -8,7 +8,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { FileTextIcon, XIcon } from "lucide-react";
+import { FileTextIcon, XIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import type { FC } from "react";
 import { useCallback, useState } from "react";

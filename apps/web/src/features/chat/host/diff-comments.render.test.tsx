@@ -5,7 +5,7 @@
  * count, and the one send that goes through the host composer's own path.
  */
 
-import { MAX_DRAFT_COMMENTS } from "@neore/client-runtime";
+import { MAX_DRAFT_COMMENTS, parsePatchFiles, rangeOf } from "@neore/client-runtime";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -221,6 +221,46 @@ describe("commenting on a turn's diff", () => {
         expect(second?.text).toContain("Comment 1 on src/a.ts, lines 4-5:\n```diff\n@@ -3,3 +3,4 @@\n+new line\n+another new line\n```\nWhy two lines?");
         // Nothing but the host send left the page: no procedure, no other request.
         expect(harness.calls.map(([name]) => name)).toEqual(["send", "send"]);
+    });
+
+    it("writes the message the phone app writes for the same comments, letter by letter", async () => {
+        const { add } = useDiffCommentStore.getState();
+        const lines = parsePatchFiles(PATCH)[0]?.lines ?? [];
+
+        act(() => {
+            add("thread-1", { messageId: "m1", path: "src/a.ts", range: rangeOf(lines.slice(3, 5)), text: "Use one name.\nNot two." });
+            add("thread-1", { messageId: "m1", path: "src/a.ts", range: rangeOf(lines.slice(2, 3)), text: "Why?" });
+            add("thread-1", { messageId: "m1", path: "b.md", text: "Split this file" });
+        });
+        mount(PATCH);
+        await userEvent.click(screen.getByRole("button", { name: "Send to agent" }));
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+
+        // `apps/mobile/src/chat/agent-changes/diff-comments-store.test.ts` pins the phone's message to the same text.
+        expect((harness.calls[0]?.[1] as { text: string }).text).toBe(
+            [
+                "I reviewed the changes you made and have 3 comments on the diff. Please address each one.",
+                "",
+                "Comment 1 on src/a.ts, lines 4-5:",
+                "```diff",
+                "@@ -3,3 +3,4 @@",
+                "+new line",
+                "+another new line",
+                "```",
+                "Use one name.",
+                "Not two.",
+                "",
+                "Comment 2 on src/a.ts, lines 4 (removed):",
+                "```diff",
+                "@@ -3,3 +3,4 @@",
+                "-old line",
+                "```",
+                "Why?",
+                "",
+                "Comment 3 on b.md (the whole file):",
+                "Split this file",
+            ].join("\n"),
+        );
     });
 
     it("sends a reopened review in place of the earlier message, or as a new one when the person says so", async () => {

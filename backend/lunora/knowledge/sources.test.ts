@@ -164,7 +164,10 @@ describe(fetchUrlDocument, () => {
     it("refuses an unsafe URL before any request", async () => {
         const dependencies = dependenciesWith({});
 
-        await expect(fetchUrlDocument("http://127.0.0.1/admin", dependencies)).rejects.toThrow();
+        await expect(fetchUrlDocument("http://127.0.0.1/admin", dependencies)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "Only public http(s) URLs can be added",
+        });
         expect(dependencies.fetch).not.toHaveBeenCalled();
     });
 

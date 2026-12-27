@@ -6,7 +6,7 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import { VERDICT_CAPABILITIES } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
-import { Check } from "lucide-react";
+import { CheckIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { hasQueuedSaves, reviewQueueKey } from "../lib/review-saves";
@@ -75,7 +75,7 @@ const ApproveAction = ({
     if (viewer.verdict === "approved") {
         return (
             <Badge className="ml-auto gap-1" variant="secondary">
-                <Check aria-hidden className="size-3" />
+                <CheckIcon aria-hidden className="size-3" />
                 {t`Approved by you`}
             </Badge>
         );
@@ -159,7 +159,7 @@ const ApproveAction = ({
                     size="sm"
                     variant="outline"
                 >
-                    <Check aria-hidden className="size-4" />
+                    <CheckIcon aria-hidden className="size-4" />
                     {/* The label changes under the focus: said aloud, or the second press would be a guess. */}
                     <span aria-live="polite">{label}</span>
                 </Button>

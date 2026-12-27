@@ -27,7 +27,7 @@
         "@neore/chat-ui": "workspace:*",
         "@neore/client-runtime": "workspace:*",
         "@neore/ui": "workspace:*",
-        "lucide-react": "catalog:icons",
+        "@phosphor-icons/react": "catalog:icons",
         "react": "catalog:react",
         "react-dom": "catalog:react"
     },

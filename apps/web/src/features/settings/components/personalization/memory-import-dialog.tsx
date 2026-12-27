@@ -10,8 +10,8 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
+import { CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { CopyIcon, DownloadIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -180,7 +180,7 @@ const MemoryImportDialog: FC<MemoryImportDialogProps> = ({ memoryEnabled, onEnab
             open={open}
         >
             <DialogTrigger render={<Button size="sm" variant="outline" />}>
-                <DownloadIcon aria-hidden="true" className="mr-2 h-4 w-4" />
+                <DownloadSimpleIcon aria-hidden="true" className="mr-2 h-4 w-4" />
                 {t`Bring in what another AI knows about you`}
             </DialogTrigger>
             <DialogPopup>

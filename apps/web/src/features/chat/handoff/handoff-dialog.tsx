@@ -18,8 +18,8 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { CaretRightIcon, CircleNotchIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRightIcon, Loader2Icon } from "lucide-react";
 import type { FC, ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -57,7 +57,7 @@ const Working: FC<{ children: string; hint?: string; onClose: () => void }> = ({
         <>
             <DialogPanel className="space-y-2">
                 <p aria-live="polite" className="flex items-start gap-2 text-sm" role="status">
-                    <Loader2Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                    <CircleNotchIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none" />
                     {children}
                 </p>
                 {hint !== undefined && <p className="text-muted-foreground text-sm">{hint}</p>}
@@ -164,7 +164,7 @@ const PlanList: FC<PlanProps> = ({ computer, onClose, onConfirm, plan, withoutFi
                 {ignored.length > 0 && (
                     <Collapsible>
                         <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground flex w-full items-center gap-1.5 text-start text-sm">
-                            <ChevronRightIcon
+                            <CaretRightIcon
                                 aria-hidden="true"
                                 className="size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-90 rtl:-scale-x-100"
                             />

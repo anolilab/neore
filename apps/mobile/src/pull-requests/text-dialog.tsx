@@ -12,6 +12,7 @@ export const TextDialog = ({
     error,
     isBusy,
     label,
+    maxLength,
     note,
     onCancel,
     onChange,
@@ -26,6 +27,7 @@ export const TextDialog = ({
     error: string | undefined;
     isBusy: boolean;
     label: string;
+    maxLength?: number;
     note?: string;
     onCancel: () => void;
     onChange: (body: string) => void;
@@ -53,9 +55,11 @@ export const TextDialog = ({
                             accessibilityLabel={label}
                             autoFocus
                             editable={!isBusy}
+                            maxLength={maxLength}
                             multiline
                             onChangeText={onChange}
                             placeholder={label}
+                            placeholderTextColor={COLORS.quiet}
                             style={{ borderColor: COLORS.edge, borderRadius: 8, borderWidth: 1, color: COLORS.ink, maxHeight: 200, minHeight: 88, padding: 12 }}
                             value={body}
                         />

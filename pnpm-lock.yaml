@@ -654,6 +654,9 @@ catalogs:
     '@lobehub/icons':
       specifier: 6.21.0
       version: 6.21.0
+    '@phosphor-icons/react':
+      specifier: 2.1.10
+      version: 2.1.10
     lucide-react:
       specifier: 1.94.0
       version: 1.94.0
@@ -1622,9 +1625,9 @@ importers:
       '@neore/ui':
         specifier: workspace:*
         version: link:../../packages/ui
-      lucide-react:
+      '@phosphor-icons/react':
         specifier: catalog:icons
-        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+        version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: catalog:react
         version: 19.3.1
@@ -2129,6 +2132,9 @@ importers:
       '@onboardjs/react':
         specifier: catalog:onboarding
         version: 1.0.0-rc.5(@onboardjs/core@1.0.0-rc.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@phosphor-icons/react':
+        specifier: catalog:icons
+        version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@posthog/react':
         specifier: catalog:analytics
         version: 1.11.3(@types/react@19.3.4)(posthog-js@1.467.3(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
@@ -2297,9 +2303,6 @@ importers:
       lowlight:
         specifier: catalog:tiptap
         version: 3.3.0
-      lucide-react:
-        specifier: catalog:icons
-        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       mediabunny:
         specifier: catalog:utils
         version: 1.66.8
@@ -2915,6 +2918,9 @@ importers:
       '@neore/ui':
         specifier: workspace:*
         version: link:../ui
+      '@phosphor-icons/react':
+        specifier: catalog:icons
+        version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@streamdown/cjk':
         specifier: catalog:markdown
         version: 1.0.7(@types/mdast@4.0.4)(mdast-util-to-markdown@2.2.6)(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(unified@11.0.5)
@@ -2930,9 +2936,6 @@ importers:
       date-fns:
         specifier: catalog:utils
         version: 4.4.0
-      lucide-react:
-        specifier: catalog:icons
-        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       streamdown:
         specifier: catalog:markdown
         version: 2.8.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)
@@ -3133,6 +3136,9 @@ importers:
       '@lingui/react':
         specifier: catalog:i18n
         version: 6.13.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)(react@19.3.1)
+      '@phosphor-icons/react':
+        specifier: catalog:icons
+        version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-use-controllable-state':
         specifier: catalog:ui
         version: 1.3.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -10535,6 +10541,13 @@ packages:
   '@peculiar/x509@1.14.3':
     resolution: {integrity: sha512-C2Xj8FZ0uHWeCXXqX5B4/gVFQmtSkiuOolzAgutjTfseNOHT3pUjljDZsTSxXFGgio54bCzVFqmEOUrIVk8RDA==}
     engines: {node: '>=20.0.0'}
+
+  '@phosphor-icons/react@2.1.10':
+    resolution: {integrity: sha512-vt8Tvq8GLjheAZZYa+YG/pW7HDbov8El/MANW8pOAz4eGxrwhnbfrQZq0Cp4q8zBEu8NIhHdnr+r8thnfRSNYA==}
+    engines: {node: '>=10'}
+    peerDependencies:
+      react: '>= 16.8'
+      react-dom: '>= 16.8'
 
   '@pierre/highlights@0.7.0':
     resolution: {integrity: sha512-ALiK8nPxIRwgJbQonY4xNxIpakVidT9WYsYZ55JQVlI9jGGdpWB/tvllzseU1TMQTxfmJhOT2UISFz2agL2fEw==}
@@ -33253,6 +33266,11 @@ snapshots:
       reflect-metadata: 0.2.2
       tslib: 2.9.1
       tsyringe: 4.10.0
+
+  '@phosphor-icons/react@2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@pierre/highlights@0.7.0': {}
 

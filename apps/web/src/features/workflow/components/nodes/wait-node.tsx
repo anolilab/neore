@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { MAX_WAIT_MINUTES } from "@neore/backend/workflow/wait-shape";
+import { HourglassIcon } from "@phosphor-icons/react";
 import { Input } from "@ui/components/input";
 import { Label } from "@ui/components/label";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Hourglass } from "lucide-react";
 import { memo, useState } from "react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
@@ -39,7 +39,7 @@ const WaitNodeComponent = (props: NodeProps<Node<WaitNodeData>>) => {
     const [unit, setUnit] = useState<Unit>(() => unitOf(minutes));
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Hourglass className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<HourglassIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <CompactSelect
                     items={[

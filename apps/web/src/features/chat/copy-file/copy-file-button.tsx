@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { FileActionProps } from "@neore/chat-ui/chat/file-action-context";
 import { Button } from "@neore/ui/components/button";
-import { ClipboardCopyIcon, Loader2Icon } from "lucide-react";
+import { CircleNotchIcon, ClipboardIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -65,7 +65,7 @@ const CopyFileButton: FC<FileActionProps> = ({ className, filename, showLabel = 
             type="button"
             variant="ghost"
         >
-            {isCopying ? <Loader2Icon aria-hidden="true" className="size-4 animate-spin" /> : <ClipboardCopyIcon aria-hidden="true" className="size-4" />}
+            {isCopying ? <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" /> : <ClipboardIcon aria-hidden="true" className="size-4" />}
             {showLabel && t`Copy file`}
         </Button>
     );

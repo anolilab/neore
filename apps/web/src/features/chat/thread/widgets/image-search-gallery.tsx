@@ -1,7 +1,7 @@
 "use client";
 
 import { Plural } from "@lingui/react/macro";
-import { ExternalLink } from "lucide-react";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -85,7 +85,7 @@ const ImageSearchGallery: FC<ImageSearchGalleryProps> = ({ output }) => {
                     onClick={() => setExpanded(true)}
                     type="button"
                 >
-                    <ExternalLink aria-hidden="true" className="size-3" />
+                    <ArrowSquareOutIcon aria-hidden="true" className="size-3" />
                     <Plural one="Show # more image" other="Show # more images" value={results.length - MAX_VISIBLE} />
                 </button>
             )}

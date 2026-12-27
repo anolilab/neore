@@ -16,8 +16,8 @@ import {
 import { Button } from "@neore/ui/components/button";
 import { Switch } from "@neore/ui/components/switch";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
+import { TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Trash2Icon } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useCallback, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -78,7 +78,7 @@ const ConfirmDeleteDialog: FC<ConfirmDeleteDialogProps> = ({ busy, confirmLabel,
         <AlertDialog onOpenChange={setOpen} open={open && visible}>
             {/* Base UI composes via `render`, not Radix's `asChild`. Hidden, not removed: the dialog keeps its trigger. */}
             <AlertDialogTrigger render={<Button className={TOUCH_TARGET} disabled={busy} hidden={!visible} size="sm" variant="destructive" />}>
-                <Trash2Icon aria-hidden="true" className="mr-2 h-4 w-4" />
+                <TrashIcon aria-hidden="true" className="mr-2 h-4 w-4" />
                 {triggerLabel}
             </AlertDialogTrigger>
             <AlertDialogContent>

@@ -5,8 +5,8 @@ import { Badge } from "@neore/ui/components/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@neore/ui/components/sheet";
 import cn from "@neore/ui/utils/cn";
 import { formatDate } from "@neore/ui/utils/locale-format";
+import { ArrowSquareOutIcon, SparkleIcon } from "@phosphor-icons/react";
 import DOMPurify from "dompurify";
-import { ExternalLink, Sparkles } from "lucide-react";
 import type { FC } from "react";
 
 import useChangelog from "@/features/changelog/hooks/use-changelog";
@@ -65,7 +65,7 @@ const ChangelogEntryView: FC<ChangelogEntryViewProps> = ({ entry, isUnread, onVi
                         rel="noopener noreferrer"
                         target="_blank"
                     >
-                        <ExternalLink className="size-3.5" />
+                        <ArrowSquareOutIcon className="size-3.5" />
                     </a>
                 )}
             </div>
@@ -99,7 +99,7 @@ const ChangelogPanel: FC = () => {
             <SheetContent className="flex flex-col gap-0 p-0 sm:max-w-md" showCloseButton side="right">
                 <SheetHeader className="border-b px-4 py-3">
                     <div className="flex items-center gap-2">
-                        <Sparkles className="text-primary-text size-4" strokeWidth={1.5} />
+                        <SparkleIcon className="text-primary-text size-4" />
                         <SheetTitle className="text-sm font-semibold">{t`What's New`}</SheetTitle>
                     </div>
                 </SheetHeader>

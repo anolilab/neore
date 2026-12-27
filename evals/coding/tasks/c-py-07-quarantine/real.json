@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "python",
+  "hidden": [
+    "tests/test_hidden_quarantine.py"
+  ],
+  "required": [
+    "test_a_csv_row_with_fewer_cells_than_the_header_is_rejected_for_the_missing_one",
+    "test_a_limit_that_is_not_a_whole_number_or_is_negative_is_a_settings_error",
+    "test_a_line_has_the_four_keys_in_sorted_order_and_characters_as_they_are",
+    "test_a_line_that_is_not_json_still_ends_the_run",
+    "test_a_row_that_is_no_record_is_rejected_from_a_list_source",
+    "test_a_run_from_the_command_line_prints_the_quarantined_counter",
+    "test_a_spelling_of_the_same_path_is_the_same_file",
+    "test_an_amount_that_is_not_a_number_is_rejected_with_its_field",
+    "test_an_item_that_is_not_an_object_is_rejected_too",
+    "test_at_the_limit_the_run_goes_on",
+    "test_extra_cells_of_a_csv_row_are_left_out_of_the_record_and_of_the_line",
+    "test_items_of_an_http_feed_are_rejected_too",
+    "test_lines_come_in_the_order_of_rejection_and_runs_append",
+    "test_no_summary_when_nothing_was_written_or_for_the_other_policies",
+    "test_quarantine_without_a_path_is_a_settings_error",
+    "test_rows_of_a_csv_file_are_rejected_too",
+    "test_rows_of_a_jsonl_file_are_rejected_without_ending_the_run",
+    "test_skip_leaves_out_a_row_that_is_no_record_and_counts_it",
+    "test_stop_ends_the_run_with_the_validation_error_of_such_a_row",
+    "test_stop_with_the_quarantine_policy_off_writes_no_file",
+    "test_the_command_line_reports_the_limit_with_exit_code_1_and_no_counters",
+    "test_the_config_document_and_the_sample_name_the_limit_and_the_flag",
+    "test_the_counter_is_there_with_zero_when_nothing_was_rejected",
+    "test_the_documents_describe_the_new_setting",
+    "test_the_file_may_not_be_the_sink_or_the_source",
+    "test_the_flag_turns_the_policy_on_and_wins_over_the_settings_and_the_environment",
+    "test_the_limit_ends_the_run_when_more_records_were_rejected",
+    "test_the_limit_is_ignored_by_the_other_policies_and_zero_means_none",
+    "test_the_lines_are_on_disk_when_the_run_ends_with_an_error",
+    "test_the_other_policies_do_not_need_the_path",
+    "test_the_other_policies_have_no_such_counter",
+    "test_the_path_is_read_like_every_other_setting",
+    "test_the_policy_names_all_three_values_when_it_is_wrong",
+    "test_the_summary_on_the_standard_error_counts_and_names_the_file"
+  ],
+  "minPassed": 92,
+  "pythonPaths": [
+    "vendor"
+  ]
+}

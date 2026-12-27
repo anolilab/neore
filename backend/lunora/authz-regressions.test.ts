@@ -882,9 +882,11 @@ describe("remaining low findings", () => {
             return ids;
         });
 
-        await expect(as(STRANGER).mutation(procedureAt("prompts_functions", "duplicatePrompt"), { promptId: promptIds[0] } as never)).rejects.toThrow(
-            QUOTA_ERROR,
-        );
+        const refused = as(STRANGER).mutation(procedureAt("prompts_functions", "duplicatePrompt"), { promptId: promptIds[0] } as never);
+
+        await expect(refused).rejects.toThrow(QUOTA_ERROR);
+        // The web app shows its upgrade prompt for this `data.code` and for nothing else.
+        await expect(refused).rejects.toMatchObject({ data: { code: "PROMPT_LIMIT_REACHED" } });
     });
 
     it("a page invite dies with its creator's admin grant", async () => {

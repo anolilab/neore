@@ -3,6 +3,7 @@ import { I18nProvider } from "@lingui/react";
 import { LunoraClient } from "@lunora/client";
 import { connectLiveQueries, createQueryClient, installBearer } from "@neore/client-runtime";
 import { DirectionProvider } from "@neore/ui/components/direction";
+import IconDefaults from "@neore/ui/components/icon-defaults";
 import { Toaster } from "@neore/ui/components/sonner";
 import { TooltipProvider } from "@neore/ui/components/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -191,20 +192,22 @@ export const AppProviders = ({ children, connection, direction, featureFlags, pe
         <PostHogClientContext value={posthog}>
             <I18nProvider i18n={storyI18n}>
                 <DirectionProvider direction={direction}>
-                    <QueryClientProvider client={clients.queryClient}>
-                        <CRPCProvider client={clients.lunoraClient} queryClient={clients.queryClient}>
-                            <AuthQueryProvider>
-                                <AuthUIProviderTanstack authClient={authClient} navigate={noop} persistClient={false} replace={noop}>
-                                    <ThemeProvider attribute="class" forcedTheme={theme}>
-                                        <TooltipProvider>
-                                            <ConnectionProvider>{children}</ConnectionProvider>
-                                            <Toaster />
-                                        </TooltipProvider>
-                                    </ThemeProvider>
-                                </AuthUIProviderTanstack>
-                            </AuthQueryProvider>
-                        </CRPCProvider>
-                    </QueryClientProvider>
+                    <IconDefaults>
+                        <QueryClientProvider client={clients.queryClient}>
+                            <CRPCProvider client={clients.lunoraClient} queryClient={clients.queryClient}>
+                                <AuthQueryProvider>
+                                    <AuthUIProviderTanstack authClient={authClient} navigate={noop} persistClient={false} replace={noop}>
+                                        <ThemeProvider attribute="class" forcedTheme={theme}>
+                                            <TooltipProvider>
+                                                <ConnectionProvider>{children}</ConnectionProvider>
+                                                <Toaster />
+                                            </TooltipProvider>
+                                        </ThemeProvider>
+                                    </AuthUIProviderTanstack>
+                                </AuthQueryProvider>
+                            </CRPCProvider>
+                        </QueryClientProvider>
+                    </IconDefaults>
                 </DirectionProvider>
             </I18nProvider>
         </PostHogClientContext>

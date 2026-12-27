@@ -392,6 +392,20 @@ describe("message list text size hook", () => {
     });
 });
 
+describe("a coding agent's reply with a stop reason", () => {
+    it("shows the reason in the thread, as the failed reply has no error box of its own", () => {
+        harness.messages = [
+            makeMessage(0, "do it"),
+            { ...makeMessage(1, ""), error: "The agent declined to go on with this message.", hostStop: "refusal", parts: [], status: "failed" } as UIMessage,
+        ];
+        harness.actions = { copyMessage: () => {}, reloadMessage: () => {} };
+
+        mountInto();
+
+        expect(screen.getByText("The agent declined to go on with this message.")).toBeTruthy();
+    });
+});
+
 describe("a jump to a message", () => {
     afterEach(() => {
         harness.threadId = "thread-1";

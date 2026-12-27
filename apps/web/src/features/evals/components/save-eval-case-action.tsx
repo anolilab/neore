@@ -9,9 +9,9 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { FlaskIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { FlaskConical } from "lucide-react";
 import type { FC } from "react";
 import { use, useId, useState } from "react";
 import { toast } from "sonner";
@@ -161,7 +161,7 @@ const SaveEvalCaseAction: FC<{ message: UIMessage }> = ({ message }) => {
     return (
         <>
             <MessageAction onClick={() => setOpen(true)} tooltip={t`Save as eval case`}>
-                <FlaskConical aria-hidden className="size-4" />
+                <FlaskIcon aria-hidden className="size-4" />
             </MessageAction>
             <Dialog onOpenChange={setOpen} open={open}>
                 {open && <SaveEvalCaseBody message={message} onClose={() => setOpen(false)} />}

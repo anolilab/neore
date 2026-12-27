@@ -4,9 +4,9 @@ import { useLingui } from "@lingui/react/macro";
 import { isCustomModelId } from "@neore/ai/models";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { RepeatIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Repeat } from "lucide-react";
 import type { FC } from "react";
 import { useEffect } from "react";
 
@@ -71,7 +71,7 @@ const ComposerGoal: FC<ComposerGoalProps> = ({ disabled }) => {
                         onClick={() => setEnabled(!enabled)}
                         variant="ghost"
                     >
-                        <Repeat aria-hidden="true" className="size-3 shrink-0" />
+                        <RepeatIcon aria-hidden="true" className="size-3 shrink-0" />
                         <span className={clsx(!enabled && "@max-[40rem]/strip:sr-only")}>{t`Until done`}</span>
                     </Button>
                 }

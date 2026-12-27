@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { ImageOff } from "lucide-react";
+import { ImageBrokenIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
@@ -25,7 +25,7 @@ const LocalComposerNotice: FC<{ attachments: ReadonlyArray<{ type: string }> }> 
 
     return (
         <p className="text-attention mx-2 mt-2 flex items-start gap-2 text-xs" role="status">
-            <ImageOff aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+            <ImageBrokenIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             {hasOtherFiles
                 ? t`Local models take text and images only. Remove the other files to send.`
                 : t`${modelId} cannot read images. Remove them, or pick a model that can.`}

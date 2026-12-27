@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
-import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
 import { showError } from "@/lib/toast";
@@ -49,7 +49,7 @@ const ValueView = ({ heading: Heading, label, value }: { heading: "h2" | "h3"; l
             <div className="flex items-center justify-between">
                 <Heading className="text-muted-foreground text-xs font-medium">{label}</Heading>
                 <Button aria-label={t`Copy ${label}`} className="size-7" onClick={copy} size="icon" variant="ghost">
-                    {isCopied ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
+                    {isCopied ? <CheckIcon aria-hidden="true" className="size-3.5" /> : <CopyIcon aria-hidden="true" className="size-3.5" />}
                 </Button>
             </div>
             {media?.kind === "image" && <img alt={label} className="max-h-64 rounded-lg object-contain" src={media.url} />}

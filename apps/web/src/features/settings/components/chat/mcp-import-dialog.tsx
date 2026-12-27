@@ -9,8 +9,8 @@ import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, Dia
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
+import { DownloadSimpleIcon } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { DownloadIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -284,7 +284,7 @@ const McpImportDialog: FC<McpImportDialogProps> = ({ servers }) => {
     return (
         <>
             <Button onClick={() => setOpen(true)} size="sm" variant="outline">
-                <DownloadIcon aria-hidden="true" className="mr-2 size-4" />
+                <DownloadSimpleIcon aria-hidden="true" className="mr-2 size-4" />
                 {t`Import from other agents`}
             </Button>
             <Dialog onOpenChange={changeOpen} open={open}>

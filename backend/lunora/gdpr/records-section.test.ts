@@ -13,6 +13,10 @@ import {
     collectTeamMembershipsForExport,
 } from "../auth/gdpr";
 import { browserExportPrefix } from "../browser/export-pages";
+import { collectChatImportJobsForExport } from "../chat-import/gdpr";
+import { collectMemoryCleanupsForExport } from "../memory/gdpr";
+import { collectMessengerResetsForExport } from "../messenger/gdpr";
+import { collectSkillInvocationsForExport } from "../skills/gdpr";
 import { collectPageInvitesAcceptedForExport, collectPageInvitesSentForExport } from "../pages/gdpr";
 import { collectThreadVariablesForExport, collectUserVariableDefaultsForExport } from "../prompts/gdpr";
 import schema from "../schema";
@@ -31,10 +35,14 @@ const RUN = "request-1:instance-1";
 
 const COLLECTORS: Record<string, unknown> = {
     collectApiKeysForExport,
+    collectChatImportJobsForExport,
+    collectMemoryCleanupsForExport,
+    collectMessengerResetsForExport,
     collectOrganizationInvitationsForExport,
     collectPageInvitesAcceptedForExport,
     collectPageInvitesSentForExport,
     collectSignUpInvitationsForExport,
+    collectSkillInvocationsForExport,
     collectSystemPromptPresetsForExport,
     collectTeamMembershipsForExport,
     collectThreadVariablesForExport,
@@ -286,11 +294,11 @@ describe("storing a section", () => {
 
 describe("the identity sections", () => {
     /** The person's account, with an address as a person types one: the invitations are matched on it trimmed and in lower case. */
-    const insertAccount = async (): Promise<void> => {
+    const insertAccount = async (emailVerified = true): Promise<void> => {
         await harness.run(async (ctx: any) => {
             await ctx.db.insert(
                 "user",
-                { _id: USER, createdAt: 1, email: " Dana@Example.com ", emailVerified: true, name: "Dana", updatedAt: 1 },
+                { _id: USER, createdAt: 1, email: " Dana@Example.com ", emailVerified, name: "Dana", updatedAt: 1 },
                 { allowExplicitId: true },
             );
         });
@@ -440,6 +448,25 @@ describe("the identity sections", () => {
         }
     });
 
+    it("stores no invitation for an account whose address was never confirmed, whoever it was sent to", async () => {
+        await insertAccount(false);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("invitation", {
+                createdAt: 1,
+                email: "dana@example.com",
+                expiresAt: 9,
+                inviterId: "x",
+                organizationId: "org-1",
+                role: "admin",
+                status: "pending",
+            });
+            await ctx.db.insert("signUpInvitation", { createdAt: 1, email: "dana@example.com", expiresAt: 9, invitedBy: "x", tokenHash: "TOKEN-SENTINEL" });
+        });
+
+        await expect(store("organizationInvitations")).resolves.toStrictEqual({ stored: false });
+        await expect(store("signUpInvitations")).resolves.toStrictEqual({ stored: false });
+    });
+
     it("stores nothing for an account with no address, and for one that does not exist", async () => {
         await harness.run(async (ctx: any) => {
             await ctx.db.insert("invitation", { createdAt: 1, email: "", expiresAt: 9, inviterId: "x", organizationId: "org-1", status: "pending" });
@@ -521,5 +548,146 @@ describe("the identity sections", () => {
                 expect(text(section)).not.toContain(sentinel);
             }
         }
+    });
+});
+
+describe("the run-log sections", () => {
+    const text = (section: RecordSection): string => objects.get(keyOf(section)) ?? "";
+    const SKILL = "skill-1";
+
+    it("stores the person's chat-import runs, every one of more than a page, without the stored file's key or the run id, and cuts a very long error", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 14; index += 1) {
+                await ctx.db.insert("chatImportJobs", {
+                    createdAt: index,
+                    errorMessage: index === 0 ? "e".repeat(20_000) : undefined,
+                    importedConversations: index,
+                    provider: "chatgpt",
+                    r2Key: "R2-KEY-SENTINEL",
+                    runId: "RUN-ID-SENTINEL",
+                    status: "completed",
+                    totalConversations: 20,
+                    userId: USER,
+                });
+            }
+
+            await ctx.db.insert("chatImportJobs", {
+                createdAt: 1,
+                importedConversations: 1,
+                provider: "claude",
+                status: "failed",
+                totalConversations: 1,
+                userId: OTHER,
+            });
+        });
+
+        await expect(store("chatImportJobs")).resolves.toStrictEqual({ stored: true });
+
+        const { cut, rows } = stored("chatImportJobs");
+
+        expect(cut).toBe(false);
+        expect(rows).toHaveLength(14);
+        expect(new Set(rows.map((row) => row["id"])).size).toBe(14);
+        expect(rows.every((row) => row["provider"] === "chatgpt")).toBe(true);
+        expect(rows.filter((row) => row["truncated"] !== undefined)).toHaveLength(1);
+        expect(String(rows.find((row) => row["truncated"] !== undefined)?.["errorMessage"]).length).toBeLessThan(5000);
+
+        for (const row of rows) {
+            expect(
+                Object.keys(row).every((key) =>
+                    ["createdAt", "errorMessage", "id", "importedConversations", "provider", "status", "totalConversations", "truncated"].includes(key),
+                ),
+            ).toBe(true);
+        }
+
+        for (const sentinel of ["R2-KEY-SENTINEL", "RUN-ID-SENTINEL", USER, OTHER]) {
+            expect(text("chatImportJobs")).not.toContain(sentinel);
+        }
+    });
+
+    it("stores the person's pending memory clean-ups without the memory, vector or ids they name, and no one else's", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 14; index += 1) {
+                await ctx.db.insert("memoryCleanups", {
+                    attempts: index,
+                    dueAt: 10 + index,
+                    embeddingId: "EMBEDDING-SENTINEL",
+                    ids: ["IDS-SENTINEL"],
+                    kind: "digests",
+                    memoryId: "MEMORY-SENTINEL",
+                    userId: USER,
+                });
+            }
+
+            await ctx.db.insert("memoryCleanups", { dueAt: 1, kind: "vector", memoryId: "OTHER-MEMORY-SENTINEL", userId: OTHER });
+        });
+
+        await expect(store("memoryCleanups")).resolves.toStrictEqual({ stored: true });
+
+        const { rows } = stored("memoryCleanups");
+
+        expect(rows).toHaveLength(14);
+        expect(rows[0]).toMatchObject({ kind: "digests" });
+
+        for (const sentinel of ["EMBEDDING-SENTINEL", "IDS-SENTINEL", "MEMORY-SENTINEL", USER]) {
+            expect(text("memoryCleanups")).not.toContain(sentinel);
+        }
+    });
+
+    it("stores the person's messenger connections still being detached, and no one else's", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 14; index += 1) {
+                await ctx.db.insert("messengerClearings", { attemptedAt: index, connectionId: `connection-${String(index)}`, userId: USER });
+            }
+
+            await ctx.db.insert("messengerClearings", { attemptedAt: 1, connectionId: "OTHER-CONNECTION-SENTINEL", userId: OTHER });
+        });
+
+        await expect(store("messengerResets")).resolves.toStrictEqual({ stored: true });
+
+        const { rows } = stored("messengerResets");
+
+        expect(rows).toHaveLength(14);
+        expect(rows.map((row) => String(row["connectionId"])).toSorted(byText)).toStrictEqual(
+            Array.from({ length: 14 }, (_unused, index) => `connection-${String(index)}`).toSorted(byText),
+        );
+        expect(text("messengerResets")).not.toContain("OTHER-CONNECTION-SENTINEL");
+    });
+
+    it("stores the log of skills run in the person's chats, parameters whole while they fit and left out, and said so, when they do not", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 14; index += 1) {
+                await ctx.db.insert("skillInvocations", {
+                    createdAt: index,
+                    parameters: index === 0 ? { text: "p".repeat(100_000) } : { topic: `topic-${String(index)}` },
+                    skillId: SKILL,
+                    status: "success",
+                    threadId: `thread-${String(index)}`,
+                    trigger: "chat",
+                    userId: USER,
+                });
+            }
+
+            await ctx.db.insert("skillInvocations", {
+                createdAt: 1,
+                parameters: { topic: "OTHER-PARAMETERS-SENTINEL" },
+                skillId: SKILL,
+                status: "success",
+                threadId: "OTHER-THREAD-SENTINEL",
+                trigger: "chat",
+                userId: OTHER,
+            });
+        });
+
+        await expect(store("skillInvocations")).resolves.toStrictEqual({ stored: true });
+
+        const { rows } = stored("skillInvocations");
+
+        expect(rows).toHaveLength(14);
+        expect(rows.filter((row) => row["truncated"] !== undefined)).toHaveLength(1);
+        expect(rows.find((row) => row["truncated"] !== undefined)?.["parameters"]).toBeUndefined();
+        expect(rows.find((row) => row["truncated"] !== undefined)?.["truncated"]).toStrictEqual(["parameters"]);
+        expect(rows.filter((row) => row["parameters"] !== undefined)).toHaveLength(13);
+        expect(text("skillInvocations")).not.toContain("OTHER-");
     });
 });

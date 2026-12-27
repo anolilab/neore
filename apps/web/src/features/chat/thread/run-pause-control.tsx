@@ -9,8 +9,8 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
+import { PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Pause, Play } from "lucide-react";
 import type { FC } from "react";
 
 import { usePauseState } from "@/features/chat/core/hooks/use-pause-state";
@@ -32,7 +32,7 @@ const RunPauseControlView: FC<RunPauseControlViewProps> = ({ className, isPendin
             {requested ? <Trans>Pausing after the current step</Trans> : null}
         </p>
         <Button className="h-6 gap-1.5 text-xs" disabled={isPending} onClick={requested ? onCancel : onPause} size="sm" variant="ghost">
-            {requested ? <Play aria-hidden="true" className="size-3" /> : <Pause aria-hidden="true" className="size-3" />}
+            {requested ? <PlayIcon aria-hidden="true" className="size-3" /> : <PauseIcon aria-hidden="true" className="size-3" />}
             {requested ? <Trans>Keep going</Trans> : <Trans>Pause</Trans>}
         </Button>
     </div>

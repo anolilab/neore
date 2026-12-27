@@ -12,7 +12,7 @@ import { CLONE_HOSTS, parseCloneRepo } from "@neore/backend/acp/clone-repo";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@neore/ui/components/responsive-popover";
-import { AlertTriangle, Check, GitBranchPlus, Loader2 } from "lucide-react";
+import { CheckIcon, CircleNotchIcon, GitBranchIcon, WarningIcon } from "@phosphor-icons/react";
 import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
 
@@ -137,7 +137,7 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, sessionId, threadId
                         type="button"
                         variant="ghost"
                     >
-                        <GitBranchPlus aria-hidden="true" className="size-3 shrink-0" />
+                        <GitBranchIcon aria-hidden="true" className="size-3 shrink-0" />
                         {t`Clone a repository`}
                     </Button>
                 }
@@ -175,14 +175,14 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, sessionId, threadId
                         )}
                     </div>
                     <Button className="any-pointer-coarse:min-h-11" disabled={!supported || busy} type="submit">
-                        {busy && <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+                        {busy && <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                         {t`Clone`}
                     </Button>
                     <p aria-live="polite" className="flex min-h-4 items-start gap-1 text-xs" role="status">
                         {status !== undefined && (
                             <>
-                                {status.tone === "done" && <Check aria-hidden="true" className="mt-0.5 size-3 shrink-0" />}
-                                {status.tone === "failed" && <AlertTriangle aria-hidden="true" className="text-destructive mt-0.5 size-3 shrink-0" />}
+                                {status.tone === "done" && <CheckIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />}
+                                {status.tone === "failed" && <WarningIcon aria-hidden="true" className="text-destructive mt-0.5 size-3 shrink-0" />}
                                 <span className={status.tone === "failed" ? "text-destructive" : "text-muted-foreground"}>{status.text}</span>
                             </>
                         )}

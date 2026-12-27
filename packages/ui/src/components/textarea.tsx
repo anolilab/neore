@@ -3,10 +3,10 @@
 import { Field as FieldPrimitive } from "@base-ui/react/field";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useLingui } from "@lingui/react/macro";
+import { ArrowsInSimpleIcon, ArrowsOutSimpleIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Dialog, DialogContent } from "@ui/components/dialog";
 import cn from "@ui/utils/cn";
-import { Maximize2, Minimize2 } from "lucide-react";
 import type * as React from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -148,7 +148,7 @@ const Textarea = ({
                         type="button"
                         variant="ghost"
                     >
-                        <Maximize2 aria-hidden="true" className="size-3.5" />
+                        <ArrowsOutSimpleIcon aria-hidden="true" className="size-3.5" />
                     </Button>
                 )}
             </span>
@@ -159,7 +159,7 @@ const Textarea = ({
                         <div className="flex items-center justify-between border-b px-4 py-3">
                             <span className="text-sm font-medium">{expandableDialogTitle ?? t`Expanded Editor`}</span>
                             <Button aria-label={t`Collapse textarea`} onClick={handleCollapse} size="icon" type="button" variant="ghost">
-                                <Minimize2 aria-hidden="true" className="size-4" />
+                                <ArrowsInSimpleIcon aria-hidden="true" className="size-4" />
                             </Button>
                         </div>
                         <div className="min-h-0 flex-1 overflow-auto p-4">

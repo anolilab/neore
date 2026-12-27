@@ -1,8 +1,8 @@
 "use client";
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+import { CaretDownIcon, CaretUpIcon, CheckIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import * as React from "react";
 
 export interface SelectProps<Value> extends Omit<SelectPrimitive.Root.Props<Value>, "onValueChange"> {
@@ -53,7 +53,7 @@ const SelectTrigger = ({
         {...props}
     >
         {children}
-        <SelectPrimitive.Icon render={<ChevronDownIcon className="text-muted-foreground pointer-events-none size-3.5" />} />
+        <SelectPrimitive.Icon render={<CaretDownIcon className="text-muted-foreground pointer-events-none size-3.5" />} />
     </SelectPrimitive.Trigger>
 );
 
@@ -123,7 +123,7 @@ const SelectScrollUpButton = ({ className, ...props }: React.ComponentProps<type
         data-slot="select-scroll-up-button"
         {...props}
     >
-        <ChevronUpIcon />
+        <CaretUpIcon />
     </SelectPrimitive.ScrollUpArrow>
 );
 
@@ -133,7 +133,7 @@ const SelectScrollDownButton = ({ className, ...props }: React.ComponentProps<ty
         data-slot="select-scroll-down-button"
         {...props}
     >
-        <ChevronDownIcon />
+        <CaretDownIcon />
     </SelectPrimitive.ScrollDownArrow>
 );
 

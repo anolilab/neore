@@ -15,8 +15,8 @@ import type { Id } from "@neore/backend/dataModel";
 import type { SendSecretInput, SendSecretOutput } from "@neore/backend/sent-secret-limits";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { Button } from "@neore/ui/components/button";
+import { CheckIcon, CopyIcon, EyeIcon, EyeSlashIcon, KeyIcon, TrashIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Check, Copy, Eye, EyeOff, KeyRound, Trash2 } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -219,7 +219,7 @@ const SentSecretCard: FC<{ part: ToolPart }> = ({ part }) => {
             tabIndex={-1}
         >
             <div className="flex items-start gap-2">
-                <KeyRound aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
+                <KeyIcon aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium wrap-break-word" id={headingId}>
                         {input.label ?? t`A secret for you`}
@@ -245,17 +245,17 @@ const SentSecretCard: FC<{ part: ToolPart }> = ({ part }) => {
                             type="button"
                             variant="outline"
                         >
-                            {isShown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                            {isShown ? <EyeSlashIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}
                             {isShown ? t`Hide` : t`Show`}
                         </Button>
                         <Button className="max-sm:min-h-11" disabled={isReading} onClick={copy} size="sm" type="button" variant="outline">
-                            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                            {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
                             {copied ? t`Copied` : t`Copy`}
                         </Button>
                         {confirming ? (
                             <>
                                 <Button className="max-sm:min-h-11" onClick={deleteNow} size="sm" type="button" variant="destructive">
-                                    <Trash2 aria-hidden="true" />
+                                    <TrashIcon aria-hidden="true" />
                                     {t`Delete for good`}
                                 </Button>
                                 <Button className="max-sm:min-h-11" onClick={() => setConfirming(false)} size="sm" type="button" variant="ghost">
@@ -264,7 +264,7 @@ const SentSecretCard: FC<{ part: ToolPart }> = ({ part }) => {
                             </>
                         ) : (
                             <Button className="max-sm:min-h-11" onClick={() => setConfirming(true)} size="sm" type="button" variant="ghost">
-                                <Trash2 aria-hidden="true" />
+                                <TrashIcon aria-hidden="true" />
                                 {t`Delete`}
                             </Button>
                         )}

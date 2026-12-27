@@ -50,13 +50,16 @@ export interface Trimmed {
 }
 
 /** What unfinished restores and undos hold on to: the checkpoints they restore to, and the restores whose safety copy an undo still reads. */
-const heldBy = async (store: CheckpointStore, journals: ReadonlyArray<string>): Promise<{ checkpoints: Set<string>; restores: Set<string> }> => {
-    const held = { checkpoints: new Set<string>(), restores: new Set<string>() };
+const heldBy = async (store: CheckpointStore, journals: ReadonlyArray<string>): Promise<{ checkpoints: Set<string>; restores: Set<string>; unreadable: boolean }> => {
+    const held = { checkpoints: new Set<string>(), restores: new Set<string>(), unreadable: false };
 
     for (const id of journals) {
-        const journal = await store.readJournal(id);
+        const journal = await store.readJournalOrUnreadable(id);
 
-        if (journal?.state === "applying") {
+        if (journal === "unreadable") {
+            // It may be an unfinished restore, and what it restores to is not known: nothing is let go while it cannot be read.
+            held.unreadable = true;
+        } else if (journal?.state === "applying") {
             held.checkpoints.add(journal.checkpointId);
 
             if (journal.undoOf !== undefined) {
@@ -73,9 +76,9 @@ const dropOldJournals = async (store: CheckpointStore, journals: ReadonlyArray<s
     const left: string[] = [];
 
     for (const id of journals) {
-        const journal = await store.readJournal(id);
+        const journal = await store.readJournalOrUnreadable(id);
 
-        if (journal !== undefined && journal.state !== "applying" && !held.has(id) && now - journal.startedAt > limits.ms) {
+        if (journal !== undefined && journal !== "unreadable" && journal.state !== "applying" && !held.has(id) && now - journal.startedAt > limits.ms) {
             await rm(store.journalPath(id), { force: true });
         } else {
             left.push(id);
@@ -95,7 +98,7 @@ export const trim = async (store: CheckpointStore, plain: RunGit, records: Reado
     const ordered = records.toSorted((left, right) => left.capturedAt - right.capturedAt);
     const journals = await store.journalsStrictly();
     const held = await heldBy(store, journals);
-    const kept = ordered.filter((record, at) => held.checkpoints.has(record.id) || (now - record.capturedAt <= limits.ms && ordered.length - at <= limits.checkpoints));
+    const kept = ordered.filter((record, at) => held.unreadable || held.checkpoints.has(record.id) || (now - record.capturedAt <= limits.ms && ordered.length - at <= limits.checkpoints));
     const left = await dropOldJournals(store, journals, now, limits, held.restores);
     const named = new Set([...kept.flatMap(({ id }) => [`${id}-before`, `${id}-after`]), ...left.map((id) => `pre-${id}`)]);
     const all = await pinned(plain);
@@ -129,12 +132,12 @@ export const fitting = async (store: CheckpointStore, plain: RunGit, records: Re
     const held = await heldBy(store, journals);
     const free = ordered.filter((record) => !held.checkpoints.has(record.id));
 
-    if (free.length <= 1) {
+    if (held.unreadable || free.length <= 1) {
         return undefined;
     }
 
-    const safety = await Promise.all(journals.map(async (id) => await store.readJournal(id)));
-    const copies = safety.flatMap((journal) => (journal === undefined ? [] : [journal.preRestore]));
+    const safety = await Promise.all(journals.map(async (id) => await store.readJournalOrUnreadable(id)));
+    const copies = safety.flatMap((journal) => (journal === undefined || journal === "unreadable" ? [] : [journal.preRestore]));
     const without = (count: number): CheckpointRecord[] => {
         const gone = new Set(free.slice(0, count));
 

@@ -8,8 +8,8 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { CircleIcon, DiamondIcon, ImageIcon, MinusIcon, SquareIcon, StarIcon, TextTIcon, TriangleIcon } from "@phosphor-icons/react";
 import type { Canvas } from "fabric";
-import { CircleIcon, DiamondIcon, ImageIcon, MinusIcon, SquareIcon, StarIcon, TriangleIcon, TypeIcon } from "lucide-react";
 import type { ChangeEvent, FC } from "react";
 import { memo, useCallback, useRef, useState } from "react";
 
@@ -318,7 +318,7 @@ const CanvasElementPalette: FC<CanvasElementPaletteProps> = memo(({ canvas, dark
                 <div className="flex flex-col gap-0.5">
                     {TEXT_PRESETS.map((preset) => (
                         <button className={itemClass} key={preset.id} onClick={() => addText(preset)} type="button">
-                            <TypeIcon className="size-3.5 shrink-0" />
+                            <TextTIcon className="size-3.5 shrink-0" />
                             <span>{i18n._(preset.label)}</span>
                         </button>
                     ))}

@@ -1,5 +1,5 @@
+import { WarningIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { TriangleAlertIcon } from "lucide-react";
 import { expect, fn, screen, userEvent } from "storybook/test";
 
 import {
@@ -66,7 +66,7 @@ export const WithMedia: Story = {
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogMedia>
-                        <TriangleAlertIcon aria-hidden="true" />
+                        <WarningIcon aria-hidden="true" />
                     </AlertDialogMedia>
                     <AlertDialogTitle>Remove this device?</AlertDialogTitle>
                     <AlertDialogDescription>It stops running agents until you pair it again.</AlertDialogDescription>

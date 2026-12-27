@@ -8,6 +8,7 @@ import type { ShareOutcome } from "../../acp/preview/share";
 import type { ProcessRow } from "../../acp/processes";
 import type { HostAnswer } from "../../acp/question";
 import type { RegistryListing } from "../../acp/registry";
+import type { SetupView } from "../../acp/setup/worktree-setup";
 import type { SignInAttempt, SignInStatus } from "../../acp/sign-in";
 import type {
     AcpUpdate,
@@ -93,6 +94,11 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     acpSend: (sessionId: string, prompt: string) => Promise<{ position?: number; status: "queued" | "started" }>;
     acpSession: (sessionId: string) => Promise<SessionSnapshot>;
     acpSessions: () => Promise<SessionSummary[]>;
+    /** The setup script of an approved folder, run in its new worktrees once approved here (`acp/setup/`). */
+    acpSetup: (folderId: string) => Promise<SetupView>;
+    acpSetupApprove: (folderId: string, hash: string) => Promise<void>;
+    acpSetupHold: (folderId: string, hold: boolean) => Promise<void>;
+    acpSetupRevoke: (folderId: string) => Promise<void>;
     /** Every sign-in started since the last check of its agent, running or over. */
     acpSignInAttempts: () => Promise<SignInAttempt[]>;
     /** Ends the agent's running sign-in. */

@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { useAppForm } from "@neore/ui/components/form";
 import PasswordInput from "@neore/ui/components/form/password-input";
 import cn from "@neore/ui/utils/cn";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
 import * as z from "zod";
 
@@ -214,7 +214,7 @@ const ResetPasswordForm = ({ className, classNames, passwordValidation }: ResetP
                 <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                     {({ canSubmit, isSubmitting: isSubmittingState }) => (
                         <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmittingState} type="submit">
-                            {isSubmittingState ? <Loader2 className="animate-spin" /> : t`Reset password`}
+                            {isSubmittingState ? <CircleNotchIcon className="animate-spin" /> : t`Reset password`}
                         </Button>
                     )}
                 </form.Subscribe>

@@ -27,36 +27,36 @@ import Telegram from "@neore/ui/icons/telegram";
 import WeChat from "@neore/ui/icons/wechat";
 import WhatsApp from "@neore/ui/icons/whatsapp";
 import cn from "@neore/ui/utils/cn";
+import {
+    AlarmIcon,
+    ArchiveIcon,
+    ArrowSquareOutIcon,
+    CaretDownIcon,
+    CaretRightIcon,
+    CircleNotchIcon,
+    ClipboardIcon,
+    DotsSixVerticalIcon,
+    DownloadSimpleIcon,
+    EnvelopeIcon,
+    EnvelopeOpenIcon,
+    FolderIcon,
+    FolderPlusIcon,
+    GitBranchIcon,
+    GitDiffIcon,
+    GitPullRequestIcon,
+    HourglassIcon,
+    LaptopIcon,
+    LockIcon,
+    PaperPlaneTiltIcon,
+    PushPinIcon,
+    PushPinSlashIcon,
+    StopCircleIcon,
+    TagIcon,
+    TrashIcon,
+    UsersIcon,
+} from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
-import {
-    AlarmClock,
-    ArchiveIcon,
-    ChevronDown,
-    ChevronRight,
-    CircleStop,
-    ClipboardCopyIcon,
-    DownloadIcon,
-    ExternalLink,
-    Folder,
-    FolderPlus,
-    GitBranch,
-    GitCompareArrows,
-    GitPullRequestArrow,
-    GripVertical,
-    HourglassIcon,
-    Laptop,
-    Loader2,
-    Lock,
-    Mail,
-    MailOpen,
-    Pin,
-    PinOff,
-    Send,
-    Tag,
-    TrashIcon,
-    Users,
-} from "lucide-react";
 import type { FC } from "react";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -119,10 +119,10 @@ const MoveToProjectDialog = lazy(() => import("@/features/projects/components/mo
 /** Colour, icon and display name of the badge for threads that came in through a messenger. */
 const MESSENGER_BADGES: Record<string, { className: string; icon: FC<{ className?: string }>; name: string }> = {
     discord: { className: "bg-[#5865F2]/15 text-[#5865F2] dark:bg-[#5865F2]/25 dark:text-[#8b94f7]", icon: Discord, name: "Discord" },
-    feishu: { className: "bg-[#3370FF]/15 text-[#3370FF] dark:bg-[#3370FF]/25 dark:text-[#7fa3ff]", icon: Send, name: "Feishu / Lark" },
+    feishu: { className: "bg-[#3370FF]/15 text-[#3370FF] dark:bg-[#3370FF]/25 dark:text-[#7fa3ff]", icon: PaperPlaneTiltIcon, name: "Feishu / Lark" },
     line: { className: "bg-[#06C755]/15 text-[#05a648] dark:bg-[#06C755]/25 dark:text-[#5fe08f]", icon: Line, name: "LINE" },
     slack: { className: "bg-[#4A154B]/15 text-[#4A154B] dark:bg-[#4A154B]/25 dark:text-[#c49bc5]", icon: Slack, name: "Slack" },
-    teams: { className: "bg-[#5059C9]/15 text-[#5059C9] dark:bg-[#5059C9]/25 dark:text-[#9aa0ec]", icon: Users, name: "Microsoft Teams" },
+    teams: { className: "bg-[#5059C9]/15 text-[#5059C9] dark:bg-[#5059C9]/25 dark:text-[#9aa0ec]", icon: UsersIcon, name: "Microsoft Teams" },
     telegram: { className: "bg-[#0088cc]/15 text-[#0088cc] dark:bg-[#0088cc]/25 dark:text-[#54b4e8]", icon: Telegram, name: "Telegram" },
     wechat: { className: "bg-[#07C160]/15 text-[#06a152] dark:bg-[#07C160]/25 dark:text-[#5fe09a]", icon: WeChat, name: "WeChat" },
     whatsapp: { className: "bg-[#25D366]/15 text-[#128C7E] dark:bg-[#25D366]/25 dark:text-[#6ee79a]", icon: WhatsApp, name: "WhatsApp" },
@@ -182,7 +182,7 @@ const LinkedCount: FC<{ count: number }> = ({ count }) => {
 
     return (
         <span aria-label={t`Linked ${requestNouns}: ${count}`} className="inline-flex shrink-0 items-center gap-0.5">
-            <GitPullRequestArrow aria-hidden className="size-3" />
+            <GitPullRequestIcon aria-hidden className="size-3" />
             {count}
         </span>
     );
@@ -629,14 +629,14 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         <>
             {node.status !== "archived" && (
                 <DropdownMenuItem disabled={isPinning} onClick={() => (node.isPinned ? handleUnpinThread(node.threadId) : handlePinThread(node.threadId))}>
-                    {node.isPinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+                    {node.isPinned ? <PushPinSlashIcon aria-hidden="true" /> : <PushPinIcon aria-hidden="true" />}
                     {i18n._(getPinTooltip(isPinning, node.isPinned))}
                 </DropdownMenuItem>
             )}
             {isRootThread && (node.lastReplyAt !== undefined || snoozedUntil !== undefined) && (
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
-                        <AlarmClock aria-hidden="true" />
+                        <AlarmIcon aria-hidden="true" />
                         {t`Snooze chat`}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
@@ -670,7 +670,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     aria-label={named(isUnseen ? t`Mark as read` : t`Mark as unread`)}
                     onClick={() => (isUnseen ? markRead(node.threadId) : markUnread(node.threadId, lastReplyAt))}
                 >
-                    {isUnseen ? <MailOpen aria-hidden="true" /> : <Mail aria-hidden="true" />}
+                    {isUnseen ? <EnvelopeOpenIcon aria-hidden="true" /> : <EnvelopeIcon aria-hidden="true" />}
                     {isUnseen ? t`Mark as read` : t`Mark as unread`}
                 </DropdownMenuItem>
             )}
@@ -679,17 +679,17 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 disabled={isBranching}
                 onClick={() => handleCreateBranch(node.threadId)}
             >
-                {isBranching ? <Loader2 aria-hidden="true" className="animate-spin" /> : <GitBranch aria-hidden="true" />}
+                {isBranching ? <CircleNotchIcon aria-hidden="true" className="animate-spin" /> : <GitBranchIcon aria-hidden="true" />}
                 {isBranching ? t`Creating branch...` : t`Create branch`}
             </DropdownMenuItem>
             <DropdownMenuItem aria-label={named(t`Move to project`)} onClick={() => setShowMoveToProjectDialog(true)}>
-                <Folder aria-hidden="true" />
+                <FolderIcon aria-hidden="true" />
                 {t`Move to project`}
             </DropdownMenuItem>
             {canFileInCollection && (
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger aria-label={named(node.collectionId === undefined ? t`Add to collection` : t`Move to collection`)}>
-                        <FolderPlus aria-hidden="true" />
+                        <FolderPlusIcon aria-hidden="true" />
                         {node.collectionId === undefined ? t`Add to collection` : t`Move to collection`}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
@@ -705,7 +705,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         void openThreadWindow(node.threadId);
                     }}
                 >
-                    <ExternalLink aria-hidden="true" />
+                    <ArrowSquareOutIcon aria-hidden="true" />
                     {t`Open in new window`}
                 </DropdownMenuItem>
             )}
@@ -716,13 +716,13 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     disabled
                     title={t`Temporary chats expire, so they can't be tagged. Convert it to a permanent chat to add tags.`}
                 >
-                    <Tag aria-hidden="true" />
+                    <TagIcon aria-hidden="true" />
                     {t`Tags`}
                 </DropdownMenuItem>
             ) : (
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger aria-label={t`Tags for ${displayTitle}`}>
-                        <Tag aria-hidden="true" />
+                        <TagIcon aria-hidden="true" />
                         {t`Tags`}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="w-52">
@@ -739,7 +739,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             {(!isImpersonating || (isLocked && !isUnlocked)) && (
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger aria-label={named(isLocked ? t`Chat lock: locked` : t`Chat lock`)}>
-                        <Lock aria-hidden="true" />
+                        <LockIcon aria-hidden="true" />
                         {t`Chat lock`}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
@@ -774,13 +774,13 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     disabled={isCopyingMarkdown}
                     onClick={() => copyMarkdown(node.threadId)}
                 >
-                    {isCopyingMarkdown ? <Loader2 aria-hidden="true" className="animate-spin" /> : <ClipboardCopyIcon aria-hidden="true" />}
+                    {isCopyingMarkdown ? <CircleNotchIcon aria-hidden="true" className="animate-spin" /> : <ClipboardIcon aria-hidden="true" />}
                     {isCopyingMarkdown ? t`Copying...` : t`Copy as Markdown`}
                 </DropdownMenuItem>
             )}
             <DropdownMenuSub>
                 <DropdownMenuSubTrigger aria-label={named(isDownloading ? t`Downloading...` : t`Download chat`)} disabled={isDownloading}>
-                    {isDownloading ? <Loader2 aria-hidden="true" className="animate-spin" /> : <DownloadIcon aria-hidden="true" />}
+                    {isDownloading ? <CircleNotchIcon aria-hidden="true" className="animate-spin" /> : <DownloadSimpleIcon aria-hidden="true" />}
                     {isDownloading ? t`Downloading...` : t`Download chat`}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
@@ -795,7 +795,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     disabled={isConverting}
                     onClick={handleConvertToPermanent}
                 >
-                    {isConverting ? <Loader2 aria-hidden="true" className="animate-spin" /> : <HourglassIcon aria-hidden="true" />}
+                    {isConverting ? <CircleNotchIcon aria-hidden="true" className="animate-spin" /> : <HourglassIcon aria-hidden="true" />}
                     {isConverting ? t`Converting...` : t`Convert to permanent`}
                 </DropdownMenuItem>
             )}
@@ -808,7 +808,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         onClick={handleDeleteClick}
                         variant="destructive"
                     >
-                        {isDeleting ? <Loader2 aria-hidden="true" className="animate-spin" /> : <TrashIcon aria-hidden="true" />}
+                        {isDeleting ? <CircleNotchIcon aria-hidden="true" className="animate-spin" /> : <TrashIcon aria-hidden="true" />}
                         {isDeleting ? t`Deleting...` : t`Delete chat`}
                     </DropdownMenuItem>
                 </>
@@ -862,7 +862,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 type="button"
                                 variant="ghost"
                             >
-                                <CircleStop aria-hidden="true" className="size-3.5" />
+                                <StopCircleIcon aria-hidden="true" className="size-3.5" />
                             </Button>
                         }
                     />
@@ -989,7 +989,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {...dragAttributes}
                     {...dragListeners}
                 >
-                    <GripVertical className="text-muted-foreground size-3 cursor-grab active:cursor-grabbing" />
+                    <DotsSixVerticalIcon className="text-muted-foreground size-3 cursor-grab active:cursor-grabbing" />
                 </div>
             )}
 
@@ -1013,7 +1013,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     />
                 )}
 
-                {loadingStates.reordering && <Loader2 className="text-muted-foreground size-3 animate-spin" />}
+                {loadingStates.reordering && <CircleNotchIcon className="text-muted-foreground size-3 animate-spin" />}
 
                 <Tooltip>
                     <TooltipTrigger
@@ -1022,8 +1022,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 {isStreaming && <ThreadStatusIcon status="running" threadId={node.threadId} />}
                                 {needsYou !== undefined && <ThreadStatusIcon status={needsYou} threadId={node.threadId} />}
                                 {isFailed && <ThreadStatusIcon status="error" threadId={node.threadId} />}
-                                {isComparisonParent && <GitCompareArrows aria-label={t`Model comparison`} className="text-muted-foreground size-3 shrink-0" />}
-                                {isLocked && <Lock aria-hidden="true" className="text-muted-foreground size-3 shrink-0" />}
+                                {isComparisonParent && (
+                                    <GitDiffIcon aria-hidden={false} aria-label={t`Model comparison`} className="text-muted-foreground size-3 shrink-0" />
+                                )}
+                                {isLocked && <LockIcon aria-hidden="true" className="text-muted-foreground size-3 shrink-0" />}
                                 {isSelectionMode ? (
                                     <span className={cn("truncate", isUnread && "font-medium")}>{displayTitle}</span>
                                 ) : (
@@ -1156,16 +1158,16 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                             }}
                             type="button"
                         >
-                            <GitBranch aria-hidden="true" className="size-3" />
+                            <GitBranchIcon aria-hidden="true" className="size-3" />
                             <Plural one="# branch" other="# branches" value={node.children.length} />
                             {/* The name starts with the visible count (WCAG 2.5.3), then says what the button does to which thread. */}
                             <span className="sr-only">, {named(isExpanded ? t`Collapse branches` : t`Expand branches`)}</span>
-                            {isExpanded ? <ChevronDown aria-hidden="true" className="size-3" /> : <ChevronRight aria-hidden="true" className="size-3" />}
+                            {isExpanded ? <CaretDownIcon aria-hidden="true" className="size-3" /> : <CaretRightIcon aria-hidden="true" className="size-3" />}
                         </button>
                     )}
                     {isHostRun && (
                         <span className="inline-flex shrink-0 items-center gap-1">
-                            <Laptop aria-hidden="true" className="size-3" />
+                            <LaptopIcon aria-hidden="true" className="size-3" />
                             {t`Runs on your computer`}
                         </span>
                     )}
@@ -1284,9 +1286,13 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     type="button"
                                     variant="ghost"
                                 >
-                                    {isPinning && <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />}
+                                    {isPinning && <CircleNotchIcon aria-hidden="true" className="size-3.5 animate-spin" />}
                                     {!isPinning &&
-                                        (node.isPinned ? <PinOff aria-hidden="true" className="size-3.5" /> : <Pin aria-hidden="true" className="size-3.5" />)}
+                                        (node.isPinned ? (
+                                            <PushPinSlashIcon aria-hidden="true" className="size-3.5" />
+                                        ) : (
+                                            <PushPinIcon aria-hidden="true" className="size-3.5" />
+                                        ))}
                                 </Button>
                             }
                         />
@@ -1317,7 +1323,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                                 size="icon-sm"
                                                 variant="ghost"
                                             >
-                                                <AlarmClock aria-hidden="true" className="size-3.5" />
+                                                <AlarmIcon aria-hidden="true" className="size-3.5" />
                                             </Button>
                                         }
                                     />
@@ -1367,7 +1373,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     variant="ghost"
                                 >
                                     {isArchiving ? (
-                                        <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+                                        <CircleNotchIcon aria-hidden="true" className="size-3.5 animate-spin" />
                                     ) : (
                                         <ArchiveIcon aria-hidden="true" className="size-3.5" />
                                     )}

@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { LockIcon, MailIcon } from "lucide-react";
+import { EnvelopeIcon, LockIcon } from "@phosphor-icons/react";
 
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 
@@ -31,7 +31,7 @@ const EmailOTPButton = ({ classNames, isSubmitting, redirectTo, view }: EmailOTP
             type="button"
             variant="outline"
         >
-            {view === "EMAIL_OTP" ? <LockIcon className={classNames?.form?.icon} /> : <MailIcon className={classNames?.form?.icon} />}
+            {view === "EMAIL_OTP" ? <LockIcon className={classNames?.form?.icon} /> : <EnvelopeIcon className={classNames?.form?.icon} />}
             {view === "EMAIL_OTP" ? t`Sign in with password` : t`Sign in with email code`}
         </Button>
     );

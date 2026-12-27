@@ -20,6 +20,16 @@ export const refuseHostThread = (thread: Pick<Doc<"threads">, "runner"> | null |
     }
 };
 
+/** The chat of the session a computer names by its own id of it; `undefined` for one the backend holds none of for this owner. */
+export const threadOfDeviceSession = async (
+    ctx: Pick<QueryCtx, "db">,
+    { deviceId, hostSessionId, userId }: { deviceId: Id<"devices">; hostSessionId: string; userId: string },
+): Promise<Id<"threads"> | undefined> => {
+    const session = await ctx.db.acpSessions.findFirst({ where: { deviceId, hostSessionId } });
+
+    return session?.userId === userId ? session.threadId : undefined;
+};
+
 /** The owner's host thread, or null: a stranger's thread, a cloud thread, a deleted one and a missing one read the same. */
 export const ownHostThread = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, userId: string): Promise<Doc<"threads"> | null> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: threadId, userId } });

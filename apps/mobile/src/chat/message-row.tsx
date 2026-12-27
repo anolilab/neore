@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import type { AgentChanges } from "./agent-changes/agent-patches";
+import type { OpenedDiff } from "./agent-changes/agent-patches";
 import { ChangedFiles } from "./agent-changes/changed-files";
 import type { ShownRow } from "./chunk-batcher";
 import { deletedUserText } from "./deleted-user-text";
@@ -24,7 +24,7 @@ const RowText = ({ row }: { row: ShownRow }) => {
 };
 
 interface MessageRowProps {
-    onOpenChanges: (threadId: string, changes: AgentChanges, path: string) => void;
+    onOpenChanges: (opened: OpenedDiff) => void;
     onOpenFile: (file: ChatFile) => Promise<OpenOutcome>;
     onShare: (text: string) => void;
     row: ShownRow;
@@ -56,8 +56,9 @@ export const MessageRowView = memo(({ onOpenChanges, onOpenFile, onShare, row }:
             {row.isFromDeletedUser === true && row.role === "user" && <Text style={{ fontSize: 12, opacity: 0.6 }}>{deletedUserText()}</Text>}
             {hasOnlyParts ? null : <RowText row={row} />}
             {row.files === undefined ? null : <MessageFiles files={row.files} onOpen={onOpenFile} threadId={row.threadId} />}
+            {row.stopNote === undefined ? null : <Text style={{ fontSize: 12, opacity: 0.6 }}>{row.stopNote}</Text>}
             {row.voiceTranscript === undefined ? null : <VoiceTranscript text={row.voiceTranscript} />}
-            {row.hostChanges === undefined ? null : <ChangedFiles changes={row.hostChanges} onOpen={(changes, path) => onOpenChanges(row.threadId, changes, path)} />}
+            {row.hostChanges === undefined ? null : <ChangedFiles changes={row.hostChanges} onOpen={(changes, path) => onOpenChanges({ changes, messageId: row.id, path, threadId: row.threadId })} />}
             {row.hostQuestions === undefined ? null : <HostQuestionsRecord questions={row.hostQuestions} />}
             {shareText !== undefined && (
                 <Pressable

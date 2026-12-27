@@ -5,7 +5,20 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
-import { BookOpen, ChevronDown, CircleAlert, CircleCheck, Clock, ExternalLink, GitBranch, HardDrive, Loader2, Mail, MessageSquare, Plug } from "lucide-react";
+import {
+    ArrowSquareOutIcon,
+    BookOpenIcon,
+    CaretDownIcon,
+    ChatCircleIcon,
+    CheckCircleIcon,
+    CircleNotchIcon,
+    ClockIcon,
+    EnvelopeIcon,
+    GitBranchIcon,
+    HardDriveIcon,
+    PlugIcon,
+    WarningCircleIcon,
+} from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
@@ -23,11 +36,11 @@ import useConnectorActions from "./hooks/use-connector-actions";
  * `import * as LucideIcons`, which pulls every icon into the bundle.
  */
 const ICONS: Record<string, FC<{ "aria-hidden"?: boolean; className?: string }>> = {
-    github: GitBranch,
-    gmail: Mail,
-    "google-drive": HardDrive,
-    notion: BookOpen,
-    slack: MessageSquare,
+    github: GitBranchIcon,
+    gmail: EnvelopeIcon,
+    "google-drive": HardDriveIcon,
+    notion: BookOpenIcon,
+    slack: ChatCircleIcon,
 };
 
 export interface ConnectorConnection {
@@ -67,17 +80,17 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
     const scopesId = useId();
 
     const status = connectorDisplayStatus(entry, now);
-    const Icon = (entry.icon && ICONS[entry.icon]) || Plug;
+    const Icon = (entry.icon && ICONS[entry.icon]) || PlugIcon;
     const isStarting = startingSlug === entry.slug;
     const { connection } = entry;
     const hasGrant = GRANTED_STATUSES.has(status);
     const scopes = hasGrant ? (connection?.scopes ?? []) : entry.requestedScopes;
 
     const statusBadge = {
-        connected: { icon: CircleCheck, label: t`Connected`, variant: "default" as const },
-        error: { icon: CircleAlert, label: t`Error`, variant: "destructive" as const },
-        expired: { icon: Clock, label: t`Expired`, variant: "destructive" as const },
-        not_configured: { icon: CircleAlert, label: t`Not configured`, variant: "outline" as const },
+        connected: { icon: CheckCircleIcon, label: t`Connected`, variant: "default" as const },
+        error: { icon: WarningCircleIcon, label: t`Error`, variant: "destructive" as const },
+        expired: { icon: ClockIcon, label: t`Expired`, variant: "destructive" as const },
+        not_configured: { icon: WarningCircleIcon, label: t`Not configured`, variant: "outline" as const },
         not_connected: null,
     }[status];
 
@@ -122,7 +135,7 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
                                 size="sm"
                                 variant={status === "not_connected" ? "default" : "secondary"}
                             >
-                                {isStarting && <Loader2 aria-hidden className="size-4 animate-spin" />}
+                                {isStarting && <CircleNotchIcon aria-hidden className="size-4 animate-spin" />}
                                 {status === "not_connected" ? t`Connect ${entry.name}` : t`Reconnect ${entry.name}`}
                             </Button>
                         )}
@@ -175,7 +188,7 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
                     <Collapsible>
                         <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group inline-flex items-center gap-1 text-xs font-medium">
                             {t`Details`}
-                            <ChevronDown aria-hidden className="size-3 transition-transform group-data-[panel-open]:rotate-180" />
+                            <CaretDownIcon aria-hidden className="size-3 transition-transform group-data-[panel-open]:rotate-180" />
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                             <div className="flex flex-col gap-3 pt-3">
@@ -221,7 +234,7 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
                                         target="_blank"
                                     >
                                         {t`About ${entry.name}`}
-                                        <ExternalLink aria-hidden className="size-3" />
+                                        <ArrowSquareOutIcon aria-hidden className="size-3" />
                                         <span className="sr-only">{t`(opens in a new tab)`}</span>
                                     </a>
                                 )}

@@ -2,6 +2,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { resolveWorkflowModel } from "@neore/ai/models";
+import { PlusIcon, UserIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Input } from "@ui/components/input";
 import { Label } from "@ui/components/label";
@@ -9,7 +10,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@ui/components/slider";
 import { Textarea } from "@ui/components/textarea";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Plus, User, X } from "lucide-react";
 import { memo, useCallback, useMemo } from "react";
 
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -137,7 +137,7 @@ const CharacterRefNodeComponent = (props: NodeProps<Node<CharacterRefNodeData>>)
     );
 
     return (
-        <BaseNode {...props} color={config.color} icon={<User className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<UserIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <div className="space-y-1.5">
                     <ModelSelect
@@ -169,7 +169,7 @@ const CharacterRefNodeComponent = (props: NodeProps<Node<CharacterRefNodeData>>)
                                     size="icon"
                                     variant="ghost"
                                 >
-                                    <X className="size-3" />
+                                    <XIcon className="size-3" />
                                 </Button>
                             </div>
                         ))}
@@ -202,7 +202,7 @@ const CharacterRefNodeComponent = (props: NodeProps<Node<CharacterRefNodeData>>)
                                     size="icon"
                                     variant="outline"
                                 >
-                                    <Plus className="size-4" />
+                                    <PlusIcon className="size-4" />
                                 </Button>
                             </div>
                         )}

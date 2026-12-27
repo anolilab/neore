@@ -83,6 +83,7 @@ import { viaAdminOf } from "../sharing-history/record";
 import { GOAL_CONTINUATION_AGENT } from "./goals/shared";
 import { readChildThreads } from "./lib/child-threads";
 import { withoutQuotes } from "./lib/search-phrases";
+import { MAX_SITE_ENTRIES, siteEntry } from "./tools/utilities";
 import { capSearchTerms, hasCjkPair, matchesPhrases, matchesQueryTerms, phraseTermsOf, queryTerms } from "./lib/search-terms";
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
 import { gateOutcomeOf, lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
@@ -4742,8 +4743,28 @@ export const updateBrowserSettings = authMutation
             enabled: v.optional(v.boolean()),
         }),
     })
-    .mutation(async ({ args: { browserSettings }, ctx: context }) => {
+    .mutation(async ({ args: { browserSettings: given }, ctx: context }) => {
         const { userId } = context.user;
+        const { domainAllowlist, domainBlocklist } = given;
+
+        if ((domainAllowlist?.length ?? 0) > MAX_SITE_ENTRIES || (domainBlocklist?.length ?? 0) > MAX_SITE_ENTRIES) {
+            throw new LunoraError("BAD_REQUEST", `A list of sites holds at most ${String(MAX_SITE_ENTRIES)} entries`);
+        }
+
+        // Each entry as the host a URL has (`https://x.com`, `x.com:443`, `bücher.de`); one that names no host is dropped.
+        const listed = (entries: string[] | undefined): string[] | undefined => entries?.flatMap((entry) => siteEntry(entry) || []);
+        const allowed = listed(domainAllowlist);
+
+        // An allowlist that lost every entry would read as no list, and so allow every site.
+        if (allowed?.length === 0 && (domainAllowlist?.length ?? 0) > 0) {
+            throw new LunoraError("BAD_REQUEST", "None of the allowed sites is a site address");
+        }
+
+        const browserSettings = {
+            ...given,
+            ...(allowed !== undefined && { domainAllowlist: allowed }),
+            ...(domainBlocklist !== undefined && { domainBlocklist: listed(domainBlocklist) }),
+        };
 
         // Find or create aiUserPreferences
         const prefs = await context.db

@@ -5,8 +5,8 @@ import { MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH } from "@neore/ai/constants";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Textarea } from "@neore/ui/components/textarea";
+import { SparkleIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -320,7 +320,7 @@ const PersonalizationSettings: FC = () => {
                 <SettingsRow
                     control={
                         <Button onClick={() => setIsOptimizerOpen(true)} size="sm" type="button" variant="outline">
-                            <Sparkles aria-hidden="true" className="mr-1.5 size-3.5" />
+                            <SparkleIcon aria-hidden="true" className="mr-1.5 size-3.5" />
                             {t`Optimize`}
                         </Button>
                     }

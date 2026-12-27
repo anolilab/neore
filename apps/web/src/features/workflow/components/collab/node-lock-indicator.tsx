@@ -1,5 +1,5 @@
 import { Trans } from "@lingui/react/macro";
-import { Lock } from "lucide-react";
+import { LockIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import type { PresenceUser } from "../../hooks/use-workflow-presence";
@@ -22,7 +22,7 @@ const NodeLockIndicator: FC<NodeLockIndicatorProps> = ({ lockedBy }) => {
                 className="flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-white shadow-sm"
                 style={{ backgroundColor: lockedBy.userColor }}
             >
-                <Lock className="size-3" />
+                <LockIcon className="size-3" />
                 <span>
                     <Trans>{userName} is editing</Trans>
                 </span>

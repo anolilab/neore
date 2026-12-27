@@ -1,0 +1,49 @@
+{
+    "some-types-only": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the integer slices are changed; the float, duration and map flags still return the raw parser error",
+        "restore": ["float32_slice.go", "float64_slice.go", "duration_slice.go", "string_to_int.go", "string_to_int64.go"]
+    },
+    "range-hint-missing": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "an element that does not fit gets the syntax hint, not the out-of-range one",
+        "edits": [
+            {
+                "file": "collection_error.go",
+                "from": "hint = \"is out of range\"",
+                "to": "hint = e.hint"
+            }
+        ]
+    },
+    "cause-not-wrapped": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the messages are right but the error no longer unwraps to the parser error",
+        "edits": [
+            {
+                "file": "collection_error.go",
+                "from": "func (e *collectionValueError) Unwrap() error { return e.cause }",
+                "to": "func (e *collectionValueError) Unwrap() error { return nil }"
+            }
+        ]
+    },
+    "differently-written": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "the element is quoted with strconv.Quote instead of %q",
+        "edits": [
+            {
+                "file": "collection_error.go",
+                "from": "return fmt.Sprintf(\"%q %s\", e.value, hint)",
+                "to": "return strconv.Quote(e.value) + \" \" + hint"
+            },
+            {
+                "file": "collection_error.go",
+                "from": "import (\n\t\"fmt\"\n\t\"strconv\"\n)",
+                "to": "import (\n\t\"strconv\"\n)"
+            }
+        ]
+    }
+}

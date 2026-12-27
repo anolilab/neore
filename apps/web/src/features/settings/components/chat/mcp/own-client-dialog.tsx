@@ -16,8 +16,8 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Eye, EyeOff } from "lucide-react";
 import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
 
@@ -166,7 +166,7 @@ export const OwnClientDialog: FC<OwnClientDialogProps> = ({ authorizationServerH
                                     type="button"
                                     variant="ghost"
                                 >
-                                    {isShown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                                    {isShown ? <EyeSlashIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}
                                 </Button>
                             </div>
                             {hasStoredSecret && idChanged && secret.length === 0 && !clearSecret && (

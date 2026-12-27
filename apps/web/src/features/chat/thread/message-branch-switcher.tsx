@@ -11,8 +11,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { MessageBranch } from "@neore/backend/agent/ui-messages";
 import type { Id } from "@neore/backend/dataModel";
 import { MessageAction } from "@neore/ui/components/ai-elements/message";
+import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { FC } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -61,7 +61,7 @@ const MessageBranchSwitcher: FC<MessageBranchSwitcherProps> = ({ branch, threadI
                 onClick={() => switchTo(branch.index - 1)}
                 tooltip={t`Previous version`}
             >
-                <ChevronLeftIcon aria-hidden="true" className="size-4" />
+                <CaretLeftIcon aria-hidden="true" className="size-4" />
             </MessageAction>
             <span aria-hidden="true" className="text-muted-foreground min-w-8 text-center text-xs tabular-nums">
                 {position}/{total}
@@ -70,7 +70,7 @@ const MessageBranchSwitcher: FC<MessageBranchSwitcherProps> = ({ branch, threadI
                 {t`Version ${position} of ${total}`}
             </span>
             <MessageAction disabled={!hasNext || isPending} label={t`Next version`} onClick={() => switchTo(branch.index + 1)} tooltip={t`Next version`}>
-                <ChevronRightIcon aria-hidden="true" className="size-4" />
+                <CaretRightIcon aria-hidden="true" className="size-4" />
             </MessageAction>
         </div>
     );

@@ -1,9 +1,9 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { CaretDownIcon, CaretRightIcon, LinkBreakIcon, LockIcon, LockOpenIcon, SelectionIcon, TrashIcon } from "@phosphor-icons/react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
 import cn from "@ui/utils/cn";
 import type { NodeProps } from "@xyflow/react";
 import { NodeResizer, NodeToolbar, Position } from "@xyflow/react";
-import { BoxSelect, ChevronDown, ChevronRight, Lock, LockOpen, Trash2, Ungroup } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
@@ -140,12 +140,12 @@ const GroupNode = ({ data, id, selected }: NodeProps) => {
         containerTone = "border-primary/60 bg-primary/[0.08] border-solid shadow-[0_0_0_4px_hsl(var(--primary)/0.12)]";
     }
 
-    let labelIcon = <BoxSelect className="size-3" />;
+    let labelIcon = <SelectionIcon className="size-3" />;
 
     if (isCollapsed) {
-        labelIcon = <ChevronRight className="size-3" />;
+        labelIcon = <CaretRightIcon className="size-3" />;
     } else if (isLocked) {
-        labelIcon = <Lock className="size-3" />;
+        labelIcon = <LockIcon className="size-3" />;
     }
 
     return (
@@ -180,7 +180,7 @@ const GroupNode = ({ data, id, selected }: NodeProps) => {
                                             onClick={handleUngroup}
                                             type="button"
                                         >
-                                            <Ungroup className="size-3.5" />
+                                            <LinkBreakIcon className="size-3.5" />
                                             <Trans>Ungroup</Trans>
                                         </button>
                                     }
@@ -212,7 +212,7 @@ const GroupNode = ({ data, id, selected }: NodeProps) => {
                                             }}
                                             type="button"
                                         >
-                                            {isCollapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                                            {isCollapsed ? <CaretRightIcon className="size-3.5" /> : <CaretDownIcon className="size-3.5" />}
                                             {isCollapsed ? <Trans>Expand</Trans> : <Trans>Collapse</Trans>}
                                         </button>
                                     }
@@ -239,7 +239,7 @@ const GroupNode = ({ data, id, selected }: NodeProps) => {
                                             onClick={handleToggleLock}
                                             type="button"
                                         >
-                                            {isLocked ? <Lock className="size-3.5" /> : <LockOpen className="size-3.5" />}
+                                            {isLocked ? <LockIcon className="size-3.5" /> : <LockOpenIcon className="size-3.5" />}
                                         </button>
                                     }
                                 />
@@ -260,7 +260,7 @@ const GroupNode = ({ data, id, selected }: NodeProps) => {
                                             onClick={handleDelete}
                                             type="button"
                                         >
-                                            <Trash2 className="size-3.5" />
+                                            <TrashIcon className="size-3.5" />
                                         </button>
                                     }
                                 />

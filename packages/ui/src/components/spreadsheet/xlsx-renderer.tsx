@@ -1,4 +1,5 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { CaretDownIcon, FunnelIcon, MagnifyingGlassIcon, TableIcon } from "@phosphor-icons/react";
 import { Badge } from "@ui/components/badge";
 import { Button } from "@ui/components/button";
 import {
@@ -13,7 +14,6 @@ import { Input } from "@ui/components/input";
 import cn from "@ui/utils/cn";
 import { formatDate } from "@ui/utils/locale-format";
 import { assertOfficeZipWithinLimits } from "@ui/utils/office-zip-limits";
-import { ChevronDownIcon, FileSpreadsheetIcon, FilterIcon, SearchIcon } from "lucide-react";
 import * as React from "react";
 
 import type { CsvTableLabels } from "./csv-table";
@@ -358,7 +358,7 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
             <div className={cn("flex size-full items-center justify-center", className)}>
                 <div className="space-y-3 text-center">
                     <div className="bg-muted mx-auto flex size-16 items-center justify-center rounded-full">
-                        <FileSpreadsheetIcon className="text-muted-foreground size-8" />
+                        <TableIcon className="text-muted-foreground size-8" />
                     </div>
                     <div>
                         <h3 className="text-foreground text-lg font-medium">
@@ -385,7 +385,7 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
             <div className={cn("flex size-full items-center justify-center", className)}>
                 <div className="space-y-3 text-center">
                     <div className="bg-muted mx-auto flex size-16 items-center justify-center rounded-full">
-                        <FileSpreadsheetIcon className="text-muted-foreground size-8" />
+                        <TableIcon className="text-muted-foreground size-8" />
                     </div>
                     <div>
                         <h3 className="text-foreground text-lg font-medium">{labels?.noDataTitle ?? t`No Data`}</h3>
@@ -402,7 +402,7 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
             <div className="bg-muted/30 shrink-0 space-y-3 border-b p-4">
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                        <FileSpreadsheetIcon className="text-primary-text size-5" />
+                        <TableIcon className="text-primary-text size-5" />
                         <div className="flex items-center gap-2">
                             <h3 className="text-foreground font-medium">{labels?.title ?? t`Spreadsheet`}</h3>
                             <p className="text-muted-foreground text-xs">
@@ -423,7 +423,7 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
                         {parsed.sheetNames.length > 1 && (
                             <DropdownMenu>
                                 <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
-                                    <ChevronDownIcon className="mr-1 size-4" />
+                                    <CaretDownIcon className="mr-1 size-4" />
                                     {parsed.sheetNames[sheetIndex] ?? t`Sheet 1`}
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="min-w-40">
@@ -450,7 +450,7 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
                         {/* Column visibility */}
                         <DropdownMenu>
                             <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
-                                <FilterIcon className="mr-1 size-4" />
+                                <FunnelIcon className="mr-1 size-4" />
                                 {labels?.columns ?? t`Columns`}
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-48">
@@ -467,7 +467,7 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
                 </div>
 
                 <div className="relative">
-                    <SearchIcon className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                    <MagnifyingGlassIcon className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                     <Input
                         className="pl-9"
                         onChange={(event) => {

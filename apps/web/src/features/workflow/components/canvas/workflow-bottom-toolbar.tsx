@@ -1,46 +1,45 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import {
+    ArrowsOutIcon,
+    ArrowsOutSimpleIcon,
+    BrainIcon,
+    ChatCircleDotsIcon,
+    ChatCircleIcon,
+    CodeIcon,
+    ColumnsIcon,
+    CursorIcon,
+    EraserIcon,
+    FileIcon,
+    GitBranchIcon,
+    HandIcon,
+    HourglassIcon,
+    ImageIcon,
+    ListChecksIcon,
+    MagicWandIcon,
+    MagnifyingGlassIcon,
+    MicrophoneIcon,
+    MinusIcon,
+    MonitorIcon,
+    PaletteIcon,
+    PenNibIcon,
+    PlusIcon,
+    RobotIcon,
+    ScissorsIcon,
+    SelectionIcon,
+    SlidersHorizontalIcon,
+    SpeakerHighIcon,
+    TargetIcon,
+    TextTIcon,
+    UserIcon,
+    VideoCameraIcon,
+} from "@phosphor-icons/react";
 import { buttonVariants } from "@ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui/components/responsive-popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
 import cn from "@ui/utils/cn";
 import { useReactFlow, useViewport } from "@xyflow/react";
-import {
-    Bot,
-    BoxSelect,
-    Brain,
-    Code,
-    Columns,
-    Eraser,
-    Expand,
-    File,
-    GitBranch,
-    Hand,
-    Hourglass,
-    Image,
-    ListChecks,
-    Maximize2,
-    MessageCircleQuestion,
-    MessageSquare,
-    Mic,
-    Minus,
-    Monitor,
-    MousePointer2,
-    Palette,
-    PenTool,
-    Plus,
-    Scissors,
-    Search,
-    SlidersHorizontal,
-    Target,
-    Type,
-    User,
-    Video,
-    VideoIcon,
-    Volume2,
-    Wand2,
-} from "lucide-react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
 import type { WorkflowNodeType } from "../../types";
@@ -59,49 +58,49 @@ interface QuickAddGroup {
 const QUICK_ADD_GROUPS: QuickAddGroup[] = [
     {
         items: [
-            { icon: Image, type: "image" },
-            { icon: Wand2, type: "img2img" },
-            { icon: Maximize2, type: "upscale" },
-            { icon: Eraser, type: "inpaint" },
-            { icon: Expand, type: "outpaint" },
-            { icon: Scissors, type: "background-removal" },
-            { icon: PenTool, type: "object-editor" },
-            { icon: User, type: "character-ref" },
-            { icon: Palette, type: "style-ref" },
-            { icon: Target, type: "controlnet" },
-            { icon: Columns, type: "parallel-compare" },
-            { icon: SlidersHorizontal, type: "advanced-controls" },
+            { icon: ImageIcon, type: "image" },
+            { icon: MagicWandIcon, type: "img2img" },
+            { icon: ArrowsOutSimpleIcon, type: "upscale" },
+            { icon: EraserIcon, type: "inpaint" },
+            { icon: ArrowsOutIcon, type: "outpaint" },
+            { icon: ScissorsIcon, type: "background-removal" },
+            { icon: PenNibIcon, type: "object-editor" },
+            { icon: UserIcon, type: "character-ref" },
+            { icon: PaletteIcon, type: "style-ref" },
+            { icon: TargetIcon, type: "controlnet" },
+            { icon: ColumnsIcon, type: "parallel-compare" },
+            { icon: SlidersHorizontalIcon, type: "advanced-controls" },
         ],
         label: msg`Image`,
     },
     {
         items: [
-            { icon: Video, type: "video" },
-            { icon: VideoIcon, type: "image-to-video" },
+            { icon: VideoCameraIcon, type: "video" },
+            { icon: VideoCameraIcon, type: "image-to-video" },
         ],
         label: msg`Video`,
     },
     {
         items: [
-            { icon: Volume2, type: "audio" },
-            { icon: Mic, type: "transcription" },
+            { icon: SpeakerHighIcon, type: "audio" },
+            { icon: MicrophoneIcon, type: "transcription" },
         ],
         label: msg`Audio`,
     },
     {
         items: [
-            { icon: Type, type: "text" },
-            { icon: ListChecks, type: "input" },
-            { icon: Brain, type: "ai" },
-            { icon: Bot, type: "agent" },
-            { icon: MessageCircleQuestion, type: "ask" },
-            { icon: Hourglass, type: "wait" },
-            { icon: Code, type: "code" },
-            { icon: File, type: "file" },
-            { icon: Monitor, type: "output" },
-            { icon: GitBranch, type: "branch" },
-            { icon: BoxSelect, type: "group" },
-            { icon: MessageSquare, type: "comment" },
+            { icon: TextTIcon, type: "text" },
+            { icon: ListChecksIcon, type: "input" },
+            { icon: BrainIcon, type: "ai" },
+            { icon: RobotIcon, type: "agent" },
+            { icon: ChatCircleDotsIcon, type: "ask" },
+            { icon: HourglassIcon, type: "wait" },
+            { icon: CodeIcon, type: "code" },
+            { icon: FileIcon, type: "file" },
+            { icon: MonitorIcon, type: "output" },
+            { icon: GitBranchIcon, type: "branch" },
+            { icon: SelectionIcon, type: "group" },
+            { icon: ChatCircleIcon, type: "comment" },
         ],
         label: msg`Utility`,
     },
@@ -152,7 +151,7 @@ const WorkflowBottomToolbar = () => {
                                 <PopoverTrigger
                                     render={
                                         <button aria-label={t`Add node`} className={iconButton()} type="button">
-                                            <Plus className="size-4" />
+                                            <PlusIcon className="size-4" />
                                         </button>
                                     }
                                 />
@@ -220,7 +219,7 @@ const WorkflowBottomToolbar = () => {
                                 onClick={() => setCanvasMode("select")}
                                 type="button"
                             >
-                                <MousePointer2 aria-hidden="true" className="size-4" />
+                                <CursorIcon aria-hidden="true" className="size-4" />
                             </button>
                         }
                     />
@@ -240,7 +239,7 @@ const WorkflowBottomToolbar = () => {
                                 onClick={() => setCanvasMode("pan")}
                                 type="button"
                             >
-                                <Hand aria-hidden="true" className="size-4" />
+                                <HandIcon aria-hidden="true" className="size-4" />
                             </button>
                         }
                     />
@@ -256,7 +255,7 @@ const WorkflowBottomToolbar = () => {
                     <TooltipTrigger
                         render={
                             <button aria-label={t`Zoom out`} className={iconButton()} onClick={() => zoomOut({ duration: 200 })} type="button">
-                                <Minus aria-hidden="true" className="size-4" />
+                                <MinusIcon aria-hidden="true" className="size-4" />
                             </button>
                         }
                     />
@@ -276,7 +275,7 @@ const WorkflowBottomToolbar = () => {
                                 onClick={handleZoomReset}
                                 type="button"
                             >
-                                <Search aria-hidden="true" className="size-3.5 shrink-0" />
+                                <MagnifyingGlassIcon aria-hidden="true" className="size-3.5 shrink-0" />
                                 {zoomPercent}%
                             </button>
                         }
@@ -291,7 +290,7 @@ const WorkflowBottomToolbar = () => {
                     <TooltipTrigger
                         render={
                             <button aria-label={t`Zoom in`} className={iconButton()} onClick={() => zoomIn({ duration: 200 })} type="button">
-                                <Plus aria-hidden="true" className="size-4" />
+                                <PlusIcon aria-hidden="true" className="size-4" />
                             </button>
                         }
                     />

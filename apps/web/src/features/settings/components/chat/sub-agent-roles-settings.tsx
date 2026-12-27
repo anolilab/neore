@@ -13,8 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@neore/ui/components/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import { useCallbackRef } from "@neore/ui/hooks/use-callback-ref";
+import { InfoIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Info } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -424,7 +424,7 @@ const SubAgentRolesSettings: FC = () => {
     return (
         <div className="space-y-8">
             <p className="text-muted-foreground flex items-start gap-1.5 px-1 text-xs leading-normal">
-                <Info aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                <InfoIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
                 <span>{t`"Always" is guidance to the assistant, not a hard rule. Ask it to do something itself and it will. Chats keep the model you picked for them; only sub-agents use these models.`}</span>
             </p>
 

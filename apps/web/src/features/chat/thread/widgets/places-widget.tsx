@@ -3,7 +3,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import { formatFixed } from "@neore/ui/utils/locale-format";
-import { ExternalLink, MapPin, Star } from "lucide-react";
+import { ArrowSquareOutIcon, MapPinIcon, StarIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -45,7 +45,7 @@ export const FindPlaceWidget: FC<FindPlaceWidgetProps> = ({ output }) => {
         <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border">
             <div className="flex items-start gap-3 p-3">
                 <div className="bg-muted flex size-9 shrink-0 items-center justify-center rounded-md">
-                    <MapPin aria-hidden="true" className="text-muted-foreground size-4" />
+                    <MapPinIcon aria-hidden="true" className="text-muted-foreground size-4" />
                 </div>
                 <div className="min-w-0 flex-1">
                     <p className="text-sm leading-tight font-medium">{place.formattedAddress}</p>
@@ -68,7 +68,7 @@ export const FindPlaceWidget: FC<FindPlaceWidgetProps> = ({ output }) => {
                     rel="noreferrer"
                     target="_blank"
                 >
-                    <ExternalLink aria-hidden="true" className="size-3" />
+                    <ArrowSquareOutIcon aria-hidden="true" className="size-3" />
                     <Trans>View on Google Maps</Trans>
                 </a>
             </div>
@@ -137,7 +137,7 @@ export const NearbyPlacesWidget: FC<NearbyPlacesWidgetProps> = ({ output }) => {
                                 />
                             ) : (
                                 <div className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-md">
-                                    <MapPin aria-hidden="true" className="text-muted-foreground size-4" />
+                                    <MapPinIcon aria-hidden="true" className="text-muted-foreground size-4" />
                                 </div>
                             )}
                             <div className="min-w-0 flex-1">
@@ -171,7 +171,7 @@ export const NearbyPlacesWidget: FC<NearbyPlacesWidgetProps> = ({ output }) => {
                                 <div className="mt-1 flex items-center gap-2 text-xs">
                                     {place.rating != null && (
                                         <span className="flex items-center gap-0.5">
-                                            <Star aria-hidden="true" className="size-3 fill-amber-400 text-amber-400" />
+                                            <StarIcon aria-hidden="true" className="size-3 text-amber-400" weight="fill" />
                                             <span className="font-medium">{formatFixed(place.rating, i18n.locale, 1)}</span>
                                             {place.userRatingsTotal != null && <span className="text-muted-foreground">({place.userRatingsTotal})</span>}
                                         </span>

@@ -71,6 +71,7 @@
 
             <section id="settings" aria-labelledby="settings-heading">
                 <h1 id="settings-heading">This computer</h1>
+                <p id="storage-note" class="warning" role="alert" hidden></p>
                 <p id="pairing" class="muted"></p>
                 <button type="button" id="unpair" hidden>Unpair this computer</button>
                 <button type="button" id="copy-diagnostics">Copy diagnostics</button>
@@ -435,9 +436,11 @@
                 <h2 id="acp-folders-heading">Folder features</h2>
                 <p class="muted">
                     Switches for each folder you approved, all off until you turn one on. Worktrees: a coding agent's thread can work in its own git worktree of the folder, on its
-                    own branch, in a folder beside it, so two threads do not edit the same files.
+                    own branch, in a folder beside it, so two threads do not edit the same files. Setup script: a repository's .neore/setup runs in a new worktree once you approve it.
                 </p>
                 <ul id="acp-folders" aria-labelledby="acp-folders-heading"></ul>
+                <!-- The setup script of one folder, filled when its button is pressed. Rendered with textContent only: it is repository content. -->
+                <div id="acp-setup" role="region" aria-label="Setup script" hidden></div>
                 <h2 id="acp-cleanup-heading">Worktrees held back</h2>
                 <p class="muted">
                     A worktree whose thread was archived or deleted is removed a week later, but only when it holds no unsaved work: no changed or new file, no file the repository

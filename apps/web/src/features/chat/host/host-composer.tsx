@@ -16,8 +16,8 @@ import type { HostSendError, SteerVerdict } from "@neore/client-runtime";
 import { MAX_HOST_PROMPT_CHARS, useUnlockProof, withoutParagraph, withoutSentPrefix } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
+import { ArrowUpIcon, CircleNotchIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowUp, Loader2 } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -1480,13 +1480,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             <DiffCommentsDraft takesFocus threadId={threadId} />
             {starting && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
-                    <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                    <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
                     {t`Starting the agent on your computer. A message you send now goes out once it is up.`}
                 </p>
             )}
             {moving && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
-                    <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                    <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
                     {moveMarker?.kind === "handoff"
                         ? t`This chat is going to your other computer. You can send in a moment.`
                         : t`This chat is moving to its worktree. You can send in a moment.`}
@@ -1868,7 +1868,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                                         size="icon"
                                         type="button"
                                     >
-                                        <ArrowUp aria-hidden="true" className="size-4.5" />
+                                        <ArrowUpIcon aria-hidden="true" className="size-4.5" />
                                     </Button>
                                 )}
                             </div>

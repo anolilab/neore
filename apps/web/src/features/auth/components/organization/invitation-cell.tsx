@@ -7,8 +7,8 @@ import { Card } from "@neore/ui/components/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
 import { formatDate } from "@neore/ui/utils/locale-format";
+import { CircleNotchIcon, DotsThreeIcon, XIcon } from "@phosphor-icons/react";
 import type { Invitation } from "better-auth/plugins/organization";
-import { EllipsisIcon, Loader2, XIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -96,7 +96,7 @@ const InvitationCell = ({ className, classNames, invitation }: InvitationCellPro
                             type="button"
                             variant="outline"
                         >
-                            {isLoading ? <Loader2 className="animate-spin" /> : <EllipsisIcon className={classNames?.icon} />}
+                            {isLoading ? <CircleNotchIcon className="animate-spin" /> : <DotsThreeIcon className={classNames?.icon} />}
                         </Button>
                     }
                 />

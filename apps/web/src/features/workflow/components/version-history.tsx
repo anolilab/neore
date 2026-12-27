@@ -1,9 +1,9 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { ArrowCounterClockwiseIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, ClockCounterClockwiseIcon, ClockIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui/components/responsive-popover";
 import { ScrollArea } from "@ui/components/scroll-area";
 import { Separator } from "@ui/components/separator";
-import { Clock, History, Redo2, RotateCcw, Undo2 } from "lucide-react";
 
 import type { HistoryEntry } from "../stores/history-store";
 import {
@@ -59,7 +59,7 @@ const HistoryEntryItem = ({ entry, isCurrent, onRestore }: HistoryEntryItemProps
             type="button"
         >
             <div className="mt-0.5 flex-shrink-0">
-                <Clock className={`size-4 ${isCurrent ? "text-primary-text" : "text-muted-foreground"}`} />
+                <ClockIcon className={`size-4 ${isCurrent ? "text-primary-text" : "text-muted-foreground"}`} />
             </div>
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -91,17 +91,17 @@ const VersionHistory = () => {
     return (
         <div className="flex items-center gap-1">
             <Button aria-label={t`Undo (Ctrl+Z)`} disabled={!canUndo} onClick={undoWorkflow} size="icon" title={t`Undo (Ctrl+Z)`} variant="ghost">
-                <Undo2 className="size-4" />
+                <ArrowUUpLeftIcon className="size-4" />
             </Button>
             <Button aria-label={t`Redo (Ctrl+Shift+Z)`} disabled={!canRedo} onClick={redoWorkflow} size="icon" title={t`Redo (Ctrl+Shift+Z)`} variant="ghost">
-                <Redo2 className="size-4" />
+                <ArrowUUpRightIcon className="size-4" />
             </Button>
 
             <Popover>
                 <PopoverTrigger
                     render={
                         <Button className="gap-2" size="sm" variant="outline">
-                            <History className="size-4" />
+                            <ClockCounterClockwiseIcon className="size-4" />
                             <Trans>History</Trans>
                             {entries.length > 0 && <span className="text-muted-foreground text-xs">({entries.length})</span>}
                         </Button>
@@ -121,7 +121,7 @@ const VersionHistory = () => {
                         <div className="space-y-1 p-2">
                             {entries.length === 0 ? (
                                 <div className="text-muted-foreground flex flex-col items-center justify-center py-8">
-                                    <RotateCcw className="mb-2 size-8 opacity-50" />
+                                    <ArrowCounterClockwiseIcon className="mb-2 size-8 opacity-50" />
                                     <p className="text-sm">
                                         <Trans>No history yet</Trans>
                                     </p>

@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { MousePointer2 } from "lucide-react";
+import { CursorIcon } from "@phosphor-icons/react";
 import { m } from "motion/react";
 
 import { fade, loop, useReduce } from "./timeline";
@@ -38,7 +38,7 @@ export const ApprovalsVisual = () => {
                         className="pointer-events-none absolute inset-x-0 -top-2 text-white"
                         {...loop([0, 0.3, 0.5, 0.9, 1], { opacity: [0, 1, 1, 0, 0], x: ["80%", "6%", "6%", "80%", "80%"] }, { opacity: 0, x: "6%" }, reduce)}
                     >
-                        <MousePointer2 className="size-4 fill-white" />
+                        <CursorIcon className="size-4" weight="fill" />
                     </m.span>
                 </div>
 

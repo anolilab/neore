@@ -9,7 +9,7 @@ import { Button } from "@neore/ui/components/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
-import { ChevronLeft, ChevronRight, ImageOff, RefreshCw } from "lucide-react";
+import { ArrowsClockwiseIcon, CaretLeftIcon, CaretRightIcon, ImageBrokenIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import type { AdminFeedbackItem, FeedbackKind } from "../hooks/use-admin";
@@ -83,7 +83,7 @@ const FeedbackRow = ({ item }: { item: AdminFeedbackItem }) => {
                                         className="text-muted-foreground border-border/50 flex size-24 items-center justify-center rounded-lg border"
                                         role="img"
                                     >
-                                        <ImageOff aria-hidden="true" className="size-5" />
+                                        <ImageBrokenIcon aria-hidden="true" className="size-5" />
                                     </div>
                                 )}
                             </li>
@@ -152,7 +152,7 @@ const FeedbackAdminPage = () => {
                 action={
                     <div className="flex flex-wrap items-center gap-2">
                         <Button onClick={() => refetch()} size="sm" variant="outline">
-                            <RefreshCw aria-hidden="true" className={isFetching ? "size-4 animate-spin" : "size-4"} />
+                            <ArrowsClockwiseIcon aria-hidden="true" className={isFetching ? "size-4 animate-spin" : "size-4"} />
                             {t`Refresh`}
                         </Button>
                         <Select items={kindItems} onValueChange={(value) => value && changeKind(value)} value={kind}>
@@ -177,7 +177,7 @@ const FeedbackAdminPage = () => {
 
             <nav aria-label={t`Feedback pages`} className="flex justify-end gap-2">
                 <Button disabled={cursors.length <= 1} onClick={() => setCursors((previous) => previous.slice(0, -1))} size="sm" variant="outline">
-                    <ChevronLeft aria-hidden="true" className="size-4" />
+                    <CaretLeftIcon aria-hidden="true" className="size-4" />
                     {t`Newer`}
                 </Button>
                 <Button
@@ -191,7 +191,7 @@ const FeedbackAdminPage = () => {
                     variant="outline"
                 >
                     {t`Older`}
-                    <ChevronRight aria-hidden="true" className="size-4" />
+                    <CaretRightIcon aria-hidden="true" className="size-4" />
                 </Button>
             </nav>
         </div>

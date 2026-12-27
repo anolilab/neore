@@ -7,8 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -150,7 +150,7 @@ const DeleteAccountDialog = ({ classNames, onOpenChange, ...properties }: Delete
                                         type="submit"
                                         variant="destructive"
                                     >
-                                        {isSubmitting && <Loader2 className="animate-spin" />}
+                                        {isSubmitting && <CircleNotchIcon className="animate-spin" />}
                                         {isFresh ? t`Delete Account` : t`Sign Out`}
                                     </DialogAction>
                                 )}

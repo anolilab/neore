@@ -9,7 +9,7 @@ import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf } from "@neore/ai/models";
 import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
 import { MessageAction } from "@neore/ui/components/ai-elements/message";
-import { LinkIcon } from "lucide-react";
+import { LinkIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useChatThread } from "@/features/chat/core/context/chat-context";

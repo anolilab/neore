@@ -8,7 +8,7 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
 import cn from "@neore/ui/utils/cn";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import * as z from "zod";
 
@@ -144,7 +144,7 @@ const DeleteOrganizationDialog = ({ classNames, onOpenChange, ...properties }: D
                                         type="submit"
                                         variant="destructive"
                                     >
-                                        {isSubmitting && <Loader2 className="animate-spin" />}
+                                        {isSubmitting && <CircleNotchIcon className="animate-spin" />}
                                         {t`Delete Organization`}
                                     </DialogAction>
                                 )}

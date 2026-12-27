@@ -1,5 +1,5 @@
+import { CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { CopyIcon, DownloadIcon } from "lucide-react";
 import { expect, fn, userEvent } from "storybook/test";
 
 import { Artifact, ArtifactAction, ArtifactActions, ArtifactClose, ArtifactContent, ArtifactDescription, ArtifactHeader, ArtifactTitle } from "./artifact";
@@ -54,7 +54,7 @@ export const WithActions: Story = {
                     </div>
                     <ArtifactActions>
                         <ArtifactAction icon={CopyIcon} label="Copy" onClick={onCopy} />
-                        <ArtifactAction icon={DownloadIcon} label="Download" />
+                        <ArtifactAction icon={DownloadSimpleIcon} label="Download" />
                         <ArtifactClose onClick={onClose} />
                     </ArtifactActions>
                 </ArtifactHeader>

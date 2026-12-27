@@ -5,8 +5,8 @@ import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon, DotsThreeIcon, RepeatIcon, SignOutIcon } from "@phosphor-icons/react";
 import type { Session, User } from "better-auth";
-import { EllipsisIcon, Loader2, LogOutIcon, RepeatIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -111,7 +111,7 @@ const AccountCell = ({ className, classNames, deviceSession, deviceSessions, ref
                             type="button"
                             variant="outline"
                         >
-                            {isLoading ? <Loader2 className="animate-spin" /> : <EllipsisIcon className={classNames?.icon} />}
+                            {isLoading ? <CircleNotchIcon className="animate-spin" /> : <DotsThreeIcon className={classNames?.icon} />}
                         </Button>
                     }
                 />
@@ -136,7 +136,7 @@ const AccountCell = ({ className, classNames, deviceSession, deviceSessions, ref
                             void handleRevoke();
                         }}
                     >
-                        <LogOutIcon className={classNames?.icon} />
+                        <SignOutIcon className={classNames?.icon} />
 
                         {isCurrentSession ? t`Sign Out` : t`Revoke`}
                     </DropdownMenuItem>

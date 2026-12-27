@@ -9,7 +9,18 @@ export type LoadWarning = "highCpu" | "lowDisk" | "lowMemory";
 
 export const LOAD_WARNINGS: ReadonlyArray<LoadWarning> = ["lowMemory", "lowDisk", "highCpu"];
 
-export type DeviceLoad = Record<LoadWarning, boolean> & { reportedAt: number };
+/** The coding agent that used the most when a warning was raised: its name, its chat and MiB, or percent of the processor. */
+export interface LoadAgent {
+    agentName: string;
+    amount: number;
+    /** A locked chat comes without its title. */
+    isLocked?: true;
+    threadId: string;
+    title?: string;
+}
+
+/** An older computer, or one with no agent running a turn, names none. */
+export type DeviceLoad = Record<LoadWarning, boolean> & { highCpuAgent?: LoadAgent; lowMemoryAgent?: LoadAgent; reportedAt: number };
 
 /** The warnings to believe: none from a computer that is offline, or whose report is as old as an offline one. */
 export const currentLoadWarnings = (device: { lastSeenAt?: number; load?: DeviceLoad }, now: number): LoadWarning[] => {

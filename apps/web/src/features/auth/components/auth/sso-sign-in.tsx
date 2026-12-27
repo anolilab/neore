@@ -4,8 +4,8 @@ import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Loader2 } from "lucide-react";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
 
@@ -102,7 +102,11 @@ const SsoSignIn = () => {
                     />
                 </div>
                 <Button className={cn("w-full", AUTH_FORM.button, AUTH_FORM.primaryButton)} disabled={isPending || !isValidEmail(email.trim())} type="submit">
-                    {isPending ? <Loader2 aria-label={t`Opening your company's sign-in page`} className="animate-spin" /> : t`Continue`}
+                    {isPending ? (
+                        <CircleNotchIcon aria-hidden={false} aria-label={t`Opening your company's sign-in page`} className="animate-spin" />
+                    ) : (
+                        t`Continue`
+                    )}
                 </Button>
                 <Link
                     className="text-foreground focus-visible:ring-ring justify-self-start rounded-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-2"
