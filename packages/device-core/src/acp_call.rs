@@ -209,6 +209,10 @@ pub enum AcpCommand {
         /// `turn_id` names the send itself, which owns no turn of its own. Absent: an ordinary prompt.
         #[serde(skip_serializing_if = "Option::is_none")]
         steer_turn_id: Option<String>,
+        /// Protocol 16: the backend understands the steer event, so the desktop reports what became of the words (the `steer` and
+        /// `steer_outcome` events) and leaves them out of the turn's text. Only ever set with `steer_turn_id`.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        steer_report: bool,
         text: String,
         turn_id: String,
     },
@@ -635,11 +639,12 @@ impl DeviceState {
                         // A refused context fails the call: running the text without the block would hide that
                         // the agent never got the guidance the person turned on.
                         let context = self.send_context(input, host)?;
-                        let steer_turn_id = Self::send_steer(input, context.is_some())?;
+                        let (steer_turn_id, steer_report) = Self::send_steer(input, context.is_some())?;
 
                         Ok(AcpCommand::Send {
                             context,
                             session_id,
+                            steer_report,
                             steer_turn_id,
                             text: text.to_owned(),
                             turn_id,
@@ -765,24 +770,30 @@ impl DeviceState {
         }
     }
 
-    /// The `steer` of a send (protocol 15): absent (or null) is an ordinary prompt; otherwise exactly `{ "turnId": <id> }`, the running turn the
-    /// words are added to. A steer carries no guidance, and nothing else is read from the key: a call that says more is refused, never run as a prompt.
-    fn send_steer(input: &Value, has_context: bool) -> Result<Option<String>, String> {
+    /// The `steer` of a send (protocol 15): absent (or null) is an ordinary prompt; otherwise `{ "turnId": <id> }`, the running turn the words are added to,
+    /// and, from protocol 16, optionally `"report": true`: the backend takes the steer events, so what became of the words is reported. A steer carries no
+    /// guidance, and nothing else is read from the key: a call that says more is refused, never run as a prompt.
+    fn send_steer(input: &Value, has_context: bool) -> Result<(Option<String>, bool), String> {
         let value = match input.get("steer") {
-            None | Some(Value::Null) => return Ok(None),
+            None | Some(Value::Null) => return Ok((None, false)),
             Some(value) => value,
+        };
+        let report = match value.as_object().and_then(|keys| keys.get("report")) {
+            None => Some(false),
+            Some(Value::Bool(true)) => Some(true),
+            Some(_) => None,
         };
         let turn = value
             .as_object()
-            .filter(|keys| keys.len() == 1)
+            .filter(|keys| keys.len() == 1 + usize::from(report == Some(true)))
             .and_then(|keys| keys.get("turnId"))
             .and_then(Value::as_str)
             .filter(|id| (1..=ID_MAX).contains(&id.len()));
 
-        match turn {
-            Some(_) if has_context => Err("a steer carries no guidance".into()),
-            Some(id) => Ok(Some(id.to_owned())),
-            None => Err("a steer names the running turn by its id and nothing else".into()),
+        match (turn, report) {
+            (Some(_), Some(_)) if has_context => Err("a steer carries no guidance".into()),
+            (Some(id), Some(report)) => Ok((Some(id.to_owned()), report)),
+            _ => Err("a steer names the running turn by its id and nothing else".into()),
         }
     }
 
@@ -2139,6 +2150,7 @@ mod tests {
             Some(AcpCommand::Send {
                 context: Some(context),
                 session_id: "s1".into(),
+                steer_report: false,
                 steer_turn_id: None,
                 text: "hi".into(),
                 turn_id: "u1".into(),
@@ -2157,6 +2169,7 @@ mod tests {
             Some(AcpCommand::Send {
                 context: Some(longest),
                 session_id: "s1".into(),
+                steer_report: false,
                 steer_turn_id: None,
                 text: "hi".into(),
                 turn_id: "u1".into(),
@@ -2226,6 +2239,7 @@ mod tests {
                     Some(AcpCommand::Send {
                         context: None,
                         session_id: "s1".into(),
+                        steer_report: false,
                         steer_turn_id: None,
                         text: "hi".into(),
                         turn_id: "u1".into(),
@@ -2239,6 +2253,7 @@ mod tests {
             serde_json::to_value(AcpCommand::Send {
                 context: None,
                 session_id: "s1".into(),
+                steer_report: false,
                 steer_turn_id: None,
                 text: "hi".into(),
                 turn_id: "u1".into(),
@@ -2263,6 +2278,7 @@ mod tests {
             Some(AcpCommand::Send {
                 context: None,
                 session_id: "s1".into(),
+                steer_report: false,
                 steer_turn_id: Some("u1".into()),
                 text: "go left".into(),
                 turn_id: "u2".into(),
@@ -2280,6 +2296,7 @@ mod tests {
         assert!(matches!(
             plain.command,
             Some(AcpCommand::Send {
+                steer_report: false,
                 steer_turn_id: None,
                 ..
             })
@@ -2296,6 +2313,42 @@ mod tests {
             let input = json!({ "sessionId": "s1", "turnId": "u2", "text": "hi", "steer": steer });
 
             assert!(send_refusal(&state, input).is_some(), "{steer}");
+        }
+    }
+
+    #[test]
+    fn a_steer_may_ask_to_be_reported_and_nothing_more() {
+        let (state, _dir, _) = state("steer-report");
+        let send = |steer: Value| {
+            state.acp_prepare(&call(
+                "acp_send",
+                json!({ "sessionId": "s1", "turnId": "u2", "text": "go left", "steer": steer }),
+            ))
+        };
+
+        assert!(matches!(
+            send(json!({ "turnId": "u1", "report": true })).unwrap().command,
+            Some(AcpCommand::Send {
+                steer_report: true,
+                steer_turn_id: Some(_),
+                ..
+            })
+        ));
+        // Never a way to say "no" with a value, a second key, or a flag with no turn.
+        for refused in [
+            json!({ "turnId": "u1", "report": false }),
+            json!({ "turnId": "u1", "report": "yes" }),
+            json!({ "turnId": "u1", "report": true, "extra": 1 }),
+            json!({ "report": true }),
+        ] {
+            assert_eq!(
+                send_refusal(
+                    &state,
+                    json!({ "sessionId": "s1", "turnId": "u2", "text": "go left", "steer": refused })
+                )
+                .as_deref(),
+                Some("a steer names the running turn by its id and nothing else")
+            );
         }
     }
 

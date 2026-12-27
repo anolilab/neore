@@ -9,6 +9,8 @@ import type { SecretDecision } from "./held-secrets";
 import { heldSecrets } from "./secret-store";
 
 interface Review {
+    /** What goes out once every secret is decided: the message (`send`), or the words added to the running turn (`add`). Both are a send of the draft, judged alike. */
+    action: "add" | "send";
     /** Whether the message goes out once every secret is decided. */
     isSending: boolean;
     missing: string[];
@@ -23,7 +25,18 @@ interface Review {
  * draft, a typed one leaves it when Send is pressed, and a press on Send with any left opens the review instead; the message goes out when
  * every one is decided.
  */
-export const useComposerSecrets = ({ draft, isShown, onSend }: { draft: DraftStore; isShown: boolean; onSend: () => void }) => {
+export const useComposerSecrets = ({
+    draft,
+    isShown,
+    onAdd,
+    onSend,
+}: {
+    draft: DraftStore;
+    isShown: boolean;
+    /** Adds the draft to the turn that runs: a second action beside Send, after the same review. Unset where nothing can be added. */
+    onAdd?: () => void;
+    onSend: () => void;
+}) => {
     const [held] = useState(() => heldSecrets.create());
     const [review, setReview] = useState<Review>();
     /** Words that arrived behind an open review: nobody has read them, so they are not part of what it sends. */
@@ -48,7 +61,7 @@ export const useComposerSecrets = ({ draft, isShown, onSend }: { draft: DraftSto
         setReview(next);
     };
     /** Opens the review of every secret in the draft, and tells whether there is one to decide. */
-    const hasOpened = (isSending: boolean): boolean => {
+    const hasOpened = (isSending: boolean, action: Review["action"] = "send"): boolean => {
         draft.set((current) => held.hold(current));
 
         const { missing, secrets } = held.read(draft.get());
@@ -57,7 +70,7 @@ export const useComposerSecrets = ({ draft, isShown, onSend }: { draft: DraftSto
             return false;
         }
 
-        show({ isSending, missing, savedPlaces: held.savedPlaces(), secrets });
+        show({ action, isSending, missing, savedPlaces: held.savedPlaces(), secrets });
 
         return true;
     };
@@ -84,18 +97,28 @@ export const useComposerSecrets = ({ draft, isShown, onSend }: { draft: DraftSto
     }, [isShown]);
 
     return {
-        add: () => show({ isSending: false, missing: [], savedPlaces: held.savedPlaces(), secrets: [] }),
+        add: () => show({ action: "send", isSending: false, missing: [], savedPlaces: held.savedPlaces(), secrets: [] }),
+        /** Adds the draft to the turn that runs, once every secret in it is decided, exactly as Send sends it. */
+        addToTurn: () => {
+            if (!hasOpened(true, "add")) {
+                onAdd?.();
+            }
+        },
         /** What a change of the box may put in the draft. */
         change: (next: string): string => held.holdChange(next, draft.get()),
         close,
         done: () => {
             // Read again: only what the person decided goes out, and what arrived meanwhile waits until it has.
             if (review?.isSending === true) {
-                if (hasOpened(true)) {
+                if (hasOpened(true, review.action)) {
                     return;
                 }
 
-                onSend();
+                if (review.action === "add") {
+                    onAdd?.();
+                } else {
+                    onSend();
+                }
             }
 
             close();

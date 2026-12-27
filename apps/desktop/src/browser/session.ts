@@ -20,6 +20,26 @@ import { siteAccess } from "./site-access.js";
 export const browserUserAgent = (raw: string): string => raw.replaceAll(/ (?:Electron|Neore|@neore\/desktop)\/\S+/gu, "");
 
 /**
+ * Google's sign-in refuses the cleaned string after the email step ("This browser or app may not be secure"); the session's own
+ * string (the app's name and version, and `Electron/`) gets its lighter sign-in, which does not refuse it there. Adding `sec-ch-ua`
+ * hints with Chromium's brands did not change the refusal.
+ */
+const GOOGLE_SIGN_IN = "accounts.google.com";
+
+/** The request's headers with the session's own user agent when it goes to Google's sign-in; undefined leaves them as they are. */
+const signInHeaders = (address: string, headers: Record<string, string>, own: string): Record<string, string> | undefined => {
+    const url = URL.parse(address);
+
+    if (url?.protocol !== "https:" || url.hostname !== GOOGLE_SIGN_IN) {
+        return undefined;
+    }
+
+    const name = Object.keys(headers).find((key) => key.toLowerCase() === "user-agent") ?? "User-Agent";
+
+    return { ...headers, [name]: own };
+};
+
+/**
  * Who asks for a request: the tab's page, and the origin that made it. Both have to be allowed: a frame from the internet inside a
  * local page is not the local page, and a request with no tab (a worker's) has only its origin.
  */
@@ -112,6 +132,8 @@ const decideMedia = async (ses: Session, profile: string, contents: WebContents,
 };
 
 const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void => {
+    const ownUserAgent = ses.getUserAgent();
+
     ses.webRequest.onBeforeRequest((details, callback) => {
         requestSent(ses, details.id);
 
@@ -124,10 +146,12 @@ const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void =>
         callback({ cancel: !allowed });
     });
     // A service worker's sockets pass the hook above unseen, so none is ever registered: its script is asked for with this header.
+    // Google's sign-in gets the session's own user agent (`signInHeaders`). A session keeps one listener per event: both live here.
     ses.webRequest.onBeforeSendHeaders((details, callback) => {
         const isServiceWorker = Object.keys(details.requestHeaders).some((name) => name.toLowerCase() === "service-worker");
+        const requestHeaders = isServiceWorker ? undefined : signInHeaders(details.url, details.requestHeaders, ownUserAgent);
 
-        callback({ cancel: isServiceWorker });
+        callback(requestHeaders === undefined ? { cancel: isServiceWorker } : { requestHeaders });
     });
     ses.webRequest.onHeadersReceived((details, callback) => callback({ cancel: isLateAnswer(ses, details.id) }));
     ses.webRequest.onCompleted(({ id }) => requestEnded(ses, id));
@@ -173,7 +197,7 @@ const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void =>
     ses.setDisplayMediaRequestHandler((_request, callback) => callback(null));
     // The spell checker would download dictionaries.
     ses.setSpellCheckerEnabled(false);
-    ses.setUserAgent(browserUserAgent(ses.getUserAgent()));
+    ses.setUserAgent(browserUserAgent(ownUserAgent));
     ses.on(
         "will-download",
         guarded(async (event, item, contents) => {

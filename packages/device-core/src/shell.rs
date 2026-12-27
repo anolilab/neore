@@ -1194,6 +1194,10 @@ impl Spawned {
     }
 }
 
+/// The file of the AppImage the desktop app runs from, on Linux. It stays in the app's own environment, where its updater looks for it; a program
+/// of the person's that inherits it takes the file for its own.
+pub(crate) const APP_IMAGE: &str = "APPIMAGE";
+
 /// The variables a cleared run keeps, with the values this process has: [`SANDBOX_ENV`], and on Windows [`WINDOWS_ENV`].
 fn cleared_environment() -> Vec<(&'static str, std::ffi::OsString)> {
     SANDBOX_ENV
@@ -1290,6 +1294,8 @@ fn spawn(
         if let Some(launch) = &launch {
             command.envs(launch.env.iter().map(|(name, value)| (name, value)));
         }
+    } else {
+        command.env_remove(APP_IMAGE);
     }
 
     command.envs(env.iter().map(|(name, value)| (name, value)));
@@ -2925,9 +2931,9 @@ mod tests {
     #[test]
     fn a_caller_can_clear_the_environment_of_a_command_that_runs_without_a_sandbox() {
         std::env::set_var("NEORE_TEST_PLANTED_SECRET", "planted-value");
+        std::env::set_var(APP_IMAGE, "/home/me/Neore.AppImage");
 
-        let line =
-            "echo secret=${NEORE_TEST_PLANTED_SECRET:-absent} path=${PATH:+set} home=${HOME:+set}";
+        let line = "echo secret=${NEORE_TEST_PLANTED_SECRET:-absent} image=${APPIMAGE:-absent} path=${PATH:+set} home=${HOME:+set}";
         let cwd = std::env::temp_dir();
         let printed = |clear_env: bool| {
             run_with(
@@ -2954,6 +2960,8 @@ mod tests {
 
         assert!(plain.contains("secret=planted-value"), "{plain}");
         assert!(printed(false).contains("secret=planted-value"));
+        // But for the app's own file, which a program would take for its own.
+        assert!(plain.contains("image=absent"), "{plain}");
 
         // The caller's choice: cleared although there is no sandbox, with the allowlisted names kept.
         let cleared = printed(true);

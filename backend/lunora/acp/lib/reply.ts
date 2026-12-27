@@ -5,8 +5,10 @@
  * gateway is metered there against its own token (`acp/gateway-token.ts`); what the computer reports never decides a charge.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
+import { cutText } from "../../lib/cut-text";
 import { toStorageRef } from "../../lib/storage-ref";
 import type { HostChanges } from "./changes";
+import { MAX_REPLY_STEER_CHARS, MAX_REPLY_STEERS, type SavedHostSteer } from "./host-steers";
 import { savedQuestionsOf, type TurnQuestion } from "./question-record";
 import { HOST_MEDIA_IMAGE_MIME_TYPES, HOST_MEDIA_MAX_BYTES, HOST_MEDIA_MAX_INLINE_IMAGE_BYTES, MAX_HOST_REPLY_CHARS, MAX_MEDIA_PER_TURN } from "./constants";
 
@@ -56,6 +58,8 @@ export interface HostTranscript {
     linkedServer?: true;
     media: HostMedia[];
     reasoning: string;
+    /** Where in `text` the person's added words were taken (`steer` events), in the order they came. */
+    steers?: SavedHostSteer[];
     text: string;
 }
 
@@ -155,6 +159,31 @@ export const appendChildEvent = (transcript: HostTranscript, event: ChildEvent):
 export const isChildEvent = (event: Doc<"persistentChunks">["event"]): event is ChildEvent =>
     event?.kind === "child_text" || event?.kind === "child_tool" || event?.kind === "child_end";
 
+/** What a reply or a live turn shows where the words of a steer are cut or left out: an ellipsis, in no language. */
+const MORE = "…";
+
+/** The person's words as a reply keeps them: cut to {@link MAX_REPLY_STEER_CHARS}, with an ellipsis that says so. */
+export const savedSteerWords = (words: string): string =>
+    words.length > MAX_REPLY_STEER_CHARS ? `${cutText(words, MAX_REPLY_STEER_CHARS - 1)}${MORE}` : words;
+
+/**
+ * Adds a place the person's words were taken at, in order. Past {@link MAX_REPLY_STEERS} one last place holds an ellipsis in the words' stead, so the reply says
+ * that more were added than it shows; the words of those are in the turn's stored events, never in the reply.
+ */
+export const addSteerPlace = (steers: SavedHostSteer[], at: number, words: string): void => {
+    if (steers.length < MAX_REPLY_STEERS) {
+        steers.push({ at, words: savedSteerWords(words) });
+    } else if (steers.length === MAX_REPLY_STEERS) {
+        steers.push({ at, words: MORE });
+    }
+};
+
+/** Keeps the place the person's words were taken at, in the text so far. */
+export const addSteerToTranscript = (transcript: HostTranscript, words: string): void => {
+    transcript.steers ??= [];
+    addSteerPlace(transcript.steers, transcript.text.length, words);
+};
+
 /** Adds one chunk's text to the transcript, cut at the reply cap; only the part that still fits is joined on. */
 export const appendToTranscript = (transcript: HostTranscript, chunk: { reasoning?: string | null; text: string }): void => {
     transcript.text += chunk.text.slice(0, MAX_HOST_REPLY_CHARS - transcript.text.length);
@@ -248,6 +277,7 @@ export const buildHostReply = (input: {
         reasoning.length === 0 &&
         children.length === 0 &&
         media.length === 0 &&
+        (input.transcript.steers ?? []).length === 0 &&
         input.changes === undefined &&
         questions.length === 0
     ) {
@@ -282,7 +312,25 @@ export const buildHostReply = (input: {
         ...attached.filter((file) => !isInline(file)).map((file) => attachedNote(file)),
         ...(notAttached.length > 0 ? [notAttachedNote(notAttached)] : []),
     ];
-    const shownText = withoutAttachedImages(text, new Set(attached.flatMap((file) => (file.reference === undefined ? [] : [file.reference]))));
+    const references = new Set(attached.flatMap((file) => (file.reference === undefined ? [] : [file.reference])));
+    // A place is judged in the text as it is shown: an image that became an attachment is replaced by its alt text, which moves what follows it.
+    const hostSteers: SavedHostSteer[] = [];
+    let shownText = "";
+    let from = 0;
+
+    const steers = input.transcript.steers ?? [];
+
+    for (const steer of steers) {
+        const to = Math.min(Math.max(steer.at, from), text.length);
+
+        // Cut at a place that came from the length of the text so far, never at a point inside a character the agent wrote.
+        // repo-rule-disable-next-line slice-splits-surrogate-pair -- `to` is a chunk boundary of the agent's own text
+        shownText += withoutAttachedImages(text.slice(from, to), references);
+        hostSteers.push({ at: shownText.length, words: steer.words });
+        from = to;
+    }
+
+    shownText += withoutAttachedImages(text.slice(from), references);
     const parts = [
         ...(shownText ? [{ providerMetadata: HOST_TEXT_MARK, text: shownText, type: "text" as const }] : []),
         // The part carries a `storage:` reference, signed when the message is read (`agent/stored-media.ts`).
@@ -313,6 +361,7 @@ export const buildHostReply = (input: {
                 ...(children.length > 0 && { subagentTranscripts: children }),
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
                 ...(questions.length > 0 && { hostQuestions: questions }),
+                ...(hostSteers.length > 0 && { hostSteers }),
                 ...(input.transcript.linkedServer && { linkedServer: true }),
                 ...(usageLimit !== undefined && { usageLimit: { ...(usageLimit.resetAt !== undefined && { resetAt: usageLimit.resetAt }) } }),
             },

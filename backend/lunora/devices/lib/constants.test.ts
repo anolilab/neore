@@ -16,6 +16,7 @@ import {
     MIN_FILES_PROTOCOL,
     MIN_HANDOFF_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
+    MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
@@ -31,6 +32,7 @@ import {
     isHandoffCapable,
     isStartBranchCapable,
     isSteerCapable,
+    isSteerReporting,
     isMoveCapable,
     isWorktreeCapable,
     isWorktreeCommitCapable,
@@ -258,5 +260,18 @@ describe("words added to a running turn", () => {
         expect(isSteerCapable({ hostProtocol: MIN_STEER_PROTOCOL - 1 })).toBe(false);
         expect(isSteerCapable({})).toBe(false);
         expect(isSteerCapable({ hostProtocol: MIN_STEER_PROTOCOL, transport: "ssh" })).toBe(false);
+    });
+});
+
+describe("the report of what became of words added to a turn", () => {
+    it("is asked only of the desktop app itself at the protocol that reads the key, and that is the protocol the desktop reports", () => {
+        const reported = Number(REPORTED.exec(readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8"))?.[1]);
+
+        expect(MIN_STEER_EVENT_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_STEER_EVENT_PROTOCOL).toBeGreaterThan(MIN_STEER_PROTOCOL);
+        expect(isSteerReporting({ hostProtocol: MIN_STEER_EVENT_PROTOCOL })).toBe(true);
+        expect(isSteerReporting({ hostProtocol: MIN_STEER_EVENT_PROTOCOL - 1 })).toBe(false);
+        expect(isSteerReporting({})).toBe(false);
+        expect(isSteerReporting({ hostProtocol: MIN_STEER_EVENT_PROTOCOL, transport: "ssh" })).toBe(false);
     });
 });

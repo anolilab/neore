@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { readFolder, resolveShell, resolveSsh, shellEnvironment, sshEnvironment, sshTerminalAvailability, terminalAvailability } from "./shell";
+import { readFolder, resolveShell, resolveSsh, shellEnvironment, sshEnvironment, sshTerminalAvailability, systemLang, terminalAvailability } from "./shell";
 
 const NOT_AVAILABLE = /not available/u;
 const TOO_OLD = /Windows 10 version 1903/u;
@@ -105,6 +105,7 @@ describe("resolveShell", () => {
 describe("shellEnvironment", () => {
     it("keeps the user's environment and drops what only the app runs under", () => {
         const env = shellEnvironment({
+            APPIMAGE: "/home/me/Neore.AppImage",
             ELECTRON_RUN_AS_NODE: "1",
             HOME: "/home/me",
             NEORE_SITE_URL: "https://neore.example",
@@ -131,6 +132,29 @@ describe("shellEnvironment", () => {
         expect(env.XDG_CURRENT_DESKTOP).toBe("GNOME");
         expect(env).not.toHaveProperty("ORIGINAL_XDG_CURRENT_DESKTOP");
         expect(shellEnvironment({ XDG_CURRENT_DESKTOP: "KDE" }).XDG_CURRENT_DESKTOP).toBe("KDE");
+    });
+});
+
+describe("the locale of a shell", () => {
+    it("is given only when the person has none", () => {
+        expect(shellEnvironment({}, undefined, "de_DE.UTF-8").LANG).toBe("de_DE.UTF-8");
+        expect(shellEnvironment({ LANG: "" }, undefined, "de_DE.UTF-8").LANG).toBe("de_DE.UTF-8");
+        expect(shellEnvironment({}).LANG).toBeUndefined();
+
+        for (const name of ["LC_ALL", "LC_CTYPE", "LANG"]) {
+            expect(shellEnvironment({ [name]: "C" }, undefined, "de_DE.UTF-8")).toMatchObject({ [name]: "C" });
+        }
+
+        expect(shellEnvironment({ LC_CTYPE: "C" }, undefined, "de_DE.UTF-8")).not.toHaveProperty("LANG");
+    });
+
+    it("is the person's own where the system has it, and never one it lacks", () => {
+        const has = (name: string): boolean => ["de_DE.UTF-8", "en_US.UTF-8", "zh_CN.UTF-8"].includes(name);
+
+        expect(systemLang("de-DE", has)).toBe("de_DE.UTF-8");
+        expect(systemLang("zh-Hans-CN", has)).toBe("zh_CN.UTF-8");
+        expect(systemLang("en-DE", has)).toBe("en_US.UTF-8");
+        expect(systemLang("de-DE", () => false)).toBeUndefined();
     });
 });
 

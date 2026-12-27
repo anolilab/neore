@@ -36,6 +36,34 @@ msgstr "-- 普通 --"
 msgid ", unread"
 msgstr "，未读"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "配置"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "依赖"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "文档"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "生成的文件"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "按类型对文件分组"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "测试"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "已查看 {done}/{total}"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "…（{omitted, plural, other {还有 # 个字符未显示}}；批准将执行整个调用）"
@@ -9954,6 +9982,7 @@ msgstr "Cloudflare Workers AI 模型在 Cloudflare 有可用容量的任何地�
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
+#: src/features/develop/components/files-tab.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx

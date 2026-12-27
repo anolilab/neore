@@ -10,6 +10,8 @@
  */
 
 import { Trans, useLingui } from "@lingui/react/macro";
+import type { DiffFile, DiffFileLine, PatchLineKind } from "@neore/client-runtime";
+import { classifyPatch, describeRange, parsePatchFiles, rangeOf, sameHunk, splitPatchFiles } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
@@ -21,15 +23,11 @@ import type { FC, KeyboardEvent, MouseEvent } from "react";
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import DiffCommentForm from "@/features/chat/host/diff-comment-form";
-import type { DiffFile, DiffLine } from "@/features/chat/host/diff-comments";
-import { describeRange, parsePatchFiles, rangeOf, sameHunk } from "@/features/chat/host/diff-comments";
 import { useDiffCommentStore, useDiffDraft, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
 import { boxKey, useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import { handleReviewKey } from "@/features/keyboard/lib/review-keys";
 
 import DiffFileNote from "./diff-file-note";
-import type { PatchLineKind } from "./host-changes-lines";
-import { classifyPatch, splitPatchFiles } from "./host-changes-lines";
 import ReviewKeysHint from "./review-keys-hint";
 
 const LINE_CLASS: Record<PatchLineKind, string | undefined> = {
@@ -57,7 +55,7 @@ interface HostDiffViewerProps {
 }
 
 /** The selectable lines between two positions of a file's lines, in order, and only those under the anchor's hunk. */
-const linesBetween = (file: DiffFile, selection: Pick<Selection, "anchor" | "head">): DiffLine[] =>
+const linesBetween = (file: DiffFile, selection: Pick<Selection, "anchor" | "head">): DiffFileLine[] =>
     file.lines
         .slice(Math.min(selection.anchor, selection.head), Math.max(selection.anchor, selection.head) + 1)
         .filter((line) => line.selectable && line.hunk === file.lines[selection.anchor]?.hunk);

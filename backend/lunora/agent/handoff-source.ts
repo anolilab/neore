@@ -6,6 +6,7 @@
 import { CHARACTERS_PER_TOKEN, estimateTokensFromCharacters } from "@neore/ai/models";
 import type { ModelMessage } from "ai";
 
+import { readHostSteers, splitAtSteers } from "../acp/lib/host-steers";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { agentKeyOf, agentSwitchOf } from "./agent-switch-logic";
@@ -47,6 +48,42 @@ export const turnOfRow = (row: Pick<Row, "message" | "providerMetadata">): Hando
     const text = extractText(message)?.trim();
 
     return text ? { role: message.role, text: text.slice(0, MAX_TURN_CHARACTERS) } : null;
+};
+
+/** What the person added to a coding agent's turn is handed on as their own words: said while the agent worked, and never merged into what the agent wrote. */
+const ADDED_WHILE_WORKING = "[Added while the agent was working] ";
+
+/**
+ * The turns of a row, oldest first: one, or, for a coding agent's reply the person added words to (`providerMetadata.neore.hostSteers`), the agent's text up to each
+ * place, the person's words there as a turn of theirs, and the agent's text after it. The words are not in the reply's text, so a handoff that read only the text
+ * would lose them.
+ */
+export const turnsOfRow = (row: Pick<Row, "message" | "providerMetadata">): HandoffTurn[] => {
+    const turn = turnOfRow(row);
+    const message = row.message as ModelMessage | undefined;
+    const steers = message?.role === "assistant" && !agentSwitchOf(row) ? readHostSteers(row.providerMetadata) : undefined;
+
+    if (steers === undefined) {
+        return turn === null ? [] : [turn];
+    }
+
+    const pieces = splitAtSteers(extractText(message as ModelMessage) ?? "", steers).flatMap((piece): HandoffTurn[] => {
+        const text = (piece.kind === "steer" ? piece.words : piece.text).trim();
+
+        if (text === "") {
+            return [];
+        }
+
+        return piece.kind === "steer"
+            ? [{ role: "user", text: `${ADDED_WHILE_WORKING}${text}`.slice(0, MAX_TURN_CHARACTERS) }]
+            : [{ role: "assistant", text: text.slice(0, MAX_TURN_CHARACTERS) }];
+    });
+
+    if (pieces.length > 0) {
+        return pieces;
+    }
+
+    return turn === null ? [] : [turn];
 };
 
 /** `turns` (newest first) with neighbours of one role joined: an assistant reply saved in steps reads as one turn. */
@@ -137,15 +174,16 @@ export const collectHandoffSource = async (
 
             sawMessage ||= role === "user" || role === "assistant";
 
-            const turn = options.successOnly === true && row.status !== "success" ? null : turnOfRow(row);
+            const rowTurns = options.successOnly === true && row.status !== "success" ? [] : turnsOfRow(row);
 
-            if (turn) {
+            // Newest first: a row's own turns come in reverse.
+            for (const turn of rowTurns.toReversed()) {
                 turns.push(turn);
                 characters += turn.text.length;
+            }
 
-                if (typeof row.userId === "string") {
-                    authorIds.add(row.userId);
-                }
+            if (rowTurns.length > 0 && typeof row.userId === "string") {
+                authorIds.add(row.userId);
             }
 
             // The limit is checked per row, not per page, so one page of large messages cannot overshoot it.

@@ -39,6 +39,8 @@ let renewAnswer: ForkRenewal = "renewed";
 let owed: string | undefined;
 /** What the observer was told when a turn started: the session, turn and prompt, and the handoff flag when one was given. */
 const startedTurns: unknown[][] = [];
+/** What the observer was told became of words added to a turn: the session, the call and what happened. */
+const steerOutcomes: unknown[][] = [];
 
 const answered = async (sessionId: string): Promise<ForkHold | ForkHoldReserved> => {
     await (questionGates.shift() ?? gate);
@@ -112,6 +114,9 @@ const observer = (): SessionObserver => {
         permissionResolved: vi.fn(),
         sessionEnded: vi.fn(),
         sessionOpened: vi.fn(),
+        steerOutcome: (...told) => {
+            steerOutcomes.push(told);
+        },
         text: vi.fn(),
         thought: vi.fn(),
         tool: vi.fn(),
@@ -174,6 +179,7 @@ beforeEach(() => {
     renewAnswer = "renewed";
     owed = undefined;
     startedTurns.length = 0;
+    steerOutcomes.length = 0;
     released.length = 0;
     asked.length = 0;
     askedWaiters = [];
@@ -276,6 +282,31 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
 
         expect(manager.snapshot(id).refused ?? []).toEqual([]);
         expect(manager.snapshot(id).turns).toEqual([]);
+    });
+
+    it("tells the backend, by the call's id, that words handed back start as the next message, or were dropped, and nothing when no report was asked for", async () => {
+        const id = await start();
+
+        await manager.steerRemote(id, "go left", "turn-gone", { callId: "call-1" });
+        expect(steerOutcomes).toEqual([[id, "call-1", "handed_back"]]);
+
+        // Stopped for the turn they named: they do not go, and that is told.
+        steerOutcomes.length = 0;
+        manager.cancelTurn(id, "turn-stopped");
+        await manager.steerRemote(id, "go right", "turn-stopped", { callId: "call-2" });
+        expect(steerOutcomes).toEqual([[id, "call-2", "dropped"]]);
+
+        // Refused behind a held fork: not applied, and told so as well as kept for the window.
+        steerOutcomes.length = 0;
+        answer = "held";
+        await expect(manager.steerRemote(id, "go on", "turn-gone", { callId: "call-3" })).rejects.toThrow(FORK_HELD_MESSAGE);
+        expect(steerOutcomes).toEqual([[id, "call-3", "dropped"]]);
+
+        // A call that did not ask for the report says nothing.
+        steerOutcomes.length = 0;
+        answer = "clear";
+        await manager.steerRemote(id, "go again", "turn-gone");
+        expect(steerOutcomes).toEqual([]);
     });
 
     it("is refused the same way when the backend could not be asked", async () => {

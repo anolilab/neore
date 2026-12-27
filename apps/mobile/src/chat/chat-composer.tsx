@@ -1,3 +1,4 @@
+import { withoutAddedWords } from "@neore/client-runtime";
 import { useState } from "react";
 import { LayoutAnimation, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { K } from "react-native-external-keyboard";
@@ -25,6 +26,11 @@ import type { SavedDraftSource } from "./use-saved-draft";
 import { useSavedDraft } from "./use-saved-draft";
 
 interface ChatComposerProps {
+    /**
+     * Words added to the turn that runs ("Add to this turn"), a second action beside Send while a coding agent's reply runs and its computer takes words: shown only
+     * with something typed, and judged for secrets exactly as Send is. `isAdding` while its request is out.
+     */
+    addToTurn?: { control: { disabled: boolean; reason: string | undefined }; isAdding: boolean; label: string; onAdd: () => void };
     /** Adds a photo or a file to the message. Unset in a chat that takes text only. */
     attach?: AttachControl;
     /** Where a secret taken out of the message is saved. */
@@ -34,9 +40,13 @@ interface ChatComposerProps {
     draft: DraftStore;
     /** Whether files are attached: they can be sent without a word. */
     hasFiles?: boolean;
+    /** Words an add has out that the box still holds: they are left out of what is saved for the chat, so leaving it mid-add saves no sent words as a draft. */
+    inFlightWords?: () => string | undefined;
     isSendBlocked: boolean;
     /** Whether the chat is the screen in front. */
     isShown: boolean;
+    /** Adds the draft to the turn once the secrets review is done: always set while the chat can add, so a review that outlasts the turn is answered, not dropped. */
+    onAddAfterReview?: () => void;
     onSend: () => void;
     /** The home indicator's inset, which the open keyboard already covers. */
     safeBottom: number;
@@ -139,6 +149,45 @@ const useOpenAnimation = (isOpen: boolean): void => {
     }
 };
 
+/** The words button beside Send while a turn runs: adds what is typed to that turn. Nothing where the chat offers no such thing. */
+const AddToTurnButton = ({
+    action,
+    hasFiles,
+    isShown,
+    onPress,
+    text,
+}: {
+    action: ChatComposerProps["addToTurn"];
+    hasFiles: boolean;
+    isShown: boolean;
+    onPress: () => void;
+    text: string;
+}) => {
+    if (action === undefined || !isShown || !hasContent(text, hasFiles)) {
+        return null;
+    }
+
+    const isDisabled = action.control.disabled || action.isAdding || hasFiles;
+
+    return (
+        <Pressable
+            accessibilityHint={action.control.reason}
+            accessibilityLabel={action.label}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isDisabled }}
+            disabled={isDisabled}
+            onPress={onPress}
+            style={{ alignItems: "center", justifyContent: "center", minHeight: TARGET, opacity: isDisabled ? 0.5 : 1, paddingHorizontal: 8 }}
+        >
+            <View style={{ backgroundColor: COLORS.paper, borderColor: COLORS.edge, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6 }}>
+                <Text maxFontSizeMultiplier={1.3} style={{ color: COLORS.ink, fontWeight: "600" }}>
+                    {action.label}
+                </Text>
+            </View>
+        </Pressable>
+    );
+};
+
 /** The round send button: ink when it can send, grey with its reason as the hint when it cannot. */
 const SendButton = ({ isDisabled, onPress, reason }: { isDisabled: boolean; onPress: () => void; reason: string | undefined }) => (
     <Pressable
@@ -193,19 +242,28 @@ const ReplyRow = ({ stop }: { stop: NonNullable<ChatComposerProps["stop"]> }) =>
     );
 };
 
+/** The words an add has out, taken from `written`: they are in the turn, or about to come back, not a draft. */
+const withoutInFlight = (written: string, words: string | undefined): string => {
+    if (words === undefined) {
+        return written;
+    }
+
+    return withoutAddedWords(written, words);
+};
+
 /**
  * The message box, voice input and send. It owns the draft's subscription, so typing and dictation re-render this and
  * nothing above it: the chat screen and its message list stay as they are on every keystroke.
  */
-export const ChatComposer = ({ attach, client, control, draft, hasFiles = false, isSendBlocked, isShown, onSend, safeBottom, savedDraft, sendReason, stop, suggestion }: ChatComposerProps) => {
+export const ChatComposer = ({ addToTurn, attach, client, control, draft, hasFiles = false, inFlightWords, isSendBlocked, isShown, onAddAfterReview, onSend, safeBottom, savedDraft, sendReason, stop, suggestion }: ChatComposerProps) => {
     const text = useDraft(draft);
     // While a reply runs, Send is shown only while there is something it could send.
     const isSendShown = stop === undefined || canSendBeside(text, hasFiles, isSendBlocked);
     // A secret stays out of the draft, and a send with one undecided opens its review first.
-    const secrets = useComposerSecrets({ draft, isShown, onSend });
+    const secrets = useComposerSecrets({ draft, isShown, onAdd: onAddAfterReview, onSend });
 
     // What is written has its secrets as tokens, and a token's value is gone after a restart: Send then asks (`secrets.read` says missing).
-    useSavedDraft(draft, savedDraft, secrets.storable);
+    useSavedDraft(draft, savedDraft, (written) => secrets.storable(withoutInFlight(written, inFlightWords?.())));
 
     const words = secretText();
     const attachMenu = useAttachMenu(attach, control.reason);
@@ -312,6 +370,7 @@ export const ChatComposer = ({ attach, client, control, draft, hasFiles = false,
                         {isOpen ? <AddSecretButton control={control} label={words.add} onPress={secrets.add} /> : null}
                         <View style={{ flex: 1 }} />
                         <VoiceButton disabledReason={control.reason} isDisabled={control.disabled} voice={voice} />
+                        <AddToTurnButton action={addToTurn} hasFiles={hasFiles} isShown={isOpen && stop !== undefined} onPress={secrets.addToTurn} text={text} />
                         {isOpen && isSendShown ? <SendButton isDisabled={isSendDisabled} onPress={secrets.send} reason={sendReason} /> : null}
                     </View>
                 </View>

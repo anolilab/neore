@@ -36,6 +36,34 @@ msgstr "-- NORMALE --"
 msgid ", unread"
 msgstr ", non letta"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "Configurazione"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "Dipendenze"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "Documentazione"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "Generati"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "Raggruppa i file per tipo"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "Test"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "Visti {done} di {total}"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "… ({omitted, plural, one {# altro carattere non mostrato} other {altri # caratteri non mostrati}}; approvare esegue l’intera chiamata)"
@@ -9954,6 +9982,7 @@ msgstr "I modelli Cloudflare Workers AI vengono eseguiti ovunque Cloudflare abbi
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
+#: src/features/develop/components/files-tab.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
