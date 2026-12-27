@@ -514,6 +514,14 @@ export const deleteUserIdentity = internalMutation
             userId,
         );
 
+        // An organization this person was a member of may have no member left: it goes too, unless something else is its future
+        // (`organization-of-erased-member.ts`). Queued before the member rows go, so a stop in between leaves the rows to queue it from.
+        await Promise.all(
+            [...new Set(identity.members.map((member) => member.organizationId))].map(
+                async (organizationId) => await queueOrganizationOfErasedMember(organizationId, userId),
+            ),
+        );
+
         // Sequential, one table at a time: every delete fires the audit triggers.
         await deleteIdentityRows(context, identity);
 
@@ -536,14 +544,6 @@ export const deleteUserIdentity = internalMutation
 
                 await (action === "cancel" ? queueOrganizationBillingCancel(organizationId, false) : queueSeatSync(organizationId));
             }),
-        );
-
-        // An organization this person was a member of may have no member left: it goes too, unless something else is its future
-        // (`organization-of-erased-member.ts`). Each look re-reads, so a batch retry queues it again harmlessly.
-        await Promise.all(
-            [...new Set(identity.members.map((member) => member.organizationId))].map(
-                async (organizationId) => await queueOrganizationOfErasedMember(organizationId),
-            ),
         );
 
         if (hasMore) {

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { harnessWithSqlite } from "../../../test/better-auth-dates";
 import { jobsQueueMessages } from "../../../test/stubs/cloudflare-workers";
 import { queueOrganizationErasure } from "../../auth/organization-erasure";
-import { claimFence } from "../../lib/claim-once";
+import { claimFence, claimRow, putClaimResult } from "../../lib/claim-once";
 import schema from "../../schema";
 import { eraseOrganizationOfErasedMember, SUBSCRIPTION_LOOKS_MS } from "./organization-of-erased-member";
 
@@ -39,7 +39,7 @@ describe("the organization of an erased account", () => {
     let sqlite: ReturnType<typeof harnessWithSqlite>["sqlite"];
 
     const run = async <T>(callback: (ctx: Context) => Promise<T>): Promise<T> => await harness.run(callback as never);
-    const job = async (args: { attempt?: number; organizationId?: string } = {}, wrap?: (ctx: Context) => Context) => {
+    const job = async (args: { attempt?: number; erasedUserId?: string; organizationId?: string } = {}, wrap?: (ctx: Context) => Context) => {
         await run(async (ctx) => await handler(wrap ? wrap(ctx) : ctx, { organizationId: ORG, ...args }));
     };
     const organizations = async () => {
@@ -417,6 +417,27 @@ describe("the organization of an erased account", () => {
         });
     });
 
+    describe("the erased account's own member row", () => {
+        it("does not keep it, whether or not its deletion has run yet", async () => {
+            await seedOrganization(ORG);
+            await seed("member", { createdAt: 1, organizationId: ORG, role: "owner", userId: "user-gone" });
+
+            await job({ erasedUserId: "user-gone" });
+
+            expect(await organizations()).toHaveLength(0);
+        });
+
+        it("keeps it when somebody else is a member too", async () => {
+            await seedOrganization(ORG);
+            await seed("member", { createdAt: 1, organizationId: ORG, role: "owner", userId: "user-gone" });
+            await seed("member", { createdAt: 1, organizationId: ORG, role: "member", userId: "user-kept" });
+
+            await job({ erasedUserId: "user-gone" });
+
+            expect(await organizations()).toHaveLength(1);
+        });
+    });
+
     describe("a run that finds the row gone, or another run in the middle", () => {
         it("queues what belongs to the organization again, because the run that deleted it may have stopped before it did", async () => {
             const removal = await removalJobs();
@@ -424,6 +445,45 @@ describe("the organization of an erased account", () => {
             await job();
 
             expect(queuedPaths()).toStrictEqual(removal);
+        });
+
+        describe("after a run that stopped between its delete and its second read", () => {
+            /** The state such a run leaves: the row deleted and kept in its saved record. */
+            const stoppedAfterDelete = async () => {
+                await seedOrganization(ORG);
+
+                const [before] = await organizations();
+
+                await run(async (ctx) => {
+                    await ctx.db.delete("organization", before?.["_id"]);
+                    await putClaimResult(ctx as never, "organization-erase-row", ORG, { claimedAt: Date.now(), result: JSON.stringify(before), ttlMs: DAY_MS });
+                });
+
+                return before;
+            };
+
+            it("puts the row back when somebody joined since, and queues nothing", async () => {
+                const before = await stoppedAfterDelete();
+
+                await seed("member", { createdAt: 2, organizationId: ORG, role: "member", userId: "user-late" });
+                await job();
+
+                expect(await organizations()).toStrictEqual([before]);
+                expect(jobsQueueMessages).toHaveLength(0);
+                expect(info).toHaveBeenCalledWith("Kept the organization of an erased account", { code: "joined_meanwhile", organizationId: ORG });
+                expect(await run(async (ctx) => await claimRow(ctx as never, "organization-erase-row", ORG))).toBeNull();
+            });
+
+            it("queues the removal when nobody did, and lets go of the saved row", async () => {
+                const removal = await removalJobs();
+
+                await stoppedAfterDelete();
+                await job();
+
+                expect(await organizations()).toHaveLength(0);
+                expect(queuedPaths()).toStrictEqual(removal);
+                expect(await run(async (ctx) => await claimRow(ctx as never, "organization-erase-row", ORG))).toBeNull();
+            });
         });
 
         it("does nothing while another run holds the organization, and looks again once that claim has run out", async () => {
