@@ -1,7 +1,7 @@
 /**
  * The forget tool: the runs it never deletes from, and the confirmation a call naming memories always waits for.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { applyToolPermissions, toolPermissionKey } from "../lib/tool-permissions";
 import forgetTool from "./forget";
@@ -34,6 +34,10 @@ const asks = async (tool: unknown, input: unknown): Promise<boolean> => {
         ? await own.call({ ...(tool as object), ctx: contextWith({}) }, input, { messages: [], toolCallId: "call-1" })
         : own === true;
 };
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe("forget", () => {
     it("names the turn's own prompt and reply, and passes a lookup or the confirmed memories", async () => {
@@ -153,8 +157,6 @@ describe("forget's permissions", () => {
             await expect(asks(tool, CONFIRMED)).resolves.toBe(true);
             await expect(asks(tool, LOOKUP)).resolves.toBe(false);
         }
-
-        vi.useRealTimers();
     });
 
     it("asks for a lookup too when set to Ask, and is removed from a run nobody is at", async () => {

@@ -163,6 +163,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
 });
@@ -176,13 +177,14 @@ describe("markRenderFailed", () => {
 
         await cacheKv.put(videoRenderSecretKvKey(message.jobId), "sk-test");
 
+        vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
         await markRenderFailed(env, message, "provider blew up");
 
         const stored = (await rateLimitKv.get(`video_job:${message.jobId}`, "json")) as VideoJobState;
 
         expect(stored.status).toBe("failed");
         expect(stored.errorMessage).toBe("provider blew up");
-        expect(stored.completedAt).toBeGreaterThan(0);
+        expect(stored.completedAt).toBe(1_800_000_000_000);
         // Secret cleanup is best-effort but expected on the happy path.
         expect(cacheKv.getRaw(videoRenderSecretKvKey(message.jobId))).toBeUndefined();
     });

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LoadReading } from "./load";
 import { availableMemoryKb, createDiskReader, createLoadMonitor, DISK_DEADLINE_MS, LOAD_STALE_MS } from "./load";
@@ -25,6 +25,10 @@ const fakeComputer = () => {
 
     return { beat, monitor, state };
 };
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe("load warnings", () => {
     it("raises the processor warning only when it stays busy, and clears it only well below that", async () => {
@@ -137,7 +141,6 @@ describe("load warnings", () => {
         await expect(Promise.all([first, second])).resolves.toStrictEqual([undefined, undefined]);
 
         expect(free).toHaveBeenCalledTimes(1);
-        vi.useRealTimers();
     });
 
     it("counts a second question just after a sample as the same sample", async () => {

@@ -131,7 +131,8 @@ const question = (action: ResumeAction, folderLabel: string): { accept: string; 
 const doneWords = (action: ResumeAction, phrase: string, restored: number, skipped: number): string => {
     const counts = `${files(restored)} put ${action === "finish" ? "back" : "as they were"}, ${files(skipped)} left as they are`;
 
-    if (phrase === "partly_restored") {
+    // `outside_folder` too: a link or a file stands in the way of every file, and the restore is over.
+    if (phrase !== "restored") {
         return `${action === "finish" ? "Restore finished" : "Restore undone"}, but some files changed since and were left as they are: ${counts}.`;
     }
 
@@ -174,11 +175,11 @@ export const resumeRestore = async (dependencies: ResumeDependencies, request: R
             return { message: REFUSED_WORDS[outcome.phrase] ?? OTHER_REFUSAL, status: "refused" };
         }
 
-        const { phrase, restored, skipped } = outcome.result;
-
-        if (phrase !== "restored" && phrase !== "partly_restored") {
+        if (outcome.status === "stopped") {
             return { message: OTHER_REFUSAL, status: "refused" };
         }
+
+        const { phrase, restored, skipped } = outcome.result;
 
         return { message: doneWords(request.action, phrase, restored, skipped), status: "done" };
     } catch {

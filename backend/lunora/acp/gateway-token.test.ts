@@ -21,6 +21,7 @@ import {
     seedToken,
     secondOrganization,
     setup,
+    setupAt,
     state,
     teardown,
     tokenRow,
@@ -290,6 +291,34 @@ describe("who gets a token", () => {
 
         // A refused request is not retried under its own nonce: the computer signs a new one for each attempt.
         expect(await attempt()).toEqual({ outcome: "refused", reason: "replayed" });
+    });
+});
+
+describe("the clock of a transaction", () => {
+    // Years before the wall clock: a transaction that reads `Date.now()` stamps its rows with a time that is not the one it runs at.
+    const FIXED = 1_700_000_000_000;
+
+    const pinTheClock = async () => {
+        teardown();
+        await setupAt(FIXED);
+        await registerModules();
+    };
+
+    it("stamps a minted token, and its revoke, with the transaction's time", async () => {
+        await pinTheClock();
+
+        const device = await pair(state.owner);
+
+        await seedSession(device, "pinned", { creditOverride: 30_000 });
+        await mint(device, "pinned");
+
+        const minted = await ledgerRowOf("pinned");
+
+        expect(minted).toMatchObject({ createdAt: FIXED, expiresAt: FIXED + HOST_TOKEN_TTL_MS });
+
+        await revokeSession(device.deviceId, "pinned");
+
+        expect(await ledgerRowOf("pinned")).toMatchObject({ revokedAt: FIXED, state: "revoked" });
     });
 });
 

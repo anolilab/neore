@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -8,9 +8,12 @@ import type { World } from "../testing/checkpoint-world";
 import { git, trackedWorlds } from "../testing/checkpoint-world";
 import { folderKey, WorktreeLocks } from "../worktree-locks";
 import { CheckpointStore, removeFolderStores, removeUnapprovedStores } from "./store";
-import type { PlanRow } from "./types";
+import type { Journal, PlanRow } from "./types";
 
 const world = trackedWorlds();
+
+/** What the writer names a file it moved aside, or has made ready. */
+const LEFT = /^\.neore-restore-/u;
 
 /** Whether the disk the tests run on takes `Foo` and `foo` for one name, as macOS does by default. */
 const foldsCase = ((): boolean => {
@@ -450,6 +453,271 @@ describe("a restore that does not finish, and undoing one", () => {
 
         await made.checkpoints.finish(made.root, journals[0]?.id ?? "");
         expect(made.readAll()).toEqual(before);
+    });
+
+    describe("cut off after the old file went aside and before its name was used again", () => {
+        const named = (made: World): Record<string, string> => Object.fromEntries(Object.entries(made.readAll()).filter(([file]) => !LEFT.test(file)));
+        /** The file with this content that the writer left beside the others. */
+        const asideOf = (made: World, content: string): string | undefined =>
+            Object.entries(made.readAll()).find(([file, text]) => LEFT.test(file) && text === content)?.[0];
+        /** Three turns, and a restore to before the second that the app stopped in while it worked on row `at` (deletions of b.txt and c.txt, then a.txt). */
+        const cutOff = async (at: number) => {
+            const made = world();
+            const [, second] = await threeTurns(made);
+            const before = made.readAll();
+            const plan = await planOf(made, second);
+
+            made.set.cutOffAt = at;
+            await expect(made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).rejects.toThrow("the app stopped here");
+
+            const [journal] = await made.checkpoints.interrupted(made.root);
+            const file = journal?.ops[at - 1]?.path ?? "";
+
+            expect(Object.keys(made.readAll())).not.toContain(file);
+
+            return { before, file, id: journal?.id ?? "", made };
+        };
+
+        it.each([1, 2, 3])("finishes the restore, whichever row it was (%i)", async (at) => {
+            const { id, made } = await cutOff(at);
+
+            expect(await made.checkpoints.finish(made.root, id)).toMatchObject({ phrase: "restored", restored: 3, skipped: 0 });
+            expect(named(made)).toEqual({ "a.txt": "a v1\n", "unrelated.txt": "mine\n" });
+            // The old file went as it would have. What stays is the new content the cut-off write had made ready: nothing says whose it is.
+            expect(Object.keys(made.readAll()).filter((file) => LEFT.test(file))).toHaveLength(at === 3 ? 1 : 0);
+        });
+
+        it.each([1, 2, 3])("undoes the restore, whichever row it was (%i)", async (at) => {
+            const { before, id, made } = await cutOff(at);
+
+            expect(await made.checkpoints.undo(made.root, id)).toMatchObject({ phrase: "restored", skipped: 0 });
+            expect(named(made)).toEqual(before);
+        });
+
+        it("finishes an undo that was cut off the same way", async () => {
+            const made = world();
+            const [, second] = await threeTurns(made);
+            const before = made.readAll();
+            const plan = await planOf(made, second);
+            const done = await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows));
+
+            made.set.cutOffAt = 1;
+            await expect(made.checkpoints.undo(made.root, done.status === "done" ? done.result.restoreId : "")).rejects.toThrow("the app stopped here");
+            expect(made.readAll()).not.toHaveProperty(["a.txt"]);
+
+            const [undo] = await made.checkpoints.interrupted(made.root);
+
+            expect(await made.checkpoints.finish(made.root, undo?.id ?? "")).toMatchObject({ phrase: "restored", skipped: 0 });
+            expect(named(made)).toEqual(before);
+        });
+
+        it("keeps a file saved under the name since, and says that it was left", async () => {
+            for (const action of ["finish", "undo"] as const) {
+                // eslint-disable-next-line no-await-in-loop -- one world after the other
+                const { file, id, made } = await cutOff(3);
+
+                made.write(file, "saved by the person\n");
+
+                // eslint-disable-next-line no-await-in-loop -- as above
+                expect(await made.checkpoints[action](made.root, id)).toMatchObject(action === "finish" ? { phrase: "partly_restored", skipped: 1 } : { restored: 2 });
+                expect(made.readAll()[file]).toBe("saved by the person\n");
+                expect(asideOf(made, "a v2\n")).toBeDefined();
+            }
+        });
+
+        it.each(["finish", "undo"] as const)("leaves a file that was taken away once the new one was in its place (%s)", async (action) => {
+            const { file, id, made } = await cutOff(3);
+
+            // The old file is still aside, and what was made ready is not: it had been put in place.
+            rmSync(path.join(made.folder, asideOf(made, "a v1\n") ?? ""));
+
+            expect(await made.checkpoints[action](made.root, id)).toMatchObject({ phrase: "partly_restored", skipped: 1 });
+            expect(made.readAll()).not.toHaveProperty([file]);
+            expect(asideOf(made, "a v2\n")).toBeDefined();
+        });
+
+        it.each(["finish", "undo"] as const)("tells of a deleted file that changed after it went aside (%s)", async (action) => {
+            const { file, id, made } = await cutOff(1);
+            const aside = Object.keys(made.readAll()).find((name) => LEFT.test(name)) ?? "";
+
+            appendFileSync(path.join(made.folder, aside), "more\n");
+
+            expect(await made.checkpoints[action](made.root, id)).toMatchObject({ phrase: "partly_restored", skipped: 1 });
+            expect(made.readAll()).not.toHaveProperty([file]);
+            expect(made.readAll()[aside]).toContain("more\n");
+        });
+
+        it.each(["io", "not_enabled", "outside_folder"])("stops at a refusal that can pass and stays open (%s)", async (phrase) => {
+            const { file, id, made } = await cutOff(3);
+
+            made.set.refuse = () => phrase;
+
+            for (const action of ["finish", "undo"] as const) {
+                // eslint-disable-next-line no-await-in-loop -- one after the other
+                expect(await made.checkpoints.resume(made.root, id, action)).toEqual({ status: "stopped" });
+            }
+
+            const [open] = await made.checkpoints.interrupted(made.root);
+
+            expect(open?.id).toBe(id);
+            made.set.refuse = undefined;
+            expect(await made.checkpoints.finish(made.root, id)).toMatchObject({ phrase: "restored", restored: 3, skipped: 0 });
+            expect(made.readAll()[file]).toBe("a v1\n");
+        });
+    });
+
+    describe("stopped a second time, while it was finished", () => {
+        const FILES = ["a.txt", "m.txt", "z.txt"];
+        const all = (version: string): Record<string, string> => Object.fromEntries(FILES.map((file) => [file, `${file} ${version}\n`]));
+        const named = (made: World): Record<string, string> => Object.fromEntries(Object.entries(made.readAll()).filter(([file]) => !LEFT.test(file)));
+        const writeAll = (made: World, version: string): void => {
+            for (const file of FILES) {
+                made.write(file, `${file} ${version}\n`);
+            }
+        };
+        const openJournal = async (made: World) => {
+            const [journal] = await made.checkpoints.interrupted(made.root);
+
+            return journal as Journal;
+        };
+
+        /** The app stops right after the first file landed, and again inside the second one while the first stop is finished. */
+        const stopTwice = async (made: World, start: () => Promise<unknown>): Promise<Journal> => {
+            const { set } = made;
+
+            made.crashIn(1);
+            await expect(start()).rejects.toThrow("the app stopped here");
+            set.crashAfterWrite = undefined;
+
+            const { id } = await openJournal(made);
+
+            set.cutOffAt = 1;
+            await expect(made.checkpoints.finish(made.root, id)).rejects.toThrow("the app stopped here");
+            expect(made.readAll()).not.toHaveProperty(["m.txt"]);
+
+            return await openJournal(made);
+        };
+
+        const restoring = async () => {
+            const made = world();
+
+            writeAll(made, "old");
+
+            const id = await turn(made, "t1", () => writeAll(made, "new and longer"));
+            const plan = await planOf(made, id);
+
+            return { apply: async () => await made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows)), made };
+        };
+
+        it.each(["finish", "undo"] as const)("ends whole with a %s", async (action) => {
+            const { apply, made } = await restoring();
+            const { id } = await stopTwice(made, apply);
+
+            expect(await made.checkpoints[action](made.root, id)).toMatchObject({ phrase: "restored", skipped: 0 });
+            expect(named(made)).toEqual(all(action === "finish" ? "old" : "new and longer"));
+        });
+
+        it("ends whole when it was an undo", async () => {
+            const { apply, made } = await restoring();
+            const done = await apply();
+            const { id } = await stopTwice(made, async () => await made.checkpoints.undo(made.root, done.status === "done" ? done.result.restoreId : ""));
+
+            expect(await made.checkpoints.finish(made.root, id)).toMatchObject({ phrase: "restored", skipped: 0 });
+            expect(named(made)).toEqual(all("new and longer"));
+        });
+
+        it.each(["finish", "undo"] as const)("ends whole with a %s though the journal lost what it knew", async (action) => {
+            const { apply, made } = await restoring();
+            const journal = await stopTwice(made, apply);
+            const store = await CheckpointStore.open({ dataDirectory: made.dataDirectory, env: process.env, rootId: made.root.folderId, shared: made.shared });
+
+            // As a power cut can leave it: the row the app was in is not the first that is open.
+            await store.writeJournal(journal.id, {
+                ...journal,
+                ops: journal.ops.map((op) => {
+                    return { ...op, done: false };
+                }),
+            });
+
+            expect(await made.checkpoints[action](made.root, journal.id)).toMatchObject({ phrase: "restored", skipped: 0 });
+            expect(named(made)).toEqual(all(action === "finish" ? "old" : "new and longer"));
+        });
+    });
+
+    it.each(["finish", "undo"] as const)("never says restored while a file it had put in place is missing (%s)", async (action) => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const plan = await planOf(made, second);
+
+        made.set.failWriteAfter = 3;
+        made.set.crashAfterWrite = 3;
+        await expect(made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).rejects.toThrow("the app stopped here");
+        made.set.failWriteAfter = undefined;
+        made.set.crashAfterWrite = undefined;
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+        const store = await CheckpointStore.open({ dataDirectory: made.dataDirectory, env: process.env, rootId: made.root.folderId, shared: made.shared });
+
+        // The journal has every row as done, and the disk has lost one.
+        await store.writeJournal(journal?.id ?? "", {
+            ...(journal as Journal),
+            ops: (journal as Journal).ops.map((op) => {
+                return { ...op, done: true };
+            }),
+        });
+        rmSync(path.join(made.folder, "a.txt"));
+
+        expect(await made.checkpoints[action](made.root, journal?.id ?? "")).toMatchObject({ phrase: "partly_restored", skipped: 1 });
+        expect(made.readAll()).not.toHaveProperty(["a.txt"]);
+    });
+
+    it("refuses a restore that cannot look at a file before it has changed one, and takes the same plan later", async () => {
+        const made = world();
+
+        made.write("a.txt", "a\n");
+
+        const id = await turn(made, "t1", () => rmSync(path.join(made.folder, "a.txt")));
+        const plan = await planOf(made, id);
+
+        made.set.refuse = (step) => (step === "stat" ? "io" : undefined);
+        expect(await made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows))).toEqual({ phrase: "folder_changed", status: "refused" });
+        expect(await made.checkpoints.interrupted(made.root)).toEqual([]);
+        made.set.refuse = undefined;
+        expect(await made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows))).toMatchObject({ result: { phrase: "restored" }, status: "done" });
+    });
+
+    it("leaves a file whose folder may not be written, and goes on with the others", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const plan = await planOf(made, second);
+
+        made.set.refuse = (step, file) => (step === "write" && file === "b.txt" ? "denied" : undefined);
+        expect(await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).toMatchObject({
+            result: { phrase: "partly_restored", restored: 2, skipped: 1 },
+            status: "done",
+        });
+        expect(made.readAll()).toEqual({ "a.txt": "a v1\n", "b.txt": "b\n", "unrelated.txt": "mine\n" });
+        expect(await made.checkpoints.interrupted(made.root)).toEqual([]);
+    });
+
+    it("stops a restore at a refusal that can pass, and stays open while a link is in the way of the file it was at", async () => {
+        const made = world();
+
+        made.write("sub/a.txt", "old\n");
+
+        const id = await turn(made, "t1", () => made.write("sub/a.txt", "new and longer\n"));
+        const plan = await planOf(made, id);
+
+        made.set.refuse = (step) => (step === "write" ? "io" : undefined);
+        expect(await made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows))).toEqual({ status: "stopped" });
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+
+        // The folder opens; only the way to the file does not. The restore was at this file, which may be beside its name: it stays open.
+        made.set.refuse = (_step, file) => (file.startsWith("sub") ? "outside_folder" : undefined);
+        expect(await made.checkpoints.finish(made.root, journal?.id ?? "")).toBe("stopped");
+        made.set.refuse = undefined;
+        expect(await made.checkpoints.finish(made.root, journal?.id ?? "")).toMatchObject({ phrase: "restored", skipped: 0 });
     });
 
     it("does not finish or undo while a session of the root runs or with the switch off", async () => {

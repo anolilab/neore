@@ -4,6 +4,7 @@
  * The Shared list merges the invite list and the organization list into one row per chat, follows each list's cursor to its end,
  * reads both again every minute while it is on screen, and opens a row only while the backend still admits the caller.
  */
+import IconDefaults from "@neore/ui/components/icon-defaults";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -155,7 +156,8 @@ const listTree = () => (
             New chat
         </button>
         <SharedAnnouncer />
-        {holder.hasList && <SharedThreadList />}
+        {/* As at the root of the app: an icon is hidden from a screen reader unless it says otherwise. */}
+        <IconDefaults>{holder.hasList && <SharedThreadList />}</IconDefaults>
     </QueryClientProvider>
 );
 const renderList = () => render(listTree());

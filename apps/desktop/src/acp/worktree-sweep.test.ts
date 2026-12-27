@@ -17,6 +17,10 @@ import { decide, WorktreeSweep } from "./worktree-sweep";
 
 const DAY = 24 * 60 * 60 * 1000;
 
+afterEach(() => {
+    vi.useRealTimers();
+});
+
 /** Lets everything that is ready to run run, so a step that is held back has had its chance: no time passes. */
 const flush = async (): Promise<void> => {
     await new Promise<void>((resolve) => {
@@ -212,8 +216,10 @@ describe("what an answer allows", () => {
 
 describe("the cleanup of worktrees whose chat is gone", () => {
     it("asks with a request signed for the worktree_state domain, naming ids only, with the real time even when the cleanup's clock is ahead", async () => {
-        const before = Date.now();
-        const ahead = before + 100 * DAY;
+        const real = Date.UTC(2026, 11, 1, 12, 0, 0);
+        const ahead = real + 100 * DAY;
+
+        vi.useFakeTimers({ now: real, toFake: ["Date"] });
         const { backend, core, sweep } = rig([entry("0a1b2c3d")], { "0a1b2c3d": { state: "active" } }, { now: () => ahead });
 
         await sweep.run();
@@ -226,8 +232,7 @@ describe("the cleanup of worktrees whose chat is gone", () => {
         expect(call?.body).toMatchObject({ deviceId: "dev1", ids: ["0a1b2c3d"], kind: "worktree_state", v: 1 });
         expect(Object.keys(call?.body ?? {}).toSorted((a, b) => a.localeCompare(b))).toEqual(["deviceId", "ids", "issuedAt", "kind", "v"]);
         // The signed time is the machine's, not the cleanup's: the backend refuses anything outside its window.
-        expect(call?.body.issuedAt).toBeGreaterThanOrEqual(before);
-        expect(call?.body.issuedAt).toBeLessThan(before + DAY);
+        expect(call?.body.issuedAt).toBe(real);
         // What the core is asked to sign is exactly what is sent.
         expect(JSON.parse(signed?.[0] ?? "{}")).toEqual(call?.body);
     });
