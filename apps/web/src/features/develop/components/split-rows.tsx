@@ -1,4 +1,4 @@
-import type { DiffPair } from "@neore/client-runtime";
+import type { DiffRow } from "@neore/client-runtime";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
@@ -6,28 +6,28 @@ import type { PointerEvent, ReactNode } from "react";
 
 export type SplitSide = "new" | "old";
 
-interface SplitRowsOptions {
+interface DrawRowsOptions {
     as: "div" | "span";
     /** Draws an unchanged line's text a second time, on the old side (`SplitCopy`). */
-    copy: (index: number) => ReactNode;
-    pairs: ReadonlyArray<DiffPair>;
-    /** Draws the line at this position of the patch; on a side, or across both. */
-    row: (index: number, side?: SplitSide) => ReactNode;
+    copy: (at: number) => ReactNode;
+    /** Draws the line at this position of the patch; on a side, or across the whole width. */
+    line: (at: number, side?: SplitSide) => ReactNode;
+    rows: ReadonlyArray<DiffRow>;
 }
 
 /**
- * The rows of a diff side by side: a pair is one row of a grid, so both sides stay in line however their text wraps. An unchanged line is
- * drawn a second time on the old side, for the eye and for copying only: the line itself, with its controls, is the one on the new side.
- * What hangs off a line (`data-diff-cards`) stands under its row, across both.
+ * The rows of a diff, in one column or side by side. A pair is one row of a grid, so both sides stay in line however their text wraps. An
+ * unchanged line is drawn a second time on the old side, for the eye and for copying only: the line itself, with its controls, is the one on
+ * the new side. What hangs off a line (`data-diff-cards`) stands under its row, across both.
  */
-export const splitRows = ({ as: Cell, copy, pairs, row }: SplitRowsOptions): ReactNode[] =>
-    pairs.map((pair, position) => {
-        if ("full" in pair) {
-            return row(pair.full);
+export const drawRows = ({ as: Cell, copy, line, rows }: DrawRowsOptions): ReactNode[] =>
+    rows.map((row, position) => {
+        if (row.kind !== "pair") {
+            return line(row.at);
         }
 
         const empty = (side: SplitSide): ReactNode => <Cell aria-hidden className="bg-muted/40" data-side={side} />;
-        const old = pair.old === pair.new && pair.old !== null ? copy(pair.old) : pair.old !== null && row(pair.old, "old");
+        const old = row.old === row.new && row.old !== null ? copy(row.old) : row.old !== null && line(row.old, "old");
 
         return (
             <Cell
@@ -37,7 +37,7 @@ export const splitRows = ({ as: Cell, copy, pairs, row }: SplitRowsOptions): Rea
                 role="presentation"
             >
                 {old || empty("old")}
-                {pair.new === null ? empty("new") : row(pair.new, "new")}
+                {row.new === null ? empty("new") : line(row.new, "new")}
             </Cell>
         );
     });

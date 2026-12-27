@@ -10,6 +10,7 @@ import {
     commentRange,
     commentRangeText,
     diffLineTarget,
+    diffRows,
     groupByLine,
     isInCommentRange,
     lineKey,
@@ -45,7 +46,7 @@ import type { NewCommentPlace, NewCommentStore } from "./new-comment-session";
 import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
 import ReviewThread from "./review-thread";
 import type { SplitSide } from "./split-rows";
-import { SplitCopy, splitRows, takeCopySide } from "./split-rows";
+import { drawRows, SplitCopy, takeCopySide } from "./split-rows";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-emerald-500/10",
@@ -489,6 +490,7 @@ const ReviewDiff = ({
     const [openRefused, setOpenRefused] = useState(false);
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
     const pairs = useMemo(() => pairDiffLines(lines), [lines]);
+    const rows = useMemo(() => diffRows(lines, isSideBySide ? pairs : undefined), [isSideBySide, lines, pairs]);
     const changed = useMemo(() => changedWordsOfLines(lines, pairs), [lines, pairs]);
     const tokens = useDiffHighlight(patch, path);
     const fileLink = useDiffFileLink(
@@ -644,7 +646,7 @@ const ReviewDiff = ({
         <DraftComment address={address} comment={comment} commitId={draftCommitId} hostLabel={hostLabel} key={comment.id} locked={locked} />
     );
 
-    const drawRow = (index: number, side?: SplitSide) => {
+    const drawLine = (index: number, side?: SplitSide) => {
         const line = lines[index] as NumberedDiffLine;
         const target = diffLineTarget(line);
         const key = target === null ? null : lineKey(target.side, target.line);
@@ -732,23 +734,21 @@ const ReviewDiff = ({
             {/* As wide as the longest line, so a tint does not end where the panel does. */}
             <div className="w-max min-w-full group-data-wrap/diff:w-auto">
                 <DiffBlocks className="block" gutter={3.5} lines={lines} total={lines.length}>
-                    {isSideBySide
-                        ? splitRows({
-                              as: "div",
-                              copy: (index) => (
-                                  <SplitCopy
-                                      as="div"
-                                      className={markOf(isMarked(index, "old", lines[index] as NumberedDiffLine))}
-                                      gutter={canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17"}
-                                      index={index}
-                                      text={lines[index]?.text}
-                                      tokens={tokens[index]}
-                                  />
-                              ),
-                              pairs,
-                              row: drawRow,
-                          })
-                        : lines.map((_, index) => drawRow(index))}
+                    {drawRows({
+                        as: "div",
+                        copy: (index) => (
+                            <SplitCopy
+                                as="div"
+                                className={markOf(isMarked(index, "old", lines[index] as NumberedDiffLine))}
+                                gutter={canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17"}
+                                index={index}
+                                text={lines[index]?.text}
+                                tokens={tokens[index]}
+                            />
+                        ),
+                        line: drawLine,
+                        rows,
+                    })}
                 </DiffBlocks>
             </div>
             {strandedComposer !== undefined && (
