@@ -13,6 +13,7 @@ export type NotificationType =
     | "data_export"
     | "device_paired"
     | "eval"
+    | "pull_request_watch"
     | "review_request"
     | "secret_request"
     | "sub_agent"
@@ -71,6 +72,9 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
                 }
                 case "input_needed": {
                     return t`A command on your computer needs you`;
+                }
+                case "pull_request_watch": {
+                    return t`A pull request you watch changed`;
                 }
                 case "review_request": {
                     return t`Your review was requested`;

@@ -15,6 +15,7 @@ const HEADLINES: Record<string, { failure?: string; success: string }> = {
     device_paired: { success: "A new device signed in" },
     eval: { failure: "Eval run failed", success: "Eval run finished" },
     input_needed: { success: "A command on your computer needs you" },
+    pull_request_watch: { success: "A pull request you watch changed" },
     review_request: { success: "Your review was requested" },
     secret_request: { success: "The assistant is asking for a secret" },
     sub_agent: { failure: "Sub-agent failed", success: "Sub-agent finished" },

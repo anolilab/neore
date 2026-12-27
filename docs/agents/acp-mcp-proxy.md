@@ -54,9 +54,16 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 
 - **Off until the person turns it on** (web: Settings → Chat → Devices, `CodingAgentSwitch` with `neoreTools`). `setCodingAgentServer` always
   knows the key, so another server's switch never drops it.
-- **Read-only.** The person's chats (`list_chats`, `read_chat`) and the pull requests LINKED to the agent's chat (`read_pull_request`,
-  `read_failing_checks`, the cloud tools' code in `source-control/pr-agent-host.ts`). Every tool that would change something waits for the
-  owner's decisions in the private plan for agents on a computer: do not add one here without them.
+- **Reads, and one write.** The person's chats (`list_chats`, `read_chat`) and the pull requests LINKED to the agent's chat (`read_pull_request`,
+  `read_failing_checks`, the cloud tools' code in `source-control/pr-agent-host.ts`). The one tool that changes something is
+  `watch_pull_request` (annotations `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`): it starts a watch on a pull
+  request linked to the agent's chat, through `agentDependenciesFor` (the only own tool that may reach `setWatch`; the reads get
+  `agentReadDependenciesFor`) and the cloud tool's `watchPullRequestForAgent`. It answers **Ask every time** unless the person set it to
+  Off: a stored Always, the chat's mode and `full` never skip the ask (`alwaysAsk`), and the desktop asks "Allow once" for each call. There is
+  no tool to stop a watch: text from a pull request must not be able to silence the person's own, who stops it in the web. **In a chat on a
+  computer the watch only tells the PERSON** (an inbox notice and a push, `claimWatchWake`): it does not wake the agent, start a turn or
+  charge a round, and its description says so. Every other tool that would change something waits for the owner's decisions in the private
+  plan for agents on a computer: do not add one here without them.
 - **Which chats** (`acp/own-tools-reads.ts`): for the VERIFIED device's owner only, from the session's chat, which must be the owner's
   alone and not a sub-agent's or worker's (its report reaches a lead chat that may be shared later). It reads on POSITIVE evidence only, as `searchPastChats` does:
   another person's words reach the owner's rows in too many ways (a chat shared once, guest notes, steers, copies, trigger quotes, an
@@ -89,6 +96,7 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 | An admin acting as the person | Allow a server or a call, or have an agent read | Refused: the switch, the answer to a question, and every call of a turn they began |
 | The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only what they typed, never a reply or a stored title, of their own unshared, unlocked cloud chats of the same space and project scope |
 | The agent | Read another account's chat or pull request through Neore's own tools | Every read is for the verified device's owner, compared explicitly; a pull request must be linked to the agent's own chat by that owner |
+| The agent, steered by text in a repository | Start watches the person did not want, or silence one they did | `watch_pull_request` answers Ask on every call (a stored Always, the chat's mode and `full` never skip it; only Off removes it), is for the verified owner's own chat and a pull request linked to it by that owner, and has no stop: the person stops a watch in the web. The notice it leads to holds only the repository, the number and fixed reason words |
 | Another account on the computer | Take the port of the local server when it is let go | It is kept for as long as the app runs |
 
 **Left open on purpose.** A read-only tool runs unasked, and "read-only" is its server's own word, as in a chat. Its input can carry text from the

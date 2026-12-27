@@ -75,7 +75,7 @@
   confirms the exact list, `stackChange` re-reads it in `beforeWrite` and refuses any difference, and `bypass_rules` is the literal `false`, no
   argument anywhere. Read [the whole rule](../../../docs/agents/backend-source-control.md#stack-merge) before changing it.
 - **PR watch wake** (`pr-watch-poll.ts` records, `pr-watch-wake.ts` delivers) — the poller only records owed reasons in `watchPending`; a wake
-  is leased (`watchWakeLeaseUntil`), charged and recorded in ONE transaction, and fenced to its lease before every tool call and after every step.
+  is leased (`watchWakeLeaseUntil`), charged and recorded in ONE transaction, and fenced to its lease before every tool call and after every step. A chat on a computer (`threads.runner = "host"`) has no turn: its claim writes one `pull_request_watch` inbox notice and settles the wake itself (counted, reasons cleared, no lease, job or round).
   A new trigger needs its key in the `watch` object (schema, `gdpr.ts`), its reason in `watchPending`, a marker in `markersOf`, and a silent
   baseline for watches already running (`extended`; the comment and rebase keys are their own). Read [the whole rule](../../../docs/agents/backend-source-control.md#pr-watch-wake) before changing it.
 - **Snoozed until its pull request changes** (`pr-snooze*.ts`) — no run and no message: only the snooze ends. `threads.snoozePullRequestSince` alone decides (every wake

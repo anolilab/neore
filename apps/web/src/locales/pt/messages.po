@@ -3429,6 +3429,10 @@ msgid "A public http or https address. The first check only records how the page
 msgstr "Um endereço http ou https público. A primeira verificação apenas registra a aparência da página. Somente o primeiro 1 MiB de uma página é lido."
 
 #: src/features/notifications/lib/notification-labels.ts
+msgid "A pull request you watch changed"
+msgstr "Uma pull request que você acompanha mudou"
+
+#: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
 msgstr "Uma pergunta está esperando por você"
 
@@ -9575,8 +9579,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "O Claude Code, o Codex e outros agentes no aplicativo para desktop podem chamar as ferramentas dele. Seu login fica no Neore. Tudo o que não for somente leitura pede sua permissão antes. Novos chats aplicam a mudança."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "Claude Code, Codex e outros agentes do aplicativo para desktop podem ler o que você digitou nos seus próprios chats, nunca as respostas, no mesmo espaço e nos projetos do computador, e as {requestNouns} vinculadas ao chat deles. Eles não podem alterar nada e nunca veem chats compartilhados com outras pessoas, chats em grupo, públicos ou bloqueados, nem chats que rodam em um computador. Um agente pode enviar o que lê para qualquer lugar que alcance, então ative isso apenas para agentes em que você confia. Novos chats aplicam a mudança."
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "Claude Code, Codex e outros agentes do aplicativo para desktop podem ler o que você digitou nos seus próprios chats, nunca as respostas, no mesmo espaço e nos projetos do computador, e as {requestNouns} vinculadas ao chat deles. Eles só podem alterar uma coisa: iniciar o acompanhamento de uma das {requestNouns} vinculadas ao chat deles. Você é perguntado a cada vez, e o acompanhamento avisa você, não eles, quando algo muda. Eles nunca veem chats compartilhados com outras pessoas, chats em grupo, públicos ou bloqueados, nem chats que rodam em um computador. Um agente pode enviar o que lê para qualquer lugar que alcance, então ative isso apenas para agentes em que você confia. Novos chats aplicam a mudança."
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"

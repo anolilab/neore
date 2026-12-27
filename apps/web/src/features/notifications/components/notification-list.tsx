@@ -55,6 +55,7 @@ const TYPE_ICONS: Record<NotificationType, ComponentType<{ className?: string }>
     data_export: FileArrowDownIcon,
     device_paired: DevicesIcon,
     eval: FlaskIcon,
+    pull_request_watch: GitPullRequestIcon,
     review_request: GitPullRequestIcon,
     secret_request: KeyIcon,
     sub_agent: FlowArrowIcon,
