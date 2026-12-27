@@ -1569,7 +1569,7 @@ export class HostPoster implements SessionObserver {
             const known = new Set(this.unrecovered.map(({ turnId }) => turnId));
 
             this.owed.adopt([...found.sessions, ...stopped]);
-            this.unrecovered = [...this.unrecovered, ...found.turns.filter(({ turnId }) => !known.has(turnId))];
+            this.unrecovered = [...this.unrecovered, ...found.turns.filter(({ turnId }) => !known.has(turnId) && !this.channels.has(turnId))];
         }
 
         const turns: RunningTurn[] = [];

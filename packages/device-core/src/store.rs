@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -309,6 +310,8 @@ fn device_ids(settings: &Settings) -> Vec<&str> {
 /// fail closed) and retries on the next load, rather than unpairing. An error means that the file is there and could not be
 /// read: whoever goes on without it must not save over it.
 pub fn open(path: &Path) -> Result<Settings, String> {
+    remove_temporaries(path);
+
     let mut settings = read_file(path)?.unwrap_or_default();
     let mut inline = false;
 
@@ -362,55 +365,24 @@ fn save_over_with(
     lost: impl FnOnce(String) + Send + 'static,
     files: Files,
 ) -> Result<Option<std::thread::JoinHandle<()>>, String> {
-    let mut stored = settings.clone();
     let before = device_ids(previous);
-
-    // Re-pairing the same device overwrites its keychain entry; keep the old one to restore on failure.
-    let overwritten: Arc<Vec<(String, String)>> = Arc::new(
-        stored
-            .pairing
-            .iter()
-            .map(|pairing| pairing.device_id.as_str())
-            .chain(stored.hosts.iter().map(|host| host.device_id.as_str()))
-            .filter(|device_id| before.contains(device_id))
-            .filter_map(|device_id| {
-                keychain_get(device_id)
-                    .ok()
-                    .map(|secret| (device_id.to_owned(), secret))
-            })
-            .collect(),
-    );
-
-    for (device_id, secret) in secrets_mut(&mut stored) {
-        if !secret.is_empty() {
-            match keychain_set(device_id, secret) {
-                Ok(()) => secret.clear(),
-                Err(error) => eprintln!(
-                    "[device-core] keychain unavailable, secret kept in device.json: {error}"
-                ),
-            }
-        }
-    }
-
+    let after = device_ids(settings);
     // A replaced or removed pairing, or a removed server, takes its keychain entry with it, but only once the new
     // settings are on disk: while a held save waits, the file still names the old device, and a save that is never
     // replaced must leave its secret where it was.
-    let after = device_ids(settings);
     let removed: Vec<String> = before
-        .into_iter()
-        .filter(|id| !after.contains(id))
-        .map(str::to_owned)
+        .iter()
+        .filter(|id| !after.contains(*id))
+        .map(|id| (*id).to_owned())
         .collect();
-    let restore = {
+    // Re-pairing the same device overwrites its keychain entry; the old one is kept to put back on failure.
+    let overwritten: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+    let put_back = {
         let overwritten = Arc::clone(&overwritten);
 
-        move || {
-            for (device_id, secret) in overwritten.iter() {
-                let _ = keychain_set(device_id, secret);
-            }
-        }
+        move || restore_secrets(&overwritten)
     };
-    let on_lost = restore.clone();
+    let on_lost = put_back.clone();
     let wait = Wait::Behind {
         landed: Box::new(move || {
             for device_id in &removed {
@@ -422,11 +394,66 @@ fn save_over_with(
             lost(error);
         }),
     };
+    // Under the lock of the file's saves, so no other save's keychain writes or put-backs come between this one's.
+    let text = || {
+        let mut stored = settings.clone();
 
-    serde_json::to_string_pretty(&stored)
-        .map_err(|error| error.to_string())
-        .and_then(|text| write_owner_only(path, &text, wait, files))
-        .inspect_err(|_| restore())
+        *overwritten.lock().unwrap() = stored
+            .pairing
+            .iter()
+            .map(|pairing| pairing.device_id.as_str())
+            .chain(stored.hosts.iter().map(|host| host.device_id.as_str()))
+            .filter(|device_id| before.contains(device_id))
+            .filter_map(|device_id| {
+                keychain_get(device_id)
+                    .ok()
+                    .map(|secret| (device_id.to_owned(), secret))
+            })
+            .collect();
+
+        for (device_id, secret) in secrets_mut(&mut stored) {
+            if !secret.is_empty() {
+                match keychain_set(device_id, secret) {
+                    Ok(()) => secret.clear(),
+                    Err(error) => eprintln!(
+                        "[device-core] keychain unavailable, secret kept in device.json: {error}"
+                    ),
+                }
+            }
+        }
+
+        serde_json::to_string_pretty(&stored).map_err(|error| error.to_string())
+    };
+
+    write_owner_only(path, text, put_back, wait, files)
+}
+
+/// The temporary files of saves that never ended (the app stopped while one was held). Nothing is saving yet when the settings are opened.
+fn remove_temporaries(path: &Path) {
+    let (Some(parent), Some(name)) = (
+        path.parent(),
+        path.file_name().and_then(|name| name.to_str()),
+    ) else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        let found = entry.file_name();
+        let found = found.to_string_lossy();
+
+        if found != name && found.starts_with(name) && found.ends_with(".tmp") {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+fn restore_secrets(overwritten: &Mutex<Vec<(String, String)>>) {
+    for (device_id, secret) in overwritten.lock().unwrap().iter() {
+        let _ = keychain_set(device_id, secret);
+    }
 }
 
 /// The envelope nonces seen so far, as `nonce → expiresAt`. A damaged file reads as none; one that cannot be read is an error.
@@ -451,7 +478,7 @@ pub fn load_nonces_strict(path: &Path) -> Result<HashMap<String, u64>, String> {
 pub fn save_nonces(path: &Path, nonces: &HashMap<String, u64>) -> Result<(), String> {
     let text = serde_json::to_string(nonces).map_err(|error| error.to_string())?;
 
-    write_owner_only(path, &text, Wait::Here, REAL_FILES).map(|_| ())
+    write_owner_only(path, || Ok(text), || {}, Wait::Here, REAL_FILES).map(|_| ())
 }
 
 /// Puts the folder entry of `path` on disk, so a rename that replaced it survives a power loss. Unix only: elsewhere a
@@ -528,19 +555,114 @@ fn rename_trying(
     }
 }
 
+/// The number of the temporary file of the next save: each save has its own, so one that fails cannot touch the file a waiting one will rename.
+static TEMPORARIES: AtomicU64 = AtomicU64::new(0);
+
+/// Writes `text()` beside `path` and puts it in its place. The lock of the file's saves is held from before `text` runs until the first try
+/// to replace the file is over; `undo` runs under it when the save fails then. A save counts for a waiting one only once its own file is in place or
+/// waits to be: one that failed leaves the waiting save to go on.
 fn write_owner_only(
     path: &Path,
-    text: &str,
+    text: impl FnOnce() -> Result<String, String>,
+    undo: impl FnOnce(),
     wait: Wait,
     files: Files,
 ) -> Result<Option<std::thread::JoinHandle<()>>, String> {
     let mut saves = SAVES.lock().unwrap();
+    let temporary = path.with_extension(format!(
+        "json.{}.tmp",
+        TEMPORARIES.fetch_add(1, Ordering::Relaxed)
+    ));
+    let written = text().and_then(|text| write_temporary(path, &temporary, &text));
 
+    if let Err(error) = written {
+        undo();
+        let _ = fs::remove_file(&temporary);
+
+        return Err(error);
+    }
+
+    match (files.rename)(&temporary, path) {
+        Err(error) if (files.held)(&error) => {}
+        Err(error) => {
+            undo();
+            let _ = fs::remove_file(&temporary);
+
+            return Err(error.to_string());
+        }
+        Ok(()) => {
+            *saves.entry(path.to_owned()).or_default() += 1;
+
+            if let Wait::Behind { landed, .. } = wait {
+                landed();
+            }
+
+            return Ok(None);
+        }
+    }
+
+    let number = {
+        let save = saves.entry(path.to_owned()).or_default();
+
+        *save += 1;
+
+        *save
+    };
+
+    drop(saves);
+
+    let path = path.to_owned();
+    let finish = {
+        let (path, temporary) = (path.clone(), temporary.clone());
+
+        move || {
+            rename_trying(
+                || {
+                    let saves = SAVES.lock().unwrap();
+
+                    (saves.get(&path) == Some(&number)).then(|| (files.rename)(&temporary, &path))
+                },
+                files.held,
+                files.pause,
+            )
+        }
+    };
+
+    // What a held save does once it is over, under the lock and only while no newer save has come: the keychain then belongs to the newer one.
+    let latest = move |then: Box<dyn FnOnce()>| {
+        let saves = SAVES.lock().unwrap();
+
+        if saves.get(&path) == Some(&number) {
+            then();
+        }
+    };
+
+    match wait {
+        Wait::Here => finish()
+            .map(|_| None)
+            .map_err(|error| error.to_string())
+            .inspect_err(|_| {
+                let _ = fs::remove_file(&temporary);
+            }),
+        Wait::Behind { landed, lost } => Ok(Some(std::thread::spawn(move || match finish() {
+            Ok(true) => latest(landed),
+            Ok(false) => {
+                let _ = fs::remove_file(&temporary);
+            }
+            Err(error) => {
+                let _ = fs::remove_file(&temporary);
+                eprintln!("[device-core] a settings file could not be replaced: {error}");
+                latest(Box::new(move || lost(error.to_string())));
+            }
+        }))),
+    }
+}
+
+fn write_temporary(path: &Path, temporary: &Path, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
 
-    let temporary = path.with_extension("json.tmp");
     let mut options = fs::OpenOptions::new();
 
     options.write(true).create(true).truncate(true);
@@ -552,9 +674,7 @@ fn write_owner_only(
         options.mode(0o600);
     }
 
-    let mut file = options
-        .open(&temporary)
-        .map_err(|error| error.to_string())?;
+    let mut file = options.open(temporary).map_err(|error| error.to_string())?;
 
     // The mode above applies only when the file is created: a leftover temporary file keeps its own.
     #[cfg(unix)]
@@ -567,54 +687,7 @@ fn write_owner_only(
 
     file.write_all(text.as_bytes())
         .and_then(|()| file.sync_all())
-        .map_err(|error| error.to_string())?;
-    drop(file);
-
-    // The number counts only a save whose file is written: one that failed before this leaves a waiting save alone.
-    let save = saves.entry(path.to_owned()).or_default();
-
-    *save += 1;
-
-    let number = *save;
-
-    match (files.rename)(&temporary, path) {
-        Err(error) if (files.held)(&error) => {}
-        Err(error) => return Err(error.to_string()),
-        Ok(()) => {
-            if let Wait::Behind { landed, .. } = wait {
-                landed();
-            }
-
-            return Ok(None);
-        }
-    }
-
-    drop(saves);
-
-    let path = path.to_owned();
-    let finish = move || {
-        rename_trying(
-            || {
-                let saves = SAVES.lock().unwrap();
-
-                (saves.get(&path) == Some(&number)).then(|| (files.rename)(&temporary, &path))
-            },
-            files.held,
-            files.pause,
-        )
-    };
-
-    match wait {
-        Wait::Here => finish().map(|_| None).map_err(|error| error.to_string()),
-        Wait::Behind { landed, lost } => Ok(Some(std::thread::spawn(move || match finish() {
-            Ok(true) => landed(),
-            Ok(false) => {}
-            Err(error) => {
-                eprintln!("[device-core] a settings file could not be replaced: {error}");
-                lost(error.to_string());
-            }
-        }))),
-    }
+        .map_err(|error| error.to_string())
 }
 
 /// An in-process keychain for tests, so they never touch the real one. A device id
@@ -809,9 +882,16 @@ mod tests {
         let (_dir, path) = temp_file("rollback");
 
         save(&path, &pairing("rb-1", "old-secret")).unwrap();
-        fs::create_dir(path.with_extension("json.tmp")).unwrap();
+        let loaded = load(&path);
 
-        assert!(save(&path, &pairing("rb-1", "new-secret")).is_err());
+        assert!(save_over_with(
+            &path,
+            &loaded,
+            &pairing("rb-1", "new-secret"),
+            |_| {},
+            files(storage_full)
+        )
+        .is_err());
         assert_eq!(keychain_get("rb-1").unwrap(), "old-secret");
         assert_eq!(load(&path), pairing("rb-1", "old-secret"));
     }
@@ -938,6 +1018,10 @@ mod tests {
     static SECRET_AT_LANDING: std::sync::atomic::AtomicBool =
         std::sync::atomic::AtomicBool::new(false);
 
+    fn storage_full(_: &Path, _: &Path) -> io::Result<()> {
+        Err(io::Error::from(io::ErrorKind::StorageFull))
+    }
+
     fn always_busy(_: &Path, _: &Path) -> io::Result<()> {
         Err(io::Error::from(io::ErrorKind::ResourceBusy))
     }
@@ -1018,6 +1102,154 @@ mod tests {
         assert_eq!(keychain_get("hx-b").unwrap(), "old-b");
     }
 
+    static HOLD_FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    fn held_while_asked(from: &Path, to: &Path) -> io::Result<()> {
+        if HOLD_FIRST.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(io::Error::from(io::ErrorKind::ResourceBusy));
+        }
+
+        fs::rename(from, to)
+    }
+
+    fn is_busy(error: &io::Error) -> bool {
+        error.kind() == io::ErrorKind::ResourceBusy
+    }
+
+    /// While save one waits for a held file, a later save that fails must neither change the file save one renames nor cancel it.
+    #[test]
+    fn a_later_save_that_fails_leaves_a_waiting_one_to_land() {
+        for (index, name) in ["the file cannot be written", "the file cannot be replaced"]
+            .into_iter()
+            .enumerate()
+        {
+            let (_dir, path) = temp_file(&format!("later-fails-{index}"));
+            let (told, hear) = std::sync::mpsc::channel();
+            let (lost_told, lost_hear) = std::sync::mpsc::channel::<String>();
+
+            HOLD_FIRST.store(true, std::sync::atomic::Ordering::SeqCst);
+
+            let waiting = write_owner_only(
+                &path,
+                || Ok("first".to_owned()),
+                || {},
+                Wait::Behind {
+                    landed: Box::new(move || told.send(()).unwrap()),
+                    lost: Box::new(move |error| lost_told.send(error).unwrap()),
+                },
+                Files {
+                    rename: held_while_asked,
+                    held: is_busy,
+                    pause: Duration::from_millis(5),
+                },
+            )
+            .unwrap()
+            .expect("a held save finishes on another thread");
+
+            // The second save fails: at its text (the first case) or when it replaces the file (the second).
+            let second = if index == 0 {
+                write_owner_only(
+                    &path,
+                    || Err("cannot write".to_owned()),
+                    || {},
+                    Wait::Here,
+                    REAL_FILES,
+                )
+            } else {
+                write_owner_only(
+                    &path,
+                    || Ok("second".to_owned()),
+                    || {},
+                    Wait::Here,
+                    files(storage_full),
+                )
+            };
+
+            assert!(second.is_err(), "{name}");
+
+            HOLD_FIRST.store(false, std::sync::atomic::Ordering::SeqCst);
+            waiting.join().unwrap();
+
+            assert_eq!(fs::read_to_string(&path).unwrap(), "first", "{name}");
+            assert!(hear.try_recv().is_ok(), "{name}");
+            assert!(lost_hear.try_recv().is_err(), "{name}");
+        }
+    }
+
+    static RACE_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    type Hook = Box<dyn FnOnce() + Send>;
+    static RACE_HOOK: Mutex<Option<Hook>> = Mutex::new(None);
+
+    /// Held on every try; on the last it runs the hook first, which is a newer save that comes in just before the held one gives up.
+    fn busy_with_a_save_before_the_end(error: &io::Error) -> bool {
+        let calls = RACE_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+
+        if calls == RENAME_TRIES + 1 {
+            if let Some(hook) = RACE_HOOK.lock().unwrap().take() {
+                hook();
+            }
+        }
+
+        is_busy(error)
+    }
+
+    /// A held save that gives up must not put its old secret back over the one a newer save of the same device has since stored.
+    #[test]
+    fn a_held_save_that_gives_up_leaves_the_secret_of_a_newer_save() {
+        test_keychain::install();
+        let (_dir, path) = temp_file("race");
+
+        save(&path, &pairing("rc-1", "old-secret")).unwrap();
+
+        let loaded = load(&path);
+        let (told, hear) = std::sync::mpsc::channel::<String>();
+        let newer = {
+            let path = path.clone();
+
+            Box::new(move || {
+                save(&path, &pairing("rc-1", "newer-secret")).unwrap();
+            })
+        };
+
+        *RACE_HOOK.lock().unwrap() = Some(newer);
+
+        let waiting = save_over_with(
+            &path,
+            &loaded,
+            &pairing("rc-1", "held-secret"),
+            move |error| told.send(error).unwrap(),
+            Files {
+                rename: always_busy,
+                held: busy_with_a_save_before_the_end,
+                pause: Duration::ZERO,
+            },
+        )
+        .unwrap()
+        .expect("a held save finishes on another thread");
+
+        waiting.join().unwrap();
+
+        assert_eq!(keychain_get("rc-1").unwrap(), "newer-secret");
+        assert_eq!(load(&path), pairing("rc-1", "newer-secret"));
+        assert!(hear.try_recv().is_err());
+    }
+
+    #[test]
+    fn opening_removes_the_temporary_files_of_saves_that_never_ended() {
+        let (_dir, path) = temp_file("stale-temporaries");
+
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path.with_extension("json.7.tmp"), "{}").unwrap();
+        fs::write(path.with_extension("json.tmp"), "{}").unwrap();
+        fs::write(path.with_file_name("other.json.7.tmp"), "{}").unwrap();
+
+        open(&path).unwrap();
+
+        assert!(!path.with_extension("json.7.tmp").exists());
+        assert!(!path.with_extension("json.tmp").exists());
+        assert!(path.with_file_name("other.json.7.tmp").exists());
+    }
+
     #[test]
     fn a_failed_save_keeps_a_servers_previous_secret() {
         test_keychain::install();
@@ -1028,11 +1260,14 @@ mod tests {
             &with_hosts("hb-desktop", "d", vec![host("hb-a", "old-secret")]),
         )
         .unwrap();
-        fs::create_dir(path.with_extension("json.tmp")).unwrap();
+        let loaded = load(&path);
 
-        assert!(save(
+        assert!(save_over_with(
             &path,
-            &with_hosts("hb-desktop", "d", vec![host("hb-a", "new-secret")])
+            &loaded,
+            &with_hosts("hb-desktop", "d", vec![host("hb-a", "new-secret")]),
+            |_| {},
+            files(storage_full)
         )
         .is_err());
         assert_eq!(keychain_get("hb-a").unwrap(), "old-secret");

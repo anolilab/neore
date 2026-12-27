@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -131,16 +131,24 @@ describe("AgentQuotas", () => {
         expect(open().list()).toStrictEqual([]);
     });
 
-    // A folder in the file's place is there and cannot be read, for every user: the quotas it holds are not known, so it is never written over.
-    it("leaves a file that cannot be read alone", () => {
-        mkdirSync(path.join(folder, QUOTA_FILE));
+    // A file the user may not read (root may read anything, so there is nothing to refuse).
+    it.skipIf(process.getuid?.() === 0)("leaves a file that cannot be read alone", () => {
+        const file = path.join(folder, QUOTA_FILE);
+        const first = open();
+
+        first.note({ ...CLAUDE }, [{ label: "Plan", meters: [{ label: "5-hour limit", usedPercent: 10 }] }]);
+
+        const before = readFileSync(file, "utf8");
+
+        chmodSync(file, 0o000);
 
         const quotas = open();
 
-        quotas.note({ ...CLAUDE }, [{ label: "Plan", meters: [{ label: "5-hour limit", usedPercent: 10 }] }]);
+        quotas.note({ ...CLAUDE }, [{ label: "Plan", meters: [{ label: "5-hour limit", usedPercent: 20 }] }]);
+        chmodSync(file, 0o600);
 
         expect(quotas.list()).toHaveLength(1);
-        expect(statSync(path.join(folder, QUOTA_FILE)).isDirectory()).toBe(true);
+        expect(readFileSync(file, "utf8")).toBe(before);
     });
 });
 

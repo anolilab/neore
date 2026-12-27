@@ -4831,8 +4831,17 @@ mod tests {
                 }
             }),
         );
-        let refused = state
-            .pair("dev-unread", &"ab".repeat(32), "me")
+        // Without the check the call would wait for an answer, so it runs on its own thread and is given a short time.
+        let state = Arc::new(state);
+        let (answered, answer) = std::sync::mpsc::channel();
+
+        std::thread::spawn(move || {
+            let _ = answered.send(state.pair("dev-unread", &"ab".repeat(32), "me"));
+        });
+
+        let refused = answer
+            .recv_timeout(Duration::from_secs(5))
+            .expect("refused without asking")
             .unwrap_err();
 
         assert!(refused.contains("could not be read"), "{refused}");

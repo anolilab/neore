@@ -219,6 +219,11 @@ export class CheckpointStore {
         }
     }
 
+    /** Deletes a journal, whether it is a file or something else in a file's place. */
+    public async removeJournal(restoreId: string): Promise<void> {
+        await rm(this.journalPath(restoreId), { force: true, recursive: true });
+    }
+
     public async writeJournal(restoreId: string, journal: Journal): Promise<void> {
         await writeAtomic(this.journalPath(restoreId), JSON.stringify(journal));
     }

@@ -125,6 +125,9 @@ export class Checkpoints {
     /** The roots whose latest capture was too large, until one of them is recorded again. In memory only, and never posted. */
     private readonly tooLarge = new Map<string, TooLargeNote>();
 
+    /** The journals that cannot be read and were said so in the log, so that each is said once. */
+    private readonly saidUnreadable = new Set<string>();
+
     /** The shared secret-name list, loaded from the addon on the first capture: a manager that never records a turn never loads it. */
     private secretTest: SecretTest | undefined;
 
@@ -385,6 +388,34 @@ export class Checkpoints {
         return store === undefined ? [] : await interruptedJournals(store);
     }
 
+    /** The journals of restores that cannot be read, with the file each is in: until one is removed no restore starts and no checkpoint is let go. */
+    public async unreadable(root: CheckpointRoot): Promise<{ file: string; id: string }[]> {
+        const store = await orUndefined(async () => await this.open(root, { create: false }));
+
+        return store === undefined ? [] : await this.unreadableIn(store);
+    }
+
+    /** Deletes a journal that cannot be read, once the person chose to. Refused like a restore is, and when the journal can be read after all. */
+    public async removeUnreadable(root: CheckpointRoot, restoreId: string): Promise<boolean> {
+        return await this.exclusive(root, async () => {
+            const store = await orUndefined(async () => await this.open(root, { create: false }));
+
+            if (store === undefined || this.blockedFor(root) !== undefined) {
+                return false;
+            }
+
+            const record = await store.readJournalOrUnreadable(restoreId);
+
+            if (record !== "unreadable") {
+                return false;
+            }
+
+            await store.removeJournal(restoreId);
+
+            return true;
+        });
+    }
+
     public async finish(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | undefined> {
         return await this.exclusive(root, async () => {
             if (this.blockedFor(root) !== undefined) {
@@ -432,8 +463,10 @@ export class Checkpoints {
             return { result, status: "done" };
         }
 
-        // Refused inside the lock: say why. A switch or a session that changed since the first look is the reason; otherwise there was nothing to resume.
-        return { phrase: this.blockedFor(root) ?? "checkpoint_gone", status: "refused" };
+        // Refused inside the lock: say why. A switch or a session that changed since the first look is the reason, or a journal that cannot be read; otherwise there was nothing to resume.
+        const unreadable = await this.unreadable(root);
+
+        return { phrase: this.blockedFor(root) ?? (unreadable.length > 0 ? "interrupted" : "checkpoint_gone"), status: "refused" };
     }
 
     // ── internals ─────────────────────────────────────────────────────────────────────────────
@@ -588,7 +621,7 @@ export class Checkpoints {
         }
 
         const unfinished = await interruptedJournals(store);
-        const unreadable = await unreadableJournals(store);
+        const unreadable = await this.unreadableIn(store);
 
         if (unfinished.length > 0 || unreadable.length > 0) {
             return { phrase: "interrupted" };
@@ -622,11 +655,35 @@ export class Checkpoints {
         }
     }
 
+    private async unreadableIn(store: CheckpointStore): Promise<{ file: string; id: string }[]> {
+        const ids = await unreadableJournals(store);
+
+        for (const id of ids) {
+            const file = store.journalPath(id);
+
+            if (!this.saidUnreadable.has(file)) {
+                this.saidUnreadable.add(file);
+                this.deps.log?.(`[checkpoints] a restore record cannot be read, so no restore starts and no checkpoint is let go in its folder until it is removed: ${file}`);
+            }
+        }
+
+        return ids.map((id) => {
+            return { file: store.journalPath(id), id };
+        });
+    }
+
     private async journalOf(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]>): Promise<{ journal: Journal; store: CheckpointStore } | undefined> {
         const store = await orUndefined(async () => await this.open(root, { create: false }));
         const journal = store === undefined ? undefined : await orUndefined(async () => await store.readJournal(restoreId));
 
         if (store === undefined || journal === undefined || !states.includes(journal.state)) {
+            return undefined;
+        }
+
+        // A journal that cannot be read may be an undo of this restore: finishing or undoing it now could put back rows the undo already undid.
+        const unreadable = await this.unreadableIn(store);
+
+        if (unreadable.length > 0) {
             return undefined;
         }
 
