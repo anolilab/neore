@@ -52,6 +52,12 @@ export const KNOWLEDGE_UPLOAD_PREFIX = "knowledge/";
 /** How long a `knowledge` upload may wait for its finalize, from its create, before it is deleted. */
 export const UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * What a guest hears from the upload route and from the finalize: neither takes a guest's `knowledge` upload, whose key
+ * would still name the guest after a merge moved its row (`knowledge/uploads.ts#discardUnclaimedUpload`).
+ */
+export const KNOWLEDGE_UPLOAD_GUEST_MESSAGE = "Sign in to add files to your knowledge base.";
+
 /** `@visulima/storage`'s generated ids: nanoid's 21 URL-safe characters. */
 const UPLOAD_ID = /^[\w-]{21}$/u;
 

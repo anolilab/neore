@@ -19,7 +19,7 @@ import type { ActionCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { normalizeContentType } from "../lib/chat-upload";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "../lib/chat-upload-codes";
-import { isUploadId, stagedPurposeIs, stagingKeyFor, uploadStatePrefixFor } from "../lib/chat-upload-staging";
+import { isUploadId, KNOWLEDGE_UPLOAD_GUEST_MESSAGE, stagedPurposeIs, stagingKeyFor, uploadStatePrefixFor } from "../lib/chat-upload-staging";
 import { contentMatchesType, SNIFF_BYTES } from "../lib/content-sniff";
 import { authAction, rateLimit } from "../lib/crpc";
 import { storageLogger } from "../lib/logger";
@@ -28,7 +28,7 @@ import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { MAX_LENGTH } from "../lib/validators";
 import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-constants";
 import { insertStoredDocument } from "./documents";
-import { normalizeRelativePath, requireOwnCollectionId } from "./documents-shared";
+import { normalizeRelativePath, requireDocumentName, requireOwnCollectionId } from "./documents-shared";
 import type { KnowledgeTier } from "./quota";
 import { assertKnowledgeQuota, knowledgeTierOf } from "./quota";
 
@@ -87,6 +87,10 @@ export const insertUploadedDocument = internalMutation
  * route schedules a day after each create. Its upload state goes too, so an
  * upload still unfinished cannot complete afterwards into an object nothing
  * would ever delete. A claimed upload is left alone.
+ *
+ * It looks for the row on this shard only, which relies on no `knowledge`
+ * upload ever coming from a guest: a guest merge moves a row to the new
+ * account's shard and leaves the guest's id in its `storageKey`.
  */
 export const discardUnclaimedUpload = internalMutation
     .input({ uploadId: v.string(), userId: v.string() })
@@ -151,17 +155,26 @@ export interface UploadedDocumentInput {
  * Turn `userId`'s `knowledge` upload into a knowledge file, queued for
  * ingestion. The key is rebuilt from `userId`, so another user's upload, or an
  * upload of another purpose, answers like a missing one. A refused upload, or
- * one whose row could not be written, is deleted.
+ * one whose row could not be written, is deleted. A guest and a name
+ * `addDocuments` would refuse are turned away before the upload is looked at.
  */
 export const finalizeUploadedDocument = async (
     ctx: Pick<ActionCtx, "runMutation" | "runQuery" | "storage">,
     { tier, userId }: { tier: KnowledgeTier; userId: string },
     { collectionId, filename, relativePath, uploadId }: UploadedDocumentInput,
 ): Promise<Id<"knowledgeFiles">> => {
+    // The identity does not carry `isAnonymous`; the user row does.
+    const { isAnonymous } = await ctx.runQuery(internal.auth.functions.getUserAuthFlagsQuery, { userId });
+
+    if (isAnonymous) {
+        throw new LunoraError("FORBIDDEN", KNOWLEDGE_UPLOAD_GUEST_MESSAGE);
+    }
+
     if (!isUploadId(uploadId)) {
         throw expired();
     }
 
+    const name = requireDocumentName(filename);
     const storageKey = stagingKeyFor(userId, uploadId, "knowledge");
     const finalized = await ctx.runQuery(internal.knowledge.uploads.findUploadedDocument, { storageKey, userId });
 
@@ -187,7 +200,7 @@ export const finalizeUploadedDocument = async (
         return await ctx.runMutation(internal.knowledge.uploads.insertUploadedDocument, {
             collectionId,
             mimeType: normalizeContentType(metadata.httpMetadata?.contentType ?? ""),
-            name: filename,
+            name,
             relativePath: normalizeRelativePath(relativePath),
             size: metadata.size,
             storageKey,

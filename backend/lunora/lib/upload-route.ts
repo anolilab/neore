@@ -26,7 +26,8 @@
  * - **Purpose, declared on the create.** `POST /uploads?purpose=…` names what
  *   the file is for: `chat` (the default), `reference-media` (workflow video
  *   and audio, `document-limits.ts`) or `knowledge` (a knowledge-base document:
- *   the knowledge types, `MAX_FILE_SIZE`). Any other value is refused (400). The
+ *   the knowledge types, `MAX_FILE_SIZE`, and never for a guest: 403). Any other
+ *   value is refused (400). The
  *   purpose picks the create's allowlist and size caps, and its key: a
  *   reference-media object is named `uploads/<callerId>/reference-media/<id>`,
  *   so a chat finalize does not address it. Every staged object is also
@@ -65,6 +66,7 @@ import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-
 import { CHAT_UPLOAD_ALLOWED_MIME, normalizeContentType, uploadLimitFor } from "./chat-upload";
 import type { UploadPurpose } from "./chat-upload-staging";
 import {
+    KNOWLEDGE_UPLOAD_GUEST_MESSAGE,
     PURPOSE_METADATA_KEY,
     purposeOfStagingKey,
     STAGING_PREFIX,
@@ -238,6 +240,15 @@ export const serveUserUpload = async ({
 
     const handler = createUserUploadHandler({
         admitCreate: async () => {
+            if (purpose === "knowledge") {
+                // The identity does not carry `isAnonymous`; the user row does.
+                const { isAnonymous } = await shardCtx.runQuery(internal.auth.functions.getUserAuthFlagsQuery, { userId });
+
+                if (isAnonymous) {
+                    return refusal(403, KNOWLEDGE_UPLOAD_GUEST_MESSAGE);
+                }
+            }
+
             const limit = await shardCtx.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, { identifier: userId, key: createLimit });
 
             return limit.ok

@@ -24,7 +24,7 @@ const BOB = "user-bob";
 const MB = 1024 * 1024;
 const PDF_HEAD = new TextEncoder().encode("%PDF-1.7\n");
 
-const contextFor = (userId: string | undefined, admitted = true) => {
+const contextFor = (userId: string | undefined, admitted = true, isAnonymous = false) => {
     const runAfter = vi.fn(async () => "job");
     const runMutation = vi.fn(async () => {
         return { ok: admitted, retryAfter: admitted ? undefined : 4500 };
@@ -34,7 +34,13 @@ const contextFor = (userId: string | undefined, admitted = true) => {
         context: {
             auth: { userId },
             forShard: () => {
-                return { runAction: vi.fn(), runMutation, runQuery: vi.fn() };
+                return {
+                    runAction: vi.fn(),
+                    runMutation,
+                    runQuery: vi.fn(async () => {
+                        return { isAnonymous };
+                    }),
+                };
             },
             scheduler: { runAfter },
         },
@@ -220,6 +226,25 @@ describe(handleUploadRequest, () => {
             expect(objects.size).toBe(0);
         });
 
+        it("refuses a guest's knowledge create with 403, before storing or charging anything", async () => {
+            const { bucket, objects } = fakeBucket();
+            const { context, runAfter, runMutation } = contextFor(ALICE, true, true);
+            const refused = await handleUploadRequest(context as never, createFor(10, "application/pdf", "knowledge"), bucket);
+
+            expect(refused.status).toBe(403);
+            expect(objects.size).toBe(0);
+            expect(runAfter).not.toHaveBeenCalled();
+            expect(runMutation).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ key: "uploads/create" }));
+        });
+
+        it("still takes a guest's chat upload", async () => {
+            const { bucket } = fakeBucket();
+            const { context } = contextFor(ALICE, true, true);
+            const created = await handleUploadRequest(context as never, createFor(10, "application/pdf"), bucket);
+
+            expect(created.status).toBe(201);
+        });
+
         it("writes a knowledge upload to its final key, stamped, and leaves the upload state unstamped", async () => {
             const { bucket, objects } = fakeBucket();
             const created = await send(bucket, ALICE, createFor(10, "application/pdf", "knowledge"));
@@ -248,7 +273,8 @@ describe(handleUploadRequest, () => {
 
             // Metadata and bytes as the route left them; no row yet, so the insert is the one mutation.
             const runMutation = vi.fn(async () => "kf-1");
-            const ctx = { runMutation, runQuery: vi.fn(async () => null), storage: finalizeContext(bucket, objects).storage };
+            const runQuery = vi.fn(async (reference: unknown) => (reference === internal.auth.functions.getUserAuthFlagsQuery ? { isAnonymous: false } : null));
+            const ctx = { runMutation, runQuery, storage: finalizeContext(bucket, objects).storage };
 
             await expect(finalizeUploadedDocument(ctx as never, { tier: "free", userId: ALICE }, { filename: "doc.pdf", uploadId })).resolves.toBe("kf-1");
             expect(runMutation.mock.calls).toStrictEqual([

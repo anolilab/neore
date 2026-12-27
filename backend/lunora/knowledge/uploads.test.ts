@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { internal } from "../_generated/internal";
+import { getUserAuthFlagsQuery } from "../auth/functions";
 import { finalizeStagedUploadFile, takeStagedUpload } from "../lib/chat-upload";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_EXPIRED, CHAT_UPLOAD_TOO_LARGE, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "../lib/chat-upload-codes";
 import { stagingKeyFor, uploadStatePrefixFor } from "../lib/chat-upload-staging";
@@ -41,6 +42,7 @@ const runInternal = async (kind: "runMutation" | "runQuery", procedure: unknown,
 
 /** The finalize's runners over the harness, by the function path each reference names. */
 const FUNCTIONS: Record<string, unknown> = {
+    [(internal.auth.functions.getUserAuthFlagsQuery as { __lunoraRef: string }).__lunoraRef]: getUserAuthFlagsQuery,
     [(internal.knowledge.uploads.discardUnclaimedUpload as { __lunoraRef: string }).__lunoraRef]: discardUnclaimedUpload,
     [(internal.knowledge.uploads.findUploadedDocument as { __lunoraRef: string }).__lunoraRef]: findUploadedDocument,
     [(internal.knowledge.uploads.insertUploadedDocument as { __lunoraRef: string }).__lunoraRef]: insertUploadedDocument,
@@ -146,6 +148,40 @@ describe(finalizeUploadedDocument, () => {
         ]);
         expect(jobsFor(internal.knowledge.ingest.ingestFile).map((job) => job.args)).toEqual([{ knowledgeFileId: id, userId: ALICE }]);
         expect(deletedKeys()).toEqual([]);
+    });
+
+    it("stores the name trimmed", async () => {
+        const { ctx } = setup();
+
+        await finalize(ctx, { filename: "  report.pdf " });
+
+        expect(await rows()).toEqual([expect.objectContaining({ name: "report.pdf" })]);
+    });
+
+    it.each([
+        ["a blank name", " ".repeat(3)],
+        ["a name over 255 characters", `${"a".repeat(252)}.pdf`],
+    ])("refuses %s, and keeps the upload for a retry", async (_, filename) => {
+        const { ctx, objects } = setup();
+
+        expect(await codeOf(finalize(ctx, { filename }))).toBe("BAD_REQUEST");
+        expect(await rows()).toEqual([]);
+        expect(deletedKeys()).toEqual([]);
+        expect(objects.has(KEY)).toBe(true);
+    });
+
+    it("refuses a guest before looking at the upload", async () => {
+        const guestId = (await harness.run(
+            async (inner: any) =>
+                await inner.db.insert("user", { createdAt: 1, email: "guest@example.com", emailVerified: false, isAnonymous: true, name: "G", updatedAt: 1 }),
+        )) as string;
+        const key = stagingKeyFor(guestId, UPLOAD, "knowledge");
+        const { ctx, objects } = setup({ [key]: {} });
+
+        expect(await codeOf(finalize(ctx, {}, { userId: guestId }))).toBe("FORBIDDEN");
+        expect(await rows()).toEqual([]);
+        expect(deletedKeys()).toEqual([]);
+        expect(objects.has(key)).toBe(true);
     });
 
     it("answers a repeated finalize with the same file, and keeps the object", async () => {

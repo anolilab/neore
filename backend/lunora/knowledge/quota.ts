@@ -37,7 +37,10 @@ export const knowledgeQuotaProblem = (
     }
 
     if (used.bytes + adding.bytes > quota.maxBytes) {
-        return `Your knowledge base can hold at most ${String(Math.round(quota.maxBytes / 1024 / 1024))} MB. Remove some files before adding more.`;
+        const megabytes = quota.maxBytes / 1024 / 1024;
+        const size = megabytes < 1024 ? `${String(Math.round(megabytes))} MB` : `${String(Math.round(megabytes / 1024))} GB`;
+
+        return `Your knowledge base can hold at most ${size}. Remove some files before adding more.`;
     }
 
     return undefined;

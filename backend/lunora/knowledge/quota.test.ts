@@ -55,6 +55,15 @@ describe("the tiers", () => {
         expect(KNOWLEDGE_QUOTA.premium).toEqual({ maxBytes: 10 * 1024 ** 3, maxFiles: 3000 });
         expect(KNOWLEDGE_QUOTA.free).toEqual({ maxBytes: 100 * 1024 ** 2, maxFiles: 300 });
     });
+
+    it.each([
+        ["free", "at most 100 MB."],
+        ["premium", "at most 10 GB."],
+    ] as const)("names the %s byte ceiling in its refusal", (tier, ceiling) => {
+        const quota = KNOWLEDGE_QUOTA[tier];
+
+        expect(knowledgeQuotaProblem({ bytes: quota.maxBytes, files: 0 }, { bytes: 1, files: 1 }, quota)).toContain(ceiling);
+    });
 });
 
 describe("insertStoredDocuments quota", () => {
