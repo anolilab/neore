@@ -2,10 +2,15 @@
  * The admin audit log's part of an account erasure (`gdpr/steps/residual-deletion-steps.ts`): the log keeps its entries, which record that an
  * administrator did something, and loses who they name. A plain function over the caller's `ctx`; batching follows `gdpr/batch.ts`.
  */
+import { v } from "lunorash/server";
+
 import type { MutationCtx } from "../_generated/server";
+import { internalQuery } from "../_generated/server";
 import { BATCH, type BatchResult, full } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
+import { RECORD_PAGE_ROWS } from "../gdpr/records-export";
 import { patchRow } from "../lib/patch";
+import { MAX_LENGTH } from "../lib/validators";
 
 /**
  * Rewrites up to one batch of the entries that name the person, as the one acted on or as the administrator who acted. As the target: the
@@ -33,3 +38,26 @@ export const anonymiseAuditLogOf = async (ctx: MutationCtx, userId: string): Pro
 
     return { hasMore: full(aboutThem) || full(byThem) };
 };
+
+/**
+ * One page of the entries that name the person as the one an administrator acted on, for the export's records (`gdpr/records-section.ts`):
+ * what was done and when. Not the administrator's id, address or request address, and not the details, which carry what the
+ * administrator typed: those name the administrator, who is another person.
+ */
+export const collectAuditLogForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db.auditLog.findMany({
+            ...(cursor !== undefined && cursor !== null && { cursor }),
+            limit: RECORD_PAGE_ROWS,
+            where: { targetUserId: userId },
+        });
+
+        return {
+            cursor: page.isDone ? null : (page.continueCursor ?? null),
+            rows: page.page.map((row) => {
+                return { action: row.action, id: row._id, timestamp: row.timestamp };
+            }),
+        };
+    });

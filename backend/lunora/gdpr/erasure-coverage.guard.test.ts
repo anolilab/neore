@@ -478,10 +478,7 @@ const NOT_EXPORTED: Record<string, string> = {
 };
 
 /** Holds a person's data, and the export does not carry it. Known gaps: remove the entry when the export covers the table. */
-const EXPORT_PENDING: Record<string, string> = {
-    auditLog: "the admin audit log lines that name the person as the target",
-    projectNoteGrants: "what the person lets each member do with a project's team notes",
-};
+const EXPORT_PENDING: Record<string, string> = {};
 
 describe("the data export covers every table", { timeout: SCAN_TIMEOUT_MS }, () => {
     const columns = schemaColumns();

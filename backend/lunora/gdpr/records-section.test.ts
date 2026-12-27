@@ -12,12 +12,14 @@ import {
     collectSignUpInvitationsForExport,
     collectTeamMembershipsForExport,
 } from "../auth/gdpr";
+import { collectAuditLogForExport } from "../admin/gdpr";
 import { browserExportPrefix } from "../browser/export-pages";
 import { collectChatImportJobsForExport } from "../chat-import/gdpr";
 import { collectMemoryCleanupsForExport } from "../memory/gdpr";
 import { collectMessengerResetsForExport } from "../messenger/gdpr";
 import { collectSkillInvocationsForExport } from "../skills/gdpr";
 import { collectPageInvitesAcceptedForExport, collectPageInvitesSentForExport } from "../pages/gdpr";
+import { collectProjectNoteGrantsForExport } from "../project-notes/gdpr";
 import { collectThreadVariablesForExport, collectUserVariableDefaultsForExport } from "../prompts/gdpr";
 import schema from "../schema";
 import { collectSystemPromptPresetsForExport } from "../system-prompts/gdpr";
@@ -35,12 +37,14 @@ const RUN = "request-1:instance-1";
 
 const COLLECTORS: Record<string, unknown> = {
     collectApiKeysForExport,
+    collectAuditLogForExport,
     collectChatImportJobsForExport,
     collectMemoryCleanupsForExport,
     collectMessengerResetsForExport,
     collectOrganizationInvitationsForExport,
     collectPageInvitesAcceptedForExport,
     collectPageInvitesSentForExport,
+    collectProjectNoteGrantsForExport,
     collectSignUpInvitationsForExport,
     collectSkillInvocationsForExport,
     collectSystemPromptPresetsForExport,
@@ -689,5 +693,114 @@ describe("the run-log sections", () => {
         expect(rows.find((row) => row["truncated"] !== undefined)?.["truncated"]).toStrictEqual(["parameters"]);
         expect(rows.filter((row) => row["parameters"] !== undefined)).toHaveLength(13);
         expect(text("skillInvocations")).not.toContain("OTHER-");
+    });
+});
+
+describe("the audit-line and note-grant sections", () => {
+    const text = (section: RecordSection): string => objects.get(keyOf(section)) ?? "";
+
+    it("stores what an administrator did to the person, without the administrator's id, address, request address or details, and no one else's", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 14; index += 1) {
+                await ctx.db.insert("auditLog", {
+                    action: "ban_user",
+                    adminEmail: "ADMIN-EMAIL-SENTINEL@example.com",
+                    adminId: "ADMIN-ID-SENTINEL",
+                    details: JSON.stringify({ reason: "DETAILS-SENTINEL" }),
+                    ipAddress: "203.0.113.9",
+                    targetUserEmail: "TARGET-EMAIL-SENTINEL@example.com",
+                    targetUserId: USER,
+                    timestamp: 1000 + index,
+                });
+            }
+
+            await ctx.db.insert("auditLog", { action: "unban_user", adminEmail: "a@example.com", adminId: USER, targetUserId: OTHER, timestamp: 5 });
+        });
+
+        await expect(store("auditLog")).resolves.toStrictEqual({ stored: true });
+
+        const { cut, rows } = stored("auditLog");
+
+        expect(cut).toBe(false);
+        expect(rows).toHaveLength(14);
+        expect(rows.every((row) => row["action"] === "ban_user")).toBe(true);
+
+        for (const row of rows) {
+            expect(Object.keys(row).toSorted((a, b) => a.localeCompare(b))).toStrictEqual(["action", "id", "timestamp"]);
+        }
+
+        for (const sentinel of ["ADMIN-EMAIL-SENTINEL", "ADMIN-ID-SENTINEL", "DETAILS-SENTINEL", "203.0.113.9", "TARGET-EMAIL-SENTINEL", OTHER, "unban_user"]) {
+            expect(text("auditLog")).not.toContain(sentinel);
+        }
+    });
+
+    it("stores what the person set and was given for a project's notes, without the other person's id and without a grant that hides a project from them", async () => {
+        await harness.run(async (ctx: any) => {
+            const project = async (title: string) => await ctx.db.insert("projects", { createdAt: 1, title, userId: OTHER });
+
+            // The person owns 7 projects and set a level for another person in each (one of them `hidden`, which is theirs to set).
+            for (let index = 0; index < 7; index += 1) {
+                await ctx.db.insert("projectNoteGrants", {
+                    level: index === 0 ? "hidden" : "read",
+                    memberId: "MEMBER-ID-SENTINEL",
+                    organizationId: "org-1",
+                    ownerId: USER,
+                    projectId: await project(`own-${String(index)}`),
+                    updatedAt: index,
+                    userId: "GRANTEE-ID-SENTINEL",
+                });
+            }
+
+            // Another owner gave the person 6 levels, and hid a project from them.
+            for (let index = 0; index < 6; index += 1) {
+                await ctx.db.insert("projectNoteGrants", {
+                    level: index % 2 === 0 ? "edit" : "suggest",
+                    memberId: "m-1",
+                    organizationId: "org-1",
+                    ownerId: OTHER,
+                    projectId: await project(`given-${String(index)}`),
+                    updatedAt: index,
+                    userId: USER,
+                });
+            }
+
+            await ctx.db.insert("projectNoteGrants", {
+                level: "hidden",
+                memberId: "m-1",
+                organizationId: "org-1",
+                ownerId: OTHER,
+                projectId: await project("HIDDEN-PROJECT-SENTINEL"),
+                updatedAt: 9,
+                userId: USER,
+            });
+
+            await ctx.db.insert("projectNoteGrants", {
+                level: "read",
+                memberId: "m-2",
+                organizationId: "org-1",
+                ownerId: OTHER,
+                projectId: await project("NOT-THE-PERSON-SENTINEL"),
+                updatedAt: 1,
+                userId: "user-third",
+            });
+        });
+
+        await expect(store("projectNoteGrants")).resolves.toStrictEqual({ stored: true });
+
+        const { cut, rows } = stored("projectNoteGrants");
+
+        expect(cut).toBe(false);
+        expect(rows).toHaveLength(13);
+        expect(rows.filter((row) => row["role"] === "owner")).toHaveLength(7);
+        expect(rows.filter((row) => row["role"] === "member")).toHaveLength(6);
+        expect(rows.filter((row) => row["role"] === "member").every((row) => row["level"] !== "hidden")).toBe(true);
+
+        for (const row of rows) {
+            expect(Object.keys(row).toSorted((a, b) => a.localeCompare(b))).toStrictEqual(["id", "level", "organizationId", "projectId", "role", "updatedAt"]);
+        }
+
+        for (const sentinel of ["MEMBER-ID-SENTINEL", "GRANTEE-ID-SENTINEL", "user-third", OTHER, USER]) {
+            expect(text("projectNoteGrants")).not.toContain(sentinel);
+        }
     });
 });
