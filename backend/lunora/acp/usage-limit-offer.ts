@@ -11,6 +11,7 @@
  *
  * Owner only, as the switch itself is (`acp/switch.ts`), and nothing for a worker's chat, which refuses one.
  */
+import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
@@ -32,10 +33,7 @@ import { vLimitContinueReason } from "./validators";
 type Row = Doc<"messages">;
 
 /** What the stopped chat says about continuing by itself at the reset: it can be asked for, it waits, or it sent nothing and why. */
-type AutoContinue =
-    | { at: number; state: "waiting" }
-    | { reason: NonNullable<NonNullable<Doc<"acpSessions">["limitContinue"]>["reason"]>; state: "failed" }
-    | { state: "available" };
+type AutoContinue = { at: number; state: "waiting" } | { reason: Infer<typeof vLimitContinueReason>; state: "failed" } | { state: "available" };
 
 export type UsageLimitOffer =
     | { agentKey: string; agentLabel: string; autoContinue?: AutoContinue; deviceId: string; folderId: string; kind: "switch"; resetAt?: number }
@@ -77,14 +75,14 @@ const rowSwitchedFrom = async (
     });
 };
 
-const autoContinueOf = async (ctx: QueryCtx, at: { reply: Row; session: Doc<"acpSessions">; thread: Doc<"threads"> }): Promise<AutoContinue | undefined> => {
-    const marker = at.session.limitContinue;
+const autoContinueOf = async (ctx: QueryCtx, stop: { reply: Row; session: Doc<"acpSessions">; thread: Doc<"threads"> }): Promise<AutoContinue | undefined> => {
+    const marker = stop.session.limitContinue;
 
-    if (marker?.replyId === (at.reply._id as string)) {
+    if (marker?.replyId === (stop.reply._id as string)) {
         return marker.reason === undefined ? { at: marker.at, state: "waiting" } : { reason: marker.reason, state: "failed" };
     }
 
-    return (await continuableResetAt(ctx, at)) === undefined ? undefined : { state: "available" };
+    return (await continuableResetAt(ctx, stop)) === undefined ? undefined : { state: "available" };
 };
 
 export const usageLimitOfferHandler = async (

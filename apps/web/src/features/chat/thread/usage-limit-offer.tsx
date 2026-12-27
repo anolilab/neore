@@ -4,8 +4,9 @@
  * What the thread offers after its coding agent stopped on its account's usage limit (`acp.usage_limit_offer`): a switch to
  * another offered agent or to a cloud model, and then running the stopped prompt again. Both are the person's own clicks:
  * the target bills a different account, so nothing here switches by itself. The one thing sent later is what the person asks
- * for with "Continue when the limit resets": the same prompt, to the same agent, once (`acp.usage_limit_continue`). A switch is the ordinary one
- * (`chat.agent_switch.switchThreadAgent`), with its handoff. What is offered is read from the saved rows, so it survives a reload.
+ * for with "Continue when the limit resets": the same prompt, to the same agent, once (`acp.usage_limit_continue`). A switch
+ * is the ordinary one (`chat.agent_switch.switchThreadAgent`), with its handoff. What is offered is read from the saved rows,
+ * so it survives a reload.
  */
 import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf } from "@neore/ai/models";

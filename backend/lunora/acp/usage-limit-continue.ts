@@ -3,8 +3,9 @@
  * to be sent again, to the same session, a little after the reset time the agent gave. Off unless asked for, for that one reply.
  *
  * The job sends what "Run it again" sends, through the same function (`send.ts#sendToHostFor`), and only while nothing has moved on:
- * the reply is still the newest, its session is the chat's and open, no turn runs, and the account is not closed. It runs once; what keeps it from sending is
- * kept on the session and shown, never retried. A newer turn and a switch take the wish back (`lib/limit-continue.ts`).
+ * the reply is still the newest, its session is the chat's and open, no turn runs, and the account is not closed. It runs once;
+ * what keeps it from sending is kept on the session and shown, never retried. A newer turn and a switch take the wish back
+ * (`lib/limit-continue.ts`).
  */
 import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
