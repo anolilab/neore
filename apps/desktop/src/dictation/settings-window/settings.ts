@@ -183,16 +183,16 @@ words.addEventListener("change", () => {
 
     void (async () => {
         await run(async () => {
-        await api.update({ words: words.value.split(WORD_SEPARATORS) });
+            await api.update({ words: words.value.split(WORD_SEPARATORS) });
 
-        const view = await api.get();
+            const view = await api.get();
 
-        // Words the limits cut are said so, instead of vanishing: the box shows the list that is used.
-        if (view.words.length < entered.size) {
-            notice = `Kept ${view.words.length} of ${entered.size} words. The rest were too long, repeated or over the limit.`;
-        }
+            // Words the limits cut are said so, instead of vanishing: the box shows the list that is used.
+            if (view.words.length < entered.size) {
+                notice = `Kept ${view.words.length} of ${entered.size} words. The rest were too long, repeated or over the limit.`;
+            }
 
-        return view;
+            return view;
         });
 
         if (notice !== undefined) {
@@ -200,6 +200,7 @@ words.addEventListener("change", () => {
         }
     })();
 });
+
 enabled.addEventListener("change", () => {
     void change({ enabled: enabled.checked });
 });

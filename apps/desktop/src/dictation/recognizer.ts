@@ -73,8 +73,8 @@ export interface RecognizerOptions {
     words?: ReadonlyArray<string>;
 }
 
-/** A response file the helper reads its arguments from (`@name`): one argument per line. Its name is random; `sweepPromptFiles` removes leftovers. */
 const LINE_BREAK_ANYWHERE = /[\n\r]/u;
+/** A response file the helper reads its arguments from (`@name`): one argument per line. Its name is random; `sweepPromptFiles` removes leftovers. */
 const PROMPT_FILE = /^prompt-[0-9a-f]{32}\.args$/u;
 
 /** Removes the response files an earlier run left behind (the app was killed while a helper was running). */
