@@ -39,6 +39,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
+import type { SteerOutcome } from "./lib/host-steers";
 import { fixedReasonOf, recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
 import { MAX_EVENTS_PER_POST } from "./lib/constants";
@@ -413,6 +414,42 @@ const applyStartFailure = async (
 };
 
 /**
+ * What became of words added to a turn, recorded on the call that carried them (`deviceCalls.steerOutcome`): once, only for a steer call of THIS computer and its
+ * owner (and, when the event names a thread, that thread), and never from a call that is not one. An id that matches none is ignored: a refused post would end the
+ * turn's posting, and the words are shown or not by the chunk alone.
+ */
+const recordSteerOutcome = async (
+    ctx: MutationCtx,
+    device: Doc<"devices">,
+    event: { callId: string; outcome: SteerOutcome },
+    threadId?: Id<"threads">,
+): Promise<void> => {
+    const callId = ctx.db.normalizeId("deviceCalls", event.callId);
+    const call = callId === null ? null : await ctx.db.deviceCalls.findFirst({ where: { _id: callId } });
+
+    if (
+        !call ||
+        call.deviceId !== device._id ||
+        call.userId !== device.userId ||
+        call.toolName !== "acp_send" ||
+        // Once: what the computer said first stands, except that words it handed back to start as the next message can still be dropped (a Stop, a refusal behind the turn).
+        (call.steerOutcome !== "sent" && !(call.steerOutcome === "handed_back" && event.outcome === "dropped")) ||
+        (threadId !== undefined && call.threadId !== threadId)
+    ) {
+        return;
+    }
+
+    await ctx.db.patch("deviceCalls", call._id, { steerOutcome: event.outcome });
+};
+
+/** The post that carries a `steer_outcome`: one event, turn-less, on its own (the words did not go into a turn, so no turn takes the post). */
+const applySteerOutcome = async (ctx: MutationCtx, device: Doc<"devices">, event: Extract<Event, { kind: "steer_outcome" }>): Promise<ApplyResult> => {
+    await recordSteerOutcome(ctx, device, event);
+
+    return { ended: false, next: 0, outcome: "applied" };
+};
+
+/**
  * The desktop's session ended: the session ends now instead of waiting to be read as stale. A turn still live on it
  * lost its host's end (the desktop sends the close only after delivering its turns), so it ends as interrupted.
  * Answers success for a session it does not know or has already ended: the desktop has nothing more to try.
@@ -455,7 +492,14 @@ const isAgentEvent = (event: Event): boolean =>
     // A file checkpoint's state is the computer's own bookkeeping around the turn, not the agent speaking: it must not move the turn to `running`
     // or record the account guidance as handed over.
     // The same goes for a word about the server an agent is linked to: it comes before the agent has heard the prompt.
-    event.kind !== "turn_start" && event.kind !== "turn_end" && event.kind !== "session_open" && event.kind !== "checkpoint" && event.kind !== "linked_server";
+    event.kind !== "turn_start" &&
+    event.kind !== "turn_end" &&
+    event.kind !== "session_open" &&
+    event.kind !== "checkpoint" &&
+    event.kind !== "linked_server" &&
+    // The person's words, taken by the agent at a safe point: the computer reporting its own step, not the agent speaking.
+    event.kind !== "steer" &&
+    event.kind !== "steer_outcome";
 
 /** The chunk an event leaves. Text and reasoning are the chunk's own fields; anything else rides as `event`. */
 const chunkFor = (event: Event): Pick<Doc<"persistentChunks">, "event" | "reasoning" | "text"> => {
@@ -725,6 +769,11 @@ const applyTurnPost = async (
             await recordCheckpointEvent(ctx, { event, messageId: stream.messageId, session, turnId }, now);
         }
 
+        // The words the agent took: recorded on their call, which the sender reads (`getHostSteerDelivery`). Once, since each event of a post is applied once.
+        if (event.kind === "steer") {
+            await recordSteerOutcome(ctx, device, { callId: event.callId, outcome: "applied" }, threadId);
+        }
+
         if (isAgentEvent(event)) {
             sawContent = true;
 
@@ -916,6 +965,17 @@ export const applyHostEvents = internalMutation
 
         if (isStartFailure && first?.kind === "start_failed") {
             return await applyStartFailure(ctx, device, args.sessionId, first, now);
+        }
+
+        // And that the words added to a turn did not go in: one event, turn-less, on its own; anywhere else it is refused, so it can never be stored as a chunk.
+        const isSteerOutcome = args.threadId === undefined && args.events.length === 1 && first?.kind === "steer_outcome";
+
+        if (args.events.some((event) => event.kind === "steer_outcome") && !isSteerOutcome) {
+            return REFUSED;
+        }
+
+        if (isSteerOutcome && first?.kind === "steer_outcome") {
+            return await applySteerOutcome(ctx, device, first);
         }
 
         if (isStateReport && first?.kind === "session_state") {

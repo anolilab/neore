@@ -1274,6 +1274,55 @@ describe("the coding-agent composer", () => {
             expect(box.value).toBe("");
         });
 
+        it.each([
+            ["applied", "success", "Your message was added to the turn."],
+            ["handed_back", "info", "The turn could not take your message, so it runs next as a message."],
+            ["dropped", "error", "Your message was not added to the turn."],
+        ] as const)("tells the sender what the agent did with the words once the computer reports it (%s)", async (outcome, kind, said) => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            vi.mocked(toast.error).mockClear();
+            await deliveryIs("delivered");
+            // Delivered says no more: nothing is told yet.
+            expect(vi.mocked(toast.success)).not.toHaveBeenCalledWith(expect.stringContaining("added to the turn"));
+            await deliveryIs(outcome);
+            await waitFor(() => expect(vi.mocked(toast[kind])).toHaveBeenCalledWith(said));
+            // Whatever it says, the words do not come back to the box.
+            expect(box.value).toBe("");
+        });
+
+        it("says nothing for a computer that reports no outcome, and forgets the call when the turn ends", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            mount({ ...session(), ...STEERS, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            vi.mocked(toast.error).mockClear();
+            vi.mocked(toast.info).mockClear();
+            vi.mocked(toast.success).mockClear();
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            await deliveryIs("delivered");
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 100);
+            });
+            expect(box.value).toBe("");
+            expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+            expect(vi.mocked(toast.info)).not.toHaveBeenCalled();
+            expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
+        });
+
         it("keeps what it is waiting for when the chat is left and opened again", async () => {
             const user = userEvent.setup();
 

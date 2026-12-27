@@ -1330,14 +1330,26 @@ export const getHostPendingPermissions = authQuery
     });
 
 /**
- * Whether the computer took the words a steer sent (`/hosts/send` with `steer`, answered with its call id): `delivered` once the call completed, `failed` when it
+ * Whether the computer took the words a steer sent (`/hosts/send` with `steer`, answered with its call id), and, from a computer at protocol 16, what the agent did
+ * with them: `applied` (they went into the turn), `handed_back` (the turn could not take them and they start as the next message) or `dropped` (they were not
+ * applied: a Stop, or a turn that failed). Otherwise `delivered` once the call completed, `failed` when it
  * ended without the computer taking it (it never claimed it in time, the turn was stopped first) or answered that it refused or failed it, `unknown` when the
  * computer claimed it and then lost it (its lease or deadline lapsed) or said a restart cut it short, so the agent may have the words, `pending` until then. Only the
  * delivery: whether the agent then applied the words is not told here, so the composer gives the words back only on `failed`. The owner's own steer in the owner's own thread.
  */
 export const getHostSteerDelivery = authQuery
     .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
-    .output(v.union(v.literal("delivered"), v.literal("failed"), v.literal("pending"), v.literal("unknown")))
+    .output(
+        v.union(
+            v.literal("applied"),
+            v.literal("delivered"),
+            v.literal("dropped"),
+            v.literal("failed"),
+            v.literal("handed_back"),
+            v.literal("pending"),
+            v.literal("unknown"),
+        ),
+    )
     .query(async ({ args, ctx }) => {
         const callId = ctx.db.normalizeId("deviceCalls", args.callId);
         const call = callId === null ? null : await ctx.db.deviceCalls.findFirst({ where: { _id: callId } });
@@ -1350,6 +1362,11 @@ export const getHostSteerDelivery = authQuery
             !(await ownHostThread(ctx, args.threadId, ctx.user.userId))
         ) {
             return "failed" as const;
+        }
+
+        // What the computer said became of the words (a steer made at protocol 16 or more reports it): the truth beats the delivery, and is the owner's alone, like this read.
+        if (call.steerOutcome === "applied" || call.steerOutcome === "handed_back" || call.steerOutcome === "dropped") {
+            return call.steerOutcome;
         }
 
         if (call.status === "completed") {

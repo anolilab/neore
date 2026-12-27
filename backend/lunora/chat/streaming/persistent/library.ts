@@ -14,7 +14,9 @@ import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
 import { internal } from "../../../_generated/internal";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../_generated/server";
+import { cutText } from "../../../lib/cut-text";
 import { type HostActivity, hostActivityOf } from "../../../acp/lib/activity";
+import { MAX_REPLY_STEER_CHARS, MAX_REPLY_STEERS, type SavedHostSteer } from "../../../acp/lib/host-steers";
 import { silentMinutesOf } from "../../../acp/lib/silence";
 import { stopHostTurn } from "../../../acp/lib/finish";
 import { enqueueJob, enqueueJobAfterCommit } from "../../../lib/job-queue";
@@ -808,6 +810,8 @@ export const getStreamText = internalQuery
                 }),
             ),
             text: v.string(),
+            /** Where in `text` the person added words to a running coding-agent turn (`steer` events): drawn as dividers (`acp/lib/host-steers.ts`). */
+            hostSteers: v.optional(v.array(v.object({ at: v.number(), words: v.string().max(MAX_REPLY_STEER_CHARS) }))),
             threadId: v.optional(v.string()),
             /** The MCP tool calls running now, each with its latest report (`chat/lib/mcp-progress.ts`); absent when none. */
             toolProgress: v.optional(
@@ -838,6 +842,7 @@ export const getStreamText = internalQuery
         let speaker: { name: string; skillId: string } | undefined;
         let toolProgress: OpenToolProgress[] = [];
         let hostActivity: HostActivity | undefined;
+        const hostSteers: SavedHostSteer[] = [];
 
         if (stream.status !== "pending") {
             // Every page: a long turn writes more chunks than one page holds, and the activity of its later steps is in them.
@@ -884,12 +889,26 @@ export const getStreamText = internalQuery
             if (deliveries.size <= allChunks.filter((chunk) => chunk.restart).length) {
                 text = chunks.map((chunk) => chunk.text).join("");
                 reasoning = chunks.map((chunk) => chunk.reasoning || "").join("");
+
+                // The words the person added to a coding agent's turn stand where the agent took them: at the length of the text before them.
+                if (stream.producer === "host") {
+                    let length = 0;
+
+                    for (const chunk of chunks) {
+                        if (chunk.event?.kind === "steer" && hostSteers.length < MAX_REPLY_STEERS) {
+                            hostSteers.push({ at: length, words: cutText(chunk.event.text, MAX_REPLY_STEER_CHARS) });
+                        }
+
+                        length += chunk.text.length;
+                    }
+                }
             }
         }
 
         return {
             ...(hostActivity !== undefined && { hostActivity }),
             ...(stream.hostState !== undefined && { hostState: stream.hostState }),
+            ...(hostSteers.length > 0 && { hostSteers }),
             messageId: stream.messageId,
             reasoning,
             ...(speaker && { speaker }),

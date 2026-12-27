@@ -4,6 +4,7 @@ import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { internalMutation, internalQuery } from "../../_generated/server";
+import { MAX_REPLY_STEER_CHARS } from "../../acp/lib/host-steers";
 import { vHostState } from "../../acp/validators";
 import { patchThread } from "../../agent/table-writes";
 import { orgReaderStreamBody } from "../../agent/org-reader-projection";
@@ -102,6 +103,8 @@ const vStreamBody = v.object({
     /** A coding agent's turn only (`acp/`): "Sending" until `received`, "Working" from `running`. */
     hostState: v.optional(vHostState),
     reasoning: v.string(),
+    /** Where in `text` the person added words to a running coding-agent turn (`acp/lib/host-steers.ts`): drawn as dividers. */
+    hostSteers: v.optional(v.array(v.object({ at: v.number(), words: v.string().max(MAX_REPLY_STEER_CHARS) }))),
     /** Group chat: the participant speaking; `text`/`reasoning` are theirs only. */
     speaker: v.optional(v.object({ name: v.string(), skillId: v.string() })),
     // The canonical union, not a copy of it — an inline duplicate here could
@@ -167,7 +170,15 @@ export const getStreamBody = optionalAuthQuery
         const { userId: authorId, ...streamBody } = await persistentTextStreaming.getStreamBody(ctx, input.streamId as StreamId);
         // A reply being written is its author's until it is saved masked: another viewer of a shared thread sees it running, with no words.
         const viewer = ctx.user && !ctx.user.impersonatedBy ? ctx.user.userId : null;
-        const body = (await liveTextVisibleTo(ctx, access.thread, authorId, viewer, Date.now())) ? streamBody : { ...streamBody, reasoning: "", text: "" };
+        const visibleBody = (await liveTextVisibleTo(ctx, access.thread, authorId, viewer, Date.now()))
+            ? streamBody
+            : { ...streamBody, reasoning: "", text: "" };
+        // Words are places in the text: none is shown when its text is not.
+        const body = visibleBody.text === "" && visibleBody.hostSteers !== undefined ? { ...visibleBody } : visibleBody;
+
+        if (visibleBody.text === "") {
+            delete body.hostSteers;
+        }
 
         // What a coding agent runs and prints is its owner's: a viewer the thread is shared with sees the reply, not the activity.
         if (access.kind === "full") {

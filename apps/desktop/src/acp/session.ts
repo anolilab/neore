@@ -188,6 +188,11 @@ interface SteerOptions {
     expectTurnId?: string;
     /** Answer `handed_back` for words that cannot be taken, instead of sending them as a prompt: the caller sends them. */
     handBack?: boolean;
+    /**
+     * The signed call that carried the words asked for the report (protocol 16): the words the agent takes are told to the backend as a `steer` event of the turn
+     * (it draws them as a divider and records on the call that they were applied), and are not written into the turn's text.
+     */
+    report?: { callId: string };
 }
 
 /** A prompt waiting behind a running turn. `turnId` is set when the backend queued it (`acp_send`). */
@@ -1176,7 +1181,14 @@ export class AgentSession {
         const verdict = isRecord(answer) && answer.steerId === steerId ? answer.applied : undefined;
 
         if (verdict === true) {
-            this.showQuoted(turn, "You added", words);
+            if (options.report !== undefined && turn !== undefined && this.current === turn) {
+                // Where the agent took them, as an event of the turn: never the agent's own text, so nothing the person typed can pass for what the agent said.
+                const { callId } = options.report;
+
+                this.observe((observer) => observer.steerApplied?.(this.id, turn.id, callId, words));
+            } else {
+                this.showQuoted(turn, "You added", words);
+            }
 
             return { status: "applied" };
         }

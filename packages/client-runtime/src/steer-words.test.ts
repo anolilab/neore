@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import type { HostSendResult } from "./host-send";
-import { appendParagraph, createSteerWords, givesBackWords, prependParagraph, steerMayBeTaken, withoutParagraph, withoutSentPrefix } from "./steer-words";
+import {
+    appendParagraph,
+    createSteerWords,
+    givesBackWords,
+    prependParagraph,
+    steerMayBeTaken,
+    steerStillWatched,
+    steerVerdictOf,
+    STEER_WATCH_MS,
+    withoutParagraph,
+    withoutSentPrefix,
+} from "./steer-words";
 
 const make = () => {
     let counter = 0;
@@ -213,5 +224,22 @@ describe("words held among other paragraphs", () => {
         expect(appendParagraph("A", "B")).toBe("A\n\nB");
         expect(prependParagraph("A", "  ")).toBe("A");
         expect(prependParagraph("A", "B")).toBe("A\n\nB");
+
+describe("what a delivery says of the words", () => {
+    it("is a verdict only when the agent did something with them", () => {
+        expect(steerVerdictOf("applied")).toBe("applied");
+        expect(steerVerdictOf("handed_back")).toBe("handed_back");
+        expect(steerVerdictOf("dropped")).toBe("dropped");
+
+        for (const nothing of ["delivered", "failed", "pending", "unknown", null, undefined] as const) {
+            expect(steerVerdictOf(nothing)).toBeUndefined();
+        }
+    });
+
+    it("keeps a delivered call watched while its turn runs and the wait is not over, and gives up after", () => {
+        expect(steerStillWatched({ trackedAt: 1000 }, 1000 + STEER_WATCH_MS - 1, true)).toBe(true);
+        expect(steerStillWatched({ trackedAt: 1000 }, 1000 + STEER_WATCH_MS, true)).toBe(false);
+        expect(steerStillWatched({ trackedAt: 1000 }, 2000, false)).toBe(false);
+        expect(steerStillWatched({}, 2000, true)).toBe(false);
     });
 });

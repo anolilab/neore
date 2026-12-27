@@ -23,6 +23,8 @@ import { useCopyFileAction } from "@/features/chat/copy-file/copy-file-action";
 import useMCPToolMeta from "@/features/chat/core/hooks/use-mcp-tool-meta";
 import LinkPreviewSlot from "@/features/chat/link-preview/link-preview-slot";
 import PinnableImage from "@/features/chat/pins/pinnable-image";
+import HostSteerDivider from "@/features/chat/thread/host-steer-divider";
+import { piecesOf } from "@/features/chat/thread/host-steer-pieces";
 import ReplyFiles from "@/features/chat/thread/reply-files";
 import ToolAutoApproval from "@/features/chat/thread/tool-auto-approval";
 import TOOL_WIDGETS from "@/features/chat/thread/widgets";
@@ -191,6 +193,7 @@ const MessageContent: FC<MessageContentProps> = memo(({ className, isStreaming, 
         },
         [crpc, queryClient],
     );
+    const pieces = useMemo(() => piecesOf(message), [message]);
     const components = useMemo(() => {
         return {
             BrowserHumanCheck,
@@ -214,13 +217,33 @@ const MessageContent: FC<MessageContentProps> = memo(({ className, isStreaming, 
             <ToolOutputLoaderProvider value={loadToolOutput}>
                 <ReplyFiles message={message}>
                     <FileActionContext value={copyFileAction}>
-                        <MessageContentUI
-                            citationLabel={citationLabel}
-                            className={className}
-                            components={components}
-                            isStreaming={isStreaming}
-                            message={message as unknown as ChatMessage}
-                        />
+                        {pieces === undefined ? (
+                            <MessageContentUI
+                                citationLabel={citationLabel}
+                                className={className}
+                                components={components}
+                                isStreaming={isStreaming}
+                                message={message as unknown as ChatMessage}
+                            />
+                        ) : (
+                            pieces.map((piece, index) =>
+                                piece.kind === "steer" ? (
+                                    // eslint-disable-next-line react/no-array-index-key -- the pieces of one reply are positions, never reordered
+                                    <HostSteerDivider key={`steer-${String(index)}`} words={piece.words} />
+                                ) : (
+                                    <MessageContentUI
+                                        citationLabel={citationLabel}
+                                        className={className}
+                                        components={components}
+                                        // eslint-disable-next-line react/no-array-index-key -- the pieces of one reply are positions, never reordered
+                                        key={`message-${String(index)}`}
+                                        // Only the last piece can still be written to.
+                                        isStreaming={isStreaming === true && index === pieces.length - 1}
+                                        message={piece.message as unknown as ChatMessage}
+                                    />
+                                ),
+                            )
+                        )}
                     </FileActionContext>
                 </ReplyFiles>
                 <LinkPreviewSlot isStreaming={isStreaming} message={message} />

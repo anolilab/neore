@@ -31,14 +31,19 @@ const withoutSummary = (events: HostEvent[]): HostEvent[] | undefined => {
  * The kinds of event that are posted alone, so a receiver that refuses them (one that predates them, or will not take one) costs that event and
  * not the turn's output: a file checkpoint, a word about the linked server, and each event of a form question. Order is the queue's: they stay between `turn_start` and `turn_end`.
  */
-type ApartKind = "checkpoint" | "linked_server" | "question";
+type ApartKind = "checkpoint" | "linked_server" | "question" | "steer";
 
-const APART_NAMES: Record<ApartKind, string> = { checkpoint: "a file checkpoint", linked_server: "a word about the linked server", question: "a form question's event" };
+const APART_NAMES: Record<ApartKind, string> = {
+    checkpoint: "a file checkpoint",
+    linked_server: "a word about the linked server",
+    question: "a form question's event",
+    steer: "a steer event",
+};
 
 const QUESTION_KINDS = new Set<string>(["question_refused", "question_request", "question_resolved"]);
 
 const apartOf = (event: HostEvent): ApartKind | undefined => {
-    if (event.kind === "checkpoint" || event.kind === "linked_server") {
+    if (event.kind === "checkpoint" || event.kind === "linked_server" || event.kind === "steer") {
         return event.kind;
     }
 

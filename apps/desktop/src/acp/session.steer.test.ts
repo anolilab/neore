@@ -38,6 +38,7 @@ const OFFERING: Opening = { firstParty: true, meta: { "neore/steer": true } };
 const open = async (opening: Opening = OFFERING) => {
     const agent = memoryAgent();
     const opened: HostSessionInfo[] = [];
+    const steered: unknown[][] = [];
     const observer = {
         permissionRequested: () => {},
         permissionResolved: () => {},
@@ -46,6 +47,9 @@ const open = async (opening: Opening = OFFERING) => {
             opened.push(info);
         },
         sessionState: () => {},
+        steerApplied: (...told: unknown[]) => {
+            steered.push(told);
+        },
         text: () => {},
         thought: () => {},
         tool: () => {},
@@ -76,7 +80,7 @@ const open = async (opening: Opening = OFFERING) => {
     agent.say({ id: created.id, result: { sessionId: "sess_1" } });
     await started;
 
-    return { agent, opened, session };
+    return { agent, opened, session, steered };
 };
 
 /** A session with a turn running: its prompt has gone to the agent. */
@@ -420,11 +424,11 @@ describe("what the agent answers", () => {
 
 describe("words the backend names a turn for", () => {
     const runningAs = async (turnId: string) => {
-        const { agent, session } = await open();
+        const { agent, session, steered } = await open();
 
         session.send("go right", turnId);
 
-        return { agent, prompt: await frameFor(agent, "session/prompt"), session };
+        return { agent, prompt: await frameFor(agent, "session/prompt"), session, steered };
     };
 
     it("stand in the turn they were taken into, quoted and said to be the person's own", async () => {
@@ -436,6 +440,31 @@ describe("words the backend names a turn for", () => {
 
         await expect(steering).resolves.toEqual({ status: "applied" });
         expect(session.snapshot().turns[0]?.text).toContain("> **You added:**\n> go left\n> not right");
+    });
+
+    it("are told to the backend as an event of the turn, never written into the turn's text, when their call asked for the report", async () => {
+        const { agent, session, steered } = await runningAs("turn-1");
+        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true, report: { callId: "call-1" } });
+        const request = await frameFor(agent, "neore/steer");
+
+        agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
+
+        await expect(steering).resolves.toEqual({ status: "applied" });
+        expect(steered).toHaveLength(1);
+        expect(steered[0]?.slice(1)).toEqual(["turn-1", "call-1", "go left"]);
+        expect(session.snapshot().turns[0]?.text ?? "").not.toContain("go left");
+    });
+
+    it("are not told as an event when their call did not ask for it: an older backend gets the quote it knows", async () => {
+        const { agent, session, steered } = await runningAs("turn-1");
+        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true });
+        const request = await frameFor(agent, "neore/steer");
+
+        agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
+
+        await expect(steering).resolves.toEqual({ status: "applied" });
+        expect(steered).toEqual([]);
+        expect(session.snapshot().turns[0]?.text).toContain("> **You added:**\n> go left");
     });
 
     it("are handed back, and not asked of the agent, when another turn runs than the one named or none can be steered", async () => {

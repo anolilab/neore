@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
+import { isSteerReporting } from "../../devices/lib/state";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
 import { taintOfSession } from "./session-taint";
 import { liveHostStream } from "./waiting-requests";
@@ -33,13 +34,17 @@ export const queueHostSteer = async (
         return { error: "turn_not_running" };
     }
 
+    // Only a computer at the protocol that reads `report` is asked to report: an older one refuses the key, and one that is asked reports to a backend that knows how.
+    const device = await ctx.db.devices.findFirst({ where: { _id: session.deviceId } });
+    const report = device !== null && isSteerReporting(device);
+
     const call = await createAcpCall(
         ctx,
         {
             deviceId: session.deviceId,
             input: {
                 sessionId: session.hostSessionId,
-                steer: { turnId: running.hostTurnId },
+                steer: report ? { report: true, turnId: running.hostTurnId } : { turnId: running.hostTurnId },
                 text,
                 // The send's own id: it owns no turn, so no stream carries it, and the computer's receipt log keys it.
                 turnId: crypto.randomUUID(),

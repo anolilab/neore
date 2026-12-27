@@ -374,3 +374,141 @@ describe("words added to the turn that runs", () => {
         expect(live?.status).not.toBe("failed");
     });
 });
+
+/** Posts more events of the first send's turn, from the sequence the backend expects next (two chunks after `runningTurn`). */
+const postMore = async (device: Device, threadId: string, events: Row[], firstSeq = 2) => {
+    const { sessionId, turnId } = inputOf((await sentCalls())[0] as Row) as { sessionId: string; turnId: string };
+
+    return await run(async (ctx) => await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events, firstSeq, sessionId, threadId, turnId }));
+};
+
+/** A turn-less post of one event, as the computer sends `steer_outcome`. */
+const postTurnless = async (device: Device, sessionId: string, event: Row) =>
+    await run(async (ctx) => await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events: [event], sessionId }));
+
+const delivery = async (userId: string, threadId: string, callId: string) =>
+    await as(userId).query(remote.getHostSteerDelivery as never, { callId, threadId } as never);
+
+describe("the report of what became of words added to a turn", () => {
+    it("is asked for only of a computer at protocol 16, so an older one gets the steer it knows", async () => {
+        const old = await runningTurn(15);
+
+        await sendAs(ownerId, old.threadId, "go left", { steer: true });
+        expect(inputOf((await sentCalls())[1] as Row).steer).toEqual({ turnId: expect.any(String) });
+        expect(inputOf((await sentCalls())[1] as Row).steer).not.toHaveProperty("report");
+
+        harness.close();
+        harness = lunoraTest(schema as never);
+        ownerId = await insertUser();
+
+        const current = await runningTurn(16);
+
+        await sendAs(ownerId, current.threadId, "go left", { steer: true });
+        expect(inputOf((await sentCalls())[1] as Row).steer).toEqual({ report: true, turnId: expect.any(String) });
+    });
+
+    it("records on the call, once, that the agent applied the words, and the owner alone reads it", async () => {
+        const { device, threadId } = await runningTurn(16);
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+
+        const call = (await sentCalls())[1] as Row;
+
+        expect(call.steerOutcome).toBe("sent");
+        expect((await postMore(device, threadId, [{ callId: call._id, kind: "steer", text: "go left" }])).outcome).toBe("applied");
+        expect(((await sentCalls())[1] as Row).steerOutcome).toBe("applied");
+        expect(await delivery(ownerId, threadId, call._id)).toBe("applied");
+        // Another person's read, and another thread's, are told nothing: they read as a call that is not there.
+        expect(await delivery(await insertUser(), threadId, call._id)).toBe("failed");
+    });
+
+    it("takes no outcome from a call of another computer, another thread or a call that is not a steer, and still takes the post", async () => {
+        const { device, threadId } = await runningTurn(16);
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+
+        const [prompt, steer] = (await sentCalls()) as [Row, Row];
+        const other = await pairedDevice(ownerId, 16);
+
+        // The first prompt's own call is not a steer; an id that matches nothing is no failure of the post.
+        expect((await postMore(device, threadId, [{ callId: prompt._id, kind: "steer", text: "x" }])).outcome).toBe("applied");
+        expect(((await sentCalls())[0] as Row).steerOutcome).toBeUndefined();
+        expect((await postTurnless(other, "host-s1", { callId: steer._id, kind: "steer_outcome", outcome: "dropped" })).outcome).toBe("applied");
+        expect(((await sentCalls())[1] as Row).steerOutcome).toBe("sent");
+        expect((await postTurnless(device, "host-s1", { callId: "nothing", kind: "steer_outcome", outcome: "dropped" })).outcome).toBe("applied");
+    });
+
+    it("records words handed back, which can still be dropped later, and nothing else changes an outcome", async () => {
+        const { device, threadId } = await runningTurn(16);
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+
+        const call = (await sentCalls())[1] as Row;
+
+        await postTurnless(device, "host-s1", { callId: call._id, kind: "steer_outcome", outcome: "handed_back" });
+        expect(await delivery(ownerId, threadId, call._id)).toBe("handed_back");
+        await postTurnless(device, "host-s1", { callId: call._id, kind: "steer_outcome", outcome: "dropped" });
+        expect(await delivery(ownerId, threadId, call._id)).toBe("dropped");
+        // Nothing moves a dropped one.
+        await postTurnless(device, "host-s1", { callId: call._id, kind: "steer_outcome", outcome: "handed_back" });
+        expect(await delivery(ownerId, threadId, call._id)).toBe("dropped");
+    });
+
+    it("takes the outcome event only on its own and turn-less, and never stores it as a chunk", async () => {
+        const { device, threadId } = await runningTurn(16);
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+
+        const call = (await sentCalls())[1] as Row;
+        const event = { callId: call._id, kind: "steer_outcome", outcome: "dropped" };
+
+        expect((await postMore(device, threadId, [event])).outcome).not.toBe("applied");
+        expect((await postTurnless(device, "host-s1", event)).outcome).toBe("applied");
+        expect((await rows("persistentChunks")).some((chunk) => chunk.event?.kind === "steer_outcome")).toBe(false);
+    });
+
+    it("leaves the turn's state and the agent's speaking alone: an applied steer is the computer's step", async () => {
+        const { device, threadId } = await runningTurn(16);
+        const before = await run(async (ctx) => await liveHostStream(ctx, threadId as never));
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+        await postMore(device, threadId, [{ callId: ((await sentCalls())[1] as Row)._id, kind: "steer", text: "go left" }]);
+
+        const after = await run(async (ctx) => await liveHostStream(ctx, threadId as never));
+
+        expect(after?.hostState).toBe(before?.hostState);
+    });
+
+    it("stands in the saved reply where the agent took it, and the reply reads the same stored", async () => {
+        const { device, threadId } = await runningTurn(16);
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+        await postMore(device, threadId, [
+            { callId: ((await sentCalls())[1] as Row)._id, kind: "steer", text: "go left" },
+            { kind: "text", text: " and then" },
+        ]);
+
+        const live = await run(async (ctx) => await liveHostStream(ctx, threadId as never));
+
+        await run(async (ctx) => await finishHostTurn(ctx, live as never, { reason: "finished" }, Date.now()));
+
+        const reply = (await rows("messages", { threadId })).find((row) => row.message?.role === "assistant");
+
+        expect(reply?.providerMetadata?.neore?.hostSteers).toEqual([{ at: 5, words: "go left" }]);
+        // The agent's own text stays as it wrote it: the words are beside it, never in it.
+        expect(JSON.stringify(reply?.message)).toContain("on it and then");
+        expect(JSON.stringify(reply?.message)).not.toContain("go left");
+    });
+
+    it("is shown in the live turn at the same place", async () => {
+        const { device, threadId } = await runningTurn(16);
+
+        await sendAs(ownerId, threadId, "go left", { steer: true });
+        await postMore(device, threadId, [{ callId: ((await sentCalls())[1] as Row)._id, kind: "steer", text: "go left" }]);
+
+        const live = await run(async (ctx) => await liveHostStream(ctx, threadId as never));
+        const body = await as(ownerId).query((await import("../chat/streaming")).getStreamBody as never, { streamId: live?._id } as never);
+
+        expect((body as Row).hostSteers).toEqual([{ at: 5, words: "go left" }]);
+    });
+});
