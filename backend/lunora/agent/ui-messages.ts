@@ -18,7 +18,9 @@ import type { Infer } from "lunorash/server";
 
 import type { ShownHostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
+import { type HostStop, readHostStop } from "../acp/lib/host-stop";
 import type { SavedHostQuestion } from "../acp/lib/question-read";
+import { readHostSteers, type SavedHostSteer } from "../acp/lib/host-steers";
 import { readHostQuestions } from "../acp/lib/question-read";
 import { readUsageLimit } from "../acp/lib/usage-limit";
 import type { MediaTileRun } from "../chat/lib/media-run-stamp";
@@ -77,6 +79,10 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     hostChanges?: ShownHostChanges;
     /** The form questions a host turn's agent asked and how each ended (`acp/lib/question-record.ts`); read-only on a saved reply. */
     hostQuestions?: SavedHostQuestion[];
+    /** Where in the reply the person added words to the running turn (`acp/lib/host-steers.ts`): drawn as dividers in the text. */
+    hostSteers?: SavedHostSteer[];
+    /** Why a coding agent's turn left no whole answer (`acp/lib/host-stop.ts`): each client words it. */
+    hostStop?: HostStop;
     key: string;
     /** A coding agent's reply that ran on the person's own model server (`acp/lib/reply.ts`): it cost nothing. Which server is not known here. */
     linkedServer?: true;
@@ -515,12 +521,37 @@ const hostQuestionsOf = (group: ReadonlyArray<MessageDoc>): { hostQuestions?: Sa
     return {};
 };
 
+/** The group's row that kept where the turn's words were added (the reply, saved once at the end of the turn). */
+const hostSteersOf = (group: ReadonlyArray<MessageDoc>): { hostSteers?: SavedHostSteer[] } => {
+    for (const row of group) {
+        const hostSteers = readHostSteers(row.providerMetadata);
+
+        if (hostSteers) {
+            return { hostSteers };
+        }
+    }
+
+    return {};
+};
+
 const usageLimitOf = (group: ReadonlyArray<MessageDoc>): { usageLimit?: { resetAt?: number } } => {
     for (const row of group) {
         const usageLimit = readUsageLimit(row.providerMetadata);
 
         if (usageLimit) {
             return { usageLimit };
+        }
+    }
+
+    return {};
+};
+
+const hostStopOf = (group: ReadonlyArray<MessageDoc>): { hostStop?: HostStop } => {
+    for (const row of group) {
+        const hostStop = readHostStop(row.providerMetadata);
+
+        if (hostStop) {
+            return { hostStop };
         }
     }
 
@@ -588,6 +619,8 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...memoryUsageOf(group),
         ...hostChangesOf(group, options),
         ...hostQuestionsOf(group),
+        ...hostStopOf(group),
+        ...hostSteersOf(group),
         ...usageLimitOf(group),
         ...connectorStatesOf(group),
         ...linkedServerOf(group),

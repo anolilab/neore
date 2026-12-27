@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
+import type { AgentSessionProcess } from "../device/load-agents";
 import type { AgentLinks } from "../inference/links";
 import type { SessionLink } from "../inference/session-link";
 import { isFirstPartyAgent, requireSupported } from "./agent-platform";
@@ -363,6 +364,9 @@ export class AcpManager {
 
     private readonly sessions = new Map<string, AgentSession>();
 
+    /** Lines for a thread that had no session when they came ({@link AcpManager.tellThread}), by thread id. */
+    private readonly owedNotes = new Map<string, { isForAgent: boolean; note: string }[]>();
+
     /** The root (folder and worktree) each host session works in, for the checkpoints of its turns and for judging whether a restore of a root may start. */
     private readonly roots = new WeakMap<AgentSession, CheckpointRoot>();
 
@@ -646,6 +650,10 @@ export class AcpManager {
 
                 this.sessions.set(created.id, created);
 
+                if (remote !== undefined) {
+                    this.sayOwedNotes(created, remote.threadId);
+                }
+
                 if (root !== undefined) {
                     this.roots.set(created, root);
                 }
@@ -807,7 +815,7 @@ export class AcpManager {
     public async sendLocal(
         sessionId: string,
         prompt: string | (() => Promise<string>),
-        options: { onlyIfIdle?: boolean; steer?: { turnId: string } } = {},
+        options: { onlyIfIdle?: boolean; steer?: { onDropped?: () => void; turnId: string } } = {},
     ): Promise<SendResult> {
         this.refuseWhileMoving(sessionId);
 
@@ -904,6 +912,28 @@ export class AcpManager {
         };
     }
 
+    /**
+     * Says one of the app's own lines in the thread's session ({@link AgentSession.tell}), whichever that is by now. With none (a switch or a
+     * `/clear` is between two), the next one of the thread says it.
+     */
+    public tellThread(threadId: string, note: string, options: { isForAgent: boolean }): void {
+        let live: AgentSession | undefined;
+
+        for (const session of this.sessions.values()) {
+            if (session.threadId === threadId && session.summary().status !== "ended") {
+                live = session;
+            }
+        }
+
+        if (live === undefined) {
+            this.owedNotes.set(threadId, [...(this.owedNotes.get(threadId) ?? []), { ...options, note }]);
+
+            return;
+        }
+
+        live.tell(note, options);
+    }
+
     /** Stops the turn the backend named, if that session still runs it. A turn that already ended is not an error. */
     public cancelTurn(sessionId: string, turnId: string, options: { keepQueue?: boolean } = {}): boolean {
         return this.sessions.get(sessionId)?.cancelTurn(turnId, options) ?? false;
@@ -912,26 +942,44 @@ export class AcpManager {
     /**
      * Words the person sent from the web or the phone into the turn `turnId` (`AgentSession.steer`). The agent applies them, or hands them back, and words it
      * cannot take (the turn is over, the agent has no steering, too many wait) are sent as a prompt typed on this computer: the same path, and the same hold
-     * against a fork of the chat, as any prompt that did not come from the backend.
+     * against a fork of the chat, as any prompt that did not come from the backend. With `report` (the signed call asked for it, protocol 16) what became of the
+     * words is told to the backend by the call's id: applied (an event of the turn), will start as the next message, or dropped; never when it cannot be told
+     * (the agent was lost with them: they may have been applied).
      */
-    public async steerRemote(sessionId: string, words: string, turnId: string): Promise<void> {
+    public async steerRemote(sessionId: string, words: string, turnId: string, report?: { callId: string }): Promise<void> {
+        const tell = (outcome: "dropped" | "handed_back"): void => {
+            if (report !== undefined) {
+                this.options.observer?.steerOutcome?.(sessionId, report.callId, outcome);
+            }
+        };
+
         try {
             const session = this.require(sessionId);
             // A Stop after this point drops the words, whether the agent hands them back or no turn is left to steer into.
             const epoch = session.submissionEpoch;
-            const result = await session.steer(words, {}, { expectTurnId: turnId, handBack: true });
+            const result = await session.steer(words, {}, { expectTurnId: turnId, handBack: true, ...(report !== undefined && { report }) });
 
             if (result.status === "handed_back" && session.submissionEpoch === epoch) {
                 // The turn's own Stop leaves the session's submission epoch alone, so `sendLocal` judges it too, as often as it asks the backend.
-                await this.sendLocal(sessionId, words, { steer: { turnId } });
+                await this.sendLocal(sessionId, words, { steer: { onDropped: () => tell("dropped"), turnId } });
+                tell("handed_back");
             } else if (result.status === "lost" || (result.status === "dropped" && !session.wasStopped(turnId))) {
                 // The agent ended before it answered, or a failed turn dropped the queue: no Stop of the person's meant these words to go, so they are given back.
                 this.keepRefused(sessionId, words);
                 session.showUnsent(words);
+
+                if (result.status === "dropped") {
+                    tell("dropped");
+                }
+            } else if (result.status === "dropped" || result.status === "handed_back") {
+                // A Stop named the turn, or came after the answer: the words do not go.
+                tell("dropped");
             }
         } catch (error) {
             // Not sent, and nothing else will send it: the words are put back where the person can find them, in this window's own box and in the turn the
             // thread shows, and the failure is told to the caller to log. A Stop that named the turn meant them not to go: nothing is kept.
+            tell("dropped");
+
             if (this.sessions.get(sessionId)?.wasStopped(turnId) === true) {
                 return;
             }
@@ -1323,6 +1371,22 @@ export class AcpManager {
         return this.sendChains.size > 0;
     }
 
+    /** The sessions that run a turn on this computer, with the roots of their processes: what a load warning may name, since a Stop reaches only a turn. */
+    public busyAgentProcesses(): AgentSessionProcess[] {
+        const busy: AgentSessionProcess[] = [];
+
+        for (const session of this.sessions.values()) {
+            const { agentLabel, id, status } = session.summary();
+            const pids = session.processRoots;
+
+            if (status === "busy" && pids.length > 0) {
+                busy.push({ agentName: agentLabel, pids, sessionId: id });
+            }
+        }
+
+        return busy;
+    }
+
     public summaries(): SessionSummary[] {
         return Array.from(this.sessions.values(), (session) => session.summary());
     }
@@ -1367,6 +1431,16 @@ export class AcpManager {
     public retire(): void {
         this.refuse();
         this.killAll();
+    }
+
+    private sayOwedNotes(session: AgentSession, threadId: string): void {
+        const owed = this.owedNotes.get(threadId) ?? [];
+
+        for (const { isForAgent, note } of owed) {
+            session.tell(note, { isForAgent });
+        }
+
+        this.owedNotes.delete(threadId);
     }
 
     /** Closes every session this computer still runs for the thread. */
@@ -1590,7 +1664,7 @@ export class AcpManager {
     private async handOver(
         sessionId: string,
         prompt: string | (() => Promise<string>),
-        options: { onlyIfIdle?: boolean; steer?: { turnId: string } },
+        options: { onlyIfIdle?: boolean; steer?: { onDropped?: () => void; turnId: string } },
         submittedAt: number,
     ): Promise<HandedOver> {
         const now = this.options.now ?? (() => performance.now());
@@ -1704,6 +1778,9 @@ export class AcpManager {
             // Words added to a turn (the person's, from the web) are kept the same way and also shown in the turn that runs, as "Not sent": the web's box has
             // let them go. A Stop meant them not to go, so one that names their turn, or drops the queue, keeps nothing.
             const keepUnsent = (): void => {
+                // Words that will not run are told dropped, once, however they are kept.
+                options.steer?.onDropped?.();
+
                 if (typeof prompt !== "string") {
                     return;
                 }
@@ -1734,6 +1811,8 @@ export class AcpManager {
             const dropped = (reason: string): void => {
                 if (reason !== "cancelled" || options.steer === undefined) {
                     keepUnsent();
+                } else {
+                    options.steer.onDropped?.();
                 }
             };
 

@@ -2,7 +2,9 @@ import { installBearer, tokenRefreshDelayMs } from "@neore/client-runtime";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
+import { agentPatches } from "../chat/agent-changes/phone-agent-patches";
 import { clearChatFiles } from "../chat/files/file-tools";
+import { steerWords } from "../chat/host-run/add-to-turn";
 import { clearLastThread } from "../chat/last-thread-store";
 import { heldSecrets } from "../chat/secrets/secret-store";
 import { sendSessions } from "../chat/send-sessions";
@@ -139,7 +141,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 unsentKeeper.signOut();
                 agentStarts.clear();
                 heldSecrets.clear();
+                steerWords.clear();
                 unsavedText.clear();
+                agentPatches.clear();
                 // Retries a cache wipe that failed at sign-out; the credential side never waits on it.
                 await emptyCacheWhileSignedOut({
                     clearCache: emptyDevice,
@@ -208,7 +212,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         unsentKeeper.signOut();
         agentStarts.clear();
         heldSecrets.clear();
+        steerWords.clear();
         unsavedText.clear();
+        agentPatches.clear();
 
         // A mint still out when sign-out starts applies nothing: the epoch ends before the first await (`runSignOut`).
         await runSignOut({
@@ -221,7 +227,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 settleQuietly(clearChatFiles());
                 agentStarts.clear();
                 heldSecrets.clear();
+                steerWords.clear();
                 unsavedText.clear();
+                agentPatches.clear();
             },
             // The cache holds this person's chats: it is emptied FIRST and locally, so a sign-out request that fails or
             // hangs offline cannot leave them behind. Then the stored grant is cleared, so nothing on the phone can sign in

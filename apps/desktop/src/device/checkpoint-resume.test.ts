@@ -2,9 +2,12 @@
  * Finishing and undoing a restore the app stopped in, through the real engine over a real git and a temp folder: what the window is offered, what
  * the person is asked, what each way out does to the folder, and that nothing but a fixed sentence comes back.
  */
+import { mkdirSync } from "node:fs";
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { Checkpoints } from "../acp/checkpoints";
+import { CheckpointStore } from "../acp/checkpoints/store";
 import type { World } from "../acp/testing/checkpoint-world";
 import { trackedWorlds } from "../acp/testing/checkpoint-world";
 import type { AcpView } from "../acp/types";
@@ -58,7 +61,7 @@ const interrupted = async (made: World): Promise<{ checkpoint: string; restoreId
 };
 
 const dependenciesOf = (made: World, confirm = vi.fn(async () => true)): ResumeDependencies & { confirm: ReturnType<typeof vi.fn> } => {
-    return { checkpoints: made.checkpoints as Pick<Checkpoints, "blockedNow" | "resume">, confirm, view: () => viewOf(made) };
+    return { checkpoints: made.checkpoints as Pick<Checkpoints, "blockedNow" | "removeUnreadable" | "resume">, confirm, view: () => viewOf(made) };
 };
 
 describe("the restores the window is offered", () => {
@@ -232,6 +235,7 @@ describe("finishing and undoing a restore the app stopped in", () => {
         const { restoreId } = await interrupted(made);
         const failing = {
             blockedNow: () => undefined,
+            removeUnreadable: async () => false,
             resume: async () => {
                 throw new Error(`fatal: not a git repository: ${made.folder}/.git (tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904)`);
             },
@@ -245,5 +249,58 @@ describe("finishing and undoing a restore the app stopped in", () => {
 
         expect(JSON.stringify(done)).not.toContain(made.folder);
         expect(JSON.stringify(done)).not.toMatch(FILE_OR_TREE);
+    });
+});
+
+describe("a restore record that cannot be read", () => {
+    // A folder in the file's place is there and cannot be read, for every user.
+    const unreadableRecord = async (made: World): Promise<string> => {
+        const store = await CheckpointStore.open({ dataDirectory: made.dataDirectory, env: process.env, rootId: made.root.folderId, shared: made.shared });
+        const id = "00000000000000ff";
+
+        mkdirSync(store.journalPath(id));
+
+        return id;
+    };
+
+    it("is listed with its file, and holds back finishing and undoing the restore beside it", async () => {
+        const made = world();
+        const { restoreId } = await interrupted(made);
+        const bad = await unreadableRecord(made);
+        const listed = await interruptedRestores(made.checkpoints, viewOf(made));
+
+        const record = expect.objectContaining({ file: expect.stringContaining(`restore-${bad}.json`), restoreId: bad });
+
+        expect(listed[made.root.folderId]).toEqual(expect.arrayContaining([record, expect.objectContaining({ restoreId })]));
+
+        // The record might be an undo of this restore: carrying on with the restore could put back rows the undo already undid.
+        const dependencies = dependenciesOf(made);
+        const refused = await resumeRestore(dependencies, { action: "finish", folderId: made.root.folderId, restoreId });
+
+        expect(refused.status).toBe("refused");
+        expect(refused.message).toContain("cannot be read");
+        expect(await resumeRestore(dependencies, { action: "undo", folderId: made.root.folderId, restoreId })).toMatchObject({ status: "refused" });
+        expect(await made.checkpoints.interrupted(made.root)).toHaveLength(1);
+    });
+
+    it("is removed on the person's say, after which the restore beside it can be finished", async () => {
+        const made = world();
+        const { restoreId } = await interrupted(made);
+        const bad = await unreadableRecord(made);
+        const confirm = vi.fn(async () => true);
+        const removed = await resumeRestore(dependenciesOf(made, confirm), { action: "remove", folderId: made.root.folderId, restoreId: bad });
+
+        expect(removed).toEqual({ message: "The restore record was removed.", status: "done" });
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(await made.checkpoints.unreadable(made.root)).toEqual([]);
+        expect(await resumeRestore(dependenciesOf(made), { action: "finish", folderId: made.root.folderId, restoreId })).toMatchObject({ status: "done" });
+    });
+
+    it("cannot be removed when it can be read after all", async () => {
+        const made = world();
+        const { restoreId } = await interrupted(made);
+
+        expect(await resumeRestore(dependenciesOf(made), { action: "remove", folderId: made.root.folderId, restoreId })).toMatchObject({ status: "refused" });
+        expect(await made.checkpoints.interrupted(made.root)).toHaveLength(1);
     });
 });

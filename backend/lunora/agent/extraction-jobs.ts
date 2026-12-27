@@ -169,7 +169,7 @@ export const startDocumentJob = internalMutation
     .mutation(async ({ args, ctx }) => {
         const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
 
-        if (!file || file.discardingAt !== undefined || !isSubmittableDocument(file.storageId, file.mediaType)) {
+        if (!file || file.discardingAt !== undefined || !isSubmittableDocument({ fileId: args.fileId, key: file.storageId, mime: file.mediaType })) {
             return { started: false };
         }
 

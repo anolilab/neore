@@ -206,6 +206,8 @@ vi.mock("@/lib/lunora/crpc", async () => {
 });
 
 const { default: HostComposer } = await import("./host-composer");
+const { steerRequestId, steersOf } = await import("./steer-attempts");
+const { STEER_GRACE_MS } = await import("@neore/client-runtime");
 const { usePromptQueueStore } = await import("@/features/chat/core/stores/prompt-queue-store");
 
 const ALWAYS = /always/iu;
@@ -1121,7 +1123,71 @@ describe("the coding-agent composer", () => {
             expect(vi.mocked(toast.error)).not.toHaveBeenCalledWith("Your computer did not take the message, so it is back in the box.");
         });
 
-        it("sends words that came back after a lost answer through their add again, never as a queued message, even with a draft beside them", async () => {
+        it("keeps held words in the box when the ordinary send they fall back to is refused", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [
+                { error: "turn_not_running", ok: false },
+                { error: "offline", ok: false },
+            ];
+            mount(session());
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.click(box);
+            await user.paste("go left\n\nmore");
+            // An earlier add of these words got no answer: they may be in the turn, which is over by now.
+            steerRequestId("thread-1", "go left");
+            await user.click(await screen.findByRole("button", { name: "Send" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(2));
+
+            // Only the held words went, as a message of their own, and they are still there for the next try.
+            expect(sendCalls()[1]?.[1]).toMatchObject({ text: "go left" });
+            expect(sendCalls()[1]?.[1]).not.toHaveProperty("steer");
+            await waitFor(() => expect(box.value).toBe("go left\n\nmore"));
+        });
+
+        it("sends held words alone when other given-back words stand ahead of them, and leaves those in the box", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            mount({ ...session(), ...STEERS, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            // Another add's words came back ahead of these, whose answer was lost: they are the second paragraph now.
+            await user.click(box);
+            await user.paste("C words\n\nA words");
+            steerRequestId("thread-1", "A words");
+            await user.click(await screen.findByRole("button", { name: "Queue" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+
+            expect(sendCalls()[0]?.[1]).toMatchObject({ steer: true, text: "A words" });
+            await waitFor(() => expect(box.value).toBe("C words"));
+        });
+
+        it("sends held words alone under their id even with a quote chip beside them", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            mount({ ...session(), ...STEERS, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            act(() => {
+                requestComposerRestore({ append: true, files: [], quote: { messageId: "msg-1", text: "a quoted line" }, text: "" });
+            });
+            await screen.findByRole("list", { name: "Quotes in your message" });
+            steerRequestId("thread-1", "go left");
+            await user.click(await screen.findByRole("button", { name: "Queue" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+
+            // The words, alone and as a steer: the chip is another message's.
+            expect(sendCalls()[0]?.[1]).toMatchObject({ steer: true, text: "go left" });
+        });
+
+        it("sends words that came back after a lost answer alone under their own id, never inside a new message with the draft beside them", async () => {
             const user = userEvent.setup();
             const held = gate();
 
@@ -1153,8 +1219,19 @@ describe("the coding-agent composer", () => {
             await waitFor(() => expect((screen.getByRole("button", { name: "Queue" }) as HTMLButtonElement).disabled).toBe(false));
             await user.click(screen.getByRole("button", { name: "Queue" }));
             await waitFor(() => expect(sendCalls()).toHaveLength(2));
-            expect((sendCalls()[1]?.[1] as { steer?: boolean }).steer).toBe(true);
+
+            // Only the words that may have been taken go out, alone and under the id of their first try; the draft is not part of that message.
+            const [firstTry, retry] = sendCalls().map(([, input]) => input as { requestId: string; steer?: boolean; text: string });
+
+            expect(retry).toMatchObject({ steer: true, text: "go left" });
+            expect(retry?.requestId).toBe(firstTry?.requestId);
             expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toHaveLength(0);
+            await waitFor(() => expect(next.value).toBe("more"));
+
+            // The draft goes its own way on the next press.
+            await user.click(screen.getByRole("button", { name: "Queue" }));
+            await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]?.items.map((item) => item.text)).toEqual(["more"]));
+            expect(sendCalls()).toHaveLength(2);
         });
 
         it("gives back two adds that were both never taken, in the order they were sent", async () => {
@@ -1196,6 +1273,87 @@ describe("the coding-agent composer", () => {
                 setTimeout(resolve, 50);
             });
             expect(box.value).toBe("");
+        });
+
+        it.each([
+            ["applied", "success", "Your message was added to the turn."],
+            ["handed_back", "info", "The turn could not take your message, so it runs next as a message."],
+            ["dropped", "error", "Your message was not added to the turn."],
+        ] as const)("tells the sender what the agent did with the words once the computer reports it (%s)", async (outcome, kind, said) => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            running();
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            vi.mocked(toast.error).mockClear();
+            await deliveryIs("delivered");
+            // Delivered says no more: nothing is told yet.
+            expect(vi.mocked(toast.success)).not.toHaveBeenCalledWith(expect.stringContaining("added to the turn"));
+            await deliveryIs(outcome);
+            await waitFor(() => expect(vi.mocked(toast[kind])).toHaveBeenCalledWith(said));
+            // Whatever it says, the words do not come back to the box.
+            expect(box.value).toBe("");
+        });
+
+        it("says nothing for a computer that reports no outcome, and forgets the call a while after the turn ends", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            mount({ ...session(), ...STEERS, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            vi.mocked(toast.error).mockClear();
+            vi.mocked(toast.info).mockClear();
+            vi.mocked(toast.success).mockClear();
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            await deliveryIs("delivered");
+            await waitFor(() => expect(steersOf("thread-1")).toHaveLength(1));
+
+            // The turn ends: the call is still read for a while, since its computer may yet say what became of the words.
+            await endTurn();
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 100);
+            });
+            expect(steersOf("thread-1")).toHaveLength(1);
+
+            // Past that while, a computer that has said nothing never will: the call is forgotten, and nothing was said.
+            vi.useFakeTimers({ now: Date.now() + STEER_GRACE_MS + 1000, toFake: ["Date"] });
+            await deliveryIs("delivered");
+            await waitFor(() => expect(steersOf("thread-1")).toHaveLength(0));
+            vi.useRealTimers();
+            expect(box.value).toBe("");
+            expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+            expect(vi.mocked(toast.info)).not.toHaveBeenCalled();
+            expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
+        });
+
+        it("tells what the agent did with the words when the computer says so after the turn ended", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            mount({ ...session(), ...STEERS, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            vi.mocked(toast.info).mockClear();
+            await user.type(box, "go left");
+            await user.click(await add());
+            await waitFor(() => expect(box.value).toBe(""));
+            await deliveryIs("delivered");
+            await endTurn();
+            // The page has seen the turn end (nothing can be added to it any more) before the computer says anything.
+            await waitFor(() => expect(screen.queryByRole("button", { name: "Add to this turn" })).toBeNull());
+            // The turn's end came first: the words were handed back after the fork hold, as the next message.
+            await deliveryIs("handed_back");
+            await waitFor(() => expect(vi.mocked(toast.info)).toHaveBeenCalledWith("The turn could not take your message, so it runs next as a message."));
         });
 
         it("keeps what it is waiting for when the chat is left and opened again", async () => {

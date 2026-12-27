@@ -249,8 +249,11 @@ describe("tool approval card", () => {
 
         render(<ToolApproval part={part("tool-createAgent", input)} />);
 
-        expect(screen.getByText("Search the web for information").textContent).toContain("May run without asking");
-        expect(screen.getByText("Generate images from text prompts").textContent).not.toContain("May run without asking");
+        const items = screen.getAllByRole("listitem");
+        const itemOf = (label: string) => items.find((item) => item.textContent.includes(label));
+
+        expect(itemOf("Search the web for information")?.textContent).toContain("May run without asking");
+        expect(itemOf("Generate images from text prompts")?.textContent).not.toContain("May run without asking");
     });
 
     it("says the tool details failed to load, retries them and holds Approve", () => {
@@ -325,5 +328,32 @@ describe("tool approval card", () => {
         expect(screen.queryByRole("list", { name: "Memories to forget" })).toBeNull();
         expect(screen.getByRole("button", { name: ALWAYS_ALLOW })).toBeTruthy();
         expect(screen.getByRole("button", { name: FOR_AN_HOUR })).toBeTruthy();
+    });
+
+    describe("a file write whose content starts with a byte order mark", () => {
+        const labelled = (type: string, serverName: string): ToolPart =>
+            ({
+                approval: { id: "approval-1" },
+                callProviderMetadata: { neore: { mcpServerName: serverName, mcpToolName: "fs_write" } },
+                input: { content: "\u{FEFF}hello", path: "a.txt" },
+                state: "approval-requested",
+                type,
+            }) as unknown as ToolPart;
+
+        it("is a file's for a computer's tool, which the card words like a server's: no warning, and Always allow is offered", () => {
+            const { unmount } = render(<ToolApproval part={labelled("tool-device_ab12cd__fs_write", "My laptop")} />);
+
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(screen.getByRole("button", { name: ALWAYS_ALLOW })).toBeTruthy();
+            unmount();
+        });
+
+        it("is words for a server's tool named the same: the warning shows, and Always allow is not offered", () => {
+            const { unmount } = render(<ToolApproval part={labelled("tool-mcp_files__fs_write", "Files")} />);
+
+            expect(screen.getByRole("alert").textContent).toContain("hidden characters");
+            expect(screen.queryByRole("button", { name: ALWAYS_ALLOW })).toBeNull();
+            unmount();
+        });
     });
 });

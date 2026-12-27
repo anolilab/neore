@@ -8,14 +8,24 @@
  * make the advisor read it as a write to every table.
  */
 import { canonicalEmail } from "@lunora/auth";
+import { v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { internalQuery } from "../_generated/server";
 import { schedulePrune } from "../agent/org-share-jobs";
 import { BATCH, deleteOneByOne, full, type BatchResult } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
+import { fitText, pickFields, RECORD_PAGE_ROWS } from "../gdpr/records-export";
+import { MAX_LENGTH } from "../lib/validators";
 import { scheduleNotePrune } from "../project-notes/sweep";
 import { recordAuditEvent } from "../organization-security/audit-record";
+
+/**
+ * The address invitations are matched on: the person's own, trimmed and lower-cased. The erasure (`readIdentityRows`) and the export's
+ * collectors both take it from here, so they agree on whose rows a sent invitation is.
+ */
+export const invitationAddressOf = (email: string): string => email.trim().toLowerCase();
 
 /** Every session of the user (`session.userId` is indexed). */
 export const deleteSessionsOf = async (ctx: MutationCtx, userId: string): Promise<void> => {
@@ -91,7 +101,7 @@ export const anonymiseGatewayUsage = async (ctx: MutationCtx, userId: string): P
  */
 export const readIdentityRows = async (ctx: MutationCtx, { userEmail, userId }: { userEmail: string; userId: string }) => {
     const id = userId as Id<"user">;
-    const email = userEmail.trim().toLowerCase();
+    const email = invitationAddressOf(userEmail);
 
     const [
         twoFactors,
@@ -230,3 +240,137 @@ export const deleteEventWebhookHostsOf = async (ctx: Pick<MutationCtx, "db">, us
 
     return { hasMore: !hosts.isDone || !revocations.isDone };
 };
+
+/**
+ * What an API key says about itself in the export: its name, the prefix it was given, its dates, limits and scopes. Never the key, its
+ * start (the first characters of it), the free-form `metadata`, the key's config or the account it names.
+ */
+const API_KEY_FIELDS = [
+    "createdAt",
+    "enabled",
+    "expiresAt",
+    "lastRefillAt",
+    "lastRequest",
+    "prefix",
+    "rateLimitEnabled",
+    "rateLimitMax",
+    "rateLimitTimeWindow",
+    "refillAmount",
+    "refillInterval",
+    "remaining",
+    "requestCount",
+    "updatedAt",
+] as const;
+
+const API_KEY_NAME_BYTES = 4096;
+const API_KEY_PERMISSIONS_BYTES = 16 * 1024;
+
+export const apiKeyRow = (row: Pick<Doc<"apikey">, "_id" | (typeof API_KEY_FIELDS)[number] | "name" | "permissions">) => {
+    const name = row.name === undefined ? undefined : fitText(row.name, API_KEY_NAME_BYTES);
+    const permissions = row.permissions === undefined ? undefined : fitText(row.permissions, API_KEY_PERMISSIONS_BYTES);
+    const truncated = [name?.cut === true && "name", permissions?.cut === true && "permissions"].filter((field): field is string => field !== false);
+
+    return {
+        ...pickFields(row, API_KEY_FIELDS),
+        id: row._id as string,
+        ...(name !== undefined && { name: name.text }),
+        ...(permissions !== undefined && { permissions: permissions.text }),
+        ...(truncated.length > 0 && { truncated }),
+    };
+};
+
+/** A team the person is in, as the export carries it: the team, their role and when they joined. Never the membership key, nor who else is in the team. */
+export const teamMembershipRow = (row: Pick<Doc<"teamMember">, "_id" | "createdAt" | "role" | "teamId">) => {
+    return { ...pickFields(row, ["createdAt", "role", "teamId"] as const), id: row._id as string };
+};
+
+/** An invitation to an organization sent to the person's address: the organization, the role offered and its state. Never who sent it, nor the address. */
+export const organizationInvitationRow = (
+    row: Pick<Doc<"invitation">, "_id" | "createdAt" | "expiresAt" | "organizationId" | "role" | "status" | "teamId">,
+) => {
+    return { ...pickFields(row, ["createdAt", "expiresAt", "organizationId", "role", "status", "teamId"] as const), id: row._id as string };
+};
+
+/** A sign-up invitation sent to the person's address: when it was made, when it lapses and when it was used. Never its token, nor who sent it. */
+export const signUpInvitationRow = (row: Pick<Doc<"signUpInvitation">, "_id" | "acceptedAt" | "createdAt" | "expiresAt">) => {
+    return { ...pickFields(row, ["acceptedAt", "createdAt", "expiresAt"] as const), id: row._id as string };
+};
+
+/** One page of the person's API keys, for the export's records (`gdpr/records-section.ts`). */
+export const collectApiKeysForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db.apikey.findMany({
+            ...(cursor !== undefined && cursor !== null && { cursor }),
+            limit: RECORD_PAGE_ROWS,
+            where: { referenceId: userId },
+        });
+
+        return { cursor: page.isDone ? null : (page.continueCursor ?? null), rows: page.page.map((row) => apiKeyRow(row)) };
+    });
+
+/** One page of the person's team memberships, for the export's records (`gdpr/records-section.ts`). */
+export const collectTeamMembershipsForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db.teamMember.findMany({
+            ...(cursor !== undefined && cursor !== null && { cursor }),
+            limit: RECORD_PAGE_ROWS,
+            where: { userId },
+        });
+
+        return { cursor: page.isDone ? null : (page.continueCursor ?? null), rows: page.page.map((row) => teamMembershipRow(row)) };
+    });
+
+/**
+ * The address of the person's account, as invitations are matched on it; `undefined` for an account with none and for one whose address
+ * nobody confirmed (a server without mail does not require it): the invitations sent to an address are its owner's to read, and an
+ * unconfirmed one may be someone else's. Erasure matches on the address whether or not it was confirmed.
+ */
+const addressOfAccount = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<string | undefined> => {
+    const user = await ctx.db.user.findFirst({ where: { _id: userId as Id<"user"> } });
+
+    return user?.emailVerified !== true || user.email === undefined || user.email === "" ? undefined : invitationAddressOf(user.email);
+};
+
+/** One page of the invitations to organizations that were sent to the person's address (the ones they sent name other people's), for the export's records. */
+export const collectOrganizationInvitationsForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const email = await addressOfAccount(ctx, userId);
+
+        if (email === undefined) {
+            return { cursor: null, rows: [] };
+        }
+
+        const page = await ctx.db.invitation.findMany({
+            ...(cursor !== undefined && cursor !== null && { cursor }),
+            limit: RECORD_PAGE_ROWS,
+            where: { email },
+        });
+
+        return { cursor: page.isDone ? null : (page.continueCursor ?? null), rows: page.page.map((row) => organizationInvitationRow(row)) };
+    });
+
+/** One page of the sign-up invitations sent to the person's address, for the export's records (`gdpr/records-section.ts`). */
+export const collectSignUpInvitationsForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const email = await addressOfAccount(ctx, userId);
+
+        if (email === undefined) {
+            return { cursor: null, rows: [] };
+        }
+
+        const page = await ctx.db.signUpInvitation.findMany({
+            ...(cursor !== undefined && cursor !== null && { cursor }),
+            limit: RECORD_PAGE_ROWS,
+            where: { email },
+        });
+
+        return { cursor: page.isDone ? null : (page.continueCursor ?? null), rows: page.page.map((row) => signUpInvitationRow(row)) };
+    });

@@ -19,7 +19,14 @@ import { latestTurnRows, openRequestsOfLatestTurn } from "./lib/tool-approval-cl
 
 const vOpenApproval = v.union(
     v.object({ answerable: v.literal(false), approvalId: v.string() }),
-    v.object({ answerable: v.literal(true), approvalId: v.string(), input: v.string(), server: v.union(v.string(), v.null()), tool: v.string() }),
+    v.object({
+        answerable: v.literal(true),
+        approvalId: v.string(),
+        hidesText: v.boolean(),
+        input: v.string(),
+        server: v.union(v.string(), v.null()),
+        tool: v.string(),
+    }),
 );
 
 export const getOpenApprovals = authQuery

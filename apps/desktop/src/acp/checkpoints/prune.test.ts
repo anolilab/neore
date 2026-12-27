@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { chmodSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -59,6 +59,44 @@ describe("what a prune leaves for a restore that is not finished", () => {
 
         expect(references(store)).toContain(`refs/neore/pre-${done.result.restoreId}`);
         expect(kept.map((record) => record.id)).toContain(first);
+    });
+
+    // A folder in the journal's place is there and cannot be read, for every user: it may be a restore that did not finish, so nothing is let go and no new restore starts.
+    it("holds every checkpoint and refuses a restore while a journal cannot be read", async () => {
+        let at = Date.now();
+        const made = world({ clock: () => at });
+
+        made.write("a.txt", "v0\n");
+
+        const first = await turn(made, "t1", () => made.write("a.txt", "v1\n"));
+        const plan = await made.checkpoints.plan(made.root, first);
+
+        if (plan.status !== "planned") {
+            throw new Error("not planned");
+        }
+
+        made.crashIn(1);
+        await expect(made.checkpoints.apply(made.root, first, plan.plan.token, plan.plan.rows.map((_row, index) => index))).rejects.toThrow("the app stopped here");
+        made.set.crashAfterWrite = undefined;
+
+        const store = await storeOf(made);
+
+        const journals = await store.journals();
+
+        for (const id of journals) {
+            rmSync(store.journalPath(id));
+            mkdirSync(store.journalPath(id));
+        }
+
+        at += 31 * DAY;
+
+        const second = await turn(made, "t2", () => made.write("b.txt", "new\n"));
+
+        const listed = await made.checkpoints.list(made.root);
+
+        expect(listed.map((record) => record.id)).toContain(first);
+        expect(await made.checkpoints.plan(made.root, second)).toEqual({ phrase: "interrupted", status: "refused" });
+        expect(await fitting(store, store.gitFor(undefined), listed, 1)).toBeUndefined();
     });
 
     // A folder that cannot be written is not one a ref can be removed from: root can write anywhere, so there is nothing to refuse.

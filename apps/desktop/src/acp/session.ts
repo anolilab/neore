@@ -188,6 +188,12 @@ interface SteerOptions {
     expectTurnId?: string;
     /** Answer `handed_back` for words that cannot be taken, instead of sending them as a prompt: the caller sends them. */
     handBack?: boolean;
+
+    /**
+     * The signed call that carried the words asked for the report (protocol 16): the words the agent takes are told to the backend as a `steer` event of the turn
+     * (it draws them as a divider and records on the call that they were applied), and are not written into the turn's text.
+     */
+    report?: { callId: string };
 }
 
 /** A prompt waiting behind a running turn. `turnId` is set when the backend queued it (`acp_send`). */
@@ -442,6 +448,42 @@ const advancedWindow = (span: DeltaWindow, raw: string, scrubbed: string, scrub:
     return { ...span, base: span.base + behind, from, sent: span.sent - behind };
 };
 
+/**
+ * Where in the window's masked text the raw position `rawAt` stands: the length of the text before it, once masked. A value that straddles that position makes the
+ * masked prefix differ from the start of the whole, so the place moves on to the first position where it does not (the end of that value). `undefined` while the text that
+ * would decide it has not arrived, unless the turn is over.
+ */
+const steerPlace = ({
+    final,
+    raw,
+    rawAt,
+    scrub,
+    scrubbed,
+    secretLength,
+    span,
+}: {
+    final: boolean;
+    raw: string;
+    rawAt: number;
+    scrub: (text: string) => string;
+    scrubbed: string;
+    secretLength: number;
+    span: DeltaWindow;
+}): number | undefined => {
+    const start = Math.max(0, rawAt - span.from);
+    const available = raw.length - span.from;
+
+    for (let at = start; at <= Math.min(available, start + secretLength); at += 1) {
+        const prefix = scrub(raw.slice(span.from, span.from + at));
+
+        if (scrubbed.startsWith(prefix)) {
+            return prefix.length;
+        }
+    }
+
+    return final ? scrubbed.length : undefined;
+};
+
 export class AgentSession {
     private readonly earlyUpdates: Record<string, unknown>[] = [];
 
@@ -509,6 +551,11 @@ export class AgentSession {
     /** Whether the notices have been said (the first turn's reply starts with them). */
     private noticeSaid = false;
 
+    /** The app's own lines ({@link tell}) still to be said: in the reply, and those for the agent in front of its next prompt. */
+    private readonly unsaidNotes: string[] = [];
+
+    private readonly untoldNotes: string[] = [];
+
     /** What loading the saved session changed, in the app's words (`saved-model.ts`): said once with the options' `notice`. */
     private modelNotice: string | undefined;
 
@@ -549,6 +596,12 @@ export class AgentSession {
 
     /** How much of each turn's text has been handed to the observer, and the window of it that is still scrubbed per piece (`observeDelta`). */
     private readonly sent = new WeakMap<Turn, { text: DeltaWindow; thought: DeltaWindow }>();
+
+    /**
+     * Words the agent took into a turn whose text is still being masked as it streams: each waits, with the length of the raw text when it was taken, until the text
+     * before that place has gone out (`observeDelta`), so the divider stands where the agent took them and not where the held-back tail stopped.
+     */
+    private readonly pendingSteers = new WeakMap<Turn, { callId: string; rawAt: number; words: string }[]>();
 
     /** The agent's requests that are being worked on, by the id the agent gave them: aborted when it withdraws one. */
     private readonly openRequests = new Map<number | string, AbortController>();
@@ -657,6 +710,28 @@ export class AgentSession {
     /** What the agent reported at the handshake; unset until it has. */
     public get handshake(): Handshake | undefined {
         return this.agent;
+    }
+
+    /**
+     * One of the app's own lines about this session, such as how the repository's setup went: the chat shows it, in the running turn or at the
+     * start of the next, and, with `isForAgent`, the agent reads it in front of its next prompt. The app's words: never the agent's or a file's.
+     */
+    public tell(note: string, { isForAgent }: { isForAgent: boolean }): void {
+        if (this.status === "ended") {
+            return;
+        }
+
+        this.unsaidNotes.push(note);
+
+        if (isForAgent) {
+            this.untoldNotes.push(note);
+        }
+
+        if (this.current !== undefined) {
+            this.sayNotes(this.current);
+            this.observeDelta(this.current, "text", false);
+            this.options.onChange();
+        }
     }
 
     /** Handshakes and opens the session; ends the process when either fails. */
@@ -1033,6 +1108,13 @@ export class AgentSession {
         return this.status === "ended" ? undefined : this.options.process.pid;
     }
 
+    /** The processes this session's trees start at while it is live: the agent, and the commands the app runs for it in terminals. */
+    public get processRoots(): number[] {
+        const agent = this.agentPid;
+
+        return agent === undefined ? [] : [agent, ...(this.terminals?.runningPids() ?? [])];
+    }
+
     /** The agent's own id of the session; empty until it has opened. */
     public get nativeSessionId(): string {
         return this.agentSessionId;
@@ -1176,7 +1258,7 @@ export class AgentSession {
         const verdict = isRecord(answer) && answer.steerId === steerId ? answer.applied : undefined;
 
         if (verdict === true) {
-            this.showQuoted(turn, "You added", words);
+            this.showTaken(turn, words, options.report);
 
             return { status: "applied" };
         }
@@ -1296,6 +1378,45 @@ export class AgentSession {
         }
 
         throw new Error(this.guidanceSent ? STEER_FAILED : cutText(this.options.process.scrub(error.message), MAX_PROCESS_ERROR_CHARS));
+    }
+
+    /**
+     * Shows that the agent took `words` into `turn`. Where a report is asked for: as an event of the turn, never the agent's own text, so nothing the person typed
+     * can pass for what the agent said.
+     */
+    private showTaken(turn: Turn | undefined, words: string, report: SteerOptions["report"]): void {
+        if (report !== undefined && turn !== undefined && this.current === turn) {
+            this.reportSteered(turn, report.callId, words);
+        } else {
+            this.showQuoted(turn, "You added", words);
+        }
+    }
+
+    /**
+     * Tells the backend the agent took `words` into `turn` now. Where the text is masked as it streams, its last characters are held back, so the event waits until the
+     * text before this place has gone out (`observeDelta`); an unmasked text has all gone out already.
+     */
+    private reportSteered(turn: Turn, callId: string, words: string): void {
+        turn.added.push(words);
+        this.options.onChange();
+
+        if (this.options.process.secretLength === 0) {
+            this.observeDelta(turn, "text", false);
+            this.observe((observer) => observer.steerApplied?.(this.id, turn.id, callId, words));
+
+            return;
+        }
+
+        this.pendingSteers.set(turn, [...(this.pendingSteers.get(turn) ?? []), { callId, rawAt: turn.text.length, words }]);
+
+        // Asked again whatever the text did: a place taken after the last piece has not been looked at.
+        const spans = this.sent.get(turn);
+
+        if (spans !== undefined) {
+            spans.text.seen = -1;
+        }
+
+        this.observeDelta(turn, "text", false);
     }
 
     /**
@@ -1662,6 +1783,25 @@ export class AgentSession {
         turn.append("text", `${lines.join("\n\n")}\n\n`);
     }
 
+    private sayNotes(turn: Turn): void {
+        if (this.unsaidNotes.length === 0) {
+            return;
+        }
+
+        // On lines of its own also in the middle of what the agent is saying.
+        turn.append("text", `${turn.text === "" ? "" : "\n\n"}${this.unsaidNotes.join("\n\n")}\n\n`);
+        this.unsaidNotes.length = 0;
+    }
+
+    /** What the agent is given: the notes it has not heard, the chat's pending handoff and the typed text. A command stays first, so it stays one. */
+    private promptText(turn: Turn): string {
+        const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
+
+        this.untoldNotes.length -= notes.length;
+
+        return [...notes, ...(turn.handoff === undefined ? [] : [turn.handoff]), turn.user].join("\n\n");
+    }
+
     private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff);
 
@@ -1692,6 +1832,7 @@ export class AgentSession {
         this.current = turn;
         this.status = "busy";
         this.sayNotice(turn);
+        this.sayNotes(turn);
         this.cancelRequested = false;
         this.options.lifecycle?.turnStarted();
     }
@@ -1715,7 +1856,7 @@ export class AgentSession {
         try {
             const response = await this.connection.request(
                 METHOD.prompt,
-                promptParams(this.agentSessionId, turn.handoff === undefined ? turn.user : `${turn.handoff}\n\n${turn.user}`, context),
+                promptParams(this.agentSessionId, this.promptText(turn), context),
             );
             const reason = isRecord(response) ? response.stopReason : undefined;
 
@@ -2450,17 +2591,54 @@ export class AgentSession {
 
         const scrubbed = scrub(raw.slice(span.from));
         const end = final ? scrubbed.length : Math.max(0, scrubbed.length - (secretLength - 1));
+        const steers = field === "text" ? (this.pendingSteers.get(turn) ?? []) : [];
 
-        if (end > span.sent) {
-            const delta = scrubbed.slice(span.sent, end);
-
-            span.sent = end;
-            this.observe((observer) => (field === "text" ? observer.text(this.id, turn.id, delta) : observer.thought(this.id, turn.id, delta)));
+        if (end > span.sent || steers.length > 0) {
+            this.handOut(turn, field, { end, final, raw, scrubbed, span, steers });
         }
 
         if (!final) {
             spans[field] = advancedWindow(span, raw, scrubbed, scrub, secretLength);
         }
+    }
+
+    /**
+     * Hands out the masked text from `span.sent` to `end`, cut at the places the agent took the person's words, each followed by its event. A place is where its raw
+     * position stands in the masked text; a value that straddles it moves it to the end of that value, since a divider never stands inside one. A place that
+     * cannot be placed yet (its text, with the part held back, has not gone out) waits for the next piece; at the end of the turn every one is placed.
+     */
+    private handOut(
+        turn: Turn,
+        field: "text" | "thought",
+        { end, final, raw, scrubbed, span, steers }: { end: number; final: boolean; raw: string; scrubbed: string; span: DeltaWindow; steers: { callId: string; rawAt: number; words: string }[] },
+    ): void {
+        const { scrub, secretLength } = this.options.process;
+        const give = (delta: string) => {
+            if (delta !== "") {
+                this.observe((observer) => (field === "text" ? observer.text(this.id, turn.id, delta) : observer.thought(this.id, turn.id, delta)));
+            }
+        };
+        let cut = span.sent;
+
+        while (steers.length > 0) {
+            const [steer] = steers as [(typeof steers)[number]];
+            const target = steerPlace({ final, raw, rawAt: steer.rawAt, scrub, scrubbed, secretLength, span });
+
+            if (target === undefined || (!final && target > end)) {
+                break;
+            }
+
+            const stop = Math.min(Math.max(target, cut), end);
+
+            give(scrubbed.slice(cut, stop));
+            cut = stop;
+            steers.shift();
+            this.observe((observer) => observer.steerApplied?.(this.id, turn.id, steer.callId, steer.words));
+        }
+
+        give(scrubbed.slice(cut, end));
+        // eslint-disable-next-line no-param-reassign -- the span is the caller's running cursor, moved here as in the writes above
+        span.sent = Math.max(span.sent, end);
     }
 
     private observeTool(tool: ToolState): void {

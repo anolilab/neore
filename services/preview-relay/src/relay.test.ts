@@ -436,7 +436,7 @@ describe("the relay", () => {
                         received += value?.length ?? 0;
                     }
                 })(),
-            ).rejects.toThrow();
+            ).rejects.toThrow("terminated");
             expect(received).toBeLessThanOrEqual(MAX_RESPONSE_BYTES);
         });
 

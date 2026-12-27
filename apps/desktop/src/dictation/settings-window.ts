@@ -7,7 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent } from "electron";
-import { BrowserWindow, ipcMain, session } from "electron";
+import { app, BrowserWindow, ipcMain, session } from "electron";
 
 import { reportLoadFailure } from "../load-failure.js";
 import { isOwnFrame } from "../trust.js";
@@ -20,6 +20,8 @@ const PAGE = path.join(WINDOW_DIR, "settings.html");
 const PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
 /** In memory (no `persist:` prefix), and its own: the page's rules are not the site's. */
 const PARTITION = "dictation-settings";
+/** How long a closing window waits for its page to save the words typed so far. */
+const FLUSH_WAIT_MS = 1000;
 
 export interface SettingsWindow {
     /** Tells an open window that a download or deletion ended. */
@@ -40,6 +42,9 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
     const assetFolder = `${pathToFileURL(WINDOW_DIR).href}/`;
     let win: BrowserWindowInstance | undefined;
     let secured = false;
+    let quitting = false;
+    /** Set while a closing window waits for its page: answering it (or the wait running out) lets the window close. */
+    let finishClose: (() => void) | undefined;
 
     const live = (): BrowserWindowInstance | undefined => win !== undefined && !win.isDestroyed() ? win : undefined;
 
@@ -101,6 +106,34 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
         webContents.on("will-navigate", (event) => event.preventDefault());
         webContents.on("will-redirect", (event) => event.preventDefault());
         webContents.on("will-attach-webview", (event) => event.preventDefault());
+        // The words are saved as they are typed, with a short delay: a window closed in that moment asks its page to save them first.
+        // A quit never waits (a refused close would cancel it).
+        let closeAllowed = false;
+
+        created.on("close", (event) => {
+            if (closeAllowed || quitting) {
+                return;
+            }
+
+            event.preventDefault();
+
+            if (finishClose !== undefined) {
+                return;
+            }
+
+            const timer = setTimeout(() => finishClose?.(), FLUSH_WAIT_MS);
+
+            finishClose = () => {
+                clearTimeout(timer);
+                finishClose = undefined;
+                closeAllowed = true;
+
+                if (!created.isDestroyed()) {
+                    created.close();
+                }
+            };
+            webContents.send(SETTINGS_EVENT.flush);
+        });
         created.on("closed", () => {
             if (win === created) {
                 win = undefined;
@@ -123,6 +156,12 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
             });
         };
 
+        app.on("before-quit", () => {
+            quitting = true;
+        });
+        handle(SETTINGS_CHANNEL.flushed, () => {
+            finishClose?.();
+        });
         handle(SETTINGS_CHANNEL.get, () => api.view());
         handle(SETTINGS_CHANNEL.update, async (payload) => {
             await api.update(payload);

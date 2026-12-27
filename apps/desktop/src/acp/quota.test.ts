@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -129,6 +129,26 @@ describe("AgentQuotas", () => {
 
         writeFileSync(path.join(folder, QUOTA_FILE), "{");
         expect(open().list()).toStrictEqual([]);
+    });
+
+    // A file the user may not read (root may read anything, and on Windows a mode only makes a file read-only, so there is nothing to refuse).
+    it.skipIf(process.getuid?.() === 0 || process.platform === "win32")("leaves a file that cannot be read alone", () => {
+        const file = path.join(folder, QUOTA_FILE);
+        const first = open();
+
+        first.note({ ...CLAUDE }, [{ label: "Plan", meters: [{ label: "5-hour limit", usedPercent: 10 }] }]);
+
+        const before = readFileSync(file, "utf8");
+
+        chmodSync(file, 0o000);
+
+        const quotas = open();
+
+        quotas.note({ ...CLAUDE }, [{ label: "Plan", meters: [{ label: "5-hour limit", usedPercent: 20 }] }]);
+        chmodSync(file, 0o600);
+
+        expect(quotas.list()).toHaveLength(1);
+        expect(readFileSync(file, "utf8")).toBe(before);
     });
 });
 

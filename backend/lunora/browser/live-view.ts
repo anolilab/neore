@@ -23,7 +23,8 @@ import { fetchWithDeadline } from "../lib/fetch-timeout";
 import { getRateLimitKey, getUserTier, rateLimitGuard } from "../lib/rate-limiter";
 import { systemDb } from "../lib/rls/scope";
 import { isServiceBound, serviceFetch } from "../lib/services";
-import { validateDomain } from "../chat/tools/utilities";
+import { reportUnguardedBrowser, sanitizeBrowserError } from "../chat/tools/browser-node";
+import { siteRulesOf, validateDomain } from "../chat/tools/utilities";
 import { lastGrantRevision } from "../agent/grant-revision";
 import { activeThreadSession } from "./functions";
 import { claimIdOf, releaseTokenFor } from "./release-token";
@@ -305,7 +306,14 @@ export const getThreadBrowser = authQuery
  * lapsed while the provider minted is over even where a nested call still reads the time its action started at.
  */
 export const getReaderBrowser = internalQuery
-    .input({ at: v.optional(v.number()), claim: v.optional(v.string()), threadId: v.id("threads"), userId: v.string() })
+    .input({
+        at: v.optional(v.number()),
+        claim: v.optional(v.string()),
+        threadId: v.id("threads"),
+        userId: v.string(),
+        /** Also read the owner's lists of sites, for a call that judges the page against them. */
+        withSites: v.optional(v.boolean()),
+    })
     .output(
         v.union(
             v.object({ kind: v.literal("denied") }),
@@ -322,15 +330,26 @@ export const getReaderBrowser = internalQuery
                 providerSessionId: v.string(),
                 /** The revision of the caller's grant this read saw; none for the owner. */
                 revision: v.optional(v.number()),
+                /** The lists of sites the browser's owner set, when `withSites` asked and there are any. */
+                sites: v.optional(v.object({ allow: v.array(v.string()), block: v.array(v.string()) })),
             }),
         ),
     )
-    .query(async ({ args: { at, claim, threadId, userId }, ctx }) => {
+    .query(async ({ args: { at, claim, threadId, userId, withSites }, ctx }) => {
         const browser = await readerBrowser(ctx, threadId, userId, Math.max(ctx.now, at ?? 0), { primary: true });
 
         if (browser.kind !== "watchable") {
             return { kind: browser.kind };
         }
+
+        const preferences =
+            withSites === true
+                ? await ctx.db
+                      .query("aiUserPreferences")
+                      .withIndex("by_userId", (q) => q.eq("userId", browser.session.userId))
+                      .first()
+                : null;
+        const sites = siteRulesOf(preferences?.browserSettings);
 
         return {
             canControl: browser.canControl,
@@ -343,6 +362,7 @@ export const getReaderBrowser = internalQuery
             kind: browser.kind,
             providerSessionId: browser.providerSessionId,
             ...(browser.revision !== undefined && { revision: browser.revision }),
+            ...(sites !== undefined && { sites }),
         };
     });
 
@@ -1064,12 +1084,15 @@ export const navigateInControl = authAction
             signal === undefined
                 ? { data: undefined, error: undefined, response: undefined }
                 : await browserAction({
-                      body: { action: "navigate", sessionId: navigation.providerSessionId, url },
+                      body: { action: "navigate", sessionId: navigation.providerSessionId, sites: navigation.sites, url },
                       client,
                       signal,
                   }).catch(() => {
                       return { data: undefined, error: undefined, response: undefined };
                   });
+
+        reportUnguardedBrowser(ctx, response);
+
         const result = data as BrowserActionResponse | undefined;
         // The renderer retired the browser for good: the row forgets it, so the next action opens a new one.
         const isRetired = response?.status === 410;
@@ -1081,6 +1104,11 @@ export const navigateInControl = authAction
                 : undefined;
         const withheldSessionId = typeof withheld?.sessionId === "string" ? withheld.sessionId : undefined;
         const withheldError = typeof withheld?.error === "string" ? withheld.error : undefined;
+        // The renderer refused the page (403 or 400: not allowed, or a browser that could not be held to the person's lists) and says why.
+        const refusedError =
+            (response?.status === 403 || response?.status === 400) && typeof (error as { error?: unknown } | undefined)?.error === "string"
+                ? sanitizeBrowserError((error as { error: string }).error)
+                : undefined;
 
         // A call cut off at its deadline may still be loading the page in the renderer: its hold runs out on its own, so
         // the agent never acts while it lands. The signal, as the clock may lag the timer that fired it.
@@ -1099,7 +1127,7 @@ export const navigateInControl = authAction
                     action: "navigate",
                     actor: navigation.byOwner ? "owner" : "collaborator",
                     durationMs: Date.now() - startedAt,
-                    ...(result?.success !== true && { errorMessage: result?.error ?? withheldError ?? "The page could not be opened." }),
+                    ...(result?.success !== true && { errorMessage: result?.error ?? withheldError ?? refusedError ?? "The page could not be opened." }),
                     ...((result !== undefined || isRetired) && { providerSessionId: result?.sessionId ?? NO_PROVIDER_SESSION }),
                     ...(withheldSessionId !== undefined && { providerSessionId: withheldSessionId }),
                     sessionId: navigation.sessionId,
@@ -1145,7 +1173,7 @@ export const navigateInControl = authAction
         }
 
         if (result?.success !== true) {
-            return { error: result?.error ?? withheldError ?? "The page could not be opened.", status: "refused" as const };
+            return { error: result?.error ?? withheldError ?? refusedError ?? "The page could not be opened.", status: "refused" as const };
         }
 
         return { status: "ok" as const, ...(result.url !== undefined && { url: result.url }) };
@@ -1172,6 +1200,7 @@ export const beginControlNavigation = internalMutation
                 navigatingUntil: v.number(),
                 providerSessionId: v.string(),
                 sessionId: v.id("browserSessions"),
+                sites: v.optional(v.object({ allow: v.array(v.string()), block: v.array(v.string()) })),
             }),
         ),
     )
@@ -1222,6 +1251,7 @@ export const beginControlNavigation = internalMutation
             navigatingUntil,
             providerSessionId: browser.providerSessionId,
             sessionId: browser.session._id,
+            sites: siteRulesOf(preferences?.browserSettings),
         };
     });
 

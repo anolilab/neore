@@ -625,6 +625,146 @@ describe("the end of a host turn", () => {
         expect((await leadMessages()).join(",")).toContain("model refused");
     });
 
+    it.each([
+        ["without a word", [], ["declined"], []],
+        ["after a few words", [{ kind: "text", text: "I won't do that." }], ["declined"], ["I won't do that."]],
+    ] as [string, Row[], string[], string[]][])("fails the run with the reason when the agent refuses %s", async (_case, words, inError, inResult) => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [{ kind: "turn_start", text: "x" }, ...words, { kind: "turn_end", reason: "finished", stop: "refusal" }]);
+
+        const { error, result, status } = await runRow(receipt.runId);
+
+        expect(status).toBe("failed");
+
+        for (const part of inError) {
+            expect(error).toContain(part);
+            expect((await leadMessages()).join(",")).toContain(part);
+        }
+
+        for (const part of inResult) {
+            expect(result).toContain(part);
+            expect((await leadMessages()).join(",")).toContain(part);
+        }
+    });
+
+    it("gives the lead the reason, the changed files and the whole text of an agent that wrote a long answer and then refused", async () => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+        const longText = `${"a".repeat(6000)}END-OF-ANSWER`;
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "text", text: longText },
+            { kind: "turn_end", reason: "finished", stop: "refusal", summary: { files: [{ added: 1, path: "src/kept.ts", removed: 0 }] } },
+        ]);
+
+        const { error, result, status } = await runRow(receipt.runId);
+
+        expect(status).toBe("failed");
+        expect(error).toContain("declined");
+        expect(error).toContain("It changed a file.");
+        expect(error.length).toBeLessThan(1000);
+        expect(result).toBe(`${longText}\n\nIt changed a file: \`src/kept.ts\`.`);
+        expect((await leadMessages()).join(",")).toContain("END-OF-ANSWER");
+    });
+
+    it("keeps the error short and gives the lead every changed file by name when an agent with many long paths refuses", async () => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+        const files = Array.from({ length: 22 }, (_, index) => {
+            return { added: 1, path: `${"deep/".repeat(12)}file-${String(index + 1)}.ts`, removed: 0 };
+        });
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "text", text: "I will not go on." },
+            { kind: "turn_end", reason: "finished", stop: "refusal", summary: { files } },
+        ]);
+
+        const { error, result, status } = await runRow(receipt.runId);
+
+        expect(status).toBe("failed");
+        expect(error).toBe("The agent declined to go on with this message. It changed 22 files.");
+        expect(result).toContain("I will not go on.");
+        expect(result).toContain("file-20.ts` and 2 more.");
+        expect((await leadMessages()).join(",")).toContain("and 2 more");
+    });
+
+    it.each(["max_tokens", "max_turn_requests"])("gives the lead the partial answer and the files when the turn fails at its %s limit", async (stop) => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "text", text: "Half of the answer." },
+            { error: "limit reached", kind: "turn_end", reason: "failed", stop, summary: { files: [{ added: 1, path: "src/file-1.ts", removed: 0 }] } },
+        ]);
+
+        const { error, result, status } = await runRow(receipt.runId);
+
+        expect(status).toBe("failed");
+        expect(error).toBe("limit reached");
+        expect(result).toContain("Half of the answer.");
+        expect(result).toContain("`src/file-1.ts`");
+        expect((await leadMessages()).join(",")).toContain("Half of the answer.");
+    });
+
+    it("counts a turn of the agent's own sub-agents as an answer, not as an end without one", async () => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { field: "text", kind: "child_text", spawnId: "task1", text: "child words" },
+            { kind: "child_end", spawnId: "task1", status: "completed" },
+            { kind: "turn_end", reason: "finished" },
+        ]);
+
+        const finished = await runRow(receipt.runId);
+
+        expect(finished.status).toBe("succeeded");
+        expect(finished.result).toContain("in its thread");
+        expect(finished.result).not.toContain("without an answer");
+    });
+
+    const changed = (count: number) =>
+        Array.from({ length: count }, (_, index) => {
+            return { added: 1, path: `src/file-${String(index + 1)}.ts`, removed: 0 };
+        });
+
+    it.each([
+        ["nothing else", {}, "The agent ended its turn without an answer."],
+        [
+            "changed files",
+            { summary: { files: changed(2) } },
+            "The agent ended its turn with no text of its own. What it did is in its thread. It changed 2 files: `src/file-1.ts`, `src/file-2.ts`.",
+        ],
+        ["many changed files", { summary: { files: changed(22) } }, "`src/file-20.ts` and 2 more."],
+        ["an answer the computer lost", { error: "The answer was lost." }, "The answer was lost."],
+    ])("tells the lead what happened when the agent ends without a word, with %s", async (_case, end, told) => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "turn_end", reason: "finished", ...end },
+        ]);
+
+        const ended = await runRow(receipt.runId);
+
+        expect(ended.status).toBe("succeeded");
+        expect(ended.result).toContain(told);
+        expect((await leadMessages()).join(",")).not.toContain("returned no text");
+    });
+
     it("is a no-op for a turn nobody dispatched", async () => {
         const device = await pairedDevice();
         const receipt = await createHostWorker(device);

@@ -2,7 +2,7 @@
  * The gateway token of a web-started session (`gateway-token.ts`): the two signed requests (what is signed and sent, a fresh `mintId` every attempt, what
  * each outcome means) and the state that owes a revoke until the backend has answered it, across a quit.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -380,6 +380,28 @@ describe("the revokes owed", () => {
         second.tokens.kick();
         await vi.waitFor(() => expect(owedInFile()).toEqual([]));
         expect(second.revoke).toHaveBeenCalledTimes(2);
+    });
+
+    // A file the user may not read (root may read anything, and on Windows a mode only makes a file read-only, so there is nothing to refuse).
+    it.skipIf(process.getuid?.() === 0 || process.platform === "win32")("leaves a file it cannot read alone, and sends what it owed once it can be read", async () => {
+        writeFileSync(file, JSON.stringify({ sessions: { "s-left": 1_700_000_000_000 - 60_000 } }));
+        chmodSync(file, 0o000);
+
+        const { revoke, tokens } = rig();
+
+        await tokens.ready();
+        await startOn(tokens);
+        chmodSync(file, 0o600);
+
+        // Nothing was written over it: it still names only what the earlier run owed.
+        expect(owedInFile()).toEqual(["s-left"]);
+        expect(revoke).not.toHaveBeenCalledWith("s-left");
+
+        // The next write finds the file readable, takes in what an earlier run left in it, and sends the revoke for it.
+        await startOn(tokens, "s2");
+
+        await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith("s-left"));
+        expect(owedInFile()).toContain("s2");
     });
 
     it("asks the backend to let go soon after a mint whose answer was lost, and keeps the revoke owed for the session's end", async () => {

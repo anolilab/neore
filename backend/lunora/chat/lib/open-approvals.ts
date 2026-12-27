@@ -8,6 +8,7 @@ import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import { APPROVED_IN_THE_CHAT } from "./approved-in-the-chat";
 import { signInTargetOf } from "./connector-sign-in-pause";
+import { inputHidesText } from "./input-hides-text";
 import { isToolApprovalRunExpired } from "./tool-approval-cleanup";
 import type { PendingToolRequest } from "./tool-approval-claim";
 
@@ -28,7 +29,7 @@ const CARD_ONLY_TOOLS: ReadonlySet<string> = new Set([...APPROVED_IN_THE_CHAT, "
 
 export type OpenApproval =
     | { answerable: false; approvalId: string }
-    | { answerable: true; approvalId: string; input: string; server: string | null; tool: string };
+    | { answerable: true; approvalId: string; hidesText: boolean; input: string; server: string | null; tool: string };
 
 /** The arguments as the chat's card prints them: a string as it is, anything else as indented JSON. */
 const inputText = (input: unknown): string => {
@@ -73,5 +74,13 @@ export const describeOpenApproval = (
 
     return input.length > OPEN_APPROVAL_INPUT_MAX
         ? { answerable: false, approvalId }
-        : { answerable: true, approvalId, input, server: label?.server ?? null, tool };
+        : {
+              answerable: true,
+              approvalId,
+              // Judged on the strings of the arguments, not on the JSON text above, where a carriage return is already written `\r`.
+              hidesText: inputHidesText(request.input, toolName),
+              input,
+              server: label?.server ?? null,
+              tool,
+          };
 };

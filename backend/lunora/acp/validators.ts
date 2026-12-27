@@ -486,6 +486,11 @@ export const vHostEvent = v.union(
     // The turn runs on a model server of the person's own that the agent is linked to on that computer, and whether it waits for it. Only this:
     // which server it is stays there. Not agent output (`isAgentEvent`).
     v.object({ kind: v.literal("linked_server"), waiting: v.boolean() }),
+    // Words the person added to the running turn, applied by the agent at its next safe point (protocol 16: only when the signed `acp_send` carried `report`). Takes a
+    // slot of the turn, so the words stand where the agent took them; `callId` is the signed call that carried them, which the outcome is recorded on. Not agent output.
+    v.object({ callId: v.string().max(128), kind: v.literal("steer"), text: v.string().max(100_000) }),
+    // What became of words added to a turn when they did not go in (they start as the next message, or were dropped): posted turn-less, once, by the signed call's id.
+    v.object({ callId: v.string().max(128), kind: v.literal("steer_outcome"), outcome: v.union(v.literal("handed_back"), v.literal("dropped")) }),
     v.object({ kind: v.literal("turn_start"), text: v.string().max(100_000) }),
     v.object({ kind: v.literal("text"), text: v.string().max(65_536) }),
     v.object({ kind: v.literal("reasoning"), text: v.string().max(65_536) }),
@@ -680,6 +685,8 @@ export const vHostEvent = v.union(
         error: v.optional(v.string().max(1000)),
         kind: v.literal("turn_end"),
         reason: v.union(v.literal("finished"), v.literal("cancelled"), v.literal("failed"), v.literal("interrupted")),
+        // Why the agent stopped without a whole answer (`lib/host-stop.ts#reportedStopOf`). Any string: a word this backend does not know is dropped there.
+        stop: v.optional(v.string().max(64)),
         // What the turn's own tool calls wrote (acp-agent-host.md §4.9). Paths are relative to the approved folder.
         summary: v.optional(
             v.object({

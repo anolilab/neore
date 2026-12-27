@@ -1,6 +1,7 @@
 /**
  * Utility functions and types for tools
  */
+import { readCappedText } from "../../lib/capped-text";
 import { toolsLogger } from "../../lib/logger";
 import { hostSpelling, urlHost } from "../../lib/url-host";
 
@@ -248,6 +249,9 @@ export const sleep = (ms: number): Promise<void> =>
  * available in the Worker runtime). Refuses to follow 3xx redirects by
  * default — caller must opt in via `allowRedirects: true` and is
  * responsible for re-validating the Location target.
+ *
+ * The deadline ends at the response HEADERS. Read the body of a page someone
+ * else named through {@link readPageText}, never `response.text()`.
  */
 export const fetchWithTimeout = async (url: string, options?: RequestInit & { allowRedirects?: boolean }, timeoutMs = 30_000): Promise<Response> => {
     if (!isSafeUrl(url)) {
@@ -278,6 +282,19 @@ export const fetchWithTimeout = async (url: string, options?: RequestInit & { al
 
         throw error;
     }
+};
+
+/** At most this much of a page a tool was asked to read is taken into memory. */
+export const PAGE_MAX_BYTES = 1024 * 1024;
+
+/** What the model is told beside a page whose end was not read. */
+export const PAGE_CUT_NOTE = "Only the start of this page was read: it is too long or answered too slowly.";
+
+/** The text of a page fetched at `startedAt`, with {@link PAGE_CUT_NOTE} when it was cut. `timeoutMs` covers the request and the body together. */
+export const readPageText = async (response: Response, startedAt: number, timeoutMs: number): Promise<{ note?: string; text: string }> => {
+    const { text, truncated } = await readCappedText(response, PAGE_MAX_BYTES, timeoutMs - (Date.now() - startedAt));
+
+    return { text, ...(truncated && { note: PAGE_CUT_NOTE }) };
 };
 
 /**
@@ -441,7 +458,8 @@ export const isSafeUrl = (url: string): boolean => {
 
     const stripped = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
 
-    if (BLOCKED_HOSTNAMES.has(stripped)) return false;
+    // Every name under `localhost` is this machine too.
+    if (BLOCKED_HOSTNAMES.has(stripped) || stripped.endsWith(".localhost")) return false;
 
     // IPv4 literal — block private/reserved ranges. Accepts the inet_aton
     // shorthand forms (dotless-decimal, octal, hex) so loopback bypasses
@@ -515,12 +533,35 @@ export const batchArray = <T>(array: T[], batchSize: number): T[][] => {
  */
 const extractHostname = (url: string): string | null => urlHost(url) || null;
 
+/** The most entries a list of sites may hold. */
+export const MAX_SITE_ENTRIES = 500;
+
+const SCHEME_RE = /^[a-z][\d+.a-z-]*:\/\//iu;
+
+/**
+ * An entry of the person's list as the spelling a URL's host has: `bücher.de`, `https://x.com/shop` and `x.com:443` are all a site, as is a leading
+ * `*.` (the site and its subdomains). `""` when it names no host, or a wildcard anywhere else, or an empty label (`.x.com`, `*..x.com`): no address has it, so it matches nothing.
+ */
+export const siteEntry = (entry: string): string => {
+    const trimmed = entry.trim();
+    const prefix = trimmed.startsWith("*.") ? "*." : "";
+    const named = trimmed.slice(prefix.length);
+
+    try {
+        const host = hostSpelling(new URL(SCHEME_RE.test(named) ? named : `http://${named}`).hostname);
+
+        return host === "" || host.includes("*") || host.startsWith(".") || host.includes("..") ? "" : `${prefix}${host}`;
+    } catch {
+        return "";
+    }
+};
+
 /**
  * Check if a domain matches an allowlist/blocklist entry.
  * Supports wildcard subdomains: "*.example.com" matches "sub.example.com".
  */
 const domainMatches = (hostname: string, pattern: string): boolean => {
-    const p = hostSpelling(pattern);
+    const p = siteEntry(pattern);
 
     if (p.startsWith("*.")) {
         const suffix = p.slice(2);
@@ -528,11 +569,20 @@ const domainMatches = (hostname: string, pattern: string): boolean => {
         return hostname === suffix || hostname.endsWith(`.${suffix}`);
     }
 
-    return hostname === p;
+    return p !== "" && hostname === p;
 };
 
 /** URL schemes that are allowed for navigation */
 const ALLOWED_SCHEMES = new Set(["http:", "https:"]);
+
+/** The lists of {@link validateDomain} for the browser renderer, which holds what the browser opens by itself to them; absent when there are none. */
+export const siteRulesOf = (settings?: { domainAllowlist?: string[]; domainBlocklist?: string[] }): { allow: string[]; block: string[] } | undefined => {
+    // An allowed entry that names no host stays, as `""`, which matches nothing: a list that held only such entries must still refuse every site.
+    const allow = (settings?.domainAllowlist ?? []).map((pattern) => siteEntry(pattern));
+    const block = (settings?.domainBlocklist ?? []).flatMap((pattern) => siteEntry(pattern) || []);
+
+    return allow.length > 0 || block.length > 0 ? { allow, block } : undefined;
+};
 
 /**
  * Validate a URL against domain allowlist/blocklist settings.

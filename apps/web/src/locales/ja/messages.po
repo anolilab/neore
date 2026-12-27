@@ -36,6 +36,47 @@ msgstr "-- ノーマル --"
 msgid ", unread"
 msgstr "、未読"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "設定"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "依存関係"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "ドキュメント"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "生成されたファイル"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "ファイルを種類ごとにまとめる"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "変更後のファイル、{number} 行目"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "変更前のファイル、{number} 行目"
+
+#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "左右に並べる（幅が足りるとき）"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "テスト"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "{total} 件中 {done} 件表示済み"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "…（{omitted, plural, other {残り # 文字は表示されていません}}。承認すると呼び出し全体が実行されます）"
@@ -1083,6 +1124,14 @@ msgstr "{computer} の {folderLabel} の {agentLabel}"
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} の {agentLabel}"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of memory."
+msgstr "「<0>{chat}</0>」の {agentName} がメモリを {amount} 使用しています。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of the processor."
+msgstr "「<0>{chat}</0>」の {agentName} がプロセッサの {amount} を使用しています。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed in on {computerName}. Your next message starts it."
@@ -9951,6 +10000,7 @@ msgstr "Cloudflare Workers AI のモデルは Cloudflare に空きのある場�
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
+#: src/features/develop/components/files-tab.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -22413,7 +22463,7 @@ msgstr "改善しています..."
 msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 個のファイル}}内"
 
-#. placeholder {0}: request.folder
+#. placeholder {0}: spelled(request.folder)
 #: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "{0} 内"
@@ -25398,6 +25448,7 @@ msgstr "ロック済み"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -41668,6 +41719,7 @@ msgstr "株式"
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -43777,6 +43829,10 @@ msgstr "そのコンピューターでエージェントを起動できません
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "エージェントはサインインを完了できませんでした。エージェント自身のメッセージはコンピューターにあります。"
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "エージェントはこのメッセージへの対応を断りました。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "エージェントは変更を受け入れませんでした"
@@ -43801,6 +43857,10 @@ msgstr "エージェントは起動しませんでした。次のメッセージ
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "エージェントはその選択肢を提示していません"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "エージェントは回答せずにターンを終了しました。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43919,6 +43979,14 @@ msgstr "エージェントは、このチャットの要約を添えて新しい
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "エージェントは、その後のターンを含め会話全体を引き続き覚えています。次のメッセージで、ファイルが復元されたことが伝えられます。"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "エージェントは 1 件のメッセージで実行できるステップの上限で停止しました。続けるにはメッセージを送ってください。"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "エージェントは出力の上限で停止したため、回答が途中で切れている可能性があります。"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
@@ -46244,7 +46312,7 @@ msgstr "この{requestNoun}には、保持できる上限までチャットが�
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "この{requestNoun}はスタック内にあり、ここからはマージできません。{hostLabel}でマージしてください。"
 
-#. placeholder {0}: stack.baseBranch
+#. placeholder {0}: spelled(stack.baseBranch)
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
@@ -47720,6 +47788,10 @@ msgstr "この提案は期限切れです。"
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "このタスクはまだ実行されていません。"
+
+#: src/features/chat/host/unseen-text.tsx
+msgid "This text contains hidden characters. Each one is shown as its code, where it stands. Check it before you allow it."
+msgstr "このテキストには非表示の文字が含まれています。それぞれ、その位置にコードとして表示されます。許可する前に確認してください。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
@@ -49518,6 +49590,7 @@ msgstr "無題"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx

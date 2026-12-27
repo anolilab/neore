@@ -45,6 +45,7 @@ import { ASK_USER_TOOL_NAME } from "../chat/tools/ask-user-constants";
 import { isQuestionRequest } from "./pending-question";
 import { isThreadStreaming } from "../agent/thread-streaming";
 import { type EndedPause, isRunHeld, isRunHeldByReply, isSentByReply, isThreadHeld } from "../chat/lib/held-run";
+import { inputHidesText } from "../chat/lib/input-hides-text";
 import { clearAwaitingInput, insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { hostOrganizationRefusal } from "../acp/lib/organization-cap";
 import { sessionOfThread } from "../acp/lib/sessions";
@@ -1599,7 +1600,8 @@ const stopHostTurnOf = async (ctx: MutationCtx, run: RunDoc, now: number): Promi
     }
 };
 
-export type SubAgentOutcome = { error: string; kind: "failed" } | { kind: "cancelled" } | { kind: "succeeded"; result: string };
+/** A failed run may carry what it wrote (`result`): the lead reads it beside the short `error`, which is cut at 1000 characters. */
+export type SubAgentOutcome = { error: string; kind: "failed"; result?: string } | { kind: "cancelled" } | { kind: "succeeded"; result: string };
 
 /** The first check of a nested result held for its parent's one-shot run; later checks back off, up to an hour apart. */
 const heldPostDelayMs = (waits: number): number => Math.min(60_000 * 2 ** waits, 60 * 60_000);
@@ -1880,7 +1882,7 @@ export const finishRun = async (
         run.childThreadId !== undefined &&
         (wasRunning || nextQueuedWorkerRun(await latestWorkerRuns(ctx, run.childThreadId))?._id === run._id);
     const now = Date.now();
-    const result = outcome.kind === "succeeded" ? truncateResult(outcome.result) : undefined;
+    const result = outcome.kind === "cancelled" || outcome.result === undefined ? undefined : truncateResult(outcome.result);
     const error = outcome.kind === "failed" ? outcome.error.slice(0, 1000) : undefined;
 
     // A host run has no loop that lingers after a stop: the turn is ended below, before anything else reads the line.
@@ -2905,6 +2907,8 @@ const vSubAgentApproval = v.object({
     alwaysRefused: v.boolean(),
     approvalId: v.string(),
     childThreadId: v.id("threads"),
+    /** The whole input, before the cut, holds a hidden character nothing explains: the card warns whether or not the part it shows does. */
+    hidesText: v.boolean(),
     input: v.string(),
     omittedCharacters: v.number(),
     /** The run's OTHER requests open beside this one (at least that many): an answer resumes the run, which closes them unanswered. */
@@ -2928,6 +2932,7 @@ const approvalView = (run: RunDoc, row: Doc<"toolApprovalRuns">, request: Pendin
             alwaysRefused: false,
             approvalId: row.approvalId,
             childThreadId: row.threadId as Id<"threads">,
+            hidesText: false,
             input: "",
             omittedCharacters: 0,
             othersOpen: 0,
@@ -2953,6 +2958,8 @@ const approvalView = (run: RunDoc, row: Doc<"toolApprovalRuns">, request: Pendin
         alwaysRefused: isAlwaysAllowRefused((request.toolName && row.config.toolPermissionKeys?.[request.toolName]) || ""),
         approvalId: row.approvalId,
         childThreadId: row.threadId as Id<"threads">,
+        // Judged on the whole input: a character after the cut is approved with the call all the same.
+        hidesText: inputHidesText(request.input, request.toolName ?? undefined),
         input: shown,
         // Characters as the card counts them: code points, not UTF-16 units.
         omittedCharacters: [...input].length - [...shown].length,

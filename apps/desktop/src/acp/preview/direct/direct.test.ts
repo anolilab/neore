@@ -265,7 +265,7 @@ describe("a shared page straight from the other computer", () => {
 
         const socket = new WebSocket(door.origin.replace("http", "ws"));
 
-        await expect(once(socket, "open")).rejects.toThrow();
+        await expect(once(socket, "open")).rejects.toMatchObject({ code: "ECONNRESET" });
         expect(seen).toEqual([]);
     });
 });
@@ -499,7 +499,7 @@ describe("the way to the other computer", () => {
         const response = await ask(viewer?.door as never, "/");
 
         tunnels[0]?.close();
-        await expect(response.text()).rejects.toThrow();
+        await expect(response.text()).rejects.toThrow("terminated");
     });
 });
 

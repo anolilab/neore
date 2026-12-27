@@ -70,6 +70,21 @@ const vAcpOfferView = v.object({
     repoKey: v.optional(v.string()),
 });
 
+/**
+ * The coding agent session that used the most memory or processor when a computer raised that warning, as its row keeps
+ * it: the agent's name, the chat the session belongs to and one number (MiB, or percent of all processor cores).
+ */
+export const vLoadAgent = v.object({ agentName: v.string(), amount: v.number(), threadId: v.id("threads") });
+
+/** The same as `listDevices` returns it, with the chat's title; unset for a chat that has none yet, and for a locked one. */
+const vLoadAgentView = v.object({
+    agentName: v.string(),
+    amount: v.number(),
+    isLocked: v.optional(v.literal(true)),
+    threadId: v.id("threads"),
+    title: v.optional(v.string()),
+});
+
 /** What `listDevices` returns per device. The secret never leaves the backend. */
 export const vDeviceView = v.object({
     _id: v.string(),
@@ -81,7 +96,16 @@ export const vDeviceView = v.object({
     createdAt: v.number(),
     lastSeenAt: v.optional(v.number()),
     /** The warnings of the computer's latest beat; unset when it raised none. Show only while the device is online and `reportedAt` is as recent. */
-    load: v.optional(v.object({ highCpu: v.boolean(), lowDisk: v.boolean(), lowMemory: v.boolean(), reportedAt: v.number() })),
+    load: v.optional(
+        v.object({
+            highCpu: v.boolean(),
+            highCpuAgent: v.optional(vLoadAgentView),
+            lowDisk: v.boolean(),
+            lowMemory: v.boolean(),
+            lowMemoryAgent: v.optional(vLoadAgentView),
+            reportedAt: v.number(),
+        }),
+    ),
     name: v.string(),
     platform: vDevicePlatform,
     /** Unset: offered in any chat. A list: only threads of these (still existing) projects; empty: nowhere. */

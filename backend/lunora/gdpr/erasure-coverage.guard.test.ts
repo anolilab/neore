@@ -479,17 +479,8 @@ const NOT_EXPORTED: Record<string, string> = {
 
 /** Holds a person's data, and the export does not carry it. Known gaps: remove the entry when the export covers the table. */
 const EXPORT_PENDING: Record<string, string> = {
-    apikey: "the person's API keys (name, prefix, dates, never the key)",
     auditLog: "the admin audit log lines that name the person as the target",
-    chatImportJobs: "the person's chat-import runs",
-    invitation: "organization invitations sent to the person's address",
-    memoryCleanups: "the person's memory clean-up runs",
-    messengerClearings: "the person's cleared messenger conversations",
-    pageInvites: "invitations to pages, sent to or by the person",
     projectNoteGrants: "what the person lets each member do with a project's team notes",
-    signUpInvitation: "sign-up invitations sent to the person's address",
-    skillInvocations: "the log of skills run in the person's chats",
-    teamMember: "the person's team memberships",
 };
 
 describe("the data export covers every table", { timeout: SCAN_TIMEOUT_MS }, () => {

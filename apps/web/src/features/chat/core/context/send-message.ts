@@ -141,6 +141,13 @@ export interface SendMessageEnv extends ChatActionBase {
 }
 
 interface SendMessageBase {
+    /**
+     * The send is the composer's message, made while the composer is NOT on screen (the tab-wide sender of a queue, `thread/offscreen-queue-sender.tsx`):
+     * it carries what the composer's send carries (files, voice transcript, the chat's pinned goal), but touches nothing of the composer: no draft is
+     * cleared or handed back, no armed goal is spent or read (it is the chat on screen's), no unsent settings are sent, and no notice is shown.
+     * Every refusal and failure comes back in the outcome for the caller to put the message back and pause its queue.
+     */
+    background?: boolean;
     /** The send's idempotency key (`/chat/start`): a second send under it saves and charges nothing. */
     clientMessageId?: string;
     draftFrom?: DraftOrigin;
@@ -231,9 +238,12 @@ const referencesOf = (options: SendMessageOptions): ReferenceSelection[] => {
     return isComposerSend(options) ? useChatUIStore.getState().attachedReferences : [];
 };
 
+/** The send is the composer's and the composer is where it came from: its draft, settings and notices are the send's to touch. */
+const touchesComposer = (options: SendMessageOptions): boolean => isComposerSend(options) && options.background !== true;
+
 /** The composer's submit guard is global and the composer's: a send that is not the composer's never set it, so it never clears it. */
 const endComposerSubmit = (options: SendMessageOptions): void => {
-    if (isComposerSend(options)) {
+    if (touchesComposer(options)) {
         useChatUIStore.getState().setIsSubmitting(false);
     }
 };
@@ -284,7 +294,7 @@ const runSendMessageBody = async (
     if (removed > 0 && text.trim() === "" && !attachments?.length) {
         endComposerSubmit(options);
 
-        if (!isComposerSend(options)) {
+        if (!touchesComposer(options)) {
             report.failed("");
         }
 
@@ -335,6 +345,7 @@ const runSendMessageBody = async (
     // owner's draft stays, on every path out), with no goal, no reference images and none of the composer's files.
     const { clientMessageId, draftFrom, guestMessageId, standalone } = options;
     const composerSend = isComposerSend(options);
+    const background = options.background === true;
     const attachedReferences = referencesOf(options);
     const modelAtStart = useModelStore.getState();
     // A media run carries its own mode: sent from the queue it must not take the composer's at that time. A standalone send is text.
@@ -342,7 +353,7 @@ const runSendMessageBody = async (
     // A queued message's own choice, when it has one, or the picks of a failed queued send whose draft is submitted again, if
     // the chat still takes them (Auto, an agent or a media mode may have come on since). The local branch below runs on the
     // chat's model whatever they name.
-    const recoveredPicks = owner !== undefined && composerSend ? takeRecoveredPicks(owner, draftKeyOf(text, attachments)) : {};
+    const recoveredPicks = owner !== undefined && composerSend && !background ? takeRecoveredPicks(owner, draftKeyOf(text, attachments)) : {};
     const recovered = threadTakesQueuedPicks(threadDataRef.current, currentMode) ? recoveredPicks : {};
     // A media run's own model (a tile run again as it was) outranks the queue's picks, which a media chat does not take.
     const model = options.media?.model ?? options.model ?? recovered.model ?? chatModel;
@@ -357,7 +368,7 @@ const runSendMessageBody = async (
 
     // Clear any previous error when starting a new send. Not for a guest's note: the owner's failed turn keeps its banner and
     // its Retry.
-    if (composerSend) {
+    if (composerSend && !background) {
         setError(null);
     }
 
@@ -370,13 +381,15 @@ const runSendMessageBody = async (
         if (!(await authGate.wait(AUTH_READY_TIMEOUT_MS))) {
             providerLogger.error("[ChatProvider] Session not ready after waiting; send not delivered");
 
-            if (composerSend && sameSession()) {
+            if (touchesComposer(options) && sameSession()) {
                 restoreTextFor(owner, text, draftFrom);
             }
 
             endComposerSubmit(options);
 
-            if (composerSend) {
+            if (background) {
+                report.failed("");
+            } else if (composerSend) {
                 handleError(new AppError(texts.sessionNotReady(), { code: "AUTH_NOT_READY", statusCode: 401 }));
             } else {
                 report.failed(notSentText(texts, options, "session"));
@@ -562,7 +575,7 @@ const runSendMessageBody = async (
         setIsRegenerating(false);
         setOptimisticMessages(withoutMessage(optimisticId));
 
-        if (composerSend && sameSession()) {
+        if (touchesComposer(options) && sameSession()) {
             if (textOnly) {
                 restoreTextFor(owner, text, draftFrom);
             } else {
@@ -581,7 +594,7 @@ const runSendMessageBody = async (
         // A guest's note sends none of them (system prompt, features, language, reasoning, stateless), so the thread's saved
         // ones apply and the owner's unsent changes stay for the owner's next send. Model, mode, search, MCP and the media
         // settings still come from the composer, as for any send.
-        const changedSettings = isCreatingNewThread || !composerSend || !isOwnerLive(owner) ? null : getChangedSettings(threadDataRef.current);
+        const changedSettings = isCreatingNewThread || !composerSend || background || !isOwnerLive(owner) ? null : getChangedSettings(threadDataRef.current);
 
         consumedSettings = pendingSettings ?? changedSettings;
 
@@ -628,7 +641,8 @@ const runSendMessageBody = async (
         // applies, unless an admin is acting as the owner. The pin is what this tab last saved, else the cache the composer keeps live.
         let pinnedGoal: PinnedGoal | null = null;
 
-        if (currentMode === "text" && composerSend && threadId && text.trim() && !useGoalComposer.getState().enabled && env.pinnedGoalAllowed) {
+        // A background send never reads the armed goal (the chat on screen's), so the chat's pin applies whatever is armed.
+        if (currentMode === "text" && composerSend && threadId && text.trim() && (background || !useGoalComposer.getState().enabled) && env.pinnedGoalAllowed) {
             const pinOverride = pinOverrideFor(threadId);
             const pinOptions = crpc.chat.goals.functions.getPinnedGoal.queryOptions({
                 threadId: threadId as Id<"threads">,
@@ -638,7 +652,7 @@ const runSendMessageBody = async (
             pinnedGoal = pinOverride === undefined ? await withPinDeadline(queryClient.ensureQueryData(pinOptions)) : pinOverride;
         }
 
-        const goal = currentMode === "text" && composerSend ? goalForMessage(text, pinnedGoal) : undefined;
+        const goal = currentMode === "text" && composerSend ? goalForMessage(text, pinnedGoal, { ignoreArmed: background }) : undefined;
 
         if (goal) {
             requestBody.goal = goal;
@@ -718,7 +732,7 @@ const runSendMessageBody = async (
 
         // Clear composer and show thinking state immediately — before the network round-trip
         // so the UI feels instant and non-frozen while the server processes the request
-        if (composerSend) {
+        if (touchesComposer(options)) {
             clearSentDraft(owner, text, focusAtStart);
         }
 
@@ -754,7 +768,7 @@ const runSendMessageBody = async (
                 handBackDraft({ textOnly: true });
 
                 // The notice sits on the live composer, so it shows only when the chat that sent the text still owns it.
-                if (isOwnerLive(owner)) {
+                if (!background && isOwnerLive(owner)) {
                     useChatUIStore.getState().setComposerBannedContent({
                         message: errorData.message ?? texts.bannedContent(),
                         words: errorData.bannedWords ?? [],
@@ -770,7 +784,11 @@ const runSendMessageBody = async (
             // goes back to the composer to send once the owner has answered.
             if (composerSend && errorData.error === OWNER_REQUEST_OPEN_CODE) {
                 handBackDraft();
-                showWarning(texts.ownerRequestOpen());
+
+                if (!background) {
+                    showWarning(texts.ownerRequestOpen());
+                }
+
                 report.refused();
 
                 return;
@@ -778,7 +796,11 @@ const runSendMessageBody = async (
 
             if (errorData.error === PAUSED_CODE) {
                 handBackDraft();
-                showWarning(texts.paused());
+
+                if (!background) {
+                    showWarning(texts.paused());
+                }
+
                 report.refused();
 
                 return;
@@ -825,7 +847,7 @@ const runSendMessageBody = async (
 
             // A goal is spent by the message that carried it; one armed in text mode does not wait out an image or video send.
             // A guest's note carries none, so the owner's armed goal waits for their own next message.
-            if (composerSend) {
+            if (touchesComposer(options)) {
                 useGoalComposer.getState().setEnabled(false);
             }
 
@@ -916,7 +938,7 @@ const runSendMessageBody = async (
 
         // A guest note's failure goes to the Guests tab in the app's words, never to the chat's error banner: its Retry reruns
         // the owner's last reply.
-        if (composerSend) {
+        if (touchesComposer(options)) {
             handleError(error_);
         } else {
             report.failed(error_ instanceof GuestNoteRefusal ? error_.message : toAppError(error_).message);
@@ -962,7 +984,7 @@ export const runSendMessage = async (
         });
     } finally {
         // A send that ended without starting hands its draft back to the composer: the picks it ran on wait for that draft.
-        if (!outcome.started && isComposerSend(options) && env.threadId) {
+        if (!outcome.started && touchesComposer(options) && env.threadId) {
             const held = isOwnerLive(env.threadId) ? useChatUIStore.getState() : peekComposerDraft(env.threadId);
             const stripped = stripHiddenText(rawText).text;
 

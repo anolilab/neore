@@ -130,10 +130,19 @@ export interface AgentChoiceList {
     current: string;
 }
 
+/** The stop reasons of the protocol that say why there is no whole answer. */
+export type ReportedStop = Extract<StopReason, "max_tokens" | "max_turn_requests" | "refusal">;
+
 export interface TurnEndEvent {
     error?: string;
     kind: "turn_end";
     reason: "cancelled" | "failed" | "finished" | "interrupted";
+
+    /**
+     * Why the agent stopped without a whole answer, as the protocol names it. A field and not a reason of its own, so a backend that does not know it drops it
+     * and records the end as before.
+     */
+    stop?: ReportedStop;
     summary?: TurnSummary;
 
     /**
@@ -163,6 +172,23 @@ export interface ToolReport {
 export interface LinkedServerEvent {
     kind: "linked_server";
     waiting: boolean;
+}
+
+/**
+ * The person's words the agent took at a safe point of the turn (protocol 16: only when the signed call asked for the report). `callId` is the signed call that
+ * carried them. The backend draws them as a divider where they stand and records on the call that they were applied.
+ */
+export interface SteerEvent {
+    callId: string;
+    kind: "steer";
+    text: string;
+}
+
+/** What became of words added to a turn that did not go into it: they start as the next message, or were dropped. Posted turn-less, by the call's id. */
+export interface SteerOutcomeEvent {
+    callId: string;
+    kind: "steer_outcome";
+    outcome: "dropped" | "handed_back";
 }
 
 /** The agent's plan for the turn, whole (`plan.ts`): each one replaces the one before. */
@@ -215,6 +241,7 @@ export type HostEvent =
     | QuestionRefusedEvent
     | QuestionRequestEvent
     | QuestionResolvedEvent
+    | SteerEvent
     | (HostSessionInfo & { kind: "session_open" })
     | TurnEndEvent
     | { kind: "child_end"; spawnId: string; status: "cancelled" | "completed" | "failed"; text?: string }
@@ -318,6 +345,10 @@ export interface SessionObserver {
     sessionOpened: (sessionId: string, info: HostSessionInfo, threadId?: string) => void;
     /** The agent reported something about itself outside a turn (its usage now, or its advertised commands). Coalesced by the poster. */
     sessionState?: (sessionId: string, patch: SessionStatePatch) => void;
+    /** The words of a steer the agent took, at this turn's next safe point (`steer`): told only for a call that asked for the report. */
+    steerApplied?: (sessionId: string, turnId: string, callId: string, words: string) => void;
+    /** Words of a steer that did not go into the turn: they start as the next message (`handed_back`) or were dropped. Turn-less. */
+    steerOutcome?: (sessionId: string, callId: string, outcome: SteerOutcomeEvent["outcome"]) => void;
     text: (sessionId: string, turnId: string, delta: string) => void;
     thought: (sessionId: string, turnId: string, delta: string) => void;
     /** `output` is the tail of what the call printed, masked and cut (`tool-output.ts`); `exit` is set once its terminal has exited. */
@@ -586,8 +617,15 @@ export const turnEndEvent = (
     error: string | undefined,
     summary: TurnSummary | undefined,
     usageLimit?: UsageLimit,
+    stop?: ReportedStop,
 ): TurnEndEvent => {
-    const base: TurnEndEvent = { kind: "turn_end", reason, ...(error !== undefined && { error: error.slice(0, 1000) }), ...(usageLimit !== undefined && { usageLimit }) };
+    const base: TurnEndEvent = {
+        kind: "turn_end",
+        reason,
+        ...(error !== undefined && { error: error.slice(0, 1000) }),
+        ...(stop !== undefined && { stop }),
+        ...(usageLimit !== undefined && { usageLimit }),
+    };
 
     const sendable = summary === undefined ? undefined : sendableSummary(summary);
 
@@ -618,6 +656,11 @@ export const endReasonOf = (reason: StopReason | "failed"): "cancelled" | "faile
     // An agent that stopped at a limit did not finish the turn: it is told as a failure (a usage limit also carries `usageLimit`).
     return LIMIT_STOPS.has(reason) ? "failed" : "finished";
 };
+
+const REPORTED_STOPS: ReadonlyArray<ReportedStop> = ["max_tokens", "max_turn_requests", "refusal"];
+
+/** The stop reason the backend is told beside {@link endReasonOf}, or undefined for an end that needs no reason. */
+export const reportedStopOf = (reason: StopReason | "failed"): ReportedStop | undefined => REPORTED_STOPS.find((stop) => stop === reason);
 
 /** What one post came to: the backend's next `seq`, a request to resend from there, a refusal, or a reason to try again. */
 export type PostResult =
