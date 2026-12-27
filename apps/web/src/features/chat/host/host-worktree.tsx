@@ -5,8 +5,8 @@ import type { ReturnOf } from "@lunora/react";
 import type { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
+import { GitBranchIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { GitBranch } from "lucide-react";
 import type { FC } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -83,7 +83,7 @@ export const HostWorktreeView: FC<{ ended?: boolean; worktree: HostWorktreeInfo 
                         size="sm"
                         variant="ghost"
                     >
-                        <GitBranch aria-hidden className="size-3.5 shrink-0" />
+                        <GitBranchIcon aria-hidden className="size-3.5 shrink-0" />
                         <span className={state === "active" ? "truncate font-mono max-sm:sr-only" : "truncate max-sm:sr-only"}>{label}</span>
                     </Button>
                 }

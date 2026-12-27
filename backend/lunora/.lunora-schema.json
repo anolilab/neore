@@ -29,6 +29,7 @@
     "add-steer-text-length",
     "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
+    "add-turn-end-stop-persistent-chunks",
     "add-usage-limit-persistent-chunks",
     "add-wait-left-persistent-chunks",
     "add-worktree-persistent-chunks",
@@ -10840,6 +10841,68 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "loadAgents": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "highCpu": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "agentName": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "amount": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "threadId": {
+                  "kind": "id",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "ref": "threads"
+                }
+              }
+            },
+            "lowMemory": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "agentName": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "amount": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "threadId": {
+                  "kind": "id",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "ref": "threads"
+                }
+              }
+            }
+          }
         },
         "loadReportedAt": {
           "kind": "number",
@@ -26901,6 +26964,13 @@
                       "literal": "\"interrupted\""
                     }
                   ]
+                },
+                "stop": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
                 },
                 "summary": {
                   "kind": "object",

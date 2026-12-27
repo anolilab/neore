@@ -6,10 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MARKDOWN_EXTRACTION_MAX_BYTES } from "../lib/document-limits";
 import { chunkText } from "./chunking";
-import { documentParser } from "./ingest";
+import { documentParser, pageRenderer } from "./ingest";
 
 const mocks = vi.hoisted(() => {
-    return { extractDocument: vi.fn() };
+    return { browserAction: vi.fn(), extractDocument: vi.fn() };
 });
 
 vi.mock("@neore/service-sdk/document-parser", () => {
@@ -18,6 +18,14 @@ vi.mock("@neore/service-sdk/document-parser", () => {
             return {};
         },
         extractDocument: mocks.extractDocument,
+    };
+});
+vi.mock("@neore/service-sdk/browser-renderer", () => {
+    return {
+        browserAction: mocks.browserAction,
+        createBrowserRendererClient: () => {
+            return {};
+        },
     };
 });
 vi.mock("../lib/services", async (importOriginal) => {
@@ -273,5 +281,20 @@ describe("documentParser", () => {
             expect(text).toContain("### Table 1");
             expect(text.split("")).toHaveLength(1);
         });
+    });
+});
+
+describe("pageRenderer", () => {
+    it("hands each renderer answer to the report of a browser that took no interception", async () => {
+        const error = vi.fn();
+        const navigated = { headers: new Headers({ "x-browser-unguarded": encodeURIComponent("Error: refused") }), ok: true, status: 200 };
+        const extracted = { headers: new Headers(), ok: true, status: 200 };
+
+        mocks.browserAction
+            .mockResolvedValueOnce({ data: { sessionId: "s-1", success: true, title: "T" }, response: navigated })
+            .mockResolvedValueOnce({ data: { content: "words", success: true }, response: extracted });
+
+        await expect(pageRenderer({ log: { error } } as never)!("https://example.com/")).resolves.toStrictEqual({ content: "words", title: "T" });
+        expect(error).toHaveBeenCalledExactlyOnceWith("browser.interception_refused", { error: expect.any(Error) });
     });
 });

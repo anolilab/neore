@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
 import cn from "@neore/ui/utils/cn";
-import { CheckIcon, ChevronDownIcon, CrosshairIcon, PlusIcon, XIcon } from "lucide-react";
+import { CaretDownIcon, CheckIcon, CrosshairIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import type { FC, KeyboardEvent, MouseEvent } from "react";
 import { useLayoutEffect, useRef } from "react";
 
@@ -269,7 +269,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
                     <DropdownMenuTrigger
                         render={
                             <TooltipIconButton className="transition-none pointer-coarse:size-11" tooltip={t`All chats in this pane`}>
-                                <ChevronDownIcon aria-hidden="true" className="size-4" />
+                                <CaretDownIcon aria-hidden="true" className="size-4" />
                             </TooltipIconButton>
                         }
                     />
@@ -280,7 +280,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
                             return (
                                 <DropdownMenuItem key={threadId} onClick={() => onActivateTab(index)}>
                                     <span className="min-w-0 flex-1 truncate">{tab?.suffix ? `${tab.title} ${tab.suffix}` : (tab?.title ?? t`Chat`)}</span>
-                                    {index === pane.active && <CheckIcon aria-label={t`Current chat`} role="img" />}
+                                    {index === pane.active && <CheckIcon aria-hidden={false} aria-label={t`Current chat`} role="img" />}
                                 </DropdownMenuItem>
                             );
                         })}

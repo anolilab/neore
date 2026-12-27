@@ -1,8 +1,8 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { CheckIcon, PencilSimpleIcon, XIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
-import { Check, Pencil, X } from "lucide-react";
 import * as React from "react";
 
 import { Button } from "./button";
@@ -115,11 +115,11 @@ const InlineEdit = ({
                 {showControls && (
                     <div className="flex shrink-0 items-center gap-1">
                         <Button className="h-8 w-8" onClick={handleSave} size="icon" variant="ghost">
-                            <Check aria-hidden="true" className="h-4 w-4" />
+                            <CheckIcon aria-hidden="true" className="h-4 w-4" />
                             <span className="sr-only">{t`Save`}</span>
                         </Button>
                         <Button className="h-8 w-8" onClick={handleCancel} size="icon" variant="ghost">
-                            <X aria-hidden="true" className="h-4 w-4" />
+                            <XIcon aria-hidden="true" className="h-4 w-4" />
                             <span className="sr-only">{t`Cancel`}</span>
                         </Button>
                     </div>
@@ -146,7 +146,7 @@ const InlineEdit = ({
             {...props}
         >
             <span className="flex-1 truncate">{currentValue || <span className="text-muted-foreground italic">{t`Click to edit...`}</span>}</span>
-            {!disabled && <Pencil className="text-muted-foreground h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />}
+            {!disabled && <PencilSimpleIcon className="text-muted-foreground h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />}
         </div>
     );
 };

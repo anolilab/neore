@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import { formatDate } from "@neore/ui/utils/locale-format";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback } from "react";
 
@@ -61,7 +61,7 @@ const ChangelogCard: FC = () => {
                 onClick={handleDismiss}
                 type="button"
             >
-                <X className="size-3.5" />
+                <XIcon className="size-3.5" />
             </button>
 
             {/* Featured image */}

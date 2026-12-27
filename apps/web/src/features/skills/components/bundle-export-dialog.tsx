@@ -9,8 +9,8 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { CircleNotchIcon, FileArrowDownIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { FileDownIcon, Loader2Icon } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -164,7 +164,7 @@ const BundleExportDialogBody: FC<Omit<BundleExportDialogProps, "open">> = ({ onC
                 </div>
                 {isLoading && (
                     <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
-                        <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
+                        <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                         {t`Loading your items…`}
                     </p>
                 )}
@@ -221,9 +221,9 @@ const BundleExportDialogBody: FC<Omit<BundleExportDialogProps, "open">> = ({ onC
                 </Button>
                 <DialogAction disabled={nothingPicked || overLimit || isExporting} onClick={handleExport} type="button">
                     {isExporting ? (
-                        <Loader2Icon aria-hidden="true" className="mr-2 size-4 animate-spin" />
+                        <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />
                     ) : (
-                        <FileDownIcon aria-hidden="true" className="mr-2 size-4" />
+                        <FileArrowDownIcon aria-hidden="true" className="mr-2 size-4" />
                     )}
                     {t`Download`}
                 </DialogAction>

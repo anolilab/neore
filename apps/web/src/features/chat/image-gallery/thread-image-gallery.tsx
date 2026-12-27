@@ -12,7 +12,7 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
 import { ZoomableImage } from "@neore/ui/components/zoomable-image";
 import cn from "@neore/ui/utils/cn";
-import { ChevronLeftIcon, ChevronRightIcon, LocateFixedIcon } from "lucide-react";
+import { CaretLeftIcon, CaretRightIcon, GpsFixIcon } from "@phosphor-icons/react";
 import type { FC, KeyboardEvent } from "react";
 import { useEffect, useRef } from "react";
 
@@ -187,7 +187,7 @@ const ThreadImageGallery: FC<{ images: ReadonlyArray<ThreadImage>; threadId: str
                                 size="icon"
                                 variant="secondary"
                             >
-                                <ChevronLeftIcon aria-hidden="true" className="size-5" />
+                                <CaretLeftIcon aria-hidden="true" className="size-5" />
                             </Button>
                             <Button
                                 aria-label={t`Next image`}
@@ -198,7 +198,7 @@ const ThreadImageGallery: FC<{ images: ReadonlyArray<ThreadImage>; threadId: str
                                 size="icon"
                                 variant="secondary"
                             >
-                                <ChevronRightIcon aria-hidden="true" className="size-5" />
+                                <CaretRightIcon aria-hidden="true" className="size-5" />
                             </Button>
                         </div>
                         <div className="flex items-center gap-2">
@@ -221,7 +221,7 @@ const ThreadImageGallery: FC<{ images: ReadonlyArray<ThreadImage>; threadId: str
                                 ))}
                             </ul>
                             <Button className="shrink-0" onClick={goToMessage} size="sm" variant="outline">
-                                <LocateFixedIcon aria-hidden="true" className="size-4" />
+                                <GpsFixIcon aria-hidden="true" className="size-4" />
                                 {t`Go to message`}
                             </Button>
                         </div>

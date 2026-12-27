@@ -8,8 +8,8 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { CircleNotchIcon, CopyIcon, FileArrowUpIcon, ShieldWarningIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { CopyIcon, FileUpIcon, Loader2Icon, ShieldAlertIcon } from "lucide-react";
 import type { ChangeEvent, FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -362,9 +362,9 @@ const BundleImportDialogBody: FC<Omit<BundleImportDialogProps, "open">> = ({ onB
                 <div className="flex items-center gap-2">
                     <Button disabled={isReading || isImporting} onClick={() => fileInput.current?.click()} type="button" variant="outline">
                         {isReading ? (
-                            <Loader2Icon aria-hidden="true" className="mr-2 size-4 animate-spin" />
+                            <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />
                         ) : (
-                            <FileUpIcon aria-hidden="true" className="mr-2 size-4" />
+                            <FileArrowUpIcon aria-hidden="true" className="mr-2 size-4" />
                         )}
                         {t`Choose bundle file`}
                     </Button>
@@ -385,7 +385,7 @@ const BundleImportDialogBody: FC<Omit<BundleImportDialogProps, "open">> = ({ onB
                 {review && (
                     <section aria-labelledby={headingId} className="space-y-3">
                         <Alert>
-                            <ShieldAlertIcon aria-hidden="true" />
+                            <ShieldWarningIcon aria-hidden="true" />
                             <AlertTitle>{t`This bundle came from someone else`}</AlertTitle>
                             <AlertDescription>
                                 {t`Read each item below before you import it. Nothing in the bundle runs until you turn it on: schedules and webhooks are created switched off, group chats are created without starting anything, and skills are imported switched off, so they join no chat until you turn them on in your skill list. A skill adds the tools listed for it, and your own tool permissions still apply.`}
@@ -438,7 +438,7 @@ const BundleImportDialogBody: FC<Omit<BundleImportDialogProps, "open">> = ({ onB
                     {t`Cancel`}
                 </Button>
                 <DialogAction disabled={!canImport} onClick={handleImport} type="button">
-                    {isImporting && <Loader2Icon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
+                    {isImporting && <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                     {t`Import ${selectedCount(selected, entries)} items`}
                 </DialogAction>
             </DialogFooter>

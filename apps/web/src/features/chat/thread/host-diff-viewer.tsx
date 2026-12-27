@@ -21,7 +21,7 @@ import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
-import { MessageSquarePlusIcon } from "lucide-react";
+import { ChatCircleDotsIcon } from "@phosphor-icons/react";
 import type { FC, KeyboardEvent, MouseEvent } from "react";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -379,7 +379,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
                 <h3 className="min-w-0 truncate font-mono text-xs font-medium">{file.path}</h3>
                 <DiffFileNote path={file.path} />
                 <Button aria-label={t`Comment on file ${file.path}`} onClick={() => open(fileBox)} ref={fileFormOpener} size="xs" type="button" variant="ghost">
-                    <MessageSquarePlusIcon aria-hidden="true" className="size-3.5" />
+                    <ChatCircleDotsIcon aria-hidden="true" className="size-3.5" />
                     <Trans>Comment on file</Trans>
                 </Button>
             </div>
@@ -400,7 +400,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
             {mine && range && !isSelectionInBox && (
                 <div className="border-border border-t p-2">
                     <Button onClick={() => startComment(mine.head)} size="sm" type="button" variant="outline">
-                        <MessageSquarePlusIcon aria-hidden="true" className="size-4" />
+                        <ChatCircleDotsIcon aria-hidden="true" className="size-4" />
                         {t`Comment on lines ${rangeLabel}`}
                     </Button>
                 </div>

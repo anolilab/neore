@@ -4,7 +4,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import { ImagePlus } from "lucide-react";
+import { ImageSquareIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { lazy, Suspense, useCallback, useState } from "react";
 
@@ -55,7 +55,7 @@ const ComposerReferencesButton: FC<ComposerReferencesButtonProps> = ({ disabled,
                 <TooltipTrigger
                     render={
                         <Button aria-label={tooltipLabel} disabled={disabled} onClick={() => setOpen(true)} size="sm" type="button" variant="ghost">
-                            <ImagePlus aria-hidden="true" className="size-4" />
+                            <ImageSquareIcon aria-hidden="true" className="size-4" />
                             {count > 0 && (
                                 <span aria-hidden="true" className="ml-1 text-xs font-semibold tabular-nums">
                                     {count}

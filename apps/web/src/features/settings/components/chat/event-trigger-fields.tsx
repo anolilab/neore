@@ -16,8 +16,8 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
+import { ChatCircleIcon, ClockIcon, EnvelopeIcon, FileTextIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Clock, FileText, Mail, MessageSquare } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
@@ -291,10 +291,10 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                         onClick={() => set({ kind })}
                         type="button"
                     >
-                        {kind === "page" && <FileText aria-hidden="true" className="size-4" />}
-                        {kind === "time" && <Clock aria-hidden="true" className="size-4" />}
-                        {kind === "thread" && <MessageSquare aria-hidden="true" className="size-4" />}
-                        {kind === "connector" && <Mail aria-hidden="true" className="size-4" />}
+                        {kind === "page" && <FileTextIcon aria-hidden="true" className="size-4" />}
+                        {kind === "time" && <ClockIcon aria-hidden="true" className="size-4" />}
+                        {kind === "thread" && <ChatCircleIcon aria-hidden="true" className="size-4" />}
+                        {kind === "connector" && <EnvelopeIcon aria-hidden="true" className="size-4" />}
                         {i18n._(EVENT_KIND_LABELS[kind])}
                     </button>
                 ))}

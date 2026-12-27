@@ -21,8 +21,8 @@ import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
+import { ArrowSquareOutIcon, CaretRightIcon, CircleNotchIcon, GitPullRequestIcon, StopCircleIcon, TerminalWindowIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQueries, useQuery } from "@tanstack/react-query";
-import { ChevronRight, CircleStop, ExternalLink, GitPullRequest, Loader2, SquareTerminal } from "lucide-react";
 import type { FC } from "react";
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -192,13 +192,13 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
     return (
         <section aria-labelledby={headingId} className={cn("not-prose my-2 w-full max-w-3xl rounded-lg border p-3", className)} ref={sectionRef} tabIndex={-1}>
             <header className="flex flex-wrap items-center gap-2">
-                <SquareTerminal aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                <TerminalWindowIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <h3 className="min-w-0 flex-1 truncate text-sm font-medium" id={headingId}>
                     {t`${agentLabel} on ${repo}`}
                     {run.baseBranch ? <span className="text-muted-foreground font-normal">{` · ${run.baseBranch}`}</span> : null}
                 </h3>
                 <Badge aria-live="polite" role="status" variant={STATUS_VARIANT[run.status]}>
-                    {isLive && <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />}
+                    {isLive && <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />}
                     {statusLabel[run.status]}
                 </Badge>
             </header>
@@ -215,7 +215,7 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
 
             <Collapsible className="mt-3" onOpenChange={setLogOpen} open={logOpen}>
                 <CollapsibleTrigger className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs font-medium">
-                    <ChevronRight aria-hidden="true" className={cn("size-3.5 transition-transform motion-reduce:transition-none", logOpen && "rotate-90")} />
+                    <CaretRightIcon aria-hidden="true" className={cn("size-3.5 transition-transform motion-reduce:transition-none", logOpen && "rotate-90")} />
                     {t`Log`}
                 </CollapsibleTrigger>
                 <CollapsibleContent className="mt-1">
@@ -226,7 +226,7 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
             {run.diff ? (
                 <Collapsible className="mt-2" onOpenChange={setDiffOpen} open={diffOpen}>
                     <CollapsibleTrigger className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs font-medium">
-                        <ChevronRight
+                        <CaretRightIcon
                             aria-hidden="true"
                             className={cn("size-3.5 transition-transform motion-reduce:transition-none", diffOpen && "rotate-90")}
                         />
@@ -244,22 +244,22 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
             <div className="mt-3 flex flex-wrap items-center gap-2">
                 {isLive && (
                     <Button disabled={cancel.isPending} onClick={() => cancel.mutate({ runId: run._id })} size="sm" variant="outline">
-                        <CircleStop aria-hidden="true" />
+                        <StopCircleIcon aria-hidden="true" />
                         {t`Cancel`}
                     </Button>
                 )}
                 {run.prPending && (
                     <span className="text-muted-foreground inline-flex items-center gap-1 text-xs" role="status">
-                        <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+                        <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
                         {t`Opening ${requestNoun}…`}
                     </span>
                 )}
                 {run.canOpenPr && (
                     <Button disabled={createPr.isPending} onClick={openPullRequest} size="sm">
                         {createPr.isPending ? (
-                            <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+                            <CircleNotchIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
                         ) : (
-                            <GitPullRequest aria-hidden="true" />
+                            <GitPullRequestIcon aria-hidden="true" />
                         )}
                         {t`Create PR`}
                     </Button>
@@ -276,7 +276,7 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
                 <SetupApprovalButton approval={run.setupApprovalNeeded} key={run._id} runId={run._id} />
                 {run.prUrl?.startsWith("https://") && (
                     <a className={buttonVariants({ size: "sm", variant: "outline" })} href={run.prUrl} rel="noopener noreferrer" target="_blank">
-                        <ExternalLink aria-hidden="true" />
+                        <ArrowSquareOutIcon aria-hidden="true" />
                         {t`View ${requestNoun}`}
                         <span className="sr-only">{t`(opens in a new tab)`}</span>
                     </a>

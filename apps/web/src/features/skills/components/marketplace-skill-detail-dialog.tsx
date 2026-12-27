@@ -7,8 +7,8 @@ import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Skeleton } from "@neore/ui/components/skeleton";
+import { CheckIcon, CircleNotchIcon, DownloadSimpleIcon, GitForkIcon, StarIcon, TrashIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, GitFork, Loader2, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -121,7 +121,7 @@ const MarketplaceSkillDetailDialog = ({ onClose, onForked, skillId }: Marketplac
                             <dl className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-sm">
                                 <div className="flex items-center gap-1">
                                     <dt className="sr-only">{t`Rating`}</dt>
-                                    <Star aria-hidden="true" className="fill-warning text-warning size-4" />
+                                    <StarIcon aria-hidden="true" className="text-warning size-4" weight="fill" />
                                     <dd>{skill.ratingCount > 0 ? t`${formatRating(skill.rating)} from ${skill.ratingCount} ratings` : t`No ratings yet`}</dd>
                                 </div>
                                 <div className="flex items-center gap-1">
@@ -182,9 +182,9 @@ const MarketplaceSkillDetailDialog = ({ onClose, onForked, skillId }: Marketplac
                                 variant="secondary"
                             >
                                 {fork.isPending ? (
-                                    <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />
+                                    <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />
                                 ) : (
-                                    <GitFork aria-hidden="true" className="mr-2 size-4" />
+                                    <GitForkIcon aria-hidden="true" className="mr-2 size-4" />
                                 )}
                                 {t`Fork`}
                             </Button>
@@ -197,9 +197,9 @@ const MarketplaceSkillDetailDialog = ({ onClose, onForked, skillId }: Marketplac
                                     variant="outline"
                                 >
                                     {uninstall.isPending ? (
-                                        <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />
+                                        <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />
                                     ) : (
-                                        <Trash2 aria-hidden="true" className="mr-2 size-4" />
+                                        <TrashIcon aria-hidden="true" className="mr-2 size-4" />
                                     )}
                                     {t`Remove`}
                                 </Button>
@@ -212,16 +212,16 @@ const MarketplaceSkillDetailDialog = ({ onClose, onForked, skillId }: Marketplac
                                     type="button"
                                 >
                                     {install.isPending ? (
-                                        <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />
+                                        <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />
                                     ) : (
-                                        <Download aria-hidden="true" className="mr-2 size-4" />
+                                        <DownloadSimpleIcon aria-hidden="true" className="mr-2 size-4" />
                                     )}
                                     {t`Install`}
                                 </DialogAction>
                             )}
                             {skill.isInstalled && !skill.isOwner && (
                                 <span className="text-muted-foreground inline-flex items-center gap-1 self-center text-xs">
-                                    <Check aria-hidden="true" className="size-3" />
+                                    <CheckIcon aria-hidden="true" className="size-3" />
                                     {t`Installed`}
                                 </span>
                             )}

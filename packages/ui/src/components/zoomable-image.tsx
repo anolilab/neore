@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { CornersOutIcon, MagnifyingGlassMinusIcon, MagnifyingGlassPlusIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import cn from "@ui/utils/cn";
 import type { Frame, Point, ZoomView } from "@ui/utils/zoom-pan";
@@ -17,7 +18,6 @@ import {
     wheelZoomFactor,
     zoomAround,
 } from "@ui/utils/zoom-pan";
-import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
@@ -389,13 +389,13 @@ const ZoomableImage = ({ alt, className, onError, src }: ZoomableImageProps) => 
             {/* Outside the pan surface, so its pointer capture cannot swallow these clicks. */}
             <div className="dark absolute top-3 left-3 flex items-center gap-1 rounded-md bg-black/60 p-1">
                 <ToolbarButton label={t`Zoom out`} onClick={() => zoomBy(1 / BUTTON_ZOOM_FACTOR)}>
-                    <ZoomOut aria-hidden="true" className="size-4" />
+                    <MagnifyingGlassMinusIcon aria-hidden="true" className="size-4" />
                 </ToolbarButton>
                 <ToolbarButton label={t`Reset zoom`} onClick={reset}>
-                    <Maximize aria-hidden="true" className="size-4" />
+                    <CornersOutIcon aria-hidden="true" className="size-4" />
                 </ToolbarButton>
                 <ToolbarButton label={t`Zoom in`} onClick={() => zoomBy(BUTTON_ZOOM_FACTOR)}>
-                    <ZoomIn aria-hidden="true" className="size-4" />
+                    <MagnifyingGlassPlusIcon aria-hidden="true" className="size-4" />
                 </ToolbarButton>
                 <span aria-hidden="true" className="min-w-12 text-center text-xs text-white/80 tabular-nums">
                     {percent}

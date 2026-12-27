@@ -1,6 +1,6 @@
 import { Plural, Trans } from "@lingui/react/macro";
+import { UsersIcon } from "@phosphor-icons/react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
-import { Users } from "lucide-react";
 import { memo } from "react";
 
 import type { PresenceUser } from "../../hooks/use-workflow-presence";
@@ -43,7 +43,7 @@ const CollaboratorFacepileComponent = ({ maxVisible = 5, users }: CollaboratorFa
 
     return (
         <div className="flex items-center gap-2">
-            <Users className="text-muted-foreground size-4" />
+            <UsersIcon className="text-muted-foreground size-4" />
             <div className="flex items-center -space-x-2">
                 {visibleUsers.map((user) => {
                     const initials = getInitials(user.userName);

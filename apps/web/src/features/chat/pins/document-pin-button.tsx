@@ -1,8 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
 import { isPinnableDocumentKind } from "@neore/backend/chat/pins/pinnable";
 import type { Id } from "@neore/backend/dataModel";
+import { PushPinIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PinIcon } from "lucide-react";
 import type { FC } from "react";
 
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
@@ -62,7 +62,7 @@ const DocumentPinToggle: FC<DocumentPinToggleProps> = ({ documentId, threadId })
             tooltip={isPinned ? t`Unpin this visual or plan` : t`Pin this visual or plan`}
             variant={isPinned ? "secondary" : "ghost"}
         >
-            <PinIcon aria-hidden="true" className={isPinned ? "size-4 fill-current" : "size-4"} />
+            <PushPinIcon aria-hidden="true" className="size-4" weight={isPinned ? "fill" : "regular"} />
         </TooltipIconButton>
     );
 };

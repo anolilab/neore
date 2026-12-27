@@ -1,5 +1,5 @@
+import { GearSixIcon, HouseIcon, TrayIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { HomeIcon, InboxIcon, SettingsIcon } from "lucide-react";
 import { flushSync } from "react-dom";
 import { expect, screen, userEvent } from "storybook/test";
 
@@ -56,13 +56,13 @@ const Layout = ({ collapsible, defaultOpen = "all", side, variant, withLauncher 
                         <SidebarMenu>
                             <SidebarMenuItem>
                                 <SidebarMenuButton isActive name="main">
-                                    <HomeIcon />
+                                    <HouseIcon />
                                     <span>Home</span>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
                             <SidebarMenuItem>
                                 <SidebarMenuButton name="main">
-                                    <InboxIcon />
+                                    <TrayIcon />
                                     <span>Inbox</span>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
@@ -74,7 +74,7 @@ const Layout = ({ collapsible, defaultOpen = "all", side, variant, withLauncher 
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <SidebarMenuButton name="main">
-                            <SettingsIcon />
+                            <GearSixIcon />
                             <span>Settings</span>
                         </SidebarMenuButton>
                     </SidebarMenuItem>

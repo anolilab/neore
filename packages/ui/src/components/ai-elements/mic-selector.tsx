@@ -1,12 +1,12 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { CaretUpDownIcon } from "@phosphor-icons/react";
 import { useControllableState } from "@radix-ui/react-use-controllable-state";
 import { Button } from "@ui/components/button";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui/components/popover";
 import cn from "@ui/utils/cn";
-import { ChevronsUpDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { createContext, use, useEffect, useMemo, useRef, useState } from "react";
 
@@ -120,7 +120,7 @@ export const MicSelectorTrigger = ({ children, ...props }: MicSelectorTriggerPro
     return (
         <PopoverTrigger render={<Button variant="outline" {...props} ref={ref} />}>
             {children}
-            <ChevronsUpDownIcon className="text-muted-foreground shrink-0" size={16} />
+            <CaretUpDownIcon className="text-muted-foreground shrink-0" size={16} />
         </PopoverTrigger>
     );
 };

@@ -12,7 +12,7 @@ import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
-import { ChevronRight } from "lucide-react";
+import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { Fragment, memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -378,7 +378,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                     ref={toggle}
                     type="button"
                 >
-                    <ChevronRight aria-hidden className={cn("size-4 shrink-0 transition-transform", open && "rotate-90")} />
+                    <CaretRightIcon aria-hidden className={cn("size-4 shrink-0 transition-transform", open && "rotate-90")} />
                     <span className="min-w-32 flex-1 truncate font-mono text-xs">{file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}</span>
                     {review.threads.length > 0 && (
                         <span className="text-muted-foreground shrink-0 text-xs">

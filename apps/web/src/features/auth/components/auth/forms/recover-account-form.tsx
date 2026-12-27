@@ -6,8 +6,8 @@ import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useStore } from "@tanstack/react-form";
-import { Loader2 } from "lucide-react";
 import { useEffect } from "react";
 import * as z from "zod";
 
@@ -120,7 +120,7 @@ const RecoverAccountForm = ({ className, classNames, isSubmitting, redirectTo, s
                     <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                         {({ canSubmit, isSubmitting: isSubmittingState }) => (
                             <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmitting} type="submit">
-                                {(isSubmittingState || isSubmitting) && <Loader2 className="animate-spin" />}
+                                {(isSubmittingState || isSubmitting) && <CircleNotchIcon className="animate-spin" />}
                                 {t`Recover account`}
                             </Button>
                         )}

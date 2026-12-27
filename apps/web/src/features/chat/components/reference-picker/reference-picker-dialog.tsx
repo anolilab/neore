@@ -8,7 +8,7 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { ImageGallery, ImageGalleryEmpty, ImageGalleryGrid } from "@neore/ui/components/image-gallery";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
-import { AlertCircle, ImageIcon } from "lucide-react";
+import { ImageIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback, useMemo, useState } from "react";
 
@@ -151,7 +151,7 @@ const ReferencePickerDialog: FC<ReferencePickerDialogProps> = ({ initialSelectio
                     className="bg-destructive/10 border-destructive/20 text-destructive flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
                     role="alert"
                 >
-                    <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <WarningCircleIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
                     <span>{ErrorUtilities.getUserMessage(error as Error, i18n)}</span>
                 </div>
             );

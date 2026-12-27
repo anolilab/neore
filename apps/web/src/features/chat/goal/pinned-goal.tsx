@@ -6,8 +6,8 @@ import { useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/popover";
 import { Textarea } from "@neore/ui/components/textarea";
+import { PushPinIcon, XIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Pin, X } from "lucide-react";
 import type { FC, FormEvent } from "react";
 import { useEffect, useId, useState } from "react";
 
@@ -99,7 +99,7 @@ const PinnedGoal: FC<PinnedGoalProps> = ({ disabled, threadId }) => {
                                 disabled={disabled}
                                 variant="outline"
                             >
-                                <Pin aria-hidden="true" className="size-3 shrink-0" />
+                                <PushPinIcon aria-hidden="true" className="size-3 shrink-0" />
                                 <span className="truncate">{pinned.text}</span>
                             </Button>
                         ) : (
@@ -109,7 +109,7 @@ const PinnedGoal: FC<PinnedGoalProps> = ({ disabled, threadId }) => {
                                 disabled={disabled}
                                 variant="outline"
                             >
-                                <Pin aria-hidden="true" className="size-3 shrink-0" />
+                                <PushPinIcon aria-hidden="true" className="size-3 shrink-0" />
                                 <span className="@max-[36rem]/strip:sr-only">{t`Pin goal`}</span>
                             </Button>
                         )
@@ -148,7 +148,7 @@ const PinnedGoal: FC<PinnedGoalProps> = ({ disabled, threadId }) => {
                     }}
                     variant="outline"
                 >
-                    <X aria-hidden="true" className="size-3" />
+                    <XIcon aria-hidden="true" className="size-3" />
                 </Button>
             )}
             {failed && (

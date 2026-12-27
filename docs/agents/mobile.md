@@ -123,6 +123,18 @@ change, one write after another from the store as it is by then, and never drops
 - **The diff** (`diff-screen.tsx`, `file-diff.ts`) — a `FlatList` row per line, wrapped, over the rules shared with the web (`patch-lines`, `diff-comments` in client-runtime). A line over 2,000
   characters is cut and says by how many. A row's accessibility label says added, removed or neither with the line's number. The screen sets every colour itself, for light and dark.
 
+## COMMENTS ON AN AGENT'S DIFF
+
+- **Choosing** (`src/chat/agent-changes/selection.ts`, `diff-footer.tsx`) — a press on a line chooses it, a press on another one chooses up to it from the first; a line of another hunk starts anew. Each
+  line is a button, so VoiceOver's double tap does the same, and the bar under the diff says what is chosen and moves the end line by line with controls of 44 pt. There is no gesture without a button.
+- **The draft** (`diff-comments-store.ts`) — one a chat, in memory: up to 30 comments and the one box being written. Leaving the screen or the chat keeps both. Words in the box are never replaced: starting
+  another comment opens the unfinished one and says so; only Cancel drops it. It goes at sign-out, and with a chat that is refused, which it hears from `returnedPrompts` whatever screen learned of it.
+- **Sending** (`comments-draft.tsx`, above the message box) — the message is `composeDiffComments` of client-runtime, the web's own; a test on each side pins the same text. It goes through the chat's `send` as
+  `isComments`, so the message box stays as it is, and a failed one is a returned prompt. Pressed again unchanged it is a resend under the same `clientMessageId`. The draft loses exactly the comments of a message when
+  its start is answered (`accepted`), also when the returned prompt was resent instead. A comment that holds a secret blocks the send and is named. A message that did not go out is never
+  written to the phone (`memoryOnly: "review"`), and one made of an earlier state of the draft goes when a changed draft is sent.
+- **Not on the phone:** a review that was sent is shown as the plain message; changing it, and what changed since, are the web's.
+
 ## RECEIVING A SHARE
 
 - **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`) — expo-sharing's config plugin adds the iOS share extension and the

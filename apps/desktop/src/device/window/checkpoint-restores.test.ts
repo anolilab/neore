@@ -28,6 +28,14 @@ describe("the rows under a folder's checkpoints for a restore the app stopped in
         expect(row?.actions.map((action) => action.action)).toEqual(["finish"]);
     });
 
+    it("offers only Remove it for a record that cannot be read, and names its file", () => {
+        const [row] = restoreRows([{ file: "/data/checkpoints/f1/restore-00000000000000ff.json", restoreId: "00000000000000ff", undoable: false }], none);
+
+        expect(row?.actions.map((action) => [action.action, action.text])).toEqual([["remove", "Remove it"]]);
+        expect(row?.label).toContain("restore-00000000000000ff.json");
+        expect(row?.label).toContain("cannot be read");
+    });
+
     it("names a worktree's restore by its branch and carries its id, and a path nowhere", () => {
         const rows = restoreRows(
             [

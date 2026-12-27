@@ -1125,6 +1125,14 @@ msgstr "{computer} の {folderLabel} の {agentLabel}"
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} の {agentLabel}"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of memory."
+msgstr "「<0>{chat}</0>」の {agentName} がメモリを {amount} 使用しています。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of the processor."
+msgstr "「<0>{chat}</0>」の {agentName} がプロセッサの {amount} を使用しています。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed in on {computerName}. Your next message starts it."
 msgstr "{agentName} は {computerName} でサインイン済みです。次のメッセージで起動します。"
@@ -2081,6 +2089,7 @@ msgid "{names} could not be added to the comparison."
 msgstr "{names} を比較に追加できませんでした。"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}、他 {more} 件"
 
@@ -25439,6 +25448,7 @@ msgstr "ロック済み"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -29160,6 +29170,10 @@ msgstr "レンズが選択されていません"
 #: src/features/develop/components/files-tab.tsx
 msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "変更された行はありません。ファイルが空か、名前が変更されただけです。"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgstr "サーバーの名前またはアドレスが変わったため、常に許可ではなくなりました: {tools}。タスクとトリガーは、確認が必要なツールなしで実行されます。「ツールの権限」でもう一度許可してください。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"
@@ -41705,6 +41719,7 @@ msgstr "株式"
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -43814,6 +43829,10 @@ msgstr "そのコンピューターでエージェントを起動できません
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "エージェントはサインインを完了できませんでした。エージェント自身のメッセージはコンピューターにあります。"
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "エージェントはこのメッセージへの対応を断りました。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "エージェントは変更を受け入れませんでした"
@@ -43838,6 +43857,10 @@ msgstr "エージェントは起動しませんでした。次のメッセージ
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "エージェントはその選択肢を提示していません"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "エージェントは回答せずにターンを終了しました。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43956,6 +43979,14 @@ msgstr "エージェントは、このチャットの要約を添えて新しい
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "エージェントは、その後のターンを含め会話全体を引き続き覚えています。次のメッセージで、ファイルが復元されたことが伝えられます。"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "エージェントは 1 件のメッセージで実行できるステップの上限で停止しました。続けるにはメッセージを送ってください。"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "エージェントは出力の上限で停止したため、回答が途中で切れている可能性があります。"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
@@ -46188,8 +46219,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "これらのコメントは以前のレビューを置き換えます。それより後のやり取りはチャットから消えますが、エージェントは引き続き覚えています。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-msgstr "これらのツールは、表示されている時刻まで確認なしで実行されます。次のメッセージから再び確認を求めるには、許可を取り消してください。"
+#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+#~ msgstr "これらのツールは、表示されている時刻まで確認なしで実行されます。次のメッセージから再び確認を求めるには、許可を取り消してください。"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
+msgstr "これらのツールは、表示されている時刻まで確認なしで実行されます。次のメッセージから再び確認を求めるには、許可を取り消してください。同じ名前の他のサーバーでのこのツールの許可も終了します。"
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
@@ -49555,6 +49590,7 @@ msgstr "無題"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx

@@ -22,8 +22,19 @@ import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Switch } from "@neore/ui/components/switch";
 import { Textarea } from "@neore/ui/components/textarea";
+import {
+    ArrowsClockwiseIcon,
+    CheckCircleIcon,
+    CircleNotchIcon,
+    CloudIcon,
+    PencilSimpleIcon,
+    PlugChargingIcon,
+    PlusIcon,
+    TrashIcon,
+    WarningIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Cloud, Loader2, Pencil, PlugZap, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -380,7 +391,7 @@ const NativeProvidersSettings: FC = () => {
                 actionLabel={
                     form ? undefined : (
                         <>
-                            <Plus aria-hidden="true" className="mr-1 size-4" />
+                            <PlusIcon aria-hidden="true" className="mr-1 size-4" />
                             {t`Add Provider`}
                         </>
                     )
@@ -401,7 +412,7 @@ const NativeProvidersSettings: FC = () => {
                                 <div className="flex items-start justify-between gap-4">
                                     <div className="min-w-0 flex-1">
                                         <div className="flex flex-wrap items-center gap-2">
-                                            <Cloud aria-hidden="true" className="text-muted-foreground size-4" />
+                                            <CloudIcon aria-hidden="true" className="text-muted-foreground size-4" />
                                             <span className="text-sm font-medium">{provider.name}</span>
                                             <Badge className="text-xs" variant="outline">
                                                 {labels[provider.type]}
@@ -430,10 +441,10 @@ const NativeProvidersSettings: FC = () => {
                                             size="sm"
                                             variant="ghost"
                                         >
-                                            <Pencil aria-hidden="true" className="size-4" />
+                                            <PencilSimpleIcon aria-hidden="true" className="size-4" />
                                         </Button>
                                         <Button aria-label={t`Remove ${provider.name}`} onClick={() => setDeleting(provider)} size="sm" variant="ghost">
-                                            <Trash2 aria-hidden="true" className="text-destructive size-4" />
+                                            <TrashIcon aria-hidden="true" className="text-destructive size-4" />
                                         </Button>
                                     </div>
                                 </div>
@@ -457,7 +468,7 @@ const NativeProvidersSettings: FC = () => {
                                 {form.id ? t`Edit Provider` : t`Add Provider`}
                             </Heading>
                             <Button aria-label={t`Close`} onClick={closeForm} size="sm" type="button" variant="ghost">
-                                <X aria-hidden="true" className="size-4" />
+                                <XIcon aria-hidden="true" className="size-4" />
                             </Button>
                         </div>
 
@@ -635,9 +646,9 @@ const NativeProvidersSettings: FC = () => {
                                 {canFetchModels && (
                                     <Button disabled={isProbing} onClick={() => runProbe(true)} size="sm" type="button" variant="outline">
                                         {isProbing ? (
-                                            <Loader2 aria-hidden="true" className="mr-1 size-4 animate-spin" />
+                                            <CircleNotchIcon aria-hidden="true" className="mr-1 size-4 animate-spin" />
                                         ) : (
-                                            <RefreshCw aria-hidden="true" className="mr-1 size-4" />
+                                            <ArrowsClockwiseIcon aria-hidden="true" className="mr-1 size-4" />
                                         )}
                                         {t`Fetch models`}
                                     </Button>
@@ -680,7 +691,7 @@ const NativeProvidersSettings: FC = () => {
                         <div aria-live="polite" role="status">
                             {probeState.status === "ok" && (
                                 <p className="flex items-center gap-2 text-xs text-green-700 dark:text-green-400">
-                                    <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                                    <CheckCircleIcon aria-hidden="true" className="size-3.5" />
                                     {canFetchModels
                                         ? t`Connected — ${probeState.modelCount} models listed (${probeState.latencyMs}ms)`
                                         : t`Connected (${probeState.latencyMs}ms)`}
@@ -688,7 +699,7 @@ const NativeProvidersSettings: FC = () => {
                             )}
                             {probeState.status === "error" && (
                                 <p className="text-destructive flex items-center gap-2 text-xs">
-                                    <AlertTriangle aria-hidden="true" className="size-3.5" />
+                                    <WarningIcon aria-hidden="true" className="size-3.5" />
                                     {probeState.error}
                                 </p>
                             )}
@@ -697,7 +708,7 @@ const NativeProvidersSettings: FC = () => {
                         <div className="flex flex-wrap items-center justify-end gap-2">
                             {canTest && (
                                 <Button disabled={isProbing} onClick={() => runProbe(false)} size="sm" type="button" variant="outline">
-                                    <PlugZap aria-hidden="true" className="mr-1 size-4" />
+                                    <PlugChargingIcon aria-hidden="true" className="mr-1 size-4" />
                                     {t`Test connection`}
                                 </Button>
                             )}

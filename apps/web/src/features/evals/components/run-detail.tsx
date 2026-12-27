@@ -7,9 +7,9 @@ import { Button } from "@neore/ui/components/button";
 import { Progress } from "@neore/ui/components/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
 import { formatDateTime, formatFixed, formatNumber } from "@neore/ui/utils/locale-format";
+import { CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -243,7 +243,7 @@ const RunDetail = ({ onDeleted, rag, runId }: RunDetailProps) => {
                                                 size="icon"
                                                 variant="ghost"
                                             >
-                                                {isOpen ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+                                                {isOpen ? <CaretDownIcon aria-hidden /> : <CaretRightIcon aria-hidden />}
                                             </Button>
                                         </TableCell>
                                         <TableCell className="tabular-nums">{result.index + 1}</TableCell>

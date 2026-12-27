@@ -7,8 +7,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { DevicesIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { MonitorSmartphoneIcon } from "lucide-react";
 import type { FC } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
@@ -62,7 +62,7 @@ const HandoffAction: FC<{ threadId: string }> = ({ threadId }) => {
                     ref={triggerRef}
                     variant="ghost"
                 >
-                    <MonitorSmartphoneIcon aria-hidden="true" className="size-4" />
+                    <DevicesIcon aria-hidden="true" className="size-4" />
                     {t`Continue on another computer…`}
                 </Button>
             )}

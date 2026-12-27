@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Sheet, SheetContent } from "@neore/ui/components/sheet";
 import cn from "@neore/ui/utils/cn";
+import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import { useLocation, useParams } from "@tanstack/react-router";
-import { PanelLeft } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { createContext, use, useCallback, useMemo, useRef, useState } from "react";
 import { useMediaMatch } from "rooks";
@@ -49,7 +49,7 @@ export const PagesSidebarToggle: FC<{ className?: string }> = ({ className }) =>
             size="icon-sm"
             variant="ghost"
         >
-            <PanelLeft aria-hidden="true" />
+            <SidebarSimpleIcon aria-hidden="true" />
         </Button>
     );
 };

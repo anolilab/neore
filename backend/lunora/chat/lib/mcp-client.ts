@@ -7,14 +7,15 @@ import type { jsonSchemaValidator, JsonSchemaValidatorResult } from "@modelconte
 import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
 import type { MCPServerConfig } from "./mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./mcp-tools";
+import { mcpFetch } from "./mcp-transport";
 
 const CONNECT_TIMEOUT_MS = 10_000;
 
 export const OPERATION_TIMEOUT_MS = 25_000;
 
 /**
- * Takes a tool's answer as it is. The client's own checker makes code from a tool's output schema, which a Worker does not run, so every server with one
- * would fail; and nothing here reads an answer by its schema, so a server's slow pattern or a small mismatch must not cost a call that already ran.
+ * Makes no checker for a tool's answers. The client makes one from each output schema as it lists the tools, and its own makes code, which a Worker
+ * does not run, so the list of every server with such a tool would fail. Nothing here reads an answer by its schema ({@link callServerTool}).
  */
 const NO_OUTPUT_CHECK: jsonSchemaValidator = {
     getValidator<T>() {
@@ -38,6 +39,7 @@ const createSDKClient = async (config: MCPServerConfig) => {
 
     const headers = headersToRecord(config.headers);
     const url = new URL(config.url);
+    const options = { fetch: mcpFetch, ...(headers && { requestInit: { headers } }) };
 
     // Dynamic imports keep bundle size down and isolate Node-specific code
     const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
@@ -47,11 +49,11 @@ const createSDKClient = async (config: MCPServerConfig) => {
     if (config.protocol === "sse") {
         const { SSEClientTransport } = await import("@modelcontextprotocol/sdk/client/sse.js");
 
-        transport = new SSEClientTransport(url, headers ? { requestInit: { headers } } : undefined);
+        transport = new SSEClientTransport(url, options);
     } else {
         const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
 
-        transport = new StreamableHTTPClientTransport(url, headers ? { requestInit: { headers } } : undefined);
+        transport = new StreamableHTTPClientTransport(url, options);
     }
 
     const client = new Client({ name: "anole-chat-mcp-proxy", version: "1.0.0" }, { jsonSchemaValidator: NO_OUTPUT_CHECK });
@@ -131,4 +133,14 @@ export const readListedTool = async (client: SDKClient, toolName: string): Promi
     }
 
     return undefined;
+};
+
+/**
+ * Calls a tool and returns the server's answer as it is. Not the client's own `callTool`: once the tools were listed, that one refuses an answer
+ * without the structured content the tool's output schema promises, after the tool has run, and the caller would try a write again.
+ */
+export const callServerTool = async (client: SDKClient, params: { arguments: Record<string, unknown>; name: string }, options?: { timeout?: number }) => {
+    const { CallToolResultSchema } = await import("@modelcontextprotocol/sdk/types.js");
+
+    return await client.request({ method: "tools/call", params }, CallToolResultSchema, options);
 };

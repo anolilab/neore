@@ -2,7 +2,7 @@
 
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { ComponentProps, ReactNode } from "react";
 
 import type { SettingsCardClassNames } from "./settings-card";
@@ -29,7 +29,7 @@ const SettingsActionButton = ({ actionLabel, classNames, disabled, isSubmitting 
         variant={variant}
         {...properties}
     >
-        {isSubmitting && <Loader2 className="animate-spin" />}
+        {isSubmitting && <CircleNotchIcon className="animate-spin" />}
         {actionLabel}
     </Button>
 );

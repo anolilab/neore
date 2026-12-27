@@ -11,8 +11,8 @@ import type { Id } from "@neore/backend/dataModel";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { toolImageSource } from "@neore/chat-ui/utils/tool-image-source";
 import { Button } from "@neore/ui/components/button";
+import { ShieldWarningIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShieldAlert } from "lucide-react";
 import type { FC, FocusEvent } from "react";
 import { use, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
@@ -486,7 +486,7 @@ const HumanCheckCardBody: FC<HumanCheckCardProps> = ({ liveViewHere = true, part
             className="mb-4 overflow-hidden rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40"
         >
             <div className="flex flex-wrap items-start gap-2 px-3 py-2">
-                <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                <ShieldWarningIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
                 <div className="min-w-0 flex-1">
                     <h3
                         className={`text-sm font-medium text-amber-900 dark:text-amber-200 ${MOVED_FOCUS}`}

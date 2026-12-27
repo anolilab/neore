@@ -8,8 +8,8 @@ import { Heading } from "@neore/ui/components/heading";
 import { Input } from "@neore/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Textarea } from "@neore/ui/components/textarea";
+import { PencilSimpleIcon, SparkleIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Pencil, Sparkles, Trash2 } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -218,7 +218,7 @@ const SystemPromptPresetSettings: FC = () => {
             <SettingsRow
                 control={
                     <Button onClick={() => setOptimizerTargetField(mode)} size="sm" type="button" variant="outline">
-                        <Sparkles aria-hidden="true" className="mr-1.5 size-3.5" />
+                        <SparkleIcon aria-hidden="true" className="mr-1.5 size-3.5" />
                         {t`Optimize`}
                     </Button>
                 }
@@ -289,10 +289,10 @@ const SystemPromptPresetSettings: FC = () => {
                             control={
                                 <div className="flex gap-1">
                                     <Button aria-label={t`Edit preset`} onClick={() => handleStartEdit(preset)} size="sm" variant="ghost">
-                                        <Pencil aria-hidden="true" className="size-4" />
+                                        <PencilSimpleIcon aria-hidden="true" className="size-4" />
                                     </Button>
                                     <Button aria-label={t`Delete preset`} onClick={() => setConfirmDeleteId(preset._id)} size="sm" variant="ghost">
-                                        <Trash2 aria-hidden="true" className="size-4" />
+                                        <TrashIcon aria-hidden="true" className="size-4" />
                                     </Button>
                                 </div>
                             }

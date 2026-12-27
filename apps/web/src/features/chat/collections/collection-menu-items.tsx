@@ -10,7 +10,7 @@ import {
     DropdownMenuSubTrigger,
 } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
-import { AlarmClock, AlarmClockOff, Archive, Palette, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { AlarmIcon, ArchiveIcon, BellSlashIcon, PaletteIcon, PencilSimpleIcon, PushPinIcon, PushPinSlashIcon, TrashIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useThreadTagColorLabels } from "@/features/chat/tags/thread-tag-color-picker";
@@ -53,12 +53,12 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, hasSnoo
     return (
         <>
             <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "edit" })}>
-                <Pencil aria-hidden="true" />
+                <PencilSimpleIcon aria-hidden="true" />
                 {t`Name and icon`}
             </DropdownMenuItem>
             <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                    <Palette aria-hidden="true" />
+                    <PaletteIcon aria-hidden="true" />
                     {t`Color`}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
@@ -75,13 +75,13 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, hasSnoo
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuItem onClick={() => update({ pinned: !isPinned })}>
-                {isPinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+                {isPinned ? <PushPinSlashIcon aria-hidden="true" /> : <PushPinIcon aria-hidden="true" />}
                 {isPinned ? t`Unpin` : t`Pin`}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuSub>
                 <DropdownMenuSubTrigger disabled={shown === 0}>
-                    <AlarmClock aria-hidden="true" />
+                    <AlarmIcon aria-hidden="true" />
                     {t`Snooze all`}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
@@ -100,17 +100,17 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, hasSnoo
                         void actions.unsnoozeAll(collection.id);
                     }}
                 >
-                    <AlarmClockOff aria-hidden="true" />
+                    <BellSlashIcon aria-hidden="true" />
                     {t`Unsnooze all`}
                 </DropdownMenuItem>
             )}
             <DropdownMenuItem disabled={shown === 0} onClick={() => open({ collectionId: collection.id, kind: "archive" })}>
-                <Archive aria-hidden="true" />
+                <ArchiveIcon aria-hidden="true" />
                 {t`Archive all`}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "delete" })} variant="destructive">
-                <Trash2 aria-hidden="true" />
+                <TrashIcon aria-hidden="true" />
                 {t`Delete collection`}
             </DropdownMenuItem>
         </>

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "typescript",
+  "hidden": [
+    "test/hidden-suppress.test.ts"
+  ],
+  "required": [
+    "hidden: a destination remembers 1000 texts and forgets the one written longest ago",
+    "hidden: a destination's own value wins over the top-level one, and 0 turns it off",
+    "hidden: a file destination buffers only what was written",
+    "hidden: a file destination flushes the closing lines with the rest",
+    "hidden: a negative value is a configuration error that names the key",
+    "hidden: a repeat inside the window is left out, one after it is written",
+    "hidden: close writes the pending counts, in the order the texts were last written",
+    "hidden: delivered counts what was written, a suppressed line is not unmatched",
+    "hidden: every destination decides for itself",
+    "hidden: nothing is added at close when nothing was left out",
+    "hidden: texts are compared as rendered, exactly, and a different text is its own",
+    "hidden: the documents and the sample show the setting",
+    "hidden: the environment reaches the program",
+    "hidden: the environment sets the top-level value and may set it to 0",
+    "hidden: the note counts the repeats since the last write and starts again from zero",
+    "hidden: the other two variables still need a positive number",
+    "hidden: the program prints the statistics with suppressed, and the help names the setting",
+    "hidden: the program says on the error output how many lines were left out",
+    "hidden: the statistics have suppressed, at 0, once a destination can suppress",
+    "hidden: the statistics look as they always did when nothing suppresses",
+    "hidden: the top-level value is the default of every kind of destination",
+    "hidden: the window starts at a write, not at a repeat that was left out"
+  ],
+  "minPassed": 57,
+  "testPaths": [
+    "test/*.test.ts"
+  ]
+}

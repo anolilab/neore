@@ -11,7 +11,7 @@ import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
-import { MessageSquarePlus } from "lucide-react";
+import { ChatCircleDotsIcon } from "@phosphor-icons/react";
 import type { RefObject } from "react";
 import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -146,7 +146,7 @@ const LineCommentButton = ({
             ref={buttonRef}
             type="button"
         >
-            <MessageSquarePlus aria-hidden className="size-3.5" />
+            <ChatCircleDotsIcon aria-hidden className="size-3.5" />
         </button>
     );
 };

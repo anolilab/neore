@@ -2,26 +2,26 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { GatewayModel } from "@neore/ai/models";
+import {
+    ArrowLineUpIcon,
+    ArrowsOutIcon,
+    ArrowsOutSimpleIcon,
+    BookmarkIcon,
+    CaretDownIcon,
+    CheckIcon,
+    DownloadSimpleIcon,
+    EraserIcon,
+    ImageSquareIcon,
+    LinkBreakIcon,
+    LockIcon,
+    LockOpenIcon,
+    MagicWandIcon,
+    ScissorsIcon,
+} from "@phosphor-icons/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
 import cn from "@ui/utils/cn";
 import { NodeToolbar, Position } from "@xyflow/react";
-import {
-    ArrowUpToLine,
-    Bookmark,
-    Check,
-    ChevronDown,
-    Download,
-    Eraser,
-    Expand,
-    ImageUp,
-    Lock,
-    LockOpen,
-    Maximize2,
-    Scissors,
-    Unlink2,
-    Wand2,
-} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { nanoid } from "nanoid";
 import type { ChangeEvent } from "react";
@@ -98,11 +98,11 @@ interface ToolOption {
 }
 
 const IMAGE_TOOLS: (ToolOption & { nodeType: WorkflowNodeType })[] = [
-    { description: msg`Enhance resolution`, icon: ArrowUpToLine, label: msg`Upscale`, nodeType: "upscale" },
-    { description: msg`Edit specific regions`, icon: Eraser, label: msg`Inpaint`, nodeType: "inpaint" },
-    { description: msg`Expand canvas`, icon: Expand, label: msg`Outpaint`, nodeType: "outpaint" },
-    { description: msg`Extract subject`, icon: Scissors, label: msg`Remove BG`, nodeType: "background-removal" },
-    { description: msg`Transform with AI`, icon: Wand2, label: msg`Img2Img`, nodeType: "img2img" },
+    { description: msg`Enhance resolution`, icon: ArrowLineUpIcon, label: msg`Upscale`, nodeType: "upscale" },
+    { description: msg`Edit specific regions`, icon: EraserIcon, label: msg`Inpaint`, nodeType: "inpaint" },
+    { description: msg`Expand canvas`, icon: ArrowsOutIcon, label: msg`Outpaint`, nodeType: "outpaint" },
+    { description: msg`Extract subject`, icon: ScissorsIcon, label: msg`Remove BG`, nodeType: "background-removal" },
+    { description: msg`Transform with AI`, icon: MagicWandIcon, label: msg`Img2Img`, nodeType: "img2img" },
 ];
 
 const NODE_TOOLS: Partial<Record<WorkflowNodeType, (ToolOption & { nodeType: WorkflowNodeType })[]>> = {
@@ -376,7 +376,7 @@ const NodeTopToolbar = ({ data, nodeId, nodeType, selected = false }: NodeTopToo
                                                 type="button"
                                             >
                                                 {currentModelLabel}
-                                                <ChevronDown className="text-muted-foreground size-3" />
+                                                <CaretDownIcon className="text-muted-foreground size-3" />
                                             </button>
                                         }
                                     />
@@ -389,7 +389,7 @@ const NodeTopToolbar = ({ data, nodeId, nodeType, selected = false }: NodeTopToo
                                             >
                                                 {opt.label}
                                                 {opt.isPremium && <ProBadge />}
-                                                {currentModel === opt.value && <Check aria-hidden="true" className="ms-auto size-3" />}
+                                                {currentModel === opt.value && <CheckIcon aria-hidden="true" className="ms-auto size-3" />}
                                             </DropdownMenuItem>
                                         ))}
                                     </DropdownMenuContent>
@@ -406,7 +406,7 @@ const NodeTopToolbar = ({ data, nodeId, nodeType, selected = false }: NodeTopToo
                                                 type="button"
                                             >
                                                 {currentAspectRatio ?? "1:1"}
-                                                <ChevronDown className="text-muted-foreground size-3" />
+                                                <CaretDownIcon className="text-muted-foreground size-3" />
                                             </button>
                                         }
                                     />
@@ -418,7 +418,7 @@ const NodeTopToolbar = ({ data, nodeId, nodeType, selected = false }: NodeTopToo
                                                 onClick={() => handleAspectRatioChange(ar.value)}
                                             >
                                                 {ar.label}
-                                                {currentAspectRatio === ar.value && <Check aria-hidden="true" className="ms-auto size-3" />}
+                                                {currentAspectRatio === ar.value && <CheckIcon aria-hidden="true" className="ms-auto size-3" />}
                                             </DropdownMenuItem>
                                         ))}
                                     </DropdownMenuContent>
@@ -460,9 +460,9 @@ const NodeTopToolbar = ({ data, nodeId, nodeType, selected = false }: NodeTopToo
                                                 className="text-foreground hover:bg-muted/60 flex h-8 items-center gap-1.5 rounded-xl px-2 text-xs font-medium transition-colors"
                                                 type="button"
                                             >
-                                                <Wand2 className="text-muted-foreground size-3.5" />
+                                                <MagicWandIcon className="text-muted-foreground size-3.5" />
                                                 <Trans>Tools</Trans>
-                                                <ChevronDown className="text-muted-foreground size-3" />
+                                                <CaretDownIcon className="text-muted-foreground size-3" />
                                             </button>
                                         }
                                     />
@@ -519,7 +519,7 @@ const NodeTopToolbar = ({ data, nodeId, nodeType, selected = false }: NodeTopToo
                             {isMediaNode && (
                                 <>
                                     <input accept="image/*,video/*" className="hidden" onChange={handleFileChange} ref={fileInputRef} type="file" />
-                                    <IconButton icon={ImageUp} label={t`Upload image / video`} onClick={handleUploadClick} />
+                                    <IconButton icon={ImageSquareIcon} label={t`Upload image / video`} onClick={handleUploadClick} />
                                 </>
                             )}
 
@@ -530,7 +530,7 @@ const NodeTopToolbar = ({ data, nodeId, nodeType, selected = false }: NodeTopToo
                             {nodeParentId && (
                                 <>
                                     <IconButton
-                                        icon={Unlink2}
+                                        icon={LinkBreakIcon}
                                         label={t`Detach from group`}
                                         onClick={(e) => {
                                             e.stopPropagation();
@@ -544,7 +544,7 @@ const NodeTopToolbar = ({ data, nodeId, nodeType, selected = false }: NodeTopToo
                             {/* Lock */}
                             <IconButton
                                 active={isLocked}
-                                icon={isLocked ? Lock : LockOpen}
+                                icon={isLocked ? LockIcon : LockOpenIcon}
                                 label={isLocked ? t`Unlock node` : t`Lock node`}
                                 onClick={handleToggleLock}
                             />
@@ -552,7 +552,7 @@ const NodeTopToolbar = ({ data, nodeId, nodeType, selected = false }: NodeTopToo
                             {/* Bookmark */}
                             <IconButton
                                 active={Boolean((data as WorkflowNodeData & { bookmarked?: boolean }).bookmarked)}
-                                icon={Bookmark}
+                                icon={BookmarkIcon}
                                 label={(data as WorkflowNodeData & { bookmarked?: boolean }).bookmarked ? t`Remove bookmark` : t`Bookmark node`}
                                 onClick={(e) => {
                                     e.stopPropagation();
@@ -565,12 +565,12 @@ const NodeTopToolbar = ({ data, nodeId, nodeType, selected = false }: NodeTopToo
                             <ToolbarSeparator />
 
                             {/* Download */}
-                            <IconButton icon={Download} label={t`Download content`} onClick={handleDownload} />
+                            <IconButton icon={DownloadSimpleIcon} label={t`Download content`} onClick={handleDownload} />
 
                             <ToolbarSeparator />
 
                             {/* Expand */}
-                            <IconButton icon={Maximize2} label={t`Expand to fullscreen`} onClick={handleExpand} />
+                            <IconButton icon={ArrowsOutSimpleIcon} label={t`Expand to fullscreen`} onClick={handleExpand} />
                         </motion.div>
                     )}
                 </AnimatePresence>

@@ -32,6 +32,7 @@ const preview = (prompt: string): string => {
 /** Why an item goes when the app is closed, unlike the others. */
 const MEMORY_ONLY: Record<NonNullable<ReturnedPrompt["memoryOnly"]> | "not_kept", string> = {
     not_kept: "It could not be saved on this phone: it is gone when the app is closed.",
+    review: "It quotes files on your computer, so it is not saved on this phone: it is gone when the app is closed.",
     secret: "It holds a secret, so it is not saved on this phone: it is gone when the app is closed.",
     too_long: "It is too long to be saved on this phone: it is gone when the app is closed.",
 };

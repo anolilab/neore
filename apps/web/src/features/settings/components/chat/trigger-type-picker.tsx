@@ -3,7 +3,7 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { Calendar, Globe, Zap } from "lucide-react";
+import { CalendarBlankIcon, GlobeIcon, LightningIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 /** The types a user can create. */
@@ -40,9 +40,9 @@ const TriggerTypePicker: FC<TriggerTypePickerProps> = ({ disabled = false, onSel
                     onClick={() => onSelect(type)}
                     type="button"
                 >
-                    {type === "schedule" && <Calendar aria-hidden="true" className="size-4" />}
-                    {type === "webhook" && <Globe aria-hidden="true" className="size-4" />}
-                    {type === "event" && <Zap aria-hidden="true" className="size-4" />}
+                    {type === "schedule" && <CalendarBlankIcon aria-hidden="true" className="size-4" />}
+                    {type === "webhook" && <GlobeIcon aria-hidden="true" className="size-4" />}
+                    {type === "event" && <LightningIcon aria-hidden="true" className="size-4" />}
                     {i18n._(TRIGGER_TYPE_LABELS[type])}
                 </button>
             ))}

@@ -1,11 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { DEFAULT_ANSWER_HOURS, MAX_ANSWER_HOURS } from "@neore/backend/workflow/wait-shape";
+import { ChatCircleDotsIcon } from "@phosphor-icons/react";
 import { Input } from "@ui/components/input";
 import { Label } from "@ui/components/label";
 import { Switch } from "@ui/components/switch";
 import { Textarea } from "@ui/components/textarea";
 import type { Node, NodeProps } from "@xyflow/react";
-import { MessageCircleQuestion } from "lucide-react";
 import { memo } from "react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
@@ -26,7 +26,7 @@ const AskNodeComponent = (props: NodeProps<Node<AskNodeData>>) => {
         <BaseNode
             {...props}
             color={config.color}
-            icon={<MessageCircleQuestion className="size-4" />}
+            icon={<ChatCircleDotsIcon className="size-4" />}
             inputs={config.handles.inputs}
             outputs={config.handles.outputs}
         >

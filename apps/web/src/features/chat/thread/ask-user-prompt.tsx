@@ -30,8 +30,8 @@ import type { Id } from "@neore/backend/dataModel";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { Button } from "@neore/ui/components/button";
 import { Textarea } from "@neore/ui/components/textarea";
+import { ChatCircleDotsIcon, PaperclipIcon, PaperPlaneTiltIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { MessageCircleQuestion, Paperclip, Send, X } from "lucide-react";
 import type { FC, FormEvent, KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 
@@ -278,7 +278,7 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
     return (
         <RequestCard isAnswered={submitted !== null} isOpen={isOwner && part.state === "approval-requested"} labelledBy={headingId} ref={groupRef}>
             <div className="flex items-start gap-2">
-                <MessageCircleQuestion aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
+                <ChatCircleDotsIcon aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                     {/* A question's own text is the heading, so a sub-agent's name goes above it. */}
                     {asker !== undefined && question && <p className="text-muted-foreground text-xs">{heading}</p>}
@@ -364,7 +364,7 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
                                         onClick={() => removeFile(file)}
                                         type="button"
                                     >
-                                        <X aria-hidden="true" className="size-3" />
+                                        <XIcon aria-hidden="true" className="size-3" />
                                     </button>
                                 </li>
                             ))}
@@ -407,7 +407,7 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
                                     type="button"
                                     variant="ghost"
                                 >
-                                    <Paperclip aria-hidden="true" />
+                                    <PaperclipIcon aria-hidden="true" />
                                     {uploading ? t`Attaching…` : t`Attach file`}
                                 </Button>
                             </>
@@ -419,11 +419,11 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
                             size="sm"
                             type="submit"
                         >
-                            <Send aria-hidden="true" />
+                            <PaperPlaneTiltIcon aria-hidden="true" />
                             {t`Send answer`}
                         </RequestButton>
                         <Button onClick={dismiss} size="sm" type="button" variant="ghost">
-                            <X aria-hidden="true" />
+                            <XIcon aria-hidden="true" />
                             {t`Dismiss`}
                         </Button>
                     </div>

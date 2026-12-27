@@ -7,8 +7,18 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import type { MergeState } from "@neore/backend/source-control/types";
 import { Button, buttonVariants } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import type { LucideIcon } from "lucide-react";
-import { CircleAlert, CircleCheck, CircleDashed, CircleHelp, CircleMinus, CircleX, Clock, ExternalLink, RefreshCw } from "lucide-react";
+import type { Icon } from "@phosphor-icons/react";
+import {
+    ArrowsClockwiseIcon,
+    ArrowSquareOutIcon,
+    CheckCircleIcon,
+    CircleDashedIcon,
+    ClockIcon,
+    MinusCircleIcon,
+    QuestionIcon,
+    WarningCircleIcon,
+    XCircleIcon,
+} from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { useId } from "react";
 
@@ -26,14 +36,14 @@ import { useRefreshReadiness } from "../lib/use-refresh-readiness";
 import { useReviewStanding, useReviewThreads } from "../lib/use-review";
 import MergePanel from "./merge-panel";
 
-const ICONS: Record<Standing, { className: string; icon: LucideIcon }> = {
-    attention: { className: "text-warning-foreground", icon: CircleAlert },
-    blocked: { className: "text-destructive", icon: CircleX },
-    loading: { className: "text-muted-foreground", icon: CircleDashed },
-    note: { className: "text-muted-foreground", icon: CircleMinus },
-    ready: { className: "text-success-foreground", icon: CircleCheck },
-    unread: { className: "text-muted-foreground", icon: CircleHelp },
-    waiting: { className: "text-warning-foreground", icon: Clock },
+const ICONS: Record<Standing, { className: string; icon: Icon }> = {
+    attention: { className: "text-warning-foreground", icon: WarningCircleIcon },
+    blocked: { className: "text-destructive", icon: XCircleIcon },
+    loading: { className: "text-muted-foreground", icon: CircleDashedIcon },
+    note: { className: "text-muted-foreground", icon: MinusCircleIcon },
+    ready: { className: "text-success-foreground", icon: CheckCircleIcon },
+    unread: { className: "text-muted-foreground", icon: QuestionIcon },
+    waiting: { className: "text-warning-foreground", icon: ClockIcon },
 };
 
 const StandingIcon = ({ standing }: { standing: Standing }) => {
@@ -259,7 +269,7 @@ const ReadinessCard = ({
                     {overallLabels[overall]}
                 </p>
                 <Button aria-label={t`Refresh`} disabled={isRefreshing} focusableWhenDisabled onClick={refresh} size="icon-sm" variant="ghost">
-                    <RefreshCw aria-hidden />
+                    <ArrowsClockwiseIcon aria-hidden />
                 </Button>
             </div>
             <ul aria-labelledby={titleId}>
@@ -277,7 +287,7 @@ const ReadinessCard = ({
                                 target="_blank"
                             >
                                 {baseRow === "blocked" ? t`Resolve on ${hostLabel}` : t`Open on ${hostLabel}`}
-                                <ExternalLink aria-hidden className="size-3" />
+                                <ArrowSquareOutIcon aria-hidden className="size-3" />
                             </a>
                         )
                     }

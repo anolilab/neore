@@ -6,7 +6,20 @@ import { Dialog, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
 import cn from "@neore/ui/utils/cn";
 import type { OnboardingError } from "@onboardjs/react";
 import { OnboardingErrorBoundary, OnboardingProvider, useOnboarding } from "@onboardjs/react";
-import { ArrowLeft, ArrowRight, BrainCircuit, Check, FileText, Image, Loader2, MessageSquare, Repeat, Search, Sparkles, Terminal } from "lucide-react";
+import {
+    ArrowLeftIcon,
+    ArrowRightIcon,
+    BrainIcon,
+    ChatCircleIcon,
+    CheckIcon,
+    CircleNotchIcon,
+    FileTextIcon,
+    ImageIcon,
+    MagnifyingGlassIcon,
+    RepeatIcon,
+    SparkleIcon,
+    TerminalIcon,
+} from "@phosphor-icons/react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -29,12 +42,12 @@ import SetupChecklist from "./setup-checklist";
 const CODE_CHECK_WAIT_MS = 1500;
 
 const STEP_ICONS: Record<NeoreOnboardingPayload["icon"], React.ReactNode> = {
-    "brain-circuit": <BrainCircuit aria-hidden="true" className="size-8" />,
-    "file-text": <FileText aria-hidden="true" className="size-8" />,
-    "message-square": <MessageSquare aria-hidden="true" className="size-8" />,
-    repeat: <Repeat aria-hidden="true" className="size-8" />,
-    sparkles: <Sparkles aria-hidden="true" className="size-8" />,
-    terminal: <Terminal aria-hidden="true" className="size-8" />,
+    "brain-circuit": <BrainIcon aria-hidden="true" className="size-8" />,
+    "file-text": <FileTextIcon aria-hidden="true" className="size-8" />,
+    "message-square": <ChatCircleIcon aria-hidden="true" className="size-8" />,
+    repeat: <RepeatIcon aria-hidden="true" className="size-8" />,
+    sparkles: <SparkleIcon aria-hidden="true" className="size-8" />,
+    terminal: <TerminalIcon aria-hidden="true" className="size-8" />,
 };
 
 const useStepTranslations = () => {
@@ -70,22 +83,22 @@ const usePromptTemplates = (): PromptTemplate[] => {
 
     return [
         {
-            icon: <MessageSquare aria-hidden="true" className="size-4" />,
+            icon: <ChatCircleIcon aria-hidden="true" className="size-4" />,
             label: t`Write something`,
             prompt: t`Help me write a professional email to introduce myself to a new team.`,
         },
         {
-            icon: <Image aria-hidden="true" className="size-4" />,
+            icon: <ImageIcon aria-hidden="true" className="size-4" />,
             label: t`Generate an image`,
             prompt: t`Generate an image of a cozy reading nook with warm lighting and plants.`,
         },
         {
-            icon: <Repeat aria-hidden="true" className="size-4" />,
+            icon: <RepeatIcon aria-hidden="true" className="size-4" />,
             label: t`Compare models`,
             prompt: t`Compare how different AI models explain quantum computing to a beginner.`,
         },
         {
-            icon: <Search aria-hidden="true" className="size-4" />,
+            icon: <MagnifyingGlassIcon aria-hidden="true" className="size-4" />,
             label: t`Research a topic`,
             prompt: t`Research the latest developments in renewable energy storage technology.`,
         },
@@ -131,13 +144,13 @@ const PathPicker: React.FC<{ onChange: (path: OnboardingPath) => void; value: On
     const options: { description: string; icon: React.ReactNode; id: OnboardingPath; label: string }[] = [
         {
             description: t`Talk to any model and make images and documents.`,
-            icon: <MessageSquare aria-hidden="true" className="size-4" />,
+            icon: <ChatCircleIcon aria-hidden="true" className="size-4" />,
             id: "chat",
             label: t`Chat`,
         },
         {
             description: t`Set up coding agents on your computers.`,
-            icon: <Terminal aria-hidden="true" className="size-4" />,
+            icon: <TerminalIcon aria-hidden="true" className="size-4" />,
             id: "code",
             label: t`Code`,
         },
@@ -353,7 +366,7 @@ const OnboardingContent = ({ codeEnabled, onComplete }: { codeEnabled: boolean |
                             initial={{ opacity: 0, scale: 0.5 }}
                             transition={{ duration: 0.3, ease: "easeOut" }}
                         >
-                            <Check aria-hidden="true" className="size-8" />
+                            <CheckIcon aria-hidden="true" className="size-8" />
                         </motion.div>
                         <motion.p
                             animate={{ opacity: 1 }}
@@ -379,7 +392,7 @@ const OnboardingContent = ({ codeEnabled, onComplete }: { codeEnabled: boolean |
                 <DialogPopup className="w-full max-w-md overflow-hidden" showCloseButton={false}>
                     <DialogTitle className="sr-only">{t`Loading onboarding`}</DialogTitle>
                     <div className="flex min-h-[300px] items-center justify-center">
-                        <Loader2 aria-hidden="true" className="text-muted-foreground size-6 animate-spin" />
+                        <CircleNotchIcon aria-hidden="true" className="text-muted-foreground size-6 animate-spin" />
                         <span className="sr-only">{t`Loading onboarding`}</span>
                     </div>
                 </DialogPopup>
@@ -503,14 +516,14 @@ const OnboardingContent = ({ codeEnabled, onComplete }: { codeEnabled: boolean |
                                         size="sm"
                                         variant="ghost"
                                     >
-                                        <ArrowLeft aria-hidden="true" className="mr-1 size-4" />
+                                        <ArrowLeftIcon aria-hidden="true" className="mr-1 size-4" />
                                         {t`Back`}
                                     </Button>
                                 )}
                                 {isFirstStep ? (
                                     <Button className="text-muted-foreground" onClick={handleSkip} size="sm" variant="ghost">
                                         {t`Skip tour`}
-                                        <ArrowRight aria-hidden="true" className="ml-1 size-4" />
+                                        <ArrowRightIcon aria-hidden="true" className="ml-1 size-4" />
                                     </Button>
                                 ) : (
                                     <Button className="text-muted-foreground" onClick={handleSkip} size="sm" variant="ghost">
@@ -525,9 +538,9 @@ const OnboardingContent = ({ codeEnabled, onComplete }: { codeEnabled: boolean |
                                 }}
                                 size="sm"
                             >
-                                {loading.isEngineProcessing ? <Loader2 aria-hidden="true" className="mr-1 size-4 animate-spin" /> : null}
+                                {loading.isEngineProcessing ? <CircleNotchIcon aria-hidden="true" className="mr-1 size-4 animate-spin" /> : null}
                                 {isLastStep ? finishLabel : t`Next`}
-                                {!isLastStep && <ArrowRight aria-hidden="true" className="ml-1 size-4" />}
+                                {!isLastStep && <ArrowRightIcon aria-hidden="true" className="ml-1 size-4" />}
                             </Button>
                         </div>
                     </div>

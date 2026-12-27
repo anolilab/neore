@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { EyeIcon, EyeOffIcon } from "lucide-react";
+import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 
@@ -39,7 +39,7 @@ const PasswordInput = ({ className, enableToggle, onChange, ...properties }: Com
                         type="button"
                         variant="ghost"
                     >
-                        {isVisible ? <EyeIcon /> : <EyeOffIcon />}
+                        {isVisible ? <EyeIcon /> : <EyeSlashIcon />}
                     </Button>
 
                     <style>

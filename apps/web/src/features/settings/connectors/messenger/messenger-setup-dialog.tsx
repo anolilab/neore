@@ -6,7 +6,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
 import { DialogAction } from "@neore/ui/components/dialog-action";
-import { AlertCircle } from "lucide-react";
+import { WarningCircleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import type { MessengerPlatformId } from "./messenger-platform-card";
@@ -147,7 +147,7 @@ const MessengerSetupDialog: FC<MessengerSetupDialogProps> = ({ isOpen, isPending
                     </ol>
 
                     <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
-                        <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                        <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                         <p>{i18n._(instructions.note)}</p>
                     </div>
                 </div>

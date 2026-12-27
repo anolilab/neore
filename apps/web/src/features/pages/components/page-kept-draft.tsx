@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Textarea } from "@neore/ui/components/textarea";
-import { Copy } from "lucide-react";
+import { CopyIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId } from "react";
 
@@ -36,7 +36,7 @@ const PageKeptDraft: FC<{ markdown: string; onDismiss: () => void }> = ({ markdo
                         size="icon-sm"
                         variant="ghost"
                     >
-                        <Copy aria-hidden="true" />
+                        <CopyIcon aria-hidden="true" />
                     </Button>
                     <Button onClick={onDismiss} size="sm" variant="ghost">
                         {t`Discard`}

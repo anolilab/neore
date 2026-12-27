@@ -2,7 +2,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { GitCommitHorizontal } from "lucide-react";
+import { GitCommitIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
@@ -33,7 +33,7 @@ const CommitButton: FC<{ threadId: string }> = ({ threadId }) => {
             size="sm"
             variant="ghost"
         >
-            <GitCommitHorizontal aria-hidden className="size-3.5" />
+            <GitCommitIcon aria-hidden className="size-3.5" />
             {/* The icon alone on a phone, where the label left the title no room; the button's name stays in `aria-label`. */}
             <span className="max-sm:sr-only">
                 <Trans>Commit</Trans>

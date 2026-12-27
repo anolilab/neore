@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Card } from "@neore/ui/components/card";
 import { Input } from "@neore/ui/components/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
-import { Search } from "lucide-react";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -46,7 +46,10 @@ const ConnectorsPage: FC = () => {
                 </p>
 
                 <div className="relative">
-                    <Search aria-hidden className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2" />
+                    <MagnifyingGlassIcon
+                        aria-hidden
+                        className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2"
+                    />
                     <Input
                         aria-label={t`Search connectors`}
                         className="pl-10"

@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
-import { CheckIcon, CopyIcon, DownloadIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 
@@ -85,7 +85,7 @@ const BackupCodesDialog = ({ backupCodes, classNames, onOpenChange, ...propertie
                         type="button"
                         variant="outline"
                     >
-                        <DownloadIcon className="h-4 w-4" />
+                        <DownloadSimpleIcon className="h-4 w-4" />
                         {t`Download`}
                     </Button>
 

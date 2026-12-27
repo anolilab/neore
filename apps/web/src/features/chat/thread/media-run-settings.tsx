@@ -14,7 +14,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/c
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Slider } from "@neore/ui/components/slider";
-import { VideoIcon } from "lucide-react";
+import { VideoCameraIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { CinemaStudioControls } from "@/features/chat/components/cinema-studio";
@@ -167,7 +167,7 @@ const MediaRunSettings: FC<MediaRunSettingsProps> = ({ imageAspectRatios, imageS
                     {/* Cinema Studio Controls */}
                     <Collapsible defaultOpen={false}>
                         <CollapsibleTrigger render={<Button className="w-full justify-start" type="button" variant="ghost" />}>
-                            <VideoIcon className="mr-2 h-4 w-4" />
+                            <VideoCameraIcon className="mr-2 h-4 w-4" />
                             {t`Professional Camera Controls`}
                         </CollapsibleTrigger>
                         <CollapsibleContent className="pt-4">
@@ -235,7 +235,7 @@ const MediaRunSettings: FC<MediaRunSettingsProps> = ({ imageAspectRatios, imageS
                     {/* Cinema Studio Controls */}
                     <Collapsible defaultOpen={false}>
                         <CollapsibleTrigger render={<Button className="w-full justify-start" type="button" variant="ghost" />}>
-                            <VideoIcon className="mr-2 h-4 w-4" />
+                            <VideoCameraIcon className="mr-2 h-4 w-4" />
                             {t`Professional Camera Controls`}
                         </CollapsibleTrigger>
                         <CollapsibleContent className="pt-4">

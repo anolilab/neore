@@ -5,8 +5,8 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { saveFromUrl } from "@neore/ui/utils/save-from-url";
+import { DownloadSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Download, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
@@ -72,7 +72,7 @@ const ItemActions = ({ fileName, fileType: _fileType, id }: Properties) => {
                 size="icon"
                 variant="outline"
             >
-                <Download aria-hidden="true" className="size-3.5" />
+                <DownloadSimpleIcon aria-hidden="true" className="size-3.5" />
             </Button>
 
             <Button
@@ -82,7 +82,7 @@ const ItemActions = ({ fileName, fileType: _fileType, id }: Properties) => {
                 size="icon"
                 variant="outline"
             >
-                <Trash2 aria-hidden="true" className="size-3.5" />
+                <TrashIcon aria-hidden="true" className="size-3.5" />
             </Button>
 
             <DeleteConfirmationDialog

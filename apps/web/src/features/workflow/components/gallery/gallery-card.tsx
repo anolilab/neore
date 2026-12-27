@@ -1,9 +1,9 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
+import { EyeIcon, FlowArrowIcon, GitForkIcon, SparkleIcon } from "@phosphor-icons/react";
 import { Badge } from "@ui/components/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@ui/components/card";
-import { Eye, GitFork, Sparkles, Workflow } from "lucide-react";
 
 import type { GalleryCategory, GalleryWorkflow } from "../../hooks/use-gallery";
 
@@ -48,7 +48,7 @@ const GalleryCard = ({ onClick, workflow }: GalleryCardProps) => {
         <Card className="hover:bg-muted/40 group relative cursor-pointer transition-colors" onClick={() => onClick?.(workflow)}>
             {workflow.galleryFeatured && (
                 <div className="absolute top-2 right-2">
-                    <Sparkles aria-hidden="true" className="text-warning size-4" />
+                    <SparkleIcon aria-hidden="true" className="text-warning size-4" />
                 </div>
             )}
 
@@ -61,7 +61,7 @@ const GalleryCard = ({ onClick, workflow }: GalleryCardProps) => {
                             color: workflow.color ?? "var(--muted-foreground)",
                         }}
                     >
-                        <Workflow className="size-4" />
+                        <FlowArrowIcon className="size-4" />
                     </div>
                     <span className="truncate text-sm">{workflow.title}</span>
                 </CardTitle>
@@ -82,15 +82,15 @@ const GalleryCard = ({ onClick, workflow }: GalleryCardProps) => {
 
                 <div className="text-muted-foreground flex items-center gap-3 text-xs">
                     <span className="flex items-center gap-1">
-                        <Workflow className="size-3" />
+                        <FlowArrowIcon className="size-3" />
                         <Plural one="# node" other="# nodes" value={workflow.nodeCount} />
                     </span>
                     <span className="flex items-center gap-1">
-                        <GitFork className="size-3" />
+                        <GitForkIcon className="size-3" />
                         {formatCount(workflow.galleryForkCount)}
                     </span>
                     <span className="flex items-center gap-1">
-                        <Eye className="size-3" />
+                        <EyeIcon className="size-3" />
                         {formatCount(workflow.galleryViewCount)}
                     </span>
                 </div>

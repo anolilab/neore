@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { SunMoonIcon } from "lucide-react";
+import { CircleHalfIcon } from "@phosphor-icons/react";
 import { useTheme } from "next-themes";
 import type { FC } from "react";
 
@@ -16,7 +16,7 @@ const ThemeRow: FC = () => {
 
     return (
         <Button className={OVERFLOW_ROW_CLASS} onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")} variant="ghost">
-            <SunMoonIcon aria-hidden="true" className="size-4" />
+            <CircleHalfIcon aria-hidden="true" className="size-4" />
             {t`Toggle theme`}
         </Button>
     );

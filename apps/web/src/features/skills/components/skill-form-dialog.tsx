@@ -11,8 +11,8 @@ import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Textarea } from "@neore/ui/components/textarea";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -424,7 +424,7 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
                                         render={
                                             <Button className="w-full justify-between" type="button" variant="outline">
                                                 <span>{t`Tools`}</span>
-                                                <ChevronDown aria-hidden="true" className={`size-4 transition-transform ${toolsOpen ? "rotate-180" : ""}`} />
+                                                <CaretDownIcon aria-hidden="true" className={`size-4 transition-transform ${toolsOpen ? "rotate-180" : ""}`} />
                                             </Button>
                                         }
                                     />

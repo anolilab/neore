@@ -255,13 +255,18 @@ describe("a session", () => {
 
         expect(manager.isWorking()).toBe(false);
 
+        expect(manager.busyAgentProcesses()).toStrictEqual([]);
+
         manager.send(id, "hang");
 
         expect(manager.isWorking()).toBe(true);
+        // Only a session with a running turn can be named by a load warning.
+        expect(manager.busyAgentProcesses()).toStrictEqual([{ agentName: expect.any(String), pids: [expect.any(Number)], sessionId: id }]);
 
         await manager.close(id);
 
         expect(manager.isWorking()).toBe(false);
+        expect(manager.busyAgentProcesses()).toStrictEqual([]);
     });
 
     it("still holds the folder of an ended session until its process has exited, and tells the app when it has", async () => {

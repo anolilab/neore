@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { RecentSearch } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { Search, X } from "lucide-react";
+import { MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import type { FC, FocusEvent, KeyboardEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -162,7 +162,7 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
             )}
             data-search-field=""
         >
-            <Search aria-hidden="true" className="size-4 shrink-0" />
+            <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0" />
             <input
                 aria-activedescendant={activeSearch ? `${baseId}-option-${active}` : undefined}
                 aria-controls={isExpanded ? `${baseId}-list` : undefined}
@@ -213,7 +213,7 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
                     size="icon"
                     variant="ghost"
                 >
-                    <X aria-hidden="true" className="size-3" />
+                    <XIcon aria-hidden="true" className="size-3" />
                 </Button>
             ) : (
                 hint && (

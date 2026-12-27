@@ -4,6 +4,7 @@ import { useDirection } from "@base-ui/react/direction-provider";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { ArrowsDownUpIcon, CaretUpDownIcon, DotsSixVerticalIcon, TrashIcon } from "@phosphor-icons/react";
 import type { ColumnSort, RowData, Table } from "@tanstack/react-table";
 import { Badge } from "@ui/components/badge";
 import { Button } from "@ui/components/button";
@@ -13,7 +14,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sortable, SortableContent, SortableItem, SortableItemHandle, SortableOverlay } from "@ui/components/ui/sortable";
 import type { DataGridFeatures } from "@ui/lib/data-grid-features";
 import cn from "@ui/utils/cn";
-import { ArrowDownUp, ChevronsUpDown, GripVertical, Trash2 } from "lucide-react";
 import * as React from "react";
 
 const SORT_SHORTCUT_KEY = "s";
@@ -137,7 +137,7 @@ const DataGridSortMenu = <TData extends RowData>({ disabled, table, ...props }: 
                 <PopoverTrigger
                     render={<Button className="font-normal" dir={direction} disabled={disabled} onKeyDown={onTriggerKeyDown} size="sm" variant="outline" />}
                 >
-                    <ArrowDownUp aria-hidden="true" className="text-muted-foreground" />
+                    <ArrowsDownUpIcon aria-hidden="true" className="text-muted-foreground" />
                     {t`Sort`}
                     {sorting.length > 0 && (
                         <Badge className="h-[18.24px] rounded-[3.2px] px-[5.12px] font-mono text-[10.4px] font-normal" variant="secondary">
@@ -253,7 +253,7 @@ const DataTableSortItem = ({ columnLabels, columns, dir, onSortRemove, onSortUpd
                             variant="outline"
                         >
                             <span className="truncate">{columnLabels.get(sort.id)}</span>
-                            <ChevronsUpDown className="opacity-50" />
+                            <CaretUpDownIcon className="opacity-50" />
                         </Button>
                     }
                 />
@@ -298,13 +298,13 @@ const DataTableSortItem = ({ columnLabels, columns, dir, onSortRemove, onSortUpd
                 size="icon"
                 variant="outline"
             >
-                <Trash2 aria-hidden="true" />
+                <TrashIcon aria-hidden="true" />
             </Button>
             <SortableItemHandle
                 aria-controls={sortItemId}
                 render={
                     <Button aria-label={t`Reorder sort`} className="size-8 shrink-0 rounded" size="icon" variant="outline">
-                        <GripVertical aria-hidden="true" />
+                        <DotsSixVerticalIcon aria-hidden="true" />
                     </Button>
                 }
             />

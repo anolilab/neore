@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import { formatNumber } from "@neore/ui/utils/locale-format";
-import { CoinsIcon, KeyRoundIcon } from "lucide-react";
+import { CoinsIcon, KeyIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import type { UIMessage } from "@/lib/agent";
@@ -25,7 +25,7 @@ const MessageCostBadge: FC<MessageCostBadgeProps> = ({ cost, usage }) => {
     const amount = formatCostUsd(cost.microdollars);
     // A turn with an unpriced step is a lower bound, not an exact figure.
     const display = cost.pricingAvailable ? amount : `≥${amount}`;
-    const Icon = cost.byok ? KeyRoundIcon : CoinsIcon;
+    const Icon = cost.byok ? KeyIcon : CoinsIcon;
     const label = cost.byok ? t`Estimated provider cost ${display}, billed to your own API key` : t`Cost ${display}`;
 
     const cachedTokens = usage?.cachedInputTokens ?? 0;

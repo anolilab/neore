@@ -26,6 +26,7 @@
  */
 import { validateDomain } from "../../chat/tools/utilities";
 import { FETCH_TIMEOUT_SHORT_MS, fetchWithDeadline } from "../../lib/fetch-timeout";
+import { readTextWithin } from "../../lib/sign-request";
 import { urlCarriesLogin } from "../../lib/url-login";
 
 export type OAuthFetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -338,6 +339,12 @@ export const parseAuthorizationServerMetadata = (json: unknown, expectedIssuer: 
     };
 };
 
+/** The most an answer of a server someone else names may hold. A longer one is no answer: half of it could read as another. */
+const MAX_ANSWER_BYTES = 256 * 1024;
+
+/** The JSON of an answer. Throws on anything else, one past {@link MAX_ANSWER_BYTES} included. */
+const readAnswer = async (response: Response): Promise<unknown> => JSON.parse((await readTextWithin(response, MAX_ANSWER_BYTES)) ?? "") as unknown;
+
 /** GET a JSON document; `undefined` on any non-2xx (the caller tries the next candidate). */
 const fetchJson = async (fetchImpl: OAuthFetch, url: string): Promise<unknown> => {
     const response = await fetchImpl(url, { headers: { Accept: "application/json" }, method: "GET" });
@@ -349,7 +356,7 @@ const fetchJson = async (fetchImpl: OAuthFetch, url: string): Promise<unknown> =
     }
 
     try {
-        return await response.json();
+        return await readAnswer(response);
     } catch {
         return undefined;
     }
@@ -512,7 +519,7 @@ export const registerClient = async (
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         method: "POST",
     });
-    const body = (await response.json().catch(() => {
+    const body = (await readAnswer(response).catch(() => {
         return {};
     })) as Record<string, unknown>;
 
@@ -683,7 +690,7 @@ const postTokenRequest = async (tokenEndpoint: string, client: OAuthClient, para
     applyClientAuth(client, params, headers);
 
     const response = await fetchImpl(assertSafeOAuthUrl(tokenEndpoint, "token_endpoint"), { body: params.toString(), headers, method: "POST" });
-    const raw = await response.text();
+    const raw = (await readTextWithin(response, MAX_ANSWER_BYTES)) ?? "";
 
     try {
         return readTokenAnswer(response, raw);

@@ -10,19 +10,19 @@ import ModeToggle from "@neore/ui/components/theme-toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
 import {
-    ChevronsUpDownIcon,
-    Cog,
-    DownloadIcon,
-    FolderPlus,
-    Globe,
-    HelpCircle,
+    CaretUpDownIcon,
+    DownloadSimpleIcon,
+    FolderPlusIcon,
+    FunnelSimpleIcon,
+    GearIcon,
+    GlobeIcon,
     HourglassIcon,
-    ListFilter,
-    LogIn,
-    Search,
-    SquarePen,
-    UserRound,
-} from "lucide-react";
+    MagnifyingGlassIcon,
+    NotePencilIcon,
+    QuestionIcon,
+    SignInIcon,
+    UserIcon,
+} from "@phosphor-icons/react";
 import type { CSSProperties, FC } from "react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -37,7 +37,7 @@ import ComposerInputArea from "@/features/chat/thread/composer-input-area";
 import ComposerSearchMode from "@/features/chat/thread/composer-search-mode";
 import ThreadWelcome from "@/features/chat/thread/thread-welcome";
 import ThreadWelcomeSuggestions from "@/features/chat/thread/thread-welcome-suggestions";
-import { RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
+import { RAIL_CONTROL, RAIL_ICON, RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
 import { NAV_LINK_DEFS } from "@/features/layout/components/sidebar-shortcut";
 import SiteHeader from "@/features/layout/components/site-header";
 
@@ -112,7 +112,11 @@ const SignedOutRail: FC = () => {
                                             onClick={isChat ? undefined : askToSignIn}
                                             type="button"
                                         >
-                                            <Icon aria-hidden="true" className="text-brand-black dark:text-brand-white size-5 shrink-0" strokeWidth={1.5} />
+                                            <Icon
+                                                aria-hidden="true"
+                                                className="text-brand-black dark:text-brand-white size-4.5 shrink-0"
+                                                weight={isChat ? "fill" : "regular"}
+                                            />
                                             <span className={RAIL_NAV_NAME}>{name}</span>
                                         </button>
                                     }
@@ -124,14 +128,19 @@ const SignedOutRail: FC = () => {
                 </div>
 
                 <div className="mt-auto mb-2 flex flex-col items-center gap-1">
-                    <button aria-label={t`Open Settings`} className={cn(RAIL_ITEM, RAIL_IDLE)} onClick={askToSignIn} type="button">
-                        <Cog className="size-5" strokeWidth={1.5} />
+                    <button aria-label={t`Open Settings`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_IDLE)} onClick={askToSignIn} type="button">
+                        <GearIcon className={RAIL_ICON} />
                     </button>
-                    <button aria-label={t`Help`} className={cn(RAIL_ITEM, RAIL_IDLE)} onClick={askToSignIn} type="button">
-                        <HelpCircle className="size-5" strokeWidth={1.5} />
+                    <button aria-label={t`Help`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_IDLE)} onClick={askToSignIn} type="button">
+                        <QuestionIcon className={RAIL_ICON} />
                     </button>
-                    <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, "hover:bg-surface-row-hover")} onClick={askToSignIn} type="button">
-                        <UserRound className="text-brand-black dark:text-brand-white size-5" strokeWidth={1.5} />
+                    <button
+                        aria-label={t`Open user menu`}
+                        className={cn(RAIL_ITEM, RAIL_CONTROL, "hover:bg-surface-row-hover")}
+                        onClick={askToSignIn}
+                        type="button"
+                    >
+                        <UserIcon className="text-brand-black dark:text-brand-white size-4.5" />
                     </button>
                 </div>
             </div>
@@ -151,19 +160,19 @@ const SignedOutThreadListDock: FC = () => {
                 onClick={askToSignIn}
                 type="button"
             >
-                <Search aria-hidden="true" className="size-4 shrink-0" />
+                <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0" />
                 <span aria-hidden="true" className="truncate">
                     {t`Search`}
                 </span>
             </button>
             <Button aria-label={t`Search filters`} className={DOCK_ICON} onClick={askToSignIn} size="sm" variant="ghost">
-                <ListFilter aria-hidden="true" className="size-4" />
+                <FunnelSimpleIcon aria-hidden="true" className="size-4" />
             </Button>
             <Button aria-label={t`Add project`} className={DOCK_ICON} onClick={askToSignIn} size="sm" variant="ghost">
-                <FolderPlus aria-hidden="true" className="size-4" />
+                <FolderPlusIcon aria-hidden="true" className="size-4" />
             </Button>
             <Button aria-label={t`New chat`} className="text-foreground size-[30px] p-0" onClick={askToSignIn} size="sm" variant="ghost">
-                <SquarePen aria-hidden="true" className="size-4" />
+                <NotePencilIcon aria-hidden="true" className="size-4" />
             </Button>
         </div>
     );
@@ -197,7 +206,7 @@ const SignedOutComposerToolbar: FC = () => {
                     )}
                     <span className="truncate">{SIGNED_OUT_MODEL?.name ?? ANONYMOUS_FREE_MODEL}</span>
                 </div>
-                <ChevronsUpDownIcon aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                <CaretUpDownIcon aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 opacity-50" />
             </Button>
             <ComposerSearchMode mode="chat" onModeChange={() => openLoginPrompt()} />
             <div className="grow" />
@@ -211,10 +220,10 @@ const SignedOutComposerToolbar: FC = () => {
             </div>
             <Button className={cn("justify-between gap-1 pr-1.5 pl-2", TOOLBAR_BUTTON)} onClick={askToSignIn} size="sm" variant="outline">
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                    <Globe aria-hidden="true" className="size-3 shrink-0" />
+                    <GlobeIcon aria-hidden="true" className="size-3 shrink-0" />
                     <span>{languageLabel}</span>
                 </div>
-                <ChevronsUpDownIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-50" />
+                <CaretUpDownIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-50" />
             </Button>
         </>
     );
@@ -292,7 +301,7 @@ const SignedOutChat: FC = () => {
                                 onClick={askToSignIn}
                                 type="button"
                             >
-                                <LogIn aria-hidden="true" className="size-4" />
+                                <SignInIcon aria-hidden="true" className="size-4" />
                                 <span className="w-full text-center">{t`Login`}</span>
                             </button>
                         </SidebarFooter>
@@ -302,7 +311,7 @@ const SignedOutChat: FC = () => {
                     <SiteHeader
                         menu={
                             <Button onClick={askToSignIn} size="icon" variant="ghost">
-                                <DownloadIcon className="h-4 w-4" />
+                                <DownloadSimpleIcon className="h-4 w-4" />
                                 <span className="sr-only">{t`Export chat`}</span>
                             </Button>
                         }

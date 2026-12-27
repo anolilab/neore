@@ -27,6 +27,7 @@ describe(agentFileDiff, () => {
         const diff = agentFileDiff(PATCH, "src/a.ts");
 
         expect(diff?.change).toBe("modified");
+        expect(diff?.digits).toBe(1);
         expect(diff?.lines.map(({ kind, newNumber, oldNumber }) => [kind, oldNumber, newNumber])).toStrictEqual([
             ["hunk", undefined, undefined],
             ["context", 4, 4],
@@ -38,6 +39,23 @@ describe(agentFileDiff, () => {
     it("tells a made file and a deleted one by their headers, never by their lines", () => {
         expect(agentFileDiff(PATCH, "made.md")?.change).toBe("added");
         expect(agentFileDiff(PATCH, "gone.sql")?.change).toBe("removed");
+    });
+
+    it("says how wide its longest line number is, on either side", () => {
+        expect(agentFileDiff("--- a/a.ts\n+++ b/a.ts\n@@ -120,1 +9,1 @@\n-old\n+new\n", "a.ts")?.digits).toBe(3);
+    });
+
+    it("tells an empty file that was made or deleted, which has headers and no lines", () => {
+        expect(agentFileDiff("--- /dev/null\n+++ b/empty.txt\n", "empty.txt")).toStrictEqual({ change: "added", digits: 0, lines: [] });
+        expect(agentFileDiff("--- a/empty.txt\n+++ /dev/null\n", "empty.txt")?.change).toBe("removed");
+    });
+
+    it("reads a file of 50,000 lines", () => {
+        const count = 50_000;
+        const diff = agentFileDiff(`--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,${String(count)} @@\n${"+\n".repeat(count)}`, "a.txt");
+
+        expect(diff?.lines).toHaveLength(count + 1);
+        expect(diff?.digits).toBe(5);
     });
 
     it("has nothing for a file the patch leaves out", () => {

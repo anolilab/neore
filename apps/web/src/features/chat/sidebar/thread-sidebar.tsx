@@ -8,8 +8,17 @@ import { Sidebar, SidebarContent, SidebarRail } from "@neore/ui/components/sideb
 import { Switch } from "@neore/ui/components/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { Textarea } from "@neore/ui/components/textarea";
+import {
+    BracketsCurlyIcon,
+    ChatCircleDotsIcon,
+    ChatCircleIcon,
+    CircleNotchIcon,
+    FileTextIcon,
+    PushPinIcon,
+    SparkleIcon,
+    TreeStructureIcon,
+} from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Braces, FileText, FolderTree, Loader2, MessageCircleQuestionIcon, MessageSquare, PinIcon, Sparkles } from "lucide-react";
 import type { FC } from "react";
 import { Activity, lazy, Suspense, useEffect, useRef, useState } from "react";
 
@@ -144,7 +153,7 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
 
     const generateButton = threadId && isTextModel && (
         <Button className="h-7 gap-1.5 px-2 text-xs" disabled={isGeneratingSummary} onClick={handleGenerateSummary} size="sm" variant="ghost">
-            {isGeneratingSummary ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+            {isGeneratingSummary ? <CircleNotchIcon className="size-3.5 animate-spin" /> : <SparkleIcon className="size-3.5" />}
             {isGeneratingSummary ? t`Generating...` : t`Generate`}
         </Button>
     );
@@ -198,7 +207,7 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
                             <div className="flex items-center gap-2">
                                 <ApplyPresetMenu modelId={thread?.model} onApply={handleOptimizedSystemPrompt} />
                                 <Button onClick={() => setIsOptimizerOpen(true)} size="sm" type="button" variant="outline">
-                                    <Sparkles aria-hidden="true" className="mr-1.5 size-3.5" />
+                                    <SparkleIcon aria-hidden="true" className="mr-1.5 size-3.5" />
                                     {t`Optimize`}
                                 </Button>
                             </div>
@@ -302,30 +311,30 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
                     <div className="@container">
                         <TabsList className="w-full" variant="default">
                             <TabsTrigger value="summary">
-                                <MessageSquare aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
+                                <ChatCircleIcon aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
                                 <span className="@max-[22rem]:sr-only">{t`Chat`}</span>
                             </TabsTrigger>
                             <TabsTrigger value="prompts">
-                                <FileText aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
+                                <FileTextIcon aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
                                 <span className="@max-[22rem]:sr-only">{t`Prompts`}</span>
                             </TabsTrigger>
                             <TabsTrigger value="variables">
-                                <Braces aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
+                                <BracketsCurlyIcon aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
                                 <span className="@max-[22rem]:sr-only">{t`Variables`}</span>
                             </TabsTrigger>
                             {isTextModel && (
                                 <TabsTrigger value={ASIDE_TAB}>
-                                    <MessageCircleQuestionIcon aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
+                                    <ChatCircleDotsIcon aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
                                     <span className="@max-[22rem]:sr-only">{t`Ask`}</span>
                                 </TabsTrigger>
                             )}
                             <TabsTrigger value="pins">
-                                <PinIcon aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
+                                <PushPinIcon aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
                                 <span className="@max-[22rem]:sr-only">{t`Pins`}</span>
                             </TabsTrigger>
                             {isFilesShown && (
                                 <TabsTrigger value={FILES_TAB}>
-                                    <FolderTree aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
+                                    <TreeStructureIcon aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
                                     <span className="@max-[22rem]:sr-only">{t`Files`}</span>
                                 </TabsTrigger>
                             )}

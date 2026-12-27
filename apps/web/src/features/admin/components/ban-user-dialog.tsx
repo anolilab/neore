@@ -9,7 +9,7 @@ import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Textarea } from "@neore/ui/components/textarea";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { showError, showSuccess } from "@/lib/toast";
@@ -100,7 +100,7 @@ const BanUserDialog = ({ isBanned, onOpenChange, onSuccess, open, userId, userNa
                             {t`Cancel`}
                         </Button>
                         <DialogAction disabled={isPending} onClick={handleUnban} shortcut="mod-enter">
-                            {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
+                            {isPending && <CircleNotchIcon className="mr-2 size-4 animate-spin" />}
                             {t`Unban User`}
                         </DialogAction>
                     </DialogFooter>
@@ -151,7 +151,7 @@ const BanUserDialog = ({ isBanned, onOpenChange, onSuccess, open, userId, userNa
                         {t`Cancel`}
                     </Button>
                     <DialogAction disabled={isPending} onClick={handleBan} variant="destructive">
-                        {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
+                        {isPending && <CircleNotchIcon className="mr-2 size-4 animate-spin" />}
                         {t`Ban User`}
                     </DialogAction>
                 </DialogFooter>

@@ -9,7 +9,7 @@
 import { Plural, useLingui } from "@lingui/react/macro";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
 import { Button } from "@neore/ui/components/button";
-import { ForwardIcon, XIcon } from "lucide-react";
+import { ShareFatIcon, XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
@@ -72,7 +72,7 @@ const ActiveBar: FC = () => {
                     {count >= MAX_FORWARD_MESSAGES && <span className="text-muted-foreground"> {t`(maximum reached)`}</span>}
                 </span>
                 <Button disabled={count === 0} onClick={openForward} size="sm" type="button">
-                    <ForwardIcon aria-hidden="true" className="size-4" />
+                    <ShareFatIcon aria-hidden="true" className="size-4" />
                     {t`Forward`}
                 </Button>
                 <Button onClick={clear} size="sm" type="button" variant="ghost">

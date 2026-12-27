@@ -1,6 +1,6 @@
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { ModelPickerButton } from "@neore/chat-ui/model-picker/model-picker-button";
-import { ArrowLeftIcon, KeyboardIcon, LogOutIcon } from "lucide-react";
+import { ArrowLeftIcon, KeyboardIcon, SignOutIcon } from "@phosphor-icons/react";
 import { useEffect, useId, useState } from "react";
 
 import { AgentBrowserSection } from "@/agent-browser/AgentBrowserSection";
@@ -92,7 +92,7 @@ export function SettingsPage({ agentBrowser, onBack }: SettingsPageProps) {
                             }}
                             type="button"
                         >
-                            <LogOutIcon aria-hidden="true" className="size-4" />
+                            <SignOutIcon aria-hidden="true" className="size-4" />
                             {isSigningOut ? "Signing out…" : "Sign out"}
                         </button>
                     </div>

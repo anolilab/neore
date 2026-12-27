@@ -1,7 +1,9 @@
 /**
  * The words of a chat that runs on a computer, in the phone's own languages (as `stop-text.ts`). English is the fallback. The keys with an
- * underscore, and the one-word ones beside them, are the refusal codes of `POST /hosts/send` (`HostSendError`).
+ * underscore, and the one-word ones beside them, are the refusal codes of `POST /hosts/send` (`HostSendError`); `stop_` and a word is why a turn
+ * left no whole answer (`HostStop`).
  */
+import type { HostStop } from "@neore/backend/acp/host-stop";
 import type { HostSendError } from "@neore/client-runtime";
 
 import { pickByLocale } from "@/notifications/approval-category";
@@ -48,6 +50,10 @@ const en = {
     silent: "The agent may be stuck.",
     silentFor: "No sign from it for {minutes} min. Stop ends its turn.",
     starting: "Starting",
+    stop_empty: "The agent ended its turn without an answer.",
+    stop_max_tokens: "The agent stopped at its output limit, so its answer may be cut off.",
+    stop_max_turn_requests: "The agent stopped at its limit of steps for one message. Write to it to go on.",
+    stop_refusal: "The agent declined to go on with this message.",
     stopped: "The agent stopped.",
     too_large: "That message is too long to send to the agent.",
     turn_not_running: "The agent is not working on a message right now.",
@@ -58,7 +64,7 @@ const en = {
     worker_thread: "This chat belongs to a worker. Its lead sends it messages.",
     working: "Working",
     youAdded: "You added to the turn",
-} satisfies Record<HostSendError, string> & Record<string, string>;
+} satisfies Record<`stop_${HostStop}` | HostSendError, string> & Record<string, string>;
 
 export type HostRunText = typeof en;
 
@@ -104,6 +110,10 @@ const de: HostRunText = {
     silent: "Der Agent hängt vielleicht.",
     silentFor: "Seit {minutes} Min. kein Lebenszeichen. Mit Stopp beendest du seinen Durchgang.",
     starting: "Startet",
+    stop_empty: "Der Agent hat seinen Durchgang ohne Antwort beendet.",
+    stop_max_tokens: "Der Agent hat an seinem Ausgabelimit angehalten, daher kann seine Antwort abgeschnitten sein.",
+    stop_max_turn_requests: "Der Agent hat an seinem Limit an Schritten für eine Nachricht angehalten. Schreib ihm, damit er weitermacht.",
+    stop_refusal: "Der Agent hat es abgelehnt, mit dieser Nachricht weiterzumachen.",
     stopped: "Der Agent wurde angehalten.",
     too_large: "Diese Nachricht ist zu lang für den Agenten.",
     turn_not_running: "Der Agent arbeitet gerade an keiner Nachricht.",
@@ -158,6 +168,10 @@ const es: HostRunText = {
     silent: "Puede que el agente se haya atascado.",
     silentFor: "Sin señales de él desde hace {minutes} min. Con Detener terminas su turno.",
     starting: "Iniciando",
+    stop_empty: "El agente terminó su turno sin una respuesta.",
+    stop_max_tokens: "El agente se detuvo en su límite de salida, así que su respuesta puede estar cortada.",
+    stop_max_turn_requests: "El agente se detuvo en su límite de pasos para un mensaje. Escríbele para que continúe.",
+    stop_refusal: "El agente se negó a continuar con este mensaje.",
     stopped: "El agente se detuvo.",
     too_large: "Ese mensaje es demasiado largo para enviarlo al agente.",
     turn_not_running: "El agente no está trabajando en ningún mensaje ahora.",
@@ -212,6 +226,10 @@ const fr: HostRunText = {
     silent: "L’agent est peut-être bloqué.",
     silentFor: "Aucun signe de sa part depuis {minutes} min. Arrêter met fin à son tour.",
     starting: "Démarrage",
+    stop_empty: "L’agent a terminé son tour sans réponse.",
+    stop_max_tokens: "L’agent s’est arrêté à sa limite de sortie, sa réponse est peut-être coupée.",
+    stop_max_turn_requests: "L’agent s’est arrêté à sa limite d’étapes pour un message. Écrivez-lui pour qu’il continue.",
+    stop_refusal: "L’agent a refusé de poursuivre avec ce message.",
     stopped: "L’agent s’est arrêté.",
     too_large: "Ce message est trop long pour être envoyé à l’agent.",
     turn_not_running: "L’agent ne travaille sur aucun message pour le moment.",
@@ -266,6 +284,10 @@ const it: HostRunText = {
     silent: "L’agente potrebbe essersi bloccato.",
     silentFor: "Nessun segnale da {minutes} min. Interrompi termina il suo turno.",
     starting: "Avvio",
+    stop_empty: "L’agente ha terminato il suo turno senza una risposta.",
+    stop_max_tokens: "L’agente si è fermato al suo limite di output, quindi la risposta potrebbe essere troncata.",
+    stop_max_turn_requests: "L’agente si è fermato al suo limite di passaggi per un messaggio. Scrivigli per farlo continuare.",
+    stop_refusal: "L’agente ha rifiutato di proseguire con questo messaggio.",
     stopped: "L’agente si è fermato.",
     too_large: "Il messaggio è troppo lungo per essere inviato all’agente.",
     turn_not_running: "L’agente non sta lavorando a nessun messaggio al momento.",
@@ -320,6 +342,10 @@ const ja: HostRunText = {
     silent: "エージェントが止まっている可能性があります。",
     silentFor: "{minutes} 分間反応がありません。停止でこのターンを終了します。",
     starting: "開始中",
+    stop_empty: "エージェントは回答せずにターンを終了しました。",
+    stop_max_tokens: "エージェントは出力の上限で停止したため、回答が途中で切れている可能性があります。",
+    stop_max_turn_requests: "エージェントは 1 件のメッセージで実行できるステップの上限で停止しました。続けるにはメッセージを送ってください。",
+    stop_refusal: "エージェントはこのメッセージへの対応を断りました。",
     stopped: "エージェントが停止しました。",
     too_large: "メッセージが長すぎるため、エージェントに送信できません。",
     turn_not_running: "エージェントは今メッセージを処理していません。",
@@ -374,6 +400,10 @@ const pl: HostRunText = {
     silent: "Agent mógł się zawiesić.",
     silentFor: "Brak oznak życia od {minutes} min. Zatrzymanie kończy jego turę.",
     starting: "Uruchamianie",
+    stop_empty: "Agent zakończył turę bez odpowiedzi.",
+    stop_max_tokens: "Agent zatrzymał się na limicie danych wyjściowych, więc odpowiedź może być ucięta.",
+    stop_max_turn_requests: "Agent zatrzymał się na limicie kroków dla jednej wiadomości. Napisz do niego, aby kontynuował.",
+    stop_refusal: "Agent odmówił dalszej pracy nad tą wiadomością.",
     stopped: "Agent się zatrzymał.",
     too_large: "Ta wiadomość jest za długa, aby wysłać ją do agenta.",
     turn_not_running: "Agent nie pracuje teraz nad żadną wiadomością.",
@@ -428,6 +458,10 @@ const pt: HostRunText = {
     silent: "O agente pode estar bloqueado.",
     silentFor: "Sem sinal dele há {minutes} min. Parar termina o turno dele.",
     starting: "A iniciar",
+    stop_empty: "O agente terminou o seu turno sem uma resposta.",
+    stop_max_tokens: "O agente parou no seu limite de saída, por isso a resposta pode estar cortada.",
+    stop_max_turn_requests: "O agente parou no seu limite de passos para uma mensagem. Escreva-lhe para continuar.",
+    stop_refusal: "O agente recusou-se a continuar com esta mensagem.",
     stopped: "O agente parou.",
     too_large: "A mensagem é demasiado longa para enviar ao agente.",
     turn_not_running: "O agente não está a trabalhar numa mensagem neste momento.",
@@ -482,6 +516,10 @@ const zh: HostRunText = {
     silent: "代理可能卡住了。",
     silentFor: "已有 {minutes} 分钟没有任何动静。点击停止可结束这一轮。",
     starting: "正在启动",
+    stop_empty: "代理结束了本轮，但没有给出回答。",
+    stop_max_tokens: "代理达到输出上限而停止，回答可能不完整。",
+    stop_max_turn_requests: "代理达到单条消息的步骤上限而停止。发送消息即可让它继续。",
+    stop_refusal: "代理拒绝继续处理这条消息。",
     stopped: "代理已停止。",
     too_large: "消息过长，无法发送给代理。",
     turn_not_running: "代理当前没有在处理消息。",

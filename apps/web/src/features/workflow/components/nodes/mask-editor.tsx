@@ -6,9 +6,9 @@
  * Outputs a data URL of the mask image (white = edit region, black = keep).
  */
 import { Trans, useLingui } from "@lingui/react/macro";
+import { ArrowCounterClockwiseIcon, CheckIcon, EraserIcon, PaintBrushIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
-import { Check, Eraser, Paintbrush, RotateCcw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 interface MaskEditorProps {
@@ -214,7 +214,7 @@ const MaskEditor = ({ height = 512, imageUrl, onCancel, onSave, width = 512 }: M
                                     onClick={() => setTool("brush")}
                                     type="button"
                                 >
-                                    <Paintbrush aria-hidden="true" className="size-4" />
+                                    <PaintBrushIcon aria-hidden="true" className="size-4" />
                                 </button>
                             }
                         />
@@ -235,7 +235,7 @@ const MaskEditor = ({ height = 512, imageUrl, onCancel, onSave, width = 512 }: M
                                     onClick={() => setTool("eraser")}
                                     type="button"
                                 >
-                                    <Eraser aria-hidden="true" className="size-4" />
+                                    <EraserIcon aria-hidden="true" className="size-4" />
                                 </button>
                             }
                         />
@@ -270,7 +270,7 @@ const MaskEditor = ({ height = 512, imageUrl, onCancel, onSave, width = 512 }: M
                     <TooltipTrigger
                         render={
                             <Button aria-label={t`Clear mask`} className="size-7" onClick={handleClear} size="icon" variant="ghost">
-                                <RotateCcw className="size-3.5" />
+                                <ArrowCounterClockwiseIcon className="size-3.5" />
                             </Button>
                         }
                     />
@@ -282,11 +282,11 @@ const MaskEditor = ({ height = 512, imageUrl, onCancel, onSave, width = 512 }: M
                 </Tooltip>
 
                 <Button className="h-7 gap-1.5 px-2 text-xs" onClick={onCancel} size="sm" variant="ghost">
-                    <X className="size-3" />
+                    <XIcon className="size-3" />
                     <Trans>Cancel</Trans>
                 </Button>
                 <Button className="h-7 gap-1.5 px-2 text-xs" disabled={!imageLoaded} onClick={handleSave} size="sm">
-                    <Check className="size-3" />
+                    <CheckIcon className="size-3" />
                     <Trans>Apply Mask</Trans>
                 </Button>
             </div>

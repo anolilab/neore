@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { DownloadSimpleIcon, ImageIcon, PauseIcon, PlayIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Dialog, DialogClose, DialogPopup } from "@ui/components/dialog";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@ui/components/resizable";
@@ -8,7 +9,6 @@ import { ScrollArea } from "@ui/components/scroll-area";
 import { ZoomableImage } from "@ui/components/zoomable-image";
 import cn from "@ui/utils/cn";
 import { saveFromUrl } from "@ui/utils/save-from-url";
-import { Download, ImageIcon, Pause, Play, VideoIcon } from "lucide-react";
 import * as React from "react";
 import { useCallback, useMemo, useState } from "react";
 
@@ -171,17 +171,17 @@ const MediaPreviewPanel = ({ children, className, defaultSize = 60, minSize = 30
                                     size="icon-sm"
                                     variant="ghost"
                                 >
-                                    {isPlaying ? <Pause aria-hidden="true" className="size-4" /> : <Play aria-hidden="true" className="size-4" />}
+                                    {isPlaying ? <PauseIcon aria-hidden="true" className="size-4" /> : <PlayIcon aria-hidden="true" className="size-4" />}
                                 </Button>
                             )}
                             <span className="flex items-center gap-1.5 text-sm text-white/70">
-                                {media.type === "image" ? <ImageIcon className="size-4" /> : <VideoIcon className="size-4" />}
+                                {media.type === "image" ? <ImageIcon className="size-4" /> : <VideoCameraIcon className="size-4" />}
                                 {media.aspectRatio}
                             </span>
                         </div>
                         <div className="flex items-center gap-2">
                             <Button aria-label={t`Download`} className="text-white hover:bg-white/20" onClick={handleDownload} size="icon-sm" variant="ghost">
-                                <Download aria-hidden="true" className="size-4" />
+                                <DownloadSimpleIcon aria-hidden="true" className="size-4" />
                             </Button>
                         </div>
                     </div>

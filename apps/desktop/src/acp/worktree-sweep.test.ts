@@ -503,7 +503,7 @@ describe("the cleanup of worktrees whose chat is gone", () => {
         it("is not recorded for a worktree that is not registered", async () => {
             const { keeps, sweep } = rig([], {});
 
-            await expect(sweep.keep("f1", "0a1b2c3d")).rejects.toThrow();
+            await expect(sweep.keep("f1", "0a1b2c3d")).rejects.toThrow("That worktree is not registered any more, so there is nothing to keep.");
             expect(keeps.add).not.toHaveBeenCalled();
         });
 

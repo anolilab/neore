@@ -40,8 +40,11 @@ export declare class DeviceCore {
    * payload that is not an upload request for this paired computer.
    */
   signUpload(payload: string): string
-  /** The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans, under the `load` domain. */
-  signLoadReport(lowMemory: boolean, lowDisk: boolean, highCpu: boolean): string
+  /**
+   * The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans and the heaviest coding
+   * agent beside a raised memory or processor warning, under the `load` domain.
+   */
+  signLoadReport(lowMemory: boolean, lowDisk: boolean, highCpu: boolean, memoryAgent?: LoadReportAgent | undefined | null, cpuAgent?: LoadReportAgent | undefined | null): string
   /**
    * Signs one question or report to the backend's worktree route (hex HMAC under the `worktree_state` domain). Refuses a
    * payload that is not one for this paired computer, or that holds anything but worktree ids and their outcomes.
@@ -463,6 +466,8 @@ export declare class DeviceCore {
   acpTerminalOutput(handle: number): string
   /** Resolves how a terminal's command ended (`{ exitCode, signal }`, JSON), once it has. */
   acpTerminalWait(handle: number): Promise<string>
+  /** The pid of a terminal's shell while its command runs, to read what its tree uses. */
+  acpTerminalPid(handle: number): number | null
   /** Ends a terminal's command and everything it started. Its output stays readable until it is released. */
   acpTerminalKill(handle: number): void
   /** Ends a terminal and forgets it. A handle that is already gone is not an error. */
@@ -529,6 +534,14 @@ export interface HostFilesAnswer {
  * the one list every reader of a person's folder uses, so the desktop keeps no copy of it.
  */
 export declare function isSecretPath(path: string): boolean
+
+/** The coding agent session that uses the most of one thing the computer is short of. */
+export interface LoadReportAgent {
+  sessionId: string
+  agent: string
+  /** Memory in MiB, or the share of all processor cores in percent. */
+  amount: number
+}
 
 /**
  * What a tool file is, for "is this still the file the person confirmed": take it for `node` and `npm` when the

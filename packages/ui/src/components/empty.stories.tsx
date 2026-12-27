@@ -1,5 +1,5 @@
+import { TrayIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { InboxIcon } from "lucide-react";
 
 import { Button } from "./button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./empty";
@@ -36,7 +36,7 @@ export const WithIconAndAction: Story = {
         <Empty className="border" {...args}>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
-                    <InboxIcon aria-hidden="true" />
+                    <TrayIcon aria-hidden="true" />
                 </EmptyMedia>
                 <EmptyTitle>Inbox is empty</EmptyTitle>
                 <EmptyDescription>New notifications will appear here.</EmptyDescription>

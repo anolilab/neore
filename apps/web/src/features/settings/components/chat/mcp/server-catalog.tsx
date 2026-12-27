@@ -5,8 +5,8 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { ArrowSquareOutIcon, CheckIcon, CircleNotchIcon, MagnifyingGlassIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { AlertCircle, Check, ExternalLink, Loader2, Search } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -81,7 +81,7 @@ const CatalogCard: FC<{ disabled: boolean; isAdded: boolean; onInstall: (server:
                     >
                         {t`Details`}
                         <span className="sr-only">{t`about ${server.title} (opens in a new tab)`}</span>
-                        <ExternalLink aria-hidden="true" className="size-3" />
+                        <ArrowSquareOutIcon aria-hidden="true" className="size-3" />
                     </a>
                 )}
             </div>
@@ -95,7 +95,7 @@ const CatalogCard: FC<{ disabled: boolean; isAdded: boolean; onInstall: (server:
             >
                 {isAdded ? (
                     <>
-                        <Check aria-hidden="true" className="mr-1 size-3" />
+                        <CheckIcon aria-hidden="true" className="mr-1 size-3" />
                         {t`Added`}
                     </>
                 ) : (
@@ -163,7 +163,7 @@ export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, di
                 <Label className="sr-only" htmlFor="mcp-registry-search">
                     {t`Search MCP servers`}
                 </Label>
-                <Search aria-hidden="true" className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+                <MagnifyingGlassIcon aria-hidden="true" className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
                 <Input
                     className="pl-8"
                     id="mcp-registry-search"
@@ -176,7 +176,7 @@ export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, di
 
             {isUnavailable && (
                 <div className="text-muted-foreground border-border/50 flex items-start gap-2 py-3 text-xs not-first:border-t" role="status">
-                    <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                    <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                     <p>{t`The MCP Registry is unavailable right now. Showing popular servers instead.`}</p>
                 </div>
             )}
@@ -187,7 +187,7 @@ export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, di
 
             {isInitialLoad && (
                 <div className="text-muted-foreground border-border/50 flex items-center gap-2 py-3 text-sm not-first:border-t">
-                    <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                    <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                     {t`Loading servers…`}
                 </div>
             )}
@@ -211,7 +211,7 @@ export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, di
             {!isUnavailable && registry.hasNextPage && (
                 <div className="border-border/50 flex justify-center py-3 not-first:border-t">
                     <Button disabled={registry.isFetchingNextPage} onClick={() => registry.fetchNextPage()} size="sm" variant="outline">
-                        {registry.isFetchingNextPage && <Loader2 aria-hidden="true" className="mr-2 size-3.5 animate-spin" />}
+                        {registry.isFetchingNextPage && <CircleNotchIcon aria-hidden="true" className="mr-2 size-3.5 animate-spin" />}
                         {t`Load more`}
                     </Button>
                 </div>

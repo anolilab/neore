@@ -2,10 +2,10 @@
 
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { ArrowsInLineVerticalIcon, EqualsIcon, MinusIcon, RowsIcon } from "@phosphor-icons/react";
 import type { RowData, Table } from "@tanstack/react-table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 import type { DataGridFeatures } from "@ui/lib/data-grid-features";
-import { AlignVerticalSpaceAroundIcon, ChevronsDownUpIcon, EqualIcon, MinusIcon } from "lucide-react";
 import * as React from "react";
 
 const rowHeights = [
@@ -15,17 +15,17 @@ const rowHeights = [
         value: "short" as const,
     },
     {
-        icon: EqualIcon,
+        icon: EqualsIcon,
         label: msg`Medium`,
         value: "medium" as const,
     },
     {
-        icon: AlignVerticalSpaceAroundIcon,
+        icon: RowsIcon,
         label: msg`Tall`,
         value: "tall" as const,
     },
     {
-        icon: ChevronsDownUpIcon,
+        icon: ArrowsInLineVerticalIcon,
         label: msg`Extra Tall`,
         value: "extra-tall" as const,
     },

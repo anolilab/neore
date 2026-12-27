@@ -8,8 +8,8 @@ import PasswordInput from "@neore/ui/components/form/password-input";
 import { Input } from "@neore/ui/components/input";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useStore } from "@tanstack/react-form";
-import { AlertCircle, Loader2 } from "lucide-react";
 import { strictObject, string } from "zod";
 
 import Captcha from "@/features/auth/components/captcha/captcha";
@@ -153,7 +153,7 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
 
             <div className={cn("grid gap-6", classNames?.cardContent)}>
                 <Alert className={classNames?.alert}>
-                    <AlertCircle className="h-4 w-4" />
+                    <WarningCircleIcon className="h-4 w-4" />
                     <AlertDescription className="text-base">{t`Your current anonymous session will be converted to a permanent account.`}</AlertDescription>
                 </Alert>
 
@@ -238,7 +238,7 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
                         <Captcha action="/sign-up/email" ref={captchaRef} />
 
                         <Button className={cn("w-full", AUTH_FORM.button, classNames?.button)} disabled={isSubmitting} type="submit">
-                            {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                            {isSubmitting ? <CircleNotchIcon className="mr-2 h-4 w-4 animate-spin" /> : null}
                             {t`Convert Account`}
                         </Button>
                     </form>

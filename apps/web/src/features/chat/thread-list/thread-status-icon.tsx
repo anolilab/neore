@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
-import type { LucideIcon } from "lucide-react";
-import { CircleAlert, Hand, MessageCircleQuestion, ShieldQuestion } from "lucide-react";
+import type { Icon } from "@phosphor-icons/react";
+import { ChatCircleDotsIcon, HandIcon, ShieldWarningIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 
@@ -25,7 +25,7 @@ const NEEDS_YOU_BLINK = {
     question: '[[data-status-tick="0"]_&]:opacity-45',
 } as const;
 
-const NEEDS_YOU_ICONS: Record<NeedsYouKind, LucideIcon> = { action: Hand, approval: ShieldQuestion, question: MessageCircleQuestion };
+const NEEDS_YOU_ICONS: Record<NeedsYouKind, Icon> = { action: HandIcon, approval: ShieldWarningIcon, question: ChatCircleDotsIcon };
 
 const isNeedsYou = (status: ThreadStatus): status is NeedsYouKind => Object.hasOwn(NEEDS_YOU_ICONS, status);
 
@@ -91,7 +91,7 @@ const ThreadStatusIcon: FC<{ status: ThreadStatus; threadId: string }> = ({ stat
 
     return (
         <>
-            <CircleAlert aria-hidden="true" className="text-destructive h-3 w-3 shrink-0" />
+            <WarningCircleIcon aria-hidden="true" className="text-destructive h-3 w-3 shrink-0" />
             <span className="sr-only">{t`Failed`}</span>
         </>
     );

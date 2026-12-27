@@ -139,6 +139,7 @@ const writeTurn = async (ctx: MutationCtx, session: Doc<"acpSessions">, threadId
 
     const reply = buildHostReply({
         agentKey: session.agentKey,
+        quietIfEmpty: true,
         reason: "finished",
         transcript: { children: [], media: [], reasoning: turn.reasoning ?? "", text: turn.text },
     });

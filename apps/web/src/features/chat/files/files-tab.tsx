@@ -2,8 +2,8 @@ import { useLingui } from "@lingui/react/macro";
 import { isDeviceOnline } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -185,7 +185,7 @@ const FilesTab: FC<{ threadId: string }> = ({ threadId }) => {
                     size="icon"
                     variant="ghost"
                 >
-                    <RefreshCw aria-hidden="true" />
+                    <ArrowsClockwiseIcon aria-hidden="true" />
                 </Button>
             </div>
             {shown === "rate_limited" && <p className="text-muted-foreground px-1 text-xs">{t`Too many requests. Wait a moment, then reload.`}</p>}

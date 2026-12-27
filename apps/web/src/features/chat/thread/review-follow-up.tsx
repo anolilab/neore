@@ -6,8 +6,8 @@ import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
 import cn from "@neore/ui/utils/cn";
-import type { LucideIcon } from "lucide-react";
-import { ChevronRightIcon, CircleAlertIcon, ClockIcon, FileDiffIcon, FileMinusIcon, FilePenIcon } from "lucide-react";
+import type { Icon } from "@phosphor-icons/react";
+import { CaretRightIcon, ClockIcon, FileMinusIcon, GitDiffIcon, NotePencilIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -28,10 +28,10 @@ import SideBySideToggle from "./side-by-side-toggle";
 import useTurnState from "./use-turn-state";
 
 /** A file nobody changed is the one to follow up, so it alone stands out. A changed file is no more than that: the comment may still be open. */
-const SINCE_LOOK: Record<FileSinceReview, { className: string; icon: LucideIcon }> = {
-    changed: { className: "text-foreground", icon: FilePenIcon },
+const SINCE_LOOK: Record<FileSinceReview, { className: string; icon: Icon }> = {
+    changed: { className: "text-foreground", icon: NotePencilIcon },
     gone: { className: "text-foreground", icon: FileMinusIcon },
-    unrecorded: { className: "text-attention font-medium", icon: CircleAlertIcon },
+    unrecorded: { className: "text-attention font-medium", icon: WarningCircleIcon },
     waiting: { className: "text-muted-foreground", icon: ClockIcon },
 };
 
@@ -160,7 +160,7 @@ const TurnChanges: FC<TurnChangesProps> = ({ focusPath, startsOpen, threadId, tu
                     className="focus-visible:ring-ring flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-start outline-none focus-visible:ring-2"
                     data-review-part-toggle=""
                 >
-                    <ChevronRightIcon
+                    <CaretRightIcon
                         aria-hidden="true"
                         className={cn("size-4 shrink-0 transition-transform motion-reduce:transition-none", isOpen ? "rotate-90" : "rtl:rotate-180")}
                     />
@@ -293,7 +293,7 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                     </div>
                     {turns.length > 0 && (
                         <Button aria-haspopup="dialog" onClick={(event) => openAt(event.currentTarget)} size="sm" type="button" variant="outline">
-                            <FileDiffIcon aria-hidden="true" className="size-4" />
+                            <GitDiffIcon aria-hidden="true" className="size-4" />
                             <Trans>Open later changes</Trans>
                         </Button>
                     )}

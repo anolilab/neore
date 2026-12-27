@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarRail } from "@neore/ui/components/sidebar";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import cn from "@neore/ui/utils/cn";
+import { SignInIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { LogIn } from "lucide-react";
 import type { ComponentProps, FC, ReactNode } from "react";
 import { lazy, Suspense, useState } from "react";
 import { useMediaMatch } from "rooks";
@@ -78,7 +78,7 @@ const AppSidebar: FC<
                                         className="bg-primary text-primary-foreground hover:bg-primary/90 flex w-full items-center gap-2 rounded-lg px-3 py-2 transition-colors"
                                         to="/auth/sign-in"
                                     >
-                                        <LogIn className="size-4" />
+                                        <SignInIcon className="size-4" />
                                         <span className="w-full text-center">{t`Login`}</span>
                                     </Link>
                                 ) : (
@@ -91,7 +91,7 @@ const AppSidebar: FC<
                                             }}
                                             type="button"
                                         >
-                                            <LogIn className="size-4" />
+                                            <SignInIcon className="size-4" />
                                             <span className="w-full text-center">{t`Login`}</span>
                                         </button>
                                         <Suspense>

@@ -1,5 +1,5 @@
+import { ArrowRightIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ArrowRight, Plus, Trash2 } from "lucide-react";
 import { expect, fn, userEvent } from "storybook/test";
 
 import { Button } from "./button";
@@ -47,16 +47,16 @@ export const WithIcons: Story = {
     args: {
         children: (
             <>
-                <Plus aria-hidden="true" data-icon="inline-start" />
+                <PlusIcon aria-hidden="true" data-icon="inline-start" />
                 New chat
-                <ArrowRight aria-hidden="true" data-icon="inline-end" />
+                <ArrowRightIcon aria-hidden="true" data-icon="inline-end" />
             </>
         ),
     },
 };
 
 export const IconOnly: Story = {
-    args: { "aria-label": "Delete thread", children: <Trash2 aria-hidden="true" />, size: "icon", variant: "ghost" },
+    args: { "aria-label": "Delete thread", children: <TrashIcon aria-hidden="true" />, size: "icon", variant: "ghost" },
 };
 
 /** Every variant at every text size, for a contrast check per theme and accent. */

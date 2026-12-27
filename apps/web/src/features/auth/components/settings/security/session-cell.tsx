@@ -6,7 +6,7 @@ import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
 import { formatDate } from "@neore/ui/utils/locale-format";
-import { MonitorIcon, MoreHorizontalIcon, SmartphoneIcon, TabletIcon } from "lucide-react";
+import { DeviceMobileIcon, DeviceTabletIcon, DotsThreeIcon, MonitorIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -37,10 +37,10 @@ interface SessionCellProperties {
 const DeviceIcon = ({ className, deviceType }: { className?: string; deviceType: Session["deviceType"] }) => {
     switch (deviceType) {
         case "mobile": {
-            return <SmartphoneIcon className={className} />;
+            return <DeviceMobileIcon className={className} />;
         }
         case "tablet": {
-            return <TabletIcon className={className} />;
+            return <DeviceTabletIcon className={className} />;
         }
         default: {
             return <MonitorIcon className={className} />;
@@ -93,7 +93,7 @@ const SessionCell = ({ classNames, onRevokeSession, session }: SessionCellProper
                     <DropdownMenuTrigger
                         render={
                             <Button className="h-8 w-8" disabled={isRevoking} size="icon" variant="ghost">
-                                <MoreHorizontalIcon className="h-4 w-4" />
+                                <DotsThreeIcon className="h-4 w-4" />
                                 <span className="sr-only">{t`More options`}</span>
                             </Button>
                         }

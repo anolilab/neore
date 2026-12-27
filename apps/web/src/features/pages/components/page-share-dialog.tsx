@@ -7,8 +7,8 @@ import { Input } from "@neore/ui/components/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Switch } from "@neore/ui/components/switch";
+import { CopyIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Copy, Trash2 } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
@@ -84,7 +84,7 @@ const PageShareDialogBody: FC<{ pageId: string }> = ({ pageId }) => {
                                         size="icon"
                                         variant="outline"
                                     >
-                                        <Copy aria-hidden="true" />
+                                        <CopyIcon aria-hidden="true" />
                                     </Button>
                                 </div>
                             )}
@@ -141,7 +141,7 @@ const PageShareDialogBody: FC<{ pageId: string }> = ({ pageId }) => {
                                         size="icon"
                                         variant="outline"
                                     >
-                                        <Copy aria-hidden="true" />
+                                        <CopyIcon aria-hidden="true" />
                                     </Button>
                                 </div>
                                 <p className="text-muted-foreground text-xs">{t`Copy it now — it is not shown again.`}</p>
@@ -193,7 +193,7 @@ const PageShareDialogBody: FC<{ pageId: string }> = ({ pageId }) => {
                                         size="icon"
                                         variant="ghost"
                                     >
-                                        <Trash2 aria-hidden="true" />
+                                        <TrashIcon aria-hidden="true" />
                                     </Button>
                                 </li>
                             );

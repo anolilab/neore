@@ -7,7 +7,7 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
-import { Store } from "lucide-react";
+import { StorefrontIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { useId } from "react";
 
@@ -124,7 +124,7 @@ const SkillBuilderReview = ({
                                     type="button"
                                     variant="outline"
                                 >
-                                    <Store aria-hidden="true" className="mr-1 size-4" />
+                                    <StorefrontIcon aria-hidden="true" className="mr-1 size-4" />
                                     {t`Use this instead`}
                                 </Button>
                             </li>

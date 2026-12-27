@@ -1600,7 +1600,8 @@ const stopHostTurnOf = async (ctx: MutationCtx, run: RunDoc, now: number): Promi
     }
 };
 
-export type SubAgentOutcome = { error: string; kind: "failed" } | { kind: "cancelled" } | { kind: "succeeded"; result: string };
+/** A failed run may carry what it wrote (`result`): the lead reads it beside the short `error`, which is cut at 1000 characters. */
+export type SubAgentOutcome = { error: string; kind: "failed"; result?: string } | { kind: "cancelled" } | { kind: "succeeded"; result: string };
 
 /** The first check of a nested result held for its parent's one-shot run; later checks back off, up to an hour apart. */
 const heldPostDelayMs = (waits: number): number => Math.min(60_000 * 2 ** waits, 60 * 60_000);
@@ -1881,7 +1882,7 @@ export const finishRun = async (
         run.childThreadId !== undefined &&
         (wasRunning || nextQueuedWorkerRun(await latestWorkerRuns(ctx, run.childThreadId))?._id === run._id);
     const now = Date.now();
-    const result = outcome.kind === "succeeded" ? truncateResult(outcome.result) : undefined;
+    const result = outcome.kind === "cancelled" || outcome.result === undefined ? undefined : truncateResult(outcome.result);
     const error = outcome.kind === "failed" ? outcome.error.slice(0, 1000) : undefined;
 
     // A host run has no loop that lingers after a stop: the turn is ended below, before anything else reads the line.

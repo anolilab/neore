@@ -7,7 +7,7 @@
  */
 import { useLingui } from "@lingui/react/macro";
 import { MessageAction } from "@neore/ui/components/ai-elements/message";
-import { ListChecksIcon } from "lucide-react";
+import { ListChecksIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useChatThread } from "@/features/chat/core/context/chat-context";

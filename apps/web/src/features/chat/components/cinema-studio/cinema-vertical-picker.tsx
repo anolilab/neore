@@ -2,7 +2,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getCinemaAssetUrl } from "./cinema-assets";
@@ -143,7 +143,7 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
                         tabIndex={-1}
                         type="button"
                     >
-                        <ChevronUp className="h-3 w-3" strokeWidth={2} />
+                        <CaretUpIcon className="h-3 w-3" />
                     </button>
                     <button
                         aria-hidden="true"
@@ -163,7 +163,7 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
                         tabIndex={-1}
                         type="button"
                     >
-                        <ChevronDown className="h-3 w-3" strokeWidth={2} />
+                        <CaretDownIcon className="h-3 w-3" />
                     </button>
                 </div>
             </div>

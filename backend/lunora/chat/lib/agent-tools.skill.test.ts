@@ -73,7 +73,16 @@ vi.mock("./mcp-tools", () => {
             requestedServers = servers;
             requestedOptions = options;
 
-            return { clients: [], errors: [], ...mcpTools };
+            // Named by server and tool, as the real one but for the address in an added server's key.
+            const descriptors = new Map(
+                [...mcpTools.descriptors].map(([name, descriptor]) => {
+                    const source = descriptor.connectorSlug ? "connector" : "mcp";
+
+                    return [name, { ...descriptor, key: `${source}:${descriptor.connectorSlug ?? descriptor.serverName}:${descriptor.toolName}`, source }];
+                }),
+            );
+
+            return { clients: [], errors: [], ...mcpTools, descriptors };
         },
     };
 });

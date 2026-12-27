@@ -6,7 +6,7 @@ import { Dialog, DialogPopup } from "@neore/ui/components/dialog";
 import { Separator } from "@neore/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { Loader2Icon, Wand2Icon } from "lucide-react";
+import { CircleNotchIcon, MagicWandIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { memo, useCallback, useMemo, useState } from "react";
 
@@ -123,7 +123,7 @@ const GenerationModelMenu = memo(({ disabled, icon, messageText, mode, threadId,
                             type="button"
                             variant="ghost"
                         >
-                            {isGenerating ? <Loader2Icon className="size-4 animate-spin" /> : icon}
+                            {isGenerating ? <CircleNotchIcon className="size-4 animate-spin" /> : icon}
                             <span className="sr-only">{tooltip}</span>
                         </Button>
                     }
@@ -163,7 +163,7 @@ const GenerationModelMenu = memo(({ disabled, icon, messageText, mode, threadId,
                                 <Trans>Cancel</Trans>
                             </Button>
                             <Button className="gap-1.5" disabled={isGenerating || !selectedModelId || !messageText} onClick={handleGenerate} size="sm">
-                                {isGenerating ? <Loader2Icon className="size-3.5 animate-spin" /> : <Wand2Icon className="size-3.5" />}
+                                {isGenerating ? <CircleNotchIcon className="size-3.5 animate-spin" /> : <MagicWandIcon className="size-3.5" />}
                                 {isGenerating ? t`Generating…` : t`Generate`}
                             </Button>
                         </div>

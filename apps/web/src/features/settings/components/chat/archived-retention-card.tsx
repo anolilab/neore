@@ -7,8 +7,8 @@ import type { Id } from "@neore/backend/dataModel";
 import { Alert, AlertDescription } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@neore/ui/components/card";
+import { ShieldCheckIcon } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShieldCheck } from "lucide-react";
 import type { FC } from "react";
 import { toast } from "sonner";
 
@@ -101,7 +101,7 @@ const ScheduledChats: FC = () => {
                                 size="sm"
                                 variant="outline"
                             >
-                                <ShieldCheck aria-hidden="true" className="mr-2 size-4" />
+                                <ShieldCheckIcon aria-hidden="true" className="mr-2 size-4" />
                                 {t`Keep`}
                             </Button>
                         </li>

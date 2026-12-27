@@ -375,10 +375,14 @@ describe(pipeToPersistentChunks, () => {
         it("does not poll while parts keep arriving, nor after the stream ended", async () => {
             const { ctx, polls } = ctxWithStatus({ current: "done" });
 
-            await pipeToPersistentChunks(ctx as never, "stream-1", parts(["One. ", "Two. "]), { stopPollMs: 10 });
-            await new Promise((resolve) => {
-                setTimeout(resolve, 50);
-            });
+            vi.useFakeTimers();
+
+            try {
+                await pipeToPersistentChunks(ctx as never, "stream-1", parts(["One. ", "Two. "]), { stopPollMs: 10 });
+                await vi.advanceTimersByTimeAsync(50);
+            } finally {
+                vi.useRealTimers();
+            }
 
             expect(polls).toHaveLength(0);
         });
@@ -386,12 +390,19 @@ describe(pipeToPersistentChunks, () => {
         it("a stream that ends normally is not reported as stopped, whatever its row says afterwards", async () => {
             const status = { current: "streaming" };
             const { ctx } = ctxWithStatus(status);
-            const piped = await pipeToPersistentChunks(ctx as never, "stream-1", parts(["One. "]), { stopPollMs: 10 });
 
-            status.current = "done";
-            await new Promise((resolve) => {
-                setTimeout(resolve, 30);
-            });
+            // Fake timers from the start, so a poll left running after the stream ended would tick as time passes.
+            vi.useFakeTimers();
+
+            let piped: Awaited<ReturnType<typeof pipeToPersistentChunks>>;
+
+            try {
+                piped = await pipeToPersistentChunks(ctx as never, "stream-1", parts(["One. "]), { stopPollMs: 10 });
+                status.current = "done";
+                await vi.advanceTimersByTimeAsync(30);
+            } finally {
+                vi.useRealTimers();
+            }
 
             expect(piped.pending).toStrictEqual({ reasoning: "", text: "" });
         });

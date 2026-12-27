@@ -5,14 +5,15 @@ import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import cn from "@neore/ui/utils/cn";
+import { BellIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { Bell } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useCurrentThreadId } from "@/features/chat/core/stores/thread-store-hooks";
 import { useWaitingChatCount } from "@/features/chat/thread-list/hooks/use-waiting-details";
+import { RAIL_ICON } from "@/features/layout/components/rail-nav-item";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { isNativeShell, notifyNative, setNativeBadge } from "@/lib/native/bridge";
 
@@ -114,11 +115,11 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
                         />
                     }
                 >
-                    <Bell aria-hidden="true" className="size-5" strokeWidth={1.5} />
+                    <BellIcon aria-hidden="true" className={RAIL_ICON} />
                     {unreadCount > 0 && (
                         <span
                             aria-hidden="true"
-                            className="bg-destructive text-destructive-foreground absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums"
+                            className="bg-destructive text-background absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums"
                         >
                             {badge}
                         </span>

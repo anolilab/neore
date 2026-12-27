@@ -13,7 +13,7 @@ import { Button } from "@neore/ui/components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@neore/ui/components/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
-import { AlertTriangle, Download, ExternalLink, FileText, Presentation } from "lucide-react";
+import { ArrowSquareOutIcon, DownloadSimpleIcon, FileTextIcon, PresentationIcon, WarningIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 
 import usePresentationViewerStore from "../hooks/use-presentation-viewer-store";
@@ -261,7 +261,7 @@ const PresentationViewer = ({
         slideBody = (
             <div className="flex h-full flex-col items-center justify-center bg-gradient-to-b from-white to-zinc-50 px-6 py-12 dark:from-zinc-950 dark:to-zinc-900">
                 <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-b from-zinc-100 to-zinc-50 shadow-inner dark:from-zinc-800/40 dark:to-zinc-900/60">
-                    <AlertTriangle className="h-10 w-10 text-zinc-500 dark:text-zinc-400" />
+                    <WarningIcon className="h-10 w-10 text-zinc-500 dark:text-zinc-400" />
                 </div>
                 <h3 className="mb-2 text-xl font-semibold text-zinc-900 dark:text-zinc-100">
                     <Trans>Error</Trans>
@@ -283,7 +283,7 @@ const PresentationViewer = ({
         slideBody = (
             <div className="flex h-full flex-col items-center justify-center bg-gradient-to-b from-white to-zinc-50 px-6 py-12 dark:from-zinc-950 dark:to-zinc-900">
                 <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-b from-zinc-100 to-zinc-50 shadow-inner dark:from-zinc-800/40 dark:to-zinc-900/60">
-                    <Presentation className="h-10 w-10 text-zinc-500 dark:text-zinc-400" />
+                    <PresentationIcon className="h-10 w-10 text-zinc-500 dark:text-zinc-400" />
                 </div>
                 <h3 className="mb-2 text-xl font-semibold text-zinc-900 dark:text-zinc-100">
                     <Trans>No slides found</Trans>
@@ -302,7 +302,7 @@ const PresentationViewer = ({
                     <div className="flex flex-row items-center justify-between">
                         <div className="flex items-center gap-2">
                             <div className="relative flex-shrink-0 rounded-lg border border-zinc-300 bg-zinc-200/60 p-2 dark:border-zinc-700 dark:bg-zinc-900">
-                                <Presentation className="h-5 w-5 text-zinc-500 dark:text-zinc-400" />
+                                <PresentationIcon className="h-5 w-5 text-zinc-500 dark:text-zinc-400" />
                             </div>
                             <div className="flex items-center gap-2">
                                 <CardTitle className="text-base font-medium text-zinc-900 dark:text-zinc-100">{presentationTitle}</CardTitle>
@@ -320,7 +320,7 @@ const PresentationViewer = ({
                                         title={t`Open in full screen`}
                                         variant="ghost"
                                     >
-                                        <ExternalLink className="h-3.5 w-3.5" />
+                                        <ArrowSquareOutIcon className="h-3.5 w-3.5" />
                                     </Button>
 
                                     {onDownload && (
@@ -334,17 +334,17 @@ const PresentationViewer = ({
                                                         title={t`Export presentation`}
                                                         variant="ghost"
                                                     >
-                                                        <Download className="h-3.5 w-3.5" />
+                                                        <DownloadSimpleIcon className="h-3.5 w-3.5" />
                                                     </Button>
                                                 }
                                             />
                                             <DropdownMenuContent align="end" className="w-32">
                                                 <DropdownMenuItem className="cursor-pointer" disabled={isDownloading} onClick={() => handleDownload("pdf")}>
-                                                    <FileText className="mr-2 h-4 w-4" />
+                                                    <FileTextIcon className="mr-2 h-4 w-4" />
                                                     PDF
                                                 </DropdownMenuItem>
                                                 <DropdownMenuItem className="cursor-pointer" disabled={isDownloading} onClick={() => handleDownload("pptx")}>
-                                                    <Presentation className="mr-2 h-4 w-4" />
+                                                    <PresentationIcon className="mr-2 h-4 w-4" />
                                                     PPTX
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>

@@ -11,7 +11,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf, staticUnsupportedModels } from "@neore/ai/models";
 import { Button } from "@neore/ui/components/button";
-import { RotateCcwIcon } from "lucide-react";
+import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId } from "react";
 
@@ -114,7 +114,7 @@ const QueueChipPickers: FC<QueueChipOptionsProps> = ({ draft, model, onChange, s
                     type="button"
                     variant="ghost"
                 >
-                    <RotateCcwIcon aria-hidden="true" className="size-3" />
+                    <ArrowCounterClockwiseIcon aria-hidden="true" className="size-3" />
                 </Button>
             )}
         </div>

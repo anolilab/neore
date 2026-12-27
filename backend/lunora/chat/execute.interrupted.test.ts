@@ -391,24 +391,15 @@ const inspect = async () => await harness.run(async (ctx: any) => await ctx.runM
 /** The beat of a run whose worker is long gone. */
 const deadBeat = () => Date.now() - 10 * 60 * 1000;
 
-const sleep = async (ms: number) => {
-    await new Promise<void>((resolve) => {
-        setTimeout(resolve, ms);
-    });
-};
-
 const untilRows = async (count: number) => {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
-        const { rows } = await readState();
+    await vi.waitFor(
+        async () => {
+            const { rows } = await readState();
 
-        if (rows.length >= count) {
-            return;
-        }
-
-        await sleep(25);
-    }
-
-    throw new Error(`the run never saved ${count} rows`);
+            expect(rows.length).toBeGreaterThanOrEqual(count);
+        },
+        { timeout: 5000 },
+    );
 };
 
 /**
@@ -418,14 +409,14 @@ const untilRows = async (count: number) => {
 const startRunThatDiesInStepTwo = async () => {
     modelState.withTools = true;
 
-    let call = 0;
+    const calls = { count: 0 };
     const first = scriptedModel([toolCallStep("echo", "call-1")]);
 
     modelState.model = new MockLanguageModelV3({
         doStream: async (options) => {
-            call += 1;
+            calls.count += 1;
 
-            if (call > 1) {
+            if (calls.count > 1) {
                 return await new Promise<never>(() => {});
             }
 
@@ -436,7 +427,8 @@ const startRunThatDiesInStepTwo = async () => {
     void run().catch(() => undefined);
     // The prompt, the step's assistant row and its tool result row.
     await untilRows(3);
-    await sleep(100);
+    // The worker dies in the second model call, which has started once it is counted.
+    await vi.waitFor(() => expect(calls.count).toBe(2));
 };
 
 describe("a run whose worker dies mid-step", () => {
@@ -710,12 +702,9 @@ const startRunThatDiesInTools = async (toolNames: string[]) => {
 
     void run().catch(() => undefined);
 
-    for (let attempt = 0; attempt < 200 && modelState.stuckCalls.length < toolNames.length; attempt += 1) {
-        await sleep(25);
-    }
+    await vi.waitFor(() => expect(modelState.stuckCalls).toHaveLength(toolNames.length), { timeout: 5000 });
 
     expect(modelState.stuckCalls.toSorted((a, b) => a.localeCompare(b))).toStrictEqual(toolNames.toSorted((a, b) => a.localeCompare(b)));
-    await sleep(100);
 };
 
 describe("a run whose worker dies inside a tool", () => {

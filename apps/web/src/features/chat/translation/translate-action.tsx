@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { MessageAction } from "@neore/ui/components/ai-elements/message";
-import { LanguagesIcon } from "lucide-react";
+import { TranslateIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback } from "react";
 
@@ -36,7 +36,7 @@ const TranslateAction: FC<{ messageId: string }> = ({ messageId }) => {
 
     return (
         <MessageAction aria-pressed={isOpen} onClick={handleClick} tooltip={isOpen ? t`Hide translation` : t`Translate`}>
-            <LanguagesIcon aria-hidden="true" className="size-4" />
+            <TranslateIcon aria-hidden="true" className="size-4" />
         </MessageAction>
     );
 };

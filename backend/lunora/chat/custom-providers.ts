@@ -31,6 +31,7 @@ import { lastFour } from "../auth/lib/byok-keys";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { chatLogger } from "../lib/logger";
+import { readTextWithin } from "../lib/sign-request";
 import {
     buildModelsRequestHeaders,
     buildModelsUrl,
@@ -42,11 +43,16 @@ import {
     MAX_CUSTOM_PROVIDERS,
     parseGoogleModelsResponse,
     parseModelsResponse,
+    PROBE_MAX_BYTES,
     PROBE_TIMEOUT_MS,
     type StoredCustomProvider,
     validateCustomEndpointUrl,
     validateEndpointUrlForType,
 } from "./lib/custom-providers";
+
+const probeTimeoutMessage = `No response within ${PROBE_TIMEOUT_MS / 1000}s`;
+
+const isDeadlineError = (error: unknown): boolean => error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
 
 /** Bounded strings: the advisor flags unbounded args, and none of these has a reason to be long. */
 const vBaseUrl = v.string().check((value) => value.length > 0 && value.length <= 2048, { message: "Invalid endpoint URL" });
@@ -469,9 +475,7 @@ export const probeCustomProvider = authAction
                 signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
             });
         } catch (error) {
-            const isTimeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-
-            return { error: isTimeout ? `No response within ${PROBE_TIMEOUT_MS / 1000}s` : "Could not connect to the endpoint", ok: false as const };
+            return { error: isDeadlineError(error) ? probeTimeoutMessage : "Could not connect to the endpoint", ok: false as const };
         }
 
         if (!response.ok) {
@@ -493,8 +497,19 @@ export const probeCustomProvider = authAction
         let body: unknown;
 
         try {
-            body = await response.json();
-        } catch {
+            const text = await readTextWithin(response, PROBE_MAX_BYTES);
+
+            if (text === null) {
+                return { error: "The endpoint's model list is too large to read", ok: false as const };
+            }
+
+            body = JSON.parse(text);
+        } catch (error) {
+            // The deadline of the request runs on while the body is read.
+            if (isDeadlineError(error)) {
+                return { error: probeTimeoutMessage, ok: false as const };
+            }
+
             const hint = args.type === "anthropic" ? "the server root, without /v1/messages" : "usually ending in /v1";
 
             return { error: `The endpoint did not return JSON — is the base URL right (${hint})?`, ok: false as const };
