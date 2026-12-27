@@ -1,4 +1,5 @@
 import type { PaginationResult } from "lunorash/server";
+import { carriesQuotedLines } from "../chat/lib/attached-text";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
@@ -918,7 +919,8 @@ export const editAssistantReplyHandler = async (
     // A summary covering the edited turns may quote the old text, and a run under way has read it (`thread-summaries.ts`).
     await dropSummariesFromEdit(ctx, args.threadId, Math.min(...reply.map((row) => row.order)));
 
-    if (args.notOwn === true) {
+    // Quoted lines in the new text are someone else's words, as on a prompt (`isOthersUserRow`).
+    if (args.notOwn === true || carriesQuotedLines(text)) {
         await markOthersWords(ctx, args.threadId, Date.now());
     }
 

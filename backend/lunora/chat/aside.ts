@@ -34,6 +34,7 @@
  *   running, because a row landing after the run's pending row would split the
  *   reply across branches.
  */
+import { carriesQuotedLines } from "./lib/attached-text";
 import { isDefaultChatModel } from "@neore/ai/constants";
 import type { ModelFilterRules } from "@neore/ai/models";
 import { isCustomModelId, MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
@@ -582,7 +583,7 @@ export const addAsideToThread = authMutation
         await patchThread(ctx.db, threadId, { updatedAt: ctx.now });
 
         // The row reads as the assistant's, but its question is the session's: an admin acting as the owner, or a grant's relay, wrote it.
-        if (await callerSessionNotOwn(ctx)) {
+        if (carriesQuotedLines(question) || (await callerSessionNotOwn(ctx))) {
             await markOthersWords(ctx, threadId, ctx.now);
         }
 

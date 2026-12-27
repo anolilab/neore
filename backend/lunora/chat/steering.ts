@@ -27,6 +27,8 @@
  * The model's content-safety check covers it there too: the gateway checks
  * every model call's user text (`/internal/model/proxy`), steered text included.
  */
+import { markLeadChain } from "../agent/others-words";
+import { carriesQuotedLines } from "./lib/attached-text";
 import { stripHiddenText } from "@neore/ai/utils";
 import { LunoraError, v } from "lunorash/server";
 
@@ -127,6 +129,12 @@ export const steerRun = authMutation
             steers,
             ...(hasNotTypedMarks(notTyped) && { notTypedSteers: [...(stream.notTypedSteers ?? []), { id: steerId, notTyped }] }),
         });
+
+        // The delivered row marks this chat (`agent/others-words.ts`); a sub-agent's or worker's report carries the words further up, to every chat
+        // above it, which no row there records.
+        if (hasNotTypedMarks(notTyped) || carriesQuotedLines(text)) {
+            await markLeadChain(ctx, threadId, ctx.now);
+        }
 
         ctx.log.event("chat.steer_run", { queued: steers.filter((entry) => entry.status === "queued").length });
 

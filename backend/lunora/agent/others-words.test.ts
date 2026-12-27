@@ -20,7 +20,7 @@ import { insertThread } from "./table-writes";
 
 const OWNER = "user-owner";
 /** What writes the stamp: the helper, the patch, or the field spelled out. */
-const STAMP_RE = /typedByOwner: |wordsMarkStamp\(|stampWordsMark\(|wordsMarkVersion:/gu;
+const STAMP_RE = /typedByOwner\b|wordsMarkStamp\(|stampWordsMark\(|wordsMarkVersion:/gu;
 const OTHER = "user-other";
 
 type Row = Record<string, unknown>;
@@ -248,7 +248,7 @@ describe("what a run puts on its system prompt", () => {
  */
 describe("who stamps", () => {
     /** Each file that stamps, and how many times: a new stamp in a listed file fails as a new file would. */
-    const STAMPERS = { "agent/others-words.ts": 3, "agent/table-writes.ts": 2, "chat/functions.ts": 3, "chat/http.ts": 1, "chat/local-models.ts": 1 };
+    const STAMPERS = { "agent/others-words.ts": 3, "agent/table-writes.ts": 5, "chat/functions.ts": 5, "chat/http.ts": 1, "chat/local-models.ts": 1 };
     const root = join(import.meta.dirname, "..");
 
     const sources = (directory: string): string[] =>

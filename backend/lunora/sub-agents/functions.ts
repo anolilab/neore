@@ -28,7 +28,7 @@
  * charge to the task quotas (`tasks/account.ts:chargeRound`). Everything
  * enqueued lands on the calling shard — the thread owner's.
  */
-import { markLeadChain } from "../agent/others-words";
+import { markLeadChain, markOthersWords } from "../agent/others-words";
 import { carriesQuotedLines } from "../chat/lib/attached-text";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
@@ -3165,6 +3165,13 @@ export const createWorker = authMutation
             ...(args.toolAllowlist !== undefined && { toolAllowlist: args.toolAllowlist }),
             userId: ctx.user.userId,
         });
+
+        // The worker's report reaches the lead chat and every chat above it, quoting the task: a task from an admin acting as the owner or an
+        // extension's grant, or one quoting someone else (`>` lines), is not the owner's words there.
+        if (carriesQuotedLines(args.task) || (await callerSessionNotOwn(ctx))) {
+            await markOthersWords(ctx, args.leadThreadId, ctx.now);
+            await markLeadChain(ctx, args.leadThreadId, ctx.now);
+        }
 
         ctx.log.event("sub_agents.create_worker", {
             hasSkill: args.skill !== undefined,

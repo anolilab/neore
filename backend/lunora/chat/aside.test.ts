@@ -788,6 +788,18 @@ describe("addAsideToThread", () => {
         expect(await mark()).toEqual(expect.any(Number));
     });
 
+    it("marks the chat when the owner's own question quotes someone else", async () => {
+        await finishReply();
+        const question = "> What a colleague wrote\n\nWhat do they mean?";
+        const asked = await ask(question);
+
+        await as(OWNER).mutation(addAsideToThread as never, { answer: asked.answer, entryId: lastEntryId(), question, threadId, token: asked.token } as never);
+
+        const thread = (await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number };
+
+        expect(thread.othersWordsAt).toEqual(expect.any(Number));
+    });
+
     it("writes exactly one assistant message once the reply has finished", async () => {
         await finishReply();
 

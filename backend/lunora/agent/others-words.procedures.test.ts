@@ -100,6 +100,11 @@ describe("a session that is not the owner's own", () => {
         };
 
         expect(await markOf(second.threadId)).toEqual(expected);
+
+        const stamp = ((await harness.run(async (ctx: any) => await ctx.db.get("threads", second.threadId))) as { wordsMarkVersion?: number }).wordsMarkVersion;
+
+        // A chat a session that is not the owner's own started is never stamped.
+        expect(stamp === undefined).toBe(notOwn);
     });
 });
 
