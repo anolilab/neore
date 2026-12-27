@@ -8,6 +8,9 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+/** The clock the tests that check a stamp run on. */
+const NOW = 1_800_000_000_000;
+
 const { activeSpace, sessionFrom } = vi.hoisted(() => {
     // The caller's verified active organization; `null` is the personal space.
     const space = { organizationId: null as string | null };
@@ -254,6 +257,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     harness.close();
 });
@@ -1038,6 +1042,7 @@ describe("a worker the lead created on a computer", () => {
 
 describe("activity and waiting on a person", () => {
     it("reads a host run's activity from its host events, and pauses the clock while it waits on a permission", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const device = await pairedDevice();
         const receipt = await createHostWorker(device);
 
@@ -1049,7 +1054,7 @@ describe("activity and waiting on a person", () => {
 
         const view = (await as(OWNER).query(functions.getWorker as never, { workerId: receipt.workerId } as never)) as Row;
 
-        expect(view.lastActivityAt).toBeGreaterThan(0);
+        expect(view.lastActivityAt).toBe(NOW);
 
         // Quiet since before the window, but the agent has just written: not stale.
         const started = await runRow(receipt.runId);
