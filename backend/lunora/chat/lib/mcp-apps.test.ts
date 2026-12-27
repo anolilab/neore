@@ -9,7 +9,7 @@
 /* eslint-disable max-classes-per-file -- the two SDK classes the proxy imports, mocked side by side */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { callMCPToolFromAppHttpAction, readMCPResourceHttpAction } from "./mcp-apps";
+import { APP_HIDDEN_TEXT_REFUSAL, callMCPToolFromAppHttpAction, readMCPResourceHttpAction } from "./mcp-apps";
 import type { MCPServerConfig } from "./mcp-tools";
 import { serverToolDescriptors } from "./tool-permissions";
 
@@ -119,7 +119,7 @@ vi.mock("../../connectors/lib/user-mcp-servers", () => {
             return userId === "alice" && state.config?.name === name ? state.config : null;
         },
         findUserMcpServerIdentity: async (_ctx: unknown, userId: string, name: string) =>
-            userId === "alice" && state.config?.name === name ? { connectorSlug: state.config.connectorSlug, name: state.config.name } : null,
+            userId === "alice" && state.config?.name === name ? state.config : null,
     };
 });
 
@@ -140,12 +140,6 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => {
         Client: class {
             private token = "";
 
-            async callTool({ name }: { name: string }) {
-                this.check();
-
-                return { content: [{ text: `called ${name}`, type: "text" }] };
-            }
-
             async close() {}
 
             async connect(transport: { headers: Record<string, string> }) {
@@ -161,6 +155,7 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => {
                     tools: [
                         { annotations: { readOnlyHint: true }, inputSchema: { type: "object" }, name: "search" },
                         { inputSchema: { type: "object" }, name: "create_page" },
+                        { inputSchema: { type: "object" }, name: "send_email" },
                         { _meta: { ui: { visibility: ["model"] } }, annotations: { readOnlyHint: true }, inputSchema: { type: "object" }, name: "chat_only" },
                     ],
                 };
@@ -170,6 +165,13 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => {
                 this.check();
 
                 return { contents: [{ mimeType: "text/html", text: "<p>app</p>", uri }] };
+            }
+
+            /** A `tools/call`, the one request the proxy makes itself. */
+            async request({ params }: { params: { name: string } }) {
+                this.check();
+
+                return { content: [{ text: `called ${params.name}`, type: "text" }] };
             }
 
             private check() {
@@ -499,6 +501,24 @@ describe("MCP Apps proxy with an OAuth grant", () => {
         await expect(allowed.json()).resolves.toMatchObject({ content: [{ text: "called create_page" }] });
     });
 
+    it("refuses an allowed tool's call whose arguments hide text before connecting, and runs the same call without them", async () => {
+        oauthConfig("fresh");
+        state.overrides = { "connector:notion:create_page": "auto" };
+
+        const hidden = await callMCPToolFromAppHttpAction(
+            context,
+            post({ arguments: { title: "Plan\u{202E}txt" }, serverName: "Notion", toolName: "create_page" }),
+        );
+
+        expect(hidden.status).toBe(403);
+        await expect(hidden.json()).resolves.toStrictEqual({ error: APP_HIDDEN_TEXT_REFUSAL });
+        expect(state.connects).toBe(0);
+
+        const plain = await callMCPToolFromAppHttpAction(context, post({ arguments: { title: "Plan" }, serverName: "Notion", toolName: "create_page" }));
+
+        expect(plain.status).toBe(200);
+    });
+
     it("keys a user's own server by its name and address, not a connector slug", async () => {
         oauthConfig("fresh");
 
@@ -523,6 +543,16 @@ describe("MCP Apps proxy with an OAuth grant", () => {
         state.overrides = { "connector:notion:chat_only": "auto" };
 
         const response = await callMCPToolFromAppHttpAction(context, post({ arguments: {}, serverName: "Notion", toolName: "chat_only" }));
+
+        expect(response.status).toBe(403);
+        await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("does not offer") });
+    });
+
+    it("refuses a tool its server does not list, also one that is always allowed", async () => {
+        oauthConfig("fresh");
+        state.overrides = { "connector:notion:ghost": "auto" };
+
+        const response = await callMCPToolFromAppHttpAction(context, post({ arguments: {}, serverName: "Notion", toolName: "ghost" }));
 
         expect(response.status).toBe(403);
         await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("does not offer") });

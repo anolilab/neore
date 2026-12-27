@@ -123,6 +123,50 @@ change, one write after another from the store as it is by then, and never drops
 - **The diff** (`diff-screen.tsx`, `file-diff.ts`) — a `FlatList` row per line, wrapped, over the rules shared with the web (`patch-lines`, `diff-comments` in client-runtime). A line over 2,000
   characters is cut and says by how many. A row's accessibility label says added, removed or neither with the line's number. The screen sets every colour itself, for light and dark.
 
+## COMMENTS ON AN AGENT'S DIFF
+
+- **Choosing** (`src/chat/agent-changes/selection.ts`, `diff-footer.tsx`) — a press on a line chooses it, a press on another one chooses up to it from the first; a line of another hunk starts anew. Each
+  line is a button, so VoiceOver's double tap does the same, and the bar under the diff says what is chosen and moves the end line by line with controls of 44 pt. There is no gesture without a button.
+- **The draft** (`diff-comments-store.ts`) — one a chat, in memory: up to 30 comments and the one box being written. Leaving the screen or the chat keeps both. Words in the box are never replaced: starting
+  another comment opens the unfinished one and says so; only Cancel drops it. It goes at sign-out, and with a chat that is refused, which it hears from `returnedPrompts` whatever screen learned of it.
+- **Sending** (`comments-draft.tsx`, above the message box) — the message is `composeDiffComments` of client-runtime, the web's own; a test on each side pins the same text. It goes through the chat's `send` as
+  `isComments`, so the message box stays as it is, and a failed one is a returned prompt. Pressed again unchanged it is a resend under the same `clientMessageId`. The draft loses exactly the comments of a message when
+  its start is answered (`accepted`), also when the returned prompt was resent instead. A comment that holds a secret blocks the send and is named. A message that did not go out is never
+  written to the phone (`memoryOnly: "review"`), and one made of an earlier state of the draft goes when a changed draft is sent.
+- **Not on the phone:** a review that was sent is shown as the plain message; changing it, and what changed since, are the web's.
+
+## SENDING A MESSAGE
+
+- **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`):
+    - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
+    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure. 409 `session_starting` (a computer's agent is still opening, perhaps because of this send; nothing was taken): the same, told in the row above the box, whose Cancel ends the tries (`tries` in the chat screen, apart from the send's own abort, so a try the server took first goes on) and gives the prompt back.
+    - A try with no answer (timeout, dropped connection, 5xx) is resent a bounded number of times under the same id.
+    - 200 with `duplicate: true`: the first send's ids. Open that chat like any start.
+    - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.
+    - A message has ONE record from before its first request until the server has it or its person drops it (`returned-prompts.ts`: `sending`, `resending`,
+      `settled`; only that store changes it). `unsent-keeper.ts` copies the records to the phone for 30 days; a secret is never written, nothing saved is
+      sent by the app, and what the phone does not hold says so (see [Messages that did not go out](#messages-that-did-not-go-out)).
+    - A send that fails leaves an item above the message box, per chat, never merged into the composer. Resend reuses the item's id (`clientMessageIdFor`) and
+      `model`: the server binds the id to both. Sending its exact text from the box is a resend too, but only when exactly one item holds that text. The
+      reason is on the item only. An unsaved chat has its own key until the server gives it a thread id; its items then follow it there (`move`).
+    - A chat the server refuses (locked, deleted, in the trash) forgets its items, also one the server saved a new chat's lost message into (`followSavedStart`,
+      after every list read), and a send settling after the refusal gives none back.
+    - A send stopped before its first try sends nothing; sign-out ends the mint epoch before its first await (`runSignOut`).
+    - Sign-out stops every send still retrying (`sendSessions`), clears the returned prompts, and sends stay closed until
+      the next sign-in (a send begun mid-teardown is stopped at once). A stopped send moves no route, leaves its retry
+      delay at once (`abortableSleep`), and changes nothing on the screen if its start answers anyway (`afterStart`).
+    - A start with `streaming: false` (no `streamToken`) follows no stream: the chat's saved reply is read instead.
+    - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case. No returned prompt is polled for or resent by the app on its own: it waits for its person, and its resend is idempotent.
+
+## A CODING AGENT'S PERMISSION REQUESTS
+
+- **A coding agent's permission requests** (`src/chat/host-permissions/`) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
+  computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Allow once
+  and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, is an `execute` call that names no
+  command, or asks to leave plan mode with no plan (`planMissing`). Every text of the agent's (its tool, target, command, folder, plan and the name of its allow option) is shown with its hidden characters written out in place (`UnseenText`, `@neore/ai/utils/unseen-text`; past `MAX_UNSEEN_PIECES` the rest is one text with the marks written as codes), with one warning line that the Allow button carries as its hint. A plan is shown whole as plain text (`planPieces`), and only a card that shows it sends
+  `planShown`, without which the server refuses the allow. One answer per request: the buttons stay off until the request leaves the list, or 75 s pass with the computer not having taken it. A lost
+  connection under an answer is told as unconfirmed, never as not sent. No `channel` is sent (that is the alert's), and typed text never answers a request.
+
 ## RECEIVING A SHARE
 
 - **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`) — expo-sharing's config plugin adds the iOS share extension and the
@@ -238,6 +282,19 @@ sign-in at all, the https-only link, the fixed refusal and end codes) is `@neore
   is installed, and a new native module needs a native build). Nothing writes to a login's input.
 - **A method the computer does not allow** (a terminal login, anything off its list) has no button; the row says it is finished in the Neore app on the computer.
 - **Not checked on a device:** a real sign-in round trip, and the system browser and share sheet on a phone.
+
+## Commit and pull request from the phone
+
+`src/chat/host-commit/`, mounted once in `app/chat/[threadId].tsx` (`HostCommitEntry`, a `headerRight` button and a sheet). The same action as the web's `features/chat/header/direct-commit.tsx`, by the same rules: `packages/client-runtime/src/host-commit.ts` holds the bounds, `changedPathsOf`, `commitMessageFits`, `refusalOf` and `commitStateOf` (the state of one commit from what the page holds), and the web imports them too. The hooks stay in each app.
+
+- **The switch.** The flag is `direct-commit-pr`. The phone's PostHog client is opted out with remote flags off, so it asks the server: `getDirectCommitFlag` (`backend/lunora/acp/commit-flag.ts`, an action with no arguments, signed in, `devices/flag` limit) evaluates the flag through `ctx.flags` for the caller's own id, the one the web identifies PostHog with. `useIsDirectCommitOn` asks only for a chat on a computer (a cloud chat spends none of the `devices/flag` limit it shares with `getRelayFlags`), when the chat opens, for another account and on every refresh tick; a first read that fails, no token and a signed-out phone read as off, a later failed read keeps the account's answer. It only decides whether the control shows: `commitAndPush` does not read the flag. Deploy the backend before a phone build that has it, or the control stays hidden.
+- **Who sees it.** `HostCommitEntry` renders only for a chat on a computer (`host.shown`, which is none for a cloud chat and for a chat the server refuses), and `useCanCommitThread` reads the chat through `useLiveThread` (`thread-menu/use-live-thread.ts`, the one live read of `getThread` that the chat's title menu uses too, which shows a locked chat as none): its owner, and not while it is locked. The header option is always set (`headerRight` is the button, or `undefined`), because a screen's options stay in place when `Stack.Screen` goes: a chat that stops qualifying loses the button and the sheet.
+- **The files.** The sheet reads the chat's pages itself (`readChangedFiles`: `getThreadUIMessages` with `withoutPatches`, newest page first, at most `MAX_PAGES` of 20 messages) and keeps only the paths, by the web's `changedPathsOf`. A chat longer than that says its older messages were not read. The paths are the person's repository's: screen state only, never the offline copy, a draft or a notification.
+- **One commit.** `useHostCommit`: `commitAndPush` as one `onlineOnly: true` mutation (never queued), then `getHostCommit` every `COMMIT_POLL_MS` until the computer answers or `COMMIT_WAIT_MS` have passed since the start (judged after a read, so a phone that was away still hears the answer). Three failed reads in a row make it `unknown`; the web's query client retries instead. Only `status.state === "done"` makes a commit "done", and only the computer's phrase makes it "failed". A `generation` counter drops the answer of a send, a stop or a pull request for an earlier commit, and one that comes after the screen was left. Stop is `cancelHostCommit` (`stopCommit`: `queued`, `over`, `refused` or `unreachable`): a stop the server did not queue says so (one may already be open), apart from a lost connection; a commit already made or a push already sent is not undone. Two presses in one render send one commit (`isStarting`, a ref).
+- **The pull request.** `openCommitPullRequest` is an action: the title and description go to the backend, never to the computer. The sign-in problems (`expired`, `not_connected`, `unavailable`, with the host), the hourly limit and the backend's fixed messages are worded in `status-text.ts`; a host's own words are shown as they came. The link opens in the system browser only if it is a plain `https` address (`openSignInLink`).
+- **Words.** `text.ts` (the sheet) and `reasons.ts` (the computer's fixed phrases, which `text.test.ts` pins to the backend's `COMMIT_REASONS` and the four messages of `openCommitPullRequest`) are per-language tables with English as the fallback. The refusals that read the same for a send and a commit (offline, locked, ended, outdated, a turn that still runs) are `host-run/text.ts`'s own words; a busy computer, a move and the rate limit are worded for the commit. The phone has no setting that names a host's merge request, so it says "pull request" in every host.
+- **Screen readers.** iOS ignores live regions, so `useAnnounced` calls `announceForAccessibility` when the newest thing to say changes (`spokenOf`: the pull request's error, opened or opening, a stop not sent, else the commit's state; files that could not be read); Android reads the live regions and is not announced twice. A field's visible label is hidden from a reader, since the input carries the same name.
+- **Not checked on a device:** the sheet's layout and keyboard handling, `presentationStyle="pageSheet"` on both systems, and VoiceOver and TalkBack reading the live region. Checked in tests with DOM stand-ins for the native components.
 
 ## Words added to a running turn
 

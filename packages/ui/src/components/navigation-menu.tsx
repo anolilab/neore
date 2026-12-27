@@ -1,7 +1,7 @@
 import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { navigationMenuTriggerStyle } from "@ui/components/navigation-menu-trigger-style";
 import cn from "@ui/utils/cn";
-import { ChevronDownIcon } from "lucide-react";
 
 const NavigationMenu = ({ children, className, ...props }: NavigationMenuPrimitive.Root.Props) => (
     <NavigationMenuPrimitive.Root
@@ -29,7 +29,7 @@ const NavigationMenuItem = ({ className, ...props }: NavigationMenuPrimitive.Ite
 const NavigationMenuTrigger = ({ children, className, ...props }: NavigationMenuPrimitive.Trigger.Props) => (
     <NavigationMenuPrimitive.Trigger className={cn(navigationMenuTriggerStyle(), "group", className)} data-slot="navigation-menu-trigger" {...props}>
         {children}{" "}
-        <ChevronDownIcon
+        <CaretDownIcon
             aria-hidden="true"
             className="relative top-[1px] ml-1 size-3 transition duration-300 group-data-open/navigation-menu-trigger:rotate-180 group-data-popup-open/navigation-menu-trigger:rotate-180"
         />

@@ -69,6 +69,17 @@ export const runLsof = async (args: string[], options?: RunOptions): Promise<str
     return await run(lsof, args, options);
 };
 
+/** Stdout of `ps`, by the rules of {@link run}. */
+export const runPs = async (args: string[]): Promise<string> => {
+    const ps = firstExisting(PS);
+
+    if (ps === undefined) {
+        throw new Error("ps is not installed, so processes cannot be listed");
+    }
+
+    return await run(ps, args);
+};
+
 export const portsSupported = process.platform === "darwin" || process.platform === "linux";
 
 /** Listing needs `ps` and `lsof` or `ss`: said once, where the list is shown, instead of a missing-tool error. */
@@ -138,15 +149,9 @@ export const realPortsSystem: PortsSystem = {
     processes: async () => {
         requireSupported();
 
-        const ps = firstExisting(PS);
-
-        if (ps === undefined) {
-            throw new Error("ps is not installed, so processes cannot be listed");
-        }
-
         // macOS `comm` is argv[0], which a process sets itself (and title-setting tools fill with arguments); `ucomm` is the
         // kernel's own name there. Linux `comm` already is the kernel name.
-        return parsePs(await run(ps, ["-axo", `pid=,ppid=,stat=,lstart=,${process.platform === "darwin" ? "ucomm" : "comm"}=`]));
+        return parsePs(await runPs(["-axo", `pid=,ppid=,stat=,lstart=,${process.platform === "darwin" ? "ucomm" : "comm"}=`]));
     },
     sleep: async (ms) => {
         await delay(ms);

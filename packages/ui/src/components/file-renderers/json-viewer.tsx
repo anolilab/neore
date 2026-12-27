@@ -13,7 +13,7 @@
  */
 import { plural } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
-import { ChevronDownIcon, ChevronRightIcon, CopyIcon } from "lucide-react";
+import { CaretDownIcon, CaretRightIcon, CopyIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo, useCallback, useMemo, useState } from "react";
 
@@ -176,9 +176,9 @@ const JsonNode: FC<{
                     tabIndex={0}
                 >
                     {expanded ? (
-                        <ChevronDownIcon aria-hidden="true" className="mr-1 h-3 w-3 flex-shrink-0 text-gray-400" />
+                        <CaretDownIcon aria-hidden="true" className="mr-1 h-3 w-3 flex-shrink-0 text-gray-400" />
                     ) : (
-                        <ChevronRightIcon aria-hidden="true" className="mr-1 h-3 w-3 flex-shrink-0 text-gray-400" />
+                        <CaretRightIcon aria-hidden="true" className="mr-1 h-3 w-3 flex-shrink-0 text-gray-400" />
                     )}
                     {typeof keyName === "string" && <span className={TYPE_COLORS.key}>&quot;{keyName}&quot;</span>}
                     {typeof keyName === "string" && <span className={TYPE_COLORS.bracket}>: </span>}

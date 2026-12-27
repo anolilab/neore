@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Alert, AlertDescription } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
-import { Plus, Zap } from "lucide-react";
+import { LightningIcon, PlusIcon } from "@phosphor-icons/react";
 
 interface SkillEmptyStateProps {
     isLoggedIn?: boolean;
@@ -22,7 +22,7 @@ const SkillEmptyState = ({ isLoggedIn, onCreateSkill, skillCount }: SkillEmptySt
     return (
         <div className="surface-raised flex min-h-80 flex-col items-center justify-center gap-4 rounded-xl p-8 text-center">
             <div className="surface-well flex size-12 items-center justify-center rounded-xl">
-                <Zap aria-hidden="true" className="text-muted-foreground size-6" />
+                <LightningIcon aria-hidden="true" className="text-muted-foreground size-6" />
             </div>
             <div className="space-y-2">
                 <h2 className="text-[15px] font-semibold">{t`No skills yet`}</h2>
@@ -45,7 +45,7 @@ const SkillEmptyState = ({ isLoggedIn, onCreateSkill, skillCount }: SkillEmptySt
                 </Alert>
             )}
             <Button disabled={!isLoggedIn || (skillCount ? !skillCount.canCreate : false)} onClick={onCreateSkill}>
-                <Plus className="mr-2 size-4" />
+                <PlusIcon className="mr-2 size-4" />
                 {t`Create Skill`}
             </Button>
         </div>

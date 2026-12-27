@@ -11,8 +11,8 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { GitBranchIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { GitBranchPlusIcon } from "lucide-react";
 import type { FC } from "react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 
@@ -84,7 +84,7 @@ const MoveAction: FC<{ threadId: string }> = ({ threadId }) => {
                         ref={triggerRef}
                         variant="ghost"
                     >
-                        <GitBranchPlusIcon aria-hidden="true" className="size-4" />
+                        <GitBranchIcon aria-hidden="true" className="size-4" />
                         {t`Move to its own worktree…`}
                     </Button>
                     {reason !== undefined && (

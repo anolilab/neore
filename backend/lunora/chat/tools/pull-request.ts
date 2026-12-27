@@ -96,7 +96,7 @@ const MESSAGES: Record<string, string> = {
 };
 
 /** A status other than `ok` with a sentence the model can pass on, and the linked pull requests when they help it choose. */
-const explain = <T extends { status: string }>(outcome: T): T & { message?: string } =>
+export const explainPullRequestOutcome = <T extends { status: string }>(outcome: T): T & { message?: string } =>
     outcome.status === "ok" ? outcome : { ...outcome, message: MESSAGES[outcome.status] ?? "That did not work." };
 
 /**
@@ -136,7 +136,7 @@ ${UNTRUSTED}`,
         const dependencies = dependenciesOf(context);
 
         return dependencies
-            ? explain(
+            ? explainPullRequestOutcome(
                   await readPullRequestForAgent(dependencies, wantedOf(input), {
                       ...(input.conversationCursor !== undefined && { conversation: input.conversationCursor }),
                       ...(input.reviewCursor !== undefined && { review: input.reviewCursor }),
@@ -172,7 +172,7 @@ ${UNTRUSTED}`,
     execute: async (context, input) => {
         const dependencies = dependenciesOf(context);
 
-        return dependencies ? explain(await readFailingChecksForAgent(dependencies, wantedOf(input))) : signedOut;
+        return dependencies ? explainPullRequestOutcome(await readFailingChecksForAgent(dependencies, wantedOf(input))) : signedOut;
     },
     inputSchema: z.object(target).strict(),
     title: "Read Failing Checks",
@@ -185,7 +185,7 @@ export const replyToReviewCommentTool = createTool<Target & { body: string; comm
     execute: async (context, input) => {
         const dependencies = dependenciesOf(context);
 
-        return dependencies ? explain(await replyForAgent(dependencies, wantedOf(input), input.commentId, input.body)) : signedOut;
+        return dependencies ? explainPullRequestOutcome(await replyForAgent(dependencies, wantedOf(input), input.commentId, input.body)) : signedOut;
     },
     inputSchema: z
         .object({
@@ -204,7 +204,9 @@ export const resolveReviewThreadTool = createTool<Target & { resolved?: boolean;
     execute: async (context, input) => {
         const dependencies = await dependenciesOf(context);
 
-        return dependencies ? explain(await resolveForAgent(dependencies, wantedOf(input), input.threadId, input.resolved ?? true)) : signedOut;
+        return dependencies
+            ? explainPullRequestOutcome(await resolveForAgent(dependencies, wantedOf(input), input.threadId, input.resolved ?? true))
+            : signedOut;
     },
     inputSchema: z
         .object({
@@ -222,7 +224,7 @@ export const rerunFailedChecksTool = createTool<Target & { checkIds?: string[] }
     execute: async (context, input) => {
         const dependencies = dependenciesOf(context);
 
-        return dependencies ? explain(await rerunFailedForAgent(dependencies, wantedOf(input), input.checkIds)) : signedOut;
+        return dependencies ? explainPullRequestOutcome(await rerunFailedForAgent(dependencies, wantedOf(input), input.checkIds)) : signedOut;
     },
     inputSchema: z
         .object({
@@ -249,7 +251,7 @@ Name at least one of title and body.`,
         const dependencies = dependenciesOf(context);
 
         return dependencies
-            ? explain(
+            ? explainPullRequestOutcome(
                   await editForAgent(
                       dependencies,
                       wantedOf(input),
@@ -298,7 +300,7 @@ Names not listed stay as they are; readPullRequest shows the current ones. Use l
         const dependencies = await dependenciesOf(context);
 
         return dependencies
-            ? explain(
+            ? explainPullRequestOutcome(
                   await changeLabelsAndReviewersForAgent(dependencies, wantedOf(input), {
                       addLabels: input.addLabels ?? [],
                       addReviewers: input.addReviewers ?? [],
@@ -358,7 +360,7 @@ export const mergePullRequestTool = createTool<
         const dependencies = dependenciesOf(context);
 
         return dependencies
-            ? explain(
+            ? explainPullRequestOutcome(
                   await mergeForAgent(dependencies, wantedOf(input), input.headSha, input.method, {
                       ...(input.deleteSourceBranch !== undefined && { deleteSourceBranch: input.deleteSourceBranch }),
                       ...(input.stack !== undefined && { stack: input.stack }),
@@ -385,7 +387,7 @@ export const watchPullRequestTool = createTool<Target, object, ToolContext>({
     execute: async (context, input) => {
         const dependencies = dependenciesOf(context);
 
-        return dependencies ? explain(await watchPullRequestForAgent(dependencies, wantedOf(input), true)) : signedOut;
+        return dependencies ? explainPullRequestOutcome(await watchPullRequestForAgent(dependencies, wantedOf(input), true)) : signedOut;
     },
     inputSchema: z.object(target).strict(),
     title: "Watch Pull Request",
@@ -397,7 +399,7 @@ export const unwatchPullRequestTool = createTool<Target, object, ToolContext>({
     execute: async (context, input) => {
         const dependencies = dependenciesOf(context);
 
-        return dependencies ? explain(await watchPullRequestForAgent(dependencies, wantedOf(input), false)) : signedOut;
+        return dependencies ? explainPullRequestOutcome(await watchPullRequestForAgent(dependencies, wantedOf(input), false)) : signedOut;
     },
     inputSchema: z.object(target).strict(),
     title: "Stop Watching Pull Request",

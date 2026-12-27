@@ -20,7 +20,7 @@ import { internal } from "../_generated/internal";
 import { selectionKeeps, selectionServerKey } from "../bots/tool-selectors";
 import { GrantSignedOutError } from "../chat/lib/mcp-auth-retry";
 import type { ListedMcpTool, SDKClient } from "../chat/lib/mcp-client";
-import { MAX_TOOL_LIST_PAGES, withOperationTimeout, withServerClient } from "../chat/lib/mcp-client";
+import { callServerTool, MAX_TOOL_LIST_PAGES, withOperationTimeout, withServerClient } from "../chat/lib/mcp-client";
 import { fingerprintMcpTool } from "../chat/lib/mcp-tool-fingerprint";
 import { isMcpToolVisibleTo } from "../chat/lib/mcp-tool-visibility";
 import type { MCPServerConfig } from "../chat/lib/mcp-tools";
@@ -39,6 +39,8 @@ import { MAX_LENGTH } from "../lib/validators";
 import { sharedServerKeys } from "../projects/tool-choice-rules";
 import { json, verifyDevicePost } from "./http";
 import { hostServerId, uniquelyNamed } from "./lib/connected-servers";
+import { NEORE_TOOLS_KEY, NEORE_TOOLS_SERVER_ID } from "./lib/own-tools-key";
+import { answerOwnTools, OWN_SERVER } from "./own-tools";
 
 const log = logger.scope("acp-mcp");
 
@@ -205,7 +207,7 @@ const isRefusedAtTheDoor = (error: unknown): boolean => {
 const callOnce = async (client: SDKClient, { arguments: input, tool }: Extract<HostMcpRequest, { request: "call" }>) => {
     try {
         // The SDK's own deadline is shorter than a slow tool takes.
-        return await client.callTool({ arguments: input, name: tool }, undefined, { timeout: CALL_DEADLINE_MS });
+        return await callServerTool(client, { arguments: input, name: tool }, { timeout: CALL_DEADLINE_MS });
     } catch (error: unknown) {
         // The status is what `isUnauthorizedError` reads first; the SDK keeps it as `code`, which it does not.
         throw isRefusedAtTheDoor(error) ? Object.assign(new Error("refused"), { status: 401 }) : new CallFailedError("the call failed");
@@ -403,8 +405,25 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
 
     const keep = keepFor(admitted.allowed, thread);
 
+    const ownTools = admitted.allowed.includes(NEORE_TOOLS_KEY);
+
     if (asked.request === "servers") {
-        return json({ servers: admitted.allowed.length === 0 ? [] : await listServers(ctx, userId, keep) }, 200);
+        const servers = admitted.allowed.length === 0 ? [] : await listServers(ctx, userId, keep);
+
+        return json({ servers: ownTools ? [OWN_SERVER, ...servers] : servers }, 200);
+    }
+
+    // Neore's own tools, answered here alone (`own-tools.ts`).
+    if (asked.server === NEORE_TOOLS_SERVER_ID) {
+        const answer = ownTools
+            ? await answerOwnTools(ctx, asked, { deviceId, threadId: admitted.threadId, userId })
+            : { error: "server_not_allowed", status: 403 as const };
+
+        if ("error" in answer) {
+            return refusal(answer.error, answer.status);
+        }
+
+        return JSON.stringify(answer.body).length > MAX_ANSWER_CHARS ? refusal("too_large", 502) : json(answer.body, 200);
     }
 
     const server = admitted.allowed.length === 0 ? null : await findServer(ctx, userId, keep, asked.server);

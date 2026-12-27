@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { Meter } from "@neore/ui/components/meter";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
 import { skipToken, useQuery } from "@tanstack/react-query";
@@ -102,16 +103,7 @@ const UsageSkillBreakdown: FC<UsageSkillBreakdownProps> = ({ backfilling, days }
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">{formatUsd(skill.costMicrodollars, locale)}</TableCell>
                                         <TableCell>
-                                            <div
-                                                aria-label={t`${String(percent)}% of spend`}
-                                                aria-valuemax={100}
-                                                aria-valuemin={0}
-                                                aria-valuenow={percent}
-                                                className="bg-muted h-2 overflow-hidden rounded-full"
-                                                role="meter"
-                                            >
-                                                <div className="bg-chart-1 h-full" style={{ width: `${String(share * 100)}%` }} />
-                                            </div>
+                                            <Meter aria-label={t`${String(percent)}% of spend`} value={percent} />
                                         </TableCell>
                                     </TableRow>
                                 );

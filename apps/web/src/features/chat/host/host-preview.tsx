@@ -11,8 +11,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { DevicesIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { MonitorSmartphone } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -153,7 +153,7 @@ export const SharedPreviewCard: FC<{ share: PreviewShare; threadId: string }> = 
     return (
         <section aria-labelledby={headingId} className="surface-flat flex flex-col gap-2 rounded-xl p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-                <MonitorSmartphone aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                <DevicesIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <h3 className="min-w-0 flex-1 basis-48 font-medium" id={headingId}>
                     {t`Port ${port} on your computer, shared with you until ${until}`}
                 </h3>

@@ -169,6 +169,7 @@ describe("what is never on the phone", () => {
     const secret = ["ghp", "aB3dE6gH9".repeat(4)].join("_");
 
     it.each([
+        ["a review that quotes the person's files", "I reviewed the changes you made and have 1 comment on the diff. Please address it.", "review"],
         ["a message that holds a secret", `Use ${secret} for the push`, "secret"],
         ["a message past the size kept", "a".repeat(MAX_KEPT_PROMPT_CHARS + 1), "too_long"],
     ] as const)("is %s, which the list says", async (_case, prompt, memoryOnly) => {

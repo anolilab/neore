@@ -150,8 +150,30 @@ describe("allows for the tools of the saved MCP servers", () => {
         await saveServers([{ ...SERVER, enabled: false }, OTHER]);
         expect(await allowsOf()).toStrictEqual({ grants: { [files]: 1, [other]: 1 }, modes: { ...kept, [files]: "auto" } });
 
-        await saveServers(changed);
-        await saveServers([SERVER, OTHER]);
+        // The answer names what the person's tasks and triggers go without from now on.
+        expect(await saveServers(changed)).toStrictEqual({ endedAllows: ["write"] });
+        expect(await saveServers([SERVER, OTHER])).toStrictEqual({ endedAllows: [] });
         expect(await allowsOf()).toStrictEqual({ grants: { [other]: 1 }, modes: kept });
+    });
+
+    it("names only the allows of the servers this save moved, and each tool once", async () => {
+        const files = await keyFor(SERVER);
+        const other = await keyFor(OTHER);
+        const stray = await keyFor({ name: "Gone", url: "https://gone.example/mcp" });
+
+        await saveServers([SERVER, OTHER]);
+        // An allow left behind by a server that was not in the list this save replaces.
+        await harness.run(async (ctx: any) => {
+            const [row] = await ctx.db.query("aiUserPreferences").collect();
+
+            await ctx.db.patch("aiUserPreferences", row._id, { toolPermissions: { [files]: "auto", [other]: "auto", [stray]: "auto" } });
+        });
+
+        // Editing another server says nothing of the stray allow, which the save still drops.
+        expect(await saveServers([SERVER, { ...OTHER, enabled: false }])).toStrictEqual({ endedAllows: [] });
+        expect(await allowsOf()).toStrictEqual({ grants: undefined, modes: { [files]: "auto", [other]: "auto" } });
+
+        // Two servers that lose a tool of one name are told as one tool.
+        expect(await saveServers([])).toStrictEqual({ endedAllows: ["write"] });
     });
 });

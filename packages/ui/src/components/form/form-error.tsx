@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { AlertCircle } from "lucide-react";
+import { WarningCircleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import cn from "../../utils/cn";
@@ -35,7 +35,7 @@ const FormError: FC<FormErrorProperties> = ({ classNames, error, title }) => {
 
     return (
         <Alert className={cn(classNames?.error)} variant="destructive">
-            <AlertCircle className="self-center" />
+            <WarningCircleIcon className="self-center" />
             <AlertTitle>{title || t`Error`}</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
         </Alert>

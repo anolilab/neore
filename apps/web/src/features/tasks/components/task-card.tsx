@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { CalendarClock, Eye, GitBranch, Pencil, Play, Square, Trash2, Zap } from "lucide-react";
+import { CalendarDotsIcon, EyeIcon, GitBranchIcon, LightningIcon, PencilSimpleIcon, PlayIcon, SquareIcon, TrashIcon } from "@phosphor-icons/react";
 
 import { useScheduleLabel } from "../hooks/use-schedule-label";
 import { useWaitLabel } from "../hooks/use-wait-label";
@@ -67,21 +67,21 @@ const TaskCard = ({
                 {task.createdBy === "agent" && <li>{t`Set up by the assistant, with your approval`}</li>}
                 {parentTitle && (
                     <li className="flex items-center gap-1">
-                        <GitBranch aria-hidden className="size-3" />
+                        <GitBranchIcon aria-hidden className="size-3" />
                         {t`Subtask of ${parentTitle}`}
                     </li>
                 )}
                 {goalTitle && <li>{t`Goal: ${goalTitle}`}</li>}
                 {skillName && (
                     <li className="flex items-center gap-1">
-                        <Zap aria-hidden className="size-3" />
+                        <LightningIcon aria-hidden className="size-3" />
                         {t`Skill: ${skillName}`}
                     </li>
                 )}
                 {dependencyTitles.length > 0 && <li>{t`Waits on: ${dependencyTitles.join(", ")}`}</li>}
                 {task.cronExpression && (
                     <li className="flex items-center gap-1">
-                        <CalendarClock aria-hidden className="size-3" />
+                        <CalendarDotsIcon aria-hidden className="size-3" />
                         <span>
                             {scheduleLabel(task.cronExpression, task.timezone ?? undefined)}
                             {task.timezoneMode === "follow" && ` · ${t`follows your time zone`}`}
@@ -90,7 +90,7 @@ const TaskCard = ({
                 )}
                 {task.waitAfterRunMinutes ? (
                     <li className="flex items-center gap-1">
-                        <CalendarClock aria-hidden className="size-3" />
+                        <CalendarDotsIcon aria-hidden className="size-3" />
                         {waitLabel(task.waitAfterRunMinutes)}
                     </li>
                 ) : null}
@@ -108,28 +108,28 @@ const TaskCard = ({
             <div className="flex flex-wrap items-center gap-1 pt-1">
                 {task.status === "needs_review" && (
                     <Button onClick={onOpen} size="sm" variant="default">
-                        <Eye aria-hidden />
+                        <EyeIcon aria-hidden />
                         {t`Review`}
                     </Button>
                 )}
                 {canRun && (
                     <Button disabled={isBusy} onClick={onRun} size="sm" variant="outline">
-                        <Play aria-hidden />
+                        <PlayIcon aria-hidden />
                         {task.status === "todo" ? t`Run` : t`Run again`}
                     </Button>
                 )}
                 {canCancel && (
                     <Button disabled={isBusy} onClick={onCancel} size="sm" variant="outline">
-                        <Square aria-hidden />
+                        <SquareIcon aria-hidden />
                         {t`Cancel`}
                     </Button>
                 )}
                 <div className="ml-auto flex items-center gap-1">
                     <Button aria-label={t`Edit ${title}`} disabled={inFlight} onClick={onEdit} size="icon-sm" title={t`Edit`} variant="ghost">
-                        <Pencil aria-hidden />
+                        <PencilSimpleIcon aria-hidden />
                     </Button>
                     <Button aria-label={t`Delete ${title}`} disabled={isBusy} onClick={onDelete} size="icon-sm" title={t`Delete`} variant="ghost">
-                        <Trash2 aria-hidden />
+                        <TrashIcon aria-hidden />
                     </Button>
                 </div>
             </div>

@@ -13,8 +13,8 @@ import { useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
 import cn from "@neore/ui/utils/cn";
+import { ShieldCheckIcon, ShieldIcon, ShieldWarningIcon } from "@phosphor-icons/react";
 import { skipToken, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { FC } from "react";
 import { useId } from "react";
 
@@ -42,7 +42,7 @@ const MODE_ORDER = THREAD_PERMISSION_MODES;
 
 const isMode = isThreadPermissionMode;
 
-const MODE_ICONS: Record<ThreadPermissionMode, typeof Shield> = { auto: ShieldCheck, full: ShieldAlert, supervised: Shield };
+const MODE_ICONS: Record<ThreadPermissionMode, typeof ShieldIcon> = { auto: ShieldCheckIcon, full: ShieldWarningIcon, supervised: ShieldIcon };
 
 interface ComposerPermissionModeProps {
     disabled?: boolean;
@@ -145,10 +145,10 @@ export const ComposerPermissionMode: FC<ComposerPermissionModeProps> = ({ disabl
     );
 };
 
-/** The mutation key of a thread's mode save. The composer waits on it: a turn sent before the save lands would run under the old mode. */
 /** What every chat's permission-mode save is keyed under, ahead of its chat id: the tab-wide sender watches them all by it. */
 export const PERMISSION_MODE_SAVE_KEY = "thread-permission-mode-save";
 
+/** The mutation key of a thread's mode save. The composer waits on it: a turn sent before the save lands would run under the old mode. */
 export const permissionModeSaveKey = (threadId: string) => [PERMISSION_MODE_SAVE_KEY, threadId] as const;
 
 /** Whether a mode save for this thread is in flight. */

@@ -3,8 +3,8 @@ import { Button } from "@neore/ui/components/button";
 import { Kbd } from "@neore/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
+import { NotePencilIcon } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
-import { SquarePen } from "lucide-react";
 import type { FC } from "react";
 
 import { NEW_THREAD_ATTRIBUTE } from "@/features/chat/shared/focus-handoff";
@@ -44,7 +44,7 @@ const NewThreadButton: FC<NewThreadButtonProperties> = ({ className, labelled = 
                         size="sm"
                         variant="ghost"
                     >
-                        <SquarePen aria-hidden="true" className={labelled ? "size-4" : RAIL_ICON} strokeWidth={labelled ? undefined : 1.5} />
+                        <NotePencilIcon aria-hidden="true" className={labelled ? "size-4" : RAIL_ICON} />
                         {labelled && t`New chat`}
                     </Button>
                 }

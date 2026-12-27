@@ -5,7 +5,7 @@ import type { Doc } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import { ClipboardCopyIcon, DownloadIcon, FileJsonIcon, FileTextIcon, FileTypeIcon, GaugeIcon, LinkIcon, ShrinkIcon } from "lucide-react";
+import { ArrowsInIcon, BracketsCurlyIcon, ClipboardIcon, DownloadSimpleIcon, FileTextIcon, GaugeIcon, LinkIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -86,7 +86,7 @@ const ThreadDownloadButton: FC<Props> = ({ label, threadId }) => {
                                     size={label ? "default" : "icon"}
                                     variant="ghost"
                                 >
-                                    <DownloadIcon className="h-4 w-4" />
+                                    <DownloadSimpleIcon className="h-4 w-4" />
                                     {label ?? <span className="sr-only">{t`Chat actions`}</span>}
                                 </Button>
                             }
@@ -99,7 +99,7 @@ const ThreadDownloadButton: FC<Props> = ({ label, threadId }) => {
                         {t`Copy chat link`}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => (threadId ? copyMarkdown(threadId) : undefined)}>
-                        <ClipboardCopyIcon className="size-4" />
+                        <ClipboardIcon className="size-4" />
                         {t`Copy as Markdown`}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleDownloadFormat("md")}>
@@ -107,11 +107,11 @@ const ThreadDownloadButton: FC<Props> = ({ label, threadId }) => {
                         {t`Download Markdown`}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleDownloadFormat("pdf")}>
-                        <FileTypeIcon className="size-4" />
+                        <FileTextIcon className="size-4" />
                         {t`Download PDF`}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleDownloadFormat("docx")}>
-                        <FileTypeIcon aria-hidden="true" className="size-4" />
+                        <FileTextIcon aria-hidden="true" className="size-4" />
                         {t`Download Word document`}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleDownloadFormat("txt")}>
@@ -119,11 +119,11 @@ const ThreadDownloadButton: FC<Props> = ({ label, threadId }) => {
                         {t`Download Text`}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleDownloadFormat("json")}>
-                        <FileJsonIcon className="size-4" />
+                        <BracketsCurlyIcon className="size-4" />
                         {t`Download JSON`}
                     </DropdownMenuItem>
                     <DropdownMenuItem disabled={isCompacting} onClick={compact}>
-                        <ShrinkIcon aria-hidden="true" className="size-4" />
+                        <ArrowsInIcon aria-hidden="true" className="size-4" />
                         {t`Compact context`}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setIsStatsOpen(true)}>

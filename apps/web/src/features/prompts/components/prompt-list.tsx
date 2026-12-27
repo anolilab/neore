@@ -8,8 +8,21 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import {
+    CheckSquareIcon,
+    ClockIcon,
+    GridNineIcon,
+    ListIcon,
+    MagnifyingGlassIcon,
+    PlusIcon,
+    SortAscendingIcon,
+    StarIcon,
+    TagIcon,
+    TrashIcon,
+    TrendUpIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowDownAZ, CheckSquare, Clock, Grid3x3, List, Plus, Search, Star, Tag, Trash2, TrendingUp, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useOptimistic, useState } from "react";
 import { toast } from "sonner";
 
@@ -435,7 +448,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
             {favoritePrompts.length > 0 && (
                 <div className="space-y-4">
                     <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-                        <Star aria-hidden="true" className="fill-warning text-warning size-4" />
+                        <StarIcon aria-hidden="true" className="text-warning size-4" weight="fill" />
                         {t`Favorites`}
                     </h2>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -504,7 +517,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                 <div className="bg-surface-main/95 supports-[backdrop-filter]:bg-surface-main/80 sticky top-0 z-10 -mx-4 -mt-4 px-4 py-4 backdrop-blur-md md:-mx-6 md:-mt-6 md:px-6 md:py-5">
                     <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                         <div className="relative flex-1 md:max-w-md">
-                            <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                            <MagnifyingGlassIcon className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                             <Input
                                 className="pl-9"
                                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -525,25 +538,25 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                                 <SelectContent>
                                     <SelectItem value="recent">
                                         <div className="flex items-center gap-2">
-                                            <Clock className="size-4" />
+                                            <ClockIcon className="size-4" />
                                             {t`Recent`}
                                         </div>
                                     </SelectItem>
                                     <SelectItem value="recentlyUsed">
                                         <div className="flex items-center gap-2">
-                                            <Clock className="size-4" />
+                                            <ClockIcon className="size-4" />
                                             {t`Recently Used`}
                                         </div>
                                     </SelectItem>
                                     <SelectItem value="mostUsed">
                                         <div className="flex items-center gap-2">
-                                            <TrendingUp className="size-4" />
+                                            <TrendUpIcon className="size-4" />
                                             {t`Most Used`}
                                         </div>
                                     </SelectItem>
                                     <SelectItem value="alphabetical">
                                         <div className="flex items-center gap-2">
-                                            <ArrowDownAZ className="size-4" />
+                                            <SortAscendingIcon className="size-4" />
                                             {t`A-Z`}
                                         </div>
                                     </SelectItem>
@@ -559,7 +572,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                                     size="sm"
                                     variant={viewMode === "board" ? "secondary" : "ghost"}
                                 >
-                                    <Grid3x3 aria-hidden="true" className="size-4" />
+                                    <GridNineIcon aria-hidden="true" className="size-4" />
                                 </Button>
                                 <Button
                                     aria-label={t`List view`}
@@ -569,7 +582,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                                     size="sm"
                                     variant={viewMode === "list" ? "secondary" : "ghost"}
                                 >
-                                    <List aria-hidden="true" className="size-4" />
+                                    <ListIcon aria-hidden="true" className="size-4" />
                                 </Button>
                             </div>
                             <div className="bg-border/50 mx-1 h-6 w-px" />
@@ -585,13 +598,13 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                                     size="sm"
                                     variant={selectionMode ? "secondary" : "outline"}
                                 >
-                                    <CheckSquare className="mr-2 size-4" />
+                                    <CheckSquareIcon className="mr-2 size-4" />
                                     {selectionMode ? t`Cancel Selection` : t`Select`}
                                 </Button>
                             )}
                             <div className="bg-border/50 mx-1 h-6 w-px" />
                             <Button disabled={promptCount ? !promptCount.canCreate : false} onClick={handleCreatePrompt}>
-                                <Plus className="mr-2 size-4" />
+                                <PlusIcon className="mr-2 size-4" />
                                 {t`New Prompt`}
                             </Button>
                         </div>
@@ -601,7 +614,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                     {allTags && allTags.length > 0 && (
                         <div className="mt-4 flex flex-wrap items-center gap-2">
                             <span className="text-muted-foreground flex items-center gap-1 text-sm">
-                                <Tag className="size-4" />
+                                <TagIcon className="size-4" />
                                 {t`Filter:`}
                             </span>
                             {allTags.map((tag) => (
@@ -616,7 +629,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                             ))}
                             {selectedTags.length > 0 && (
                                 <Button className="h-6 px-2 text-xs" onClick={handleClearTags} variant="ghost">
-                                    <X className="mr-1 size-3" />
+                                    <XIcon className="mr-1 size-3" />
                                     {t`Clear`}
                                 </Button>
                             )}
@@ -634,11 +647,11 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                         </div>
                         <div className="flex items-center gap-2">
                             <Button onClick={handleDeleteSelected} size="sm" variant="destructive">
-                                <Trash2 className="mr-2 size-4" />
+                                <TrashIcon className="mr-2 size-4" />
                                 {t`Delete Selected`}
                             </Button>
                             <Button onClick={handleClearSelection} size="sm" variant="ghost">
-                                <X className="mr-2 size-4" />
+                                <XIcon className="mr-2 size-4" />
                                 {t`Clear Selection`}
                             </Button>
                         </div>

@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { Download, Loader2 } from "lucide-react";
+import { CircleNotchIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useRef, useState } from "react";
 
@@ -72,7 +72,7 @@ const FileSaveButton: FC<FileSaveButtonProps> = ({ className, rel, threadId }) =
 
     return (
         <button aria-disabled={isSaving} aria-label={isSaving ? t`Saving a copy…` : t`Save a copy`} className={className} onClick={save} type="button">
-            {isSaving ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Download aria-hidden="true" className="size-4" />}
+            {isSaving ? <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" /> : <DownloadSimpleIcon aria-hidden="true" className="size-4" />}
         </button>
     );
 };

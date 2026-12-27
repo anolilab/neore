@@ -3,8 +3,8 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Skeleton } from "@neore/ui/components/skeleton";
+import { PushPinIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { PinIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import type { FC } from "react";
 
@@ -72,7 +72,7 @@ const PinsSidebarTab: FC<PinsSidebarTabProps> = ({ threadId }) => {
                 initial={{ opacity: 0, y: 6 }}
                 transition={{ duration: 0.25, ease: "easeOut" }}
             >
-                <PinIcon className="text-muted-foreground/50 size-8" />
+                <PushPinIcon className="text-muted-foreground/50 size-8" />
                 <div className="space-y-1">
                     <p className="text-foreground text-sm font-medium">{t`No pins yet`}</p>
                     <p className="text-muted-foreground text-xs">{t`Click the pin icon on any message to save it here.`}</p>

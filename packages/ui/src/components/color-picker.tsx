@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { CaretDownIcon, CheckIcon, XIcon } from "@phosphor-icons/react";
 import { Badge } from "@ui/components/badge";
 import type { badgeVariants } from "@ui/components/badge-variants";
 import { Button } from "@ui/components/button";
@@ -14,7 +15,6 @@ import { hexToHsva, hslaToHsva, hsvaToHex, hsvaToHsla, hsvaToHslString, hsvaToRg
 import Hue from "@uiw/react-color-hue";
 import Saturation from "@uiw/react-color-saturation";
 import type { VariantProps } from "class-variance-authority";
-import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
 import React from "react";
 
 const getColorAsHsva = (color: `#${string}` | HsvaColor | HslaColor | RgbaColor): HsvaColor => {
@@ -134,7 +134,7 @@ const ColorPicker = ({
                                 render={
                                     <Button className="shrink-0 justify-between uppercase" variant="outline">
                                         {colorType}
-                                        <ChevronDownIcon aria-hidden="true" className="ms-2 -me-1 opacity-60" size={16} strokeWidth={2} />
+                                        <CaretDownIcon aria-hidden="true" className="ms-2 -me-1 opacity-60" size={16} />
                                     </Button>
                                 }
                             />

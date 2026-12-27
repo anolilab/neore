@@ -5,6 +5,7 @@ import path from "node:path";
 import type { Session, WebContents } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { stateUnreadable } from "../state-file";
 import { clearEveryProfile } from "./profiles";
 import { NOT_SIGNED_OUT, SignOut } from "./sign-out";
 import { siteAccess } from "./site-access";
@@ -74,6 +75,17 @@ describe("the panel's sign-out", () => {
         await expect(signOut.run()).rejects.toThrow(NOT_SIGNED_OUT);
         expect(clear).toHaveBeenCalledTimes(1);
         expect(signOut.isOwed()).toBe(true);
+    });
+
+    it("says a file that could not be read is the reason, not a full disk", () => {
+        const { setOwed, signOut } = setUp();
+
+        setOwed.mockImplementation(() => {
+            throw stateUnreadable("/data/browser.json");
+        });
+
+        expect(() => signOut.owe()).toThrow(/browser\.json could not be read.*Quit Neore/u);
+        expect(() => signOut.owe()).not.toThrow(/disk full/u);
     });
 
     it("gives up on a clearing that hangs, and stays owed", async () => {

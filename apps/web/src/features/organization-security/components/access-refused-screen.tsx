@@ -2,8 +2,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Alert, AlertDescription } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
 import DefaultLoading from "@/components/default-loading";
@@ -58,7 +58,7 @@ const ContinueWithSso = ({ providerId }: { providerId: string }) => {
                 </Alert>
             )}
             <Button disabled={isPending} onClick={start}>
-                {isPending && <Loader2 className="animate-spin" />}
+                {isPending && <CircleNotchIcon className="animate-spin" />}
                 {t`Continue to sign-in`}
             </Button>
         </div>

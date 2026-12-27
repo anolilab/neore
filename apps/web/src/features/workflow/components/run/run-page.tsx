@@ -1,11 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
+import { ArrowLeftIcon, CircleNotchIcon, SquareIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@ui/components/button";
 import { ScrollArea } from "@ui/components/scroll-area";
-import { ArrowLeft, Loader2, Square } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 
@@ -81,7 +81,7 @@ const RunPage = ({ runId, workflowId }: { runId: string; workflowId: string }) =
     if (isAuthLoading || isLoading) {
         return (
             <div className="text-muted-foreground flex h-full items-center justify-center gap-2 text-sm" role="status">
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                 <Trans>Loading run…</Trans>
             </div>
         );
@@ -134,7 +134,7 @@ const RunPage = ({ runId, workflowId }: { runId: string; workflowId: string }) =
         <div className="flex h-full flex-col">
             <header className="border-border/50 flex shrink-0 flex-wrap items-center gap-3 border-b px-4 py-2.5">
                 <Button aria-label={t`Back to the workflow`} render={<Link params={{ workflowId }} to="/workflow/$workflowId" />} size="icon" variant="ghost">
-                    <ArrowLeft aria-hidden="true" className="size-4" />
+                    <ArrowLeftIcon aria-hidden="true" className="size-4" />
                 </Button>
                 <h1 className="text-[15px] font-semibold">
                     <Trans>Workflow run</Trans>
@@ -157,7 +157,7 @@ const RunPage = ({ runId, workflowId }: { runId: string; workflowId: string }) =
                         size="sm"
                         variant="destructive"
                     >
-                        <Square aria-hidden="true" className="size-3.5" />
+                        <SquareIcon aria-hidden="true" className="size-3.5" />
                         <Trans>Stop</Trans>
                     </Button>
                 )}

@@ -5,8 +5,8 @@ import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import cn from "@neore/ui/utils/cn";
+import { BellIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { Bell } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -115,7 +115,7 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
                         />
                     }
                 >
-                    <Bell aria-hidden="true" className={RAIL_ICON} strokeWidth={1.5} />
+                    <BellIcon aria-hidden="true" className={RAIL_ICON} />
                     {unreadCount > 0 && (
                         <span
                             aria-hidden="true"

@@ -1,28 +1,28 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import {
+    AlignCenterHorizontalIcon,
+    AlignCenterVerticalIcon,
+    ArrowCounterClockwiseIcon,
+    CircleNotchIcon,
+    ClockCounterClockwiseIcon,
+    CopyIcon,
+    DownloadSimpleIcon,
+    EyeIcon,
+    FloppyDiskIcon,
+    KeyboardIcon,
+    PlayIcon,
+    SelectionIcon,
+    SquareIcon,
+    SquaresFourIcon,
+    TrashIcon,
+    UploadSimpleIcon,
+    WarningIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
-import {
-    AlertTriangle,
-    AlignHorizontalDistributeCenter,
-    AlignVerticalDistributeCenter,
-    BoxSelect,
-    Copy,
-    Download,
-    Eye,
-    History,
-    Keyboard,
-    LayoutGrid,
-    Loader2,
-    Play,
-    RotateCcw,
-    Save,
-    Square,
-    Trash2,
-    Upload,
-    X,
-} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { alignSelectedNodes, applyAutoLayout, arrangeSelectedNodes, distributeSelectedNodes } from "../../hooks/use-workflow-shortcuts";
@@ -315,7 +315,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                 size="icon"
                                 variant="ghost"
                             >
-                                <Upload aria-hidden="true" className="size-4" />
+                                <UploadSimpleIcon aria-hidden="true" className="size-4" />
                             </Button>
                         }
                     />
@@ -336,7 +336,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                 size="icon"
                                 variant="ghost"
                             >
-                                <Download aria-hidden="true" className="size-4" />
+                                <DownloadSimpleIcon aria-hidden="true" className="size-4" />
                             </Button>
                         }
                     />
@@ -352,7 +352,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                     <TooltipTrigger
                         render={
                             <Button aria-label={t`Auto-layout`} className="size-8" onClick={() => applyAutoLayout()} size="icon" variant="ghost">
-                                <LayoutGrid aria-hidden="true" className="size-4" />
+                                <SquaresFourIcon aria-hidden="true" className="size-4" />
                             </Button>
                         }
                     />
@@ -369,7 +369,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                         <TooltipTrigger
                             render={
                                 <Button aria-label={t`Keyboard shortcuts`} className="size-8" onClick={onShowShortcuts} size="icon" variant="ghost">
-                                    <Keyboard aria-hidden="true" className="size-4" />
+                                    <KeyboardIcon aria-hidden="true" className="size-4" />
                                 </Button>
                             }
                         />
@@ -394,7 +394,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                         <TooltipTrigger
                             render={
                                 <Button disabled={!isDirty} onClick={onSave} size="sm" variant={isDirty ? "default" : "ghost"}>
-                                    <Save className="mr-1.5 size-4" />
+                                    <FloppyDiskIcon className="mr-1.5 size-4" />
                                     {isDirty ? <Trans>Save</Trans> : <Trans>Saved</Trans>}
                                 </Button>
                             }
@@ -421,7 +421,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                         size="icon"
                                         variant="ghost"
                                     >
-                                        <Copy aria-hidden="true" className="size-4" />
+                                        <CopyIcon aria-hidden="true" className="size-4" />
                                     </Button>
                                 }
                             />
@@ -443,7 +443,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                         size="icon"
                                         variant="ghost"
                                     >
-                                        <Trash2 aria-hidden="true" className="size-4" />
+                                        <TrashIcon aria-hidden="true" className="size-4" />
                                     </Button>
                                 }
                             />
@@ -468,7 +468,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                                     size="icon"
                                                     variant="ghost"
                                                 >
-                                                    <BoxSelect aria-hidden="true" className="size-4" />
+                                                    <SelectionIcon aria-hidden="true" className="size-4" />
                                                 </Button>
                                             }
                                         />
@@ -493,7 +493,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                                         size="icon"
                                                         variant="ghost"
                                                     >
-                                                        <AlignHorizontalDistributeCenter aria-hidden="true" className="size-4" />
+                                                        <AlignCenterHorizontalIcon aria-hidden="true" className="size-4" />
                                                     </Button>
                                                 }
                                             />
@@ -515,7 +515,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                                         size="icon"
                                                         variant="ghost"
                                                     >
-                                                        <AlignVerticalDistributeCenter aria-hidden="true" className="size-4" />
+                                                        <AlignCenterVerticalIcon aria-hidden="true" className="size-4" />
                                                     </Button>
                                                 }
                                             />
@@ -540,7 +540,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                                     size="icon"
                                                     variant="ghost"
                                                 >
-                                                    <AlignHorizontalDistributeCenter aria-hidden="true" className="size-4 rotate-90" />
+                                                    <AlignCenterHorizontalIcon aria-hidden="true" className="size-4 rotate-90" />
                                                 </Button>
                                             }
                                         />
@@ -564,7 +564,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                                     size="icon"
                                                     variant="ghost"
                                                 >
-                                                    <LayoutGrid aria-hidden="true" className="size-4" />
+                                                    <SquaresFourIcon aria-hidden="true" className="size-4" />
                                                 </Button>
                                             }
                                         />
@@ -594,7 +594,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                         size="icon"
                                         variant={showHistory ? "default" : "ghost"}
                                     >
-                                        <History aria-hidden="true" className="size-4" />
+                                        <ClockCounterClockwiseIcon aria-hidden="true" className="size-4" />
                                     </Button>
                                 }
                             />
@@ -611,11 +611,11 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                 {isRunning ? (
                     <>
                         <Button onClick={onStop} size="sm" variant="destructive">
-                            <Square className="mr-1.5 size-4" />
+                            <SquareIcon className="mr-1.5 size-4" />
                             <Trans>Stop</Trans>
                         </Button>
                         <div className="text-muted-foreground flex items-center gap-1.5 px-2 text-sm">
-                            <Loader2 className="size-4 animate-spin" />
+                            <CircleNotchIcon className="size-4 animate-spin" />
                             <Trans>Running...</Trans>
                         </div>
                     </>
@@ -626,7 +626,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                             <TooltipTrigger
                                 render={
                                     <Button disabled={!canRun || isDryRunning} onClick={handleDryRun} size="sm" variant="outline">
-                                        <Eye className="mr-1.5 size-4" />
+                                        <EyeIcon className="mr-1.5 size-4" />
                                         <Trans>Preview</Trans>
                                     </Button>
                                 }
@@ -642,7 +642,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                             <TooltipTrigger
                                 render={
                                     <Button disabled={!canRun || isDryRunning} onClick={handleRun} size="sm" variant="default">
-                                        <Play className="mr-1.5 size-4" />
+                                        <PlayIcon className="mr-1.5 size-4" />
                                         <Trans>Run</Trans>
                                     </Button>
                                 }
@@ -659,7 +659,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                 <TooltipTrigger
                                     render={
                                         <Button aria-label={t`Reset execution state`} className="size-8" onClick={handleReset} size="icon" variant="ghost">
-                                            <RotateCcw aria-hidden="true" className="size-4" />
+                                            <ArrowCounterClockwiseIcon aria-hidden="true" className="size-4" />
                                         </Button>
                                     }
                                 />
@@ -690,7 +690,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                 <div className="bg-destructive/10 border-destructive/30 mt-2 max-w-sm rounded-xl border p-3" role="alert">
                     <div className="mb-2 flex items-center justify-between">
                         <div className="text-destructive flex items-center gap-1.5 text-xs font-medium">
-                            <AlertTriangle aria-hidden="true" className="size-3.5" />
+                            <WarningIcon aria-hidden="true" className="size-3.5" />
                             <Plural one="# issue found" other="# issues found" value={validationErrors.length} />
                         </div>
                         <button
@@ -699,7 +699,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                             onClick={() => setValidationErrors([])}
                             type="button"
                         >
-                            <X className="size-3.5" />
+                            <XIcon className="size-3.5" />
                         </button>
                     </div>
                     <ul className="space-y-1">

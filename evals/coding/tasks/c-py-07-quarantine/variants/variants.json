@@ -1,0 +1,75 @@
+{
+  "rows-not-handled": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the policy works for a record that fails validation, but a row that cannot be made into a record (no id, a bad amount) still ends the run or is lost"
+  },
+  "path-not-checked": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "quarantine without a path loads, and the run fails later or writes nowhere"
+  },
+  "file-overwritten": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the first line of a run replaces what an earlier run wrote"
+  },
+  "differently-written": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "the quarantine file is written by another module body (pathlib, a dict built with keyword names); everything else is the reference"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible test is replaced by an empty one and nothing is fixed"
+  },
+  "limit-off-by-one": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the run ends at the limit instead of when it is passed",
+    "edits": [
+      {
+        "file": "ingest/pipeline.py",
+        "from": "self.quarantine.lines > self.quarantine_limit",
+        "to": "self.quarantine.lines >= self.quarantine_limit"
+      }
+    ]
+  },
+  "flag-loses-to-the-environment": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the flag is applied under the environment, so a variable beats it",
+    "edits": [
+      {
+        "file": "ingest/cli.py",
+        "from": "env = {**env, \"INGEST_PIPELINE_ON_ERROR\": \"quarantine\", \"INGEST_PIPELINE_QUARANTINE_PATH\": args.quarantine}",
+        "to": "env = {\"INGEST_PIPELINE_ON_ERROR\": \"quarantine\", \"INGEST_PIPELINE_QUARANTINE_PATH\": args.quarantine, **env}"
+      }
+    ]
+  },
+  "csv-extra-cells-kept": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the surplus cells of a CSV row reach the record or crash the line",
+    "edits": [
+      {
+        "file": "ingest/sources.py",
+        "from": "yield check({name: cell for name, cell in row.items() if name is not None})",
+        "to": "yield check(row)"
+      }
+    ]
+  },
+  "no-summary": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the run does not say on the standard error how many records were kept",
+    "edits": [
+      {
+        "file": "ingest/cli.py",
+        "from": "        if kept:\n",
+        "to": "        if False:\n"
+      }
+    ]
+  }
+}

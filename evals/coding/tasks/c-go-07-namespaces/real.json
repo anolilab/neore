@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "go",
+  "hidden": [
+    "internal/server/hidden_access_test.go",
+    "internal/config/hidden_access_test.go"
+  ],
+  "required": [
+    "TestHiddenABatchCountsTheKeysItCreated",
+    "TestHiddenABatchJudgesEachOperation",
+    "TestHiddenACompareAndSetThatCreatesIsACreation",
+    "TestHiddenAConfinedOwnerCannotCreateKeysOverTheQuota",
+    "TestHiddenAdminAndUnconfinedRequestsAreNotLimited",
+    "TestHiddenAdminMayUseEveryKey",
+    "TestHiddenAdminScansEverythingButTheReservedKeys",
+    "TestHiddenAnExpiredKeyCountsAsAbsentAtItsInstant",
+    "TestHiddenAnOwnerUsesItsOwnNamespace",
+    "TestHiddenAnotherNamespaceIsForbiddenForEveryMethodAndWhetherOrNotItExists",
+    "TestHiddenEveryAnswerToAnAuthenticatedRequestNamesItsOwner",
+    "TestHiddenEveryRefusalIsCounted",
+    "TestHiddenMaxKeysPerOwnerIsASetting",
+    "TestHiddenNamespacesCanBeSetInTheEnvironment",
+    "TestHiddenNamespacesIsASetting",
+    "TestHiddenNamespacesIsListedAndDescribed",
+    "TestHiddenNamespacesNeedTokens",
+    "TestHiddenNothingIsConfinedWithoutTheSettingOrWithoutAuthentication",
+    "TestHiddenReservedKeysAreNeverServed",
+    "TestHiddenScanListsOnlyTheOwnersKeysAndLimitCountsThose",
+    "TestHiddenScanPrefixOutsideTheNamespaceIsForbidden",
+    "TestHiddenTheDocumentAndTheSampleListTheQuota",
+    "TestHiddenTheDocumentsAndTheSampleListIt",
+    "TestHiddenTheLimitOfAScanCountsOnlyKeysThatAreListed",
+    "TestHiddenTheNamespaceAnswerComesBeforeTheReservedOne",
+    "TestHiddenTheOwnersNameNeedsTheSlash",
+    "TestHiddenTheQuotaCountsRefusalsApartFromForbiddenOnes",
+    "TestHiddenWhoamiCountsAsARequestAndIsRateLimited",
+    "TestHiddenWhoamiNamesTheOwnerAndTheNamespace",
+    "TestHiddenWithAuthenticationAClientIsTheOwner",
+    "TestHiddenWithoutAuthenticationAClientIsItsHostWhateverThePort"
+  ],
+  "minPassed": 83
+}

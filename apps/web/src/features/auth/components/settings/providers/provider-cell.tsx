@@ -4,9 +4,9 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useLocation } from "@tanstack/react-router";
 import type { SocialProvider } from "better-auth/social-providers";
-import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -114,7 +114,7 @@ const ProviderCell = ({ account, className, classNames, linkDisabled = false, ot
                 type="button"
                 variant={account ? "outline" : "default"}
             >
-                {isLoading && <Loader2 className="animate-spin" />}
+                {isLoading && <CircleNotchIcon className="animate-spin" />}
                 {account ? t`Unlink` : t`Link`}
             </Button>
         </Card>

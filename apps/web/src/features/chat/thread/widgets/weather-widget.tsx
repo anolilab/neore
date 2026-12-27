@@ -3,7 +3,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import { formatDate, formatFixed } from "@neore/ui/utils/locale-format";
-import { Droplets, Eye, Wind } from "lucide-react";
+import { DropIcon, EyeIcon, WindIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo } from "react";
 
@@ -194,15 +194,15 @@ const WeatherWidget: FC<WeatherWidgetProps> = memo(({ output }) => {
             {/* Stats row */}
             <div className="flex items-center gap-4 border-t px-4 py-2.5 text-xs">
                 <span className="flex items-center gap-1">
-                    <Droplets aria-hidden="true" className="size-3.5 text-blue-500" />
+                    <DropIcon aria-hidden="true" className="size-3.5 text-blue-500" />
                     {current.humidity}%
                 </span>
                 <span className="flex items-center gap-1">
-                    <Wind aria-hidden="true" className="size-3.5 text-gray-500" />
+                    <WindIcon aria-hidden="true" className="size-3.5 text-gray-500" />
                     {current.windSpeed} {speedUnit}
                 </span>
                 <span className="flex items-center gap-1">
-                    <Eye aria-hidden="true" className="size-3.5 text-gray-500" />
+                    <EyeIcon aria-hidden="true" className="size-3.5 text-gray-500" />
                     {units === "imperial"
                         ? `${formatFixed(current.visibility / 1609.344, i18n.locale, 1)} mi`
                         : `${formatFixed(current.visibility / 1000, i18n.locale, 1)} km`}

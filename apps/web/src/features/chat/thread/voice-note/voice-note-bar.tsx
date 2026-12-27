@@ -5,7 +5,7 @@ import { MAX_VOICE_NOTE_SECONDS } from "@neore/backend/document-limits";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { CheckIcon, Loader2Icon, XIcon } from "lucide-react";
+import { CheckIcon, CircleNotchIcon, XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
@@ -111,7 +111,7 @@ const VoiceNoteBar: FC<VoiceNoteBarProps> = ({ onCancel, onRetry, session }) => 
                 </>
             ) : (
                 <span aria-hidden="true" className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 text-sm">
-                    <Loader2Icon className="size-4 shrink-0 motion-safe:animate-spin" />
+                    <CircleNotchIcon className="size-4 shrink-0 motion-safe:animate-spin" />
                     {statusTexts[phase]}
                 </span>
             )}

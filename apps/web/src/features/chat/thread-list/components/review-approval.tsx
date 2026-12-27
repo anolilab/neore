@@ -14,9 +14,9 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/responsive-popover";
+import { CheckIcon, XIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, X } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -73,11 +73,11 @@ const LoadingRequest: FC = () => {
             </p>
             <div className="mt-3 flex gap-2">
                 <Button disabled size="sm">
-                    <Check aria-hidden="true" />
+                    <CheckIcon aria-hidden="true" />
                     {t`Approve`}
                 </Button>
                 <Button disabled size="sm" variant="outline">
-                    <X aria-hidden="true" />
+                    <XIcon aria-hidden="true" />
                     {t`Deny`}
                 </Button>
             </div>

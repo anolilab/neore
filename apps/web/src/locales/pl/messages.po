@@ -1125,6 +1125,14 @@ msgstr "{agentLabel} w {folderLabel} na {computer}"
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} w {repo}"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of memory."
+msgstr "{agentName} w czacie „<0>{chat}</0>” zajmuje {amount} pamięci."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of the processor."
+msgstr "{agentName} w czacie „<0>{chat}</0>” zużywa {amount} mocy procesora."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed in on {computerName}. Your next message starts it."
 msgstr "{agentName} jest teraz zalogowany na {computerName}. Twoja następna wiadomość go uruchomi."
@@ -2081,6 +2089,7 @@ msgid "{names} could not be added to the comparison."
 msgstr "Nie udało się dodać do porównania: {names}."
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}, +{more} więcej"
 
@@ -9564,6 +9573,10 @@ msgstr "Claude Code lub OpenAI Codex pracuje w folderze na twoim komputerze albo
 #: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change."
 msgstr "Claude Code, Codex i inni agenci w aplikacji na komputer mogą wywoływać jego narzędzia. Twoje logowanie zostaje w Neore. Wszystko, co nie jest tylko do odczytu, najpierw pyta Cię o zgodę. Zmiana działa w nowych czatach."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "Claude Code, Codex i inni agenci w aplikacji desktopowej mogą czytać to, co wpisałeś we własnych czatach, nigdy odpowiedzi, z tej samej przestrzeni i z projektów tego komputera, oraz {requestNouns} powiązane z ich czatem. Nie mogą niczego zmienić i nigdy nie widzą czatów udostępnionych innym, czatów grupowych, publicznych ani zablokowanych, ani czatów działających na komputerze. Agent może wysłać to, co przeczyta, wszędzie, dokąd ma dostęp, więc włącz to tylko dla zaufanych agentów. Nowe czaty uwzględniają zmianę."
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -24488,6 +24501,10 @@ msgstr "Niech Claude Code zmieni moje repozytorium na GitHubie. Repozytorium: �
 msgid "Let Codex find out why the login test fails once in a while."
 msgstr "Niech Codex sprawdzi, dlaczego test logowania czasem się nie powodzi."
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Let coding agents read my chats and {requestNouns}"
+msgstr "Pozwól agentom programistycznym czytać moje czaty i {requestNouns}"
+
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"
 msgstr "Zezwól na uruchomienie"
@@ -25439,6 +25456,7 @@ msgstr "Zablokowana"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -29160,6 +29178,10 @@ msgstr "Nie wybrano obiektywu"
 #: src/features/develop/components/files-tab.tsx
 msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "Żadne wiersze się nie zmieniły: plik jest pusty albo tylko zmieniono jego nazwę."
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgstr "Nie są już zawsze dozwolone, ponieważ zmieniła się nazwa lub adres serwera: {tools}. Zadania i wyzwalacze działają bez narzędzia, które najpierw pyta. Zezwól na nie ponownie w sekcji Uprawnienia narzędzi."
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"
@@ -41705,6 +41727,7 @@ msgstr "Akcje giełdowe"
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -43814,6 +43837,10 @@ msgstr "Nie udało się uruchomić agenta na tym komputerze."
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "Agent nie mógł dokończyć logowania. Jego własny komunikat jest na komputerze."
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "Agent odmówił dalszej pracy nad tą wiadomością."
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "agent nie zaakceptował zmiany"
@@ -43838,6 +43865,10 @@ msgstr "Agent nie został uruchomiony. Twoja następna wiadomość uruchomi go p
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "agent nie oferuje tego wyboru"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "Agent zakończył turę bez odpowiedzi."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43956,6 +43987,14 @@ msgstr "Agent rozpoczyna nową sesję z podsumowaniem tego czatu."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "Agent nadal pamięta całą rozmowę, także późniejsze tury. Twoja następna wiadomość poinformuje go, że pliki zostały przywrócone."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "Agent zatrzymał się na limicie kroków dla jednej wiadomości. Napisz do niego, aby kontynuował."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "Agent zatrzymał się na limicie danych wyjściowych, więc odpowiedź może być ucięta."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
@@ -46188,8 +46227,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "Te komentarze zastępują Twoją wcześniejszą recenzję: to, co było po niej, znika z czatu. Agent nadal to pamięta."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-msgstr "Te narzędzia działają bez pytania do pokazanego czasu. Cofnij jedno, aby od następnej wiadomości znów być pytanym."
+#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+#~ msgstr "Te narzędzia działają bez pytania do pokazanego czasu. Cofnij jedno, aby od następnej wiadomości znów być pytanym."
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
+msgstr "Te narzędzia działają bez pytania do pokazanego czasu. Cofnij jedno, aby od następnej wiadomości znów być pytanym. Kończy to także zezwolenie dla tego narzędzia na innych serwerach o tej samej nazwie."
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
@@ -49555,6 +49598,7 @@ msgstr "Bez tytułu"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
@@ -53965,3 +54009,11 @@ msgstr "Zurych"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ punkty"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
+msgstr "Ta wiadomość została już raz wysłana i od tego czasu się zmieniła. Sprawdź czat, a potem wyślij ją ponownie jako nową wiadomość."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message is still being sent. Wait a moment, then try again."
+msgstr "Ta wiadomość jest jeszcze wysyłana. Poczekaj chwilę i spróbuj ponownie."

@@ -8,8 +8,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { CopyIcon, PushPinIcon, QuotesIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { CopyIcon, PinIcon, QuoteIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import type { FC, KeyboardEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -512,7 +512,7 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
                                 tabIndex={activeIndex === 0 ? 0 : -1}
                                 variant="ghost"
                             >
-                                <PinIcon aria-hidden="true" className="size-3" />
+                                <PushPinIcon aria-hidden="true" className="size-3" />
                                 <Trans>Pin</Trans>
                             </Button>
                         )}
@@ -523,7 +523,7 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
                             tabIndex={activeIndex === quoteIndex ? 0 : -1}
                             variant="ghost"
                         >
-                            <QuoteIcon aria-hidden="true" className="size-3" />
+                            <QuotesIcon aria-hidden="true" className="size-3" />
                             <Trans>Quote in reply</Trans>
                         </Button>
                         <Button

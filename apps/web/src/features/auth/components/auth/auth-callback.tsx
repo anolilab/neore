@@ -1,7 +1,7 @@
 "use client";
 
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useIsRestoring } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import useOnSuccessTransition from "@/features/auth/hooks/use-success-transition";
@@ -35,7 +35,7 @@ const AuthCallback = ({ redirectTo }: { redirectTo?: string }) => {
         void onSuccess();
     }, [isRestoring, persistClient, onSuccess]);
 
-    return <Loader2 className="text-muted-foreground mx-auto animate-spin" />;
+    return <CircleNotchIcon className="text-muted-foreground mx-auto animate-spin" />;
 };
 
 export default AuthCallback;

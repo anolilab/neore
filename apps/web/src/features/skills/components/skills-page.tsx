@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
-import { Store, Zap } from "lucide-react";
+import { LightningIcon, StorefrontIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import SkillHeader from "./skill-header";
@@ -24,11 +24,11 @@ const SkillsPage = () => {
             <Tabs onValueChange={(value) => setTab(value === "marketplace" ? "marketplace" : "mine")} value={tab}>
                 <TabsList aria-label={t`Skills views`} className="w-full max-w-sm">
                     <TabsTrigger value="mine">
-                        <Zap aria-hidden="true" />
+                        <LightningIcon aria-hidden="true" />
                         {t`My skills`}
                     </TabsTrigger>
                     <TabsTrigger value="marketplace">
-                        <Store aria-hidden="true" />
+                        <StorefrontIcon aria-hidden="true" />
                         {t`Marketplace`}
                     </TabsTrigger>
                 </TabsList>

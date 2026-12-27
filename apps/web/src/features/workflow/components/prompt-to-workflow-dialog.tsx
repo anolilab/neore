@@ -8,11 +8,11 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
+import { CircleNotchIcon, SparkleIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@ui/components/responsive-dialog";
 import { Textarea } from "@ui/components/textarea";
 import { useReactFlow } from "@xyflow/react";
-import { Loader2, Sparkles } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import isImeKey from "@/lib/is-ime-key";
@@ -78,7 +78,7 @@ const PromptToWorkflowDialog = () => {
             <DialogTrigger
                 render={
                     <Button className="gap-2" size="sm" variant="outline">
-                        <Sparkles className="size-4" />
+                        <SparkleIcon className="size-4" />
                         <Trans>AI Generate</Trans>
                     </Button>
                 }
@@ -145,12 +145,12 @@ const PromptToWorkflowDialog = () => {
                         <Button disabled={!prompt.trim() || isGenerating} onClick={handleGenerate}>
                             {isGenerating ? (
                                 <>
-                                    <Loader2 className="mr-1.5 size-4 animate-spin" />
+                                    <CircleNotchIcon className="mr-1.5 size-4 animate-spin" />
                                     <Trans>Generating...</Trans>
                                 </>
                             ) : (
                                 <>
-                                    <Sparkles className="mr-1.5 size-4" />
+                                    <SparkleIcon className="mr-1.5 size-4" />
                                     <Trans>Generate</Trans>
                                 </>
                             )}

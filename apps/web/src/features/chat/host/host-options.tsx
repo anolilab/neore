@@ -10,8 +10,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { CheckIcon, CircleNotchIcon, WarningIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, Check, Loader2 } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useState } from "react";
 
@@ -356,9 +356,9 @@ const HostOptions: FC<{ ended: boolean; optionResult?: OptionResult; sessionId: 
             <p aria-live="polite" className="text-muted-foreground flex items-center gap-1 ps-2 text-xs" id={`${groupId}-status`} role="status">
                 {status !== undefined && (
                     <>
-                        {waiting && <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />}
-                        {!waiting && refused && <AlertTriangle aria-hidden="true" className="size-3" />}
-                        {!waiting && !refused && <Check aria-hidden="true" className="size-3" />}
+                        {waiting && <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />}
+                        {!waiting && refused && <WarningIcon aria-hidden="true" className="size-3" />}
+                        {!waiting && !refused && <CheckIcon aria-hidden="true" className="size-3" />}
                         <span>{status}</span>
                     </>
                 )}

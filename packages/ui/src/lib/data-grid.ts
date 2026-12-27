@@ -1,7 +1,17 @@
+import {
+    CalendarBlankIcon,
+    CheckSquareIcon,
+    FileIcon,
+    HashIcon,
+    LinkIcon,
+    ListChecksIcon,
+    ListIcon,
+    TextAaIcon,
+    TextAUnderlineIcon,
+} from "@phosphor-icons/react";
 import type { Column, RowData, Table } from "@tanstack/react-table";
 import type { DataGridFeatures } from "@ui/lib/data-grid-features";
 import type { CellOptions, CellPosition, Direction, FileCellData, RowHeightValue } from "@ui/types/data-grid";
-import { BaselineIcon, CalendarIcon, CheckSquareIcon, FileIcon, HashIcon, LinkIcon, ListChecksIcon, ListIcon, TextInitialIcon } from "lucide-react";
 import type * as React from "react";
 
 /**
@@ -202,13 +212,13 @@ export const getColumnVariant = (
             return { icon: CheckSquareIcon, label: "Checkbox" };
         }
         case "date": {
-            return { icon: CalendarIcon, label: "Date" };
+            return { icon: CalendarBlankIcon, label: "Date" };
         }
         case "file": {
             return { icon: FileIcon, label: "File" };
         }
         case "long-text": {
-            return { icon: TextInitialIcon, label: "Long text" };
+            return { icon: TextAaIcon, label: "Long text" };
         }
         case "multi-select": {
             return { icon: ListChecksIcon, label: "Multi-select" };
@@ -220,7 +230,7 @@ export const getColumnVariant = (
             return { icon: ListIcon, label: "Select" };
         }
         case "short-text": {
-            return { icon: BaselineIcon, label: "Short text" };
+            return { icon: TextAUnderlineIcon, label: "Short text" };
         }
         case "url": {
             return { icon: LinkIcon, label: "URL" };

@@ -1,11 +1,11 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import type { Icon } from "@phosphor-icons/react";
+import { XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ui/components/tooltip";
 import cn from "@ui/utils/cn";
-import type { LucideIcon } from "lucide-react";
-import { XIcon } from "lucide-react";
 import type { ComponentProps, HTMLAttributes } from "react";
 
 export type ArtifactProps = HTMLAttributes<HTMLDivElement>;
@@ -48,7 +48,7 @@ export type ArtifactActionsProps = HTMLAttributes<HTMLDivElement>;
 export const ArtifactActions = ({ className, ...props }: ArtifactActionsProps) => <div className={cn("flex items-center gap-1", className)} {...props} />;
 
 export type ArtifactActionProps = ComponentProps<typeof Button> & {
-    icon?: LucideIcon;
+    icon?: Icon;
     label?: string;
     tooltip?: string;
 };

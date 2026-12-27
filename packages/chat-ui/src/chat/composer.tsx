@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { buttonVariants } from "@neore/ui/components/button";
-import { ArrowUp } from "lucide-react";
+import { ArrowUpIcon } from "@phosphor-icons/react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
@@ -208,7 +208,7 @@ const Composer = memo(
                                 onClick={handleSend}
                                 type="button"
                             >
-                                <ArrowUp aria-hidden="true" className="size-4" />
+                                <ArrowUpIcon aria-hidden="true" className="size-4" />
                             </button>
                         </div>
                     </div>

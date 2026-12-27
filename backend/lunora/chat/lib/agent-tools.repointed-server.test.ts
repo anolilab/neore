@@ -60,7 +60,8 @@ describe("an always-allowed tool of a server the person added", () => {
     it("runs without asking at the address it was allowed for", async () => {
         const [chat, unattended] = await Promise.all([toolsAt(URL_ALLOWED, false), toolsAt(URL_ALLOWED, true)]);
 
-        expect(chat[NAME]?.needsApproval).toBeFalsy();
+        // Asks only for a call whose arguments hide text (`tool-permissions.hidden-text.test.ts`).
+        expect(await (chat[NAME]?.needsApproval as (input: unknown, options: object) => unknown)({}, {})).toBe(false);
         expect(chat).toHaveProperty(NAME);
         expect(unattended).toHaveProperty(NAME);
     });

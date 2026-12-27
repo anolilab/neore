@@ -1,38 +1,37 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import {
+    ArrowsOutIcon,
+    ArrowsOutSimpleIcon,
+    BrainIcon,
+    CaretDownIcon,
+    CaretRightIcon,
+    ChatCircleDotsIcon,
+    CodeIcon,
+    ColumnsIcon,
+    EraserIcon,
+    FileIcon,
+    GitBranchIcon,
+    HourglassIcon,
+    ImageIcon,
+    ListChecksIcon,
+    MagicWandIcon,
+    MicrophoneIcon,
+    MonitorIcon,
+    PaletteIcon,
+    PenNibIcon,
+    RobotIcon,
+    ScissorsIcon,
+    SelectionIcon,
+    SlidersHorizontalIcon,
+    SpeakerHighIcon,
+    TargetIcon,
+    TextTIcon,
+    UserIcon,
+    VideoCameraIcon,
+} from "@phosphor-icons/react";
 import { buttonVariants } from "@ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
 import cn from "@ui/utils/cn";
-import {
-    Bot,
-    BoxSelect,
-    Brain,
-    ChevronDown,
-    ChevronRight,
-    Code,
-    Columns,
-    Eraser,
-    Expand,
-    File,
-    GitBranch,
-    Hourglass,
-    Image,
-    ListChecks,
-    Maximize2,
-    MessageCircleQuestion,
-    Mic,
-    Monitor,
-    Palette,
-    PenTool,
-    Scissors,
-    SlidersHorizontal,
-    Target,
-    Type,
-    User,
-    Video,
-    VideoIcon,
-    Volume2,
-    Wand2,
-} from "lucide-react";
 import { useState } from "react";
 
 import type { WorkflowNodeType } from "../../types";
@@ -57,44 +56,44 @@ const TOOLBAR_ENTRIES: ToolbarEntry[] = [
     // Grouped base nodes with their compatible operations
     {
         children: [
-            { icon: Wand2, type: "img2img" },
-            { icon: Maximize2, type: "upscale" },
-            { icon: Eraser, type: "inpaint" },
-            { icon: Expand, type: "outpaint" },
-            { icon: Scissors, type: "background-removal" },
-            { icon: PenTool, type: "object-editor" },
-            { icon: User, type: "character-ref" },
-            { icon: Palette, type: "style-ref" },
-            { icon: Columns, type: "parallel-compare" },
-            { icon: Target, type: "controlnet" },
-            { icon: SlidersHorizontal, type: "advanced-controls" },
+            { icon: MagicWandIcon, type: "img2img" },
+            { icon: ArrowsOutSimpleIcon, type: "upscale" },
+            { icon: EraserIcon, type: "inpaint" },
+            { icon: ArrowsOutIcon, type: "outpaint" },
+            { icon: ScissorsIcon, type: "background-removal" },
+            { icon: PenNibIcon, type: "object-editor" },
+            { icon: UserIcon, type: "character-ref" },
+            { icon: PaletteIcon, type: "style-ref" },
+            { icon: ColumnsIcon, type: "parallel-compare" },
+            { icon: TargetIcon, type: "controlnet" },
+            { icon: SlidersHorizontalIcon, type: "advanced-controls" },
         ],
-        icon: Image,
+        icon: ImageIcon,
         type: "image",
     },
     {
-        children: [{ icon: VideoIcon, type: "image-to-video" }],
-        icon: Video,
+        children: [{ icon: VideoCameraIcon, type: "image-to-video" }],
+        icon: VideoCameraIcon,
         type: "video",
     },
     {
-        children: [{ icon: Mic, type: "transcription" }],
-        icon: Volume2,
+        children: [{ icon: MicrophoneIcon, type: "transcription" }],
+        icon: SpeakerHighIcon,
         type: "audio",
     },
     // Standalone utility nodes
-    { icon: Type, type: "text" },
-    { icon: ListChecks, type: "input" },
-    { icon: Brain, type: "ai" },
-    { icon: Bot, type: "agent" },
-    { icon: MessageCircleQuestion, type: "ask" },
-    { icon: Hourglass, type: "wait" },
-    { icon: Code, type: "code" },
-    { icon: File, type: "file" },
-    { icon: Monitor, type: "output" },
-    { icon: GitBranch, type: "branch" },
+    { icon: TextTIcon, type: "text" },
+    { icon: ListChecksIcon, type: "input" },
+    { icon: BrainIcon, type: "ai" },
+    { icon: RobotIcon, type: "agent" },
+    { icon: ChatCircleDotsIcon, type: "ask" },
+    { icon: HourglassIcon, type: "wait" },
+    { icon: CodeIcon, type: "code" },
+    { icon: FileIcon, type: "file" },
+    { icon: MonitorIcon, type: "output" },
+    { icon: GitBranchIcon, type: "branch" },
     // Layout / organization
-    { icon: BoxSelect, type: "group" },
+    { icon: SelectionIcon, type: "group" },
 ];
 
 const NodeButton = ({
@@ -174,7 +173,7 @@ const WorkflowToolbar = () => {
                     const config = NODE_CONFIGS[group.type];
                     const isExpanded = expandedGroups.has(group.type);
                     const GroupIcon = group.icon;
-                    const Chevron = isExpanded ? ChevronDown : ChevronRight;
+                    const Chevron = isExpanded ? CaretDownIcon : CaretRightIcon;
                     const groupLabel = i18n._(config.label);
 
                     return (

@@ -9,8 +9,8 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { CircleNotchIcon, ShieldCheckIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Loader2, ShieldCheck } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -67,7 +67,11 @@ const SetupApprovalButton: FC<SetupApprovalButtonProps> = ({ approval, runId }) 
         <>
             <span className="text-muted-foreground text-xs">{t`Setup was skipped: commit ${shortId} is not approved to run its setup script.`}</span>
             <Button disabled={approve.isPending} onClick={submit} size="sm" variant="outline">
-                {approve.isPending ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <ShieldCheck aria-hidden="true" />}
+                {approve.isPending ? (
+                    <CircleNotchIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+                ) : (
+                    <ShieldCheckIcon aria-hidden="true" />
+                )}
                 {t`Approve setup`}
             </Button>
         </>

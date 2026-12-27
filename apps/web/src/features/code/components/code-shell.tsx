@@ -2,8 +2,8 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { isDeviceOnline } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftIcon } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useEffect, useId, useState } from "react";
 

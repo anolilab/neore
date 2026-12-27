@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/popover";
 import cn from "@neore/ui/utils/cn";
-import { Ellipsis } from "lucide-react";
+import { DotsThreeIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode, RefObject } from "react";
 import { createContext, use, useRef, useState } from "react";
 
@@ -49,7 +49,7 @@ const MobileHeaderActions: FC<{ children?: ReactNode; compact?: boolean; overflo
                 ref={triggerRef}
                 type="button"
             >
-                <Ellipsis aria-hidden="true" className="size-5" />
+                <DotsThreeIcon aria-hidden="true" className="size-5" />
             </PopoverTrigger>
             {overflow ? (
                 <PopoverContent align="end" aria-label={t`More actions`} className="w-60 flex-col items-stretch gap-0.5 p-1.5" keepMounted>

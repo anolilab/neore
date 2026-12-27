@@ -1,4 +1,4 @@
-import { MonitorDotIcon } from "lucide-react";
+import { MonitorIcon } from "@phosphor-icons/react";
 
 import { showTab } from "./tab";
 
@@ -14,7 +14,7 @@ const button = "rounded px-2 py-1 font-medium hover:bg-accent focus-visible:ring
 export function WorkingBar({ onStop, thread }: WorkingBarProps) {
     return (
         <div className="border-border bg-muted text-muted-foreground flex items-center gap-2 border-b px-3 py-1.5 text-xs" role="status">
-            <MonitorDotIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            <MonitorIcon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1">An agent is using a tab in this browser</span>
             <button
                 className={button}

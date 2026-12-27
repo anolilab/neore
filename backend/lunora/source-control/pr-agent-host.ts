@@ -97,8 +97,11 @@ export interface PullRequestAgentDependencies {
     ) => Promise<{ status: "already" | "capped" | "not_allowed" | "not_linked" | "ok" | "thread_locked" | "thread_unavailable" | "too_many" }>;
 }
 
-/** The person's own connection and the thread's links, for one tool call. */
-export const agentDependenciesFor = (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string, threadId: string): PullRequestAgentDependencies => {
+/** What a read needs: everything but the watch, so a read cannot reach a write in this backend. */
+export type PullRequestReadDependencies = Omit<PullRequestAgentDependencies, "setWatch">;
+
+/** The person's own connection and the thread's links, for one read. */
+export const agentReadDependenciesFor = (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string, threadId: string): PullRequestReadDependencies => {
     return {
         allowed: async () => await ctx.runQuery(internal.source_control.pr_agent.pullRequestToolsAllowed, { threadId, userId }),
         hostOf: async (ref) => await openHost(ctx, userId, ref.repository),
@@ -110,6 +113,13 @@ export const agentDependenciesFor = (ctx: Pick<ActionCtx, "runMutation" | "runQu
                 userId,
             }),
         linked: async () => await ctx.runQuery(internal.source_control.pr_agent.linkedPullRequestsOfThread, { threadId, userId }),
+    };
+};
+
+/** The person's own connection and the thread's links, for one tool call. */
+export const agentDependenciesFor = (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string, threadId: string): PullRequestAgentDependencies => {
+    return {
+        ...agentReadDependenciesFor(ctx, userId, threadId),
         setWatch: async (ref, watching) =>
             await ctx.runMutation(internal.source_control.pr_watch.setPullRequestWatch, {
                 number: ref.number,
@@ -164,10 +174,7 @@ export const pickLinkedPullRequest = (
 };
 
 /** The pull request a call names, refused unless it is linked to the thread. */
-const target = async (
-    dependencies: PullRequestAgentDependencies,
-    wanted: WantedPullRequest,
-): Promise<TargetRefusal | { ref: PullRequestRef; status: "ok" }> => {
+const target = async (dependencies: PullRequestReadDependencies, wanted: WantedPullRequest): Promise<TargetRefusal | { ref: PullRequestRef; status: "ok" }> => {
     // First, before any link or host read: a run nobody but the owner steers, in a thread nobody but the owner reads.
     if (!(await dependencies.allowed())) {
         return { status: "not_allowed" };
@@ -229,7 +236,7 @@ export interface AgentReadCursors {
 /**
  * The pull request, its newest reviews, and as far as their budgets go its review threads and the comments on it as a whole.
  */
-export const readPullRequestForAgent = async (dependencies: PullRequestAgentDependencies, wanted: WantedPullRequest, cursors: AgentReadCursors = {}) => {
+export const readPullRequestForAgent = async (dependencies: PullRequestReadDependencies, wanted: WantedPullRequest, cursors: AgentReadCursors = {}) => {
     const picked = await target(dependencies, wanted);
 
     if (picked.status !== "ok") {
@@ -492,7 +499,7 @@ const logStatusOf = (read: boolean, log: CheckLog | null): FailingCheck["logStat
  * The failing checks on the pull request's head, each with a capped excerpt of its log: the first few only, and only
  * while the read's one time budget lasts ({@link AGENT_LOG_READ_BUDGET_MS}), so a call never waits on slow logs for long.
  */
-export const readFailingChecksForAgent = async (dependencies: PullRequestAgentDependencies, wanted: WantedPullRequest) => {
+export const readFailingChecksForAgent = async (dependencies: PullRequestReadDependencies, wanted: WantedPullRequest) => {
     const picked = await target(dependencies, wanted);
 
     if (picked.status !== "ok") {

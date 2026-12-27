@@ -6,6 +6,7 @@
 import type { MediaRead } from "../acp/media";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
+import type { HeaviestAgent } from "./load-agents";
 
 /** A payload and its HMAC, exactly as the device or the backend signed it. */
 export interface Signed {
@@ -258,9 +259,13 @@ export interface SettingsView {
     rootNotes?: RootNote[];
     roots: string[];
     sandboxUnavailable: string | null;
+    /** These are not the person's settings: their file could not be read. Nothing kept for what is missing here may be deleted for it. */
+    settingsUnread: boolean;
     shellNetwork: NetworkTier;
     /** The same for the simulators and emulators of this computer. */
     simulatorTools: boolean;
+    /** What the person has to know of the settings file: it could not be read, or a change did not reach it. */
+    storageNote: string | null;
     /** Whether `sudo` in a coding agent's command asks for the person's password in this window. Off until the person turns it on here. */
     sudoPrompts: boolean;
     /** That password saved on this Mac behind Touch ID; `null` on another kind of computer, and absent on Windows. */
@@ -367,6 +372,7 @@ export interface DeviceCore {
     acpTerminalAvailable: (folder: string) => boolean;
     acpTerminalKill: (handle: number) => void;
     acpTerminalOutput: (handle: number) => string;
+    acpTerminalPid: (handle: number) => null | number | undefined;
     acpTerminalRelease: (handle: number) => void;
     acpTerminalStart: (request: string) => Promise<number>;
     acpTerminalWait: (handle: number) => Promise<string>;
@@ -466,8 +472,12 @@ export interface DeviceCore {
     settingsUpdate: (update: string) => string;
     /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
     shellServers: () => string;
-    /** The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans and nothing measured. */
-    signLoadReport: (lowMemory: boolean, lowDisk: boolean, highCpu: boolean) => string;
+
+    /**
+     * The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans, and the heaviest coding
+     * agent beside a raised memory or processor warning.
+     */
+    signLoadReport: (lowMemory: boolean, lowDisk: boolean, highCpu: boolean, memoryAgent?: HeaviestAgent, cpuAgent?: HeaviestAgent) => string;
     /** Signs a post about a preview this computer shares, under its own domain; refuses anything that is not one. */
     signPreview: (payload: string) => string;
     /** Signs one turn post for the backend's ingest route; refuses anything that is not a turn post for this computer. */

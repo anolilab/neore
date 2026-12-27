@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
-import { EllipsisIcon, LogOutIcon, TrashIcon, UsersIcon } from "lucide-react";
+import { DotsThreeIcon, SignOutIcon, TrashIcon, UsersIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -62,7 +62,7 @@ const TeamCell = ({ className, classNames, refetchTeams, team }: TeamCellPropert
                                 type="button"
                                 variant="outline"
                             >
-                                <EllipsisIcon aria-hidden="true" className={classNames?.icon} />
+                                <DotsThreeIcon aria-hidden="true" className={classNames?.icon} />
                             </Button>
                         }
                     />
@@ -74,7 +74,7 @@ const TeamCell = ({ className, classNames, refetchTeams, team }: TeamCellPropert
                         </DropdownMenuItem>
 
                         <DropdownMenuItem onClick={() => setIsLeaveDialogOpen(true)} variant="destructive">
-                            <LogOutIcon className={classNames?.icon} />
+                            <SignOutIcon className={classNames?.icon} />
                             {t`Leave Team`}
                         </DropdownMenuItem>
 

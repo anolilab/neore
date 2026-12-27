@@ -6,9 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { User } from "better-auth";
 import type { Member } from "better-auth/plugins/organization";
-import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 
@@ -143,7 +143,7 @@ const UpdateMemberRoleDialog = ({ classNames, member, onOpenChange, ...propertie
                     </Button>
 
                     <DialogAction className={cn(classNames?.button, classNames?.primaryButton)} disabled={isUpdating} onClick={updateMemberRole} type="button">
-                        {isUpdating && <Loader2 className="animate-spin" />}
+                        {isUpdating && <CircleNotchIcon className="animate-spin" />}
 
                         {t`Update Role`}
                     </DialogAction>

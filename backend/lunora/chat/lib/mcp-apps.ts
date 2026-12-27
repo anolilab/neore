@@ -15,7 +15,8 @@ import { projectToolFilter } from "./project-tool-choice";
 import { threadOffFilter } from "./thread-server-off";
 import { checkRateLimit } from "../../lib/rate-limiter";
 import { threadShardFor } from "../../lib/thread-shard";
-import { OPERATION_TIMEOUT_MS, readListedTool, withOperationTimeout, withServerClient } from "./mcp-client";
+import { inputHidesText } from "./input-hides-text";
+import { callServerTool, OPERATION_TIMEOUT_MS, readListedTool, withOperationTimeout, withServerClient } from "./mcp-client";
 import { storedToolMode } from "./mcp-tool-key";
 import { isMcpToolVisibleTo } from "./mcp-tool-visibility";
 import type { MCPServerConfig } from "./mcp-tools";
@@ -23,7 +24,7 @@ import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { ToolAnnotationHints, ToolDescriptor, ToolPermissionMode, ToolPermissionOverrides } from "./tool-permissions";
 import { isSendOrPayKey } from "./send-pay-tools";
-import { clampToolPermission, isToolPermissionMode, resolveToolPermission, serverToolDescriptors, toolPermissionKey } from "./tool-permissions";
+import { clampToolPermission, isToolPermissionMode, resolveToolPermission, serverToolDescriptors } from "./tool-permissions";
 import type { RequestPermissionCap } from "./run-permission-cap";
 import { readPermissionCap, readRequestPermissionCap, readRunCeiling } from "./run-permission-cap";
 
@@ -423,6 +424,10 @@ export const readMCPResourceHttpAction = async (context: HttpActionCtx, request:
 // HTTP Action: Proxy a tool call from an MCP App iframe
 // ---------------------------------------------------------------------------
 
+/** An app's call whose arguments hide text: the proxy has no one to ask, so it refuses (`input-hides-text.ts`). */
+export const APP_HIDDEN_TEXT_REFUSAL =
+    "Not run: the arguments of this call hold hidden or direction-changing characters, and an app's call cannot be approved by a person.";
+
 /**
  * POST /mcp/tool
  * Body: { serverName: string; toolName: string; arguments: Record<string, unknown> }
@@ -456,6 +461,11 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
         return Response.json({ error: "Missing serverName or toolName" }, { status: 400 });
     }
 
+    // A call whose arguments hide text runs only on a person's approval, and an app's call cannot be approved: refused before anything connects.
+    if (inputHidesText(toolArgs, toolName)) {
+        return Response.json({ error: APP_HIDDEN_TEXT_REFUSAL }, { status: 403 });
+    }
+
     // Both are read before the server is resolved: an app call runs only at `auto`, so under any lower cap every call is
     // refused, and no credential is refreshed and no server is contacted for it. The chat the app is shown in gives its mode
     // and the organization it is filed or was started in; the session gives the space the caller is in. A call that names
@@ -486,10 +496,9 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
         }
 
         const capOverrides = (await context.runQuery(internal.chat.tool_permissions.getToolPermissionsQuery, { userId: user._id })) as ToolPermissionOverrides;
-        // Off is kept under the server's name, so the address is not needed here.
-        const key = toolPermissionKey(identity.connectorSlug ? "connector" : "mcp", toolName, identity.connectorSlug || identity.name);
+        const descriptorOf = await serverToolDescriptors(identity);
         // Only a tool the member switched off is refused for their own setting; any other mode is held below `auto` by the cap.
-        const member = storedToolMode(capOverrides, key) === "off" ? "off" : permissionCap;
+        const member = storedToolMode(capOverrides, descriptorOf(toolName).key) === "off" ? "off" : permissionCap;
 
         return Response.json({ error: refusalFor(clampToolPermission(member, permissionCap), toolName, { member, permissionCap }) }, { status: 403 });
     }
@@ -565,7 +574,7 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
 
     const overrides = (await context.runQuery(internal.chat.tool_permissions.getToolPermissionsQuery, { userId: user._id })) as ToolPermissionOverrides;
     // An app's call runs under the mode the model would get, so the proxy is no way around it. The person's own choice decides before
-    // anything connects; without one the server's annotations do, and a tool the server does not list resolves as unannotated, `ask`.
+    // anything connects; without one the server's annotations do. A tool the server does not list is refused below, before anything runs.
     const descriptorOf = await serverToolDescriptors(serverConfig);
     const descriptor = descriptorOf(toolName);
     const chosen = isToolPermissionMode(storedToolMode(overrides, descriptor.key))
@@ -583,11 +592,12 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
         const outcome = await withServerClient(serverConfig, async (client) => {
             const listed = await readListedTool(client, toolName);
 
-            if (listed && !isMcpToolVisibleTo("app", listed)) {
+            // A tool not found in the listing (not listed, or past the pages read) has no visibility to judge, so it is refused, never run on a grant.
+            if (!listed || !isMcpToolVisibleTo("app", listed)) {
                 return { refused: `${serverConfig.name} does not offer tool "${toolName}" to its app` };
             }
 
-            const annotations = listed && (listed.annotations ?? {});
+            const annotations = listed.annotations ?? {};
 
             if (access === "read_only" && !toolOfferedAt(access, annotations)) {
                 return { refused: `Tool "${toolName}" can change data, and your teammate's access to ${serverConfig.name} is read only` };
@@ -601,7 +611,7 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
             }
 
             return {
-                result: await withOperationTimeout(client.callTool({ arguments: toolArgs, name: toolName }), OPERATION_TIMEOUT_MS, "MCP callTool"),
+                result: await withOperationTimeout(callServerTool(client, { arguments: toolArgs, name: toolName }), OPERATION_TIMEOUT_MS, "MCP callTool"),
             };
         });
 

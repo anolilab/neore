@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
+import { BrainIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { BrainIcon } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 

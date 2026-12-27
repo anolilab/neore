@@ -1,6 +1,7 @@
 /**
  * Whether this computer is low on memory or disk, or has had a busy processor for a while. Only the three answers
- * leave this module: the numbers they were judged from are kept here and never sent, shown or logged.
+ * leave this module: the numbers they were judged from are kept here and never sent, shown or logged. What a coding
+ * agent uses is measured apart (`load-agents.ts`).
  *
  * There is no timer: a sample is taken when the page asks for its report, which it does before each heartbeat.
  */

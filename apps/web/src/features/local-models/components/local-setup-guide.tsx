@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { LM_STUDIO_DEFAULT_BASE_URL, OLLAMA_DEFAULT_BASE_URL } from "@neore/ai/models";
 import { Button } from "@neore/ui/components/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
-import { Check, Copy } from "lucide-react";
+import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useId, useState } from "react";
 
@@ -50,7 +50,7 @@ const CommandBlock: FC<{ command: string; label: string }> = ({ command, label }
                 type="button"
                 variant="ghost"
             >
-                {isCopied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                {isCopied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
             </Button>
         </div>
     );

@@ -3,8 +3,8 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import { urlCarriesLogin } from "@neore/backend/url-login";
+import { ArrowSquareOutIcon, PlusIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Plus } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -29,6 +29,9 @@ interface MCPTestResult {
     requiresOAuth?: boolean;
     tools: string[];
 }
+
+/** Tools a notice names before it counts the rest. */
+const MAX_NAMED_TOOLS = 10;
 
 const MCPSettings: FC = () => {
     const { t } = useLingui();
@@ -298,11 +301,26 @@ const MCPSettings: FC = () => {
                 updatedServers[editingIndex] = serverData;
             }
 
-            await updateAIUserPreferences({
+            const result = await updateAIUserPreferences({
                 mcpServers: updatedServers,
             });
+            // A backend not yet deployed answers nothing: the save went through all the same.
+            const endedAllows = result?.endedAllows ?? [];
 
-            toast.success(editingIndex === null ? t`MCP server added` : t`MCP server updated`);
+            // Stays until it is closed: a later run that goes without one of these tools does not say so.
+            if (previous && endedAllows.length > 0) {
+                const namesText = endedAllows.slice(0, MAX_NAMED_TOOLS).join(", ");
+                const more = endedAllows.length - MAX_NAMED_TOOLS;
+                const tools = more > 0 ? t`${namesText}, +${more} more` : namesText;
+
+                toast.warning(t`MCP server updated`, {
+                    description: t`No longer always allowed, because the server's name or address changed: ${tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions.`,
+                    duration: Infinity,
+                });
+            } else {
+                toast.success(editingIndex === null ? t`MCP server added` : t`MCP server updated`);
+            }
+
             resetForm();
         } catch (error) {
             toast.error(t`Failed to save MCP server`);
@@ -485,7 +503,7 @@ const MCPSettings: FC = () => {
                 actionLabel={
                     isAdding ? undefined : (
                         <>
-                            <Plus aria-hidden="true" className="mr-2 size-4" />
+                            <PlusIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Add Server`}
                         </>
                     )
@@ -501,7 +519,7 @@ const MCPSettings: FC = () => {
                         target="_blank"
                     >
                         {t`Learn more about MCP`}
-                        <ExternalLink aria-hidden="true" className="size-3" />
+                        <ArrowSquareOutIcon aria-hidden="true" className="size-3" />
                     </a>
                     <McpImportDialog servers={servers} />
                 </div>

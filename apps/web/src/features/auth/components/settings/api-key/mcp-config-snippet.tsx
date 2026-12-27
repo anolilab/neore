@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { buildMcpClientConfig } from "@neore/backend/public-api/mcp-client-config";
 import { Button } from "@neore/ui/components/button";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { useId } from "react";
 
 import env from "@/lib/env";

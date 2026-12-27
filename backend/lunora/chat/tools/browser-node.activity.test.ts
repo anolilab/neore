@@ -32,6 +32,7 @@ import {
     BROWSER_SESSION_RETIRED,
     executeBrowserAction,
     PERSON_HAS_CONTROL,
+    reportUnguardedBrowser,
 } from "./browser-node";
 
 const { registry, renderer, rendererStart } = vi.hoisted(() => {
@@ -292,7 +293,42 @@ describe("a browser action on a running browser", () => {
         expect(after.inUseHolds).toBeUndefined();
     });
 
+    it("tells the agent why nothing was run on a page that may not be opened", async () => {
+        await addSession(NOW - 1000);
+        renderer.mockResolvedValueOnce({
+            data: undefined,
+            error: { error: "so nothing was run: Domain is blocked", success: false },
+            response: { headers: new Headers({ "x-browser-action": "not-run" }), ok: false, status: 403 },
+        });
+
+        await expect(act("extract")).resolves.toStrictEqual({ error: "so nothing was run: Domain is blocked", success: false });
+        await expect(row()).resolves.not.toHaveProperty("inUseHolds");
+    });
+
+    it("reports a browser that takes no interception, without what its reason can give away", () => {
+        const error = vi.fn();
+
+        reportUnguardedBrowser({ log: { error } }, { headers: new Headers() });
+        expect(error).not.toHaveBeenCalled();
+
+        reportUnguardedBrowser(
+            { log: { error } },
+            { headers: new Headers({ "x-browser-unguarded": encodeURIComponent("Error: refused at wss://browser.example/secret") }) },
+        );
+        expect(error).toHaveBeenCalledExactlyOnceWith("browser.interception_refused", {
+            error: new Error("The cloud browser takes no request interception: Error: refused at [redacted-cdp-url]"),
+        });
+    });
+
     it.each([
+        [
+            "the page it is on may not be opened",
+            {
+                data: undefined,
+                error: { error: "nothing was run", success: false },
+                response: { headers: new Headers({ "x-browser-action": "not-run" }), ok: false, status: 403 },
+            },
+        ],
         ["a sign-in holds the browser", { data: undefined, error: { error: "signing in", success: false }, response: { ok: false, status: 409 } }],
         [
             "its session lock did not answer",
@@ -358,6 +394,32 @@ describe("a browser action on a running browser", () => {
         await act("extract");
 
         expect(renderer.mock.lastCall?.[0]).toMatchObject({ body: { sessionId: "s-2" } });
+    });
+
+    it("opens no address the person's lists keep closed, and has the renderer hold every other page the browser opens to them", async () => {
+        const setLists = async (browserSettings: object) =>
+            await harness.run(async (ctx: any) => {
+                const [preferences] = await ctx.db.query("aiUserPreferences").collect();
+
+                if (preferences) {
+                    await ctx.db.patch("aiUserPreferences", preferences._id, { browserSettings });
+                } else {
+                    await ctx.db.insert("aiUserPreferences", { browserSettings, userId: OWNER });
+                }
+            });
+
+        await addSession(NOW);
+        await setLists({ domainBlocklist: ["example.com"] });
+        await expect(act()).resolves.toMatchObject({ error: expect.stringContaining("blocked by your settings"), success: false });
+        expect(renderer).not.toHaveBeenCalled();
+
+        await setLists({ domainAllowlist: ["*.Example.com."], domainBlocklist: ["ads.example.com"] });
+        renderer.mockResolvedValue(answered({ sessionId: "s-1", success: true, url: "https://example.com/" }));
+
+        for (const action of ["navigate", "click"]) {
+            await act(action);
+            expect(renderer.mock.lastCall?.[0]).toMatchObject({ body: { action, sites: { allow: ["*.example.com"], block: ["ads.example.com"] } } });
+        }
     });
 
     it("drops a session the renderer retired, so the next action opens a new browser, and tells the agent to navigate first", async () => {

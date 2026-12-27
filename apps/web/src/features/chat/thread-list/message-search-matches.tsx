@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
+import { ArrowElbowDownRightIcon } from "@phosphor-icons/react";
 import { useRouter } from "@tanstack/react-router";
-import { CornerDownRightIcon } from "lucide-react";
 import type { FC } from "react";
 
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
@@ -64,7 +64,7 @@ const MessageSearchMatches: FC<MessageSearchMatchesProps> = ({ matches, threadId
                             onClick={() => handleOpen(match)}
                             type="button"
                         >
-                            <CornerDownRightIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                            <ArrowElbowDownRightIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
                             <span className="line-clamp-2 break-words">{snippet}</span>
                         </button>
                     </li>

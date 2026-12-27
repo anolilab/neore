@@ -1,13 +1,14 @@
 "use client";
 
 import { Trans, useLingui } from "@lingui/react/macro";
+import { changedPathsOf, commitMessageFits, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
+import { CheckIcon, CircleNotchIcon, GitPullRequestIcon, WarningIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, Check, GitPullRequestArrow, Loader2 } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -22,7 +23,7 @@ import { describeLocalError } from "@/features/local-models/lib/local-errors";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 import type { CommitDraft } from "./commit-draft";
-import { buildDraftPrompt, changedPathsOf, commitMessageFits, lastDraftOf, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "./commit-draft";
+import { buildDraftPrompt, lastDraftOf } from "./commit-draft";
 import { commitReasonText, pullRequestMessageText } from "./commit-reasons";
 import type { CommitRefusal, HostCommitState, PullRequestState, SignInProblem } from "./use-host-commit";
 import useHostCommit from "./use-host-commit";
@@ -212,7 +213,7 @@ const LocalDraftButton: FC<{ draft: CommitDraft; isDisabled: boolean; onDraft: (
                 size="sm"
                 variant="outline"
             >
-                {isPending && <Loader2 aria-hidden className="size-4 animate-spin" />}
+                {isPending && <CircleNotchIcon aria-hidden className="size-4 animate-spin" />}
                 {isPending ? t`Your local model is writing…` : t`Write with my local model`}
             </Button>
             <p className="text-destructive w-full text-sm empty:hidden" role="alert">
@@ -367,9 +368,9 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                 <div aria-live="polite" role="status">
                     {status && (
                         <p className={status.tone === "failed" ? "text-destructive flex items-center gap-1 text-sm" : "flex items-center gap-1 text-sm"}>
-                            {status.tone === "working" && <Loader2 aria-hidden className="size-4 animate-spin" />}
-                            {status.tone === "ok" && <Check aria-hidden className="size-4" />}
-                            {status.tone === "failed" && <AlertTriangle aria-hidden className="size-4" />}
+                            {status.tone === "working" && <CircleNotchIcon aria-hidden className="size-4 animate-spin" />}
+                            {status.tone === "ok" && <CheckIcon aria-hidden className="size-4" />}
+                            {status.tone === "failed" && <WarningIcon aria-hidden className="size-4" />}
                             {status.text}
                         </p>
                     )}
@@ -444,9 +445,9 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                         }}
                     >
                         {pullRequest.kind === "opening" ? (
-                            <Loader2 aria-hidden className="size-4 animate-spin" />
+                            <CircleNotchIcon aria-hidden className="size-4 animate-spin" />
                         ) : (
-                            <GitPullRequestArrow aria-hidden className="size-4" />
+                            <GitPullRequestIcon aria-hidden className="size-4" />
                         )}
                         <Trans>Open the {requestNoun}</Trans>
                     </Button>
@@ -495,7 +496,7 @@ const DirectCommit: FC<{ threadId: string }> = ({ threadId }) => {
                 size="sm"
                 variant="ghost"
             >
-                <GitPullRequestArrow aria-hidden className="size-3.5" />
+                <GitPullRequestIcon aria-hidden className="size-3.5" />
             </Button>
             <Dialog onOpenChange={setIsOpen} open={isOpen}>
                 <DialogContent>

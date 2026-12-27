@@ -5,7 +5,7 @@ import { readKnowledgeCitation } from "@neore/backend/knowledge/citations";
 import { DefaultSourceGroup } from "@neore/chat-ui/chat/message-content";
 import type { SourceDocumentPart, SourceUrlPart } from "@neore/chat-ui/types";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
-import { BookOpenIcon } from "lucide-react";
+import { BookOpenIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo, useMemo } from "react";
 

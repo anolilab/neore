@@ -14,8 +14,18 @@ import {
     DropdownMenuTrigger,
 } from "@neore/ui/components/responsive-dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@neore/ui/components/sidebar";
+import {
+    CaretUpDownIcon,
+    ChatCircleTextIcon,
+    CheckIcon,
+    GlobeIcon,
+    PlusCircleIcon,
+    SignInIcon,
+    SignOutIcon,
+    SparkleIcon,
+    UserIcon,
+} from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronsUpDown, Globe, LogIn, LogOut, MessageSquareText, PlusCircleIcon, Sparkles, UserRound } from "lucide-react";
 import type { FC } from "react";
 import { Fragment, lazy, Suspense, useCallback, useMemo, useState } from "react";
 
@@ -228,7 +238,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
         () => (
             <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                    <Globe />
+                    <GlobeIcon />
                     {LOCALE_DISPLAY_NAMES[currentLocale] ?? currentLocale.toUpperCase()}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
@@ -240,7 +250,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                             }}
                         >
                             {LOCALE_DISPLAY_NAMES[locale] ?? locale}
-                            {currentLocale === locale ? <Check className="ml-auto" /> : null}
+                            {currentLocale === locale ? <CheckIcon className="ml-auto" /> : null}
                         </DropdownMenuItem>
                     ))}
                 </DropdownMenuSubContent>
@@ -258,7 +268,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                 same shape as the "Add Account" item below. */}
             <Link to="/auth/sign-in">
                 <DropdownMenuItem>
-                    <LogIn />
+                    <SignInIcon />
                     {t`Sign in`}
                 </DropdownMenuItem>
             </Link>
@@ -278,11 +288,11 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                         void startCheckout("pro");
                     }}
                 >
-                    <Sparkles />
+                    <SparkleIcon />
                     {t`Upgrade to Pro`}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={openFeedback}>
-                    <MessageSquareText />
+                    <ChatCircleTextIcon />
                     {t`Send feedback`}
                 </DropdownMenuItem>
             </DropdownMenuGroup>
@@ -343,7 +353,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                     });
                 }}
             >
-                <LogOut />
+                <SignOutIcon />
                 {t`Log out`}
             </DropdownMenuItem>
         </DropdownMenuContent>
@@ -375,11 +385,11 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                         render={
                             isAnonymous ? (
                                 <SidebarMenuButton className="web:hover:bg-sidebar-accent data-[popup-open]:bg-sidebar-accent" name="login" size="lg">
-                                    <UserRound className="size-5 shrink-0" />
+                                    <UserIcon className="size-5 shrink-0" />
                                     <div className="grid flex-1 text-left text-sm leading-tight">
                                         <span className="truncate font-medium">{t`Guest`}</span>
                                     </div>
-                                    <ChevronsUpDown className="text-brand-black/60 dark:text-brand-white/50 ml-auto size-4" />
+                                    <CaretUpDownIcon className="text-brand-black/60 dark:text-brand-white/50 ml-auto size-4" />
                                 </SidebarMenuButton>
                             ) : (
                                 <SidebarMenuButton className="web:hover:bg-sidebar-accent data-[popup-open]:bg-sidebar-accent" name="login" size="lg">
@@ -389,7 +399,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                                             {hidePersonalInfo ? "" : user?.email}
                                         </span>
                                     </div>
-                                    <ChevronsUpDown className="text-brand-black/60 dark:text-brand-white/50 ml-auto size-4" />
+                                    <CaretUpDownIcon className="text-brand-black/60 dark:text-brand-white/50 ml-auto size-4" />
                                 </SidebarMenuButton>
                             )
                         }

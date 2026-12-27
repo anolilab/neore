@@ -8,8 +8,16 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Textarea } from "@neore/ui/components/textarea";
+import {
+    ArrowCounterClockwiseIcon,
+    BookmarkSimpleIcon,
+    CaretLeftIcon,
+    CaretRightIcon,
+    CircleNotchIcon,
+    SparkleIcon,
+    WarningCircleIcon,
+} from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { AlertCircle, BookmarkPlus, ChevronLeft, ChevronRight, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
@@ -211,14 +219,14 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                         className="bg-destructive/10 border-destructive/20 text-destructive flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
                         role="alert"
                     >
-                        <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        <WarningCircleIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
                         <span>{ErrorUtilities.getUserMessage(error, i18n)}</span>
                     </div>
                 )}
 
                 {seedState === "stale-edits" && (
                     <div className="surface-well flex items-center gap-2 rounded-lg px-3 py-2 text-sm" role="status">
-                        <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        <WarningCircleIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
                         <span className="flex-1">{t`This chat's system prompt changed while you were editing.`}</span>
                         <Button disabled={isOptimizing} onClick={loadNewPrompt} size="sm" type="button" variant="outline">
                             {t`Load new prompt`}
@@ -231,7 +239,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                         className="bg-destructive/10 border-destructive/20 text-destructive flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
                         role="alert"
                     >
-                        <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        <WarningCircleIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
                         <span>{t`This version was optimized from an older system prompt. Re-optimize before applying it.`}</span>
                     </div>
                 )}
@@ -305,7 +313,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                                         size="sm"
                                         variant="ghost"
                                     >
-                                        <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+                                        <CaretLeftIcon aria-hidden="true" className="h-4 w-4" />
                                     </Button>
                                     <span className="text-muted-foreground text-xs">
                                         {currentIndex + 1} /{optimizedHistory.length}
@@ -321,7 +329,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                                         size="sm"
                                         variant="ghost"
                                     >
-                                        <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                                        <CaretRightIcon aria-hidden="true" className="h-4 w-4" />
                                     </Button>
                                 </div>
                             )}
@@ -361,7 +369,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                                     size="sm"
                                     variant="outline"
                                 >
-                                    <RotateCcw aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+                                    <ArrowCounterClockwiseIcon aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
                                     {t`Refine`}
                                 </Button>
                             </div>
@@ -426,7 +434,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                         type="button"
                         variant="outline"
                     >
-                        <BookmarkPlus aria-hidden="true" className="mr-2 h-4 w-4" />
+                        <BookmarkSimpleIcon aria-hidden="true" className="mr-2 h-4 w-4" />
                         {t`Save as preset`}
                     </Button>
                 )}
@@ -438,12 +446,12 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                 <DialogAction disabled={isOptimizing || !prompt.trim()} onClick={handleOptimize} shortcut="mod-enter">
                     {isOptimizing ? (
                         <>
-                            <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+                            <CircleNotchIcon aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
                             {t`Optimizing...`}
                         </>
                     ) : (
                         <>
-                            <Sparkles aria-hidden="true" className="mr-2 h-4 w-4" />
+                            <SparkleIcon aria-hidden="true" className="mr-2 h-4 w-4" />
                             {optimizedHistory.length > 0 ? t`Re-optimize` : t`Optimize`}
                         </>
                     )}

@@ -73,7 +73,16 @@ vi.mock("./mcp-tools", () => {
             requestedServers = servers;
             requestedOptions = options;
 
-            return { clients: [], errors: [], ...mcpTools };
+            // Named by server and tool, as the real one but for the address in an added server's key.
+            const descriptors = new Map(
+                [...mcpTools.descriptors].map(([name, descriptor]) => {
+                    const source = descriptor.connectorSlug ? "connector" : "mcp";
+
+                    return [name, { ...descriptor, key: `${source}:${descriptor.connectorSlug ?? descriptor.serverName}:${descriptor.toolName}`, source }];
+                }),
+            );
+
+            return { clients: [], errors: [], ...mcpTools, descriptors };
         },
     };
 });
@@ -500,7 +509,9 @@ describe("buildAgentTools MCP permission keys", () => {
         const { tools } = await build();
 
         expect((tools["mcp_my_server__delete"] as { needsApproval?: unknown }).needsApproval).toBe(true);
-        expect((tools["mcp_my_server__delete_2"] as { needsApproval?: unknown }).needsApproval).toBeUndefined();
+        expect(
+            await (tools["mcp_my_server__delete_2"] as unknown as { needsApproval: (input: unknown, options: object) => unknown }).needsApproval({}, {}),
+        ).toBe(false);
     });
 });
 
@@ -572,7 +583,9 @@ describe("buildAgentTools connector tools", () => {
         const { tools } = await buildAgentTools(fakeCtx(), { model: "test-model", organizationId: null, searchMode: "web", userId: "user" });
 
         expect((tools["mcp_Notion__create_page"] as { needsApproval?: unknown }).needsApproval).toBe(true);
-        expect((tools["mcp_Notion__search"] as { needsApproval?: unknown }).needsApproval).toBeUndefined();
+        expect(await (tools["mcp_Notion__search"] as unknown as { needsApproval: (input: unknown, options: object) => unknown }).needsApproval({}, {})).toBe(
+            false,
+        );
     });
 
     it("honours an override on the connector key", async () => {

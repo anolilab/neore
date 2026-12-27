@@ -14,9 +14,9 @@ import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 import { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
+import { GitForkIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { GitFork } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -145,7 +145,7 @@ const HostFork: FC<HostForkProps> = ({ capabilities, disabled, inWorktree = fals
     return (
         <div className="flex justify-end">
             <Button disabled={disabled === true || fork.isPending} onClick={() => changeOpen(true)} size="sm" type="button" variant="ghost">
-                <GitFork aria-hidden="true" className="size-4" />
+                <GitForkIcon aria-hidden="true" className="size-4" />
                 {t`Fork here`}
             </Button>
             <ConfirmDialog

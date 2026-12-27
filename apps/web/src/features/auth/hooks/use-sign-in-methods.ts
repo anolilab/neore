@@ -1,5 +1,5 @@
+import { KeyIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
 
 import type { Provider } from "../lib/social-providers";
 import socialProviders from "../lib/social-providers";
@@ -93,7 +93,7 @@ const useSignInMethods = (): {
     return {
         findProvider: (id) => {
             if (oidc && id === oidc.providerId) {
-                return { icon: KeyRound, name: oidc.label, provider: oidc.providerId };
+                return { icon: KeyIcon, name: oidc.label, provider: oidc.providerId };
             }
 
             return socialProviders.find((candidate) => candidate.provider === id);

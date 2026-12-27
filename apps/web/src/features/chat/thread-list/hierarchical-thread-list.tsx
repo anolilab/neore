@@ -9,10 +9,10 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon, PushPinSlashIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Loader2, PinOff, Trash2, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMediaMatch } from "rooks";
@@ -150,18 +150,18 @@ const SelectionToolbar: FC<{
                         {!isImpersonating && <SelectionCollectionMenu disabled={selectedCount === 0} onFiled={onDone} selectedThreadIds={selectedThreadIds} />}
                         {pinnedCount > 0 && !isImpersonating && (
                             <Button className="h-6 px-2 text-xs" onClick={onUnpinSelected} size="sm" variant="ghost">
-                                <PinOff aria-hidden="true" className="mr-1 h-3 w-3" />
+                                <PushPinSlashIcon aria-hidden="true" className="mr-1 h-3 w-3" />
                                 {t`Unpin`}
                             </Button>
                         )}
                         {selectedCount > 0 && !isImpersonating && (
                             <Button className="text-destructive hover:bg-destructive/20 h-6 px-2 text-xs" onClick={handleDeleteClick} size="sm" variant="ghost">
-                                <Trash2 className="mr-1 h-3 w-3" />
+                                <TrashIcon className="mr-1 h-3 w-3" />
                                 {t`Delete`}
                             </Button>
                         )}
                         <Button className="h-6 px-2 text-xs" onClick={onDone} size="sm" variant="ghost">
-                            <X className="mr-1 h-3 w-3" />
+                            <XIcon className="mr-1 h-3 w-3" />
                             {t`Done`}
                         </Button>
                     </div>
@@ -1223,7 +1223,7 @@ const HierarchicalThreadList: FC<
             <>
                 <div className="flex h-full items-center justify-center">
                     <div className="text-muted-foreground flex items-center gap-2">
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <CircleNotchIcon className="h-4 w-4 animate-spin" />
                         <span className="text-sm">{t`Loading chats...`}</span>
                     </div>
                 </div>
@@ -1251,7 +1251,7 @@ const HierarchicalThreadList: FC<
             return (
                 <>
                     <div className="text-muted-foreground flex items-center justify-center gap-2 px-3 py-8" role="status">
-                        <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                        <CircleNotchIcon aria-hidden="true" className="h-4 w-4 animate-spin" />
                         <span className="text-sm">{t`Loading chats...`}</span>
                     </div>
                     {threadHandlers.confirmDialog}
@@ -1309,7 +1309,7 @@ const HierarchicalThreadList: FC<
                 <div className="text-muted-foreground px-3 py-8 text-center text-sm">
                     {isSearchLoading ? (
                         <div className="flex items-center justify-center gap-2">
-                            <Loader2 className="h-4 w-4 animate-spin" />
+                            <CircleNotchIcon className="h-4 w-4 animate-spin" />
                             <span>{t`Searching...`}</span>
                         </div>
                     ) : (

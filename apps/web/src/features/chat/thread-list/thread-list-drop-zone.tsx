@@ -11,8 +11,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
+import { FilePlusIcon } from "@phosphor-icons/react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { FilePlusIcon } from "lucide-react";
 import type { DragEvent, FC, ReactNode } from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { useDropzone } from "react-dropzone";

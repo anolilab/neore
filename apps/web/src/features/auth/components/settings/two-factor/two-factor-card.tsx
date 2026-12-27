@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
-import { ShieldCheckIcon, ShieldOffIcon } from "lucide-react";
+import { ShieldCheckIcon, ShieldSlashIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import type { SettingsCardProperties } from "@/components/settings/settings-card";
@@ -48,7 +48,7 @@ const TwoFactorCard = ({ hasPassword = true, onShowBackupCodes, ...properties }:
                 }
                 header={
                     <div className="flex items-center gap-2">
-                        {isEnabled ? <ShieldCheckIcon className="size-4 text-green-600" /> : <ShieldOffIcon className="text-muted-foreground size-4" />}
+                        {isEnabled ? <ShieldCheckIcon className="size-4 text-green-600" /> : <ShieldSlashIcon className="text-muted-foreground size-4" />}
                         {t`Two-Factor Authentication`}
                         <Badge variant={isEnabled ? "default" : "secondary"}>{isEnabled ? t`Enabled` : t`Disabled`}</Badge>
                     </div>

@@ -9,8 +9,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
+import { CloudArrowUpIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CloudUploadIcon } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -59,7 +59,7 @@ const HandoffBranch: FC<{ threadId: string }> = ({ threadId }) => {
                         size="sm"
                         variant="ghost"
                     >
-                        <CloudUploadIcon aria-hidden className="size-3.5 shrink-0" />
+                        <CloudArrowUpIcon aria-hidden className="size-3.5 shrink-0" />
                         <span className="truncate max-sm:sr-only">{t`Saved work`}</span>
                     </Button>
                 }

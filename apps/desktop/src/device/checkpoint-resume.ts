@@ -6,10 +6,13 @@
 import type { CheckpointRoot, Checkpoints } from "../acp/checkpoints";
 import type { AcpView } from "../acp/types";
 
-export type ResumeAction = "finish" | "undo";
+/** `remove` deletes a restore record that cannot be read: nothing can be finished or undone for it. */
+export type ResumeAction = "finish" | "remove" | "undo";
 
 /** One restore the app stopped in. `undoable` is false for the restore an undo itself was cut short in: that is finished, never undone in turn. */
 export interface InterruptedRestore {
+    /** The file of a restore record that cannot be read. Such a record can only be removed. */
+    file?: string;
     restoreId: string;
     undoable: boolean;
     worktreeId?: string;
@@ -28,7 +31,7 @@ export interface ResumeResult {
 }
 
 export interface ResumeDependencies {
-    checkpoints: Pick<Checkpoints, "blockedNow" | "resume">;
+    checkpoints: Pick<Checkpoints, "blockedNow" | "removeUnreadable" | "resume">;
     /** One native question with Cancel as the default; resolves whether the person accepted. */
     confirm: (question: { accept: string; detail: string; message: string }) => Promise<boolean>;
     view: () => AcpView;
@@ -36,6 +39,7 @@ export interface ResumeDependencies {
 
 const REFUSED_WORDS: Record<string, string> = {
     checkpoint_gone: "That interrupted restore is no longer there.",
+    interrupted: "A restore record in this folder cannot be read, so nothing is carried on until it is removed. Remove it from the list here.",
     not_enabled: "Turn on checkpoints for this folder first.",
     session_running: "A coding session or a commit is working in this folder. Try again when it has finished.",
 };
@@ -70,21 +74,27 @@ const rootsOf = (view: AcpView): (CheckpointRoot & { folderLabel: string })[] =>
 };
 
 /** The restores the app stopped in, by folder id. A folder with none is absent. Read when the window opens and after each change. */
-export const interruptedRestores = async (checkpoints: Pick<Checkpoints, "interrupted">, view: AcpView): Promise<Record<string, InterruptedRestore[]>> => {
+export const interruptedRestores = async (checkpoints: Pick<Checkpoints, "interrupted" | "unreadable">, view: AcpView): Promise<Record<string, InterruptedRestore[]>> => {
     const found: Record<string, InterruptedRestore[]> = {};
 
     for (const root of rootsOf(view)) {
         // eslint-disable-next-line no-await-in-loop -- one store at a time: they are small and read from the same disk
         const journals = await checkpoints.interrupted(root);
 
-        for (const journal of journals) {
-            const listed = found[root.folderId] ?? [];
+        // eslint-disable-next-line no-await-in-loop -- as above
+        const unreadable = await checkpoints.unreadable(root);
+        const listed = found[root.folderId] ?? [];
+        const where = root.worktreeId === undefined ? {} : { worktreeId: root.worktreeId };
 
-            listed.push({
-                restoreId: journal.id,
-                undoable: journal.undoOf === undefined,
-                ...(root.worktreeId !== undefined && { worktreeId: root.worktreeId }),
-            });
+        for (const journal of journals) {
+            listed.push({ restoreId: journal.id, undoable: journal.undoOf === undefined, ...where });
+        }
+
+        for (const { file, id } of unreadable) {
+            listed.push({ file, restoreId: id, undoable: false, ...where });
+        }
+
+        if (listed.length > 0) {
             found[root.folderId] = listed;
         }
     }
@@ -92,8 +102,17 @@ export const interruptedRestores = async (checkpoints: Pick<Checkpoints, "interr
     return found;
 };
 
-const question = (action: ResumeAction, folderLabel: string): { accept: string; detail: string; message: string } =>
-    action === "finish"
+const question = (action: ResumeAction, folderLabel: string): { accept: string; detail: string; message: string } => {
+    if (action === "remove") {
+        return {
+            accept: "Remove it",
+            detail:
+                "The record of a restore the app stopped in cannot be read, so nothing can be finished or undone for it. Removing it lets new restores start and old checkpoints be let go again. If it was an unfinished restore, the files it had not put back stay as they are.",
+            message: `Remove the restore record that cannot be read in “${folderLabel}”?`,
+        };
+    }
+
+    return action === "finish"
         ? {
               accept: "Finish restore",
               detail:
@@ -106,6 +125,7 @@ const question = (action: ResumeAction, folderLabel: string): { accept: string; 
                   "This puts back what the restore already changed, from the copy of the folder made just before it, and leaves a file as it is when it has changed since. Once it starts it cannot be stopped or taken back half-way.",
               message: `Undo the interrupted restore in “${folderLabel}”?`,
           };
+};
 
 /** The sentence a finished step ends with: what it did and how many files, and that files changed since were left alone. */
 const doneWords = (action: ResumeAction, phrase: string, restored: number, skipped: number): string => {
@@ -135,6 +155,16 @@ export const resumeRestore = async (dependencies: ResumeDependencies, request: R
 
     if (!(await dependencies.confirm(question(request.action, root.folderLabel)))) {
         return { message: "Cancelled.", status: "refused" };
+    }
+
+    if (request.action === "remove") {
+        try {
+            return (await dependencies.checkpoints.removeUnreadable(root, request.restoreId))
+                ? { message: "The restore record was removed.", status: "done" }
+                : { message: OTHER_REFUSAL, status: "refused" };
+        } catch {
+            return { message: OTHER_REFUSAL, status: "refused" };
+        }
     }
 
     try {

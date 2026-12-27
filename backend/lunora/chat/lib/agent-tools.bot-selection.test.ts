@@ -51,9 +51,10 @@ vi.mock("./mcp-tools", () => {
                         "mcp_docs__read",
                         {
                             endpoint: DOCS_URL,
-                            permissionOwner: `Docs (renamed)@${"0".repeat(32)}`,
+                            key: `mcp:Docs (renamed)@${"0".repeat(32)}:read`,
                             protocol: "http",
                             serverName: "Docs (renamed)",
+                            source: "mcp",
                             toolName: "read",
                             url: DOCS_URL,
                         },
@@ -62,9 +63,10 @@ vi.mock("./mcp-tools", () => {
                         "mcp_docs__search",
                         {
                             endpoint: DOCS_URL,
-                            permissionOwner: `Docs (renamed)@${"0".repeat(32)}`,
+                            key: `mcp:Docs (renamed)@${"0".repeat(32)}:search`,
                             protocol: "http",
                             serverName: "Docs (renamed)",
+                            source: "mcp",
                             toolName: "search",
                             url: DOCS_URL,
                         },
@@ -73,16 +75,17 @@ vi.mock("./mcp-tools", () => {
                         "mcp_mail__send",
                         {
                             endpoint: MAIL_URL,
-                            permissionOwner: `mail@${"0".repeat(32)}`,
+                            key: `mcp:mail@${"0".repeat(32)}:send`,
                             protocol: "http",
                             serverName: "mail",
+                            source: "mcp",
                             toolName: "send",
                             url: MAIL_URL,
                         },
                     ],
                 ].filter(([, source]) => servers.some((server) => server.url === (source as { url: string }).url)) as [
                     string,
-                    { endpoint: string; permissionOwner: string; protocol: string; serverName: string; toolName: string; url: string },
+                    { endpoint: string; key: string; protocol: string; serverName: string; source: "mcp"; toolName: string; url: string },
                 ][],
             );
 

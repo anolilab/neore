@@ -64,6 +64,11 @@ export const STREAMING_ERRORS = {
     PROVIDER_STREAM_TIMEOUT: "PROVIDER_STREAM_TIMEOUT",
 } as const;
 
+// Codes that stay inside the backend: an abort reason, caught where it is raised
+export const INTERNAL_ERRORS = {
+    TIMEOUT: "TIMEOUT",
+} as const;
+
 // Combined error codes for easy import
 export const ERROR_CODES = {
     ...AUTH_ERRORS,
@@ -73,6 +78,7 @@ export const ERROR_CODES = {
     ...FILE_ERRORS,
     ...CONNECTOR_ERRORS,
     ...STREAMING_ERRORS,
+    ...INTERNAL_ERRORS,
 } as const;
 
 // Type for all error codes
@@ -114,6 +120,7 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
     [ERROR_CODES.REDACTED_CONTENT]: "Cannot fork chat with redacted content. Forking disabled to maintain conversation integrity.",
     [ERROR_CODES.TEAM_PLAN_REQUIRED]: "This needs an organization on the Team plan.",
     [ERROR_CODES.THREAD_NOT_FOUND]: "Thread not found or you do not have access to it.",
+    [ERROR_CODES.TIMEOUT]: "The request ran past its deadline.",
     [ERROR_CODES.TOKEN_EXPIRED]: "Your session has expired. Please sign in again.",
     [ERROR_CODES.UNAUTHORIZED]: "You are not authorized to perform this action.",
     [ERROR_CODES.UNSUPPORTED_FILE_TYPE]: "Unsupported file type. Please upload a supported file format.",

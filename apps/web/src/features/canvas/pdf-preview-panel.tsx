@@ -3,7 +3,7 @@ import { FetchableOriginsProvider } from "@neore/ui/components/file-renderers/fe
 import { isFetchableUrl, originsOf } from "@neore/ui/hooks/use-fetchable-origins";
 import cn from "@neore/ui/utils/cn";
 import { latestPdfUrl, pdfFileKey } from "@neore/ui/utils/pdf-preview-event";
-import { Download, ExternalLink, X } from "lucide-react";
+import { ArrowSquareOutIcon, DownloadSimpleIcon, XIcon } from "@phosphor-icons/react";
 import type { FC, SyntheticEvent } from "react";
 import { lazy, Suspense, useEffect, useRef } from "react";
 
@@ -81,7 +81,7 @@ const PdfPreviewPanel: FC<PdfPreviewPanelProps> = ({ className, file }) => {
                 </h2>
                 <div className="flex shrink-0 items-center gap-2">
                     <button aria-label={t`Download PDF`} className={ICON_LINK} onClick={download} type="button">
-                        <Download aria-hidden="true" className="size-4" />
+                        <DownloadSimpleIcon aria-hidden="true" className="size-4" />
                     </button>
                     {/* Offered only for a URL the page may fetch: the link would send the reader to it. */}
                     {isFetchableUrl(file.url, PANEL_ORIGINS) && (
@@ -99,11 +99,11 @@ const PdfPreviewPanel: FC<PdfPreviewPanelProps> = ({ className, file }) => {
                             rel="noopener noreferrer"
                             target="_blank"
                         >
-                            <ExternalLink aria-hidden="true" className="size-4" />
+                            <ArrowSquareOutIcon aria-hidden="true" className="size-4" />
                         </a>
                     )}
                     <button aria-label={t`Close`} className={ICON_LINK} onClick={closeCanvas} type="button">
-                        <X aria-hidden="true" className="size-4" />
+                        <XIcon aria-hidden="true" className="size-4" />
                     </button>
                 </div>
             </div>

@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { ReturnOf } from "@lunora/react";
 import type { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
-import { CircleDot, X } from "lucide-react";
+import { RadioButtonIcon, XIcon } from "@phosphor-icons/react";
 import type { FC, RefObject } from "react";
 
 type ThreadIssue = ReturnOf<typeof api.source_control.issue_threads.listForThread>[number];
@@ -28,7 +28,7 @@ const ThreadIssues: FC<{
                         rel="noopener noreferrer"
                         target="_blank"
                     >
-                        <CircleDot aria-hidden="true" className="size-3 shrink-0" />
+                        <RadioButtonIcon aria-hidden="true" className="size-3 shrink-0" />
                         {issue.reference}
                     </a>
                     <Button
@@ -47,7 +47,7 @@ const ThreadIssues: FC<{
                         size="sm"
                         variant="ghost"
                     >
-                        <X aria-hidden="true" className="size-3" />
+                        <XIcon aria-hidden="true" className="size-3" />
                     </Button>
                 </li>
             ))}

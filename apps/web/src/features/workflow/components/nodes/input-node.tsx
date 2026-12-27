@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
+import { ListChecksIcon } from "@phosphor-icons/react";
 import type { Node, NodeProps } from "@xyflow/react";
-import { ListChecks } from "lucide-react";
 import { memo } from "react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
@@ -15,7 +15,7 @@ const InputNodeComponent = (props: NodeProps<Node<InputNodeData>>) => {
     const config = NODE_CONFIGS.input;
 
     return (
-        <BaseNode {...props} color={config.color} icon={<ListChecks className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<ListChecksIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-2">
                 <p className="text-muted-foreground text-xs">
                     <Trans>What a run is started with. Every later step can use these fields.</Trans>

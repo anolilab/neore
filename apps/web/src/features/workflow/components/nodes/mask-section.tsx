@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { PaintBrushIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
-import { Paintbrush } from "lucide-react";
 import { useState } from "react";
 
 import MaskEditor from "./mask-editor";
@@ -24,7 +24,7 @@ const MaskSection = ({ imageUrl, maskUrl, onMaskChange }: MaskSectionProps) => {
             {/* Draw mask button - only available when there's an input image */}
             {imageUrl && !showEditor && (
                 <Button className="nodrag mt-1.5 h-7 w-full gap-1.5 text-xs" onClick={() => setShowEditor(true)} size="sm" variant="outline">
-                    <Paintbrush className="size-3" />
+                    <PaintBrushIcon className="size-3" />
                     <Trans>Draw Mask</Trans>
                 </Button>
             )}

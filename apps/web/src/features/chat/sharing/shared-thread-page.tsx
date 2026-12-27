@@ -17,8 +17,8 @@ import { buttonVariants } from "@neore/ui/components/button";
 import { FetchableOriginsProvider } from "@neore/ui/components/file-renderers/fetchable-origins-provider";
 import { originsOf } from "@neore/ui/hooks/use-fetchable-origins";
 import cn from "@neore/ui/utils/cn";
+import { PaperclipIcon, WrenchIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { Paperclip, Wrench } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useMemo } from "react";
 
@@ -103,7 +103,7 @@ const PlaceholderChips: FC<{ attachments: (string | undefined)[]; tools: string[
             {tools.map((tool, index) => (
                 <li key={`tool-${String(index)}`}>
                     <Badge variant="outline">
-                        <Wrench aria-hidden="true" />
+                        <WrenchIcon aria-hidden="true" />
                         {t`Used ${toolLabel(tool, removedLabel)}`}
                     </Badge>
                 </li>
@@ -111,7 +111,7 @@ const PlaceholderChips: FC<{ attachments: (string | undefined)[]; tools: string[
             {attachments.map((mediaType, index) => (
                 <li key={`attachment-${String(index)}`}>
                     <Badge variant="outline">
-                        <Paperclip aria-hidden="true" />
+                        <PaperclipIcon aria-hidden="true" />
                         {mediaType?.startsWith("image/") ? t`Image attachment (hidden)` : t`Attachment (hidden)`}
                     </Badge>
                 </li>

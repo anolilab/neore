@@ -5,7 +5,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import { formatDate, formatTime } from "@neore/ui/utils/locale-format";
-import { CheckCircle2, ChevronDown, Copy, KeyRound, Loader2, MessageSquare, Pause, Play, Trash2 } from "lucide-react";
+import { CaretDownIcon, ChatCircleIcon, CheckCircleIcon, CircleNotchIcon, CopyIcon, KeyIcon, PauseIcon, PlayIcon, TrashIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -153,23 +153,27 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                     hasConnection ? (
                         <>
                             <Button disabled={isAnyPending} onClick={handlePause} size="sm" variant="outline">
-                                {isPaused ? <Play aria-hidden="true" className="mr-1 size-3.5" /> : <Pause aria-hidden="true" className="mr-1 size-3.5" />}
+                                {isPaused ? (
+                                    <PlayIcon aria-hidden="true" className="mr-1 size-3.5" />
+                                ) : (
+                                    <PauseIcon aria-hidden="true" className="mr-1 size-3.5" />
+                                )}
                                 {isPaused ? t`Resume` : t`Pause`}
                             </Button>
                             <Button aria-label={t`Disconnect ${name}`} disabled={isAnyPending} onClick={handleDisconnect} size="icon-sm" variant="destructive">
                                 {deleteConnection.isPending ? (
-                                    <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                                    <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                                 ) : (
-                                    <Trash2 aria-hidden="true" className="size-4" />
+                                    <TrashIcon aria-hidden="true" className="size-4" />
                                 )}
                             </Button>
                         </>
                     ) : (
                         <Button disabled={isAnyPending} onClick={() => setShowSetup(true)} size="sm">
                             {isAnyPending ? (
-                                <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />
+                                <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />
                             ) : (
-                                <MessageSquare aria-hidden="true" className="mr-2 size-4" />
+                                <ChatCircleIcon aria-hidden="true" className="mr-2 size-4" />
                             )}
                             {t`Connect`}
                         </Button>
@@ -196,7 +200,7 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                                 {t`Paused`}
                             </Badge>
                         )}
-                        {isConnected && <CheckCircle2 aria-label={t`Connected`} className="size-4 shrink-0 text-green-500" role="img" />}
+                        {isConnected && <CheckCircleIcon aria-hidden={false} aria-label={t`Connected`} className="size-4 shrink-0 text-green-500" role="img" />}
                     </span>
                 }
             >
@@ -206,7 +210,7 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                             {t`Details`}
                             {/* Each connected platform has one of these: the name tells them apart for a screen reader. */}
                             <span className="sr-only">{`, ${name}`}</span>
-                            <ChevronDown aria-hidden className="size-3 transition-transform group-data-[panel-open]:rotate-180" />
+                            <CaretDownIcon aria-hidden className="size-3 transition-transform group-data-[panel-open]:rotate-180" />
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                             <div className="space-y-3 pt-3">
@@ -230,7 +234,7 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                                         </p>
                                     )}
                                     <Button className="h-7 px-2 text-xs" disabled={isAnyPending} onClick={handleRegenerateCode} size="sm" variant="outline">
-                                        <KeyRound aria-hidden="true" className="mr-1 size-3.5" />
+                                        <KeyIcon aria-hidden="true" className="mr-1 size-3.5" />
                                         {isPaired ? t`Re-pair with a new code` : t`New pairing code`}
                                     </Button>
                                 </div>
@@ -254,7 +258,7 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                                                 size="icon"
                                                 variant="ghost"
                                             >
-                                                <Copy aria-hidden="true" className="size-3.5" />
+                                                <CopyIcon aria-hidden="true" className="size-3.5" />
                                             </Button>
                                         </div>
                                         <p className="text-muted-foreground text-xs">{i18n._(webhookHint(platform))}</p>

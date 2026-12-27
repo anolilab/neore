@@ -596,9 +596,13 @@ describe(attachProgressTokens, () => {
         const server = fakeServer(() => {});
         const send = server.transport.send.bind(server.transport);
 
+        const called = { value: false };
+
         // The server never answers a tool call.
         server.transport.send = async (message, options) => {
-            if ((message as { method?: string }).method !== "tools/call") {
+            if ((message as { method?: string }).method === "tools/call") {
+                called.value = true;
+            } else {
                 await send(message, options);
             }
         };
@@ -617,9 +621,7 @@ describe(attachProgressTokens, () => {
         });
 
         void runWithProgressCall(progressCall, async () => await (tools["index"] as any).execute({}, { messages: [], toolCallId: "call_1" })).catch(() => {});
-        await new Promise((resolve) => {
-            setTimeout(resolve, 10);
-        });
+        await vi.waitFor(() => expect(called.value).toBe(true));
 
         server.transport.onmessage?.({ jsonrpc: "2.0", method: "notifications/progress", params: { progress: 1, progressToken: "call_1" } } as never);
         progressCall.release();

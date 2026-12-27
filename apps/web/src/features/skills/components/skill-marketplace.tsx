@@ -10,8 +10,8 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
+import { LightningIcon, MagnifyingGlassIcon, StarIcon, StorefrontIcon } from "@phosphor-icons/react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Search, Star, Store, Zap } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -61,7 +61,7 @@ const MarketplaceCard = ({ onOpen, skill }: { onOpen: (id: Id<"skills">) => void
                 <CardHeader className="space-y-2 pb-3">
                     <div className="flex items-center gap-2">
                         <div aria-hidden="true" className="surface-well text-primary-text flex size-8 shrink-0 items-center justify-center rounded-lg">
-                            {skill.icon || <Zap className="size-4" />}
+                            {skill.icon || <LightningIcon className="size-4" />}
                         </div>
                         <div className="min-w-0">
                             <CardTitle className="truncate text-base">
@@ -82,7 +82,7 @@ const MarketplaceCard = ({ onOpen, skill }: { onOpen: (id: Id<"skills">) => void
                 <CardContent className="flex flex-wrap items-center gap-2 pt-0 text-xs">
                     {skill.category && <Badge variant="secondary">{skill.category}</Badge>}
                     <span className="text-muted-foreground inline-flex items-center gap-1">
-                        <Star aria-hidden="true" className="fill-warning text-warning size-3" />
+                        <StarIcon aria-hidden="true" className="text-warning size-3" weight="fill" />
                         {skill.ratingCount > 0 ? t`${formatRating(skill.rating)} (${skill.ratingCount})` : t`Not rated`}
                     </span>
                     <span className="text-muted-foreground">{t`${skill.usageCount} uses`}</span>
@@ -144,7 +144,10 @@ const SkillMarketplace = ({ onForked }: SkillMarketplaceProps) => {
                         {t`Search the marketplace`}
                     </Label>
                     <div className="relative">
-                        <Search aria-hidden="true" className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                        <MagnifyingGlassIcon
+                            aria-hidden="true"
+                            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+                        />
                         <Input
                             className="pl-9"
                             id={searchId}
@@ -201,7 +204,7 @@ const SkillMarketplace = ({ onForked }: SkillMarketplaceProps) => {
 
             {skills && skills.length === 0 && (
                 <div className="surface-raised flex h-64 flex-col items-center justify-center gap-2 rounded-xl p-6 text-center">
-                    <Store aria-hidden="true" className="text-muted-foreground size-8" />
+                    <StorefrontIcon aria-hidden="true" className="text-muted-foreground size-8" />
                     <p className="text-muted-foreground text-sm">
                         {isSearching ? t`No public skills match your search.` : t`No public skills yet. Publish one by setting a skill's visibility to Public.`}
                     </p>

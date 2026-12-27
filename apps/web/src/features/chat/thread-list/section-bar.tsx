@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { AlarmClock, Archive, MessagesSquare, Users } from "lucide-react";
+import { AlarmIcon, ArchiveIcon, ChatsCircleIcon, UsersIcon } from "@phosphor-icons/react";
 import type { FC, MouseEvent } from "react";
 import { useEffect } from "react";
 
@@ -16,10 +16,10 @@ import { selectSearchQuery, selectSectionCounts, selectSectionFilter, useThreadL
 type BarKey = SectionKey | "shared";
 
 const SECTION_ICONS: Record<BarKey, FC<{ "aria-hidden"?: boolean; className?: string }>> = {
-    active: MessagesSquare,
-    archived: Archive,
-    shared: Users,
-    snoozed: AlarmClock,
+    active: ChatsCircleIcon,
+    archived: ArchiveIcon,
+    shared: UsersIcon,
+    snoozed: AlarmIcon,
 };
 
 /** Sections that only show while something is in them (or while the filter still names them). */

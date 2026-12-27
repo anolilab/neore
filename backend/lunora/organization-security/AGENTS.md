@@ -68,7 +68,7 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
 - Closing takes hold of a member of now, never an installation administrator. The jobs that end credentials, and the pause of everything (`chat/pause-scope.ts#pauseClosedAccount`), ask
   `access-rows.ts#isClosedByDirectory` first, with every condition of the reader. Nothing of the person's work is deleted: a mistake in the directory has to be undoable.
 - Work that runs without the person asks `access-rows.ts#isAccountClosed` (suspended or closed) at the door that starts it: `runHeadlessAgent`, `tasks/account.ts`, a queued or resumed chat run
-  (`chat/execute.ts`), the claims of eval cases and sub-agent runs, and the sweeps of routines and watchers. A new kind of background run asks it too. A claim that a sweep looks at again
+  (`chat/execute.ts`), the claims of eval cases, sub-agent runs and memory import batches, and the sweeps of routines and watchers. A new kind of background run asks it too. A claim that a sweep looks at again
   asks `accountClosure` instead, as a workflow step does: `"directory"` holds the work for the pause on its way, `"suspension"` ends it. Whether a suspension still stands is `suspension.ts#isSuspended` alone.
 - A suspension sets no pause: a slot is skipped and the row stays on, a queued run ends with the reason, and nothing is kept to run when it ends. `banUser` queues
   three jobs, so that none rolls another back: `acp/gateway-token-eligibility.ts#revokeTokensOfClosedAccount` (the shard's tick runs it too), `chat/pause-scope.ts#stopSuspendedAccount` (replies) and `auth/account-access.ts#endSignInsOfSuspendedAccount` (a page a run). A claim never waits for a pause that is not there yet, unless a

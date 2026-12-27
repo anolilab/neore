@@ -4,9 +4,9 @@ import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
+import { DotsThreeIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { MoreHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { useRef } from "react";
 
@@ -144,7 +144,7 @@ const ThreadOptionsMenu = ({
                                         size="icon-sm"
                                         variant="ghost"
                                     >
-                                        <MoreHorizontal aria-hidden="true" className="h-3 w-3" />
+                                        <DotsThreeIcon aria-hidden="true" className="h-3 w-3" />
                                     </Button>
                                 }
                             />

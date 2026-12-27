@@ -1,12 +1,12 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { ArrowLeftIcon, ArrowRightIcon } from "@phosphor-icons/react";
 import { Badge } from "@ui/components/badge";
 import type { CarouselApi } from "@ui/components/carousel";
 import { Carousel, CarouselContent, CarouselItem } from "@ui/components/carousel";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui/components/hover-card";
 import cn from "@ui/utils/cn";
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { createContext, use, useCallback, useEffect, useState } from "react";
 

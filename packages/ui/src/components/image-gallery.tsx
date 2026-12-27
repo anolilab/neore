@@ -1,9 +1,9 @@
 "use client";
 
 import { Plural, useLingui } from "@lingui/react/macro";
+import { CheckIcon, ImageIcon, PlayIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Textarea } from "@ui/components/textarea";
 import cn from "@ui/utils/cn";
-import { AlertCircle, Check, ImageIcon, Play } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useCallback, useMemo, useState } from "react";
 
@@ -219,7 +219,7 @@ const ImageGalleryItem = ({ className, item }: ImageGalleryItemProps) => {
                 {item.nsfwStatus === "blocked" || item.nsfwStatus === "checking" ? (
                     <div className="bg-muted flex aspect-square items-center justify-center">
                         <div className="flex flex-col items-center gap-1.5">
-                            <AlertCircle className="size-6 text-amber-500" />
+                            <WarningCircleIcon className="size-6 text-amber-500" />
                             <span className="text-muted-foreground text-[10px]">{item.nsfwStatus === "checking" ? "Scanning..." : "Flagged"}</span>
                         </div>
                     </div>
@@ -241,7 +241,7 @@ const ImageGalleryItem = ({ className, item }: ImageGalleryItemProps) => {
                         {/* Play icon */}
                         <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
                             <div className="flex size-12 items-center justify-center rounded-full bg-white/90">
-                                <Play className="ml-1 size-6 fill-black text-black" />
+                                <PlayIcon className="ml-1 size-6 text-black" weight="fill" />
                             </div>
                         </div>
 
@@ -282,7 +282,7 @@ const ImageGalleryItem = ({ className, item }: ImageGalleryItemProps) => {
                     role="checkbox"
                     type="button"
                 >
-                    {isSelected && <Check className="text-primary-foreground size-4" />}
+                    {isSelected && <CheckIcon className="text-primary-foreground size-4" />}
                 </button>
             )}
 
@@ -330,7 +330,7 @@ const KreaImageItem = ({ className, item }: ImageGalleryItemProps) => {
                 {item.nsfwStatus === "blocked" || item.nsfwStatus === "checking" ? (
                     <div className="absolute inset-0 flex items-center justify-center bg-zinc-800">
                         <div className="flex flex-col items-center gap-1.5">
-                            <AlertCircle className="size-6 text-amber-500" />
+                            <WarningCircleIcon className="size-6 text-amber-500" />
                             <span className="text-xs text-zinc-400">{item.nsfwStatus === "checking" ? "Scanning..." : "Flagged for review"}</span>
                         </div>
                     </div>
@@ -357,7 +357,7 @@ const KreaImageItem = ({ className, item }: ImageGalleryItemProps) => {
                 {item.type === "video" && (
                     <div className="absolute inset-0 flex items-center justify-center">
                         <div className="flex size-11 items-center justify-center rounded-full border border-white/20 bg-black/50 opacity-70 backdrop-blur-sm transition-opacity group-hover:opacity-100">
-                            <Play className="ml-0.5 size-5 fill-white text-white" />
+                            <PlayIcon className="ml-0.5 size-5 text-white" weight="fill" />
                         </div>
                         {item.duration && (
                             <div className="absolute right-2 bottom-2 rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white">
@@ -401,7 +401,7 @@ const KreaImageItem = ({ className, item }: ImageGalleryItemProps) => {
                     role="checkbox"
                     type="button"
                 >
-                    {isSelected && <Check className="size-3 text-black" />}
+                    {isSelected && <CheckIcon className="size-3 text-black" />}
                 </button>
             )}
         </div>

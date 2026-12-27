@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { ChatCircleIcon, CheckIcon, CodeIcon, CurrencyBtcIcon, GlobeIcon, GraduationCapIcon, MusicNoteIcon, TrendUpIcon } from "@phosphor-icons/react";
 import { clsx } from "clsx";
-import { Bitcoin, Check, Code, Globe, GraduationCap, MessageCircle, MessageSquare, Music, TrendingUp } from "lucide-react";
 import type { ComponentType, FC } from "react";
 
 import { Github, Twitter, Youtube } from "@/components/brand-icons";
@@ -54,17 +54,17 @@ const useSearchModes = (): SearchModeInfo[] => {
      */
 
     const modes: SearchModeInfo[] = [
-        { description: t`Talk to the model directly`, enabled: true, icon: MessageSquare, id: "chat", label: t`No search` },
-        { description: t`Search across the entire internet`, enabled: true, icon: Globe, id: "web", label: t`Web` },
-        { description: t`Search academic papers and PDFs`, enabled: true, icon: GraduationCap, id: "academic", label: t`Academic` },
+        { description: t`Talk to the model directly`, enabled: true, icon: ChatCircleIcon, id: "chat", label: t`No search` },
+        { description: t`Search across the entire internet`, enabled: true, icon: GlobeIcon, id: "web", label: t`Web` },
+        { description: t`Search academic papers and PDFs`, enabled: true, icon: GraduationCapIcon, id: "academic", label: t`Academic` },
         { description: t`Search X posts`, enabled: true, icon: Twitter, id: "x", label: t`X` },
-        { description: t`Search Reddit posts`, enabled: true, icon: MessageCircle, id: "reddit", label: t`Reddit` },
+        { description: t`Search Reddit posts`, enabled: true, icon: ChatCircleIcon, id: "reddit", label: t`Reddit` },
         { description: t`Search YouTube videos and channels`, enabled: true, icon: Youtube, id: "youtube", label: t`YouTube` },
-        { description: t`Stock and currency information`, enabled: true, icon: TrendingUp, id: "stocks", label: t`Stocks` },
-        { description: t`Cryptocurrency research`, enabled: true, icon: Bitcoin, id: "crypto", label: t`Crypto` },
-        { description: t`Search Stack Overflow for programming help`, enabled: true, icon: Code, id: "code", label: t`Code` },
+        { description: t`Stock and currency information`, enabled: true, icon: TrendUpIcon, id: "stocks", label: t`Stocks` },
+        { description: t`Cryptocurrency research`, enabled: true, icon: CurrencyBtcIcon, id: "crypto", label: t`Crypto` },
+        { description: t`Search Stack Overflow for programming help`, enabled: true, icon: CodeIcon, id: "code", label: t`Code` },
         { description: t`Search GitHub repositories and code`, enabled: true, icon: Github, id: "github", label: t`GitHub` },
-        { description: t`Search songs, artists, and albums`, enabled: true, icon: Music, id: "spotify", label: t`Spotify` },
+        { description: t`Search songs, artists, and albums`, enabled: true, icon: MusicNoteIcon, id: "spotify", label: t`Spotify` },
     ];
 
     return modes;
@@ -78,7 +78,7 @@ const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ depth, describedBy, d
     const currentMode = (modes.find((m) => m.id === mode) ?? modes[0]) as SearchModeInfo;
     const isSearching = mode !== "chat";
     // Off, the control names what it does, not the state "chat".
-    const CurrentIcon = isSearching ? currentMode.icon : Globe;
+    const CurrentIcon = isSearching ? currentMode.icon : GlobeIcon;
     const depthLabels = useResearchDepthLabels();
     const depthDescriptions = useResearchDepthDescriptions();
     // The standard depth goes without saying.
@@ -127,7 +127,7 @@ const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ depth, describedBy, d
                             >
                                 <span className="font-medium">{depthLabels[option]}</span>
                                 <span className="text-muted-foreground grow truncate text-xs">{depthDescriptions[option]}</span>
-                                {depth === option && <Check aria-hidden="true" className="text-primary-text size-4 shrink-0" />}
+                                {depth === option && <CheckIcon aria-hidden="true" className="text-primary-text size-4 shrink-0" />}
                             </DropdownMenuItem>
                         ))}
                         <DropdownMenuSeparator />
@@ -147,7 +147,7 @@ const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ depth, describedBy, d
                             <span className="font-medium">{label}</span>
                             <span className="text-muted-foreground text-xs">{description}</span>
                         </div>
-                        {mode === id && <Check aria-hidden="true" className="text-primary-text size-4 shrink-0" />}
+                        {mode === id && <CheckIcon aria-hidden="true" className="text-primary-text size-4 shrink-0" />}
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>

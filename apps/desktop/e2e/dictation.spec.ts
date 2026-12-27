@@ -437,6 +437,45 @@ test("on a first run the switch is off: a press opens no window and downloads no
     }
 });
 
+test("the settings window saves the words typed just before it is closed, and shows the stored list when the box is left", async () => {
+    const { app, userData } = await launch(tone, false);
+
+    try {
+        const settingsFile = path.join(userData, "dictation", "settings.json");
+        const storedWords = async (): Promise<string[] | undefined> => {
+            try {
+                return JSON.parse(await readFile(settingsFile, "utf8")).words;
+            } catch {
+                return undefined;
+            }
+        };
+
+        await useFakeRecogniser(app);
+        await app.evaluate(() => (globalThis as unknown as { neoreShell: { dictation: Probe } }).neoreShell.dictation.openSettings());
+
+        const page = await findPage(app, (url) => SETTINGS_PAGE.test(url));
+        const words = page.getByRole("textbox", { name: "Your words" });
+
+        // A word over the limit is cut: once the box is left, it shows the list that is used, also after the delay already saved it.
+        await words.fill(`Neore\n${"x".repeat(41)}`);
+        await expect.poll(storedWords).toStrictEqual(["Neore"]);
+        await words.blur();
+        await expect(words).toHaveValue("Neore");
+
+        // Closed while the cursor is still in the box and before the delay has run out: the page saves first.
+        await words.fill("Neore\nLunora");
+        await app.evaluate(({ BrowserWindow }) => {
+            BrowserWindow.getAllWindows()
+                .find((window) => window.webContents.getURL().endsWith("/dictation-settings-window/settings.html"))
+                ?.close();
+        });
+        await expect.poll(() => app.windows().filter((window) => SETTINGS_PAGE.test(window.url())).length).toBe(0);
+        expect(await storedWords()).toStrictEqual(["Neore", "Lunora"]);
+    } finally {
+        await app.close();
+    }
+});
+
 test("the settings window turns dictation on, deletes a model file, and is out of the site's reach", async () => {
     const { app, userData } = await launch(tone, false);
 
@@ -463,7 +502,7 @@ test("the settings window turns dictation on, deletes a model file, and is out o
         // Off, the app does not hold the key: other apps keep it.
         expect(await shortcutHeld(app)).toBe(false);
         expect(new Set(await page.evaluate(() => Object.keys((globalThis as { neoreDictationSettings?: object }).neoreDictationSettings ?? {})))).toStrictEqual(
-            new Set(["download", "get", "onChanged", "remove", "update"]),
+            new Set(["download", "flushed", "get", "onChanged", "onFlush", "remove", "update"]),
         );
         expect(await page.evaluate(() => [typeof (globalThis as { neoreNative?: unknown }).neoreNative, typeof (globalThis as { require?: unknown }).require])).toStrictEqual(["undefined", "undefined"]);
 

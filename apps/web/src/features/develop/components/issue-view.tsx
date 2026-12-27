@@ -5,8 +5,8 @@ import type { IssueComment, IssuePullRequest, IssueRef } from "@neore/backend/so
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
+import { ArrowSquareOutIcon, GitPullRequestIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, GitPullRequest } from "lucide-react";
 import { useMemo } from "react";
 
 import { formatWhen, safeExternalUrl } from "../lib/format";
@@ -42,7 +42,7 @@ const LinkedPullRequests = ({ pulls }: { pulls: ReadonlyArray<IssuePullRequest> 
             <ul className="space-y-1">
                 {pulls.map((pull) => (
                     <li className="flex flex-wrap items-center gap-2 text-sm" key={`${pull.repository}#${pull.number}`}>
-                        <GitPullRequest aria-hidden className="text-muted-foreground size-4 shrink-0" />
+                        <GitPullRequestIcon aria-hidden className="text-muted-foreground size-4 shrink-0" />
                         <Link
                             className="text-primary-text min-w-0 font-medium wrap-anywhere underline"
                             search={{ number: pull.number, repository: pull.repository }}
@@ -153,7 +153,7 @@ const IssueView = ({ address, hostLabel, requestNoun }: { address: IssueRef; hos
                                 target="_blank"
                             >
                                 {t`Open on ${hostLabel}`}
-                                <ExternalLink aria-hidden className="size-3" />
+                                <ArrowSquareOutIcon aria-hidden className="size-3" />
                             </a>
                         )}
                     </div>

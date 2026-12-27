@@ -50,6 +50,14 @@ describe(agentFileDiff, () => {
         expect(agentFileDiff("--- a/empty.txt\n+++ /dev/null\n", "empty.txt")?.change).toBe("removed");
     });
 
+    it("reads a file of 50,000 lines", () => {
+        const count = 50_000;
+        const diff = agentFileDiff(`--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,${String(count)} @@\n${"+\n".repeat(count)}`, "a.txt");
+
+        expect(diff?.lines).toHaveLength(count + 1);
+        expect(diff?.digits).toBe(5);
+    });
+
     it("has nothing for a file the patch leaves out", () => {
         expect(agentFileDiff(PATCH, "logo.png")).toBeUndefined();
     });

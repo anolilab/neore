@@ -14,8 +14,8 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
+import { FloppyDiskIcon, PencilSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Pencil, Save, X } from "lucide-react";
 import { useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -77,7 +77,7 @@ const SlideEditorDialog = ({ htmlContent: initialHtml, onOpenChange, onSaved, op
             <DialogContent className="flex max-h-[85vh] max-w-3xl flex-col">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <Pencil className="size-4" />
+                        <PencilSimpleIcon className="size-4" />
                         <Trans>Edit Slide {slideNumber}</Trans>
                     </DialogTitle>
                     <DialogDescription>
@@ -111,11 +111,11 @@ const SlideEditorDialog = ({ htmlContent: initialHtml, onOpenChange, onSaved, op
 
                 <DialogFooter className="gap-2">
                     <Button disabled={updateMutation.isPending} onClick={() => onOpenChange(false)} variant="ghost">
-                        <X className="mr-1.5 size-3.5" />
+                        <XIcon className="mr-1.5 size-3.5" />
                         <Trans>Cancel</Trans>
                     </Button>
                     <DialogAction disabled={!hasChanges || updateMutation.isPending} onClick={handleSave} shortcut="mod-enter">
-                        <Save className="mr-1.5 size-3.5" />
+                        <FloppyDiskIcon className="mr-1.5 size-3.5" />
                         {updateMutation.isPending ? t`Saving...` : t`Save`}
                     </DialogAction>
                 </DialogFooter>

@@ -2,12 +2,13 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
+import { Meter } from "@neore/ui/components/meter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
 import { formatNumber, formatTime } from "@neore/ui/utils/locale-format";
+import { CheckCircleIcon, ClockIcon, CurrencyDollarIcon, LightningIcon, TrendUpIcon, WarningCircleIcon, XCircleIcon } from "@phosphor-icons/react";
 import { createFileRoute } from "@tanstack/react-router";
-import { AlertCircle, CheckCircle2, Clock, DollarSign, TrendingUp, XCircle, Zap } from "lucide-react";
 import { useState } from "react";
 
 import { AdminBlock, AdminSection, AdminStatGrid } from "@/features/admin/components/admin-section";
@@ -32,9 +33,9 @@ const formatLatency = (ms: number): string => {
 const formatPercent = (rate: number): string => `${(rate * 100).toFixed(1)}%`;
 
 const statusConfig: Record<string, { icon: React.ReactNode; label: MessageDescriptor; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-    degraded: { icon: <AlertCircle className="size-3" />, label: msg`Degraded`, variant: "secondary" },
-    healthy: { icon: <CheckCircle2 className="size-3" />, label: msg`Healthy`, variant: "default" },
-    offline: { icon: <XCircle className="size-3" />, label: msg`Offline`, variant: "destructive" },
+    degraded: { icon: <WarningCircleIcon className="size-3" />, label: msg`Degraded`, variant: "secondary" },
+    healthy: { icon: <CheckCircleIcon className="size-3" />, label: msg`Healthy`, variant: "default" },
+    offline: { icon: <XCircleIcon className="size-3" />, label: msg`Offline`, variant: "destructive" },
 };
 
 const tierColors: Record<string, string> = {
@@ -202,9 +203,7 @@ const GatewayAnalyticsPage = () => {
                                 {formatNumber(tier.count, i18n.locale)} ({pct.toFixed(0)}%)
                             </span>
                         </div>
-                        <div className="bg-surface-well h-2 w-full overflow-hidden rounded-full">
-                            <div className="h-full rounded-full bg-current opacity-60 transition-[width]" style={{ width: `${pct}%` }} />
-                        </div>
+                        <Meter aria-label={tier.tier} indicatorClassName="bg-current" value={pct} />
                     </div>
                 );
             })}
@@ -251,31 +250,31 @@ const GatewayAnalyticsPage = () => {
                     columns="@3xl:grid-cols-5"
                     stats={[
                         {
-                            icon: <TrendingUp aria-hidden="true" className="size-3.5" />,
+                            icon: <TrendUpIcon aria-hidden="true" className="size-3.5" />,
                             id: "requests",
                             label: t`Requests`,
                             value: isPending ? <Skeleton className="h-7 w-20" /> : totalRequests,
                         },
                         {
-                            icon: <DollarSign aria-hidden="true" className="size-3.5" />,
+                            icon: <CurrencyDollarIcon aria-hidden="true" className="size-3.5" />,
                             id: "total-cost",
                             label: t`Total Cost`,
                             value: isPending ? <Skeleton className="h-7 w-20" /> : formatCost(data?.overview.totalCostMicrodollars ?? 0),
                         },
                         {
-                            icon: <Clock aria-hidden="true" className="size-3.5" />,
+                            icon: <ClockIcon aria-hidden="true" className="size-3.5" />,
                             id: "avg-latency",
                             label: t`Avg Latency`,
                             value: isPending ? <Skeleton className="h-7 w-20" /> : formatLatency(data?.overview.avgLatencyMs ?? 0),
                         },
                         {
-                            icon: <AlertCircle aria-hidden="true" className="size-3.5" />,
+                            icon: <WarningCircleIcon aria-hidden="true" className="size-3.5" />,
                             id: "error-rate",
                             label: t`Error Rate`,
                             value: isPending ? <Skeleton className="h-7 w-20" /> : formatPercent(data?.overview.errorRate ?? 0),
                         },
                         {
-                            icon: <Zap aria-hidden="true" className="size-3.5" />,
+                            icon: <LightningIcon aria-hidden="true" className="size-3.5" />,
                             id: "cache-hit-rate",
                             label: t`Cache Hit Rate`,
                             value: isPending ? <Skeleton className="h-7 w-20" /> : formatPercent(data?.overview.cacheHitRate ?? 0),

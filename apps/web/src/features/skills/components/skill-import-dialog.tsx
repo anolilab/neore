@@ -9,8 +9,8 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
+import { CircleNotchIcon, FileArrowUpIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { FileUpIcon, Loader2Icon } from "lucide-react";
 import type { ChangeEvent, FC, KeyboardEvent } from "react";
 import { useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -164,7 +164,7 @@ const SkillImportDialogBody: FC<Omit<SkillImportDialogProps, "open">> = ({ onClo
                 <div className="divide-border/50 divide-y *:py-3 *:first:pt-0 *:last:pb-0">
                     <div className="flex items-center gap-2">
                         <Button onClick={() => fileInput.current?.click()} type="button" variant="outline">
-                            <FileUpIcon aria-hidden="true" className="mr-2 size-4" />
+                            <FileArrowUpIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Choose .md or .zip`}
                         </Button>
                         {upload.filename !== "SKILL.md" && <span className="text-muted-foreground truncate text-xs">{upload.filename}</span>}
@@ -194,7 +194,7 @@ const SkillImportDialogBody: FC<Omit<SkillImportDialogProps, "open">> = ({ onClo
                                 value={link}
                             />
                             <Button disabled={!link.trim() || isFetching} onClick={handleFetchLink} type="button" variant="outline">
-                                {isFetching && <Loader2Icon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
+                                {isFetching && <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                                 {t`Fetch`}
                             </Button>
                             <span aria-live="polite" className="sr-only" role="status">
@@ -247,7 +247,7 @@ const SkillImportDialogBody: FC<Omit<SkillImportDialogProps, "open">> = ({ onClo
                     {t`Cancel`}
                 </Button>
                 <DialogAction disabled={!preview?.ok || isPending || isFetching} onClick={handleImport} shortcut="mod-enter" type="button">
-                    {isPending && <Loader2Icon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
+                    {isPending && <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                     {t`Import`}
                 </DialogAction>
             </DialogFooter>

@@ -1,10 +1,10 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { ChatCircleIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
 import type { Node, NodeProps } from "@xyflow/react";
 import { NodeResizer } from "@xyflow/react";
-import { MessageSquare } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
@@ -65,7 +65,7 @@ const CommentNodeComponent = ({ data, id, selected }: NodeProps<Node<CommentNode
                 {/* Header with icon and color dots */}
                 <div className="mb-2 flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
-                        <MessageSquare aria-hidden="true" className="size-3.5" style={{ color }} />
+                        <ChatCircleIcon aria-hidden="true" className="size-3.5" style={{ color }} />
                         <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
                             <Trans>Note</Trans>
                         </span>

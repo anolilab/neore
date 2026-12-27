@@ -6,7 +6,7 @@
  */
 
 import { Plural, useLingui } from "@lingui/react/macro";
-import { ExternalLinkIcon, Presentation } from "lucide-react";
+import { ArrowSquareOutIcon, PresentationIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo, useCallback } from "react";
 
@@ -39,7 +39,7 @@ const PresentationArtifact: FC<PresentationArtifactProps> = memo(({ className, o
             type="button"
         >
             <div className="surface-well flex size-10 shrink-0 items-center justify-center rounded-lg">
-                <Presentation aria-hidden="true" className="text-muted-foreground size-5" />
+                <PresentationIcon aria-hidden="true" className="text-muted-foreground size-5" />
             </div>
             <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{title}</div>
@@ -54,7 +54,7 @@ const PresentationArtifact: FC<PresentationArtifactProps> = memo(({ className, o
                     {styleName && styleName !== "default" ? ` · ${styleName}` : ""}
                 </div>
             </div>
-            <ExternalLinkIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
+            <ArrowSquareOutIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
         </button>
     );
 });

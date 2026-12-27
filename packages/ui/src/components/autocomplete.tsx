@@ -1,10 +1,10 @@
 "use client";
 
 import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete";
+import { CaretUpDownIcon, XIcon } from "@phosphor-icons/react";
 import { Input } from "@ui/components/input";
 import { ScrollArea } from "@ui/components/scroll-area";
 import cn from "@ui/utils/cn";
-import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 
 const Autocomplete = AutocompletePrimitive.Root;
 
@@ -55,7 +55,7 @@ const AutocompleteInput = ({
                         sizeValue === "sm" ? "end-0" : "end-0.5",
                     )}
                 >
-                    <ChevronsUpDownIcon />
+                    <CaretUpDownIcon />
                 </AutocompleteTrigger>
             )}
             {showClear && (

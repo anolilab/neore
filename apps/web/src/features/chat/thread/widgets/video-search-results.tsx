@@ -2,7 +2,7 @@
 
 import { Plural, Trans } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import { ExternalLink, Play } from "lucide-react";
+import { ArrowSquareOutIcon, PlayIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -81,7 +81,7 @@ const VideoSearchResults: FC<VideoSearchResultsProps> = ({ output }) => {
                                     />
                                 ) : null}
                                 <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 transition-opacity group-hover:opacity-100">
-                                    <Play aria-hidden="true" className="size-6 fill-white text-white" />
+                                    <PlayIcon aria-hidden="true" className="size-6 text-white" weight="fill" />
                                 </div>
                             </div>
 
@@ -112,7 +112,7 @@ const VideoSearchResults: FC<VideoSearchResultsProps> = ({ output }) => {
                     onClick={() => setExpanded(true)}
                     type="button"
                 >
-                    <ExternalLink aria-hidden="true" className="size-3" />
+                    <ArrowSquareOutIcon aria-hidden="true" className="size-3" />
                     <Plural one="Show # more video" other="Show # more videos" value={output.results.length - MAX_VISIBLE} />
                 </button>
             )}
