@@ -1255,9 +1255,18 @@ export const respondToToolApproval = authMutation
         }
 
         // A remembered answer is for the tool, not for this call: the card spells a hidden character out and offers none, so only a
-        // client that skips the card sends one for such a call. The throw rolls the claim back, so the request stays open.
-        if (["always", "hour", "today"].includes(decision) && inputHidesText(input)) {
-            throw new LunoraError("BAD_REQUEST", "This call holds hidden characters: approve it once, or deny it");
+        // client that skips the card sends one for such a call. The phone's alert cannot spell it out either, so a tap on its Approve is
+        // refused too (a deny is not). The throws roll the claim back, so the request stays open for the chat's card.
+        const isRemembered = ["always", "hour", "today"].includes(decision);
+        const isPhoneApprove = decision === "approve" && channel === "push-action";
+
+        if ((isRemembered || isPhoneApprove) && inputHidesText(input, toolName ?? undefined)) {
+            throw new LunoraError(
+                "BAD_REQUEST",
+                isRemembered
+                    ? "This call holds hidden characters: approve it once, or deny it"
+                    : "This call holds hidden characters. Open the chat to read them and approve it there.",
+            );
         }
 
         // The key recorded when the tool was built. A snapshot without one

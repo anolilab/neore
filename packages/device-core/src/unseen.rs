@@ -43,6 +43,9 @@ enum Kind {
     Quiet,
 }
 
+/// The one tool whose top-level `content` is a file's, not words.
+pub const FILE_WRITE_TOOL: &str = "fs_write";
+
 const ZWNJ: u32 = 0x200C;
 const ZWJ: u32 = 0x200D;
 const BLACK_FLAG: u32 = 0x1F3F4;
@@ -203,60 +206,57 @@ pub fn label(code: u32) -> String {
     format!("U+{code:04X}")
 }
 
-/// One character of a text, as it is shown: the place it stood at (a byte offset), what it was judged to be, and how it is written.
-struct Spelling {
-    at: usize,
-    kind: Kind,
-    text: String,
-}
-
-/// Every character of `text` judged and written. `file_start`: where, in characters, a byte order mark is the start of a file's content
-/// (the start of the text, for a file).
-fn spellings(text: &str, text_kind: TextKind, file_start: Option<usize>) -> Vec<Spelling> {
-    let offsets: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+/// Every character of `text` judged and written, handed to `each` as it goes: the place it stood at (a byte offset), what it was
+/// judged to be, and how it is written. `file_start`: where, in characters, a byte order mark is the start of a file's content (the
+/// start of the text, for a file). Nothing is allocated per character, so a megabyte of text is cheap to spell more than once.
+fn spellings(
+    text: &str,
+    text_kind: TextKind,
+    file_start: Option<usize>,
+    mut each: impl FnMut(usize, Kind, &str),
+) {
     let letters: Vec<char> = text.chars().collect();
     let in_flag = flag_tags(&letters);
+    let mut mark = String::new();
 
-    letters
-        .iter()
-        .enumerate()
-        .map(|(index, &letter)| {
-            let code = letter as u32;
-            let kind = if letter == '\r' {
-                if text_kind != TextKind::Command && letters.get(index + 1) == Some(&'\n') {
-                    Kind::Plain
-                } else {
-                    Kind::Alarm
-                }
-            } else if letter != '\n'
-                && letter != '\t'
-                && within(&HIDDEN, code)
-                && (text_kind == TextKind::Command || !within(&SPACES, code))
-            {
-                kind_of(&letters, index, &in_flag, text_kind, file_start)
-            } else {
+    for (index, (at, _)) in text.char_indices().enumerate() {
+        let letter = letters[index];
+        let code = letter as u32;
+        let kind = if letter == '\r' {
+            if text_kind != TextKind::Command && letters.get(index + 1) == Some(&'\n') {
                 Kind::Plain
-            };
-            let written = match kind {
-                // A `<U+` the text had itself: its `<` is written as a code, which a mark never is, so it cannot pass for a mark.
-                Kind::Plain if letter == '<' && letters[index + 1..].starts_with(&['U', '+']) => {
-                    "<U+003C>".to_owned()
-                }
-                Kind::Plain => letter.to_string(),
-                Kind::Alarm | Kind::Quiet => format!("<{}>", label(code)),
-            };
-
-            Spelling {
-                at: offsets[index],
-                kind,
-                text: written,
+            } else {
+                Kind::Alarm
             }
-        })
-        .collect()
+        } else if letter != '\n'
+            && letter != '\t'
+            && within(&HIDDEN, code)
+            && (text_kind == TextKind::Command || !within(&SPACES, code))
+        {
+            kind_of(&letters, index, &in_flag, text_kind, file_start)
+        } else {
+            Kind::Plain
+        };
+
+        match kind {
+            // A `<U+` the text had itself: its `<` is written as a code, which a mark never is, so it cannot pass for a mark.
+            Kind::Plain if letter == '<' && letters[index + 1..].starts_with(&['U', '+']) => {
+                each(at, kind, "<U+003C>");
+            }
+            Kind::Plain => each(at, kind, letter.encode_utf8(&mut [0; 4])),
+            Kind::Alarm | Kind::Quiet => {
+                mark.clear();
+                mark.push('<');
+                mark.push_str(&label(code));
+                mark.push('>');
+                each(at, kind, &mark);
+            }
+        }
+    }
 }
 
-fn add(out: &mut Spelled, spelling: &Spelling) {
-    match spelling.kind {
+fn add(out: &mut Spelled, kind: Kind, written: &str) {
+    match kind {
         Kind::Plain => {}
         Kind::Quiet => out.marks = true,
         Kind::Alarm => {
@@ -266,7 +266,7 @@ fn add(out: &mut Spelled, spelling: &Spelling) {
         }
     }
 
-    out.text.push_str(&spelling.text);
+    out.text.push_str(written);
 }
 
 /// `text` with every hidden character written out where it stands. A `\r\n` is plain layout in a file or prose (Windows lines); a
@@ -274,20 +274,71 @@ fn add(out: &mut Spelled, spelling: &Spelling) {
 pub fn spell(text: &str, text_kind: TextKind) -> Spelled {
     let mut out = Spelled::default();
 
-    for spelling in spellings(text, text_kind, (text_kind == TextKind::File).then_some(0)) {
-        add(&mut out, &spelling);
-    }
+    spellings(
+        text,
+        text_kind,
+        (text_kind == TextKind::File).then_some(0),
+        |_, kind, written| add(&mut out, kind, written),
+    );
 
     out
 }
 
-/// The arguments of a call, as the "exact input" of a prompt shows them (prose: the strings in it are the agent's words). The
-/// `content` of a `fs_write` is a file's: a byte order mark at its start is ordinary, and is written out without a warning.
+/// Whether a string of a call's arguments holds a mark nothing explains, judged as what it is.
+fn holds_alarm(text: &str, text_kind: TextKind) -> bool {
+    let mut alarm = false;
+
+    spellings(
+        text,
+        text_kind,
+        (text_kind == TextKind::File).then_some(0),
+        |_, kind, _| alarm |= kind == Kind::Alarm,
+    );
+
+    alarm
+}
+
+/// Whether any string of a call's arguments, a key too, holds a hidden character that nothing explains. Each is judged as the raw string
+/// the tool is given, never as the arguments written out as JSON, where a carriage return is already `\r` and an escape character
+/// `\u001b` and so hides nothing. The TypeScript twin is `inputTexts`: the strings are prose, except that the top-level `content` of a
+/// file write is a file's (a byte order mark at its start is ordinary). Any other tool's `content`, an MCP server's included, is prose.
+pub fn input_alarm(input: &serde_json::Value, file_write: bool) -> bool {
+    fn visit(value: &serde_json::Value, kind: TextKind) -> bool {
+        match value {
+            serde_json::Value::String(text) => holds_alarm(text, kind),
+            serde_json::Value::Array(entries) => {
+                entries.iter().any(|entry| visit(entry, TextKind::Prose))
+            }
+            serde_json::Value::Object(entries) => entries.iter().any(|(key, entry)| {
+                holds_alarm(key, TextKind::Prose) || visit(entry, TextKind::Prose)
+            }),
+            _ => false,
+        }
+    }
+
+    match input {
+        serde_json::Value::Object(entries) => entries.iter().any(|(key, entry)| {
+            let kind = if file_write && key == "content" {
+                TextKind::File
+            } else {
+                TextKind::Prose
+            };
+
+            holds_alarm(key, TextKind::Prose) || visit(entry, kind)
+        }),
+        other => visit(other, TextKind::Prose),
+    }
+}
+
+/// The arguments of a call, as the "exact input" of a prompt shows them (prose: the strings in it are the agent's words). The text is
+/// the arguments written as JSON and every mark in it written out; whether it warns is `input_alarm`'s word, judged on the strings
+/// themselves. The `content` of a `fs_write` is a file's: a byte order mark at its start is ordinary, and is written out without a warning.
 pub fn spell_input(tool: &str, input: &serde_json::Value) -> Spelled {
     const BEFORE_CONTENT: &str = "\n  \"content\": \"";
 
     let text = serde_json::to_string_pretty(input).unwrap_or_default();
-    let starts_with_mark = tool == "fs_write"
+    let file_write = tool == FILE_WRITE_TOOL;
+    let starts_with_mark = file_write
         && input
             .get("content")
             .and_then(serde_json::Value::as_str)
@@ -298,9 +349,10 @@ pub fn spell_input(tool: &str, input: &serde_json::Value) -> Spelled {
         .map(|at| text[..at].chars().count() + BEFORE_CONTENT.chars().count());
     let mut out = Spelled::default();
 
-    for spelling in spellings(&text, TextKind::Prose, file_start) {
-        add(&mut out, &spelling);
-    }
+    spellings(&text, TextKind::Prose, file_start, |_, kind, written| {
+        add(&mut out, kind, written);
+    });
+    out.alarm = input_alarm(input, file_write);
 
     out
 }
@@ -323,17 +375,17 @@ pub fn spell_parts(text: &str, head_end: usize, tail_start: usize) -> Parts {
         tail: String::new(),
     };
 
-    for spelling in spellings(text, TextKind::File, Some(0)) {
-        parts.alarm |= spelling.kind == Kind::Alarm;
+    spellings(text, TextKind::File, Some(0), |at, kind, written| {
+        parts.alarm |= kind == Kind::Alarm;
 
-        if spelling.at < head_end {
-            parts.head.push_str(&spelling.text);
-        } else if spelling.at >= tail_start {
-            parts.tail.push_str(&spelling.text);
+        if at < head_end {
+            parts.head.push_str(written);
+        } else if at >= tail_start {
+            parts.tail.push_str(written);
         } else {
-            parts.middle_alarms += usize::from(spelling.kind == Kind::Alarm);
+            parts.middle_alarms += usize::from(kind == Kind::Alarm);
         }
-    }
+    });
 
     parts
 }
@@ -341,14 +393,13 @@ pub fn spell_parts(text: &str, head_end: usize, tail_start: usize) -> Parts {
 // The lists below are written from `tests/common/unseen_text.json`; a test keeps them equal to it.
 
 /// Every code point that is spelled out in a command, the look-alike spaces included (a newline and a tab are layout, a carriage return is spelled).
-pub(crate) const HIDDEN: [(u32, u32); 28] = [
+pub(crate) const HIDDEN: [(u32, u32); 27] = [
     (0x0, 0x8),
     (0xB, 0x1F),
     (0x7F, 0xA0),
     (0xAD, 0xAD),
     (0x34F, 0x34F),
     (0x61C, 0x61C),
-    (0x890, 0x891),
     (0x115F, 0x1160),
     (0x17B4, 0x17B5),
     (0x180B, 0x180F),
@@ -592,7 +643,7 @@ pub(crate) const IDEOGRAPHS: [(u32, u32); 6] = [
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
+    use serde_json::{json, Value};
 
     fn fixture() -> Value {
         serde_json::from_str(include_str!("../tests/common/unseen_text.json")).unwrap()
@@ -644,6 +695,59 @@ mod tests {
         run(&shared["cases"], TextKind::Command);
         run(&shared["file"], TextKind::File);
         run(&shared["prose"], TextKind::Prose);
+    }
+
+    #[test]
+    fn an_input_is_judged_on_its_strings_not_on_its_json() {
+        // Written as JSON a carriage return is `\r` and an escape character `\u001b`: nothing there to hide.
+        assert!(!spell("{\"a\": \"x\\r\"}", TextKind::Prose).alarm);
+        assert!(input_alarm(&json!({ "command": "ls\r" }), false));
+        assert!(input_alarm(
+            &json!({ "nested": { "list": ["a\u{1b}b"] } }),
+            false
+        ));
+        assert!(input_alarm(&json!({ "key\u{202e}": "value" }), false));
+        assert!(input_alarm(&json!(["a\u{202e}"]), false));
+        assert!(input_alarm(&json!("a\u{200b}b"), false));
+        assert!(!input_alarm(
+            &json!({ "note": "line\r\nline", "n": 1, "ok": true, "none": null }),
+            false
+        ));
+        assert!(!input_alarm(
+            &json!({ "note": "Gr\u{fc}\u{df}e \u{1f468}\u{200d}\u{1f469}" }),
+            false
+        ));
+
+        let spelled = spell_input("shell_run", &json!({ "command": "ls\r" }));
+
+        assert!(spelled.alarm);
+        assert!(spelled.text.contains("ls\\r"));
+    }
+
+    #[test]
+    fn a_top_level_content_is_a_file_only_for_a_file_write() {
+        let content = json!({ "content": "\u{feff}hello", "path": "a.txt" });
+        let inside = json!({ "content": "a\u{feff}b", "path": "a.txt" });
+
+        assert!(!input_alarm(&content, true));
+        assert!(!spell_input(FILE_WRITE_TOOL, &content).alarm);
+        assert!(input_alarm(&inside, true));
+        // Any other tool's `content` is words: the mark at its start is unexplained.
+        assert!(input_alarm(&content, false));
+        assert!(spell_input("some_server_tool", &content).alarm);
+        // Only the top level is a file's.
+        assert!(input_alarm(
+            &json!({ "content": { "content": "\u{feff}x" } }),
+            true
+        ));
+    }
+
+    #[test]
+    fn the_arabic_marks_above_a_number_are_drawn_not_hidden() {
+        let drawn = spell("\u{627}\u{890} 1\u{891}", TextKind::Command);
+
+        assert!(!drawn.marks);
+        assert!(!input_alarm(&json!({ "a": "\u{890}1" }), false));
     }
 
     #[test]

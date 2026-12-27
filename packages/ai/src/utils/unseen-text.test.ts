@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
     buildUnseenPatterns,
     IDEOGRAPH_RANGES,
+    inputTexts,
+    isFileWrite,
     JOINER_SCRIPT_RANGES,
     markUnseen,
     MAX_UNSEEN_PIECES,
@@ -215,22 +217,46 @@ describe("a text of very many marks", () => {
         return last?.kind === "text" ? last.text : "";
     };
 
-    it("draws a bounded number of pieces, whatever the text, and warns when it folded some", () => {
-        for (const text of [`a${"\u{200B}".repeat(1_000_000)}b`, "a\u{200B}".repeat(500_000), "\u{A0}".repeat(100_000)]) {
+    it("draws a bounded number of pieces, whatever the text, and warns when a folded mark is an alarm", () => {
+        for (const text of [`a${"\u{200B}".repeat(1_000_000)}b`, "a\u{200B}".repeat(500_000)]) {
             const result = markUnseen(text);
 
             expect(result.pieces.length).toBeLessThanOrEqual(MAX_UNSEEN_PIECES + 1);
             expect(result.hasAlarm).toBe(true);
             // Nothing is lost: the text is still whole in `plain`.
-            expect(result.plain.replaceAll(/<U\+[0-9A-F]{4,6}>/gu, "")).toBe(text.replaceAll(/[\u{200B}\u{A0}]/gu, ""));
+            expect(result.plain.replaceAll(/<U\+[0-9A-F]{4,6}>/gu, "")).toBe(text.replaceAll("\u{200B}", ""));
         }
     });
 
-    it("never hides a mark behind the cap: past it they are written as text, in one piece, where they stand", () => {
-        // Quiet marks first, so the cap is spent, then a command that hides a no-break space between its words.
-        const text = `${"\u{A0}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{A0}b\u{A0}c`;
+    it("does not warn for quiet marks, however many are folded", () => {
+        // Persian prose with a non-joiner between letters, a file of private use glyphs, a command with no-break spaces: all explained.
+        const persian = `\u{645}${"\u{200C}\u{645}".repeat(600)}`;
+        const glyphs = "\u{E000}".repeat(1100);
+        const spaces = "\u{A0}".repeat(100_000);
 
-        expect(rest(text).endsWith("; rm a<U+00A0>b<U+00A0>c")).toBe(true);
+        for (const [text, kind] of [
+            [persian, "prose"],
+            [persian, "command"],
+            [glyphs, "file"],
+            [spaces, "command"],
+        ] as const) {
+            const result = markUnseen(text, { kind });
+
+            expect(result.pieces.length).toBeGreaterThan(MAX_UNSEEN_PIECES - 1);
+            expect(result.pieces.length).toBeLessThanOrEqual(MAX_UNSEEN_PIECES + 1);
+            expect(result.hasMarks).toBe(true);
+            expect(result.hasAlarm).toBe(false);
+        }
+
+        // Under the cap the answer is the same.
+        expect(markUnseen(`\u{645}${"\u{200C}\u{645}".repeat(10)}`).hasAlarm).toBe(false);
+    });
+
+    it("never hides a mark behind the cap: past it they are written as text, in one piece, where they stand", () => {
+        // Quiet marks first, so the cap is spent, then a command that hides a zero-width space between its words.
+        const text = `${"\u{A0}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{200B}b\u{200B}c`;
+
+        expect(rest(text).endsWith("; rm a<U+200B>b<U+200B>c")).toBe(true);
         expect(markUnseen(text).hasAlarm).toBe(true);
         expect(marks(text)).toHaveLength(MAX_UNSEEN_PIECES);
     });
@@ -253,5 +279,41 @@ describe("a text of very many marks", () => {
 
         expect(result.pieces).toHaveLength(5);
         expect(result.hasAlarm).toBe(false);
+    });
+});
+
+describe("the strings of a call's arguments", () => {
+    it("takes the keys and the strings at any depth as prose", () => {
+        expect(inputTexts({ list: ["a", { deep: "b" }], note: "c" })).toStrictEqual([
+            { kind: "prose", text: "list" },
+            { kind: "prose", text: "a" },
+            { kind: "prose", text: "deep" },
+            { kind: "prose", text: "b" },
+            { kind: "prose", text: "note" },
+            { kind: "prose", text: "c" },
+        ]);
+    });
+
+    it("takes the top-level `content` as a file only for a file write", () => {
+        const input = { content: "\u{FEFF}text", nested: { content: "x" } };
+
+        expect(inputTexts(input, "fs_write")).toContainEqual({ kind: "file", text: "\u{FEFF}text" });
+        expect(inputTexts(input, "fs_write")).toContainEqual({ kind: "prose", text: "x" });
+        expect(inputTexts(input)).toContainEqual({ kind: "prose", text: "\u{FEFF}text" });
+        expect(inputTexts(input, "some_server_tool")).toContainEqual({ kind: "prose", text: "\u{FEFF}text" });
+    });
+
+    it("knows the file write by the name a run gives it, and no other tool", () => {
+        for (const name of ["fs_write", "device_ab12cd__fs_write", "device_ab12cd__fs_write_2", "device___fs_write"]) {
+            expect(isFileWrite(name), name).toBe(true);
+        }
+
+        for (const name of [undefined, "", "fs_read", "mcp_files__fs_write", "device_ab12cd__fs_write_x", "my_fs_write", "device_ab12cd__fs_writer"]) {
+            expect(isFileWrite(name), String(name)).toBe(false);
+        }
+    });
+
+    it("does not mark the Arabic marks above a number, which draw something", () => {
+        expect(markUnseen("\u{627}\u{890} 1\u{891}", { kind: "prose" }).hasMarks).toBe(false);
     });
 });

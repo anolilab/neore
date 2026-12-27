@@ -56,11 +56,18 @@ describe("a command put in an element with its hidden characters in place", () =
 
 describe("a text of very many hidden characters", () => {
     it("draws a bounded number of nodes and writes the rest as text, where each mark stands, with the warning", () => {
-        const { alarm, nodes } = unseenNodes(`${"\u{A0}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{A0}b\u{A0}c`, {}, fakeDocument);
+        const { alarm, nodes } = unseenNodes(`${"\u{200B}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{200B}b\u{200B}c`, {}, fakeDocument);
 
         expect(nodes.length).toBeLessThanOrEqual(MAX_UNSEEN_PIECES + 1);
         expect(alarm).toBe(true);
-        expect((nodes.at(-1) as { text: string }).text.endsWith("; rm a<U+00A0>b<U+00A0>c")).toBe(true);
+        expect((nodes.at(-1) as { text: string }).text.endsWith("; rm a<U+200B>b<U+200B>c")).toBe(true);
+    });
+
+    it("does not warn for many quiet marks that nothing is wrong with", () => {
+        const { alarm, nodes } = unseenNodes(`${"\u{A0}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{A0}b`, {}, fakeDocument);
+
+        expect(nodes.length).toBeLessThanOrEqual(MAX_UNSEEN_PIECES + 1);
+        expect(alarm).toBe(false);
     });
 
     it("bounds a text of scattered marks too, and keeps an alarm that comes late", () => {

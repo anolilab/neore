@@ -140,9 +140,9 @@ describe("the permission requests of a coding agent", () => {
 
     it("draws a bounded number of marks, writes the rest as text where each stands, and warns", () => {
         render();
-        show(request({ command: `${"\u{A0}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{A0}b\u{A0}c` }));
+        show(request({ command: `${"\u{200B}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{200B}b\u{200B}c` }));
 
-        expect(mounted.container.textContent).toContain("; rm a<U+00A0>b<U+00A0>c");
+        expect(mounted.container.textContent).toContain("; rm a<U+200B>b<U+200B>c");
         expect(mounted.container.textContent).toContain(text.hidden);
     });
 

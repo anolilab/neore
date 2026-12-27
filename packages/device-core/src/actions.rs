@@ -387,7 +387,7 @@ impl Action {
                 seen.text(&server.name),
                 seen.text(&server.command),
                 seen.text(&server.args.join(" ")),
-                seen.prose(&serde_json::to_string_pretty(arguments).unwrap_or_default())
+                seen.prose_value(arguments)
             ),
         };
 
@@ -410,6 +410,17 @@ impl Seen {
     /// Words and data an agent wrote that are not a command or a path (a tool's arguments): spaces are the writer's own.
     pub(crate) fn prose(&mut self, text: &str) -> String {
         self.spell(text, TextKind::Prose)
+    }
+
+    /// A tool's arguments, written as JSON for the person to read. Whether they warn is judged on their strings, which hold the raw
+    /// characters: written as JSON a carriage return is already `\r` and an escape character `\u001b`, and so hides nothing. An MCP
+    /// tool's `content` is its own word, never a file.
+    pub(crate) fn prose_value(&mut self, value: &serde_json::Value) -> String {
+        let text = self.prose(&serde_json::to_string_pretty(value).unwrap_or_default());
+
+        self.alarm |= unseen::input_alarm(value, false);
+
+        text
     }
 
     fn path(&mut self, path: &Path) -> String {

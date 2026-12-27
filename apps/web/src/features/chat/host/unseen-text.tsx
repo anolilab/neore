@@ -58,7 +58,8 @@ export const hasUnseenAlarm = (texts: (string | undefined)[], proseTexts: (strin
     proseTexts.some((text) => text !== undefined && markUnseen(text, { kind: "prose" }).hasAlarm);
 
 /** Whether any string of a call's arguments holds a hidden character that nothing explains, each judged by what it is (`inputTexts`). */
-export const inputHasUnseenAlarm = (input: unknown): boolean => inputTexts(input).some(({ kind, text }) => markUnseen(text, { kind }).hasAlarm);
+export const inputHasUnseenAlarm = (input: unknown, toolName?: string): boolean =>
+    inputTexts(input, toolName).some(({ kind, text }) => markUnseen(text, { kind }).hasAlarm);
 
 /** Whether `text` holds any mark at all, quiet or not: a text that does is drawn through `UnseenText`, never as Markdown. */
 export const hasUnseenMarks = (text: string, kind?: UnseenKind): boolean => markUnseen(text, { kind }).hasMarks;

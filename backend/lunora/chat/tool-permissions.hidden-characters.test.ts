@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import schema from "../schema";
+import { deviceRuntimeToolName } from "./lib/device-tools";
 import { inputHidesText } from "./lib/input-hides-text";
 import { respondToToolApproval } from "./tool-permissions";
 
@@ -114,8 +115,8 @@ const pause = async (toolName: string, input: unknown, approvalId: string): Prom
     });
 };
 
-const answer = async (approvalId: string, decision: string) =>
-    await as(OWNER).mutation(respondToToolApproval as never, { approvalId, decision, threadId } as never);
+const answer = async (approvalId: string, decision: string, channel?: "push-action") =>
+    await as(OWNER).mutation(respondToToolApproval as never, { approvalId, channel, decision, threadId } as never);
 
 const pending = async (approvalId: string): Promise<boolean> =>
     await harness.run(async (context: any) => {
@@ -155,10 +156,23 @@ describe("inputHidesText", () => {
         expect(inputHidesText({ note: "line\r\nline" })).toBe(false);
     });
 
-    it("lets a file's content start with a byte order mark, and no other string", () => {
-        expect(inputHidesText({ content: "\u{FEFF}hello", path: "a.txt" })).toBe(false);
-        expect(inputHidesText({ content: "a\u{FEFF}b", path: "a.txt" })).toBe(true);
-        expect(inputHidesText({ path: "\u{FEFF}a.txt" })).toBe(true);
+    it("lets a file write's content start with a byte order mark, and no other string", () => {
+        expect(inputHidesText({ content: "\u{FEFF}hello", path: "a.txt" }, "fs_write")).toBe(false);
+        expect(inputHidesText({ content: "a\u{FEFF}b", path: "a.txt" }, "fs_write")).toBe(true);
+        expect(inputHidesText({ path: "\u{FEFF}a.txt" }, "fs_write")).toBe(true);
+    });
+
+    it("knows a device's file write by the name the run gave it", () => {
+        const name = deviceRuntimeToolName("device-id-123456", "fs_write");
+
+        expect(name.endsWith("__fs_write")).toBe(true);
+        expect(inputHidesText({ content: "\u{FEFF}hello", path: "a.txt" }, name)).toBe(false);
+        expect(inputHidesText({ content: "a\u{FEFF}b", path: "a.txt" }, name)).toBe(true);
+    });
+
+    it("takes the `content` of any other tool as words, not a file", () => {
+        expect(inputHidesText({ content: "\u{FEFF}hello" })).toBe(true);
+        expect(inputHidesText({ content: "\u{FEFF}hello" }, "searchNotes")).toBe(true);
     });
 
     it("lets a Persian suffix pass in the words of a call, and not a zero-width space between Latin letters", () => {
@@ -181,6 +195,27 @@ describe("a remembered answer for a call with a hidden character", () => {
         await pause("webSearch", { query: "a\u{200B}b" }, "approval-1");
 
         await expect(answer("approval-1", "approve")).resolves.toMatchObject({ alreadyResolved: false });
+    });
+
+    it("refuses an approve from the phone's alert, which cannot spell the character out, and leaves the request open", async () => {
+        await pause("webSearch", { query: "a\u{200B}b" }, "approval-1");
+
+        await expect(answer("approval-1", "approve", "push-action")).rejects.toThrow(HIDDEN_REFUSAL);
+        expect(await pending("approval-1")).toBe(true);
+        expect(jobsQueueMessages.filter((message) => message.body.functionPath.includes("continueAfterToolApproval"))).toHaveLength(0);
+    });
+
+    it("lets the phone's alert approve a plain call", async () => {
+        await pause("webSearch", { query: "plain text" }, "approval-1");
+
+        await expect(answer("approval-1", "approve", "push-action")).resolves.toMatchObject({ alreadyResolved: false });
+    });
+
+    it("lets the phone's alert deny a call with a hidden character", async () => {
+        await pause("webSearch", { query: "a\u{202E}b" }, "approval-1");
+
+        await expect(answer("approval-1", "deny", "push-action")).resolves.toMatchObject({ alreadyResolved: false });
+        expect(await pending("approval-1")).toBe(false);
     });
 
     it("lets the same call be denied", async () => {

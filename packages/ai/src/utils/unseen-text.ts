@@ -30,8 +30,8 @@ export type UnseenPatterns = { emoji: RegExp; hidden: RegExp; source: "fallback"
 
 type MakeRegExp = (source: string, flags: string) => RegExp;
 
-/** The format characters that draw something stay unmarked (Arabic number signs, end of ayah, Syriac abbreviation mark ...). */
-const DRAWN_FORMAT = String.raw`\u{600}-\u{605}\u{6DD}\u{70F}\u{8E2}\u{110BD}\u{110CD}`;
+/** The format characters that draw something stay unmarked (Arabic number signs and the marks above a number, end of ayah, Syriac abbreviation mark ...). */
+const DRAWN_FORMAT = String.raw`\u{600}-\u{605}\u{6DD}\u{70F}\u{890}\u{891}\u{8E2}\u{110BD}\u{110CD}`;
 /** Characters marked quietly wherever they stand: look-alikes that draw nothing, private use, unpaired surrogates. */
 const QUIET_CLASS = String.raw`\u{2800}\u{1D159}-\u{1D15A}\u{D800}-\u{DFFF}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}`;
 
@@ -50,7 +50,7 @@ export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new Re
         };
     } catch {
         const controls = String.raw`\u{0}-\u{8}\u{B}-\u{1F}\u{7F}-\u{9F}\u{AD}\u{34F}\u{61C}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180B}-\u{180F}`;
-        const invisible = String.raw`\u{200B}-\u{200F}\u{2028}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FE00}-\u{FE0F}\u{FEFF}\u{FFA0}\u{FFF0}-\u{FFFB}\u{E0000}-\u{E0FFF}\u{890}\u{891}\u{13430}-\u{1343F}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}`;
+        const invisible = String.raw`\u{200B}-\u{200F}\u{2028}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FE00}-\u{FE0F}\u{FEFF}\u{FFA0}\u{FFF0}-\u{FFFB}\u{E0000}-\u{E0FFF}\u{13430}-\u{1343F}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}`;
 
         return {
             emoji: make(
@@ -357,7 +357,8 @@ export const MAX_UNSEEN_PIECES = 1000;
  * stands for. Characters with no mark are returned as they were, in the longest runs possible.
  *
  * Past {@link MAX_UNSEEN_PIECES} the rest is one more text piece, with each mark in it written `<U+200B>` where it stands: nothing is
- * left out and the page stays fast. A text that was folded this way warns (`hasAlarm`) by that alone, whatever the marks in it are.
+ * left out and the page stays fast. Whether the text warns (`hasAlarm`) is still decided by every mark's own kind, the folded ones
+ * included, exactly as the Rust twin decides it: folding a text never makes it warn, and never lets an alarm go unwarned.
  */
 export const markUnseen = (text: string, { kind = "command", patterns = PATTERNS }: UnseenOptions = {}): UnseenText => {
     const units = unitsOf(text);
@@ -367,7 +368,6 @@ export const markUnseen = (text: string, { kind = "command", patterns = PATTERNS
     let run = "";
     let folded = "";
     let hasAlarm = false;
-    let hasFoldedMarks = false;
     let hasMarks = false;
 
     const flush = (): void => {
@@ -412,7 +412,6 @@ export const markUnseen = (text: string, { kind = "command", patterns = PATTERNS
             pieces.push({ alarm, character, codePoint: code, kind: "mark", label });
         } else {
             folded += `<${label}>`;
-            hasFoldedMarks = true;
         }
     }
 
@@ -422,15 +421,26 @@ export const markUnseen = (text: string, { kind = "command", patterns = PATTERNS
         pieces.push({ kind: "text", text: folded });
     }
 
-    return { hasAlarm: hasAlarm || hasFoldedMarks, hasMarks, pieces, plain };
+    return { hasAlarm, hasMarks, pieces, plain };
 };
 
 /**
- * Every string of the arguments of a call, the keys too, and what each is: the `content` of the call is a file's (a byte order mark at its
- * start is ordinary), the rest is prose. Judge these, not the arguments written as JSON, where a carriage return or an escape character is
- * already spelled `\\r` or `\\u001b` and so hides nothing.
+ * The device tool that writes a file, by the name a run gives it: the core's own `fs_write` (`FILE_WRITE_TOOL` in Rust), or the runtime name
+ * the model sees, `device_<tag>__fs_write` with a `_2`, `_3` ... after it when two computers share a tag (`deviceRuntimeToolName` in the
+ * backend). An MCP tool's runtime name never starts with `device_`.
  */
-export const inputTexts = (input: unknown): { kind: UnseenKind; text: string }[] => {
+const FILE_WRITE_TOOL = /^(?:fs_write|device_[\da-z]{0,6}__fs_write(?:_\d+)?)$/u;
+
+/** Whether `toolName` writes a file, so that the top-level `content` of its arguments is a file's. */
+export const isFileWrite = (toolName: string | undefined): boolean => toolName !== undefined && FILE_WRITE_TOOL.test(toolName);
+
+/**
+ * Every string of the arguments of a call, the keys too, and what each is: the top-level `content` of a file write (`isFileWrite`) is a
+ * file's (a byte order mark at its start is ordinary); everything else is prose, the `content` of any other tool (an MCP server's) too.
+ * Judge these, not the arguments written as JSON, where a carriage return or an escape character is already spelled `\\r` or `\\u001b`
+ * and so hides nothing. The Rust twin is `unseen::input_alarm`.
+ */
+export const inputTexts = (input: unknown, toolName?: string): { kind: UnseenKind; text: string }[] => {
     const texts: { kind: UnseenKind; text: string }[] = [];
     const visit = (value: unknown, kind: UnseenKind): void => {
         if (typeof value === "string") {
@@ -450,7 +460,7 @@ export const inputTexts = (input: unknown): { kind: UnseenKind; text: string }[]
     if (input !== null && typeof input === "object" && !Array.isArray(input)) {
         for (const [key, entry] of Object.entries(input)) {
             texts.push({ kind: "prose", text: key });
-            visit(entry, key === "content" ? "file" : "prose");
+            visit(entry, key === "content" && isFileWrite(toolName) ? "file" : "prose");
         }
     } else {
         visit(input, "prose");

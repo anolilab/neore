@@ -1179,7 +1179,7 @@ impl DeviceState {
                         // The panel's words come from the page on screen: spelled like any other text an agent or a site wrote.
                         let spelled = unseen::spell(&described.detail, TextKind::Prose);
 
-                        hidden_characters = spelled.alarm;
+                        hidden_characters |= spelled.alarm;
 
                         spelled.text
                     },
@@ -3279,6 +3279,36 @@ mod tests {
 
         assert!(mcp(true).read_only());
         assert!(!mcp(false).read_only());
+    }
+
+    #[test]
+    fn an_mcp_calls_arguments_are_judged_as_the_strings_the_server_gets() {
+        let server = McpServerConfig {
+            args: Vec::new(),
+            command: "git".into(),
+            env: Default::default(),
+            name: "git".into(),
+            network: NetworkTier::Dependencies,
+        };
+        let hides = |arguments: Value| {
+            Action::Mcp {
+                arguments,
+                read_only: true,
+                sandbox: None,
+                sandbox_note: String::new(),
+                server: server.clone(),
+                tool: "status".into(),
+            }
+            .hides_text()
+        };
+
+        // Written as JSON these are `\r` and `\u001b`, which hide nothing; the server is given the raw characters.
+        assert!(hides(json!({ "command": "ls\r" })));
+        assert!(hides(json!({ "nested": { "list": ["a\u{1b}b"] } })));
+        assert!(hides(json!({ "key\u{202e}": "value" })));
+        // A server's `content` is its own word, not a file: a byte order mark at its start is not explained.
+        assert!(hides(json!({ "content": "\u{feff}hello" })));
+        assert!(!hides(json!({ "note": "line\r\nline", "count": 3 })));
     }
 
     #[test]

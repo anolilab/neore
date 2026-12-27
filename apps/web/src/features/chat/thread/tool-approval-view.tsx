@@ -91,8 +91,8 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     // What the tool will be given, with every character nobody would see spelled out where it stands. The card says so once, the Approve
     // button carries that line as its description, and "Always allow" and the periods are not offered for a request read this way.
     const hasHidden = useMemo(
-        () => hasHiddenText || inputHasUnseenAlarm(input) || hasUnseenAlarm([], [heading, server ?? undefined]),
-        [hasHiddenText, heading, input, server],
+        () => hasHiddenText || inputHasUnseenAlarm(input, tool) || hasUnseenAlarm([], [heading, server ?? undefined]),
+        [hasHiddenText, heading, input, server, tool],
     );
     const warningId = `${headingId}-hidden`;
     const unseen = hasHidden ? { "aria-describedby": warningId } : {};

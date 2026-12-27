@@ -2958,7 +2958,7 @@ const approvalView = (run: RunDoc, row: Doc<"toolApprovalRuns">, request: Pendin
         approvalId: row.approvalId,
         childThreadId: row.threadId as Id<"threads">,
         // Judged on the whole input: a character after the cut is approved with the call all the same.
-        hidesText: inputHidesText(request.input),
+        hidesText: inputHidesText(request.input, request.toolName ?? undefined),
         input: shown,
         // Characters as the card counts them: code points, not UTF-16 units.
         omittedCharacters: [...input].length - [...shown].length,
