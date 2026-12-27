@@ -136,6 +136,7 @@ import ConnectorSignInNotice from "./connector-sign-in-notice";
 import { canCaptureRealtime } from "./dictation/web-speech";
 import FlaggedPromptNote from "./flagged-prompt-note";
 import interruptAndSend from "./interrupt-and-send";
+import { queuedBehindTextReply } from "./offscreen-queue";
 import { readChatMessages } from "./read-chat-messages";
 import ReplyCompleteAnnouncement from "./reply-complete-announcement";
 import TeammateSteerPanel from "./teammate-steer-panel";
@@ -2087,7 +2088,13 @@ const ComposerInput = ({
                             references: useChatUIStore.getState().attachedReferences,
                             text: draftText,
                         },
-                        { thisVisit: true },
+                        {
+                            thisVisit: queuedBehindTextReply({
+                                hasTextStream: isSSEStreaming,
+                                isMediaRunStoppable,
+                                queue: usePromptQueueStore.getState().queues[threadId]?.items ?? [],
+                            }),
+                        },
                     );
                     clear();
                 }
@@ -2204,6 +2211,7 @@ const ComposerInput = ({
             followUpSteerDefault,
             handleSteer,
             isOffline,
+            isSSEStreaming,
             t,
             disabled,
             getComposerText,

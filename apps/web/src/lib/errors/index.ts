@@ -13,6 +13,7 @@ import { AuthenticationError } from "./authentication-error";
 import { GatewayDeadlineError } from "./gateway-deadline-error";
 import { DEFAULT_MESSAGE_LIMIT_MESSAGE, MessageLimitError } from "./message-limit-error";
 import { NetworkError } from "./network-error";
+import { PromptTooLongError } from "./prompt-too-long-error";
 import { RateLimitError } from "./rate-limit-error";
 import { ServerError } from "./server-error";
 import { TimeoutError } from "./timeout-error";
@@ -25,6 +26,7 @@ export * from "./gateway-deadline-error";
 export * from "./message-limit-error";
 export * from "./network-error";
 export * from "./prompt-improvement-error";
+export * from "./prompt-too-long-error";
 export * from "./rate-limit-error";
 export * from "./server-error";
 export * from "./timeout-error";
@@ -180,6 +182,19 @@ export const ErrorUtilities = {
 
         if (error instanceof AuthenticationError) {
             return msg`Please sign in to continue.`;
+        }
+
+        // Before `ValidationError`, which it extends: its own words are English, so the subject and the limit are what is translated.
+        if (error instanceof PromptTooLongError) {
+            const limit = error.maxChars.toLocaleString();
+
+            if (error.subject === "system") {
+                return msg`The system prompt is too long. Please keep it under ${limit} characters.`;
+            }
+
+            return error.subject === "previous"
+                ? msg`The previous prompt is too long. Please keep it under ${limit} characters.`
+                : msg`The prompt is too long. Please keep it under ${limit} characters.`;
         }
 
         if (error instanceof ValidationError) {

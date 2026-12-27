@@ -36,47 +36,6 @@ msgstr "-- ノーマル --"
 msgid ", unread"
 msgstr "、未読"
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Configuration"
-msgstr "設定"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Dependencies"
-msgstr "依存関係"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Docs"
-msgstr "ドキュメント"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Generated"
-msgstr "生成されたファイル"
-
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Group files by kind"
-msgstr "ファイルを種類ごとにまとめる"
-
-#: src/features/develop/components/review-diff.tsx
-msgid "New file, line {number}"
-msgstr "変更後のファイル、{number} 行目"
-
-#: src/features/develop/components/review-diff.tsx
-msgid "Old file, line {number}"
-msgstr "変更前のファイル、{number} 行目"
-
-#: src/features/chat/thread/side-by-side-toggle.tsx
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Side by side, where there is room"
-msgstr "左右に並べる（幅が足りるとき）"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Tests"
-msgstr "テスト"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Viewed {done} of {total}"
-msgstr "{total} 件中 {done} 件表示済み"
-
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "…（{omitted, plural, other {残り # 文字は表示されていません}}。承認すると呼び出し全体が実行されます）"
@@ -10857,6 +10816,10 @@ msgstr "モデル向けに古いメッセージを要約します"
 msgid "Conditional branching"
 msgstr "条件分岐"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "設定"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Configure chat behavior and preferences."
 msgstr "チャットの動作と設定を構成します。"
@@ -11258,6 +11221,14 @@ msgstr "接続に成功しました"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Connection test failed"
 msgstr "接続テストに失敗しました"
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Connection to the transcription service failed"
+msgstr ""
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Connection to the transcription service was lost"
+msgstr ""
 
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Connection: {name}"
@@ -14498,6 +14469,10 @@ msgstr "拒否しています…"
 msgid "Depart:"
 msgstr "出発:"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "依存関係"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Depends on"
 msgstr "依存先"
@@ -15113,6 +15088,10 @@ msgstr "パスワードやキーをここに入力しないでください。代
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 msgid "Do you want to add more rows?"
 msgstr "行を追加しますか？"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "ドキュメント"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
@@ -20289,6 +20268,10 @@ msgstr "音声を生成"
 msgid "Generate Workflow with AI"
 msgstr "AI でワークフローを生成"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "生成されたファイル"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Generated image"
 msgstr "生成された画像"
@@ -21064,6 +21047,10 @@ msgstr "グループチャット — 1 つのチャットで複数のエージ�
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Group chats in Neore: several agents with their own roles answer in one chat. Run a review panel, a debate, or a round-robin, with a cap on speakers per turn."
 msgstr "Neore のグループチャット: 役割の異なる複数のエージェントが 1 つのチャットで回答します。レビューパネル、ディベート、ラウンドロビンを実行でき、1 ターンあたりの発言者数に上限を設けられます。"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "ファイルを種類ごとにまとめる"
 
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Group knowledge files into a library you can attach to a chat or a project as a whole."
@@ -28419,6 +28406,10 @@ msgstr "新しいエクスポート"
 msgid "New file"
 msgstr "新規ファイル"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "変更後のファイル、{number} 行目"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
 msgstr "新しい順"
@@ -30454,6 +30445,10 @@ msgstr "わかりました。今後はお尋ねしません。設定からいつ
 #: src/features/settings/lib/settings-keywords.ts
 msgid "old chats"
 msgstr "古いチャット"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "変更前のファイル、{number} 行目"
 
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
@@ -39800,6 +39795,11 @@ msgstr "縮小"
 msgid "side by side"
 msgstr "横並び"
 
+#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "左右に並べる（幅が足りるとき）"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "サイドチャット"
@@ -41099,14 +41099,15 @@ msgstr "音声"
 
 #. placeholder {0}: errorText(error)
 #. placeholder {0}: event.error
+#. placeholder {0}: reason ? t(reason) : message
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "Speech recognition error: {0}"
 msgstr "音声認識エラー：{0}"
 
 #: src/features/chat/thread/composer-voice-input.tsx
-msgid "Speech recognition error: {message}"
-msgstr "音声認識エラー：{message}"
+#~ msgid "Speech recognition error: {message}"
+#~ msgstr "音声認識エラー：{message}"
 
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
@@ -43333,6 +43334,10 @@ msgstr "テスト"
 msgid "Testing"
 msgstr "テスト"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "テスト"
+
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 msgid "text"
 msgstr "テキスト"
@@ -45437,6 +45442,10 @@ msgstr "プレビューを開けませんでした。少し待ってからもう
 msgid "The preview stops after {0} records and {1} problem lines. The rest of the file is not shown."
 msgstr "プレビューは {0} 件のレコードと {1} 件の問題のある行で停止します。ファイルの残りは表示されません。"
 
+#: src/lib/errors/index.ts
+msgid "The previous prompt is too long. Please keep it under {limit} characters."
+msgstr ""
+
 #. placeholder {0}: formatDateTime(trigger.webhookPreviousSecretExpiresAt, i18n.locale)
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The previous secret is still accepted until {0}."
@@ -45469,6 +45478,10 @@ msgstr "プロンプトがケースの入力に、この回答が期待される
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "The prompt could not be checked. Try again."
 msgstr "プロンプトを確認できませんでした。もう一度お試しください。"
+
+#: src/lib/errors/index.ts
+msgid "The prompt is too long. Please keep it under {limit} characters."
+msgstr ""
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "The provider bills you directly for these requests. Where we know the model's price, the usual platform fee for your own keys is charged in credits."
@@ -45872,6 +45885,10 @@ msgstr "提案を読み込めませんでした。"
 msgid "The suggestions could not be loaded."
 msgstr "提案一覧を読み込めませんでした。"
 
+#: src/lib/errors/index.ts
+msgid "The system prompt is too long. Please keep it under {limit} characters."
+msgstr ""
+
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "The tag \"{pendingDeleteName}\" will be removed from every chat that has it. The chats themselves are not deleted."
 msgstr "タグ「{pendingDeleteName}」は、このタグが付いたすべてのチャットから削除されます。チャット自体は削除されません。"
@@ -45952,6 +45969,10 @@ msgstr "トリガーは実行を停止し、実行履歴も削除されます。
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "The trimmed video is larger than {0} MB. Choose a shorter range."
 msgstr "トリミング後の動画が {0} MB を超えています。より短い範囲を選んでください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The turn could not take your message, so it runs next as a message."
+msgstr ""
 
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "The two passcodes do not match."
@@ -50893,6 +50914,10 @@ msgstr "表示済み"
 msgid "Viewed (changed since)"
 msgstr "表示済み（その後変更あり）"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "{total} 件中 {done} 件表示済み"
+
 #. placeholder {0}: listed.length
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed {viewedCount} of {0} files"
@@ -52621,6 +52646,10 @@ msgstr "あなた"
 msgid "You (another tab)"
 msgstr "あなた（別のタブ）"
 
+#: src/features/chat/thread/host-steer-divider.tsx
+msgid "You added to the turn"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "You are a helpful assistant that summarizes emails..."
 msgstr "あなたはメールを要約する有能なアシスタントです..."
@@ -53489,6 +53518,7 @@ msgid "Your message changed while the uploads ran, so it was not sent. Press sen
 msgstr "アップロード中にメッセージが変更されたため、送信されませんでした。送信ボタンを押して送信してください。"
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-banned-word-validation.ts
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "メッセージに不適切なコンテンツが含まれているため、送信できません。"
@@ -53500,6 +53530,14 @@ msgstr "メッセージが長すぎて、他の人の返信には追加できま
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message waits for the owner of this conversation. Nothing happens until they send it."
 msgstr "あなたのメッセージは、この会話のオーナーを待っています。オーナーが送信するまで何も起こりません。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your message was added to the turn."
+msgstr ""
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your message was not added to the turn."
+msgstr ""
 
 #: src/features/chat/thread/message-author.tsx
 msgid "Your message:"
@@ -54009,3 +54047,11 @@ msgstr "チューリッヒ"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ ポイント"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
+msgstr "このメッセージは一度送信済みで、その後変更されています。チャットを確認してから、新しいメッセージとして送り直してください。"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message is still being sent. Wait a moment, then try again."
+msgstr "このメッセージはまだ送信中です。少し待ってから、もう一度お試しください。"

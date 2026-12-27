@@ -462,6 +462,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
           })
         : {
               deferred: [],
+              lastStep: undefined,
               mcpClients: [],
               mcpLabels: {},
               mcpServerNames: [],
@@ -580,7 +581,13 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
 
         // A run that may pause keeps its `ask` tools, but not on its last step: no step would be left to answer the request.
         if (options.pauseForApproval) {
-            withoutAskToolsOnLastStep(generateArgs, Object.keys(runTools), toolResult.requiresApproval, options.maxSteps ?? getMaxSteps(true));
+            withoutAskToolsOnLastStep(
+                generateArgs,
+                Object.keys(runTools),
+                toolResult.requiresApproval,
+                options.maxSteps ?? getMaxSteps(true),
+                toolResult.lastStep,
+            );
         }
 
         offerLoadedToolsEachStep(generateArgs, Object.keys(runTools), toolResult.deferred);

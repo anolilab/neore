@@ -1,17 +1,19 @@
 /**
  * The catalogue of error codes (`error-codes.ts`) and the texts of the web app agree.
  *
- * Three rules, each failing on its own:
+ * Five rules, each failing on its own:
  *
  * 1. Every code of the catalogue has a text in the web app's table (`MESSAGES` in
  *    `apps/web/src/features/auth/lib/error-messages.ts`) or stands in {@link INTERNAL_FALLS_BACK_TO_GENERAL_TEXT} with the reason the web app
  *    never shows it by code. A code in neither shows "Request failed". A new code is decided here, in the commit that adds it.
- * 2. A literal code of `new LunoraError("CODE", ...)` is a code of the catalogue or of Lunora's standard set (`ERROR_CATALOG` of
+ * 2. That list stays true: each of its codes is still in the catalogue, still has no web text, and has a reason.
+ * 3. A code the list gives as {@link NOT_THROWN} is named by no function: the moment one throws it, it gets a web text and leaves the list.
+ * 4. A literal code of `new LunoraError("CODE", ...)` is a code of the catalogue or of Lunora's standard set (`ERROR_CATALOG` of
  *    `lunorash/errors`). Every non-test file under `lunora/` is read, internal-only paths included: whether a path is reachable from
  *    a client is not visible in the syntax (a helper is shared by public and internal handlers), and a code a client can never see is
  *    still a code somebody greps for, so it belongs in the catalogue. A code held in a constant, a parameter or a template is not
  *    read (it is not literal); neither is `data.code`, which each feature declares and words by itself.
- * 3. A literal `code` of a better-auth `new APIError(status, { code: "CODE" })` has a text in the web app's table: better-auth's
+ * 5. A literal `code` of a better-auth `new APIError(status, { code: "CODE" })` has a text in the web app's table: better-auth's
  *    answers reach the web app through that table alone.
  */
 import { readdirSync, readFileSync } from "node:fs";

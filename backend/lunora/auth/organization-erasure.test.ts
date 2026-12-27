@@ -25,6 +25,7 @@ const ERASURE_JOBS = [
     "acp_gateway_token_eligibility:fanOutOrganizationHostTokens",
     "project_notes_sweep:pruneProjectNoteGrants",
     "content_proposals_jobs:eraseProposalsOfOrganization",
+    "lib_document_history:eraseHistoryOfOrganization",
 ];
 
 const queued = (organizationId: string) =>
@@ -37,7 +38,7 @@ beforeEach(() => {
 });
 
 describe(queueOrganizationErasure, () => {
-    it("queues the eleven jobs that remove what belongs to a deleted organization, each for that organization alone", async () => {
+    it("queues the twelve jobs that remove what belongs to a deleted organization, each for that organization alone", async () => {
         await queueOrganizationErasure("org_1");
 
         expect(queued("org_1").map((body) => body.functionPath)).toStrictEqual(ERASURE_JOBS);

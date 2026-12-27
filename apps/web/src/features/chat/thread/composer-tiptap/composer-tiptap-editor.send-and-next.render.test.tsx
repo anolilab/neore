@@ -233,6 +233,29 @@ describe("ComposerTiptapEditor send and next thread key", () => {
             expect(search.value).toBe("plan");
         });
 
+        it("never takes the focus back from where they went right after it loaded", () => {
+            vi.useFakeTimers();
+
+            try {
+                render(<Page chat="a" />);
+                // The editor has loaded, and no frame has been drawn since.
+                act(() => {
+                    vi.advanceTimersByTime(1);
+                });
+                expect(document.activeElement).toBe(message());
+
+                const search = screen.getByRole("textbox", { name: "Search chats" });
+
+                act(() => search.focus());
+                act(() => {
+                    vi.advanceTimersByTime(50);
+                });
+                expect(document.activeElement).toBe(search);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
         it("takes the focus in a chat they opened from a link, which keeps it until then", async () => {
             const { rerender } = render(<Page chat="a" />);
 

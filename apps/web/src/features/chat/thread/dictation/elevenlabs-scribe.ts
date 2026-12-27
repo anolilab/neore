@@ -83,6 +83,10 @@ export interface ScribeConnection {
     stop: (flush?: boolean) => Promise<boolean>;
 }
 
+/** What the session says when its connection fails or drops; the composer shows each translated (`composer-voice-input.tsx`). */
+export const SCRIBE_CONNECTION_FAILED = "Connection to the transcription service failed";
+export const SCRIBE_CONNECTION_LOST = "Connection to the transcription service was lost";
+
 /** What the server says while a stop waits for the last words. */
 type FinalAnswer = "commit" | "lost" | "partial" | "refused";
 
@@ -250,14 +254,14 @@ export const openScribeConnection = ({
         }
     });
 
-    socket.addEventListener("error", () => fail("Connection to the transcription service failed"));
+    socket.addEventListener("error", () => fail(SCRIBE_CONNECTION_FAILED));
     socket.addEventListener("close", (event) => {
         if (closed) {
             return;
         }
 
         if (!event.wasClean) {
-            fail("Connection to the transcription service was lost");
+            fail(SCRIBE_CONNECTION_LOST);
 
             return;
         }

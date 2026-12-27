@@ -88,7 +88,7 @@ const makeEnv = (): SendMessageEnv =>
         setTransitioningMessage: vi.fn(),
         startTurn: () => 0,
         streamingMessageRef: { current: null },
-        texts: {},
+        texts: { sendInProgress: () => "still being sent" },
         threadDataRef: { current: { model: "chat/model" } },
         threadId: "t-1",
         turnRef: { current: 0 },
@@ -173,6 +173,35 @@ describe("a queued message sent while its chat is off screen", () => {
         expect(outcome.failure).toBeTruthy();
         expect(handleError).not.toHaveBeenCalled();
         expect(useChatUIStore.getState().composerText).toBe("the chat on screen's draft");
+    });
+
+    it("reports a send still being taken in as such when its caller keeps it queued: no error, no draft handed back", async () => {
+        answer.status = 409;
+        answer.body = { error: "CHAT_START_IN_PROGRESS", message: "This message is still being sent." };
+
+        const background = await runSendMessage(makeEnv(), "next question", undefined, {
+            background: true,
+            clientMessageId: "queued-1",
+            keepWhenInProgress: true,
+        });
+
+        expect(background).toMatchObject({ inProgress: true, started: false });
+        expect(background.failure).toBeUndefined();
+
+        const composer = await runSendMessage(makeEnv(), "next question", undefined, { clientMessageId: "queued-1", keepWhenInProgress: true });
+
+        expect(composer).toMatchObject({ inProgress: true, started: false });
+        expect(handleError).not.toHaveBeenCalled();
+    });
+
+    it("still reports it as an error in the app's words when the caller does not keep the message", async () => {
+        answer.status = 409;
+        answer.body = { error: "CHAT_START_IN_PROGRESS", message: "This message is still being sent." };
+
+        const outcome = await runSendMessage(makeEnv(), "next question", undefined, { background: true, clientMessageId: "offer-1" });
+
+        expect(outcome).toMatchObject({ failure: "still being sent", started: false });
+        expect(outcome.inProgress).toBeUndefined();
     });
 
     it("reports a refusal, and shows no notice on the composer on screen", async () => {

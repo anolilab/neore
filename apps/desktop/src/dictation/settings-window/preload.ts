@@ -9,7 +9,7 @@ import type { DictationSettingsWindowApi } from "./api";
 
 const api: DictationSettingsWindowApi = {
     download: (id) => ipcRenderer.invoke(SETTINGS_CHANNEL.download, id),
-    flushed: () => ipcRenderer.invoke(SETTINGS_CHANNEL.flushed),
+    flushed: (request) => ipcRenderer.invoke(SETTINGS_CHANNEL.flushed, request),
     get: () => ipcRenderer.invoke(SETTINGS_CHANNEL.get),
     onChanged: (handler) => {
         const listener = (_event: unknown, message?: string) => handler(message);
@@ -19,7 +19,7 @@ const api: DictationSettingsWindowApi = {
         return () => ipcRenderer.removeListener(SETTINGS_EVENT.changed, listener);
     },
     onFlush: (handler) => {
-        const listener = () => handler();
+        const listener = (_event: unknown, request: number) => handler(request);
 
         ipcRenderer.on(SETTINGS_EVENT.flush, listener);
 

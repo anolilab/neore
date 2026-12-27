@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildSync } from "esbuild";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { HostEvent, HostRequest } from "./protocol";
 import type { HostHandle, TerminalSession } from "./session";
@@ -95,18 +95,14 @@ const isAlive = (pid: number): boolean => {
 };
 
 const waitFor = async (condition: () => boolean, what: string, timeoutMs = SHELL_WAIT_MS): Promise<void> => {
-    const deadline = Date.now() + timeoutMs;
-
-    while (!condition()) {
-        if (Date.now() > deadline) {
-            throw new Error(`timed out waiting for ${what}`);
-        }
-
-        // eslint-disable-next-line no-await-in-loop -- polling
-        await new Promise((resolve) => {
-            setTimeout(resolve, 20);
-        });
-    }
+    await vi.waitFor(
+        () => {
+            if (!condition()) {
+                throw new Error(`timed out waiting for ${what}`);
+            }
+        },
+        { interval: 20, timeout: timeoutMs },
+    );
 };
 
 interface Run {
