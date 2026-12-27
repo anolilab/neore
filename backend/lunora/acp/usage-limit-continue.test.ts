@@ -62,8 +62,6 @@ registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-ho
 
 type Row = Record<string, any>;
 
-const omitIds = ({ _creationTime, _id, ...row }: Row): Row => row;
-
 const HOUR = 60 * 60 * 1000;
 const NOT_FOUND = /Thread not found/u;
 const CAN_LOAD = {
@@ -121,6 +119,8 @@ const stoppedThread = async (resetAt: number | null = Date.now() + HOUR) => {
 
 const patchSession = async (threadId: string, changes: Row) =>
     await run(async (ctx) => await ctx.db.patch("acpSessions", (await sessionOfThread(ctx, threadId as never))?._id, changes));
+
+const omitIds = ({ _creationTime, _id, ...row }: Row): Row => row;
 
 /** The computer took every send it was given, so it has room for the next. */
 const computerTookTheSends = async () => {

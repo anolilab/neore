@@ -76,7 +76,7 @@ export const vLimitContinue = v.object({
     replyId: v.string().max(128),
     // What the job is matched on, so the job of an opt-in that was taken back does nothing.
     token: v.string().max(128),
-    // How often the job was put off (a computer with no room for another send). Unset before the first.
+    // How often the job put off a send that could not go yet. Unset before the first time.
     tries: v.optional(v.number()),
 });
 
