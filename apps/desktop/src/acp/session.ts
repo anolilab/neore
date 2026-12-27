@@ -1224,12 +1224,7 @@ export class AgentSession {
         const verdict = isRecord(answer) && answer.steerId === steerId ? answer.applied : undefined;
 
         if (verdict === true) {
-            if (turn !== undefined && this.current === turn && options.report !== undefined) {
-                // Where the agent took them, as an event of the turn: never the agent's own text, so nothing the person typed can pass for what the agent said.
-                this.reportSteered(turn, options.report.callId, words);
-            } else {
-                this.showQuoted(turn, "You added", words);
-            }
+            this.showTaken(turn, words, options.report);
 
             return { status: "applied" };
         }
@@ -1349,6 +1344,18 @@ export class AgentSession {
         }
 
         throw new Error(this.guidanceSent ? STEER_FAILED : cutText(this.options.process.scrub(error.message), MAX_PROCESS_ERROR_CHARS));
+    }
+
+    /**
+     * Shows that the agent took `words` into `turn`. Where a report is asked for: as an event of the turn, never the agent's own text, so nothing the person typed
+     * can pass for what the agent said.
+     */
+    private showTaken(turn: Turn | undefined, words: string, report: SteerOptions["report"]): void {
+        if (report !== undefined && turn !== undefined && this.current === turn) {
+            this.reportSteered(turn, report.callId, words);
+        } else {
+            this.showQuoted(turn, "You added", words);
+        }
     }
 
     /**
