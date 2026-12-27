@@ -1,3 +1,4 @@
+import { cutText } from "../lib/cut-text";
 /**
  * Turning an agent CLI's stdout into a readable log line by line.
  *
@@ -20,7 +21,7 @@ const preview = (value: unknown): string => {
 
     const flat = text.replaceAll(/\s+/gu, " ").trim();
 
-    return flat.length > TOOL_INPUT_PREVIEW ? `${flat.slice(0, TOOL_INPUT_PREVIEW)}…` : flat;
+    return flat.length > TOOL_INPUT_PREVIEW ? `${cutText(flat, TOOL_INPUT_PREVIEW)}…` : flat;
 };
 
 interface ContentBlock {

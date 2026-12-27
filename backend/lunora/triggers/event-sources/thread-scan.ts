@@ -8,6 +8,7 @@
  * Tool rows and failed rows are skipped; so are the watcher's own messages.
  */
 import type { ThreadScan } from "./types";
+import { cutText } from "../../lib/cut-text";
 
 export interface ScanRow {
     _id: string;
@@ -77,7 +78,7 @@ export const scanThreadRows = (
                 id: reply._id,
                 // Only a reply that was cut says how long it was: the event watchers, which show the same excerpt, are unchanged for a short one.
                 ...(replyText.length > REPLY_EXCERPT_CHARS && { length: replyText.length }),
-                text: replyText.slice(0, REPLY_EXCERPT_CHARS),
+                text: cutText(replyText, REPLY_EXCERPT_CHARS),
             },
         }),
     };

@@ -16,6 +16,7 @@ import {
     isValidCronExpression,
     MIN_RECURRENCE_INTERVAL_MS,
 } from "../triggers/schedule";
+import { cutText } from "../lib/cut-text";
 
 export const TASK_STATUSES = ["todo", "queued", "running", "needs_review", "done", "failed", "blocked"] as const;
 
@@ -369,7 +370,7 @@ export const parseVerifierOutput = (text: string): VerifierVerdict => {
         .map((reason) => asTrimmedString(reason))
         .filter((reason): reason is string => reason !== undefined)
         .slice(0, MAX_REASONS)
-        .map((reason) => reason.slice(0, REASON_MAX));
+        .map((reason) => cutText(reason, REASON_MAX));
 
     const repairInstructions = pass ? undefined : asTrimmedString(record.repairInstructions ?? record.repair_instructions)?.slice(0, TASK_NOTE_MAX);
 

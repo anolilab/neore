@@ -9,6 +9,7 @@ import type { Infer } from "lunorash/server";
 import type { vAcpOffer, vDeviceManifestTool } from "../validators";
 import { ACP_TOOLS, isSettingsTool, MAX_MANIFEST_DESCRIPTION_CHARS, MAX_MANIFEST_OFFERS, MAX_MANIFEST_SCHEMA_BYTES, MAX_MANIFEST_TOOLS } from "./constants";
 import { utf8Length } from "./signing";
+import { cutText } from "../../lib/cut-text";
 
 export type DeviceManifestTool = Infer<typeof vDeviceManifestTool>;
 export type AcpOffer = Infer<typeof vAcpOffer>;
@@ -60,7 +61,7 @@ export const parseManifestTools = (value: unknown): DeviceManifestTool[] | null 
         }
 
         tools.push({
-            description: description.slice(0, MAX_MANIFEST_DESCRIPTION_CHARS),
+            description: cutText(description, MAX_MANIFEST_DESCRIPTION_CHARS),
             inputSchema,
             kind: kind as DeviceManifestTool["kind"],
             name,

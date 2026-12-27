@@ -54,6 +54,7 @@ import { MAX_ACTIVE_RUNS, MAX_QUEUED_RUNS, MAX_RUNNING_AGENT_STEPS, poolOf, UNKN
 import { placeholderValues } from "./placeholder-values";
 import { vRunOrigin, vTokenUsage } from "./validators";
 import { answerOf, type AskStepData, MAX_ANSWER_LENGTH, MAX_CHOICE_LENGTH, questionOf, wakeTimeOf } from "./wait-shape";
+import { cutText } from "../lib/cut-text";
 
 type Execution = Doc<"workflowExecutions">;
 type Step = Doc<"nodeExecutions">;
@@ -677,7 +678,7 @@ export const noteStepRun = internalMutation
         const step = await readStep(ctx.db, executionId, nodeId);
 
         if (step?.status === "running" && step.claimId === claimId) {
-            await ctx.db.patch("nodeExecutions", step._id, { prompt: redactSecrets(prompt).slice(0, MAX_STORED_PROMPT), threadId });
+            await ctx.db.patch("nodeExecutions", step._id, { prompt: cutText(redactSecrets(prompt), MAX_STORED_PROMPT), threadId });
         }
 
         return null;

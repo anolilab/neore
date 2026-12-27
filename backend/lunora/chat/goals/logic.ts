@@ -13,6 +13,7 @@ import { assistantText } from "../lib/assistant-text";
 import { toolResultText } from "../lib/auto-continue";
 import { findJsonObject } from "../../tasks/logic";
 import { formatGoalReviewNote, GOAL_DEFAULT_ROUNDS, GOAL_MAX_ROUNDS } from "./shared";
+import { cutText } from "../../lib/cut-text";
 
 export type { GoalStopReason } from "./shared";
 export { GOAL_DEFAULT_ROUNDS, GOAL_MAX_ROUNDS, GOAL_TEXT_MAX } from "./shared";
@@ -81,7 +82,7 @@ export const parseGoalVerdict = (text: string): GoalVerdict => {
 
     const raw = record.met ?? record.pass;
     const met = raw === true || (typeof raw === "string" && raw.trim().toLowerCase() === "true");
-    const reason = typeof record.reason === "string" ? record.reason.replaceAll(/\s+/gu, " ").trim().slice(0, GOAL_REASON_MAX) : "";
+    const reason = typeof record.reason === "string" ? cutText(record.reason.replaceAll(/\s+/gu, " ").trim(), GOAL_REASON_MAX) : "";
 
     return { met, reason: reason || (met ? "The goal is met." : "The reviewer gave no reason.") };
 };

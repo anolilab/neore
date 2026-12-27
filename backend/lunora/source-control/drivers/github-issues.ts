@@ -214,7 +214,7 @@ const quoted = (value: string): string => `"${value.replaceAll("\\", "\\\\").rep
  * quoted, so the text can never widen the search past the filters around it. A quoted phrase stays one phrase.
  */
 const textTerms = (text: string): string[] =>
-    [...text.slice(0, ISSUE_TEXT_MAX_CHARS).matchAll(TERM)]
+    [...cutText(text, ISSUE_TEXT_MAX_CHARS).matchAll(TERM)]
         .map((match) => (match[1] ?? match[0]).trim())
         .filter((term) => term !== "")
         .map((term) => (PLAIN_TERM.test(term) && !OPERATORS.has(term) ? term : quoted(term)));

@@ -21,6 +21,7 @@ import z from "zod/v4";
 
 import { OWN_TEXT_FIELD } from "../../devices/lib/taint";
 import toonEncodeOutput from "../tools/toon-encode";
+import { cutText } from "../../lib/cut-text";
 
 export const FIND_TOOLS = "findTools";
 
@@ -113,7 +114,7 @@ const withFindTools = (
     const deferred = names.map((name) => {
         const { description } = tools[name] as { description?: unknown };
 
-        return { description: typeof description === "string" ? description.replaceAll(/\s+/gu, " ").slice(0, DESCRIPTION_CHARACTERS) : "", name };
+        return { description: typeof description === "string" ? cutText(description.replaceAll(/\s+/gu, " "), DESCRIPTION_CHARACTERS) : "", name };
     });
     const entries = Object.entries(tools);
 

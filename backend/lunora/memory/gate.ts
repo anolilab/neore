@@ -1,3 +1,4 @@
+import { cutText } from "../lib/cut-text";
 /**
  * Memory Extraction Gatekeeper
  *
@@ -690,7 +691,7 @@ If an assistant question is given, the message is a reply to it: a short answer 
 export const buildClassifierPrompt = (userMessage: string, assistantQuestion?: string, steeredFrom?: number): string => {
     const questionBlock = assistantQuestion
         ? `<assistant_question>
-${assistantQuestion.slice(0, MAX_ASSISTANT_QUESTION_CHARS)}
+${cutText(assistantQuestion, MAX_ASSISTANT_QUESTION_CHARS)}
 </assistant_question>
 
 `
