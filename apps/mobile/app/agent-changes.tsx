@@ -12,7 +12,7 @@ import { settleQuietly } from "@/offline/quietly";
 // eslint-disable-next-line react/function-component-definition -- the default export is declared inline (unicorn/default-export-style), which makes it a function declaration
 export default function AgentChangesScreen() {
     const { user } = useAuth();
-    const { cache, isOffline, refreshTick } = useOffline();
+    const { cache, isOffline, refreshTick, reportRead } = useOffline();
 
     const userId = user?.id;
     // Locked or deleted elsewhere: the server says which, and the chat behind this screen goes with it.
@@ -23,5 +23,10 @@ export default function AgentChangesScreen() {
         [cache, userId],
     );
 
-    return <AgentDiff isOffline={isOffline} onRefused={forgetIfGone} patches={agentPatches} refreshTick={refreshTick} />;
+    // An answer proves the connection, whatever the phone says of its network.
+    const reportAnswer = useCallback(() => {
+        reportRead("succeeded");
+    }, [reportRead]);
+
+    return <AgentDiff isOffline={isOffline} onRead={reportAnswer} onRefused={forgetIfGone} patches={agentPatches} refreshTick={refreshTick} />;
 }

@@ -44,6 +44,8 @@ export interface WorktreeStartRequest {
 export interface WorktreeStartDependencies {
     create?: (request: CreateRequest) => Promise<CreateResult>;
     isFolder?: (path: string) => Promise<boolean>;
+    /** Told that this start made a checkout: a new worktree, or one made again from the thread's branch. Never for a folder that was there. */
+    onNewCheckout?: () => void;
     remove?: typeof removeWorktree;
     /** The work another computer pushed, fetched before ({@link fetchWork}); a start that needs some and comes without is refused. */
     work?: Fetched;
@@ -239,6 +241,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     await received?.drop();
+    dependencies.onNewCheckout?.();
 
     return { branch: created.branch, folder: core.acpSessionRoot(agentKey, folderId, worktree.id), kind: "worktree" };
 };
