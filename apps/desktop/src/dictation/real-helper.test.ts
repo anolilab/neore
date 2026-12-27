@@ -28,6 +28,7 @@ import { startRecognizer } from "./recognizer.js";
  * A retry keeps the 1.5x budget meaningful (the rejected Windows arm64 build took 4.3x every time); raising it past 3.6x would not.
  */
 const BUDGET = 1.5;
+const SPOKEN_WORDS = /neore|lunora|zoë/u;
 
 const cli = process.env.NEORE_WHISPER_CLI;
 const clip = process.env.NEORE_WHISPER_CLIP;
@@ -77,5 +78,22 @@ describe.runIf(cli !== undefined && clip !== undefined && models.length > 0)("th
         if (name === "small" && process.env.NEORE_DICTATION_EXPECT === "supported") {
             expect(factor, `the default model took ${factor.toFixed(2)} times the clip; this platform is too slow to be offered`).toBeLessThanOrEqual(BUDGET);
         }
+    });
+
+    it.each(models.slice(0, 1))("accepts the person's own words as its prompt through its argument file with %s, still recognises the clip, and leaves no file behind", { timeout: 300_000 }, async (_name, modelPath) => {
+        const pcm = pcmOf(readFileSync(clip as string));
+        const recognizer = startRecognizer({ cwd: directory, helper: { args: [], command: cli as string }, language: "en", modelPath, words: ["Neore", "Lunora", "Zoë"] });
+        const { text } = await recognizer.transcribe(pcm);
+
+        await recognizer.exited();
+        expect(text.toLowerCase()).toContain(process.env.NEORE_WHISPER_EXPECT ?? "");
+        expect(await readdir(directory)).toStrictEqual([]);
+    });
+
+    it.each(models.slice(0, 1))("does not put the person's words in the text of a silent clip with %s", { timeout: 300_000 }, async (_name, modelPath) => {
+        const silence = Buffer.alloc(SAMPLE_RATE * 2);
+        const { text } = await startRecognizer({ cwd: directory, helper: { args: [], command: cli as string }, language: "en", modelPath, words: ["Neore", "Lunora", "Zoë"] }).transcribe(silence);
+
+        expect(text.toLowerCase()).not.toMatch(SPOKEN_WORDS);
     });
 });

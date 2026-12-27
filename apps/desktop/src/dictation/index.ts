@@ -28,7 +28,7 @@ import { createModelStore } from "./model-store.js";
 import type { PermissionPolicy } from "./permissions.js";
 import { createPermissionPolicy, isDictationAsset, microphoneAllowed as osAllowsMicrophone, microphoneSettingsPath } from "./permissions.js";
 import type { HelperCommand, Recognizer } from "./recognizer.js";
-import { startRecognizer } from "./recognizer.js";
+import { startRecognizer, sweepPromptFiles } from "./recognizer.js";
 import { createSettingsStore } from "./settings.js";
 import { createSettingsApi } from "./settings-api.js";
 import { createSettingsWindow } from "./settings-window.js";
@@ -397,8 +397,10 @@ export const createDictation = (options: DictationOptions): Dictation => {
             now: () => Date.now(),
             openWindow,
             startRecognizer: (modelPath) => {
-                // The folder is ours and empty: if the helper ever wrote a file, this is where it would land.
-                const started = startRecognizer({ cwd: dictationFolder, helper: helper(), language: settings.get().language, modelPath });
+                // The folder is ours (settings, models and, while words are in use, one argument file): if the helper ever wrote a file, this is where it would land.
+                // The person's own words are read now, so a change applies to the next dictation. They go to the helper in a private file, never on its command line.
+                const { language, words } = settings.get();
+                const started = startRecognizer({ cwd: dictationFolder, helper: helper(), language, modelPath, words });
 
                 recognizer = started;
 
@@ -459,6 +461,8 @@ export const createDictation = (options: DictationOptions): Dictation => {
         }
 
         settingsWindow.register();
+        // Before the shortcut exists, so a dictation cannot be started and have its own argument file swept.
+        sweepPromptFiles(dictationFolder);
 
         if (unsupported !== undefined) {
             options.log(`dictation: unsupported on ${process.platform} ${process.arch}, so the shortcut is not registered`);

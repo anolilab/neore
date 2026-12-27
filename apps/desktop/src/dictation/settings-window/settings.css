@@ -90,15 +90,28 @@ legend {
     margin-bottom: 16px;
 }
 
-label[for="language"] {
+label[for="language"],
+label[for="words"] {
     display: block;
     font-weight: 600;
     margin-bottom: 4px;
 }
 
 button,
-select {
+select,
+textarea {
     font: inherit;
+}
+
+textarea {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-sizing: border-box;
+    color: inherit;
+    padding: 6px 8px;
+    resize: vertical;
+    width: 100%;
 }
 
 button {
@@ -117,7 +130,8 @@ button:disabled {
 
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible {
     outline: 2px solid currentcolor;
     outline-offset: 2px;
 }

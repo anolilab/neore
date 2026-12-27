@@ -3,6 +3,7 @@ import type { ModelStore } from "./model-store.js";
 import { ModelError } from "./model-store.js";
 import type { DictationSettings, Language, SettingsStore } from "./settings.js";
 import { LANGUAGES, parseUpdate } from "./settings.js";
+import { MAX_PROMPT_LENGTH, MAX_WORD_LENGTH, MAX_WORDS } from "./words.js";
 
 const LANGUAGE_LABELS: Record<Language, string> = {
     auto: "Detect the language",
@@ -44,6 +45,9 @@ export interface SettingsView {
     shortcutUnavailable: boolean;
     /** What the page says while `available` is false. */
     unavailableReason: string;
+    /** The person's own words, as stored, and the limits they are cut to. Shown in this local window only. */
+    wordLimits: { count: number; length: number; total: number };
+    words: string[];
 }
 
 export interface SettingsApiOptions {
@@ -119,6 +123,8 @@ export const createSettingsApi = (options: SettingsApiOptions): SettingsApi => {
             shortcut: options.shortcut,
             shortcutUnavailable: settings.enabled && options.shortcutRefused(),
             unavailableReason: options.unsupported ?? NOT_BUILT,
+            wordLimits: { count: MAX_WORDS, length: MAX_WORD_LENGTH, total: MAX_PROMPT_LENGTH },
+            words: [...settings.words],
         };
     };
 
