@@ -36,6 +36,7 @@ Everything is re-exported from the package root, `@neore/client-runtime`:
 | `auth-errors`        | `isAuthError`                                                                                                                                                   |
 | `patch-lines` | `classifyPatch`, `splitPatchFiles`: the lines of a coding agent's patch, sorted into what they are, and by file |
 | `diff-comments` | `parsePatchFiles`, `rangeOf`, `sameHunk`, `describeRange`, `composeDiffComments` and its limits: comments on an agent's diff, and the one message that carries them |
+| `host-commit` | `changedPathsOf`, `commitMessageFits`, `refusalOf`, `commitStateOf`, `pullRequestStateOf` and the bounds: committing a computer chat's files and opening the pull request, by the same rules on the web and the phone |
 | `parse-diff-comments` | `parseDiffComments`, `draftFromSent`: the way back from that message to its comments |
 | `pull-request-diff` | `numberDiffLines`, `parseDiffLines`, `diffLineTarget`: a patch as numbered lines, and which line and side a comment on one goes to |
 | `pull-request-review` | `lineKey`, `threadLineKey`, `groupByLine`, `unplacedThreads`, `VERDICT_CAPABILITIES`, `isApprovalFromEarlier`, `countViewed`: placing review comments on a diff |

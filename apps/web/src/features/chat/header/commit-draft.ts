@@ -1,33 +1,6 @@
 import type { I18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
-
-/** The bounds the backend and the computer keep (`acp/lib/commit-input.ts`): a request over them is refused there. */
-export const COMMIT_MESSAGE_MAX = 4096;
-export const PULL_REQUEST_TITLE_MAX = 256;
-export const PULL_REQUEST_BODY_MAX = 20_000;
-export const COMMIT_PATHS_MAX = 200;
-const COMMIT_PATH_BYTES_MAX = 512;
-/** The signed call carries the paths, the message and the folder id in 32 KiB of json: the paths get this much of it. */
-const COMMIT_PATHS_JSON_BYTES_MAX = 20_000;
-const encoder = new TextEncoder();
-
-/** A control character other than tab, line feed and carriage return, or a lone surrogate: the backend's own rule (`acp/lib/commit-input.ts`). */
-const CONTROL_IN_MESSAGE = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
-
-/** Whether the computer takes the commit message: within the size in UTF-8 bytes (not the UTF-16 units `maxLength` counts) and with no refused character. */
-export const commitMessageFits = (message: string): boolean => encoder.encode(message).length <= COMMIT_MESSAGE_MAX && !CONTROL_IN_MESSAGE.test(message);
-
-/** A control character, a lone surrogate, a colon or a backslash: what the backend refuses in a path (`acp/lib/commit-input.ts`). */
-const FORBIDDEN_IN_PATH = /[\p{Cc}\p{Cs}\\:]/u;
-
-/** Whether the computer takes a path (`device-core/src/acp_commit.rs#paths`): one it refuses would fail the whole commit. */
-const isCommitPath = (path: string): boolean =>
-    path !== "" &&
-    encoder.encode(path).length <= COMMIT_PATH_BYTES_MAX &&
-    !path.startsWith("/") &&
-    !path.startsWith("-") &&
-    !FORBIDDEN_IN_PATH.test(path) &&
-    path.split("/").every((part) => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
+import { COMMIT_MESSAGE_MAX, commitMessageFits, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "@neore/client-runtime";
 
 export interface CommitDraft {
     /** The pull request's description. */
@@ -39,35 +12,9 @@ export interface CommitDraft {
 }
 
 interface DraftMessage {
-    hostChanges?: { files: ReadonlyArray<{ path: string }> };
     parts?: ReadonlyArray<{ text?: string; type: string }>;
     role: string;
 }
-
-/** The files the chat's turns changed that the computer will take, once each in the order they first appeared, at most the number one commit may name. */
-export const changedPathsOf = (messages: ReadonlyArray<DraftMessage>): string[] => {
-    const seen = new Set<string>();
-    let jsonBytes = 2;
-
-    for (const message of messages) {
-        if (message.role !== "assistant") {
-            continue;
-        }
-
-        const files = message.hostChanges?.files ?? [];
-
-        for (const file of files) {
-            const size = encoder.encode(JSON.stringify(file.path)).length + 1;
-
-            if (!seen.has(file.path) && isCommitPath(file.path) && jsonBytes + size <= COMMIT_PATHS_JSON_BYTES_MAX) {
-                seen.add(file.path);
-                jsonBytes += size;
-            }
-        }
-    }
-
-    return [...seen].slice(0, COMMIT_PATHS_MAX);
-};
 
 /**
  * The prompt that asks the chat's agent for the TEXT of a commit and a pull request, and nothing else: it must not run git itself, since
