@@ -1146,6 +1146,25 @@ describe("the coding-agent composer", () => {
             await waitFor(() => expect(box.value).toBe("go left\n\nmore"));
         });
 
+        it("sends held words alone when other given-back words stand ahead of them, and leaves those in the box", async () => {
+            const user = userEvent.setup();
+
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            mount({ ...session(), ...STEERS, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            // Another add's words came back ahead of these, whose answer was lost: they are the second paragraph now.
+            await user.click(box);
+            await user.paste("C words\n\nA words");
+            steerRequestId("thread-1", "A words");
+            await user.click(await screen.findByRole("button", { name: "Queue" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+
+            expect(sendCalls()[0]?.[1]).toMatchObject({ steer: true, text: "A words" });
+            await waitFor(() => expect(box.value).toBe("C words"));
+        });
+
         it("sends held words alone under their id even with a quote chip beside them", async () => {
             const user = userEvent.setup();
 

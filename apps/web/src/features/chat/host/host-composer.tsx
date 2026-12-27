@@ -13,7 +13,7 @@ import { capabilityOf, followUpControl, isAvailable } from "@neore/ai/capabiliti
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
 import type { HostSendError } from "@neore/client-runtime";
-import { MAX_HOST_PROMPT_CHARS, useUnlockProof } from "@neore/client-runtime";
+import { MAX_HOST_PROMPT_CHARS, useUnlockProof, withoutParagraph, withoutSentPrefix } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
@@ -87,19 +87,7 @@ import HostSignIn, { useHostSignIn } from "./host-sign-in";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 import { formatReportedCost } from "./reported-cost";
-import {
-    beginSteer,
-    dropSteer,
-    forgetOtherSteerAttempts,
-    hasSteerAttempt,
-    heldSteerPrefix,
-    mergeReturnedSteers,
-    returnSteer,
-    settleSteerRequest,
-    steerRequestId,
-    trackSteer,
-    useSteers,
-} from "./steer-attempts";
+import { addToTurn, dropSteer, forgetOtherSteerAttempts, hasSteerAttempt, heldSteerWords, mergeReturnedSteers, returnSteer, useSteers } from "./steer-attempts";
 import { SteerWatcher } from "./steer-watcher";
 
 /** Whether this build has a domain for shared previews (`host-preview-entry.ts`). Written into the build, so without one their code is never asked for. */
@@ -125,8 +113,6 @@ const CONTINUABLE: ReadonlySet<string> = new Set(["interrupted", "timeout"]);
  * whether an earlier try was taken. Every other refusal comes after that check, so the id was never taken.
  */
 const BEFORE_REPEAT_CHECK: ReadonlySet<string> = new Set(["malformed", "not_authenticated", "not_configured", "not_found", "too_large"]);
-/** What words added to the turn are refused with before the backend looks for the first try: such an answer says nothing of whether an earlier one was taken. */
-const STEER_BEFORE_REPEAT_CHECK: ReadonlySet<string> = new Set([...BEFORE_REPEAT_CHECK, "not_allowed"]);
 
 /**
  * How long the queue waits for an event that may never come: an accepted send's turn showing on the session, or the end of
@@ -670,10 +656,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
      */
     const clearSentDraft = (draft: string | undefined, prefills: ReadonlyArray<string> = []): boolean => {
         const now = boxText.current;
-        // Words sent alone from the front of the box (held words, `heldWords`): what follows them as a paragraph of its own is what was typed after, and stays.
-        const isFront = draft !== undefined && now.startsWith(`${draft.trimEnd()}\n\n`);
+        // Words sent alone from inside the box (held words, `heldWords`): what stands around them as paragraphs of their own is what was typed besides, and stays.
+        const inside = draft === undefined || now === draft ? undefined : withoutParagraph(now, draft.trimEnd());
 
-        if (draft === undefined || (now !== draft && prefills.length === 0 && !isFront)) {
+        if (draft === undefined || (now !== draft && prefills.length === 0 && inside === undefined)) {
             return false;
         }
 
@@ -681,7 +667,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         let rest = "";
 
         if (now !== draft) {
-            rest = now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n");
+            rest = inside ?? (now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n"));
         }
 
         // An unchanged box gets no text effect to place the caret, so none waits for a later edit.
@@ -1073,7 +1059,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return undefined;
         }
 
-        return hasSteerAttempt(threadId, trimmed) ? trimmed : heldSteerPrefix(threadId, trimmed);
+        return hasSteerAttempt(threadId, trimmed) ? trimmed : heldSteerWords(threadId, trimmed);
     };
 
     /**
@@ -1094,47 +1080,36 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         const words = held ?? composed;
         const typed = held ?? text;
         const sentQuotes = held === undefined ? quotes.map((quote) => quote.id) : [];
-        const steerId = beginSteer(threadId, words);
-        // An earlier try of these words was never answered: an answer that does not read the first try says nothing of it.
-        const tried = hasSteerAttempt(threadId, words);
-
         // The words are in flight, not a draft: a box that goes meanwhile must not keep them, or they would be added again when the chat is back.
         directSend.current = { draft: typed, quotes: sentQuotes };
         keepDraftNow();
         setSteeringNow(true);
 
-        const result = await sendHostMessage({ requestId: steerRequestId(threadId, words), steer: true, text: words, threadId });
+        const outcome = await addToTurn({ send: sendHostMessage, threadId, words });
 
         directSend.current = undefined;
         setSteeringNow(false);
 
-        if (result.ok) {
-            settleSteerRequest(threadId, words);
+        if (outcome.kind === "added") {
             dropQuotes(sentQuotes);
 
             // Only what was sent leaves the box: what was typed after it while the request was out stays.
-            if (boxText.current.startsWith(typed)) {
-                const rest = boxText.current.slice(typed.length).trimStart();
+            const rest = held === undefined ? withoutSentPrefix(boxText.current, typed) : (withoutParagraph(boxText.current, held) ?? boxText.current);
 
+            if (rest !== boxText.current) {
                 boxText.current = rest;
                 setText(rest);
             }
 
             setQueueError(undefined);
 
-            if (result.callId === undefined) {
-                dropSteer(threadId, steerId);
-            } else {
-                trackSteer(threadId, steerId, result.callId);
-            }
-
             return;
         }
 
-        // The turn is over, or this agent cannot be steered: the text goes the ordinary way, queued or sent, never as an interruption.
-        if (result.error === "turn_not_running") {
-            settleSteerRequest(threadId, words);
+        const { steerId } = outcome;
 
+        // The turn is over, or this agent cannot be steered: the text goes the ordinary way, queued or sent, never as an interruption.
+        if (outcome.kind === "turn_over") {
             if (isGone.current) {
                 // The box that would queue it is gone: the words wait for the next one.
                 returnSteer(threadId, steerId, "turn_not_running");
@@ -1161,27 +1136,19 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        // A refusal that does not leave the first try in doubt is final; a lost answer, or a refusal that came before the first try was looked for, keeps its
-        // id, so a retry is the same message.
-        const mayBeTaken = result.error === "unreachable" || (tried && STEER_BEFORE_REPEAT_CHECK.has(result.error));
-
-        if (!mayBeTaken) {
-            settleSteerRequest(threadId, words);
-        }
-
         if (isGone.current) {
             // The words are in no box any more: they wait for the next one, with the reason it would have shown.
-            returnSteer(threadId, steerId, result.error, mayBeTaken);
+            returnSteer(threadId, steerId, outcome.error, outcome.mayBeTaken);
 
             return;
         }
 
         dropSteer(threadId, steerId);
         // Said where the person is looking: the queue's own line is only drawn while something is queued.
-        toast.error(messages[result.error]);
+        toast.error(messages[outcome.error]);
 
         if (queue.items.length > 0) {
-            setQueueError(messages[result.error]);
+            setQueueError(messages[outcome.error]);
         }
     };
 
