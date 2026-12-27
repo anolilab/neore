@@ -18,7 +18,9 @@
  *   conversation), by the triggers here;
  * - a grant to a person, an invite and a guest link, which live in `.global()` tables a trigger here cannot reach, by `markOthersWords`
  *   in their writers (`agent/sharing.ts`, `chat/guest-links.ts`);
- * - an assistant row written while an admin acts as the owner (a side question, `chat/aside.ts`).
+ * - an assistant row whose text a session that is not the owner's own supplied (an admin acting as them, a browser extension's grant):
+ *   a side answer (`chat/aside.ts`), a reply edit (`agent/branches.ts#editAssistantReplyHandler`), a local model's turn or regenerate
+ *   (`chat/local-models.ts`).
  */
 import type { TriggerBuilder, TriggerCtx } from "lunorash/server";
 

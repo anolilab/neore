@@ -355,6 +355,35 @@ describe("regenerate and edit on the local path", () => {
         expect(row.fileIds).toStrictEqual([fileId]);
     });
 
+    it("stamps a new chat as holding its owner's words, and marks it for good when a session not the owner's writes a turn, a regenerate too", async () => {
+        await seedEndpoint(OWNER, "local-browser");
+
+        const first = await save(OWNER, { prompt: "hi", reply: "first answer" });
+        const threadOf = async () => await harness.run(async (ctx: any) => await ctx.db.get("threads", first.threadId));
+        const { holdsOnlyOwnersWords } = await import("../agent/others-words");
+
+        expect(holdsOnlyOwnersWords(await threadOf())).toBe(true);
+
+        await harness.run(
+            async (ctx: any) =>
+                await saveLocalTurnHandler(
+                    ctx,
+                    OWNER,
+                    {
+                        branch: { kind: "regenerate", messageId: first.userMessageId },
+                        model: MODEL,
+                        outcome: "complete",
+                        prompt: "",
+                        reply: "an admin's reply",
+                        threadId: first.threadId,
+                    } as never,
+                    { sessionMarks: { impersonated: true } },
+                ),
+        );
+
+        expect(holdsOnlyOwnersWords(await threadOf())).toBe(false);
+    });
+
     it("saves marked a prompt the owner did not type, and an edit of it keeps the mark", async () => {
         await seedEndpoint(OWNER, "local-browser");
 

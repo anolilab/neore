@@ -31,6 +31,8 @@ import { endActiveGoals } from "../chat/goals/rows";
 import { addMessagesHandler, getMaxMessage } from "./messages";
 import { deleteVectorRow, takeThreadRunSeq } from "./table-writes";
 import { requireOwnedThread } from "./thread-read-access";
+import { markOthersWords } from "./others-words";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import type { VectorTableName } from "./vector/tables";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { type ReplyContent, rewriteReplyText } from "./reply-edit";
@@ -761,7 +763,7 @@ export const editAssistantReply = authMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        await editAssistantReplyHandler(ctx, { ...args, userId: ctx.user.userId });
+        await editAssistantReplyHandler(ctx, { ...args, notOwn: await callerSessionNotOwn(ctx), userId: ctx.user.userId });
 
         ctx.log.event("agent.edit_assistant_reply", { threadId: args.threadId });
 
@@ -812,7 +814,15 @@ const loadPathTurn = async (context: QueryContext, thread: Doc<"threads">, messa
 /** `editAssistantReply`'s body, with the caller passed in so the harness can drive it. */
 export const editAssistantReplyHandler = async (
     ctx: MutationContext,
-    args: { messageId: string; text: string; threadId: Id<"threads">; unlockProof?: string; userId: string },
+    args: {
+        messageId: string;
+        /** The session is not the owner's own (an admin acting as them, a grant's relay): the reply then holds someone else's words. */
+        notOwn?: boolean;
+        text: string;
+        threadId: Id<"threads">;
+        unlockProof?: string;
+        userId: string;
+    },
 ): Promise<null> => {
     const thread = await ctx.db.get("threads", args.threadId);
 
@@ -885,6 +895,10 @@ export const editAssistantReplyHandler = async (
 
     // A summary covering the edited turns may quote the old text, and a run under way has read it (`thread-summaries.ts`).
     await dropSummariesFromEdit(ctx, args.threadId, Math.min(...reply.map((row) => row.order)));
+
+    if (args.notOwn === true) {
+        await markOthersWords(ctx, args.threadId, Date.now());
+    }
 
     return null;
 };

@@ -1192,6 +1192,25 @@ describe("editing an assistant reply in place", () => {
         return id;
     };
 
+    it("marks the chat as holding others' words only when the session is not the owner's own", async () => {
+        const mark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number }).othersWordsAt;
+
+        await edit(ids.rA0 as string, "The owner's revision.");
+        expect(await mark()).toBeUndefined();
+
+        await harness.run(
+            async (ctx: any) =>
+                await editAssistantReplyHandler(ctx, {
+                    messageId: ids.rA0 as string,
+                    notOwn: true,
+                    text: "An admin's revision.",
+                    threadId: threadId as never,
+                    userId: OWNER,
+                }),
+        );
+        expect(await mark()).toEqual(expect.any(Number));
+    });
+
     it("rewrites the displayed reply, keeps the sibling and the tool and media parts, and adds no row", async () => {
         const before = await byId();
 
