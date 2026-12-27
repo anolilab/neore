@@ -409,9 +409,8 @@ export const claimWatchWake = internalMutation
             return null;
         }
 
-        // A chat on a computer has no cloud model to wake and the agent is not ours to start: the person is told instead, and the wake is settled
-        // here, in this transaction, as a delivered one is (counted, the reasons cleared). No lease, no job, no round charged, nothing written
-        // into the chat. A write that fails rolls the whole claim back, so the reasons stay pending for the next poll.
+        // No cloud model to wake here: the person is told, and the wake is settled in this transaction as a delivered one is. A notice that
+        // fails to write rolls the claim back, so the reasons stay pending for the next poll.
         if (isHostRunThread(thread)) {
             await notify(ctx, {
                 body: watchNoticeBody(reasons),

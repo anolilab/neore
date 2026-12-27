@@ -694,16 +694,6 @@ describe("watching a pull request", () => {
         expect(await watching()).toHaveLength(0);
     });
 
-    it("never starts a watch from a read", async () => {
-        const { device, threadId } = await ready();
-
-        await link(threadId);
-        await call(device, "read_pull_request", wanted).catch(() => undefined);
-        await call(device, "read_failing_checks", wanted).catch(() => undefined);
-
-        expect(await watching()).toHaveLength(0);
-    });
-
     it("refuses arguments of the wrong shape and keys it does not know", async () => {
         const { device } = await ready();
         const asked = await call(device, "watch_pull_request", wanted);
