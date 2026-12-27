@@ -359,6 +359,41 @@ describe("usage_daily and usage_log together", () => {
         ]);
     });
 
+    it("sums a day whole before its calls are deleted, whatever an earlier run wrote for it", async () => {
+        const night = (day: number): void => {
+            vi.setSystemTime(Date.UTC(2026, 9, day, 0, 5, 0));
+        };
+
+        night(19);
+        // Day 90: one call in the first minutes, which an earlier job summed alone, and one it never saw.
+        log({ cost: 9, createdAt: at(90, "00:02:00") }, { cost: 700, createdAt: at(90, "23:30:00") });
+
+        const day = dayOf(90);
+
+        await t.aggregator.materializeDailyAggregates(day);
+        t.db.prepare("UPDATE usage_daily SET request_count = 1, total_cost_microdollars = 9").run();
+
+        for (const date of [19, 20]) {
+            night(date);
+            await t.aggregator.materializeFinishedDays();
+            await t.aggregator.cleanupOldUsageLogs();
+        }
+
+        expect(t.db.prepare("SELECT COUNT(*) AS n FROM usage_log").get()).toEqual({ n: 0 });
+        expect(daily()).toEqual([expect.objectContaining({ date: day, request_count: 2, total_cost_microdollars: 709 })]);
+    });
+
+    it("finds a day's calls by index, not by reading the whole log", () => {
+        const plan = t.db
+            .prepare(
+                "EXPLAIN QUERY PLAN SELECT user_id FROM usage_log WHERE created_at >= ? AND created_at < DATE(?, '+1 day') GROUP BY user_id, org_id, model_id",
+            )
+            .all("2026-10-18", "2026-10-18")
+            .map((step) => String(step["detail"]));
+
+        expect(plan).toContainEqual(expect.stringContaining("SEARCH usage_log USING INDEX idx_usage_log_created_at"));
+    });
+
     it("keeps every raw row of the last 90 days, so a 90-day read sees every day, summed or not", async () => {
         log({ cost: 1, createdAt: at(89) }, { cost: 2, createdAt: at(45) }, { cost: 4, createdAt: at(1) });
 
@@ -415,6 +450,12 @@ describe("UsageAggregator.getUserDailyUsage", () => {
         // A stale, partial roll-up of one day must change nothing.
         await t.aggregator.materializeDailyAggregates(dayOf(40));
         t.db.prepare("UPDATE usage_daily SET request_count = 1, total_cost_microdollars = 1").run();
+
+        expect(await t.aggregator.getUserUsage("user-1", 90)).toMatchObject({
+            byModel: { "model-a": { cost: 300, requests: 2, tokens: 585 } },
+            totalCostMicrodollars: 311,
+            totalRequests: 4,
+        });
 
         for (const days of [7, 30, 90]) {
             const rows = await t.aggregator.getUserDailyUsage("user-1", days);

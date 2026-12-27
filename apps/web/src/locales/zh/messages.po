@@ -10163,8 +10163,8 @@ msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "编程智能体 — Claude Code 和 Codex 在一个窗口中"
 
 #: src/features/usage/components/usage-page.tsx
-msgid "Coding agents on your own computer are not in these figures."
-msgstr "你自己电脑上的编程智能体不计入这些数据。"
+msgid "Coding agents on your own plan are not in these figures."
+msgstr "使用你自己套餐的编程智能体不计入这些数据。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."
@@ -21794,7 +21794,7 @@ msgstr "{0} 与其他{1}模型相比如何？"
 
 #: src/features/usage/components/usage-chart.tsx
 msgid "How each day splits between makers"
-msgstr "每天的费用如何在各提供商之间分配"
+msgstr "每天在各提供商之间的分布"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 #: src/features/marketing/search-pages/compare-page.tsx

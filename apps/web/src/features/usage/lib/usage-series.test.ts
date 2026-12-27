@@ -122,11 +122,11 @@ describe("stackHeights", () => {
 describe("niceCeiling", () => {
     it.each([
         [0, 1],
-        [0.7, 1],
+        [0.7, 0.8],
         [1.1, 2],
-        [4.2, 5],
-        [5.1, 10],
-        [230, 500],
+        [4, 4],
+        [5.1, 8],
+        [230, 400],
         [1000, 1000],
     ])("rounds %d up to %d", (value, expected) => {
         expect(niceCeiling(value)).toBe(expected);

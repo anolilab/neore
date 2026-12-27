@@ -1,6 +1,6 @@
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, waitFor } from "storybook/test";
 
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as UsageRoute } from "@/routes/_shortcut/usage";
@@ -83,7 +83,11 @@ export const PickADay: Story = {
 export const NinetyDays: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "90 days" }, PAGE_WAIT));
-        await expect(await within(await canvas.findByRole("table", undefined, PAGE_WAIT)).findAllByRole("row", undefined, PAGE_WAIT)).not.toHaveLength(31);
+        await waitFor(async () => {
+            const slider = await canvas.findByRole("slider", { name: "Day" });
+
+            await expect(Number(slider.getAttribute("aria-valuemax"))).toBeGreaterThan(80);
+        }, PAGE_WAIT);
     },
 };
 

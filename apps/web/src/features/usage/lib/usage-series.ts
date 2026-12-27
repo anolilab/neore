@@ -189,7 +189,7 @@ export const niceCeiling = (value: number): number => {
     }
 
     const magnitude = 10 ** Math.floor(Math.log10(value));
-    const step = [1, 2, 5, 10].find((candidate) => candidate * magnitude >= value) ?? 10;
+    const step = [1, 2, 4, 8, 10].find((candidate) => candidate * magnitude >= value) ?? 10;
 
     return step * magnitude;
 };

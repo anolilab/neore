@@ -10167,8 +10167,8 @@ msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "Coding agents — Claude Code and Codex in one window"
 
 #: src/features/usage/components/usage-page.tsx
-msgid "Coding agents on your own computer are not in these figures."
-msgstr "Coding agents on your own computer are not in these figures."
+msgid "Coding agents on your own plan are not in these figures."
+msgstr "Coding agents on your own plan are not in these figures."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."

@@ -27,6 +27,9 @@ const labelledDays = (count: number): number[] => {
     return Array.from({ length: wanted }, (_, position) => (wanted === 1 ? 0 : Math.round((position * (count - 1)) / (wanted - 1))));
 };
 
+/** Four cents, in microdollars: the lowest scale whose quarters are whole cents. */
+const LOWEST_COST_CEILING = 40_000;
+
 const TICKS = [1, 0.75, 0.5, 0.25, 0];
 
 /** Steps of the keyboard: a day, a week. */
@@ -60,7 +63,7 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
     const barsRef = useRef<HTMLCanvasElement>(null);
     const hintId = useId();
     const count = series.days.length;
-    const ceiling = useMemo(() => niceCeiling(Math.max(0, ...series.totals)), [series.totals]);
+    const ceiling = useMemo(() => niceCeiling(Math.max(metric === "cost" ? LOWEST_COST_CEILING : 0, ...series.totals)), [metric, series.totals]);
 
     const areaSpec = useMemo(() => {
         return { bands: stackHeights(series, mode, ceiling), mode: "area" as const };
@@ -81,6 +84,11 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
         const day = Math.floor(((event.clientX - box.left) / box.width) * count);
 
         setActive(Math.max(0, Math.min(count - 1, day)));
+    };
+    const dismiss = (event: PointerEvent<HTMLDivElement>): void => {
+        if (event.currentTarget !== document.activeElement) {
+            setActive(undefined);
+        }
     };
     const onKey = (event: KeyboardEvent<HTMLDivElement>): void => {
         const target = dayAfterKey(event.key, active ?? count - 1, count);
@@ -125,11 +133,11 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
                 </ToggleGroup>
             </div>
 
-            <div className="relative ms-10">
+            <div className="relative ms-15">
                 {TICKS.map((tick) => (
                     <span
                         aria-hidden="true"
-                        className="text-muted-foreground absolute end-full -translate-y-1/2 pe-2 font-mono text-xs tabular-nums"
+                        className="text-muted-foreground absolute end-full -translate-y-1/2 pe-2 font-mono text-xs whitespace-nowrap tabular-nums"
                         key={tick}
                         style={{ top: `${(1 - tick) * 210}px` }}
                     >
@@ -138,7 +146,7 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
                 ))}
                 <span
                     aria-hidden="true"
-                    className="text-muted-foreground absolute end-full pe-2 font-mono text-xs tabular-nums"
+                    className="text-muted-foreground absolute end-full pe-2 font-mono text-xs whitespace-nowrap tabular-nums"
                     style={{ top: `${210 + 10}px` }}
                 >
                     {formatAxis(ceiling, metric, locale)}
@@ -157,9 +165,12 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
                     onBlur={() => setActive(undefined)}
                     onFocus={() => setActive((current) => current ?? count - 1)}
                     onKeyDown={onKey}
+                    onPointerCancel={dismiss}
+                    onPointerDown={move}
                     onPointerLeave={(event) => {
-                        if (event.currentTarget !== document.activeElement) {
-                            setActive(undefined);
+                        // A finger always leaves when it lifts: the day it tapped stays.
+                        if (event.pointerType !== "touch") {
+                            dismiss(event);
                         }
                     }}
                     onPointerMove={move}
@@ -208,7 +219,7 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
                 </div>
             </div>
 
-            <div aria-hidden="true" className="text-muted-foreground ms-10 mt-2 flex justify-between font-mono text-xs">
+            <div aria-hidden="true" className="text-muted-foreground ms-15 mt-2 flex justify-between font-mono text-xs">
                 {labelledDays(count).map((day) => (
                     <span key={day}>{formatDay(series.days[day] ?? "", locale)}</span>
                 ))}

@@ -10163,8 +10163,8 @@ msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "Coding-Agenten — Claude Code und Codex in einem Fenster"
 
 #: src/features/usage/components/usage-page.tsx
-msgid "Coding agents on your own computer are not in these figures."
-msgstr "Coding-Agents auf deinem eigenen Computer sind in diesen Zahlen nicht enthalten."
+msgid "Coding agents on your own plan are not in these figures."
+msgstr "Coding-Agents mit deinem eigenen Abo sind in diesen Zahlen nicht enthalten."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."

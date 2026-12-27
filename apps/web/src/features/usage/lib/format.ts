@@ -25,7 +25,7 @@ export const formatMoney = (microdollars: number, locale: string): string => {
 export const formatValue = (value: number, metric: UsageMetric, locale: string): string =>
     metric === "cost" ? formatMoney(value, locale) : formatTokensShort(value, locale);
 
-/** A round figure for an axis: whole dollars from $10, cents below. */
+/** A figure for an axis: whole dollars where it is whole, with cents where it is not. The short sign, as the axis has room for seven characters. */
 export const formatAxis = (value: number, metric: UsageMetric, locale: string): string => {
     if (metric === "tokens") {
         return formatTokensShort(value, locale);
@@ -33,7 +33,13 @@ export const formatAxis = (value: number, metric: UsageMetric, locale: string): 
 
     const dollars = value / MICRO;
 
-    return formatNumber(dollars, locale, { currency: "USD", maximumFractionDigits: dollars >= 10 ? 0 : 2, minimumFractionDigits: 0, style: "currency" });
+    return formatNumber(dollars, locale, {
+        currency: "USD",
+        currencyDisplay: "narrowSymbol",
+        maximumFractionDigits: 2,
+        minimumFractionDigits: Number.isSafeInteger(dollars) ? 0 : 2,
+        style: "currency",
+    });
 };
 
 export const formatPercent = (share: number, locale: string): string => formatNumber(share, locale, { maximumFractionDigits: 0, style: "percent" });

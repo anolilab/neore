@@ -37,7 +37,7 @@ const resolveModel = (modelId: string): ModelInfo => {
 const firstDay = (rows: UsageDayModel[]): string | undefined => rows.map((row) => row.date).toSorted((a, b) => a.localeCompare(b))[0];
 
 const Loading: FC = () => (
-    <div className="grid gap-6 md:grid-cols-[196px_minmax(0,1fr)] md:gap-7" role="status">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[196px_minmax(0,1fr)] md:gap-7" role="status">
         <div className="grid content-start gap-3">
             <Skeleton className="h-9 w-32" />
             <Skeleton className="h-4 w-24" />
@@ -72,8 +72,8 @@ const Overview: FC<OverviewProps> = ({ days, metric, rows, today }) => {
     const makerName = (_key: MakerKey, label: string | undefined): string => label ?? t`Other`;
 
     return (
-        <div className="grid gap-8">
-            <div className="grid gap-6 md:grid-cols-[196px_minmax(0,1fr)] md:gap-7">
+        <div className="grid grid-cols-1 gap-8">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-[196px_minmax(0,1fr)] md:gap-7">
                 <UsageSummary makerName={makerName} metric={metric} series={series} />
                 <UsageChart makerName={makerName} metric={metric} series={series} />
             </div>
@@ -96,11 +96,11 @@ const UsagePage: FC = () => {
     const rows = query.data?.rows;
 
     return (
-        <div className="mx-auto grid w-full max-w-5xl gap-8">
+        <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-8">
             <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">{t`Usage`}</h1>
-                    <p className="text-muted-foreground mt-1 text-sm">{t`Coding agents on your own computer are not in these figures.`}</p>
+                    <p className="text-muted-foreground mt-1 text-sm">{t`Coding agents on your own plan are not in these figures.`}</p>
                 </div>
                 <Link className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-4" to="/dashboard/settings/usage">
                     {t`Budget alerts`}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -147,6 +147,28 @@ describe("UsagePage", () => {
         expect(slider.getAttribute("aria-valuenow")).toBe("29");
     });
 
+    it("keeps the day a finger tapped, although the finger leaves and the chart takes the focus after it", async () => {
+        render(<UsagePage />, { wrapper });
+
+        const slider = await screen.findByRole("slider", { name: "Day" });
+        const pointer = (type: "pointerDown" | "pointerLeave" | "pointerMove", pointerType: string, clientX = 0): void => {
+            const event = createEvent[type](slider);
+
+            Object.defineProperties(event, { clientX: { value: clientX }, pointerType: { value: pointerType } });
+            fireEvent(slider, event);
+        };
+
+        vi.spyOn(slider, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 270));
+
+        pointer("pointerDown", "touch", 45);
+        pointer("pointerLeave", "touch");
+        fireEvent.focus(slider);
+        expect(slider.getAttribute("aria-valuenow")).toBe("4");
+
+        pointer("pointerDown", "touch", 105);
+        expect(slider.getAttribute("aria-valuenow")).toBe("10");
+    });
+
     it("reads the chosen period from the gateway again", async () => {
         const user = userEvent.setup();
 
@@ -198,7 +220,7 @@ describe("UsagePage", () => {
         render(<UsagePage />, { wrapper });
 
         expect(screen.getByRole("link", { name: "Budget alerts" }).getAttribute("href")).toBe("/dashboard/settings/usage");
-        expect(screen.getByText("Coding agents on your own computer are not in these figures.")).toBeDefined();
+        expect(screen.getByText("Coding agents on your own plan are not in these figures.")).toBeDefined();
         expect(await screen.findByText("skills")).toBeDefined();
         expect(screen.getByText("projects")).toBeDefined();
     });
