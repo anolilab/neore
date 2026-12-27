@@ -124,6 +124,13 @@ describe("where a comment sits", () => {
         });
     });
 
+    it("gives a range on the old file that starts at an unchanged line only the old number of its last line", async () => {
+        const position = await positionFor({ line: 10, side: "old", startLine: 9 });
+
+        // Old 9 is the removed line, old 10 the unchanged one under it: both ends are named by what they are in the diff.
+        expect(position).toMatchObject({ line_range: { end: { new_line: 11, old_line: 10 }, start: { old_line: 9, type: "old" } } });
+    });
+
     it.each([
         ["a range that ends before it starts", review({ comments: [comment({ line: 9, startLine: 11 })] }), 422],
         ["a range across two hunks", review({ comments: [comment({ line: 42, startLine: 11 })] }), 422],
