@@ -3,15 +3,27 @@
  * service binding. Every call carries the shared secret in `x-internal-secret`; a client is never made without one, so an empty header is never
  * sent. Nothing here throws on a bad answer: a caller reads the outcome and chooses (`agent/extraction.ts` falls back to the Worker parser).
  */
+import { isSafeFileId } from "./document-job-id";
 import { FETCH_TIMEOUT_MS, fetchWithDeadline } from "./fetch-timeout";
 import { SERVICE_ORIGIN, type ServiceFetch } from "./services";
 
-/** The same rule as the Worker's own (`services/document-jobs/src/validate.ts`), so a file it would refuse is never submitted. `document-jobs-client.test.ts` pins them together. */
+/** The same rules as the Worker's own (`services/document-jobs/src/validate.ts`), so a file it would refuse is never submitted. `document-jobs-client.test.ts` pins them together. */
 const STORED_FILE_KEY = /^agent-files\/[\da-f]{64}(?:\/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})?$/u;
+const KNOWLEDGE_KEY = /^knowledge\/([\w-]{1,64})\/[\w-]{1,64}$/u;
+const KNOWLEDGE_FILE_ID = /^knowledge:([\w-]{1,64}):[\w-]{1,64}$/u;
+const KNOWLEDGE_FILE_ID_PREFIX = /^knowledge:/u;
 const MIME_PATTERN = /^[\w!#$&+.^-]+\/[\w!#$&+.^-]+$/u;
 
-/** Whether the Worker would accept this stored file (its key and media type) as a job. */
-export const isSubmittableDocument = (key: string, mime: string): boolean => STORED_FILE_KEY.test(key) && mime.length <= 255 && MIME_PATTERN.test(mime);
+/** A knowledge key goes with a `knowledge:` file id of the same user; a chat file key with any other file id. */
+const isBoundKey = (key: string, fileId: string): boolean => {
+    const owner = KNOWLEDGE_KEY.exec(key)?.[1];
+
+    return owner === undefined ? STORED_FILE_KEY.test(key) && !KNOWLEDGE_FILE_ID_PREFIX.test(fileId) : KNOWLEDGE_FILE_ID.exec(fileId)?.[1] === owner;
+};
+
+/** Whether the Worker would accept this stored file (its key, file id and media type) as a job. */
+export const isSubmittableDocument = ({ fileId, key, mime }: Pick<DocumentJobSpec, "fileId" | "key" | "mime">): boolean =>
+    isSafeFileId(fileId) && isBoundKey(key, fileId) && mime.length <= 255 && MIME_PATTERN.test(mime);
 
 /** A fresh job id: random, so no one can name another file's job. */
 export const newDocumentJobId = (): string => crypto.randomUUID();

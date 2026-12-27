@@ -22,8 +22,10 @@ export const JOB_ID_PATTERN = /^[\w-]{1,64}$/u;
 /** A file id is a path segment of the Worker's R2 layout (`^[\w:.-]{1,128}$`, and no `..`). */
 const FILE_ID_PATTERN = /^[\w:.-]{1,128}$/u;
 
+export const isSafeFileId = (fileId: string): boolean => FILE_ID_PATTERN.test(fileId) && !fileId.includes("..");
+
 /**
  * Whether the two ids a message names are safe to build `extracted/<fileId>/<jobId>/` from. A message comes off a queue, so its ids are checked
  * before a prefix is made of them; one that is not a pair of ids is never deleted under.
  */
-export const isSafeJobPath = (fileId: string, jobId: string): boolean => FILE_ID_PATTERN.test(fileId) && !fileId.includes("..") && JOB_ID_PATTERN.test(jobId);
+export const isSafeJobPath = (fileId: string, jobId: string): boolean => isSafeFileId(fileId) && JOB_ID_PATTERN.test(jobId);
