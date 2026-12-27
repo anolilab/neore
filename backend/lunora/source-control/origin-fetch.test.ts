@@ -303,6 +303,7 @@ describe("a request with its own deadline", () => {
         // Each hop takes 60 ms and honours its abort signal: 100 ms per hop would let all three through, 100 ms in all does not.
         const via = async (_input: FetchInput, init?: RequestInit): Promise<Response> =>
             await new Promise<Response>((resolve, reject) => {
+                // repo-rule-disable-next-line real-delay-in-test -- the deadline under test is a platform abort timer, which fake timers do not drive
                 const timer = setTimeout(() => {
                     hop += 1;
                     resolve(hop < 3 ? new Response(null, { headers: { location: `/next-${String(hop)}` }, status: 302 }) : Response.json({ ok: true }));
