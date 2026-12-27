@@ -38,11 +38,14 @@ export interface World {
         failWriteAfter: number | undefined;
         /** The word the writer refuses a step with, before it touches anything. */
         refuse: ((step: "putBack" | "stat" | "write", relativePath: string) => string | undefined) | undefined;
+        /** As `cutOffAt`, but the app goes on: the writer can neither put the new file in place nor the old one back, and says `io`. */
+        strandedAt: number | undefined;
         /** The pairing that restore calls are signed under is over. */
         withdrawn: boolean;
     };
     shared: string[];
     write: (relativePath: string, content: Buffer | string) => void;
+    writer: RootWriter;
 }
 
 export interface WorldOptions {
@@ -90,7 +93,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
     mkdirSync(folder, { recursive: true });
     mkdirSync(dataDirectory, { recursive: true });
 
-    const set: World["set"] = { beforeStat: undefined, beforeWrite: undefined, busy: false, crashAfterWrite: undefined, cutOffAt: undefined, enabled: true, failWriteAfter: undefined, refuse: undefined, withdrawn: false };
+    const set: World["set"] = { beforeStat: undefined, beforeWrite: undefined, busy: false, crashAfterWrite: undefined, cutOffAt: undefined, enabled: true, failWriteAfter: undefined, refuse: undefined, strandedAt: undefined, withdrawn: false };
     const shared = options.shared?.(folder, dataDirectory) ?? [folder];
     let writes = 0;
     const looks = new Map<string, number>();
@@ -122,26 +125,29 @@ export const makeWorld = (options: WorldOptions = {}): World => {
         return `${abs(relativePath)}.new-${String(writes)}`;
     };
     const cutOff = (relativePath: string, ready?: string): void => {
-        if (set.cutOffAt === undefined) {
+        const how = set.strandedAt === undefined ? "cutOffAt" : "strandedAt";
+        const rest = (set[how] ?? 0) - 1;
+
+        if (rest < 0) {
             return;
         }
 
-        set.cutOffAt -= 1;
+        set[how] = rest;
 
-        if (set.cutOffAt > 0 || stampOfSync(abs(relativePath)) === null) {
+        if (rest > 0 || stampOfSync(abs(relativePath)) === null) {
             return;
         }
 
         const beside = (name: string): string => path.join(path.dirname(abs(relativePath)), name);
 
-        set.cutOffAt = undefined;
+        set[how] = undefined;
         renameSync(abs(relativePath), beside(`.neore-restore-7-${String(2 * writes + 1)}-1`));
 
         if (ready !== undefined) {
             renameSync(ready, beside(`.neore-restore-7-${String(2 * writes)}-1`));
         }
 
-        throw new Error("the app stopped here");
+        throw how === "cutOffAt" ? new Error("the app stopped here") : new WriteRefused("io");
     };
     const landed = (): void => {
         if (set.crashAfterWrite === writes) {
@@ -282,6 +288,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
             mkdirSync(path.dirname(abs(relativePath)), { recursive: true });
             writeFileSync(abs(relativePath), content);
         },
+        writer,
     };
 };
 

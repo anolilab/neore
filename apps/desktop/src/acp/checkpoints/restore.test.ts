@@ -685,7 +685,7 @@ describe("a restore that does not finish, and undoing one", () => {
         expect(await made.checkpoints.interrupted(made.root)).toEqual([]);
     });
 
-    it("stops a restore at a refusal that can pass, and leaves a row whose folder became a link", async () => {
+    it("stops a restore at a refusal that can pass, and stays open while a link is in the way of the file it was at", async () => {
         const made = world();
 
         made.write("sub/a.txt", "old\n");
@@ -698,10 +698,11 @@ describe("a restore that does not finish, and undoing one", () => {
 
         const [journal] = await made.checkpoints.interrupted(made.root);
 
-        // The folder opens; only the way to the file does not.
+        // The folder opens; only the way to the file does not. The restore was at this file, which may be beside its name: it stays open.
         made.set.refuse = (_step, file) => (file.startsWith("sub") ? "outside_folder" : undefined);
-        expect(await made.checkpoints.finish(made.root, journal?.id ?? "")).toMatchObject({ phrase: "partly_restored", skipped: 1 });
-        expect(await made.checkpoints.interrupted(made.root)).toEqual([]);
+        expect(await made.checkpoints.finish(made.root, journal?.id ?? "")).toBe("stopped");
+        made.set.refuse = undefined;
+        expect(await made.checkpoints.finish(made.root, journal?.id ?? "")).toMatchObject({ phrase: "restored", skipped: 0 });
     });
 
     it("does not finish or undo while a session of the root runs or with the switch off", async () => {

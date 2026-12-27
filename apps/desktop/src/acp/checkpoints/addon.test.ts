@@ -3,7 +3,7 @@
  * then finished or undone. The other tests use a plain-`fs` stand-in for the writer, which cannot show a difference between the two. Skipped where the
  * addon is not built; on Linux in CI it is, so a missing one fails (`move/addon.test.ts` says how it gets there).
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -143,5 +143,67 @@ describe("a restore through the built addon", () => {
         expect(made.read()).toEqual(all(text));
         // What had been made ready for the two stopped files is all that stays.
         expect([...readdirSync(made.folder), ...readdirSync(path.join(made.folder, "sub"))].filter((name) => LEFT.test(name))).toHaveLength(2);
+    });
+
+    // The super-user is stopped by no permission.
+    const isBuiltForAPerson = addon !== undefined && process.getuid?.() !== 0;
+
+    it.runIf(isBuiltForAPerson).each(
+        (["finish", "undo"] as const).flatMap((action) => [
+            [action, "a.txt", "the whole folder cannot be listed", ".", 0o311],
+            [action, "sub/m.txt", "its folder cannot be listed", "sub", 0o311],
+            [action, "sub/m.txt", "its folder cannot be entered", "sub", 0o000],
+            [action, "sub/m.txt", "its folder cannot be written", "sub", 0o555],
+            [action, "sub/m.txt", "a link is in the way", "sub", undefined],
+        ] as const),
+    )("%s: stays open with %s aside while %s", async (action, file, _what, where, mode) => {
+        const made = await makeRestore(addon as Addon);
+        const at = path.join(made.folder, where);
+
+        made.stop.at = file;
+        await expect(made.apply()).rejects.toThrow("the app stopped here");
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+        const id = journal?.id ?? "";
+
+        if (mode === undefined) {
+            renameSync(at, `${at}-moved`);
+            symlinkSync(`${at}-moved`, at);
+        } else {
+            chmodSync(at, mode);
+        }
+
+        try {
+            for (const click of ["finish", "undo"] as const) {
+                // eslint-disable-next-line no-await-in-loop -- one after the other
+                expect(await made.checkpoints[click](made.root, id), click).toBe("stopped");
+            }
+        } finally {
+            if (mode === undefined) {
+                rmSync(at);
+                renameSync(`${at}-moved`, at);
+            } else {
+                chmodSync(at, 0o755);
+            }
+        }
+
+        expect(await made.checkpoints[action](made.root, id)).toMatchObject({ phrase: "restored", skipped: 0 });
+        expect(made.read()).toEqual(all(action === "finish" ? "old" : "new and longer"));
+    });
+
+    it.runIf(isBuiltForAPerson)("is not held up by a link in the way of a file it had not begun", async () => {
+        const made = await makeRestore(addon as Addon);
+        const sub = path.join(made.folder, "sub");
+
+        made.stop.at = "a.txt";
+        await expect(made.apply()).rejects.toThrow("the app stopped here");
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+
+        renameSync(sub, `${sub}-moved`);
+        symlinkSync(`${sub}-moved`, sub);
+
+        expect(await made.checkpoints.finish(made.root, journal?.id ?? "")).toMatchObject({ phrase: "partly_restored", restored: 2, skipped: 1 });
+        expect(readFileSync(path.join(`${sub}-moved`, "m.txt"), "utf8")).toBe("sub/m.txt new and longer\n");
     });
 });

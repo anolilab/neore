@@ -1149,6 +1149,188 @@ fn a_folder_that_may_not_be_changed_is_denied_and_its_file_is_untouched() {
     }
 }
 
+/// Runs `work` with the folder closed to changes from the moment the old file is aside until it could not go back: a fault that passes at
+/// once, so that what the writer deletes after it is really deleted. `None` for the super-user, whom no bits stop.
+fn with_the_folder_closed_after_aside<T>(folder: &Path, work: impl FnOnce() -> T) -> Option<T> {
+    let set = |mode: u32| {
+        let folder = folder.to_path_buf();
+
+        move || fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap()
+    };
+
+    set(0o555)();
+
+    let is_free = fs::write(folder.join("probe"), "").is_ok();
+
+    set(0o755)();
+
+    if is_free {
+        return None;
+    }
+
+    super::unix::HOOKS.with(|hooks| {
+        let mut hooks = hooks.borrow_mut();
+
+        hooks.insert("after_aside", Box::new(set(0o555)));
+        hooks.insert("stranded", Box::new(set(0o755)));
+    });
+
+    let result = work();
+
+    super::unix::HOOKS.with(|hooks| hooks.borrow_mut().clear());
+    set(0o755)();
+
+    Some(result)
+}
+
+#[test]
+fn a_file_that_could_not_go_back_is_told_and_goes_back_later() {
+    let fixture = fixture("stranded");
+    let target = fixture.root.join("f.txt");
+    let write = |expect: &Expect| write_file(&fixture.root, "f.txt", b"restored", false, expect);
+    let link = |expect: &Expect| write_link(&fixture.root, "f.txt", "somewhere", expect);
+    let delete = |expect: &Expect| remove(&fixture.root, "f.txt", expect);
+
+    for (work, is_replaced) in [
+        (&write as &dyn Fn(&Expect) -> _, true),
+        (&link, true),
+        (&delete, false),
+    ] {
+        fs::write(&target, "old").unwrap();
+
+        let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+        let expect = Expect::Is(stamp.clone());
+        let Some(result) = with_the_folder_closed_after_aside(&fixture.root, || work(&expect))
+        else {
+            return;
+        };
+
+        assert_eq!(result, Err(WriteError::Aside));
+        assert_eq!(WriteError::Aside.phrase(), "io");
+        assert!(!target.exists());
+        assert_eq!(
+            put_back_cut_off(&fixture.root, "f.txt", &stamp, is_replaced),
+            Ok(true)
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old");
+
+        for left in asides(&fixture.root) {
+            fs::remove_file(left).unwrap();
+        }
+    }
+}
+
+#[test]
+fn what_another_write_made_ready_is_no_proof() {
+    let (fixture, _, _) = cut_off_replace("cut-pair");
+    let target = fixture.root.join("g.txt");
+
+    fs::write(&target, "old").unwrap();
+
+    let stamp = stat(&fixture.root, "g.txt").unwrap().unwrap();
+    let expect = Expect::Is(stamp.clone());
+
+    // The leftovers of `f.txt` are beside it, of this very process.
+    stopped_at("after_link", || {
+        let _ = write_file(&fixture.root, "g.txt", b"restored", false, &expect);
+    });
+    fs::remove_file(&target).unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "g.txt", &stamp, true),
+        Err(WriteError::Changed)
+    );
+    assert!(!target.exists());
+}
+
+#[test]
+fn only_a_restore_syncs_its_folders() {
+    let fixture = fixture("syncs");
+    let count = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = std::rc::Rc::clone(&count);
+
+    super::unix::HOOKS.with(|hooks| {
+        hooks.borrow_mut().insert(
+            "sync_names",
+            Box::new(move || counted.set(counted.get() + 1)),
+        );
+    });
+    fs::write(fixture.root.join("moved.txt"), "copied").unwrap();
+    remove(&fixture.root, "moved.txt", &Expect::Any).unwrap();
+    assert_eq!(count.get(), 0);
+
+    write_file(&fixture.root, "f.txt", b"new", false, &Expect::Absent).unwrap();
+    assert_eq!(count.get(), 1);
+
+    let expect = Expect::Is(stat(&fixture.root, "f.txt").unwrap().unwrap());
+
+    remove(&fixture.root, "f.txt", &expect).unwrap();
+    super::unix::HOOKS.with(|hooks| hooks.borrow_mut().clear());
+    assert_eq!(count.get(), 2);
+}
+
+#[test]
+fn a_folder_that_may_be_written_but_not_listed_takes_a_restore() {
+    let fixture = fixture("unlisted");
+    let folder = fixture.root.join("sub");
+
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("f.txt"), "old").unwrap();
+
+    let expect = Expect::Is(stat(&fixture.root, "sub/f.txt").unwrap().unwrap());
+
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o311)).unwrap();
+
+    let result = write_file(&fixture.root, "sub/f.txt", b"restored", false, &expect);
+
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        fs::read_to_string(folder.join("f.txt")).unwrap(),
+        "restored"
+    );
+}
+
+#[test]
+fn a_new_folder_in_one_that_may_not_be_written_is_denied() {
+    let fixture = fixture("denied-folder");
+    let folder = fixture.root.join("sub");
+
+    fs::create_dir(&folder).unwrap();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+
+    let is_free = fs::write(folder.join("probe"), "").is_ok();
+    let result = write_file(&fixture.root, "sub/new/f.txt", b"x", false, &Expect::Absent);
+
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+
+    if !is_free {
+        assert_eq!(result, Err(WriteError::Denied));
+    }
+}
+
+#[test]
+fn an_error_that_can_pass_is_not_taken_for_an_answer_about_the_path() {
+    let of = std::io::Error::from_raw_os_error;
+
+    for code in [libc::ELOOP, libc::ENOTDIR, libc::EACCES] {
+        assert_eq!(super::unix::way_fault(&of(code)), WriteError::Outside);
+    }
+
+    for code in [libc::EMFILE, libc::ENFILE, libc::EIO, libc::ETIMEDOUT] {
+        assert_eq!(super::unix::way_fault(&of(code)), WriteError::Io);
+    }
+
+    for code in [libc::EIO, libc::ENOSPC, libc::EDQUOT] {
+        assert!(super::unix::is_lost(&of(code)));
+    }
+
+    // A file system that cannot sync a folder must not stop every restore in it.
+    for code in [libc::EINVAL, libc::ENOTSUP, libc::EBADF] {
+        assert!(!super::unix::is_lost(&of(code)));
+    }
+}
+
 /// `cargo test --lib -- --ignored --nocapture what_a_restore_of_1000_files_costs`
 #[test]
 #[ignore = "a measurement, not a check"]
