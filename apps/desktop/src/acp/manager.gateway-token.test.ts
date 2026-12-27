@@ -533,15 +533,22 @@ describe("the pairing is going (an unpair, or a pairing to another account)", ()
 
         let answered = false;
 
+        const backend = Promise.withResolvers<void>();
+
         rigged.revoke.mockImplementation(async () => {
-            await new Promise<void>((resolve) => {
-                setTimeout(resolve, 50);
-            });
+            await backend.promise;
             answered = true;
 
             return true;
         });
-        await rigged.manager.endGatewaySessions();
+
+        const ending = rigged.manager.endGatewaySessions();
+
+        await vi.waitFor(() => expect(rigged.revoke).toHaveBeenCalled());
+        expect(answered).toBe(false);
+
+        backend.resolve();
+        await ending;
         expect(answered).toBe(true);
     });
 });

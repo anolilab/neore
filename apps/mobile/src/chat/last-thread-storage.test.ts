@@ -103,11 +103,10 @@ describe("last thread storage", () => {
 
     it("does not reopen a chat whose sign-out delete is still running when the account signs in again", async () => {
         const values = new Map<string, string>();
+        const deleting = Promise.withResolvers<void>();
         const lastThread = signedIn({
             deleteItem: async (key) => {
-                await new Promise((resolve) => {
-                    setTimeout(resolve, 20);
-                });
+                await deleting.promise;
                 values.delete(key);
             },
             getItem: async (key) => values.get(key) ?? null,
@@ -122,7 +121,11 @@ describe("last thread storage", () => {
 
         lastThread.bindOwner("u-1");
 
-        await expect(lastThread.lastChatToReopen("u-1")).resolves.toBeUndefined();
+        // The read starts while the delete is still running, and gives nothing once it ends.
+        const reading = lastThread.lastChatToReopen("u-1");
+
+        deleting.resolve();
+        await expect(reading).resolves.toBeUndefined();
         await clearing;
     });
 
