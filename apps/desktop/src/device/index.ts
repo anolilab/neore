@@ -1366,7 +1366,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** Words added to a running turn (`AcpManager.steerRemote`), run apart from the call: the agent's answer can wait for a tool, and the call's own time is shorter. A failure is only logged. */
     const steerInBackground = (manager: Pick<AcpManager, "steerRemote">, sessionId: string, text: string, turnId: string): void => {
-        (async () => {
+        void (async () => {
             try {
                 await manager.steerRemote(sessionId, text, turnId);
             } catch (error) {
