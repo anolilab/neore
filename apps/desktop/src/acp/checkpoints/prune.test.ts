@@ -1,10 +1,11 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { git, trackedWorlds } from "../testing/checkpoint-world";
-import { pruneStore } from "./prune";
+import { fitting, storeBytes } from "./prune";
 import { CheckpointStore } from "./store";
 
 const world = trackedWorlds();
@@ -15,12 +16,13 @@ const turn = async (made: ReturnType<typeof world>, name: string, change: () => 
 
     change();
     await made.checkpoints.afterTurn(made.root, name);
+    await made.checkpoints.idle();
 
     return event.id;
 };
 
-const storeOf = async (made: ReturnType<typeof world>): Promise<CheckpointStore> =>
-    await CheckpointStore.open({ dataDirectory: made.dataDirectory, env: process.env, rootId: "f1", shared: made.shared });
+const storeOf = async (made: ReturnType<typeof world>, rootId = "f1"): Promise<CheckpointStore> =>
+    await CheckpointStore.open({ dataDirectory: made.dataDirectory, env: process.env, rootId, shared: made.shared });
 
 const references = (store: CheckpointStore): string => git(store.gitDir, "for-each-ref", "--format=%(refname)", "refs/neore/");
 
@@ -59,21 +61,30 @@ describe("what a prune leaves for a restore that is not finished", () => {
         expect(kept.map((record) => record.id)).toContain(first);
     });
 
-    it("does not drop a checkpoint from the index when its ref cannot be removed", async () => {
+    // A folder that cannot be written is not one a ref can be removed from: root can write anywhere, so there is nothing to refuse.
+    it.skipIf(process.getuid?.() === 0)("does not drop a checkpoint from the index when its ref cannot be removed", async () => {
         let at = Date.now();
-        const made = world({ clock: () => at });
+        // A store named by hex ids, which is what a look at every store goes through.
+        const made = world({ clock: () => at, root: { folderId: "0123456789abcdef" } });
 
         made.write("a.txt", "v0\n");
 
         const old = await turn(made, "t1", () => made.write("a.txt", "v1\n"));
-        const store = await storeOf(made);
+        const store = await storeOf(made, "0123456789abcdef");
+        // Git cannot remove a ref from a folder that cannot be written. (A lock of git beside the ref would not do: it is cleared before a prune.)
+        const referencesFolder = path.join(store.gitDir, "refs", "neore");
 
-        // A lock beside the ref: git cannot remove it.
-        mkdirSync(path.join(store.gitDir, "refs", "neore"), { recursive: true });
-        writeFileSync(path.join(store.gitDir, "refs", "neore", `${old}-before.lock`), "");
+        chmodSync(referencesFolder, 0o500);
 
-        at += 31 * DAY;
-        await turn(made, "t2", () => made.write("b.txt", "new\n"));
+        try {
+            // The look at every store drops what is too old: the ref cannot go, so the record stays.
+            at += 31 * DAY;
+            made.checkpoints.start();
+            await made.checkpoints.idle();
+            made.checkpoints.stop();
+        } finally {
+            chmodSync(referencesFolder, 0o700);
+        }
 
         const left = await made.checkpoints.list(made.root);
 
@@ -81,17 +92,35 @@ describe("what a prune leaves for a restore that is not finished", () => {
         expect(references(store)).toContain(`refs/neore/${old}-before`);
     });
 
-    it("says so when what is kept is over the size limit and nothing older is left to drop", async () => {
+    it("works out which of the newest checkpoints fit before any goes, and lets the newest stay whatever its size", async () => {
         const made = world();
 
-        made.write("a.txt", "v0\n");
-        await turn(made, "t1", () => made.write("a.txt", "v1\n"));
+        for (const name of ["t1", "t2", "t3", "t4"]) {
+            // eslint-disable-next-line no-await-in-loop -- turns come one after the other
+            await turn(made, name, () => made.write("a.bin", randomBytes(100_000)));
+        }
 
         const store = await storeOf(made);
+        const plain = store.gitFor(undefined);
         const records = await made.checkpoints.list(made.root);
-        const pruned = await pruneStore(store, store.gitFor(undefined), records, Date.now(), { bytes: 1, checkpoints: 100, ms: 30 * DAY });
+        const names = async (bytes: number, from = records): Promise<string[] | undefined> => {
+            const kept = await fitting(store, plain, from, bytes);
 
-        expect(pruned.overBudget).toBe(true);
-        expect(pruned.kept).toHaveLength(1);
+            return kept?.map((record) => record.turnId);
+        };
+
+        // Each turn starts from the state the last one left, so two checkpoints hold three states.
+        expect(await names(320_000)).toEqual(["t3", "t4"]);
+        expect(await names(1)).toEqual(["t4"]);
+        expect(await names(1, records.slice(3))).toBeUndefined();
+        expect(references(store).trim().split("\n")).toHaveLength(8);
+    });
+});
+
+describe("the size of a store", () => {
+    it("counts the objects and the packs, and not the garbage that a repack does not remove", async () => {
+        const said = ["count: 3", "size: 10", "in-pack: 4", "packs: 1", "size-pack: 20", "prune-packable: 0", "garbage: 2", "size-garbage: 5000"].join("\n");
+
+        expect(await storeBytes(async () => Buffer.from(said))).toBe(30 * 1024);
     });
 });

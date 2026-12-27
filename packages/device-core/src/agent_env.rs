@@ -112,10 +112,79 @@ pub fn built_env(vars: impl Iterator<Item = (String, String)>) -> BTreeMap<Strin
     .collect()
 }
 
+/// The variables that say which characters a program reads and writes, strongest first. An empty one says nothing.
+const LOCALE_NAMES: &[&str] = &["LC_ALL", "LC_CTYPE", "LANG"];
+
+/// The character set an agent gets on a Mac when nothing says one. `en_US.UTF-8` is on every Mac, and `LC_CTYPE` alone
+/// leaves the language of messages and the formats of numbers and dates as they were.
+pub const MAC_CTYPE: &str = "en_US.UTF-8";
+
+/// An app started from the Dock has no locale, and a program in the C locale takes every letter beyond ASCII for
+/// unknown bytes. On a Mac (`mac`, a parameter so the rule is tested everywhere), `LC_CTYPE` is set when none of
+/// [`LOCALE_NAMES`] is; a locale the app or the person set stays as it is. Called on the finished environment, after the
+/// person's variables, by the machine the agent runs on: never on the variables a desktop sends to a server.
+pub fn default_ctype(env: &mut BTreeMap<String, String>, mac: bool) {
+    let unset = LOCALE_NAMES
+        .iter()
+        .all(|name| env.get(*name).is_none_or(|value| value.is_empty()));
+
+    if mac && unset {
+        env.insert("LC_CTYPE".to_owned(), MAC_CTYPE.to_owned());
+    }
+}
+
 /// The app's own environment as text. A variable whose name or value is not UTF-8 is skipped: `env::vars`
 /// panics on one, and a panic here would take the Electron main process down with it.
 pub fn app_vars(
     vars: impl Iterator<Item = (OsString, OsString)>,
 ) -> impl Iterator<Item = (String, String)> {
     vars.filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn a_mac_without_a_locale_gets_a_utf8_character_set_and_nothing_else() {
+        let mut none = env(&[("PATH", "/usr/bin")]);
+
+        default_ctype(&mut none, true);
+        assert_eq!(none, env(&[("PATH", "/usr/bin"), ("LC_CTYPE", MAC_CTYPE)]));
+
+        // An empty variable says nothing.
+        let mut empty = env(&[("LANG", ""), ("LC_ALL", "")]);
+
+        default_ctype(&mut empty, true);
+        assert_eq!(empty.get("LC_CTYPE").map(String::as_str), Some(MAC_CTYPE));
+        assert_eq!(empty.get("LANG").map(String::as_str), Some(""));
+    }
+
+    #[test]
+    fn a_locale_that_is_set_stays_and_other_systems_are_left_alone() {
+        for (name, value) in [("LC_ALL", "C"), ("LC_CTYPE", "C"), ("LANG", "de_DE.UTF-8")] {
+            let mut set = env(&[(name, value)]);
+
+            default_ctype(&mut set, true);
+            assert_eq!(set, env(&[(name, value)]), "{name} was overridden");
+        }
+
+        // Another LC_ variable says nothing about the character set.
+        let mut other = env(&[("LC_TIME", "de_DE.UTF-8")]);
+
+        default_ctype(&mut other, true);
+        assert_eq!(other.get("LC_CTYPE").map(String::as_str), Some(MAC_CTYPE));
+
+        let mut linux = env(&[]);
+
+        default_ctype(&mut linux, false);
+        assert!(linux.is_empty());
+    }
 }
