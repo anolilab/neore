@@ -32,10 +32,7 @@
     },
     "date-now-in-transaction": {
         "backend/lunora/acp/functions.ts": 1,
-        "backend/lunora/acp/gateway-token-eligibility.ts": 1,
-        "backend/lunora/acp/gateway-token.ts": 8,
         "backend/lunora/acp/gdpr.ts": 1,
-        "backend/lunora/acp/preview.ts": 5,
         "backend/lunora/acp/switch.ts": 2,
         "backend/lunora/agent/thread-lock.ts": 2,
         "backend/lunora/agent/thread-search.ts": 2,
