@@ -22,12 +22,12 @@ import { resolveToolPermission, toolPermissionKey } from "../chat/lib/tool-permi
 import { explainPullRequestOutcome } from "../chat/tools/pull-request";
 import { fingerprint } from "../lib/fingerprint";
 import { MAX_LENGTH } from "../lib/validators";
-import { agentDependenciesFor, readFailingChecksForAgent, readPullRequestForAgent } from "../source-control/pr-agent-host";
+import { agentReadDependenciesFor, readFailingChecksForAgent, readPullRequestForAgent } from "../source-control/pr-agent-host";
 import type { WantedPullRequest } from "../source-control/pr-agent-host";
 import { NEORE_TOOLS_SERVER_ID, NEORE_TOOLS_SERVER_NAME } from "./lib/own-tools-key";
-import { MAX_LISTED_CHATS, MAX_READ_MESSAGES } from "./own-tools-reads";
+import { CHAT_TITLE_MAX_CHARS, clip, MAX_LISTED_CHATS, MAX_READ_MESSAGES, MESSAGE_MAX_CHARS } from "./own-tools-reads";
 
-type ShardContext = Parameters<typeof agentDependenciesFor>[0];
+type ShardContext = Parameters<typeof agentReadDependenciesFor>[0];
 
 const DEFAULT_LIST = 20;
 const DEFAULT_READ = 20;
@@ -202,6 +202,9 @@ const readAccess = async (ctx: ShardContext, userId: string, threadId: string | 
     };
 };
 
+/** The person's terms masked first, then the text cut to its limit: the reads hand over a little more for this. */
+const masked = (mask: SensitiveTermMask | undefined, text: string, max: number): string => clip(mask ? mask.mask(text) : text, max);
+
 const listChats = async (ctx: ShardContext, scope: CallScope, input: Record<string, unknown>): Promise<OwnAnswer> => {
     const cursor = optionalText(input.cursor, 1, MAX_LENGTH.cursor);
     const limit = optionalCount(input.limit, MAX_LISTED_CHATS);
@@ -231,7 +234,12 @@ const listChats = async (ctx: ShardContext, scope: CallScope, input: Record<stri
 
     const mask = await scope.mask();
 
-    return ran({ ...listed, chats: listed.chats.map((chat) => (mask ? { ...chat, title: mask.mask(chat.title) } : chat)) });
+    return ran({
+        ...listed,
+        chats: listed.chats.map((chat) => {
+            return { ...chat, title: masked(mask, chat.title, CHAT_TITLE_MAX_CHARS) };
+        }),
+    });
 };
 
 const readChat = async (ctx: ShardContext, scope: CallScope, input: Record<string, unknown>): Promise<OwnAnswer> => {
@@ -256,16 +264,12 @@ const readChat = async (ctx: ShardContext, scope: CallScope, input: Record<strin
 
     const mask = await scope.mask();
 
-    if (mask === undefined) {
-        return ran(chat);
-    }
-
     return ran({
         ...chat,
         messages: chat.messages.map((message) => {
-            return { ...message, text: mask.mask(message.text) };
+            return { ...message, text: masked(mask, message.text, MESSAGE_MAX_CHARS) };
         }),
-        title: mask.mask(chat.title),
+        title: masked(mask, chat.title, CHAT_TITLE_MAX_CHARS),
     });
 };
 
@@ -278,7 +282,7 @@ const readPullRequest = async (ctx: ShardContext, scope: CallScope, input: Recor
         return badInput('repository must be "owner/name" and number a pull request number.');
     }
 
-    const dependencies = agentDependenciesFor(ctx, scope.userId, scope.threadId);
+    const dependencies = agentReadDependenciesFor(ctx, scope.userId, scope.threadId);
     const outcome = failing
         ? await readFailingChecksForAgent(dependencies, wanted)
         : await readPullRequestForAgent(dependencies, wanted, { ...(conversation && { conversation }), ...(review && { review }) });

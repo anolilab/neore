@@ -240,10 +240,11 @@ describe("which chats an agent reads", () => {
         const deleting = await chat({ deletingAt: 1 });
         const otherSpace = await chat({ organizationId: state.orgId });
         const publicChat = await chat({ isPublic: true });
+        const movedOut = await chat({ organizationId: "", title: "Moved out of a team" });
 
         const ids = await listedIds(device);
 
-        expect(ids).toEqual(expect.arrayContaining([mine, threadId]));
+        expect(ids).toEqual(expect.arrayContaining([mine, threadId, movedOut]));
 
         for (const hidden of [strangers, shared, group, locked, temporary, deleting, otherSpace, publicChat]) {
             expect(ids).not.toContain(hidden);
@@ -282,18 +283,52 @@ describe("which chats an agent reads", () => {
         }
     });
 
-    it("returns only the owner's rows of a chat that was shared once", async () => {
+    it("returns only the owner's own turns of a chat that was shared once", async () => {
         const { device } = await ready();
         const once = await chat({ title: "Once shared" });
 
         await say(once, 0, "user", "My question");
-        await say(once, 1, "user", "A teammate's words", state.other);
-        await say(once, 2, "assistant", "A reply stored with the teammate's terms", state.owner, { maskOwner: state.other });
-        await say(once, 3, "assistant", "My answer");
+        await say(once, 1, "assistant", "My answer");
+        await say(once, 2, "user", "A teammate's words", state.other);
+        await say(once, 3, "assistant", "A reply stored with the teammate's terms", state.owner, { maskOwner: state.other });
+        // A continuation after an approval is saved under the owner, whoever's turn it continues.
+        await say(once, 4, "assistant", "A reply to the teammate saved under the owner");
+        await say(once, 5, "user", "My next question");
+        await say(once, 6, "assistant", "My next answer");
 
         const read = output(await call(device, "read_chat", { chatId: once }));
 
-        expect((read.messages as Row[]).map((message) => message.text)).toEqual(["My question", "My answer"]);
+        expect((read.messages as Row[]).map((message) => message.text)).toEqual(["My question", "My answer", "My next question", "My next answer"]);
+    });
+
+    it("leaves out a reply whose prompt lies before the rows it read", async () => {
+        const { device } = await ready();
+        const once = await chat({ title: "Once shared" });
+
+        await say(once, 0, "user", "A teammate's words", state.other);
+
+        for (const order of [1, 2, 3]) {
+            await say(once, order, "assistant", `A reply to the teammate saved under the owner ${String(order)}`);
+        }
+
+        const read = output(await call(device, "read_chat", { chatId: once, limit: 1 }));
+
+        expect(read).toMatchObject({ messages: [], more: true });
+    });
+
+    it("never lists or reads a sub-agent's or a worker's chat", async () => {
+        const { device } = await ready();
+
+        for (const tags of [["sub-agent"], ["worker"]]) {
+            const child = await chat({ tags, title: "A brief" });
+
+            await say(child, 0, "user", "A brief the lead's model wrote");
+
+            const read = await call(device, "read_chat", { chatId: child });
+
+            expect(await listedIds(device)).not.toContain(child);
+            expect(read.json.result).toMatchObject({ isError: true, structuredContent: { status: "not_found" } });
+        }
     });
 
     it("reads nothing from a worker's chat or from an agent's chat that is shared", async () => {
@@ -316,15 +351,22 @@ describe("which chats an agent reads", () => {
     it("masks the person's sensitive terms in titles and messages", async () => {
         const { device } = await ready();
         const mine = await chat({ title: "Project Bluebird plan" });
+        // A term across the point where text is cut is masked whole, never left with its start showing.
+        const long = await chat({ title: `${"t".repeat(195)} Bluebird` });
 
         await say(mine, 0, "user", "Ship Bluebird on Friday");
+        await say(long, 0, "user", `${"x".repeat(3995)} Bluebird`);
         const { setSensitiveTerms } = await import("../chat/sensitive-terms-store");
 
         await as(state.owner).mutation(setSensitiveTerms as never, { terms: ["Bluebird"] } as never);
 
-        const answers = JSON.stringify([await call(device, "list_chats"), await call(device, "read_chat", { chatId: mine })]);
+        const answers = JSON.stringify([
+            await call(device, "list_chats"),
+            await call(device, "read_chat", { chatId: mine }),
+            await call(device, "read_chat", { chatId: long }),
+        ]);
 
-        expect(answers).not.toContain("Bluebird");
+        expect(answers).not.toContain("Blue");
         expect(answers).toContain("Ship ");
     });
 

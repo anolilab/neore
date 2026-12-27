@@ -3,8 +3,9 @@
  * VERIFIED device's owner, from the chat the agent's session belongs to, and a chat is readable only when all of these hold:
  *
  * - it is the owner's and nobody else's text can be in it (`isDeviceEligibleThread`: not shared with a person or an organization,
- *   not public, not a group chat, not a messenger conversation). A chat shared once still holds the rows others wrote then: a read
- *   returns only the owner's own rows;
+ *   not public, not a group chat, not a messenger conversation), and it is not a sub-agent's or worker's chat, whose brief the lead's
+ *   model wrote, maybe from a teammate's words. A chat shared once still holds the turns others began then: a read returns only the
+ *   owner's own prompts and the replies to them;
  * - it is not locked, temporary, or being deleted;
  * - it is in the same space as the agent's chat (the same organization, or both personal);
  * - the computer's project scope admits it, as it would a device tool in that chat.
@@ -18,6 +19,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { readActivePathBounded } from "../agent/active-path";
+import { MAX_SENSITIVE_TERM_LENGTH } from "../chat/lib/sensitive-terms";
 import { isChildRunThread } from "../chat/lib/typed-chat-kind";
 import { loadEligibleThread } from "../devices/internal";
 import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
@@ -34,7 +36,10 @@ export const MAX_READ_MESSAGES = 50;
 export const MESSAGE_MAX_CHARS = 4000;
 export const READ_BUDGET_CHARS = 60_000;
 
-const CHAT_TITLE_MAX_CHARS = 200;
+export const CHAT_TITLE_MAX_CHARS = 200;
+
+/** Text is cut this much later here and to its limit only once the person's terms are masked, so no term is cut in half before. */
+const MASK_MARGIN = MAX_SENSITIVE_TERM_LENGTH;
 
 type Reader = Pick<QueryCtx, "db">;
 
@@ -65,7 +70,7 @@ const readableChat = async (ctx: Reader, userId: string, scope: AgentScope, chat
     const threadId = ctx.db.normalizeId("threads", chatId);
     const thread = threadId === null ? null : await loadEligibleThread(ctx, threadId, userId);
 
-    if (thread === null || isThreadLocked(thread) || thread.isTemporary === true || thread.deletingAt !== undefined) {
+    if (thread === null || isThreadLocked(thread) || isChildRunThread(thread) || thread.isTemporary === true || thread.deletingAt !== undefined) {
         return null;
     }
 
@@ -79,7 +84,9 @@ const readableChat = async (ctx: Reader, userId: string, scope: AgentScope, chat
     return isDeviceInScope(scope.device, project) ? thread : null;
 };
 
-const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
+export const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+const titleOf = (thread: Doc<"threads">): string => clip(thread.title?.trim() || "Untitled", CHAT_TITLE_MAX_CHARS + MASK_MARGIN);
 
 const vScopeArgs = {
     agentThreadId: v.string().max(MAX_LENGTH.id),
@@ -108,13 +115,16 @@ export const listChatsForAgent = internalQuery
             return { chats: [], nextCursor: null };
         }
 
-        // The agent's space as `readableChat` judges it: an organization's chats, or the personal ones (an unset column).
+        // The agent's space as `readableChat` judges it: an organization's chats, or the personal ones (unset, or `""` once moved out).
         const organizationId = scope.agentThread.organizationId || null;
         const page = await ctx.db.threads.findMany({
             cursor: args.cursor,
             limit: args.limit,
-            orderBy: [{ organizationId: "desc" }, { _creationTime: "desc" }],
-            where: { organizationId: organizationId === null ? { isNull: true } : organizationId, userId: args.userId },
+            orderBy: [{ _creationTime: "desc" }],
+            where:
+                organizationId === null
+                    ? { OR: [{ organizationId: { isNull: true } }, { organizationId: "" }], userId: args.userId }
+                    : { organizationId, userId: args.userId },
         });
         const chats = await Promise.all(page.page.map(async (row) => await readableChat(ctx, args.userId, scope, row._id as string)));
 
@@ -126,7 +136,7 @@ export const listChatsForAgent = internalQuery
                           {
                               id: thread._id as string,
                               runsOnComputer: thread.runner === "host",
-                              title: clip(thread.title?.trim() || "Untitled", CHAT_TITLE_MAX_CHARS),
+                              title: titleOf(thread),
                               updatedAt: thread.updatedAt ?? null,
                           },
                       ],
@@ -151,23 +161,36 @@ export const readChatForAgent = internalQuery
 
         // Rows without words of their own (tool steps, dividers) are skipped, so a few more are read than are returned.
         const { complete, rows } = await readActivePathBounded(ctx, thread._id as Id<"threads">, thread.activeLeafMessageId, args.limit * 3);
+        const othersRow = (row: (typeof rows)[number]): boolean =>
+            (row.userId !== undefined && row.userId !== args.userId) || (row.maskOwner !== undefined && row.maskOwner !== args.userId);
+        // Whose turn each row is in, from the prompt before it: a reply to a teammate's prompt in a chat shared once is saved under the
+        // owner (a continuation after an approval is), and carries their words. A reply whose prompt lies before the rows read is left out.
+        let promptIsOwners: boolean | undefined;
+        const ownersTurn = rows
+            .toReversed()
+            .map((row) => {
+                if ((row.message as { role?: string } | undefined)?.role === "user") {
+                    promptIsOwners = !othersRow(row);
+                }
+
+                return promptIsOwners === true && !othersRow(row);
+            })
+            .toReversed();
+
         const messages: { at: number; role: "assistant" | "user"; text: string }[] = [];
         let used = 0;
         let more = !complete || rows.length > args.limit * 3;
 
-        for (const row of rows) {
+        for (const [index, row] of rows.entries()) {
             const role = (row.message as { role?: string } | undefined)?.role;
             const text = row.text?.trim();
 
-            // Only saved rows, and only the owner's: a reply still being written or one that failed is not what was said, and a row
-            // someone else wrote while the chat was shared (or one masked with another's terms) is theirs.
-            const othersRow = (row.userId !== undefined && row.userId !== args.userId) || (row.maskOwner !== undefined && row.maskOwner !== args.userId);
-
-            if ((role !== "user" && role !== "assistant") || !text || row.status !== "success" || othersRow) {
+            // Only saved rows of the owner's own turns: a reply still being written or one that failed is not what was said.
+            if ((role !== "user" && role !== "assistant") || !text || row.status !== "success" || !ownersTurn[index]) {
                 continue;
             }
 
-            const shown = clip(text, MESSAGE_MAX_CHARS);
+            const shown = clip(text, MESSAGE_MAX_CHARS + MASK_MARGIN);
 
             if (messages.length >= args.limit || (messages.length > 0 && used + shown.length > READ_BUDGET_CHARS)) {
                 more = true;
@@ -183,6 +206,6 @@ export const readChatForAgent = internalQuery
             messages: messages.toReversed(),
             more,
             runsOnComputer: thread.runner === "host",
-            title: clip(thread.title?.trim() || "Untitled", CHAT_TITLE_MAX_CHARS),
+            title: titleOf(thread),
         };
     });

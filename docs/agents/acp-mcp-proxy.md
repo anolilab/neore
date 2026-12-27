@@ -59,9 +59,13 @@ server nor a connected app can produce), answered by the backend alone: no outsi
   owner's decisions in the private plan for agents on a computer: do not add one here without them.
 - **Which chats** (`acp/own-tools-reads.ts`): for the VERIFIED device's owner only, from the session's chat, which must be the owner's
   alone and not a sub-agent's or worker's (its report reaches a lead chat that may be shared later). A chat is readable when it is the
-  owner's and nobody else's text is in it (`isDeviceEligibleThread`), not locked, temporary or being deleted, in the same space as the
-  agent's chat, and in the computer's project scope; anything else reads as missing. A read returns only the owner's own rows: a chat
-  shared once keeps what others wrote then. Titles and messages are masked with the person's sensitive terms, as for a model.
+  owner's and nobody else's text is in it (`isDeviceEligibleThread`), not a sub-agent's or worker's (the lead's model wrote its brief), not
+  locked, temporary or being deleted, in the same space as the agent's chat (a personal one is unset or `""`), and in the computer's project
+  scope; anything else reads as missing. A read returns only the owner's own turns: a chat shared once keeps the turns others began, and a
+  reply is judged by the prompt before it, since a continuation after an approval is saved under the owner; a reply whose prompt lies
+  before the rows read is left out. Titles and messages are masked with the person's sensitive terms, as for a model, before they are cut.
+  `read_chat` returns assistant replies too, under List Chats' Ask and Off, unlike `searchPastChats` (typed words only, off with memory).
+  The PR reads get `agentReadDependenciesFor`, which has no `setWatch`.
 - **Every tool is a `call`**, so the nonce and the refusal of a turn an admin began apply; a session the backend does not know yet calls
   nothing. The person's Ask and Off for the matching cloud tool (`builtin:readPullRequest`, `builtin:readFailingChecks`, and the
   sidebar's `builtin:listChats` for both chat tools) and the organization's cap hold; `full` lifts nothing.
