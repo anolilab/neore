@@ -25,6 +25,7 @@ import {
     appendChildEvent,
     appendToTranscript,
     buildHostReply,
+    changesCountText,
     changesText,
     emptyTranscript,
     hasNoAnswer,
@@ -216,9 +217,16 @@ interface HostTurnEnd {
     usageLimit?: HostUsageLimit;
 }
 
+/** What a failed run carries beside its short `error`: the agent's words, then the changed files by name. `finishRun` cuts it at the result cap, not at the error's. */
+const partialResult = (text: string, changes: HostChanges | undefined): { result?: string } => {
+    const result = [text.trim(), changesText(changes)].filter(Boolean).join("\n\n");
+
+    return result === "" ? {} : { result };
+};
+
 /**
  * What a worker run is told when its host turn ends: the agent's words on success, the reason on a failure. A refusal is a failure, also after a few
- * words: the reason and the changed files are the short `error`, and the words ride in `result`, so a long text is not cut with it. A turn that ended
+ * words: the reason and the count of changed files are the short `error`, and the words and the files by name ride in `result`, so neither is cut with it. A turn that ended
  * without an answer (the chat's own rule, `hasNoAnswer`) is told as that, with the files it changed: the lead is never given an empty result.
  */
 const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: string, noAnswer: boolean): SubAgentOutcome => {
@@ -226,7 +234,7 @@ const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: st
 
     if (reason === "finished") {
         if (stopped !== undefined) {
-            return { error: [stopped, changesText(changes)].filter(Boolean).join(" "), kind: "failed", ...(text.trim() !== "" && { result: text.trim() }) };
+            return { error: [stopped, changesCountText(changes)].filter(Boolean).join(" "), kind: "failed", ...partialResult(text, changes) };
         }
 
         if (text.trim() !== "") {
@@ -249,7 +257,12 @@ const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: st
         timeout: "The agent stopped reporting and the turn timed out.",
     };
 
-    return { error: failures[reason] ?? (error?.trim() || stopped || "The agent stopped with an error."), kind: "failed" };
+    return {
+        error: failures[reason] ?? (error?.trim() || stopped || "The agent stopped with an error."),
+        kind: "failed",
+        // A limit the computer reported (`failed` with a stop word) leaves what the agent had written: the lead gets it beside the short reason.
+        ...(reason === "failed" && stop !== undefined && partialResult(text, changes)),
+    };
 };
 
 /**

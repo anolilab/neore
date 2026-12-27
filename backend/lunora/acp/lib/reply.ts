@@ -97,6 +97,15 @@ export const hostResultText = (transcript: HostTranscript, saved: boolean): stri
 /** Changed files a worker's lead is told by name: the rest are counted, and all of them are on the reply in the worker's thread. */
 const MAX_NAMED_CHANGES = 20;
 
+/** How many files a turn changed, in one short sentence: no path, so it can ride in a field that is cut. */
+export const changesCountText = (changes: HostChanges | undefined): string => {
+    if (changes === undefined || changes.files.length === 0) {
+        return "";
+    }
+
+    return `It changed ${changes.files.length === 1 ? "a file" : `${String(changes.files.length)} files`}.`;
+};
+
 /** What a worker's lead is told a turn did to the folder, for a turn whose own words do not say it. */
 export const changesText = (changes: HostChanges | undefined): string => {
     if (changes === undefined || changes.files.length === 0) {

@@ -666,10 +666,53 @@ describe("the end of a host turn", () => {
 
         expect(status).toBe("failed");
         expect(error).toContain("declined");
-        expect(error).toContain("`src/kept.ts`");
+        expect(error).toContain("It changed a file.");
         expect(error.length).toBeLessThan(1000);
-        expect(result).toBe(longText);
+        expect(result).toBe(`${longText}\n\nIt changed a file: \`src/kept.ts\`.`);
         expect((await leadMessages()).join(",")).toContain("END-OF-ANSWER");
+    });
+
+    it("keeps the error short and gives the lead every changed file by name when an agent with many long paths refuses", async () => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+        const files = Array.from({ length: 22 }, (_, index) => {
+            return { added: 1, path: `${"deep/".repeat(12)}file-${String(index + 1)}.ts`, removed: 0 };
+        });
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "text", text: "I will not go on." },
+            { kind: "turn_end", reason: "finished", stop: "refusal", summary: { files } },
+        ]);
+
+        const { error, result, status } = await runRow(receipt.runId);
+
+        expect(status).toBe("failed");
+        expect(error).toBe("The agent declined to go on with this message. It changed 22 files.");
+        expect(result).toContain("I will not go on.");
+        expect(result).toContain("file-20.ts` and 2 more.");
+        expect((await leadMessages()).join(",")).toContain("and 2 more");
+    });
+
+    it.each(["max_tokens", "max_turn_requests"])("gives the lead the partial answer and the files when the turn fails at its %s limit", async (stop) => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "text", text: "Half of the answer." },
+            { error: "limit reached", kind: "turn_end", reason: "failed", stop, summary: { files: [{ added: 1, path: "src/file-1.ts", removed: 0 }] } },
+        ]);
+
+        const { error, result, status } = await runRow(receipt.runId);
+
+        expect(status).toBe("failed");
+        expect(error).toBe("limit reached");
+        expect(result).toContain("Half of the answer.");
+        expect(result).toContain("`src/file-1.ts`");
+        expect((await leadMessages()).join(",")).toContain("Half of the answer.");
     });
 
     it("counts a turn of the agent's own sub-agents as an answer, not as an end without one", async () => {
