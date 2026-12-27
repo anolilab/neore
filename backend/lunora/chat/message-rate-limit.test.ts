@@ -1,6 +1,6 @@
 /** The daily limits as the Usage page shows them: what is used, of how much, and when it comes back. */
 import { lunoraTest } from "@lunora/testing";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createRatelimit, DAY } from "../lib/rate-limiter";
 import schema from "../schema";
@@ -18,18 +18,25 @@ const setup = async (user: object) => {
     };
 };
 
+afterEach(() => {
+    vi.useRealTimers();
+});
+
 describe("getMessageRateLimit", () => {
     it("says when a used limit resets, and names no time for one not used yet", async () => {
+        const now = Date.UTC(2026, 11, 1, 12, 0, 0);
+
+        vi.useFakeTimers({ now, toFake: ["Date"] });
+
         const { charge, read } = await setup({});
-        const before = Date.now();
 
         await charge("chat/dailyText:free", 3);
 
-        const { image, text } = await read(Date.now());
+        const { image, text } = await read(now);
 
         expect(text).toMatchObject({ capacity: 20, remaining: 17 });
-        expect(text.resetsAt).toBeGreaterThanOrEqual(before);
-        expect(text.resetsAt).toBeLessThanOrEqual(Date.now() + DAY);
+        // The daily window ends at the next UTC midnight.
+        expect(text.resetsAt).toBe(Date.UTC(2026, 11, 2));
         expect(image).toStrictEqual({ capacity: 5, remaining: 5 });
     });
 
