@@ -15,7 +15,7 @@ import { editableTextOf, splitAttachedParts } from "@neore/backend/attached-part
 import type { Id } from "@neore/backend/dataModel";
 import { VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
 import { isVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
-import { MAX_HOST_PROMPT_CHARS } from "@neore/client-runtime";
+import { draftFromSent, MAX_HOST_PROMPT_CHARS, parseDiffComments } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Separator } from "@neore/ui/components/separator";
 import { useMutation } from "@tanstack/react-query";
@@ -28,7 +28,6 @@ import { useChatActions, useChatMessages, useChatThread } from "@/features/chat/
 import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
-import { draftFromSent, parseDiffComments } from "@/features/chat/host/parse-diff-comments";
 import useHostEdit from "@/features/chat/host/use-host-edit";
 import type { UIMessage } from "@/lib/agent";
 import { useCRPC } from "@/lib/lunora/crpc";

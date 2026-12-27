@@ -1,6 +1,5 @@
-import type { DiffComment } from "@/features/chat/host/diff-comments";
-import { composeDiffComments, parsePatchFiles, rangeOf } from "@/features/chat/host/diff-comments";
-
+import type { DiffComment } from "@neore/client-runtime";
+import { composeDiffComments, parsePatchFiles, rangeOf } from "@neore/client-runtime";
 import type { ChatMessage } from "./chat";
 import { assistantMessage, userMessage } from "./chat";
 

@@ -22,6 +22,7 @@ import { newestHostStream } from "./host-streams";
 import { readTurnQuestions, savedQuestionsOf } from "./question-record";
 import {
     addMediaToTranscript,
+    addSteerToTranscript,
     appendChildEvent,
     appendToTranscript,
     buildHostReply,
@@ -69,6 +70,10 @@ const appendChunks = (transcript: ReturnType<typeof emptyTranscript>, chunks: Ch
             }
         } else if (isChildEvent(chunk.event)) {
             appendChildEvent(transcript, chunk.event);
+        }
+
+        if (chunk.event?.kind === "steer") {
+            addSteerToTranscript(transcript, chunk.event.text);
         }
 
         if (chunk.event?.kind === "linked_server") {

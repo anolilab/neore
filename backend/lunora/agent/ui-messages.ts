@@ -16,10 +16,11 @@ import {
 } from "ai";
 import type { Infer } from "lunorash/server";
 
-import type { HostChanges } from "../acp/lib/changes";
+import type { ShownHostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
 import { type HostStop, readHostStop } from "../acp/lib/host-stop";
 import type { SavedHostQuestion } from "../acp/lib/question-read";
+import { readHostSteers, type SavedHostSteer } from "../acp/lib/host-steers";
 import { readHostQuestions } from "../acp/lib/question-read";
 import { readUsageLimit } from "../acp/lib/usage-limit";
 import type { MediaTileRun } from "../chat/lib/media-run-stamp";
@@ -75,11 +76,13 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     cost?: MessageCost;
     error?: string;
     /** A host-run turn's changed files and, when kept, its patch (`acp/lib/changes.ts`); older builds ignore it. */
-    hostChanges?: HostChanges;
+    hostChanges?: ShownHostChanges;
     /** The form questions a host turn's agent asked and how each ended (`acp/lib/question-record.ts`); read-only on a saved reply. */
     hostQuestions?: SavedHostQuestion[];
     /** Why a coding agent's turn left no whole answer (`acp/lib/host-stop.ts`): each client words it. */
     hostStop?: HostStop;
+    /** Where in the reply the person added words to the running turn (`acp/lib/host-steers.ts`): drawn as dividers in the text. */
+    hostSteers?: SavedHostSteer[];
     key: string;
     /** A coding agent's reply that ran on the person's own model server (`acp/lib/reply.ts`): it cost nothing. Which server is not known here. */
     linkedServer?: true;
@@ -220,6 +223,11 @@ type ExtraFields<METADATA = unknown> = {
     streaming?: boolean;
 };
 
+interface UIMessageOptions {
+    /** Leaves out the patch of a coding agent's reply and names the row that holds it. */
+    withoutPatches?: boolean;
+}
+
 /**
  * Converts a list of MessageDocs to UIMessages.
  * This is somewhat lossy, as many fields are not supported by UIMessages, e.g.
@@ -229,6 +237,7 @@ type ExtraFields<METADATA = unknown> = {
  */
 export const toUIMessages = <METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDataTypes, TOOLS extends UITools = UITools>(
     messages: (ExtraFields<METADATA> & MessageDoc)[],
+    options: UIMessageOptions = {},
 ): UIMessage<METADATA, DATA_PARTS, TOOLS>[] => {
     // Group assistant and tool messages together
     const assistantGroups = groupAssistantMessages(sorted(messages));
@@ -242,7 +251,7 @@ export const toUIMessages = <METADATA = unknown, DATA_PARTS extends UIDataTypes 
             uiMessages.push(createUserUIMessage(group.message));
         } else {
             // Assistant/tool group
-            uiMessages.push(createAssistantUIMessage(group.messages));
+            uiMessages.push(createAssistantUIMessage(group.messages, options));
         }
     }
 
@@ -483,11 +492,15 @@ const memoryUsageOf = (group: ReadonlyArray<MessageDoc>): { memoryUsage?: { coun
 };
 
 /** The group's row that recorded what a host turn changed (the reply, saved once at the end of the turn). */
-const hostChangesOf = (group: ReadonlyArray<MessageDoc>): { hostChanges?: HostChanges } => {
+const hostChangesOf = (group: ReadonlyArray<MessageDoc>, { withoutPatches }: UIMessageOptions): { hostChanges?: ShownHostChanges } => {
     for (const row of group) {
         const hostChanges = readHostChanges(row.providerMetadata);
 
         if (hostChanges) {
+            if (withoutPatches && typeof hostChanges.patch === "string") {
+                return { hostChanges: { files: hostChanges.files, patchRowId: row._id } };
+            }
+
             return { hostChanges };
         }
     }
@@ -502,6 +515,19 @@ const hostQuestionsOf = (group: ReadonlyArray<MessageDoc>): { hostQuestions?: Sa
 
         if (hostQuestions) {
             return { hostQuestions };
+        }
+    }
+
+    return {};
+};
+
+/** The group's row that kept where the turn's words were added (the reply, saved once at the end of the turn). */
+const hostSteersOf = (group: ReadonlyArray<MessageDoc>): { hostSteers?: SavedHostSteer[] } => {
+    for (const row of group) {
+        const hostSteers = readHostSteers(row.providerMetadata);
+
+        if (hostSteers) {
+            return { hostSteers };
         }
     }
 
@@ -571,6 +597,7 @@ const localUsageOf = (row: MessageDoc): StepUsage | undefined => {
 
 const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDataTypes, TOOLS extends UITools = UITools>(
     groupUnordered: (ExtraFields<METADATA> & MessageDoc)[],
+    options: UIMessageOptions,
 ): UIMessage<METADATA, DATA_PARTS, TOOLS> => {
     const group = sorted(groupUnordered);
     const firstMessage = group[0];
@@ -590,9 +617,10 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...(firstMessage.speakerSkillId && { speakerSkillId: firstMessage.speakerSkillId }),
         ...(firstMessage.replyId && { replyId: firstMessage.replyId }),
         ...memoryUsageOf(group),
-        ...hostChangesOf(group),
+        ...hostChangesOf(group, options),
         ...hostQuestionsOf(group),
         ...hostStopOf(group),
+        ...hostSteersOf(group),
         ...usageLimitOf(group),
         ...connectorStatesOf(group),
         ...linkedServerOf(group),

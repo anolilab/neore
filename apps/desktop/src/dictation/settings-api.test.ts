@@ -3,7 +3,7 @@
  * These are the two acceptance checks of desktop-dictation.md S3: with the switch off nothing is downloaded, and delete removes the file.
  */
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -301,6 +301,23 @@ describe("what the page may send", () => {
         await expect(api.update({ enabled: true, shell: "rm -rf" })).rejects.toThrow(TypeError);
         await expect(api.update({ language: "-x" })).rejects.toThrow(TypeError);
         expect((await api.view()).enabled).toBe(false);
+    });
+
+    it("keeps the person's words, cleaned, and shows them with their limits", async () => {
+        await api.update({ words: ["Neore, Lunora", "Neore", "x\u{0}y"] });
+
+        const view = await api.view();
+
+        expect(view.words).toStrictEqual(["Neore", "Lunora", "x y"]);
+        expect(view.wordLimits).toStrictEqual({ count: 50, length: 40, total: 400 });
+        expect(JSON.parse(await readFile(settingsFile, "utf8")).words).toStrictEqual(["Neore", "Lunora", "x y"]);
+    });
+
+    it("refuses words that are not a list of strings, and keeps the words it had", async () => {
+        await api.update({ words: ["Neore"] });
+        await expect(api.update({ words: "Neore" })).rejects.toThrow(TypeError);
+        await expect(api.update({ words: ["a", 1] })).rejects.toThrow(TypeError);
+        expect((await api.view()).words).toStrictEqual(["Neore"]);
     });
 
     it("keeps the chosen model and language", async () => {

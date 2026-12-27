@@ -45,6 +45,7 @@ import { ASK_USER_TOOL_NAME } from "../chat/tools/ask-user-constants";
 import { isQuestionRequest } from "./pending-question";
 import { isThreadStreaming } from "../agent/thread-streaming";
 import { type EndedPause, isRunHeld, isRunHeldByReply, isSentByReply, isThreadHeld } from "../chat/lib/held-run";
+import { inputHidesText } from "../chat/lib/input-hides-text";
 import { clearAwaitingInput, insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { hostOrganizationRefusal } from "../acp/lib/organization-cap";
 import { sessionOfThread } from "../acp/lib/sessions";
@@ -2906,6 +2907,8 @@ const vSubAgentApproval = v.object({
     alwaysRefused: v.boolean(),
     approvalId: v.string(),
     childThreadId: v.id("threads"),
+    /** The whole input, before the cut, holds a hidden character nothing explains: the card warns whether or not the part it shows does. */
+    hidesText: v.boolean(),
     input: v.string(),
     omittedCharacters: v.number(),
     /** The run's OTHER requests open beside this one (at least that many): an answer resumes the run, which closes them unanswered. */
@@ -2929,6 +2932,7 @@ const approvalView = (run: RunDoc, row: Doc<"toolApprovalRuns">, request: Pendin
             alwaysRefused: false,
             approvalId: row.approvalId,
             childThreadId: row.threadId as Id<"threads">,
+            hidesText: false,
             input: "",
             omittedCharacters: 0,
             othersOpen: 0,
@@ -2954,6 +2958,8 @@ const approvalView = (run: RunDoc, row: Doc<"toolApprovalRuns">, request: Pendin
         alwaysRefused: isAlwaysAllowRefused((request.toolName && row.config.toolPermissionKeys?.[request.toolName]) || ""),
         approvalId: row.approvalId,
         childThreadId: row.threadId as Id<"threads">,
+        // Judged on the whole input: a character after the cut is approved with the call all the same.
+        hidesText: inputHidesText(request.input, request.toolName ?? undefined),
         input: shown,
         // Characters as the card counts them: code points, not UTF-16 units.
         omittedCharacters: [...input].length - [...shown].length,

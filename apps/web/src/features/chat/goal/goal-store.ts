@@ -52,8 +52,14 @@ export const setPinOverride = (threadId: string, pinned: PinnedGoal | null | und
  * The `goal` field of a `/v1/chat` body for `text`, or `undefined` when the message carries none. A goal armed for this
  * message wins over the chat's pin; without one, the pin applies. Blank text carries no goal.
  */
-export const goalForMessage = (text: string, pinned?: PinnedGoal | null): { maxRounds: number; text: string } | undefined => {
-    const { enabled, maxRounds } = useGoalComposer.getState();
+export const goalForMessage = (
+    text: string,
+    pinned?: PinnedGoal | null,
+    { ignoreArmed = false }: { ignoreArmed?: boolean } = {},
+): { maxRounds: number; text: string } | undefined => {
+    // `ignoreArmed`: a send made while the composer is off screen (a queue's) is not the armed goal's: that is the chat on screen's.
+    const { enabled: armed, maxRounds } = useGoalComposer.getState();
+    const enabled = armed && !ignoreArmed;
     const trimmed = text.trim();
 
     if (!trimmed) {

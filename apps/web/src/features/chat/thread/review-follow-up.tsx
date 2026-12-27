@@ -1,6 +1,7 @@
 "use client";
 
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { describeRange } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
@@ -12,7 +13,6 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
-import { describeRange } from "@/features/chat/host/diff-comments";
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
 import { handleReviewPartKey } from "@/features/keyboard/lib/review-keys";
 import type { UIMessage } from "@/lib/agent";

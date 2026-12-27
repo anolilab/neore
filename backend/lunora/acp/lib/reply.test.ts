@@ -57,6 +57,23 @@ describe("buildHostReply", () => {
         });
     });
 
+    it("keeps the words a person added to a turn the agent wrote nothing in, and calls it failed only when it says why", () => {
+        const withSteer = { ...transcript(""), steers: [{ at: 0, words: "Use the other file." }] };
+
+        for (const reason of ["stopped", "finished"] as const) {
+            const reply = buildHostReply({ agentKey: "claude", quietIfEmpty: true, reason, transcript: withSteer });
+
+            expect(reply).toMatchObject({ providerMetadata: { neore: { hostSteers: [{ at: 0, words: "Use the other file." }] } }, status: "success" });
+            expect(reply?.error).toBeUndefined();
+        }
+
+        expect(buildHostReply({ agentKey: "claude", reason: "finished", transcript: withSteer })).toMatchObject({
+            error: HOST_STOP_TEXT.empty,
+            providerMetadata: { neore: { hostStop: "empty", hostSteers: [{ at: 0, words: "Use the other file." }] } },
+            status: "failed",
+        });
+    });
+
     it.each([
         ["an end with nothing in it", undefined, "empty"],
         ["a refusal", "refusal", "refusal"],

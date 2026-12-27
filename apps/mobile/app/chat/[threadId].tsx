@@ -1,5 +1,6 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { LegendList } from "@legendapp/list/react-native";
+import type { SavedHostSteer } from "@neore/backend/acp/host-steers";
 import type { HostStop } from "@neore/backend/acp/host-stop";
 import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import { api } from "@neore/backend/api";
@@ -55,9 +56,12 @@ import { HostPermissionList } from "@/chat/host-permissions/host-permissions-lis
 import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
 import { hostQuestionText } from "@/chat/host-questions/text";
+import { steerWords, useAddToTurn } from "@/chat/host-run/add-to-turn";
+import { AddedToTurnNotice } from "@/chat/host-run/added-to-turn-notice";
 import { HostBar } from "@/chat/host-run/host-bar";
 import { startHostTurn } from "@/chat/host-run/host-start";
 import { HostTurnView } from "@/chat/host-run/host-turn-view";
+import { postAddToTurn } from "@/chat/host-run/post-add";
 import { hostRunText } from "@/chat/host-run/text";
 import type { HostSessionState } from "@/chat/host-run/use-host-session";
 import { useHostSession } from "@/chat/host-run/use-host-session";
@@ -192,7 +196,18 @@ const withFailure = (text: string, { error, hostStop, status }: { error?: string
 
 /* eslint-disable no-underscore-dangle -- `_creationTime` is the Lunora document field, not a private one */
 const toRow = (
-    message: { _creationTime: number; error?: string; hostQuestions?: SavedHostQuestion[]; hostStop?: HostStop; id: string; parts: unknown[]; role: string; status: string; userId?: string },
+    message: {
+        _creationTime: number;
+        error?: string;
+        hostQuestions?: SavedHostQuestion[];
+        hostSteers?: SavedHostSteer[];
+        hostStop?: HostStop;
+        id: string;
+        parts: unknown[];
+        role: string;
+        status: string;
+        userId?: string;
+    },
     threadId: string,
     syncedAt: number,
 ): Row => {
@@ -204,6 +219,7 @@ const toRow = (
         createdAt: message._creationTime,
         ...files.length > 0 && { files },
         ...message.hostQuestions !== undefined && message.hostQuestions.length > 0 && { hostQuestions: message.hostQuestions },
+        ...message.hostSteers !== undefined && message.hostSteers.length > 0 && { hostSteers: message.hostSteers },
         id: message.id,
         ...hasClearDivider(message.parts) && { isClear: true as const },
         ...message.userId === DELETED_USER_MARKER && { isFromDeletedUser: true as const },
@@ -220,6 +236,13 @@ const toRow = (
     };
 };
 /* eslint-enable no-underscore-dangle */
+
+/** The ids of a send's own rows. Made here and not in `send`: the React Compiler takes a clock read there for one of the render. */
+const localRowIds = (): { assistantId: string; userId: string } => {
+    const stamp = Date.now();
+
+    return { assistantId: `pending-${stamp}`, userId: `user-${stamp}` };
+};
 
 /** A row made on this screen, before the server has stored it. It is never saved to the cache. */
 const localRow = (id: string, role: string, threadId: string, text: string): Row => {
@@ -1083,9 +1106,7 @@ const Chat = () => {
             attachments.clear();
         }
 
-        const stamp = Date.now();
-        const userId = `user-${stamp}`;
-        const assistantId = `pending-${stamp}`;
+        const { assistantId, userId } = localRowIds();
 
         readGate.current.invalidate();
         writeRows((current) => [
@@ -1424,6 +1445,27 @@ const Chat = () => {
     // The composer's press passes an event, so it gets its own wrapper: only a returned prompt's Resend sends one.
     const sendComposed = () => sendWithAttachments({ adding, announce: announceWhenShown, attachments, draft, isBlocked: isSendBlocked, send });
 
+    // Words added to the turn that runs ("Add to this turn"): the web's rules, the same send guard (the secrets review) as Send. After the control exists: it is judged again when an add runs.
+    const addToTurn = useAddToTurn({
+        announce: announceWhenShown,
+        client: getClient,
+        control: composerControl,
+        draft,
+        isStageRunning: stopping.hostStage === "running",
+        isTurnRunning: stopping.isHost,
+        post: async (input) =>
+            await postAddToTurn({
+                backendUrl: loadConfig().lunoraUrl,
+                fetch,
+                forget: () => steerWords.clear(),
+                input,
+                sessions: sendSessions,
+                token: async () => await fetchAccessToken({ fetch, lunoraUrl: loadConfig().lunoraUrl, store: secureGrantStore }),
+            }),
+        text: hostText,
+        threadId: readableThreadId,
+    });
+
     // Deleted (or locked) elsewhere while it is open: the server is asked, since a sign-in that lapsed reads the same here. What it says is
     // gone leaves the phone, and the refusal that records clears this screen.
     const forgetIfGone = (goneId: string) => {
@@ -1574,15 +1616,26 @@ const Chat = () => {
                     text={hostText}
                 />
                 <AttachmentChips attachments={attachments} />
+                <AddedToTurnNotice
+                    notice={addToTurn.notice}
+                    onDismissNotice={addToTurn.dismissNotice}
+                    onDismissReturned={addToTurn.dismissReturned}
+                    onPutBack={addToTurn.putBack}
+                    returned={addToTurn.returned}
+                    text={hostText}
+                />
                 <ChatComposer
+                    addToTurn={addToTurn.composerAction()}
                     attach={attachControlOf({ isDisabled: composerControl.disabled || adding !== undefined, onPick: addFiles, session: host.session, threadId })}
                     client={getClient}
                     control={composerControl}
                     draft={draft}
                     hasFiles={attached.length > 0}
+                    inFlightWords={addToTurn.inFlight}
                     isSendBlocked={isSendBlocked}
                     isShown={isFocused}
-                    onSend={sendComposed}
+                    onAddAfterReview={() => settleQuietly(addToTurn.add())}
+                    onSend={() => settleQuietly(addToTurn.sendOrAdd(sendComposed))}
                     safeBottom={safeBottom}
                     savedDraft={savedDraft}
                     sendReason={sendReason}

@@ -8,11 +8,9 @@
 
 import { stripHiddenText } from "@neore/ai/utils";
 
-import type { PatchLineKind } from "@/features/chat/thread/host-changes-lines";
-import { classifyPatch } from "@/features/chat/thread/host-changes-lines";
-
-/** The side a line number counts on: `new` for added and unchanged lines, `old` for removed ones. */
-export type DiffSide = "new" | "old";
+import type { PatchLineKind } from "./patch-lines";
+import { classifyPatch } from "./patch-lines";
+import type { DiffSide } from "./pull-request-diff";
 
 export interface DiffLineRange {
     /** First and last line number of the range, on the side of the first line. */
@@ -23,6 +21,7 @@ export interface DiffLineRange {
     lineIds: string[];
     /** The selected patch lines, with their `+`, `-` or space. */
     quoted: string[];
+    /** `new` for added and unchanged lines, `old` for removed ones. */
     side: DiffSide;
     to: number;
 }
@@ -36,7 +35,7 @@ export interface DiffComment {
     text: string;
 }
 
-export interface DiffLine {
+export interface DiffFileLine {
     /** The hunk header the line is under; set on selectable lines. */
     hunk?: string;
     /** Unique within the patch. */
@@ -50,7 +49,7 @@ export interface DiffLine {
 }
 
 export interface DiffFile {
-    lines: DiffLine[];
+    lines: DiffFileLine[];
     path: string;
 }
 
@@ -149,7 +148,7 @@ export const parsePatchFiles = (patch: string): DiffFile[] => {
  * Numbers count on one side only: the new file when any selected line is in it, the old file for a selection of
  * removals alone. The quoted lines still show everything selected, removals included.
  */
-export const rangeOf = (lines: ReadonlyArray<DiffLine>): DiffLineRange | undefined => {
+export const rangeOf = (lines: ReadonlyArray<DiffFileLine>): DiffLineRange | undefined => {
     const first = lines[0];
 
     if (first === undefined) {
@@ -202,6 +201,9 @@ export const MAX_COMMENT_MESSAGE_BYTES = 28 * 1024;
 
 /** The most a single comment may say, so a few comments always fit the message. */
 export const MAX_COMMENT_CHARS = 1000;
+
+/** The most comments one thread's draft holds; the message could not carry more anyway. */
+export const MAX_DRAFT_COMMENTS = 30;
 
 const encoder = new TextEncoder();
 

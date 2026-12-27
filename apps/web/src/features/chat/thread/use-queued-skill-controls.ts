@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
+import { skillSlugOf } from "@/features/chat/core/utils/skill-slug";
 import { useAction } from "@/lib/lunora/crpc";
 
 /** What a draft that starts `/slug` hands to a skill: which of the message's picks the run replaces. */
@@ -20,10 +21,7 @@ export interface QueuedSkillControls {
     state: "failed" | "loading" | "none" | "ready";
 }
 
-const SLUG_AT_START = /^\s*\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\s|$)/;
-
-/** The slug of the skill a draft invokes, when it starts with `/slug`. */
-export const skillSlugOf = (draft: string): string | undefined => SLUG_AT_START.exec(draft)?.[1];
+export { skillSlugOf } from "@/features/chat/core/utils/skill-slug";
 
 const NO_SKILL = { modelId: undefined, retry: () => undefined, searchMode: false, state: "none" } as const satisfies QueuedSkillControls;
 

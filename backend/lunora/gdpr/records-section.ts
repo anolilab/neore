@@ -43,8 +43,26 @@ export const storeRecordsExportSection = internalAction
             const args = { ...(cursor !== undefined && { cursor }), userId };
 
             switch (name) {
+                case "apiKeys": {
+                    return await ctx.runQuery(internal.auth.gdpr.collectApiKeysForExport, args);
+                }
+                case "organizationInvitations": {
+                    return await ctx.runQuery(internal.auth.gdpr.collectOrganizationInvitationsForExport, args);
+                }
+                case "pageInvitesAccepted": {
+                    return await ctx.runQuery(internal.pages.gdpr.collectPageInvitesAcceptedForExport, args);
+                }
+                case "pageInvitesSent": {
+                    return await ctx.runQuery(internal.pages.gdpr.collectPageInvitesSentForExport, args);
+                }
+                case "signUpInvitations": {
+                    return await ctx.runQuery(internal.auth.gdpr.collectSignUpInvitationsForExport, args);
+                }
                 case "systemPromptPresets": {
                     return await ctx.runQuery(internal.system_prompts.gdpr.collectSystemPromptPresetsForExport, args);
+                }
+                case "teamMemberships": {
+                    return await ctx.runQuery(internal.auth.gdpr.collectTeamMembershipsForExport, args);
                 }
                 case "threadVariables": {
                     return await ctx.runQuery(internal.prompts.gdpr.collectThreadVariablesForExport, args);

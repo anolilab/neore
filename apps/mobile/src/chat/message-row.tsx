@@ -8,7 +8,18 @@ import { MessageFiles } from "./files/message-files";
 import type { OpenOutcome } from "./files/open-file";
 import { VoiceTranscript } from "./files/voice-note";
 import { HostQuestionsRecord } from "./host-questions/host-questions-record";
+import { HostSteeredText } from "./host-run/host-steer-text";
 import { shareableMessageText, shareLabel } from "./share-message";
+
+/** A message's words: cut where the person added words to the turn that wrote them, when they did. */
+const RowText = ({ row }: { row: ShownRow }) => {
+    // A reply that used tools and wrote no text still shows the words the person added to its turn.
+    if (row.hostSteers !== undefined) {
+        return <HostSteeredText steers={row.hostSteers} text={row.text} />;
+    }
+
+    return <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>;
+};
 
 interface MessageRowProps {
     onOpenFile: (file: ChatFile) => Promise<OpenOutcome>;
@@ -35,12 +46,12 @@ export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProp
     const shareText = isFinished ? shareableMessageText({ text: row.shareText }) : undefined;
 
     // A reply can be a file or an answered question alone: there are no words to wait for then.
-    const hasOnlyParts = row.text === "" && (row.hostQuestions !== undefined || row.files !== undefined);
+    const hasOnlyParts = row.text === "" && row.hostSteers === undefined && (row.hostQuestions !== undefined || row.files !== undefined);
 
     return (
         <View style={{ alignSelf: row.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: 12 }}>
             {row.isFromDeletedUser === true && row.role === "user" && <Text style={{ fontSize: 12, opacity: 0.6 }}>{deletedUserText()}</Text>}
-            {hasOnlyParts ? null : <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>}
+            {hasOnlyParts ? null : <RowText row={row} />}
             {row.files === undefined ? null : <MessageFiles files={row.files} onOpen={onOpenFile} threadId={row.threadId} />}
             {row.stopNote === undefined ? null : <Text style={{ fontSize: 12, opacity: 0.6 }}>{row.stopNote}</Text>}
             {row.voiceTranscript === undefined ? null : <VoiceTranscript text={row.voiceTranscript} />}

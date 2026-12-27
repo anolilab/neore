@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { numberDiffLines, parseDiffLines } from "./pull-request-diff";
+import { numberDiffLines, parseDiffLines, pairDiffLines } from "./pull-request-diff";
 
 describe("parseDiffLines", () => {
     it("tags each line of a patch", () => {
@@ -72,5 +72,26 @@ describe("numberDiffLines", () => {
 
     it("does not number a line of content that looks like a header", () => {
         expect(numberDiffLines("@@ -1 +1 @@\n+@@ -5 +5 @@").map((line) => line.newLine)).toEqual([null, 1]);
+    });
+});
+
+describe("pairDiffLines", () => {
+    const NO_NEWLINE = String.raw`\ No newline at end of file`;
+
+    it.each<[string, string[], unknown[]]>([
+        ["only added", ["@@ -1 +1,3 @@", " a", "+b", "+c"], [{ full: 0 }, [1, 1], [null, 2], [null, 3]]],
+        ["only removed", ["@@ -1,3 +1 @@", "-a", "-b", " c"], [{ full: 0 }, [1, null], [2, null], [3, 3]]],
+        ["more removed than added", ["@@ -1,3 +1 @@", "-a", "-b", "-c", "+d"], [{ full: 0 }, [1, 4], [2, null], [3, null]]],
+        ["more added than removed", ["@@ -1 +1,3 @@", "-a", "+b", "+c", "+d"], [{ full: 0 }, [1, 2], [null, 3], [null, 4]]],
+        ["two blocks without a line between them", ["@@ -1,2 +1,2 @@", "-a", "+b", "-c", "+d"], [{ full: 0 }, [1, 2], [3, 4]]],
+        ["several hunks", ["@@ -1 +1 @@", "-a", "+b", "@@ -9 +9 @@", "-c", "+d"], [{ full: 0 }, [1, 2], { full: 3 }, [4, 5]]],
+        ["no newline on either side", ["@@ -1 +1 @@", "-a", NO_NEWLINE, "+b", NO_NEWLINE], [{ full: 0 }, [1, 3], [2, 4]]],
+        ["no newline on the old side", ["@@ -1 +1 @@", "-a", NO_NEWLINE, "+a"], [{ full: 0 }, [1, 3], [2, null]]],
+        ["no newline after an unchanged line", ["@@ -1 +1 @@", " a", NO_NEWLINE], [{ full: 0 }, [1, 1], { full: 2 }]],
+        ["an empty patch", [""], [{ full: 0 }]],
+    ])("%s", (_name, patch, rows) => {
+        expect(pairDiffLines(numberDiffLines(patch.join("\n")))).toEqual(
+            rows.map((row) => (Array.isArray(row) ? { new: row[1] as number | null, old: row[0] as number | null } : row)),
+        );
     });
 });

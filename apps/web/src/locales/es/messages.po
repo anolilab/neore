@@ -36,6 +36,46 @@ msgstr "-- NORMAL --"
 msgid ", unread"
 msgstr ", sin leer"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "Configuración"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "Dependencias"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "Documentación"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "Generados"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "Agrupar archivos por tipo"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "Archivo nuevo, línea {number}"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "Archivo antiguo, línea {number}"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "En paralelo, donde haya espacio"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "Pruebas"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "Vistos {done} de {total}"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "… ({omitted, plural, one {# carácter más no mostrado} other {# caracteres más no mostrados}}; aprobar ejecuta la llamada completa)"
@@ -9950,6 +9990,7 @@ msgstr "Los modelos de Cloudflare Workers AI se ejecutan donde Cloudflare tenga 
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
+#: src/features/develop/components/files-tab.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -22412,7 +22453,7 @@ msgstr "Mejorando..."
 msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "en {0, plural, one {# archivo} other {# archivos}}"
 
-#. placeholder {0}: request.folder
+#. placeholder {0}: spelled(request.folder)
 #: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "En {0}"
@@ -46251,7 +46292,7 @@ msgstr "Esta {requestNoun} ya tiene vinculados todos los chats que puede conserv
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "Este {requestNoun} está en una pila, que no se puede fusionar desde aquí. Fusiónalo en {hostLabel}."
 
-#. placeholder {0}: stack.baseBranch
+#. placeholder {0}: spelled(stack.baseBranch)
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
@@ -47727,6 +47768,10 @@ msgstr "Esta sugerencia ha caducado."
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "Esta tarea aún no se ha ejecutado."
+
+#: src/features/chat/host/unseen-text.tsx
+msgid "This text contains hidden characters. Each one is shown as its code, where it stands. Check it before you allow it."
+msgstr "Este texto contiene caracteres ocultos. Cada uno se muestra como su código, en su lugar. Revísalo antes de permitirlo."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."

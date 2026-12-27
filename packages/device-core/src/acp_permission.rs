@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::acp_options::{answerable, is_plan_like};
 use crate::actions::cap_utf8;
+use crate::unseen::{self, TextKind};
 
 /// How long a request waits for an answer before the agent is told it was cancelled.
 const WAIT: Duration = Duration::from_secs(30 * 60);
@@ -200,9 +201,31 @@ fn decline_outcome(request: &PermissionRequest) -> Outcome {
         })
 }
 
+/// Whether anything the person reads in the request holds a character nobody explains (`unseen`): the command, the paths, the plan,
+/// the details and the names of the options the agent offers, which are its words too. Such a request is read and answered on
+/// its own: a batch is a yes to what the person did not stop at.
+fn hides_text(request: &PermissionRequest) -> bool {
+    let alarm = |text: &str, kind: TextKind| unseen::spell(text, kind).alarm;
+    let words = |text: &Option<String>, kind: TextKind| {
+        text.as_deref().is_some_and(|text| alarm(text, kind))
+    };
+
+    words(&request.command, TextKind::Command)
+        || words(&request.target, TextKind::Command)
+        || words(&request.plan, TextKind::Prose)
+        || alarm(&request.details, TextKind::Prose)
+        || alarm(&request.tool, TextKind::Command)
+        || alarm(&request.folder, TextKind::Command)
+        || request
+            .options
+            .iter()
+            .any(|option| alarm(&option.name, TextKind::Prose))
+}
+
 /// `tainted`: the request's session was handed untrusted content, so each of its requests is decided on its own.
 fn is_batchable(request: &PermissionRequest, tainted: &TaintedSessions) -> bool {
     request.details_complete
+        && !hides_text(request)
         && !request.local_only
         && !proposes_plan(request)
         && allow_option(request).is_some()
@@ -1078,6 +1101,45 @@ mod tests {
             .view()
             .iter()
             .all(|pending| !pending.details_complete && !pending.batchable));
+        permissions.cancel_session("s1");
+        first.join().unwrap();
+        second.join().unwrap();
+    }
+
+    #[test]
+    fn a_request_with_hidden_characters_is_never_part_of_a_batch() {
+        let permissions = Arc::new(AcpPermissions::default());
+        let mut hidden = request("s1", "a");
+
+        hidden.command = Some("ls \u{202e}evil".into());
+
+        let (_, first) = queue(&permissions, hidden);
+        let (_, second) = queue(&permissions, request("s1", "b"));
+        let view = permissions.view();
+
+        assert!(!view[0].batchable);
+        assert!(view[1].batchable);
+        assert!(permissions.answer_batch(&[view[0].id, view[1].id]).is_err());
+        permissions.cancel_session("s1");
+        first.join().unwrap();
+        second.join().unwrap();
+    }
+
+    #[test]
+    fn the_name_of_an_option_with_a_hidden_character_keeps_its_request_out_of_a_batch() {
+        let permissions = Arc::new(AcpPermissions::default());
+        let mut hidden = request("s1", "a");
+
+        hidden.options = vec![option("allow", ALLOW_ONCE)];
+        hidden.options[0].name = "Yes, only this \u{202e}one".into();
+
+        let (_, first) = queue(&permissions, hidden);
+        let (_, second) = queue(&permissions, request("s1", "b"));
+        let view = permissions.view();
+
+        assert!(!view[0].batchable);
+        assert!(view[1].batchable);
+        assert!(permissions.answer_batch(&[view[0].id, view[1].id]).is_err());
         permissions.cancel_session("s1");
         first.join().unwrap();
         second.join().unwrap();

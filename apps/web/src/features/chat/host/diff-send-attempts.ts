@@ -5,7 +5,7 @@
  * Kept across components, so a retry from either place the draft is shown finds the first try.
  */
 
-import type { DiffComment } from "./diff-comments";
+import type { DiffComment } from "@neore/client-runtime";
 
 const attempts = new Map<string, { comments: string; id: string; text: string }>();
 

@@ -488,6 +488,45 @@ describe("a turn on a linked server", () => {
     });
 });
 
+describe("words the agent took into a turn", () => {
+    it("stand in the turn where the agent took them, and what became of words that did not go in is a post of its own", async () => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "fix it");
+        host.text("s1", "t1", "on it");
+        host.steerApplied("s1", "t1", "call-1", "go left");
+        host.text("s1", "t1", " done");
+        host.turnEnded("s1", "t1", "end_turn");
+        host.steerOutcome("s1", "call-2", "handed_back");
+        await settle(POST_INTERVAL_MS * 5);
+
+        expect(backend.chunks.get("t1") ?? []).toEqual([
+            expect.objectContaining({ kind: "turn_start" }),
+            { kind: "text", text: "on it" },
+            { callId: "call-1", kind: "steer", text: "go left" },
+            { kind: "text", text: " done" },
+            expect.objectContaining({ kind: "turn_end" }),
+        ]);
+        expect(backend.posts.some(({ post }) => post.threadId === undefined && post.events.some((event) => (event as { kind: string }).kind === "steer_outcome"))).toBe(true);
+    });
+
+    it("keeps the turn's output when a backend that predates the event refuses it", async () => {
+        backend.respond = (post) => (post.events.some((event) => event.kind === "steer") ? Response.json({ error: "invalid" }, { status: 400 }) : undefined);
+
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "fix it");
+        host.steerApplied("s1", "t1", "call-1", "go left");
+        host.text("s1", "t1", "the reply");
+        host.turnEnded("s1", "t1", "end_turn");
+        await settle(POST_INTERVAL_MS * 6);
+
+        expect((backend.chunks.get("t1") ?? []).map((event) => event.kind)).toEqual(["turn_start", "text", "turn_end"]);
+    });
+});
+
 describe("opening a session", () => {
     it("posts session_open signed for the device, and keeps a turn waiting for the thread it names", async () => {
         const host = poster();

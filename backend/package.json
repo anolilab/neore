@@ -14,6 +14,7 @@
     },
     "exports": {
         "./acp/clone-repo": "./lunora/acp/lib/clone-repo.ts",
+        "./acp/host-steers": "./lunora/acp/lib/host-steers.ts",
         "./acp/host-stop": "./lunora/acp/lib/host-stop.ts",
         "./acp/question-answers": "./lunora/acp/lib/question-answers.ts",
         "./acp/question-draft": "./lunora/acp/lib/question-draft.ts",
@@ -103,6 +104,7 @@
         "./skills/slug-pick": "./lunora/skills/slug-pick.ts",
         "./source-control/capabilities": "./lunora/source-control/capabilities.ts",
         "./source-control/develop-hosts": "./lunora/source-control/develop-hosts.ts",
+        "./source-control/file-kinds": "./lunora/source-control/file-kinds.ts",
         "./source-control/guide-logic": "./lunora/source-control/guide-logic.ts",
         "./source-control/issue-types": "./lunora/source-control/issue-types.ts",
         "./source-control/pull-request-url": "./lunora/source-control/pull-request-url.ts",

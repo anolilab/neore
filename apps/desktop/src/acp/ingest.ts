@@ -33,7 +33,7 @@ import { writeFileAtomic } from "../atomic-file";
 import { guarded } from "../guarded";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
-import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
+import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, SteerOutcomeEvent, ToolReport, TurnSummary } from "./host-events";
 import { capExit, capPermissionRequest, capPrompt, capQuestionRefused, capQuestionResolved, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, sessionOpenInfo, wirePost } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
@@ -127,7 +127,7 @@ const changeOnlyFieldsOf = (state: SessionStatePatch): SessionStatePatch => {
 const REVOKED_AFTER_MS = 60_000;
 const REVOKED_AFTER_ATTEMPTS = 5;
 
-type StartReport = { code: "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string };
+type StartReport = SteerOutcomeEvent | { code: "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string };
 
 export interface PosterOptions {
     /** Stops a turn the backend ended while this computer's agent was still on it (`AcpManager.cancelTurn`). */
@@ -612,6 +612,19 @@ export class HostPoster implements SessionObserver {
     /** The turn runs on the linked server, and whether it waits for it now. Queued by itself, like a checkpoint. */
     public linkedServer(_sessionId: string, turnId: string, waiting: boolean): void {
         this.channels.get(turnId)?.enqueue({ kind: "linked_server", waiting });
+    }
+
+    /** The person's words the agent took at a safe point: queued by itself in the turn, where they stand, like a checkpoint. */
+    public steerApplied(_sessionId: string, turnId: string, callId: string, words: string): void {
+        this.channels.get(turnId)?.enqueue({ callId, kind: "steer", text: words });
+    }
+
+    /**
+     * What became of words added to a turn that did not go into it (they start as the next message, or were dropped): a turn-less post by the signed call's id,
+     * tried a few times and then left. Never throws; a backend that does not know the event is never asked (the call carries the report only when it does).
+     */
+    public steerOutcome(sessionId: string, callId: string, outcome: SteerOutcomeEvent["outcome"]): void {
+        void this.postStartReport(sessionId, { callId, kind: "steer_outcome", outcome });
     }
 
     public text(_sessionId: string, turnId: string, delta: string): void {
