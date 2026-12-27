@@ -1325,11 +1325,7 @@ app.post("/login", async (c) => {
     let closing: Promise<boolean> | undefined;
 
     try {
-        const {
-            body: answer,
-            status,
-            ...rest
-        } = await logIn(c.env, {
+        const { body: answer, status } = await logIn(c.env, {
             deadline,
             // Closed once either close confirmed it.
             hold: (pending) => {
@@ -1349,7 +1345,8 @@ app.post("/login", async (c) => {
             username,
         });
 
-        if ("isUnrun" in rest) {
+        // The only 403 a sign-in answers: the browser could not be held to the person's lists.
+        if (status === 403) {
             c.header("x-browser-action", NOT_RUN["x-browser-action"]);
         }
 
@@ -1426,7 +1423,6 @@ const logIn = async (
                     ...(kept !== undefined && !isSessionClosed && { sessionId: kept }),
                     ...(isSessionClosed && { sessionClosed: true }),
                 },
-                isUnrun: true,
                 status: 403,
             } as const;
         }
