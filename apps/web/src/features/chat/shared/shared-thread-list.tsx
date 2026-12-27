@@ -154,7 +154,7 @@ const LiveRow: FC<Omit<SharedThreadItemProps, "isGone" | "onFocused" | "shouldFo
                 <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-[13px] font-medium">{title}</span>
                     <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                        <SourceIcon aria-label={source} className="size-3 shrink-0" role="img" />
+                        <SourceIcon aria-hidden={false} aria-label={source} className="size-3 shrink-0" role="img" />
                         <span className="truncate">{row.owner.name}</span>
                         {row.lastActivityAt !== undefined && <span className="shrink-0">{formatTimeAgo(row.lastActivityAt, i18n.locale)}</span>}
                     </span>

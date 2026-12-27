@@ -864,12 +864,12 @@ describe("runHeadlessAgent thread tags", () => {
         }
 
         const writes = ctx.runMutation.mock.calls.map(([reference, args]) => [reference, args]);
-        const stamp = writes.findIndex(([reference]) => reference === "chat_thread_state:copyThreadPermissionMode");
+        const stampIndex = writes.findIndex(([reference]) => reference === "chat_thread_state:copyThreadPermissionMode");
         const named = writes.findIndex(([, args]) => (args as { patch?: { botId?: string } }).patch?.botId === "bot-1");
 
-        expect(writes[stamp]?.[1]).toMatchObject({ mode: "supervised" });
-        expect(stamp).toBeGreaterThanOrEqual(0);
-        expect(stamp).toBeLessThan(named);
+        expect(writes[stampIndex]?.[1]).toMatchObject({ mode: "supervised" });
+        expect(stampIndex).toBeGreaterThanOrEqual(0);
+        expect(stampIndex).toBeLessThan(named);
     });
 
     it("creates a new thread with the run's organization, so no linked thread exists without it", async () => {
