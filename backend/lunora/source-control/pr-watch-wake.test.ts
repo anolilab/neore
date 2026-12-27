@@ -2171,11 +2171,13 @@ describe("a watch in a chat on a computer", () => {
         };
 
         it("for a pause of everything", async () => {
-            await claimed(async () => {
+            const row = await claimed(async () => {
                 await harness.run(async (ctx: any) => {
                     await ctx.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: OWNER });
                 });
             });
+
+            expect(row.watchWakeFailure).toBeUndefined();
         });
 
         it("for a chat shared since the watch started", async () => {
@@ -2189,7 +2191,7 @@ describe("a watch in a chat on a computer", () => {
         });
 
         it("while another watch's turn holds a lease in the chat", async () => {
-            await claimed(async ({ threadId }) => {
+            const row = await claimed(async ({ threadId }) => {
                 await harness.run(async (ctx: any) => {
                     await ctx.db.insert("pullRequestThreads", {
                         createdAt: 0,
@@ -2204,6 +2206,8 @@ describe("a watch in a chat on a computer", () => {
                     });
                 });
             });
+
+            expect(row.watchWakeFailure).toBeUndefined();
         });
 
         it("for an earlier occurrence of this watch that started and never ended: settled as a failed attempt", async () => {
