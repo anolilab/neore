@@ -18,6 +18,7 @@ describe("what the Worker takes", () => {
         const knowledgeFileId = `knowledge:${user}:${"f".repeat(32)}`;
         const pdf = { fileId: "f", key: KEY, mime: "application/pdf" };
         const knowledge = { ...pdf, fileId: knowledgeFileId, key: knowledgeKey };
+        const short = { ...pdf, fileId: "knowledge:user-1:f1", key: "knowledge/user-1/upload-1" };
         const accepted = [
             pdf,
             { ...pdf, key: `agent-files/${"b".repeat(64)}`, mime: "text/plain" },
@@ -43,6 +44,22 @@ describe("what the Worker takes", () => {
             { ...knowledge, key: `knowledge/${user}` },
             { ...knowledge, key: `knowledge/${user}/../x` },
             { ...knowledge, key: `knowledge/${user}/${"i".repeat(65)}` },
+            { ...short, fileId: "knowledge:user-1:f.1" },
+            { ...short, fileId: `${short.fileId}\n` },
+            { ...short, fileId: "Knowledge:user-1:f1" },
+            { ...short, key: "knowledge/user-1/.." },
+            { ...short, key: "knowledge/user-1/up.1" },
+            { ...short, key: `${short.key}\n` },
+            { ...short, key: `${short.key}\nx` },
+            { ...short, key: "Knowledge/user-1/upload-1" },
+            { ...short, key: "knowledge/user-1/%2e%2e" },
+            { ...short, key: "knowledge%2Fuser-1%2Fupload-1" },
+            // Letters outside ASCII, U+017F and the Kelvin sign U+212A among them: `\w` takes those two once a pattern ignores case.
+            { ...short, key: "knowledge/user-1/upload-\u{17F}" },
+            { ...short, key: "knowledge/user-1/upload-\u{212A}" },
+            { ...short, fileId: "knowledge:us\u{E9}r:f1", key: "knowledge/us\u{E9}r/upload-1" },
+            { ...short, fileId: "knowledge:u\u{17F}er:f1", key: "knowledge/u\u{17F}er/upload-1" },
+            { ...short, fileId: "knowledge:\u{212A}:f1", key: "knowledge/\u{212A}/upload-1" },
             { ...knowledge, fileId: `knowledge:${"u".repeat(65)}:f`, key: `knowledge/${"u".repeat(65)}/i` },
             // Both parts fit their own 64, but the whole file id is over its 128.
             { ...knowledge, fileId: `knowledge:${"u".repeat(64)}:${"f".repeat(64)}`, key: `knowledge/${"u".repeat(64)}/i` },
