@@ -13,8 +13,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { ColorPicker } from "@neore/ui/components/color-picker";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { ArrowCounterClockwiseIcon, ArrowUpRightIcon, EraserIcon, PencilSimpleIcon, TextTIcon, TrashIcon } from "@phosphor-icons/react";
 import { clsx } from "clsx";
-import { Eraser, MoveUpRight, Pencil, RotateCcw, Trash2, Type } from "lucide-react";
 import type { FC, KeyboardEvent, PointerEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -38,11 +38,11 @@ const STROKE_SIZES: { label: string; tooltip: MessageDescriptor; value: number }
 
 type Tool = "arrow" | "eraser" | "pen" | "text";
 
-const TOOLS: { icon: typeof Pencil; label: MessageDescriptor; value: Tool }[] = [
-    { icon: Pencil, label: msg`Pen`, value: "pen" },
-    { icon: MoveUpRight, label: msg`Arrow`, value: "arrow" },
-    { icon: Type, label: msg`Text`, value: "text" },
-    { icon: Eraser, label: msg`Eraser`, value: "eraser" },
+const TOOLS: { icon: typeof PencilSimpleIcon; label: MessageDescriptor; value: Tool }[] = [
+    { icon: PencilSimpleIcon, label: msg`Pen`, value: "pen" },
+    { icon: ArrowUpRightIcon, label: msg`Arrow`, value: "arrow" },
+    { icon: TextTIcon, label: msg`Text`, value: "text" },
+    { icon: EraserIcon, label: msg`Eraser`, value: "eraser" },
 ];
 
 /** Text is this many times the stroke width tall. */
@@ -376,7 +376,7 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ background, onClose, on
                                     onClick={handleUndo}
                                     type="button"
                                 >
-                                    <RotateCcw className="size-4" />
+                                    <ArrowCounterClockwiseIcon className="size-4" />
                                 </button>
                             }
                         />
@@ -395,7 +395,7 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ background, onClose, on
                                     }}
                                     type="button"
                                 >
-                                    <Trash2 className="size-4" />
+                                    <TrashIcon className="size-4" />
                                 </button>
                             }
                         />

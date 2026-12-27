@@ -11,8 +11,8 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogBackdrop, DialogClose, DialogDescription, DialogPopup } from "@neore/ui/components/dialog";
 import { InlineEdit } from "@neore/ui/components/inline-edit";
 import { formatNumber } from "@neore/ui/utils/locale-format";
+import { CheckIcon, EyeIcon, FileTextIcon, InfoIcon, NotePencilIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { clsx } from "clsx";
-import { AlertTriangleIcon, CheckIcon, EditIcon, EyeIcon, FileTextIcon, InfoIcon, XIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import type { FC } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -797,7 +797,7 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                                     size="sm"
                                     variant={mode === "edit" ? "default" : "ghost"}
                                 >
-                                    <EditIcon className="size-3.5" />
+                                    <NotePencilIcon className="size-3.5" />
                                     {t`Edit`}
                                 </Button>
                             </div>
@@ -833,7 +833,7 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                         )}
                     >
                         {contextWarning.level === "error" ? (
-                            <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+                            <WarningIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
                         ) : (
                             <InfoIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
                         )}
@@ -855,7 +855,7 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                     {isFileTooLarge && (
                         <div className="flex h-full flex-col items-center justify-center gap-4 p-8">
                             <div className="flex size-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-950/30">
-                                <AlertTriangleIcon className="size-8 text-red-600 dark:text-red-400" />
+                                <WarningIcon className="size-8 text-red-600 dark:text-red-400" />
                             </div>
                             <div className="max-w-md text-center">
                                 <h3 className="mb-2 text-lg font-semibold text-gray-900 dark:text-gray-100">{t`File Too Large to Preview`}</h3>

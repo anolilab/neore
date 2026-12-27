@@ -10,7 +10,7 @@ import {
     DropdownMenuTrigger,
 } from "@neore/ui/components/responsive-dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@neore/ui/components/sidebar";
-import { ChevronsUpDown, Plus } from "lucide-react";
+import { CaretUpDownIcon, PlusIcon } from "@phosphor-icons/react";
 import type { ElementType } from "react";
 import { useState } from "react";
 
@@ -49,7 +49,7 @@ const OrganizationSwitcher = ({
                                     <span className="truncate font-medium">{activeOrganization.name}</span>
                                     <span className="truncate text-xs">{activeOrganization.plan}</span>
                                 </div>
-                                <ChevronsUpDown aria-hidden="true" className="ml-auto" />
+                                <CaretUpDownIcon aria-hidden="true" className="ml-auto" />
                             </SidebarMenuButton>
                         }
                     />
@@ -82,7 +82,7 @@ const OrganizationSwitcher = ({
                         <DropdownMenuSeparator />
                         <DropdownMenuItem className="gap-2 p-2">
                             <div className="flex size-6 items-center justify-center rounded-md border bg-transparent">
-                                <Plus aria-hidden="true" className="size-4" />
+                                <PlusIcon aria-hidden="true" className="size-4" />
                             </div>
                             <div className="text-muted-foreground font-medium">
                                 <Trans>Add team</Trans>

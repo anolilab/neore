@@ -218,6 +218,7 @@ const { dialog } = await import("electron");
 const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
 const { Scratch } = await import("../acp/testing/harness");
 const { REGISTRY_URL } = await import("../acp/registry");
+const { Checkpoints } = await import("../acp/checkpoints");
 const { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } = await import("./channels");
 const { CHAT_SERVERS_CHANNEL, INFERENCE_CHANNEL } = await import("../inference/channels");
 
@@ -2575,6 +2576,14 @@ describe("coding agents on a server", () => {
             expect(browser.ownedBy).toHaveBeenCalledExactlyOnceWith("desk-2");
         });
 
+        it("stay when the settings could not be read, which say nothing of the pairing", () => {
+            core.settingsGet.mockReturnValueOnce(JSON.stringify({ hosts: [], paired: false, roots: [], settingsUnread: true }));
+
+            const { browser } = openWithPanel();
+
+            expect(browser.ownedBy).not.toHaveBeenCalled();
+        });
+
         it("that stay are said on an unpair, also when something else failed after it", async () => {
             const { browser, unpaired } = openWithPanel();
 
@@ -3408,6 +3417,38 @@ describe("a start after the account removed this computer while it was off", () 
 });
 
 describe("a restart that finds a running turn and a held message", () => {
+    it("leaves them, and what was kept for the pairing, for a start that can read the settings", async () => {
+        const files = {
+            "acp-host-receipts.json": JSON.stringify({ receipts: [["c2", Date.now() + 60_000, null, JSON.stringify({ callId: "c2", tool: "acp_send" }), "sig"]] }),
+            "acp-host-turns.json": JSON.stringify({ turns: [{ sessionId: "s1", threadId: "thread-1", turnId: "t1" }] }),
+            "acp-removed-devices.json": JSON.stringify({ removed: ["dev1"] }),
+        };
+        const firstFolder = fake.userData;
+        const onStartCleanup = vi.fn();
+
+        fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+        rmSync(firstFolder, { force: true, recursive: true });
+
+        for (const [name, text] of Object.entries(files)) {
+            writeFileSync(path.join(fake.userData, name), text);
+        }
+
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" }));
+        core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: false, roots: [], settingsUnread: true }));
+        fake.handlers.clear();
+        fake.windows.length = 0;
+        registerDeviceIpc({ ...options, onStartCleanup });
+        fake.coreEmit?.(JSON.stringify({ type: "changed" }));
+
+        // Neither the held message nor the cleanup is begun, so nothing is under way that could still change a file.
+        expect(onStartCleanup).not.toHaveBeenCalled();
+        expect(core.acpPrepare).not.toHaveBeenCalled();
+
+        for (const [name, text] of Object.entries(files)) {
+            expect(readFileSync(path.join(fake.userData, name), "utf8"), name).toBe(text);
+        }
+    });
+
     it("ends the running turn and the held message as interrupted, and runs neither", async () => {
         const posts: { close?: boolean; events: { kind: string; reason?: string }[]; threadId?: string; turnId?: string }[] = [];
 
@@ -3809,6 +3850,22 @@ describe("the copies kept for file checkpoints", () => {
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { key: "alpha", op: "removeAgent" });
 
         expect(left()).toStrictEqual([approved, `${approved}-0a1b2c3d`, never, waiting, `${waiting}-0a1b2c3d`, held, `${held}-0a1b2c3d`].toSorted((first, second) => first.localeCompare(second)));
+    });
+
+    it("are not looked after by an app that quit while it was still starting", async () => {
+        await Promise.all(startCleanups);
+
+        const start = vi.spyOn(Checkpoints.prototype, "start");
+
+        registerDeviceIpc(options);
+        await Promise.all(startCleanups);
+        expect(start).toHaveBeenCalledOnce();
+
+        registerDeviceIpc(options);
+        emitApp("will-quit");
+        await Promise.all(startCleanups);
+        expect(start).toHaveBeenCalledOnce();
+        start.mockRestore();
     });
 
     // A folder that cannot be listed is not an empty one: root can read anything, so there is nothing to refuse.

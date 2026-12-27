@@ -302,10 +302,9 @@ describe("postCheckedHttps", () => {
     it("opens nothing when the lookup finishes after the deadline", async () => {
         const connection = fakeConnect("HTTP/1.1 204 No Content\r\n\r\n");
         const answer = dnsFetch({ A: ["93.184.216.34"] });
+        const lookupGate = Promise.withResolvers<void>();
         const lateFetch = vi.fn(async (input: string) => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, 30);
-            });
+            await lookupGate.promise;
 
             return await answer(input);
         });
@@ -313,9 +312,12 @@ describe("postCheckedHttps", () => {
         await expect(postCheckedHttps({ body: "", headers: {}, timeoutMs: 5, url: HOOK }, dependencies(lateFetch, connection))).rejects.toMatchObject({
             code: "timeout",
         });
+        // The lookup answers only now, after the deadline; one turn of the event loop lets whatever follows an answer run.
+        lookupGate.resolve();
         await new Promise((resolve) => {
-            setTimeout(resolve, 60);
+            setImmediate(resolve);
         });
+        expect(lateFetch).toHaveBeenCalled();
         expect(connection.connect).not.toHaveBeenCalled();
         expect(connection.written).toEqual([]);
     });

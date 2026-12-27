@@ -7,8 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/re
 import { SnappySlider } from "@neore/ui/components/snappy-slider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
+import { HourglassIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { HourglassIcon } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";

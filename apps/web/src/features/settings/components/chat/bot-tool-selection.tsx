@@ -17,8 +17,8 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Switch } from "@neore/ui/components/switch";
+import { XIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import type { FC, FormEvent } from "react";
 import { useId, useRef, useState } from "react";
 
@@ -399,7 +399,7 @@ export const SelectorList: FC<SelectorListProps> = ({ catalog, description, disa
                                     type="button"
                                     variant="ghost"
                                 >
-                                    <X aria-hidden="true" />
+                                    <XIcon aria-hidden="true" />
                                 </Button>
                             </li>
                         );

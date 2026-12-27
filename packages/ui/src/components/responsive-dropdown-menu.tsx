@@ -1,9 +1,9 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { CaretRightIcon, CheckIcon } from "@phosphor-icons/react";
 import MOBILE_BREAKPOINT_QUERY from "@ui/utils/breakpoints";
 import cn from "@ui/utils/cn";
-import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import * as React from "react";
 import { useMediaMatch } from "rooks";
 
@@ -489,7 +489,7 @@ const DropdownMenuSubTrigger = ({
                 }}
             >
                 {children}
-                <ChevronRightIcon className={cn("ml-auto size-3.5 transition-transform duration-150", expanded && "rotate-90")} />
+                <CaretRightIcon className={cn("ml-auto size-3.5 transition-transform duration-150", expanded && "rotate-90")} />
             </button>
         );
     }

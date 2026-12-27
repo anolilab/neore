@@ -6,9 +6,9 @@ import { Button } from "@neore/ui/components/button";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
+import { ArrowCounterClockwiseIcon, ChatCircleIcon, CheckIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, MessageSquare, RotateCcw, X } from "lucide-react";
 import { lazy, Suspense, useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -107,15 +107,15 @@ const ReviewPanel = ({ task }: { task: BoardTask }) => {
             </div>
             <div className="flex flex-wrap gap-2">
                 <Button disabled={review.isPending} onClick={() => decide("approve")} size="sm">
-                    <Check aria-hidden />
+                    <CheckIcon aria-hidden />
                     {t`Approve`}
                 </Button>
                 <Button disabled={review.isPending} onClick={() => decide("retry")} size="sm" variant="outline">
-                    <RotateCcw aria-hidden />
+                    <ArrowCounterClockwiseIcon aria-hidden />
                     {note.trim() ? t`Retry with note` : t`Retry`}
                 </Button>
                 <Button disabled={review.isPending} onClick={() => decide("reject")} size="sm" variant="destructive">
-                    <X aria-hidden />
+                    <XIcon aria-hidden />
                     {t`Reject`}
                 </Button>
             </div>
@@ -177,7 +177,7 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
                                             to="/chat/$threadId"
                                         >
                                             {t`Open run chat`}
-                                            <MessageSquare aria-hidden className="size-3" />
+                                            <ChatCircleIcon aria-hidden className="size-3" />
                                         </Link>
                                     )}
                                 </div>

@@ -6,6 +6,64 @@
 export const codeAt = (text: string, index: number): number => text.codePointAt(index) ?? 0;
 export const isSpace = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
 
+const END_NAME_STOP_RE = /[\s/>]/u;
+const TITLE_SPACE_RE = /\s+/gu;
+const NUMERIC_ENTITY_RE = /&#(\d+);/g;
+const HEX_ENTITY_RE = /&#x([\da-f]+);/gi;
+const NAMED_ENTITY_RE = /&(amp|lt|gt|quot|apos|nbsp|#39);/g;
+const NAMED_ENTITIES: Record<string, string> = { "#39": "'", amp: "&", apos: "'", gt: ">", lt: "<", nbsp: " ", quot: '"' };
+const MAX_CODE_POINT = 0x10_ff_ff;
+
+/** The character a numeric entity names; one past the last code point is no character, and `String.fromCodePoint` throws on it. */
+const fromCode = (entity: string, code: number): string => (code <= MAX_CODE_POINT ? String.fromCodePoint(code) : entity);
+
+export const decodeEntities = (text: string): string =>
+    text
+        .replaceAll(NUMERIC_ENTITY_RE, (entity, code: string) => fromCode(entity, Number(code)))
+        .replaceAll(HEX_ENTITY_RE, (entity, code: string) => fromCode(entity, Number.parseInt(code, 16)))
+        .replaceAll(NAMED_ENTITY_RE, (_, name: string) => NAMED_ENTITIES[name] ?? "");
+
+/** The text of a `<title>` on one line, entities decoded; undefined when it is empty. */
+export const titleText = (raw: string): string | undefined => decodeEntities(raw).replaceAll(TITLE_SPACE_RE, " ").trim() || undefined;
+
+/**
+ * Where a comment that opens at `open` ends: the index of its `-->`, or -1. `<!--` is four characters, so `<!-->` is not closed by itself.
+ */
+export const endOfComment = (html: string, open: number, note: (characters: number) => void): number => {
+    const end = html.indexOf("-->", open + 4);
+
+    note((end === -1 ? html.length : end) - open);
+
+    return end;
+};
+
+/**
+ * The end tag that closes an element opened before `from`: where it starts and the index just past its `>`; undefined when the page has none
+ * (or ends inside it). An end tag is `</name` followed by white space, `/` or `>`, the name matched without regard to case, as a browser reads
+ * it. A reader that finds none should not ask again for that name.
+ */
+export const endOfElement = (html: string, name: string, from: number, note: (characters: number) => void): { end: number; start: number } | undefined => {
+    let close = html.indexOf("</", from);
+
+    while (close !== -1) {
+        const nameEnd = close + 2 + name.length;
+
+        if (html.slice(close + 2, nameEnd).toLowerCase() === name && END_NAME_STOP_RE.test(html.charAt(nameEnd))) {
+            const greater = html.indexOf(">", nameEnd);
+
+            note((greater === -1 ? html.length : greater) - from);
+
+            return greater === -1 ? undefined : { end: greater + 1, start: close };
+        }
+
+        close = html.indexOf("</", close + 2);
+    }
+
+    note(html.length - from);
+
+    return undefined;
+};
+
 /**
  * What a reader that goes on past a quote with no end keeps from one tag to the next.
  *

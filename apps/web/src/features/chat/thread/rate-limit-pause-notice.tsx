@@ -14,8 +14,8 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
+import { ArrowsClockwiseIcon, SquareIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { RefreshCw, Square } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 
@@ -158,12 +158,12 @@ export const RateLimitPauseNoticeView: FC<RateLimitPauseNoticeViewProps> = ({ ca
                 <div className="flex items-center gap-2">
                     {pause.mayResume !== false && pause.byScope !== true && (
                         <Button className="h-6 gap-1.5 text-xs" disabled={!canResume || isRetrying} onClick={onRetryNow} size="sm" variant="outline">
-                            <RefreshCw aria-hidden="true" className="size-3" />
+                            <ArrowsClockwiseIcon aria-hidden="true" className="size-3" />
                             {awaitsPerson ? <Trans>Resume</Trans> : <Trans>Retry now</Trans>}
                         </Button>
                     )}
                     <Button className="h-6 gap-1.5 text-xs" disabled={isStopping} onClick={onStop} size="sm" variant="ghost">
-                        <Square aria-hidden="true" className="size-3" />
+                        <SquareIcon aria-hidden="true" className="size-3" />
                         <Trans>Stop</Trans>
                     </Button>
                 </div>

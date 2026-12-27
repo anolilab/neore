@@ -1125,6 +1125,14 @@ msgstr "{agentLabel} w {folderLabel} na {computer}"
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} w {repo}"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of memory."
+msgstr "{agentName} w czacie „<0>{chat}</0>” zajmuje {amount} pamięci."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of the processor."
+msgstr "{agentName} w czacie „<0>{chat}</0>” zużywa {amount} mocy procesora."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed in on {computerName}. Your next message starts it."
 msgstr "{agentName} jest teraz zalogowany na {computerName}. Twoja następna wiadomość go uruchomi."
@@ -2081,6 +2089,7 @@ msgid "{names} could not be added to the comparison."
 msgstr "Nie udało się dodać do porównania: {names}."
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
+#: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}, +{more} więcej"
 
@@ -25439,6 +25448,7 @@ msgstr "Zablokowana"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -29160,6 +29170,10 @@ msgstr "Nie wybrano obiektywu"
 #: src/features/develop/components/files-tab.tsx
 msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "Żadne wiersze się nie zmieniły: plik jest pusty albo tylko zmieniono jego nazwę."
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgstr "Nie są już zawsze dozwolone, ponieważ zmieniła się nazwa lub adres serwera: {tools}. Zadania i wyzwalacze działają bez narzędzia, które najpierw pyta. Zezwól na nie ponownie w sekcji Uprawnienia narzędzi."
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"
@@ -41705,6 +41719,7 @@ msgstr "Akcje giełdowe"
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -43814,6 +43829,10 @@ msgstr "Nie udało się uruchomić agenta na tym komputerze."
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "Agent nie mógł dokończyć logowania. Jego własny komunikat jest na komputerze."
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "Agent odmówił dalszej pracy nad tą wiadomością."
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "agent nie zaakceptował zmiany"
@@ -43838,6 +43857,10 @@ msgstr "Agent nie został uruchomiony. Twoja następna wiadomość uruchomi go p
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "agent nie oferuje tego wyboru"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "Agent zakończył turę bez odpowiedzi."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43956,6 +43979,14 @@ msgstr "Agent rozpoczyna nową sesję z podsumowaniem tego czatu."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "Agent nadal pamięta całą rozmowę, także późniejsze tury. Twoja następna wiadomość poinformuje go, że pliki zostały przywrócone."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "Agent zatrzymał się na limicie kroków dla jednej wiadomości. Napisz do niego, aby kontynuował."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "Agent zatrzymał się na limicie danych wyjściowych, więc odpowiedź może być ucięta."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
@@ -46188,8 +46219,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "Te komentarze zastępują Twoją wcześniejszą recenzję: to, co było po niej, znika z czatu. Agent nadal to pamięta."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-msgstr "Te narzędzia działają bez pytania do pokazanego czasu. Cofnij jedno, aby od następnej wiadomości znów być pytanym."
+#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+#~ msgstr "Te narzędzia działają bez pytania do pokazanego czasu. Cofnij jedno, aby od następnej wiadomości znów być pytanym."
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
+msgstr "Te narzędzia działają bez pytania do pokazanego czasu. Cofnij jedno, aby od następnej wiadomości znów być pytanym. Kończy to także zezwolenie dla tego narzędzia na innych serwerach o tej samej nazwie."
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
@@ -49555,6 +49590,7 @@ msgstr "Bez tytułu"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx

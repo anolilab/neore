@@ -294,11 +294,11 @@ describe("storing a section", () => {
 
 describe("the identity sections", () => {
     /** The person's account, with an address as a person types one: the invitations are matched on it trimmed and in lower case. */
-    const insertAccount = async (): Promise<void> => {
+    const insertAccount = async (emailVerified = true): Promise<void> => {
         await harness.run(async (ctx: any) => {
             await ctx.db.insert(
                 "user",
-                { _id: USER, createdAt: 1, email: " Dana@Example.com ", emailVerified: true, name: "Dana", updatedAt: 1 },
+                { _id: USER, createdAt: 1, email: " Dana@Example.com ", emailVerified, name: "Dana", updatedAt: 1 },
                 { allowExplicitId: true },
             );
         });
@@ -446,6 +446,25 @@ describe("the identity sections", () => {
         for (const sentinel of ["INVITER-SENTINEL", "TOKEN-SENTINEL", "dana@example.com", "other@example.com"]) {
             expect(text("signUpInvitations")).not.toContain(sentinel);
         }
+    });
+
+    it("stores no invitation for an account whose address was never confirmed, whoever it was sent to", async () => {
+        await insertAccount(false);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("invitation", {
+                createdAt: 1,
+                email: "dana@example.com",
+                expiresAt: 9,
+                inviterId: "x",
+                organizationId: "org-1",
+                role: "admin",
+                status: "pending",
+            });
+            await ctx.db.insert("signUpInvitation", { createdAt: 1, email: "dana@example.com", expiresAt: 9, invitedBy: "x", tokenHash: "TOKEN-SENTINEL" });
+        });
+
+        await expect(store("organizationInvitations")).resolves.toStrictEqual({ stored: false });
+        await expect(store("signUpInvitations")).resolves.toStrictEqual({ stored: false });
     });
 
     it("stores nothing for an account with no address, and for one that does not exist", async () => {

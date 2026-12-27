@@ -7,8 +7,8 @@ import { Input } from "@neore/ui/components/input";
 import { InputOTP } from "@neore/ui/components/input-otp";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useStore } from "@tanstack/react-form";
-import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as z from "zod";
 
@@ -133,7 +133,7 @@ export const OTPForm = ({
                     <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                         {({ canSubmit, isSubmitting: isFormSubmitting }) => (
                             <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmitting} type="submit">
-                                {(isFormSubmitting || isSubmitting) && <Loader2 className="animate-spin" />}
+                                {(isFormSubmitting || isSubmitting) && <CircleNotchIcon className="animate-spin" />}
                                 {t`Verify Code`}
                             </Button>
                         )}
@@ -239,7 +239,7 @@ const EmailForm = ({
                 <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                     {({ canSubmit, isSubmitting: isSubmittingState }) => (
                         <Button className={cn("w-full", classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmitting} type="submit">
-                            {isSubmittingState || isSubmitting ? <Loader2 className="animate-spin" /> : t`Send Verification Code`}
+                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Send Verification Code`}
                         </Button>
                     )}
                 </form.Subscribe>

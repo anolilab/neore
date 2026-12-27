@@ -4,11 +4,13 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { useSidebar } from "@neore/ui/components/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import { PanelLeft } from "lucide-react";
+import cn from "@neore/ui/utils/cn";
+import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useRef } from "react";
 
 import NewThreadButton from "@/features/chat/thread-list/new-thread-button";
+import { RAIL_CONTROL, RAIL_ICON } from "@/features/layout/components/rail-nav-item";
 
 /**
  * The top cluster of the chat shell's rail: the toggle that folds the thread list away and brings it back, then New Thread. The
@@ -42,13 +44,13 @@ const ShellRailTop: FC = () => {
                             <Button
                                 aria-expanded={isOpen}
                                 aria-label={t`Toggle Sidebar`}
-                                className="text-muted-foreground hover:text-foreground size-10 p-0 any-pointer-coarse:size-11"
+                                className={cn("text-muted-foreground hover:text-foreground p-0", RAIL_CONTROL)}
                                 onClick={toggle}
                                 ref={toggleReference}
                                 size="sm"
                                 variant="ghost"
                             >
-                                <PanelLeft aria-hidden="true" className="size-5" strokeWidth={1.5} />
+                                <SidebarSimpleIcon aria-hidden="true" className={RAIL_ICON} />
                             </Button>
                         }
                     />

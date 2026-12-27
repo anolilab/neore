@@ -11,8 +11,22 @@ import { Input } from "@neore/ui/components/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import {
+    BracketsCurlyIcon,
+    CaretDownIcon,
+    CaretLeftIcon,
+    CaretRightIcon,
+    CheckIcon,
+    CopyIcon,
+    DotsThreeVerticalIcon,
+    MagnifyingGlassIcon,
+    NotePencilIcon,
+    PlusIcon,
+    StarIcon,
+    TrashIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Braces, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Edit, MoreVertical, Plus, Search, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -589,7 +603,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                         size="icon-sm"
                         variant="ghost"
                     >
-                        <Plus aria-hidden="true" className="size-4" />
+                        <PlusIcon aria-hidden="true" className="size-4" />
                     </Button>
                 </div>
 
@@ -597,7 +611,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                 {prompts && prompts.length > 0 && (
                     <div className="border-b p-2">
                         <div className="relative">
-                            <Search className="text-muted-foreground absolute top-1/2 left-2 size-4 -translate-y-1/2" />
+                            <MagnifyingGlassIcon className="text-muted-foreground absolute top-1/2 left-2 size-4 -translate-y-1/2" />
                             <Input
                                 aria-label={t`Search prompts`}
                                 className="pr-8 pl-8"
@@ -613,7 +627,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                     size="sm"
                                     variant="ghost"
                                 >
-                                    <X aria-hidden="true" className="size-3" />
+                                    <XIcon aria-hidden="true" className="size-3" />
                                 </Button>
                             )}
                         </div>
@@ -652,7 +666,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                 size="sm"
                                 variant="outline"
                             >
-                                <Plus className="mr-1 size-3" />
+                                <PlusIcon className="mr-1 size-3" />
                                 {t`Create`}
                             </Button>
                         </div>
@@ -683,7 +697,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                         role="button"
                                         tabIndex={0}
                                     >
-                                        {collapsedGroups.has("favorites") ? <ChevronRight className="size-3" /> : <ChevronDown className="size-3" />}
+                                        {collapsedGroups.has("favorites") ? <CaretRightIcon className="size-3" /> : <CaretDownIcon className="size-3" />}
                                         <span>{t`Favorites`}</span>
                                         <span className="text-muted-foreground/70">({promptGroups.favorites.length})</span>
                                     </div>
@@ -716,7 +730,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                 <span className="text-foreground truncate text-sm font-medium">{prompt.name}</span>
                                                                 {hasVariables && (
                                                                     <Badge className="ml-1 px-1 py-0" variant="outline">
-                                                                        <Braces className="mr-0.5 size-2.5" />
+                                                                        <BracketsCurlyIcon className="mr-0.5 size-2.5" />
                                                                         <span className="text-[10px]">{variables.length}</span>
                                                                     </Badge>
                                                                 )}
@@ -740,9 +754,9 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             variant="ghost"
                                                                         >
                                                                             {copiedId === prompt._id ? (
-                                                                                <Check className="size-3" />
+                                                                                <CheckIcon className="size-3" />
                                                                             ) : (
-                                                                                <Copy className="size-3" />
+                                                                                <CopyIcon className="size-3" />
                                                                             )}
                                                                         </Button>
                                                                     }
@@ -758,7 +772,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             size="icon-xs"
                                                                             variant="ghost"
                                                                         >
-                                                                            <MoreVertical aria-hidden="true" className="size-3" />
+                                                                            <DotsThreeVerticalIcon aria-hidden="true" className="size-3" />
                                                                         </Button>
                                                                     }
                                                                 />
@@ -769,7 +783,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             handleEdit(prompt);
                                                                         }}
                                                                     >
-                                                                        <Edit className="mr-2 size-3" />
+                                                                        <NotePencilIcon className="mr-2 size-3" />
                                                                         {t`Edit`}
                                                                     </DropdownMenuItem>
                                                                     <DropdownMenuItem
@@ -778,7 +792,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             void handleToggleFavorite(prompt._id);
                                                                         }}
                                                                     >
-                                                                        <Star className="mr-2 size-3 fill-current" />
+                                                                        <StarIcon className="mr-2 size-3" weight="fill" />
                                                                         {t`Remove from Favorites`}
                                                                     </DropdownMenuItem>
                                                                     <DropdownMenuSeparator />
@@ -790,7 +804,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                         }}
                                                                         variant="destructive"
                                                                     >
-                                                                        <Trash2 className="mr-2 size-3" />
+                                                                        <TrashIcon className="mr-2 size-3" />
                                                                         {t`Delete`}
                                                                     </DropdownMenuItem>
                                                                 </DropdownMenuContent>
@@ -822,7 +836,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                         role="button"
                                         tabIndex={0}
                                     >
-                                        {collapsedGroups.has("all") ? <ChevronRight className="size-3" /> : <ChevronDown className="size-3" />}
+                                        {collapsedGroups.has("all") ? <CaretRightIcon className="size-3" /> : <CaretDownIcon className="size-3" />}
                                         <span>{t`All Prompts`}</span>
                                         <span className="text-muted-foreground/70">({promptGroups.all.length})</span>
                                     </div>
@@ -855,7 +869,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                 <span className="text-foreground truncate text-sm font-medium">{prompt.name}</span>
                                                                 {hasVariables && (
                                                                     <Badge className="ml-1 px-1 py-0" variant="outline">
-                                                                        <Braces className="mr-0.5 size-2.5" />
+                                                                        <BracketsCurlyIcon className="mr-0.5 size-2.5" />
                                                                         <span className="text-[10px]">{variables.length}</span>
                                                                     </Badge>
                                                                 )}
@@ -879,9 +893,9 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             variant="ghost"
                                                                         >
                                                                             {copiedId === prompt._id ? (
-                                                                                <Check className="size-3" />
+                                                                                <CheckIcon className="size-3" />
                                                                             ) : (
-                                                                                <Copy className="size-3" />
+                                                                                <CopyIcon className="size-3" />
                                                                             )}
                                                                         </Button>
                                                                     }
@@ -897,7 +911,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             size="icon-xs"
                                                                             variant="ghost"
                                                                         >
-                                                                            <MoreVertical aria-hidden="true" className="size-3" />
+                                                                            <DotsThreeVerticalIcon aria-hidden="true" className="size-3" />
                                                                         </Button>
                                                                     }
                                                                 />
@@ -908,7 +922,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             handleEdit(prompt);
                                                                         }}
                                                                     >
-                                                                        <Edit className="mr-2 size-3" />
+                                                                        <NotePencilIcon className="mr-2 size-3" />
                                                                         {t`Edit`}
                                                                     </DropdownMenuItem>
                                                                     <DropdownMenuItem
@@ -917,7 +931,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                             void handleToggleFavorite(prompt._id);
                                                                         }}
                                                                     >
-                                                                        <Star className="mr-2 size-3" />
+                                                                        <StarIcon className="mr-2 size-3" />
                                                                         {t`Add to Favorites`}
                                                                     </DropdownMenuItem>
                                                                     <DropdownMenuSeparator />
@@ -929,7 +943,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                         }}
                                                                         variant="destructive"
                                                                     >
-                                                                        <Trash2 className="mr-2 size-3" />
+                                                                        <TrashIcon className="mr-2 size-3" />
                                                                         {t`Delete`}
                                                                     </DropdownMenuItem>
                                                                 </DropdownMenuContent>
@@ -962,7 +976,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                             size="icon-xs"
                                             variant="ghost"
                                         >
-                                            <ChevronLeft aria-hidden="true" className="size-3" />
+                                            <CaretLeftIcon aria-hidden="true" className="size-3" />
                                         </Button>
                                         <Button
                                             aria-label={t`Next page`}
@@ -971,7 +985,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                             size="icon-xs"
                                             variant="ghost"
                                         >
-                                            <ChevronRight aria-hidden="true" className="size-3" />
+                                            <CaretRightIcon aria-hidden="true" className="size-3" />
                                         </Button>
                                     </div>
                                 </div>

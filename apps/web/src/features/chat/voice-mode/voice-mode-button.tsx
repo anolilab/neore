@@ -14,7 +14,7 @@ import { useLingui } from "@lingui/react/macro";
 import { buttonVariants } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { AudioLinesIcon, Loader2Icon, MicIcon, Volume2Icon } from "lucide-react";
+import { CircleNotchIcon, MicrophoneIcon, SpeakerHighIcon, WaveformIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { lazy, Suspense, useEffect, useId, useSyncExternalStore } from "react";
 
@@ -128,10 +128,10 @@ const VoiceModeButton: FC<VoiceModeButtonProps> = ({ disabled = false }) => {
                             }}
                             type="button"
                         >
-                            {indicator === "idle" && <AudioLinesIcon aria-hidden="true" className="size-4" />}
-                            {indicator === "listening" && <MicIcon aria-hidden="true" className="size-4 motion-safe:animate-pulse" />}
-                            {indicator === "thinking" && <Loader2Icon aria-hidden="true" className="size-4 motion-safe:animate-spin" />}
-                            {indicator === "speaking" && <Volume2Icon aria-hidden="true" className="size-4 motion-safe:animate-pulse" />}
+                            {indicator === "idle" && <WaveformIcon aria-hidden="true" className="size-4" />}
+                            {indicator === "listening" && <MicrophoneIcon aria-hidden="true" className="size-4 motion-safe:animate-pulse" />}
+                            {indicator === "thinking" && <CircleNotchIcon aria-hidden="true" className="size-4 motion-safe:animate-spin" />}
+                            {indicator === "speaking" && <SpeakerHighIcon aria-hidden="true" className="size-4 motion-safe:animate-pulse" />}
                             {isActive && <span className="text-xs">{stateLabel}</span>}
                         </button>
                     }

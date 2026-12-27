@@ -3,7 +3,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import { formatFixed, formatNumber } from "@neore/ui/utils/locale-format";
-import { ArrowDown, ArrowUp, Minus } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, MinusIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo } from "react";
 
@@ -70,8 +70,9 @@ const ChangeChip: FC<{ label: string; locale: string; value?: number }> = ({ lab
         <div className="flex flex-col items-center gap-0.5">
             <span className="text-muted-foreground text-[10px]">{label}</span>
             <span className={cn("flex items-center gap-0.5 text-[11px] font-semibold tabular-nums", getTrendTextClass(isNeutral, isPositive))}>
-                {isNeutral && <Minus aria-hidden="true" className="size-2.5" />}
-                {!isNeutral && (isPositive ? <ArrowUp aria-hidden="true" className="size-2.5" /> : <ArrowDown aria-hidden="true" className="size-2.5" />)}
+                {isNeutral && <MinusIcon aria-hidden="true" className="size-2.5" />}
+                {!isNeutral &&
+                    (isPositive ? <ArrowUpIcon aria-hidden="true" className="size-2.5" /> : <ArrowDownIcon aria-hidden="true" className="size-2.5" />)}
                 {formatFixed(Math.abs(value), locale, 2)}%
             </span>
         </div>
@@ -135,7 +136,7 @@ const CryptoWidget: FC<CryptoWidgetProps> = memo(({ output }) => {
                                 : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300",
                         )}
                     >
-                        {isPositive ? <ArrowUp aria-hidden="true" className="size-3" /> : <ArrowDown aria-hidden="true" className="size-3" />}
+                        {isPositive ? <ArrowUpIcon aria-hidden="true" className="size-3" /> : <ArrowDownIcon aria-hidden="true" className="size-3" />}
                         {formatFixed(Math.abs(change24h), i18n.locale, 2)}%
                     </span>
                 )}

@@ -10,7 +10,7 @@ import { useLingui } from "@lingui/react/macro";
 import { isGuestTextPart } from "@neore/backend/guest-text";
 import { draftFromOfMarks, mergeNotTypedMarks, notTypedMarksOfPart } from "@neore/backend/not-typed-text";
 import { MessageAction } from "@neore/ui/components/ai-elements/message";
-import { Undo2Icon } from "lucide-react";
+import { ArrowUUpLeftIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
@@ -48,7 +48,7 @@ const RestoreToInputAction: FC<{ message: UIMessage }> = ({ message }) => {
 
     return (
         <MessageAction label={t`Restore to input`} onClick={() => restore(message, sessionData?.user?.id)} tooltip={t`Restore to input`}>
-            <Undo2Icon aria-hidden="true" className="size-4" />
+            <ArrowUUpLeftIcon aria-hidden="true" className="size-4" />
         </MessageAction>
     );
 };

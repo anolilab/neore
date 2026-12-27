@@ -3,7 +3,7 @@
 import { Plural, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
-import { RefreshCw, TriangleAlert } from "lucide-react";
+import { ArrowsClockwiseIcon, WarningIcon } from "@phosphor-icons/react";
 import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -107,7 +107,7 @@ const RetryButton = ({ buttonRef, label, onFocusLost, onRetry, reading }: RetryB
             size="icon"
             variant="ghost"
         >
-            <RefreshCw aria-hidden className="size-3" />
+            <ArrowsClockwiseIcon aria-hidden className="size-3" />
         </Button>
     );
 };
@@ -191,7 +191,7 @@ const FixesList = ({ address, chipRef, fixes, name, onFocusLost, onRead, problem
                     <Button aria-label={t`Problems on ${name}: ${count}`} className="text-destructive h-6 gap-1 px-1.5 text-xs" size="sm" variant="ghost" />
                 }
             >
-                <TriangleAlert aria-hidden className="size-3" />
+                <WarningIcon aria-hidden className="size-3" />
                 <span aria-hidden>{count}</span>
             </PopoverTrigger>
             <PopoverContent align="start" className="w-80" ref={popupRef}>

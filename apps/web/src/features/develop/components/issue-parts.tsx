@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { IssueLabel, IssueSummary } from "@neore/backend/source-control/issue-types";
 import { Badge } from "@neore/ui/components/badge";
 import cn from "@neore/ui/utils/cn";
-import { CircleCheck, CircleDot, CircleSlash } from "lucide-react";
+import { CheckCircleIcon, ProhibitIcon, RadioButtonIcon } from "@phosphor-icons/react";
 
 /** The state in words, with why a closed issue was closed when the host says. */
 export const useIssueState = (issue: Pick<IssueSummary, "closedAs" | "state">): string => {
@@ -26,8 +26,8 @@ export const useIssueState = (issue: Pick<IssueSummary, "closedAs" | "state">): 
 /** A shape as well as a colour, with its words for a screen reader. */
 export const IssueStateIcon = ({ issue }: { issue: Pick<IssueSummary, "closedAs" | "state"> }) => {
     const label = useIssueState(issue);
-    const closed = issue.closedAs === "not_planned" || issue.closedAs === "duplicate" ? CircleSlash : CircleCheck;
-    const Icon = issue.state === "open" ? CircleDot : closed;
+    const closed = issue.closedAs === "not_planned" || issue.closedAs === "duplicate" ? ProhibitIcon : CheckCircleIcon;
+    const Icon = issue.state === "open" ? RadioButtonIcon : closed;
 
     return (
         <>

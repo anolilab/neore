@@ -10,7 +10,7 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from 
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/popover";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import cn from "@neore/ui/utils/cn";
-import { ChevronsUpDown } from "lucide-react";
+import { CaretUpDownIcon } from "@phosphor-icons/react";
 import type { ComponentProps, FC } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMediaMatch } from "rooks";
@@ -193,7 +193,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
                     <Plural one="1 model" other="# models" value={selectedModelIds!.length} />
                 </span>
             </div>
-            <ChevronsUpDown aria-hidden="true" className="ml-1 h-3.5 w-3.5 shrink-0 opacity-40" />
+            <CaretUpDownIcon aria-hidden="true" className="ml-1 h-3.5 w-3.5 shrink-0 opacity-40" />
         </Button>
     ) : (
         // Single model trigger (default). A combobox is not named by its content, so the label repeats it.
@@ -217,7 +217,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
                     it at WCAG AA in both themes (#5c5d61 on white is 6.6:1). */}
                 <span className={cn("truncate", !model && "text-muted-foreground")}>{singleLabel}</span>
             </div>
-            <ChevronsUpDown aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            <CaretUpDownIcon aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
     );
 

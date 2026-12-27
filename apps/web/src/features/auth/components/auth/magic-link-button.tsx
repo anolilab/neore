@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { LockIcon, MailIcon } from "lucide-react";
+import { EnvelopeIcon, LockIcon } from "@phosphor-icons/react";
 
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 
@@ -31,7 +31,7 @@ const MagicLinkButton = ({ classNames, isSubmitting, redirectTo, view }: MagicLi
             type="button"
             variant="outline"
         >
-            {view === "MAGIC_LINK" ? <LockIcon className={classNames?.form?.icon} /> : <MailIcon className={classNames?.form?.icon} />}
+            {view === "MAGIC_LINK" ? <LockIcon className={classNames?.form?.icon} /> : <EnvelopeIcon className={classNames?.form?.icon} />}
             {view === "MAGIC_LINK" ? t`Sign in with password` : t`Sign in with magic link`}
         </Button>
     );

@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Card, CardContent } from "@neore/ui/components/card";
 import cn from "@neore/ui/utils/cn";
+import { ArrowRightIcon, ShieldIcon } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Shield } from "lucide-react";
 import type { FC } from "react";
 
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
@@ -39,7 +39,7 @@ const AnonymousConvertCard: FC<AnonymousConvertCardProperties> = ({ classNames }
         <Card className={cn("border-sidebar-accent", classNames?.card)}>
             <CardContent className={cn("p-3", classNames?.content)}>
                 <div className="flex items-center gap-2">
-                    <Shield className="text-sidebar-accent h-4 w-4" />
+                    <ShieldIcon className="text-sidebar-accent h-4 w-4" />
                     <div className="min-w-0 flex-1">
                         <p className={cn("text-foreground text-xs font-medium", classNames?.title)}>{t`Guest Account`}</p>
                         <p className={cn("text-sidebar-muted-foreground text-xs", classNames?.description)}>{t`Convert to save your data`}</p>
@@ -51,7 +51,7 @@ const AnonymousConvertCard: FC<AnonymousConvertCardProperties> = ({ classNames }
                         variant="default"
                     >
                         {t`Convert`}
-                        <ArrowRight className="ml-1 h-3 w-3" />
+                        <ArrowRightIcon className="ml-1 h-3 w-3" />
                     </Button>
                 </div>
             </CardContent>

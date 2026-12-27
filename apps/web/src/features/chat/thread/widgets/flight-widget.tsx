@@ -5,7 +5,7 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import { formatDate, formatTime } from "@neore/ui/utils/locale-format";
-import { ArrowRight, Clock, Plane } from "lucide-react";
+import { AirplaneTiltIcon, ArrowRightIcon, ClockIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 export interface FlightData {
@@ -99,7 +99,7 @@ const FlightWidget: FC<FlightWidgetProps> = ({ output }) => {
             {/* Header */}
             <div className="flex items-center justify-between bg-gradient-to-r from-blue-50 to-indigo-50 p-3 dark:from-blue-950/20 dark:to-indigo-950/20">
                 <div className="flex items-center gap-2">
-                    <Plane aria-hidden="true" className="size-4 text-blue-600 dark:text-blue-400" />
+                    <AirplaneTiltIcon aria-hidden="true" className="size-4 text-blue-600 dark:text-blue-400" />
                     <span className="text-sm font-bold">{flight.flightNumber}</span>
                 </div>
                 <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize", statusStyle.bg, statusStyle.text)}>
@@ -121,10 +121,10 @@ const FlightWidget: FC<FlightWidgetProps> = ({ output }) => {
                                 <div className="text-muted-foreground text-[10px]">{leg.departure.airportName ?? ""}</div>
                             </div>
                             <div className="flex flex-col items-center gap-0.5 px-3">
-                                <ArrowRight aria-hidden="true" className="text-muted-foreground size-4" />
+                                <ArrowRightIcon aria-hidden="true" className="text-muted-foreground size-4" />
                                 {leg.duration && (
                                     <span className="text-muted-foreground flex items-center gap-0.5 text-[10px]">
-                                        <Clock aria-hidden="true" className="size-2.5" />
+                                        <ClockIcon aria-hidden="true" className="size-2.5" />
                                         {leg.duration}
                                     </span>
                                 )}

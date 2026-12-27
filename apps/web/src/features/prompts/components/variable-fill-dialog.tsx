@@ -9,7 +9,7 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
-import { AlertTriangle, Braces } from "lucide-react";
+import { BracketsCurlyIcon, WarningIcon } from "@phosphor-icons/react";
 import { useCallback, useMemo, useState } from "react";
 
 import type { PromptVariable } from "../lib/prompt-variables";
@@ -123,7 +123,7 @@ const VariableFillDialog = ({ existingValues, onCancel, onUse, onUseAnyway, open
             <DialogContent className="max-w-lg">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <Braces className="size-5" />
+                        <BracketsCurlyIcon className="size-5" />
                         {t`Fill Variables`}
                     </DialogTitle>
                     <DialogDescription>{t`"${prompt.name}" has variables that need values.`}</DialogDescription>
@@ -132,7 +132,7 @@ const VariableFillDialog = ({ existingValues, onCancel, onUse, onUseAnyway, open
                 <DialogPanel>
                     {missingRequired.length > 0 && (
                         <div className="border-warning/30 bg-warning/10 mb-4 flex items-start gap-2 rounded-lg border p-3">
-                            <AlertTriangle className="text-warning-foreground mt-0.5 size-4 flex-shrink-0" />
+                            <WarningIcon className="text-warning-foreground mt-0.5 size-4 flex-shrink-0" />
                             <div>
                                 <p className="text-warning-foreground text-sm font-medium">{t`Required variables missing`}</p>
                                 <p className="text-warning-foreground text-xs">{missingRequired.map((v) => v.name).join(", ")}</p>

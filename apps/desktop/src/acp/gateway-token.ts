@@ -13,10 +13,11 @@
  * The token is returned to the caller once. It is never stored, logged, shown or put in an environment here: the only text logged is a fixed reason word.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import { writeFileAtomic } from "../atomic-file";
+import { readState } from "../state-file";
 import type { SignedPostOptions } from "./signed-post";
 import { isRecord, postSigned } from "./signed-post";
 import type { SpawnPlan } from "./types";
@@ -228,6 +229,9 @@ const defaultSchedule = (run: () => void, ms: number): (() => void) => {
 export class GatewayTokens {
     /** Sessions a token was asked for and whose revoke the backend has not answered, with when it was asked. */
     private readonly owed = new Map<string, number>();
+
+    /** The file of the run before is there and could not be read: what it owes is still in it, so it is not written over. */
+    private isUnreadable = false;
 
     /** Those of them whose session has ended (or never came back after a restart): the revoke is being sent, and sent again until answered. */
     private readonly ended = new Set<string>();
@@ -475,14 +479,39 @@ export class GatewayTokens {
 
     /** Reads what the run before left owed and sends it: no session of this run holds those, so every one is ended. */
     private async load(): Promise<void> {
+        await this.readOwed();
+
+        for (const sessionId of this.ended) {
+            this.send(sessionId);
+        }
+    }
+
+    /** Takes in what the file owes, and answers which sessions that added. A file that cannot be read is kept as it is, and read again at the next write. */
+    private async readOwed(): Promise<string[]> {
         const { stateFile } = this.options;
+        const added: string[] = [];
 
         if (stateFile === undefined) {
-            return;
+            return added;
+        }
+
+        let text: string | undefined;
+
+        try {
+            text = await readState(stateFile);
+            this.isUnreadable = false;
+        } catch {
+            if (!this.isUnreadable) {
+                this.options.log?.("[neore-desktop] the revokes owed for gateway tokens could not be read; nothing is saved over them until they can be");
+            }
+
+            this.isUnreadable = true;
+
+            return added;
         }
 
         try {
-            const parsed: unknown = JSON.parse(await readFile(stateFile, "utf8"));
+            const parsed: unknown = JSON.parse(text ?? "{}");
             const sessions = isRecord(parsed) && isRecord(parsed.sessions) ? parsed.sessions : {};
             const now = (this.options.now ?? Date.now)();
 
@@ -493,14 +522,13 @@ export class GatewayTokens {
 
                 this.owed.set(sessionId, askedAt);
                 this.ended.add(sessionId);
+                added.push(sessionId);
             }
         } catch {
-            // No file, or one that is not ours: nothing is owed.
+            // Not ours: nothing is owed.
         }
 
-        for (const sessionId of this.ended) {
-            this.send(sessionId);
-        }
+        return added;
     }
 
     /** Rewrites the file after the writes already queued, so an older state never lands over a newer one. Never rejects. */
@@ -512,6 +540,19 @@ export class GatewayTokens {
         }
 
         const write = async (): Promise<void> => {
+            if (this.isUnreadable) {
+                // What this run owes is merged with what the file still says, once it can be read; until then it stays as it is.
+                const added = await this.readOwed();
+
+                if (this.isUnreadable) {
+                    return;
+                }
+
+                for (const sessionId of added) {
+                    this.send(sessionId);
+                }
+            }
+
             try {
                 await mkdir(path.dirname(stateFile), { recursive: true });
                 await writeFileAtomic(stateFile, JSON.stringify({ sessions: Object.fromEntries(this.owed) }), { mode: 0o600 });

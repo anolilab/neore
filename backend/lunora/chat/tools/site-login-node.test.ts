@@ -390,6 +390,7 @@ describe("what the renderer answers", () => {
         ["another call holds the session", 409, "busy with another call"],
         ["the session's lock does not answer", 503, "lock did not answer"],
         ["the renderer refuses the request before it reaches a browser", 400, "not on the site the login was saved for"],
+        ["the browser could not be held to the person's lists", 403, "could not be held to your allowed and blocked sites"],
     ])("types nothing, ends the hold and gives the charge back when %s", async (_why, status, words) => {
         await insertApprovalRow();
         await withBrowser();

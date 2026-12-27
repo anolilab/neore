@@ -3,9 +3,9 @@
 import { useLingui } from "@lingui/react/macro";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@neore/ui/components/hover-card";
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "@neore/ui/components/progress";
+import { FileTextIcon, ImageIcon, MicrophoneIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { FileText, Image, Mic, Video } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useState } from "react";
 
@@ -30,18 +30,6 @@ const getOverallColor = (percentage: number): string => {
     }
 
     return "bg-rose-500";
-};
-
-const getOverallGlow = (percentage: number): string => {
-    if (percentage > 50) {
-        return "rgba(16,185,129,0.4)";
-    }
-
-    if (percentage > 20) {
-        return "rgba(245,158,11,0.4)";
-    }
-
-    return "rgba(244,63,94,0.4)";
 };
 
 const getOverallDots = (percentage: number): string => {
@@ -72,7 +60,7 @@ const ContentLimitBar: FC<ContentLimitBarProps> = ({ capacity, icon, label, rema
                 </ProgressLabel>
                 <ProgressValue className="text-xs">{() => `${remaining}/${capacity}`}</ProgressValue>
             </div>
-            <ProgressTrack className="h-1.5">
+            <ProgressTrack>
                 <ProgressIndicator className={getOverallColor(percentage)} />
             </ProgressTrack>
         </Progress>
@@ -110,16 +98,16 @@ const UsageCard: FC<{ className?: string }> = ({ className }) => {
             >
                 <div className="z-1 flex w-full flex-col items-center gap-2.5 rounded-xl px-1.5 py-3 transition-colors [@media(max-height:700px)]:py-2">
                     <span className="text-foreground text-[11px] tracking-tight tabular-nums">{overallPercentage}%</span>
-                    <div className="relative h-12 w-1.5 overflow-hidden rounded-full [@media(max-height:700px)]:hidden">
+                    <div className="bg-foreground/13 relative h-12 w-2 overflow-hidden rounded-[2px] [@media(max-height:700px)]:hidden">
                         <div
-                            className={clsx("absolute bottom-0 w-full rounded-full transition-all duration-700 ease-out", getOverallColor(overallPercentage))}
-                            style={{
-                                boxShadow: `0 0 8px 1px ${getOverallGlow(overallPercentage)}`,
-                                height: `${overallPercentage}%`,
-                            }}
+                            className={clsx(
+                                "fill-dots-up absolute bottom-0 w-full transition-[height] duration-700 ease-out",
+                                getOverallColor(overallPercentage),
+                            )}
+                            style={{ height: `${overallPercentage}%` }}
                         />
                     </div>
-                    <span className="text-foreground text-[7px] leading-none font-medium tracking-widest uppercase [@media(max-height:700px)]:sr-only">{t`Usage`}</span>
+                    <span className="text-muted-foreground text-[10px] leading-none font-medium [@media(max-height:700px)]:sr-only">{t`Usage`}</span>
                 </div>
                 <div
                     className={clsx(
@@ -130,10 +118,10 @@ const UsageCard: FC<{ className?: string }> = ({ className }) => {
             </HoverCardTrigger>
             <HoverCardContent align="end" className="dark w-56 space-y-3 border border-white/10 bg-zinc-900 p-3" side="right" sideOffset={12}>
                 <p className="text-xs font-medium text-white/70">{t`Daily Usage`}</p>
-                <ContentLimitBar capacity={text.capacity} icon={<FileText className="size-3" />} label={t`Text`} remaining={text.remaining} />
-                <ContentLimitBar capacity={image.capacity} icon={<Image className="size-3" />} label={t`Image`} remaining={image.remaining} />
-                <ContentLimitBar capacity={video.capacity} icon={<Video className="size-3" />} label={t`Video`} remaining={video.remaining} />
-                <ContentLimitBar capacity={audio.capacity} icon={<Mic className="size-3" />} label={t`Audio`} remaining={audio.remaining} />
+                <ContentLimitBar capacity={text.capacity} icon={<FileTextIcon className="size-3" />} label={t`Text`} remaining={text.remaining} />
+                <ContentLimitBar capacity={image.capacity} icon={<ImageIcon className="size-3" />} label={t`Image`} remaining={image.remaining} />
+                <ContentLimitBar capacity={video.capacity} icon={<VideoCameraIcon className="size-3" />} label={t`Video`} remaining={video.remaining} />
+                <ContentLimitBar capacity={audio.capacity} icon={<MicrophoneIcon className="size-3" />} label={t`Audio`} remaining={audio.remaining} />
             </HoverCardContent>
         </HoverCard>
     );

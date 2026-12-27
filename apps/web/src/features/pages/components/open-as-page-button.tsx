@@ -1,9 +1,9 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { FileArrowDownIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { FileInput } from "lucide-react";
 import type { FC } from "react";
 
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
@@ -34,7 +34,7 @@ const OpenAsPageButton: FC<{ documentId: string }> = ({ documentId }) => {
             }
             tooltip={t`Open as page`}
         >
-            <FileInput aria-hidden="true" className="size-4" />
+            <FileArrowDownIcon aria-hidden="true" className="size-4" />
         </TooltipIconButton>
     );
 };

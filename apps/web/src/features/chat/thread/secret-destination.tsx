@@ -13,8 +13,8 @@ import { MCP_DESTINATION, uniquelyNamed } from "@neore/backend/secret-destinatio
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Eye, EyeOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useId, useState } from "react";
 
@@ -188,7 +188,7 @@ export const SecretValueField = ({ describedBy, isInvalid, onChange, value }: Se
                     type="button"
                     variant="ghost"
                 >
-                    {isShown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                    {isShown ? <EyeSlashIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}
                 </Button>
             </div>
         </div>

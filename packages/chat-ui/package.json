@@ -31,12 +31,12 @@
         "@mcp-ui/client": "catalog:mcp",
         "@neore/ai": "workspace:*",
         "@neore/ui": "workspace:*",
+        "@phosphor-icons/react": "catalog:icons",
         "@streamdown/cjk": "catalog:markdown",
         "@streamdown/math": "catalog:markdown",
         "@streamdown/mermaid": "catalog:markdown",
         "clsx": "catalog:ui",
         "date-fns": "catalog:utils",
-        "lucide-react": "catalog:icons",
         "streamdown": "catalog:markdown",
         "tailwind-merge": "catalog:ui"
     },

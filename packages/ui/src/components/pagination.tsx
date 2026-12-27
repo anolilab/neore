@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
+import { CaretLeftIcon, CaretRightIcon, DotsThreeIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import cn from "@ui/utils/cn";
-import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
 import * as React from "react";
 
 const Pagination = ({ className, ...props }: React.ComponentProps<"nav">) => (
@@ -38,7 +38,7 @@ const PaginationPrevious = ({ className, ...props }: React.ComponentProps<typeof
 
     return (
         <PaginationLink aria-label={t`Go to previous page`} className={cn("pl-2!", className)} size="default" {...props}>
-            <ChevronLeftIcon data-icon="inline-start" />
+            <CaretLeftIcon data-icon="inline-start" />
             <span className="hidden sm:block">{t`Previous`}</span>
         </PaginationLink>
     );
@@ -50,7 +50,7 @@ const PaginationNext = ({ className, ...props }: React.ComponentProps<typeof Pag
     return (
         <PaginationLink aria-label={t`Go to next page`} className={cn("pr-2!", className)} size="default" {...props}>
             <span className="hidden sm:block">{t`Next`}</span>
-            <ChevronRightIcon data-icon="inline-end" />
+            <CaretRightIcon data-icon="inline-end" />
         </PaginationLink>
     );
 };
@@ -65,7 +65,7 @@ const PaginationEllipsis = ({ className, ...props }: React.ComponentProps<"span"
             data-slot="pagination-ellipsis"
             {...props}
         >
-            <MoreHorizontalIcon />
+            <DotsThreeIcon />
             <span className="sr-only">{t`More pages`}</span>
         </span>
     );

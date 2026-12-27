@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import cn from "@neore/ui/utils/cn";
-import { Clock, Mail, User, Users } from "lucide-react";
+import { ClockIcon, EnvelopeIcon, UserIcon, UsersIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import type { SignInMethod } from "@/features/auth/hooks/use-last-signin-method";
@@ -23,16 +23,16 @@ const MethodIcon = ({ className, method }: { className?: string; method: SignInM
     switch (method) {
         case "anonymous":
         case "username": {
-            return <User className={className} />;
+            return <UserIcon className={className} />;
         }
         case "email": {
-            return <Mail className={className} />;
+            return <EnvelopeIcon className={className} />;
         }
         case "social": {
-            return <Users className={className} />;
+            return <UsersIcon className={className} />;
         }
         default: {
-            return <Clock className={className} />;
+            return <ClockIcon className={className} />;
         }
     }
 };

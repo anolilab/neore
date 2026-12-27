@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { BrainIcon } from "@phosphor-icons/react";
 import { Label } from "@ui/components/label";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Brain } from "lucide-react";
 import { memo } from "react";
 
 import { ModelPicker } from "@/components/model-picker";
@@ -28,7 +28,7 @@ const AINodeComponent = (props: NodeProps<Node<AINodeData>>) => {
     };
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Brain className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<BrainIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <div className="space-y-1.5">
                     <Label className="text-muted-foreground text-xs">

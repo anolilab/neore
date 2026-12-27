@@ -133,3 +133,9 @@ Stage one holds two fixes, one long session and two fixtures, and a long session
 (`trackWeights` in `pilot.json`: 1 for a fix, 6.2 for a long session, 0.8 for a fixture, in units of a fix of the harder set, estimated at $0.50; a long session at $3.10 and a fixture at $0.40). The estimates are in `summarize.py` (`TRACK_ESTIMATE_USD`) and are the numbers
 gate G5 holds a measured mean to (at most 1.5 times). **The cost of the harder fixes and fixtures is an estimate; no run has measured it.** By that estimate one agent costs: first-party $9.8, Claude Code $12.7, opencode $10.8, together **$33.3 of the
 $40 ceiling** (the shares of 11, 16 and 13 leave 12, 26 and 21 percent over each agent's estimate); stage one costs about $4.9, $6.4 and $5.4, together **about $16.7**. The per-run cap is 6 dollars (a long session of 30 prompts costs 3 to 5; see `../real/README.md`).
+
+## Screening candidate tasks with a small model
+
+`neore-haiku-s3a` is the first-party agent with the cache arm on the small model (`claude-haiku-5-5`, priced `[0.1, 0.5]` and `[0.01, 0.125]` in the agents file and in the proxy's table), for finding out how hard a candidate task
+is before real agents run it: a few dollars buy a hundred runs. The environment of `pilot.sh`'s `invoke` with repeats and one agent is enough (the tasks, `EVAL_ACP_RUNS`, a total cap in `H2H_TOTAL_MAX_USD` and
+`EVAL_ACP_MAX_COST_USD`); the rule and the results of the first screening are in `../real/README.md` ("Screening a candidate set with the small model"). A run's cost is the proxy's, never the agent's own report.

@@ -10,8 +10,8 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2Icon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -241,7 +241,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                                 ))}
                             </RadioGroup>
                             <Button disabled={busy || !chosen || !isDeviceOnline(chosen.lastSeenAt, now)} onClick={look} type="button" variant="outline">
-                                {listing.waiting && <Loader2Icon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
+                                {listing.waiting && <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                                 {found === undefined ? t`Look for skills` : t`Look again`}
                             </Button>
                         </div>
@@ -342,7 +342,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                     }}
                     type="button"
                 >
-                    {(reading.waiting || isSaving) && <Loader2Icon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
+                    {(reading.waiting || isSaving) && <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                     {t`Import or update (${picked.length})`}
                 </DialogAction>
             </DialogFooter>

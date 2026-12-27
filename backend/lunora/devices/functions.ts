@@ -51,6 +51,7 @@ import { isAppVersion } from "./lib/app-version";
 import { recordJobResult, serversToKeep, stopJobOfCall } from "./lib/jobs";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { readLoadWarnings } from "./lib/load";
+import { loadChangeOf, loadView } from "./lib/load-agents";
 import { isOwnBrowser, ownBrowserTools } from "./lib/extension";
 import { announceNewDevice, assertMayPair, assertRoomForDevice, insertDevice } from "./lib/register";
 import { removeDevice } from "./lib/remove-device";
@@ -216,7 +217,11 @@ export const listDevices = authQuery
             page.flatMap((device) => device.projectIds ?? []),
         );
 
+        const loads = new Map(await Promise.all(page.map(async (device) => [device._id, await loadView(ctx, ctx.user.userId, device)] as const)));
+
         return page.map((device) => {
+            const load = loads.get(device._id);
+
             return {
                 _id: device._id as string,
                 createdAt: device.createdAt,
@@ -235,8 +240,7 @@ export const listDevices = authQuery
                 ...(device.appVersion !== undefined && { appVersion: device.appVersion }),
                 ...(device.contextPush !== undefined && { contextPush: device.contextPush }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
-                ...(device.loadWarnings !== undefined &&
-                    device.loadReportedAt !== undefined && { load: { ...device.loadWarnings, reportedAt: device.loadReportedAt } }),
+                ...(load !== undefined && { load }),
                 ...(device.projectIds !== undefined && {
                     projectIds: device.projectIds.filter((id) => liveProjects.has(id)),
                     scopeProjects: device.projectIds.flatMap((id) => {
@@ -377,7 +381,8 @@ const ensureDeviceRoute = async (ctx: Pick<MutationCtx, "db">, deviceId: string,
 /**
  * The shell's page beats every 30 s while open. `paired: false` tells it this
  * device is gone (revoked elsewhere), so it offers pairing again. `load` is the
- * computer's signed warnings (`lib/load.ts`); a beat without one clears them.
+ * computer's signed warnings (`lib/load.ts`); a beat without one clears them,
+ * and the agent named beside them.
  */
 export const heartbeatDevice = authMutation
     .use(rateLimit("devices/heartbeat"))
@@ -394,24 +399,14 @@ export const heartbeatDevice = authMutation
             return { paired: false };
         }
 
-        const warnings = await readLoadWarnings(args.load, {
+        const report = await readLoadWarnings(args.load, {
             deviceId: device._id as string,
             now: ctx.now,
             secret: async () => await deviceSecret(device),
             windowMs: DEVICE_SIGNATURE_WINDOW_MS,
         });
 
-        // Warnings are only ever those of the latest beat. `undefined` removes them, and is passed only when there are
-        // some to remove, so an ordinary beat stays a plain patch.
-        let loadChange = {};
-
-        if (warnings !== undefined) {
-            loadChange = { loadReportedAt: ctx.now, loadWarnings: warnings };
-        } else if (device.loadWarnings !== undefined) {
-            loadChange = { loadReportedAt: undefined, loadWarnings: undefined };
-        }
-
-        await patchRow(ctx.db, "devices", device, { lastSeenAt: ctx.now, ...loadChange });
+        await patchRow(ctx.db, "devices", device, { lastSeenAt: ctx.now, ...(await loadChangeOf(ctx, device, report, ctx.now)) });
         await ensureDeviceRoute(ctx, device._id as string, ctx.user.userId, ctx.now);
 
         ctx.log.event("devices.heartbeat_device", { paired: true });

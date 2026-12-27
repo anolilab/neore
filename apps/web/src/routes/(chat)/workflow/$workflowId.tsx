@@ -2,8 +2,8 @@ import { Trans } from "@lingui/react/macro";
 import type { ObjectSchema } from "@neore/backend/workflow/value-schema";
 import { parseObjectSchema } from "@neore/backend/workflow/value-schema";
 import { isLunoraId } from "@neore/client-runtime";
+import { CircleNotchIcon, FlowArrowIcon } from "@phosphor-icons/react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Loader2, Workflow as WorkflowIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import RouteErrorBoundary from "@/components/error-boundaries/route-error-boundary";
@@ -50,7 +50,7 @@ const WorkflowPage = () => {
         return (
             <div className="flex h-full items-center justify-center p-6">
                 <div className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
-                    <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                    <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                     <Trans>Loading workflow...</Trans>
                 </div>
             </div>
@@ -62,7 +62,7 @@ const WorkflowPage = () => {
             <div className="flex h-full items-center justify-center p-6">
                 <div className="surface-raised flex flex-col items-center rounded-xl px-8 py-10 text-center">
                     <div aria-hidden="true" className="surface-well text-muted-foreground mb-3 flex size-12 items-center justify-center rounded-xl">
-                        <WorkflowIcon className="size-6" />
+                        <FlowArrowIcon className="size-6" />
                     </div>
                     <h1 className="text-[15px] font-semibold">
                         <Trans>Workflow not found</Trans>

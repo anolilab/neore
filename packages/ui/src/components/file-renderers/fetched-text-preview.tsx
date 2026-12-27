@@ -11,10 +11,10 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { DownloadSimpleIcon, FileTextIcon } from "@phosphor-icons/react";
 import { useFetchedText } from "@ui/hooks/use-fetched-text";
 import cn from "@ui/utils/cn";
 import { saveOnClick } from "@ui/utils/save-from-url";
-import { Download, FileText } from "lucide-react";
 import type { FC, ReactNode } from "react";
 
 import GenericFileCard from "./generic-file-card";
@@ -36,7 +36,7 @@ export const FilePreviewFrame: FC<FilePreviewFrameProps> = ({ children, classNam
         <div className={cn("my-2 w-full max-w-2xl overflow-hidden rounded-lg border", className)}>
             <div className="bg-muted/50 flex items-center justify-between gap-2 border-b px-3 py-1.5">
                 <div className="flex min-w-0 items-center gap-2">
-                    <FileText aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                    <FileTextIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                     <span className="truncate text-xs font-medium">{displayName}</span>
                 </div>
                 <a
@@ -48,7 +48,7 @@ export const FilePreviewFrame: FC<FilePreviewFrameProps> = ({ children, classNam
                     rel="noopener noreferrer"
                     target="_blank"
                 >
-                    <Download aria-hidden="true" className="size-3.5" />
+                    <DownloadSimpleIcon aria-hidden="true" className="size-3.5" />
                 </a>
             </div>
 

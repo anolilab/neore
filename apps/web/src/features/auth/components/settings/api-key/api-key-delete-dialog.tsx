@@ -6,8 +6,8 @@ import { Card } from "@neore/ui/components/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon, KeyIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { KeyRoundIcon, Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { use, useState } from "react";
 
@@ -83,7 +83,7 @@ const ApiKeyDeleteDialog = ({ apiKey, classNames, onOpenChange, refetch, ...prop
                 </DialogHeader>
 
                 <Card className={cn("my-2 flex-row items-center gap-3 px-4 py-3", classNames?.cell)}>
-                    <KeyRoundIcon className={cn("size-4", classNames?.icon)} />
+                    <KeyIcon className={cn("size-4", classNames?.icon)} />
 
                     <div className="flex flex-col">
                         <div className="flex items-center gap-2">
@@ -117,7 +117,7 @@ const ApiKeyDeleteDialog = ({ apiKey, classNames, onOpenChange, refetch, ...prop
                         type="button"
                         variant="destructive"
                     >
-                        {isLoading && <Loader2 className="animate-spin" />}
+                        {isLoading && <CircleNotchIcon className="animate-spin" />}
                         {t`Delete`}
                     </DialogAction>
                 </DialogFooter>

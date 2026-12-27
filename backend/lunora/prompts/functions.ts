@@ -13,6 +13,7 @@ import { internalAction, internalQuery } from "../_generated/server";
 import { requireOwnedThread } from "../agent/thread-read-access";
 import { isLockedWithoutProof } from "../agent/thread-passcode";
 import { throwThreadLocked } from "../lib/thread-lock";
+import { ERROR_CODES, getErrorMessage } from "../lib/error-codes";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import getAgent from "../chat/lib/get-agent";
 import { spaceOfSession } from "../chat/lib/policy-space";
@@ -54,7 +55,8 @@ const assertPromptQuota = async (ctx: MutationContext & { user: { isAdmin: boole
     const { page: existing } = await ctx.db.prompts.findMany({ limit: FREE_PROMPT_LIMIT, where: { userId: ctx.user.userId } });
 
     if (existing.length >= FREE_PROMPT_LIMIT) {
-        throw new LunoraError("UNPROCESSABLE", "Free accounts are limited to 3 prompts. Upgrade to Pro for unlimited prompts.");
+        // The web app finds the upgrade prompt by `data.code`: without it the person saw only "Failed to save prompt".
+        throw new LunoraError("UNPROCESSABLE", getErrorMessage(ERROR_CODES.PROMPT_LIMIT_REACHED), { data: { code: ERROR_CODES.PROMPT_LIMIT_REACHED } });
     }
 };
 

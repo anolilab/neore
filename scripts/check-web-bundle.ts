@@ -18,7 +18,9 @@ const MANIFEST = join(CLIENT_DIRECTORY, ".vite", "manifest.json");
 /** gzip KiB. Set just above the measured size, so a regression is caught and a
  * small change is not. Raise it in the same commit as the change that grows it. */
 // 200 -> 201 with the snapshot page changes (#1279): the entry chunk measured 200.2 on main at e3176f98a5, just over the old line.
-const ENTRY_GZIP_BUDGET_KIB = 201;
+// 201 -> 238 with the Phosphor icons: the bundler folds ~50 small shared chunks into the entry since then (87 -> 38 chunks). What a page loads
+// first went down with it, from 597 to 590, and that is the number to watch.
+const ENTRY_GZIP_BUDGET_KIB = 238;
 // 600 -> 675 with the dependency refresh (#589): c15t 3 (@c15t/core + schema, ~+30),
 // posthog-js 1.447 (~+14), TanStack Start's createServerFn as its own chunk (+11), and
 // ~25 of small shared chunks the new chunk split hoists into the first load.

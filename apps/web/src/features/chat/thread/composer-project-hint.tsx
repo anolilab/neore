@@ -5,7 +5,7 @@
  */
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import { CheckIcon, FolderIcon } from "lucide-react";
+import { CheckIcon, FolderIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useDeferredValue, useMemo } from "react";
 

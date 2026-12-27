@@ -5,9 +5,9 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { User } from "better-auth";
 import type { Member } from "better-auth/plugins/organization";
-import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 
@@ -91,7 +91,7 @@ const RemoveMemberDialog = ({ classNames, member, onOpenChange, ...properties }:
                         type="button"
                         variant="destructive"
                     >
-                        {isRemoving && <Loader2 className="animate-spin" />}
+                        {isRemoving && <CircleNotchIcon className="animate-spin" />}
                         {t`Remove Member`}
                     </DialogAction>
                 </DialogFooter>

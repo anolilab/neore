@@ -13,12 +13,12 @@ import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 
 import { useLingui } from "@lingui/react/macro";
+import { CaretLeftIcon, CaretRightIcon, DownloadSimpleIcon, MagnifyingGlassPlusIcon, MinusIcon, PlusIcon } from "@phosphor-icons/react";
 import { isFetchableUrl, useFetchableOrigins } from "@ui/hooks/use-fetchable-origins";
 import cn from "@ui/utils/cn";
 import { latestPdfUrl } from "@ui/utils/pdf-preview-event";
 import { pdfSaveHref } from "@ui/utils/pdf-save-href";
 import { saveOnClick } from "@ui/utils/save-from-url";
-import { ChevronLeft, ChevronRight, Download, Minus, Plus, ZoomIn } from "lucide-react";
 import type { FC, SyntheticEvent } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Document, Page } from "react-pdf";
@@ -140,7 +140,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, data, filename, fill, h
 
     const loadingPreview = (
         <div className="flex items-center justify-center py-12" role="status">
-            <ZoomIn aria-hidden="true" className="text-muted-foreground size-6 animate-pulse motion-reduce:animate-none" />
+            <MagnifyingGlassPlusIcon aria-hidden="true" className="text-muted-foreground size-6 animate-pulse motion-reduce:animate-none" />
             <span className="sr-only">{t`Loading preview…`}</span>
         </div>
     );
@@ -173,7 +173,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, data, filename, fill, h
                         onClick={goToPrevPage}
                         type="button"
                     >
-                        <ChevronLeft aria-hidden="true" className="size-4" />
+                        <CaretLeftIcon aria-hidden="true" className="size-4" />
                     </button>
                     <span aria-live="polite" className="text-xs tabular-nums" role="status">
                         {pageNumber}
@@ -187,7 +187,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, data, filename, fill, h
                         onClick={goToNextPage}
                         type="button"
                     >
-                        <ChevronRight aria-hidden="true" className="size-4" />
+                        <CaretRightIcon aria-hidden="true" className="size-4" />
                     </button>
                 </div>
 
@@ -199,7 +199,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, data, filename, fill, h
                         onClick={zoomOut}
                         type="button"
                     >
-                        <Minus aria-hidden="true" className="size-4" />
+                        <MinusIcon aria-hidden="true" className="size-4" />
                     </button>
                     <span className="text-xs tabular-nums">{Math.round(scale * 100)}%</span>
                     <button
@@ -209,7 +209,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, data, filename, fill, h
                         onClick={zoomIn}
                         type="button"
                     >
-                        <Plus aria-hidden="true" className="size-4" />
+                        <PlusIcon aria-hidden="true" className="size-4" />
                     </button>
                 </div>
 
@@ -259,7 +259,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, data, filename, fill, h
                                 rel="noopener noreferrer"
                                 target="_blank"
                             >
-                                <Download aria-hidden="true" className="size-4" />
+                                <DownloadSimpleIcon aria-hidden="true" className="size-4" />
                             </a>
                         )}
                     </div>

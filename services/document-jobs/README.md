@@ -50,7 +50,12 @@ secret, the answer is `401`. The Worker is `workersDev: false`, with no route.
 | `DELETE /jobs/:id`                                       | Cancels. Drops the stream, deletes the container's copy, destroys the instance. `200` with the status, `404` for an unknown job. Slices already stored stay.         |
 
 `jobId` is `[A-Za-z0-9_-]{1,64}` (a path segment of the native server). `fileId` is `[\w:.-]{1,128}` without `..`. `key` is the R2 key
-of a stored file in the backend's bucket: only `agent-files/<sha256>/<uuid>` (or the older `agent-files/<sha256>`, `backend/lunora/lib/chat-file-key.ts`) is accepted, so a caller cannot make this Worker read `extracted/` or anything else (the container never sees R2). `format` is `plain` or `markdown`. `ocr` is a boolean.
+of a stored file in the backend's bucket, so a caller cannot make this Worker read `extracted/` or anything else (the container never sees R2). Two shapes are accepted, each bound to its `fileId`:
+
+- a chat file, `agent-files/<sha256>/<uuid>` (or the older `agent-files/<sha256>`, `backend/lunora/lib/chat-file-key.ts`), with a `fileId` that does not start with `knowledge:`;
+- a knowledge file, `knowledge/<userId>/<id>`, only with `fileId` `knowledge:<userId>:<knowledgeFileId>` of the same user (`<userId>`, `<id>` and `<knowledgeFileId>` are each `[\w-]{1,64}`). The backend does not send knowledge jobs yet.
+
+`format` is `plain` or `markdown`. `ocr` is a boolean.
 
 The status:
 

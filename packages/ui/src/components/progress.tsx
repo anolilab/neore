@@ -1,6 +1,7 @@
 "use client";
 
 import { Progress as ProgressPrimitive } from "@base-ui/react/progress";
+import { BAR_FILL, BAR_TRACK } from "@ui/components/bar";
 import cn from "@ui/utils/cn";
 
 const Progress = ({ children, className, ...props }: ProgressPrimitive.Root.Props) => (
@@ -18,11 +19,11 @@ const ProgressLabel = ({ className, ...props }: ProgressPrimitive.Label.Props) =
 );
 
 const ProgressTrack = ({ className, ...props }: ProgressPrimitive.Track.Props) => (
-    <ProgressPrimitive.Track className={cn("bg-input block h-1.5 w-full overflow-hidden rounded-full", className)} data-slot="progress-track" {...props} />
+    <ProgressPrimitive.Track className={cn(BAR_TRACK, className)} data-slot="progress-track" {...props} />
 );
 
 const ProgressIndicator = ({ className, ...props }: ProgressPrimitive.Indicator.Props) => (
-    <ProgressPrimitive.Indicator className={cn("bg-primary transition-all duration-500", className)} data-slot="progress-indicator" {...props} />
+    <ProgressPrimitive.Indicator className={cn(BAR_FILL, "transition-[width] duration-500", className)} data-slot="progress-indicator" {...props} />
 );
 
 const ProgressValue = ({ className, ...props }: ProgressPrimitive.Value.Props) => (

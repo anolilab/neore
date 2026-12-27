@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import type { LucideIcon } from "lucide-react";
-import { ChevronRight, File, Folder, FolderOpen, Link2 } from "lucide-react";
+import type { Icon } from "@phosphor-icons/react";
+import { CaretRightIcon, FileIcon, FolderIcon, FolderOpenIcon, LinkSimpleIcon } from "@phosphor-icons/react";
 import type { FC, KeyboardEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -61,12 +61,12 @@ const visibleRows = (directories: Readonly<Record<string, Directory>>, expanded:
     return rows;
 };
 
-const iconOf = (kind: FolderEntry["kind"], isOpen: boolean): LucideIcon => {
+const iconOf = (kind: FolderEntry["kind"], isOpen: boolean): Icon => {
     if (kind === "dir") {
-        return isOpen ? FolderOpen : Folder;
+        return isOpen ? FolderOpenIcon : FolderIcon;
     }
 
-    return kind === "link" ? Link2 : File;
+    return kind === "link" ? LinkSimpleIcon : FileIcon;
 };
 
 const rowKey = (row: Row): string => (row.kind === "entry" ? row.rel : row.key);
@@ -329,7 +329,7 @@ const FilesTree: FC<FilesTreeProps> = ({ client, epoch, onBlock, onOpen, openRel
                         tabIndex={stop !== undefined && rowKey(stop) === key ? 0 : -1}
                     >
                         {isDirectory ? (
-                            <ChevronRight
+                            <CaretRightIcon
                                 aria-hidden="true"
                                 className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", isOpen && "rotate-90")}
                             />

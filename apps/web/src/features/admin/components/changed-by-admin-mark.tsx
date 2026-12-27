@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
-import { ShieldAlert } from "lucide-react";
+import { ShieldWarningIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -62,7 +62,7 @@ const ChangedByAdminMark: FC<ChangedByAdminMarkProps> = ({ children, disabled = 
     return (
         <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline">
-                <ShieldAlert aria-hidden="true" className="size-3" />
+                <ShieldWarningIcon aria-hidden="true" className="size-3" />
                 {t`Changed by an admin`}
             </Badge>
             <span className="text-muted-foreground text-xs">{t`Saved logins stay off for it until you keep it as yours.`}</span>

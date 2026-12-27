@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-utilities";
 import cn from "@neore/ui/utils/cn";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -303,7 +303,7 @@ const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ clas
                 <div className="flex shrink-0 items-center gap-2">
                     {refusedRel !== file.rel && <FileSaveButton className={ICON_BUTTON} key={file.rel} rel={file.rel} threadId={file.threadId} />}
                     <button aria-label={t`Close`} className={ICON_BUTTON} onClick={closeCanvas} type="button">
-                        <X aria-hidden="true" className="size-4" />
+                        <XIcon aria-hidden="true" className="size-4" />
                     </button>
                 </div>
             </div>

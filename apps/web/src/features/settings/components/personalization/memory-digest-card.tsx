@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Heading } from "@neore/ui/components/heading";
+import { SparkleIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { SparklesIcon, XIcon } from "lucide-react";
 import type { FC } from "react";
 import { toast } from "sonner";
 
@@ -48,7 +48,7 @@ const MemoryDigestCard: FC = () => {
         <section aria-labelledby="memory-digest-title" className="border-border/50 space-y-2 border-t py-3">
             <div className="flex items-start justify-between gap-2">
                 <Heading className="flex items-center gap-1.5 text-sm font-medium" fallbackLevel={3} id="memory-digest-title">
-                    <SparklesIcon aria-hidden="true" className="text-muted-foreground size-4" />
+                    <SparkleIcon aria-hidden="true" className="text-muted-foreground size-4" />
                     {t`What I learned (${digest.localDay})`}
                 </Heading>
                 <Button aria-label={t`Dismiss digest`} disabled={isPending} onClick={() => dismiss({ digestId: digest._id })} size="icon-sm" variant="ghost">

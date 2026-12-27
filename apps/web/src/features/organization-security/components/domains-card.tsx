@@ -7,8 +7,8 @@ import { CardContent } from "@neore/ui/components/card";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -67,7 +67,7 @@ const DomainRow = ({ domain, onChanged, organizationId }: { domain: Domain; onCh
                 <>
                     {!domain.isVerified && (
                         <Button disabled={isBusy} onClick={check} size="sm" variant="outline">
-                            {isBusy && <Loader2 className="animate-spin" />}
+                            {isBusy && <CircleNotchIcon className="animate-spin" />}
                             {t`Check now`}
                         </Button>
                     )}
@@ -205,7 +205,7 @@ const OwnedDomainsCard = ({
                             />
                         </div>
                         <Button disabled={isAdding || draft.trim() === ""} type="submit" variant="outline">
-                            {isAdding && <Loader2 className="animate-spin" />}
+                            {isAdding && <CircleNotchIcon className="animate-spin" />}
                             {t`Add`}
                         </Button>
                     </form>

@@ -8,8 +8,8 @@ import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-ut
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack } from "@neore/ui/components/progress";
+import { ArrowCounterClockwiseIcon, ArrowsClockwiseIcon, CircleNotchIcon, DownloadSimpleIcon, SquareIcon, TrashIcon, WarningIcon } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Download, ListRestart, Loader2, RefreshCw, Square, Trash2 } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -162,7 +162,7 @@ const OllamaModelManager: FC<OllamaModelManagerProps> = ({ baseUrl, onSyncPicker
     if (version.isPending) {
         return (
             <p className="text-muted-foreground flex items-center gap-2 text-xs" role="status">
-                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+                <CircleNotchIcon aria-hidden="true" className="size-3.5 animate-spin" />
                 {t`Looking for Ollama at ${baseUrl}…`}
             </p>
         );
@@ -184,7 +184,7 @@ const OllamaModelManager: FC<OllamaModelManagerProps> = ({ baseUrl, onSyncPicker
                     type="button"
                     variant="outline"
                 >
-                    <RefreshCw aria-hidden="true" className="mr-1 size-4" />
+                    <ArrowsClockwiseIcon aria-hidden="true" className="mr-1 size-4" />
                     {t`Retry`}
                 </Button>
             </div>
@@ -209,7 +209,7 @@ const OllamaModelManager: FC<OllamaModelManagerProps> = ({ baseUrl, onSyncPicker
                         type="button"
                         variant="ghost"
                     >
-                        <RefreshCw aria-hidden="true" className="size-4" />
+                        <ArrowsClockwiseIcon aria-hidden="true" className="size-4" />
                     </Button>
                     <Button
                         aria-busy={isSyncing}
@@ -227,7 +227,7 @@ const OllamaModelManager: FC<OllamaModelManagerProps> = ({ baseUrl, onSyncPicker
                         type="button"
                         variant="outline"
                     >
-                        <ListRestart aria-hidden="true" className="mr-1 size-4" />
+                        <ArrowCounterClockwiseIcon aria-hidden="true" className="mr-1 size-4" />
                         {isPickerInSync ? t`Picker up to date` : t`Show installed models in picker`}
                     </Button>
                 </div>
@@ -235,7 +235,7 @@ const OllamaModelManager: FC<OllamaModelManagerProps> = ({ baseUrl, onSyncPicker
 
             {diagnosis && (
                 <p className="text-destructive flex items-start gap-2 text-xs" role="alert">
-                    <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                    <WarningIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                     {i18n._(describeLocalError(diagnosis))}
                 </p>
             )}
@@ -263,7 +263,7 @@ const OllamaModelManager: FC<OllamaModelManagerProps> = ({ baseUrl, onSyncPicker
                                 </div>
                             </div>
                             <Button aria-label={t`Delete ${model.name}`} onClick={() => setDeleting(model)} size="sm" type="button" variant="ghost">
-                                <Trash2 aria-hidden="true" className="text-destructive size-4" />
+                                <TrashIcon aria-hidden="true" className="text-destructive size-4" />
                             </Button>
                         </li>
                     ))}
@@ -296,12 +296,12 @@ const OllamaModelManager: FC<OllamaModelManagerProps> = ({ baseUrl, onSyncPicker
                     />
                     {pull.status === "pulling" ? (
                         <Button onClick={() => pullAbortRef.current?.abort()} size="sm" type="button" variant="outline">
-                            <Square aria-hidden="true" className="mr-1 size-4" />
+                            <SquareIcon aria-hidden="true" className="mr-1 size-4" />
                             {t`Cancel`}
                         </Button>
                     ) : (
                         <Button disabled={!pullName.trim()} size="sm" type="submit">
-                            <Download aria-hidden="true" className="mr-1 size-4" />
+                            <DownloadSimpleIcon aria-hidden="true" className="mr-1 size-4" />
                             {t`Pull`}
                         </Button>
                     )}
@@ -325,7 +325,7 @@ const OllamaModelManager: FC<OllamaModelManagerProps> = ({ baseUrl, onSyncPicker
                     )}
                     {pull.status === "failed" && (
                         <p className="text-destructive flex items-start gap-2 text-xs">
-                            <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                            <WarningIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                             {t`Could not pull ${pull.name}: ${pull.error ?? ""}`}
                         </p>
                     )}

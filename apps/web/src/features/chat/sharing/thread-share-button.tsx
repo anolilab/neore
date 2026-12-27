@@ -13,8 +13,8 @@ import { Switch } from "@neore/ui/components/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import cn from "@neore/ui/utils/cn";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
+import { ShareNetworkIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Share2 } from "lucide-react";
 import React, { lazy, Suspense, useCallback, useState } from "react";
 import { toast } from "sonner";
 
@@ -221,7 +221,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
     if (!threadAccess) {
         return (
             <Button className={cn(classes?.button, "cursor-not-allowed", "group")} disabled size="icon" variant="ghost">
-                <Share2 className={cn(classes?.icon, "h-4 w-4 animate-pulse", "transition-opacity duration-200", "group-hover:opacity-50")} />
+                <ShareNetworkIcon className={cn(classes?.icon, "h-4 w-4 animate-pulse", "transition-opacity duration-200", "group-hover:opacity-50")} />
                 <span className="sr-only">{t`Share Chat`}</span>
             </Button>
         );
@@ -270,7 +270,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
             <PopoverTrigger
                 render={
                     <Button className={cn("text-muted-foreground hover:text-foreground", classes?.button)} size="icon" variant="ghost">
-                        <Share2 className={cn(classes?.icon, "h-4 w-4")} />
+                        <ShareNetworkIcon className={cn(classes?.icon, "h-4 w-4")} />
                         <span className="sr-only">{t`Share Chat`}</span>
                     </Button>
                 }
@@ -377,7 +377,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                                 {pendingInvites.map((invite) => (
                                     <div className="flex items-center justify-between rounded-lg border p-3" key={invite._id}>
                                         <div className="flex items-center gap-3">
-                                            <Share2 aria-hidden="true" className="text-muted-foreground h-4 w-4" />
+                                            <ShareNetworkIcon aria-hidden="true" className="text-muted-foreground h-4 w-4" />
                                             <div>
                                                 <p className="text-sm font-medium">{invite.invitedEmail}</p>
                                                 <p className="text-muted-foreground flex items-center gap-1 text-xs">

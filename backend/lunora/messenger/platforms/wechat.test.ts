@@ -87,7 +87,7 @@ describe("decryptWeChatMessage", () => {
     });
 
     it("rejects garbage", async () => {
-        await expect(decryptWeChatMessage("AAAA", AES_KEY, APP_ID)).rejects.toThrow();
+        await expect(decryptWeChatMessage("AAAA", AES_KEY, APP_ID)).rejects.toThrow("WeChat ciphertext is not block-aligned");
     });
 });
 

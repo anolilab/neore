@@ -1,12 +1,12 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import type { Icon } from "@phosphor-icons/react";
+import { BrainIcon, CaretDownIcon, DotIcon } from "@phosphor-icons/react";
 import { useControllableState } from "@radix-ui/react-use-controllable-state";
 import { Badge } from "@ui/components/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@ui/components/collapsible";
 import cn from "@ui/utils/cn";
-import type { LucideIcon } from "lucide-react";
-import { BrainIcon, ChevronDownIcon, DotIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { createContext, memo, use, useId, useMemo } from "react";
 
@@ -74,7 +74,7 @@ export const ChainOfThoughtHeader = memo(({ children, className, ...props }: Cha
             >
                 <BrainIcon aria-hidden="true" className="size-4" />
                 <span className="flex-1 text-left">{children ?? t`Chain of Thought`}</span>
-                <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform", isOpen ? "rotate-180" : "rotate-0")} />
+                <CaretDownIcon aria-hidden="true" className={cn("size-4 transition-transform", isOpen ? "rotate-180" : "rotate-0")} />
             </CollapsibleTrigger>
         </Collapsible>
     );
@@ -82,7 +82,7 @@ export const ChainOfThoughtHeader = memo(({ children, className, ...props }: Cha
 
 export type ChainOfThoughtStepProps = ComponentProps<"div"> & {
     description?: ReactNode;
-    icon?: LucideIcon;
+    icon?: Icon;
     label: ReactNode;
     status?: "complete" | "active" | "pending";
 };

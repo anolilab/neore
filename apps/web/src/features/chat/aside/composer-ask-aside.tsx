@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { MessageCircleQuestionIcon } from "lucide-react";
+import { ChatCircleDotsIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { COMPOSER_MENU_ACTION } from "@/features/chat/thread/composer-menu";
@@ -30,7 +30,7 @@ const ComposerAskAside: FC<ComposerAskAsideProps> = ({ onOpened }) => {
             }}
             type="button"
         >
-            <MessageCircleQuestionIcon aria-hidden="true" className="size-3.5" />
+            <ChatCircleDotsIcon aria-hidden="true" className="size-3.5" />
             {t`Ask a side question`}
         </button>
     );

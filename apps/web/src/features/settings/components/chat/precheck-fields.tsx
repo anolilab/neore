@@ -7,7 +7,7 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Switch } from "@neore/ui/components/switch";
-import { Plus, X } from "lucide-react";
+import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId } from "react";
 
@@ -63,7 +63,7 @@ const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source, subj
                 </div>
                 {onRemove && (
                     <Button aria-label={t`Remove source ${index + 1}`} onClick={onRemove} size="icon" type="button" variant="ghost">
-                        <X aria-hidden="true" className="size-4" />
+                        <XIcon aria-hidden="true" className="size-4" />
                     </Button>
                 )}
             </div>
@@ -190,7 +190,7 @@ const PrecheckFields: FC<PrecheckFieldsProps> = ({ conflict, onChange, precheck,
                             type="button"
                             variant="outline"
                         >
-                            <Plus aria-hidden="true" className="mr-1.5 size-4" />
+                            <PlusIcon aria-hidden="true" className="mr-1.5 size-4" />
                             {t`Add a source`}
                         </Button>
                     )}

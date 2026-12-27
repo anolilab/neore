@@ -1,26 +1,26 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import {
+    ArrowsOutSimpleIcon,
+    BrainIcon,
+    ChatCircleDotsIcon,
+    CodeIcon,
+    FileIcon,
+    GitBranchIcon,
+    ImageIcon,
+    ListChecksIcon,
+    MagicWandIcon,
+    MicrophoneIcon,
+    MonitorIcon,
+    PlusIcon,
+    RobotIcon,
+    ScissorsIcon,
+    SpeakerHighIcon,
+    TextTIcon,
+    VideoCameraIcon,
+} from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui/components/responsive-popover";
 import cn from "@ui/utils/cn";
 import { NodeToolbar, Position } from "@xyflow/react";
-import {
-    Bot,
-    Brain,
-    Code,
-    File,
-    GitBranch,
-    Image,
-    ListChecks,
-    Maximize2,
-    MessageCircleQuestion,
-    Mic,
-    Monitor,
-    Plus,
-    Scissors,
-    Type,
-    Video,
-    Volume2,
-    Wand2,
-} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useState } from "react";
 
@@ -31,23 +31,23 @@ import NODE_CONFIGS from "../../types";
 // ─── Icon map ──────────────────────────────────────────────────────────────────
 
 const NODE_ICONS: Partial<Record<WorkflowNodeType, React.ComponentType<{ className?: string }>>> = {
-    agent: Bot,
-    ai: Brain,
-    ask: MessageCircleQuestion,
-    audio: Volume2,
-    "background-removal": Scissors,
-    branch: GitBranch,
-    code: Code,
-    file: File,
-    image: Image,
-    "image-to-video": Video,
-    img2img: Wand2,
-    input: ListChecks,
-    output: Monitor,
-    text: Type,
-    transcription: Mic,
-    upscale: Maximize2,
-    video: Video,
+    agent: RobotIcon,
+    ai: BrainIcon,
+    ask: ChatCircleDotsIcon,
+    audio: SpeakerHighIcon,
+    "background-removal": ScissorsIcon,
+    branch: GitBranchIcon,
+    code: CodeIcon,
+    file: FileIcon,
+    image: ImageIcon,
+    "image-to-video": VideoCameraIcon,
+    img2img: MagicWandIcon,
+    input: ListChecksIcon,
+    output: MonitorIcon,
+    text: TextTIcon,
+    transcription: MicrophoneIcon,
+    upscale: ArrowsOutSimpleIcon,
+    video: VideoCameraIcon,
 };
 
 // ─── Quick-add sets ────────────────────────────────────────────────────────────
@@ -164,7 +164,7 @@ const NodeConnectButton = ({ disabled, nodeId, selected = false, side }: NodeCon
                                         onMouseDown={(e) => e.stopPropagation()}
                                         type="button"
                                     >
-                                        <Plus className="size-3.5" />
+                                        <PlusIcon className="size-3.5" />
                                     </button>
                                 }
                             />

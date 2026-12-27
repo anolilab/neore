@@ -1,8 +1,8 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { CircleNotchIcon, NotePencilIcon } from "@phosphor-icons/react";
 import { differenceInCalendarDays, isToday, isYesterday } from "date-fns";
-import { Loader2, SquarePen } from "lucide-react";
 
 import type { Thread } from "../types/thread";
 import cn from "../utils/cn";
@@ -156,7 +156,7 @@ const ThreadList = ({
                                 >
                                     {isLoading ? (
                                         <>
-                                            <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+                                            <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin" />
                                             {t`Loading...`}
                                         </>
                                     ) : (
@@ -180,7 +180,7 @@ const ThreadList = ({
                     onClick={onCreateThread}
                     type="button"
                 >
-                    <SquarePen aria-hidden="true" className="size-4" />
+                    <NotePencilIcon aria-hidden="true" className="size-4" />
                     {t`New chat`}
                 </button>
             </div>

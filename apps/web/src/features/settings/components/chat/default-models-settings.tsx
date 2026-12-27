@@ -19,8 +19,8 @@ import { resolveRetiredModelId } from "@neore/ai/models";
 import { MAX_BACKUP_MODELS, storedBackupModels } from "@neore/backend/chat/backup-models";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Button } from "@neore/ui/components/button";
+import { ArrowDownIcon, ArrowUpIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, X } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -302,7 +302,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                         size="icon-sm"
                                         variant="ghost"
                                     >
-                                        <ArrowUp aria-hidden />
+                                        <ArrowUpIcon aria-hidden />
                                     </Button>
                                     <Button
                                         aria-label={t`Move ${name} down`}
@@ -318,7 +318,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                         size="icon-sm"
                                         variant="ghost"
                                     >
-                                        <ArrowDown aria-hidden />
+                                        <ArrowDownIcon aria-hidden />
                                     </Button>
                                     <Button
                                         aria-label={t`Remove ${name}`}
@@ -336,7 +336,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                         size="icon-sm"
                                         variant="ghost"
                                     >
-                                        <X aria-hidden />
+                                        <XIcon aria-hidden />
                                     </Button>
                                 </li>
                             );

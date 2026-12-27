@@ -2,8 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { ShieldSlashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShieldOff } from "lucide-react";
 import type { FC } from "react";
 import { toast } from "sonner";
 
@@ -62,7 +62,7 @@ const SetupApprovalsSettings: FC = () => {
                                     size="sm"
                                     variant="outline"
                                 >
-                                    <ShieldOff aria-hidden="true" />
+                                    <ShieldSlashIcon aria-hidden="true" />
                                     {t`Revoke`}
                                 </Button>
                             </li>

@@ -1,5 +1,5 @@
+import { FileSearchIcon, LightbulbIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { FileSearchIcon, LightbulbIcon, SearchIcon } from "lucide-react";
 import { expect, userEvent, waitFor } from "storybook/test";
 
 import {
@@ -23,7 +23,7 @@ type Story = StoryObj<typeof meta>;
 
 const Steps = () => (
     <div role="list">
-        <ChainOfThoughtStep description="Looking for recent benchmarks." icon={SearchIcon} label="Searching the web" status="complete">
+        <ChainOfThoughtStep description="Looking for recent benchmarks." icon={MagnifyingGlassIcon} label="Searching the web" status="complete">
             <ChainOfThoughtSearchResults>
                 <ChainOfThoughtSearchResult>example.com</ChainOfThoughtSearchResult>
                 <ChainOfThoughtSearchResult>docs.example.org</ChainOfThoughtSearchResult>

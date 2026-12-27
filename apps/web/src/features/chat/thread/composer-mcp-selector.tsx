@@ -8,9 +8,9 @@ import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import MCPIcon from "@neore/ui/icons/mcp";
+import { CheckIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Check } from "lucide-react";
 import type { FC } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
@@ -193,7 +193,7 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                                 <span className="font-medium">{t`All Servers`}</span>
                                 <span className="text-muted-foreground text-xs">{t`Use all enabled MCP servers`}</span>
                             </div>
-                            {isAllSelected && <Check className="text-primary-text size-4 shrink-0" />}
+                            {isAllSelected && <CheckIcon className="text-primary-text size-4 shrink-0" />}
                         </DropdownMenuItem>
                         <div className="bg-border mx-2 my-1 h-px" />
                         {enabledServers.map((server) => {
@@ -217,7 +217,7 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                                             {isServerOff(server.name) ? t`Turned off for this chat` : server.url}
                                         </span>
                                     </div>
-                                    {selected && <Check className="text-primary-text size-4 shrink-0" />}
+                                    {selected && <CheckIcon className="text-primary-text size-4 shrink-0" />}
                                 </DropdownMenuItem>
                             );
                         })}
@@ -247,7 +247,7 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                                         <span className="font-medium">{name}</span>
                                         <span className="text-muted-foreground text-xs">{used ? t`Used in this chat` : t`Turned off for this chat`}</span>
                                     </div>
-                                    {used && <Check className="text-primary-text size-4 shrink-0" />}
+                                    {used && <CheckIcon className="text-primary-text size-4 shrink-0" />}
                                 </DropdownMenuItem>
                             );
                         })}

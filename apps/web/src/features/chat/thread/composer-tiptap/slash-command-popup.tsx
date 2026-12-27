@@ -11,9 +11,9 @@ import { api } from "@neore/backend/api";
 import type { Doc } from "@neore/backend/dataModel";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandItem, CommandList } from "@neore/ui/components/command";
+import { CheckIcon, FileTextIcon, LightningIcon, StarIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { CheckIcon, FileText, Star, Zap } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -659,9 +659,9 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
                                         >
                                             <div className="flex min-w-0 flex-1 items-center gap-2">
                                                 {prompt.isFavorite ? (
-                                                    <Star className="size-4 shrink-0 fill-current text-yellow-500" />
+                                                    <StarIcon className="size-4 shrink-0 text-yellow-500" weight="fill" />
                                                 ) : (
-                                                    <FileText className="text-muted-foreground size-4 shrink-0" />
+                                                    <FileTextIcon className="text-muted-foreground size-4 shrink-0" />
                                                 )}
                                                 <div className="min-w-0 flex-1">
                                                     <span className="block truncate font-medium">{prompt.name}</span>
@@ -691,7 +691,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
                                             value={skill._id}
                                         >
                                             <div className="flex min-w-0 flex-1 items-center gap-2">
-                                                <Zap className="text-primary-text size-4 shrink-0" />
+                                                <LightningIcon className="text-primary-text size-4 shrink-0" />
                                                 <div className="min-w-0 flex-1">
                                                     <span className="block truncate font-medium">{skill.name}</span>
                                                     <span className="text-muted-foreground block truncate text-xs">

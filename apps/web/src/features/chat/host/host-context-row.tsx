@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { Bot, Monitor } from "lucide-react";
+import { MonitorIcon, RobotIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import ComposerChip from "@/features/chat/thread/composer-chip";
@@ -33,14 +33,14 @@ const HostContextRow: FC<HostContextRowProps> = ({ agentLabel, deviceId, deviceN
         <div aria-label={t`Context`} className="flex flex-wrap items-center gap-1.5" role="group">
             {deviceName !== undefined && (
                 <ComposerChip>
-                    <Monitor aria-hidden="true" className="size-3 shrink-0" />
+                    <MonitorIcon aria-hidden="true" className="size-3 shrink-0" />
                     <span className="sr-only">{t`Computer`}</span>
                     <span className="truncate">{deviceName ?? t`Device removed`}</span>
                 </ComposerChip>
             )}
             <HostFolderChip deviceId={deviceId} folderId={folderId} folderLabel={folderLabel} />
             <ComposerChip>
-                <Bot aria-hidden="true" className="size-3 shrink-0" />
+                <RobotIcon aria-hidden="true" className="size-3 shrink-0" />
                 <span className="sr-only">{t`Agent`}</span>
                 <span className="truncate">{agentLabel}</span>
             </ComposerChip>

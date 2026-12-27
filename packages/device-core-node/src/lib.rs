@@ -27,7 +27,7 @@ use device_core::acp_install_uv::UvInstallRequest;
 use device_core::acp_permission::PermissionRequest;
 use device_core::acp_question::{Answer as QuestionAnswer, QuestionRequest};
 use device_core::acp_terminal::TerminalRequest;
-use device_core::engine::{FilesRequest, HostSpec, SettingsUpdate};
+use device_core::engine::{FilesRequest, HostSpec, LoadAgent, SettingsUpdate};
 use device_core::envelope::Signed;
 use device_core::fs::MediaRead;
 use device_core::install::{Bundle, Root};
@@ -151,6 +151,25 @@ pub struct AcpMedia {
 pub struct HostFilesAnswer {
     pub bytes: Option<Buffer>,
     pub meta: String,
+}
+
+/// The coding agent session that uses the most of one thing the computer is short of.
+#[napi(object)]
+pub struct LoadReportAgent {
+    pub session_id: String,
+    pub agent: String,
+    /// Memory in MiB, or the share of all processor cores in percent.
+    pub amount: u32,
+}
+
+impl From<LoadReportAgent> for LoadAgent {
+    fn from(value: LoadReportAgent) -> Self {
+        Self {
+            session_id: value.session_id,
+            agent: value.agent,
+            amount: value.amount,
+        }
+    }
 }
 
 fn media_result(read: MediaRead) -> AcpMedia {
@@ -464,17 +483,26 @@ impl DeviceCore {
         self.state.sign_upload(&payload).map_err(Error::from_reason)
     }
 
-    /// The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans, under the `load` domain.
+    /// The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans and the heaviest coding
+    /// agent beside a raised memory or processor warning, under the `load` domain.
     #[napi]
     pub fn sign_load_report(
         &self,
         low_memory: bool,
         low_disk: bool,
         high_cpu: bool,
+        memory_agent: Option<LoadReportAgent>,
+        cpu_agent: Option<LoadReportAgent>,
     ) -> Result<String> {
         let signed = self
             .state
-            .sign_load_report(low_memory, low_disk, high_cpu)
+            .sign_load_report(
+                low_memory,
+                low_disk,
+                high_cpu,
+                memory_agent.map(Into::into),
+                cpu_agent.map(Into::into),
+            )
             .map_err(Error::from_reason)?;
 
         serde_json::to_string(&signed).map_err(|error| Error::from_reason(error.to_string()))
@@ -1975,6 +2003,12 @@ impl DeviceCore {
 
             serde_json::to_string(&exit).map_err(|error| error.to_string())
         })
+    }
+
+    /// The pid of a terminal's shell while its command runs, to read what its tree uses.
+    #[napi]
+    pub fn acp_terminal_pid(&self, handle: f64) -> Result<Option<u32>> {
+        Ok(self.terminal(handle)?.running_pid())
     }
 
     /// Ends a terminal's command and everything it started. Its output stays readable until it is released.

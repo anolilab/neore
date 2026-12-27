@@ -40,8 +40,8 @@ import { IMAGE_CATALOG, TEXT_CATALOG, VIDEO_CATALOG } from "@neore/ai/models";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@neore/ui/components/accordion";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useId, useState } from "react";
 
@@ -142,7 +142,7 @@ const Models: FC = () => {
                 variant="outline"
             >
                 {t`Show every maker`}
-                <ChevronDown aria-hidden="true" className={cn("transition-transform duration-[120ms] motion-reduce:transition-none", open && "rotate-180")} />
+                <CaretDownIcon aria-hidden="true" className={cn("transition-transform duration-[120ms] motion-reduce:transition-none", open && "rotate-180")} />
             </Button>
             <div className={cn("grid grid-cols-2 items-start gap-x-5 max-md:mt-6 md:gap-x-8 lg:grid-cols-4", !open && "max-md:hidden")} id={listId}>
                 {MAKER_COLUMNS.map((makers) => (

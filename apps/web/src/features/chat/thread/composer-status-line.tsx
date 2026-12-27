@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { Bot, Hourglass, Target, UserIcon } from "lucide-react";
+import { HourglassIcon, RobotIcon, TargetIcon, UserIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useChatIsStreaming } from "@/features/chat/core/context/chat-context";
@@ -47,7 +47,7 @@ const ComposerStatusLine: FC<ComposerStatusLineProps> = ({ textMode }) => {
                 // Announced: nothing else on screen says why no answer comes.
                 <span role="status">
                     <ComposerChip>
-                        <Hourglass aria-hidden="true" className="size-3 shrink-0" />
+                        <HourglassIcon aria-hidden="true" className="size-3 shrink-0" />
                         {"position" in localWait
                             ? t`Waiting for your model server, place ${localWait.position} in line`
                             : t`Waiting for ${localWait.serverDown} to come back`}
@@ -64,13 +64,13 @@ const ComposerStatusLine: FC<ComposerStatusLineProps> = ({ textMode }) => {
             )}
             {goal && (
                 <ComposerChip>
-                    <Target aria-hidden="true" className="size-3 shrink-0" />
+                    <TargetIcon aria-hidden="true" className="size-3 shrink-0" />
                     {t`A goal is pinned: run until done`}
                 </ComposerChip>
             )}
             {isBotThread && (
                 <ComposerChip>
-                    <Bot aria-hidden="true" className="size-3 shrink-0" />
+                    <RobotIcon aria-hidden="true" className="size-3 shrink-0" />
                     {t`The bot sets the model for this chat.`}
                 </ComposerChip>
             )}

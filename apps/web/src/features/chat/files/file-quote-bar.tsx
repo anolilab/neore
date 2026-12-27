@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { QuoteIcon } from "lucide-react";
+import { QuotesIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -87,7 +87,7 @@ const FileQuoteBar: FC<{ incompleteLine?: number; path: string; readAt: number; 
                 type="button"
                 variant="outline"
             >
-                <QuoteIcon aria-hidden="true" className="size-3" />
+                <QuotesIcon aria-hidden="true" className="size-3" />
                 {t`Quote in message`}
             </Button>
         </div>

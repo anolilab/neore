@@ -5,8 +5,8 @@ import type { Id } from "@neore/backend/dataModel";
 import type { IssueRef } from "@neore/backend/source-control/issue-types";
 import { Badge } from "@neore/ui/components/badge";
 import { Button, buttonVariants } from "@neore/ui/components/button";
+import { ChatCircleDotsIcon, ChatCircleIcon } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { MessageSquare, MessageSquarePlus } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -130,7 +130,7 @@ const WorkOnIssue = ({
                 <div className="flex flex-wrap gap-2">
                     {current !== undefined && (
                         <Link className={buttonVariants({ size: "sm" })} params={{ threadId: current.threadId }} to="/chat/$threadId">
-                            <MessageSquare aria-hidden className="size-4" />
+                            <ChatCircleIcon aria-hidden className="size-4" />
                             {t`Open the chat`}
                         </Link>
                     )}
@@ -143,7 +143,7 @@ const WorkOnIssue = ({
                             size="sm"
                             variant="outline"
                         >
-                            <MessageSquarePlus aria-hidden className="size-4" />
+                            <ChatCircleDotsIcon aria-hidden className="size-4" />
                             {start.isPending && t`Opening a chat…`}
                             {!start.isPending && (current === undefined ? t`Work on this issue` : t`Start another chat`)}
                         </Button>

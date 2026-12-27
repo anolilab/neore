@@ -131,7 +131,7 @@ describe("the history and the list of sessions", () => {
             expect(statSync(file).mode & 0o777).toBe(0o600);
             rmSync(file);
             symlinkSync(join(state.folder, "target"), file);
-            await expect(storeOf().remember("through a link")).rejects.toThrow();
+            await expect(storeOf().remember("through a link")).rejects.toMatchObject({ code: "ELOOP" });
             expect(readdirSync(state.folder)).not.toContain("target");
         }
     });

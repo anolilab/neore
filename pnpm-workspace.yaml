@@ -245,6 +245,7 @@ catalogs:
     tsx: 4.23.16
   icons:
     "@lobehub/icons": 6.21.0
+    "@phosphor-icons/react": 2.1.10
     lucide-react: 1.94.0
   lint:
     "@anolilab/commitlint-config": 11.0.0

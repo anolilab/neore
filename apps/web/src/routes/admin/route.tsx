@@ -7,8 +7,8 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import { SidebarInset, SidebarTrigger } from "@neore/ui/components/sidebar";
 import ModeToggle from "@neore/ui/components/theme-toggle";
+import { ChatCircleIcon, ChatCircleTextIcon, ClipboardTextIcon, LayoutIcon, ShieldWarningIcon, TrashIcon, UsersIcon } from "@phosphor-icons/react";
 import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
-import { ClipboardList, LayoutDashboard, MessageSquare, MessageSquareText, ShieldAlert, Trash2, Users } from "lucide-react";
 import { Fragment } from "react";
 
 import AppSidebar from "@/features/layout/components/app-sidebar";
@@ -19,34 +19,34 @@ import { settingsLocation } from "@/features/settings/lib/settings-link";
 import { requireSession } from "@/lib/auth/route-guard";
 
 /** Descriptors, not strings: module scope — the component translates them (`i18n._`). */
-const ADMIN_NAV_ITEMS: { icon: typeof LayoutDashboard; name: MessageDescriptor; url: string }[] = [
+const ADMIN_NAV_ITEMS: { icon: typeof LayoutIcon; name: MessageDescriptor; url: string }[] = [
     {
-        icon: LayoutDashboard,
+        icon: LayoutIcon,
         name: msg`Dashboard`,
         url: "/admin",
     },
     {
-        icon: Users,
+        icon: UsersIcon,
         name: msg`Users`,
         url: "/admin/users",
     },
     {
-        icon: ClipboardList,
+        icon: ClipboardTextIcon,
         name: msg`Audit Log`,
         url: "/admin/audit-log",
     },
     {
-        icon: MessageSquareText,
+        icon: ChatCircleTextIcon,
         name: msg`Feedback`,
         url: "/admin/feedback",
     },
     {
-        icon: ShieldAlert,
+        icon: ShieldWarningIcon,
         name: msg`NSFW Review`,
         url: "/admin/nsfw-review",
     },
     {
-        icon: Trash2,
+        icon: TrashIcon,
         name: msg`Cleanup`,
         url: "/admin/cleanup",
     },
@@ -67,7 +67,7 @@ const ADMIN_SEGMENT_NAMES: Record<string, MessageDescriptor> = {
 const sidebarHeader = (
     <div className="flex items-center gap-2.5 px-2 py-1">
         <div className="surface-well text-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
-            <MessageSquare aria-hidden="true" className="size-4" />
+            <ChatCircleIcon aria-hidden="true" className="size-4" />
         </div>
         <div className="grid flex-1 text-left text-sm leading-tight">
             <span className="truncate font-medium">

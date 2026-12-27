@@ -9,6 +9,8 @@ export type AgentChanges = NonNullable<UIMessage["hostChanges"]>;
 /** The diff on screen: one file of one reply. */
 export interface OpenedDiff {
     changes: AgentChanges;
+    /** The reply, as the chat shows it: a comment on its diff belongs to it. */
+    messageId: string;
     path: string;
     threadId: string;
 }

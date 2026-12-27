@@ -6,7 +6,7 @@ import { IconPicker } from "@neore/ui/components/icon-picker";
 import { Input } from "@neore/ui/components/input";
 import LucideIconByName from "@neore/ui/components/lucide-icon-by-name";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
-import { Plus } from "lucide-react";
+import { PlusIcon } from "@phosphor-icons/react";
 import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
 
@@ -76,7 +76,11 @@ const CollectionFormDialog: FC<CollectionFormDialogProps> = ({ color, initialIco
                                     type="button"
                                     variant="outline"
                                 >
-                                    {icon === undefined ? <Plus aria-hidden="true" className="size-4" /> : <LucideIconByName className="size-4" name={icon} />}
+                                    {icon === undefined ? (
+                                        <PlusIcon aria-hidden="true" className="size-4" />
+                                    ) : (
+                                        <LucideIconByName className="size-4" name={icon} />
+                                    )}
                                 </Button>
                             </IconPicker>
                             {icon !== undefined && (

@@ -8,7 +8,7 @@ import { Button } from "@neore/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@neore/ui/components/card";
 import { Switch } from "@neore/ui/components/switch";
 import cn from "@neore/ui/utils/cn";
-import { Download, Edit, FileDown, GitFork, PackageMinus, Trash2, Zap } from "lucide-react";
+import { DownloadSimpleIcon, FileArrowDownIcon, GitForkIcon, LightningIcon, NotePencilIcon, PackageIcon, TrashIcon } from "@phosphor-icons/react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
@@ -110,7 +110,7 @@ const SkillItem = ({
                 <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
                         <div aria-hidden="true" className="surface-well text-primary-text flex size-8 items-center justify-center rounded-lg">
-                            {skill.icon || <Zap className="size-4" />}
+                            {skill.icon || <LightningIcon className="size-4" />}
                         </div>
                         <div>
                             <CardTitle className="text-base">{skill.name}</CardTitle>
@@ -135,7 +135,7 @@ const SkillItem = ({
                     </Badge>
                     {skill.isInstalled && (
                         <Badge className="text-xs" variant="secondary">
-                            <Download aria-hidden="true" className="mr-1 size-3" />
+                            <DownloadSimpleIcon aria-hidden="true" className="mr-1 size-3" />
                             {t`Installed`}
                         </Badge>
                     )}
@@ -202,7 +202,7 @@ const SkillItem = ({
                                 title={t`Fork to edit`}
                                 variant="ghost"
                             >
-                                <GitFork aria-hidden="true" className="size-4" />
+                                <GitForkIcon aria-hidden="true" className="size-4" />
                             </Button>
                             <Button
                                 aria-label={t`Uninstall ${skill.name}`}
@@ -213,7 +213,7 @@ const SkillItem = ({
                                 title={t`Uninstall`}
                                 variant="ghost"
                             >
-                                <PackageMinus aria-hidden="true" className="size-4" />
+                                <PackageIcon aria-hidden="true" className="size-4" />
                             </Button>
                         </div>
                     ) : (
@@ -227,11 +227,11 @@ const SkillItem = ({
                                 title={t`Export as SKILL.md`}
                                 variant="ghost"
                             >
-                                <FileDown aria-hidden="true" className="size-4" />
+                                <FileArrowDownIcon aria-hidden="true" className="size-4" />
                             </Button>
                             {skill.canEdit && (
                                 <Button aria-label={t`Edit ${skill.name}`} className="size-8 p-0" onClick={() => onEdit(skill)} size="sm" variant="ghost">
-                                    <Edit aria-hidden="true" className="size-4" />
+                                    <NotePencilIcon aria-hidden="true" className="size-4" />
                                 </Button>
                             )}
                             {canDelete && (
@@ -242,7 +242,7 @@ const SkillItem = ({
                                     size="sm"
                                     variant="ghost"
                                 >
-                                    <Trash2 aria-hidden="true" className="size-4" />
+                                    <TrashIcon aria-hidden="true" className="size-4" />
                                 </Button>
                             )}
                         </div>

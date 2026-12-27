@@ -13,9 +13,9 @@ import { Heading } from "@neore/ui/components/heading";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Switch } from "@neore/ui/components/switch";
+import { ArrowCounterClockwiseIcon, FunnelIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Filter, RotateCcw, Search, X } from "lucide-react";
 import type { FC } from "react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -380,7 +380,7 @@ const ModelsSettings: FC = () => {
                             {t`Disable All`}
                         </Button>
                         <Button onClick={() => setConfirmResetOpen(true)} size="sm" variant="outline">
-                            <RotateCcw aria-hidden="true" className="mr-2 size-4" />
+                            <ArrowCounterClockwiseIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Reset to Defaults`}
                         </Button>
                     </div>
@@ -389,7 +389,7 @@ const ModelsSettings: FC = () => {
                 {/* Search and Filters */}
                 <div className="space-y-3">
                     <div className="relative">
-                        <Search aria-hidden="true" className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                        <MagnifyingGlassIcon aria-hidden="true" className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                         <Input
                             className="pl-9"
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -400,7 +400,7 @@ const ModelsSettings: FC = () => {
 
                     <div className="flex flex-wrap items-center gap-2">
                         <Button className="h-8 text-xs" onClick={() => setShowFilters(!showFilters)} size="sm" variant={showFilters ? "default" : "outline"}>
-                            <Filter aria-hidden="true" className="mr-1.5 size-3" />
+                            <FunnelIcon aria-hidden="true" className="mr-1.5 size-3" />
                             {t`Filters`}
                             {activeFilters.size > 0 && <Badge className="ml-1.5 h-4 px-1 text-[10px]">{activeFilters.size}</Badge>}
                         </Button>
@@ -470,7 +470,7 @@ const ModelsSettings: FC = () => {
 
                         {hasActiveFilters && (
                             <Button className="h-8 text-xs" onClick={clearFilters} size="sm" variant="ghost">
-                                <X aria-hidden="true" className="mr-1.5 size-3" />
+                                <XIcon aria-hidden="true" className="mr-1.5 size-3" />
                                 {t`Clear`}
                             </Button>
                         )}

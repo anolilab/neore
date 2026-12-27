@@ -10,8 +10,8 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { formatNumber } from "@neore/ui/utils/locale-format";
+import { LaptopIcon } from "@phosphor-icons/react";
 import { onlineManager, skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Laptop } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -639,7 +639,7 @@ const ComputerRuleFileImport: FC<{ disabled: boolean; runImport: RunImport }> = 
     if (!open) {
         return (
             <Button disabled={disabled} focusableWhenDisabled id={triggerId} onClick={() => setOpen(true)} size="sm" type="button" variant="outline">
-                <Laptop aria-hidden="true" className="size-4" />
+                <LaptopIcon aria-hidden="true" className="size-4" />
                 {t`Import from this computer`}
             </Button>
         );

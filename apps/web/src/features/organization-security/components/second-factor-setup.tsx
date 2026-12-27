@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import PasswordInput from "@neore/ui/components/form/password-input";
 import { Label } from "@neore/ui/components/label";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
 import QrCodeSvg from "react-qr-code";
@@ -59,7 +59,7 @@ const SecondFactorSetup = ({ hasPassword, onDone }: { hasPassword: boolean; onDo
                     </p>
                 )}
                 <Button disabled={isPending || (hasPassword && password.length === 0)} type="submit">
-                    {isPending && <Loader2 className="animate-spin" />}
+                    {isPending && <CircleNotchIcon className="animate-spin" />}
                     {t`Set up two-factor`}
                 </Button>
             </form>

@@ -12,10 +12,10 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import cn from "@neore/ui/utils/cn";
 import formatTimeAgo from "@neore/ui/utils/relative-time";
+import { ArrowCounterClockwiseIcon, ArrowLeftIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { JSONContent } from "@tiptap/core";
 import { getSchema } from "@tiptap/core";
-import { ArrowLeftIcon, RotateCcwIcon } from "lucide-react";
 import type { FC } from "react";
 import { useMemo, useState } from "react";
 
@@ -233,7 +233,7 @@ const CanvasVersionHistory: FC<CanvasVersionHistoryProps> = ({ document }) => {
                                     onClick={handleRestore}
                                     type="button"
                                 >
-                                    <RotateCcwIcon className="size-4" />
+                                    <ArrowCounterClockwiseIcon className="size-4" />
                                     {t`Restore version ${selectedVersion}`}
                                 </button>
                             </div>

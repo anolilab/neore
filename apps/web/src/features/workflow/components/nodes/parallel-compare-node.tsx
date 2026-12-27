@@ -1,11 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { ColumnsIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Label } from "@ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 import { Switch } from "@ui/components/switch";
 import { Textarea } from "@ui/components/textarea";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Columns, Plus, X } from "lucide-react";
 import { memo } from "react";
 
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -89,7 +89,7 @@ const ParallelCompareNodeComponent = (props: NodeProps<Node<ParallelCompareNodeD
     };
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Columns className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<ColumnsIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
@@ -134,7 +134,7 @@ const ParallelCompareNodeComponent = (props: NodeProps<Node<ParallelCompareNodeD
                                         size="icon"
                                         variant="ghost"
                                     >
-                                        <X className="size-4" />
+                                        <XIcon className="size-4" />
                                     </Button>
                                 )}
                             </div>
@@ -142,7 +142,7 @@ const ParallelCompareNodeComponent = (props: NodeProps<Node<ParallelCompareNodeD
 
                         {selectedModels.length < MAX_MODELS && availableModels.length > 0 && (
                             <Button className="nodrag h-8 w-full" onClick={handleAddModel} size="sm" variant="outline">
-                                <Plus className="mr-1 size-4" />
+                                <PlusIcon className="mr-1 size-4" />
                                 <Trans>Add Model</Trans>
                             </Button>
                         )}

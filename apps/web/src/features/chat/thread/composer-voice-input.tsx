@@ -23,7 +23,7 @@ import { useLingui } from "@lingui/react/macro";
 import { buttonVariants } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { Loader2Icon, MicIcon, MicOffIcon, XIcon } from "lucide-react";
+import { CircleNotchIcon, MicrophoneIcon, MicrophoneSlashIcon, XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -527,9 +527,9 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                             ref={buttonRef}
                             type="button"
                         >
-                            {isPending && <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />}
-                            {status === "listening" && <MicOffIcon aria-hidden="true" className="size-4 text-white" />}
-                            {status === "idle" && <MicIcon aria-hidden="true" className="text-foreground size-4 dark:text-white" />}
+                            {isPending && <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />}
+                            {status === "listening" && <MicrophoneSlashIcon aria-hidden="true" className="size-4 text-white" />}
+                            {status === "idle" && <MicrophoneIcon aria-hidden="true" className="text-foreground size-4 dark:text-white" />}
                         </button>
                     }
                 />

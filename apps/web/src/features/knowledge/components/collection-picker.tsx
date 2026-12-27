@@ -15,7 +15,7 @@ import {
 } from "@neore/ui/components/alert-dialog";
 import { Button } from "@neore/ui/components/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
-import { FolderInputIcon, PencilIcon, PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
+import { FolderOpenIcon, PencilSimpleIcon, PlusIcon, TrashIcon, UsersIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId, useMemo } from "react";
 
@@ -88,7 +88,9 @@ export const CollectionPicker: FC<CollectionPickerProps> = ({ collections, count
                             ))}
                         </SelectContent>
                     </Select>
-                    {selected?.shared && <UsersIcon aria-label={t`Shared with your organization`} className="text-muted-foreground h-4 w-4" role="img" />}
+                    {selected?.shared && (
+                        <UsersIcon aria-hidden={false} aria-label={t`Shared with your organization`} className="text-muted-foreground h-4 w-4" role="img" />
+                    )}
                     <Button onClick={onCreate} size="sm" variant="outline">
                         <PlusIcon aria-hidden="true" className="mr-1 h-3.5 w-3.5" />
                         {t`New collection`}
@@ -96,11 +98,11 @@ export const CollectionPicker: FC<CollectionPickerProps> = ({ collections, count
                     {selected?.isOwner && (
                         <>
                             <Button aria-label={t`Edit collection`} onClick={onEdit} size="icon" variant="ghost">
-                                <PencilIcon aria-hidden="true" className="h-3.5 w-3.5" />
+                                <PencilSimpleIcon aria-hidden="true" className="h-3.5 w-3.5" />
                             </Button>
                             <AlertDialog>
                                 <AlertDialogTrigger render={<Button aria-label={t`Delete collection`} size="icon" variant="ghost" />}>
-                                    <Trash2Icon aria-hidden="true" className="h-3.5 w-3.5" />
+                                    <TrashIcon aria-hidden="true" className="h-3.5 w-3.5" />
                                 </AlertDialogTrigger>
                                 <AlertDialogContent>
                                     <AlertDialogHeader>
@@ -167,7 +169,7 @@ export const MoveToCollection: FC<MoveToCollectionProps> = ({ collections, curre
                 aria-label={t`Move "${fileName}" to a collection`}
                 className="h-6 w-6 shrink-0 justify-center border-none p-0 opacity-0 shadow-none transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [&>svg:last-child]:hidden"
             >
-                <FolderInputIcon aria-hidden="true" className="h-3 w-3" />
+                <FolderOpenIcon aria-hidden="true" className="h-3 w-3" />
             </SelectTrigger>
             <SelectContent>
                 {items.map((item) => (

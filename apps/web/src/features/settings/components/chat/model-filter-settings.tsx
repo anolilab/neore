@@ -7,7 +7,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Switch } from "@neore/ui/components/switch";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -278,7 +278,7 @@ const ModelFilterSettings: FC = () => {
                                             onClick={() => restoreCreator(slug)}
                                             type="button"
                                         >
-                                            <X aria-hidden="true" className="h-3 w-3" />
+                                            <XIcon aria-hidden="true" className="h-3 w-3" />
                                         </button>
                                     </Badge>
                                 );
@@ -325,7 +325,7 @@ const ModelFilterSettings: FC = () => {
                                         onClick={() => removeBlockedModel(modelId)}
                                         type="button"
                                     >
-                                        <X aria-hidden="true" className="size-3" />
+                                        <XIcon aria-hidden="true" className="size-3" />
                                     </button>
                                 </Badge>
                             ))}

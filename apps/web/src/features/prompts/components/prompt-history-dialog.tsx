@@ -10,8 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
+import { ArrowCounterClockwiseIcon, CheckIcon, CircleNotchIcon, ClockCounterClockwiseIcon, ClockIcon, SparkleIcon, UserIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Check, Clock, History, Loader2, RotateCcw, Sparkles, User } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
@@ -26,22 +26,22 @@ interface PromptHistoryDialogProps {
 const changeTypeConfig = {
     created: {
         color: "bg-success/10 text-success-foreground",
-        icon: Check,
+        icon: CheckIcon,
         label: msg`Created`,
     },
     manual: {
         color: "bg-info/10 text-info-foreground",
-        icon: User,
+        icon: UserIcon,
         label: msg`Manual Edit`,
     },
     optimized: {
         color: "bg-primary/10 text-primary-text",
-        icon: Sparkles,
+        icon: SparkleIcon,
         label: msg`AI Optimized`,
     },
     restored: {
         color: "bg-warning/10 text-warning-foreground",
-        icon: RotateCcw,
+        icon: ArrowCounterClockwiseIcon,
         label: msg`Restored`,
     },
 } as const;
@@ -92,7 +92,7 @@ const PromptHistoryDialog = ({ onClose, open, prompt }: PromptHistoryDialogProps
             <DialogContent className="max-w-4xl">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <History className="size-5" />
+                        <ClockCounterClockwiseIcon className="size-5" />
                         {t`Version History`}
                     </DialogTitle>
                     <DialogDescription>{t`View and restore previous versions of "${prompt.name}"`}</DialogDescription>
@@ -106,7 +106,7 @@ const PromptHistoryDialog = ({ onClose, open, prompt }: PromptHistoryDialogProps
                             <ScrollArea className="h-96">
                                 {history === undefined && (
                                     <div className="flex items-center justify-center py-8">
-                                        <Loader2 className="text-muted-foreground size-6 animate-spin" />
+                                        <CircleNotchIcon className="text-muted-foreground size-6 animate-spin" />
                                     </div>
                                 )}
                                 {history !== undefined && history.length === 0 && (
@@ -144,7 +144,7 @@ const PromptHistoryDialog = ({ onClose, open, prompt }: PromptHistoryDialogProps
                                                         </Badge>
                                                     </div>
                                                     <div className="text-muted-foreground mt-1 flex items-center gap-1 text-xs">
-                                                        <Clock className="size-3" />
+                                                        <ClockIcon className="size-3" />
                                                         {formatDate(entry.createdAt)}
                                                     </div>
                                                     {entry.note && <p className="text-muted-foreground mt-1 truncate text-xs">{entry.note}</p>}
@@ -202,12 +202,12 @@ const PromptHistoryDialog = ({ onClose, open, prompt }: PromptHistoryDialogProps
                                     <DialogAction disabled={isRestoring} onClick={handleRestore}>
                                         {isRestoring ? (
                                             <>
-                                                <Loader2 className="mr-2 size-4 animate-spin" />
+                                                <CircleNotchIcon className="mr-2 size-4 animate-spin" />
                                                 {t`Restoring...`}
                                             </>
                                         ) : (
                                             <>
-                                                <RotateCcw className="mr-2 size-4" />
+                                                <ArrowCounterClockwiseIcon className="mr-2 size-4" />
                                                 {t`Restore Version ${selectedVersion.version}`}
                                             </>
                                         )}

@@ -6,7 +6,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Switch } from "@neore/ui/components/switch";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";

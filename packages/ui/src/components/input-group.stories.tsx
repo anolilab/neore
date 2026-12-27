@@ -1,5 +1,5 @@
+import { CopyIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { CopyIcon, SearchIcon } from "lucide-react";
 import { expect, fn, userEvent } from "storybook/test";
 
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "./input-group";
@@ -27,7 +27,7 @@ export const WithLeadingIcon: Story = {
     render: (args) => (
         <InputGroup {...args}>
             <InputGroupAddon>
-                <SearchIcon aria-hidden="true" />
+                <MagnifyingGlassIcon aria-hidden="true" />
             </InputGroupAddon>
             <InputGroupInput aria-label="Search" placeholder="Search chats" />
         </InputGroup>

@@ -16,9 +16,9 @@ import { useLingui } from "@lingui/react/macro";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { ArrowSquareOutIcon, CircleNotchIcon, RobotIcon, StopCircleIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Bot, CircleStop, ExternalLink, Loader2 } from "lucide-react";
 import type { FC } from "react";
 import { useId } from "react";
 
@@ -99,13 +99,13 @@ const SubAgentToolView: FC<{ part: ToolPart }> = ({ part }) => {
         <div aria-labelledby={headingId} className="surface-flat my-2 rounded-xl p-3 text-sm" role="group">
             <div className="flex items-start gap-2">
                 {isActive ? (
-                    <Loader2
+                    <CircleNotchIcon
                         aria-hidden="true"
                         className="text-muted-foreground mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none"
                         data-testid="sub-agent-spinner"
                     />
                 ) : (
-                    <Bot aria-hidden="true" className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                    <RobotIcon aria-hidden="true" className="text-muted-foreground mt-0.5 size-4 shrink-0" />
                 )}
                 <div className="min-w-0 flex-1">
                     <p className="font-medium" id={headingId}>
@@ -126,7 +126,7 @@ const SubAgentToolView: FC<{ part: ToolPart }> = ({ part }) => {
 
             {(run?.status === "running" || run?.status === "queued" || run?.status === "awaiting") && (
                 <Button className="mt-2" disabled={stop.isPending} onClick={() => stop.mutate({ runId: run._id })} size="sm" type="button" variant="outline">
-                    <CircleStop aria-hidden="true" />
+                    <StopCircleIcon aria-hidden="true" />
                     {t`Stop`}
                 </Button>
             )}
@@ -138,7 +138,7 @@ const SubAgentToolView: FC<{ part: ToolPart }> = ({ part }) => {
                     params={{ threadId: childThreadId }}
                     to="/chat/$threadId"
                 >
-                    <ExternalLink aria-hidden="true" className="size-3" />
+                    <ArrowSquareOutIcon aria-hidden="true" className="size-3" />
                     {t`Open the sub-agent's chat`}
                 </Link>
             )}

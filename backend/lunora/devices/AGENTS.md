@@ -51,11 +51,13 @@
   list; the paths live only in Rust (`device-core/src/global_instructions.rs`), keep the two id lists in step.
   No chat reaches them: `parseManifestTools` drops the two names, `createDeviceCall` refuses them, and Rust refuses
   one whose envelope names a `threadId`.
-- **Load warnings** (low memory, low disk, busy processor; `lib/load.ts`): three booleans and nothing measured, signed
-  by the Rust core (`load` domain) and sent with the desktop's own heartbeat; a beat that raises none clears them.
-  Judged in `apps/desktop/src/device/load.ts`. For the owner's screens only: no agent or model context reads
-  `loadWarnings`. A screen shows them through `currentLoadWarnings` (online AND fresh). Servers over SSH and machines
-  paired by code send none.
+- **Load warnings** (low memory, low disk, busy processor; `lib/load.ts`): three booleans, signed by the Rust core (`load`
+  domain) and sent with the desktop's own heartbeat; a beat that raises none clears them. Beside a memory or processor
+  warning the report may name the one coding agent session with a running turn that uses the most (id, agent name, MiB
+  or percent; `lib/load-agents.ts` keeps its chat, never the id). Nothing else measured leaves the computer: no path,
+  process name or argument. Judged in `apps/desktop/src/device/{load,load-agents}.ts`. For the owner's screens only: no
+  agent or model context reads `loadWarnings`. A screen shows them through `currentLoadWarnings` (online AND fresh).
+  Servers over SSH and machines paired by code send none.
 - **Sign-in from another device** (`auth.ts`, `lib/auth-end.ts`, `lib/auth-document.ts`; calls `acp_auth_status`, `acp_auth_start`, `acp_auth_step`, protocol 11,
   `MIN_AUTH_PROTOCOL`): the owner's own desktop only (never a server or a machine paired by code), never under impersonation, only while the computer's signed
   `acpSignIn` switch is on (`devices.acpRemoteSignIn`, set only in its local window) and the agent is among its `acpOffers`. A call has NO thread (`createAcpCall`

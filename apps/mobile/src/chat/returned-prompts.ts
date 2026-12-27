@@ -1,5 +1,6 @@
 import { holdSecrets } from "@neore/ai/utils";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
+import { REVIEW_MESSAGE_START } from "@neore/client-runtime";
 import { useCallback, useSyncExternalStore } from "react";
 
 import type { SentFile } from "./attachments/attachment-list";
@@ -18,8 +19,8 @@ export interface ReturnedPrompt {
     id: string;
     /** Some attempt of this prompt got as far as a request, so the server may hold it: kept across every later attempt. */
     mayHaveBeenSent?: boolean;
-    /** Why it is never written to the phone (`unsent-keeper.ts`), and gone when the app is closed: it holds a secret, or is too long to keep. */
-    memoryOnly?: "secret" | "too_long";
+    /** Why it is never written to the phone (`unsent-keeper.ts`), and gone when the app is closed: it holds a secret, quotes the files on the person's computer, or is too long to keep. */
+    memoryOnly?: "review" | "secret" | "too_long";
     /** The model its first send named: the server binds the id to it too, and an update of the app may have changed the one new messages use. */
     model?: string;
     prompt: string;
@@ -142,6 +143,11 @@ export const MAX_KEPT_PROMPT_CHARS = 100_000;
 /** Why a message must not be written to the phone, if it must not: judged as the message box judges a draft (`secrets/held-secrets.ts`). */
 const memoryOnlyOf = ({ files, prompt }: Pick<ReturnedPrompt, "files" | "prompt">): Pick<ReturnedPrompt, "memoryOnly"> => {
     const text = messageTextOf(prompt, files);
+
+    // Comments on an agent's diff quote the files on the person's computer, which are kept in memory only.
+    if (prompt.startsWith(REVIEW_MESSAGE_START)) {
+        return { memoryOnly: "review" };
+    }
 
     if (text.length > MAX_KEPT_PROMPT_CHARS) {
         return { memoryOnly: "too_long" };

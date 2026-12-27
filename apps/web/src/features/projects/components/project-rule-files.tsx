@@ -25,8 +25,8 @@ import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Textarea } from "@neore/ui/components/textarea";
 import { formatNumber } from "@neore/ui/utils/locale-format";
+import { ArrowDownIcon, ArrowUpIcon, FileArrowUpIcon, FolderOpenIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, FileUp, FolderUp, Plus, Trash2 } from "lucide-react";
 import type { ChangeEvent, FC, KeyboardEvent } from "react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
@@ -276,13 +276,13 @@ const RuleFileFields: FC<{
                     />
                 </div>
                 <Button aria-label={t`Move ${name} up`} disabled={isFirst} onClick={() => onMove(-1)} size="icon" type="button" variant="ghost">
-                    <ArrowUp aria-hidden="true" className="size-4" />
+                    <ArrowUpIcon aria-hidden="true" className="size-4" />
                 </Button>
                 <Button aria-label={t`Move ${name} down`} disabled={isLast} onClick={() => onMove(1)} size="icon" type="button" variant="ghost">
-                    <ArrowDown aria-hidden="true" className="size-4" />
+                    <ArrowDownIcon aria-hidden="true" className="size-4" />
                 </Button>
                 <Button aria-label={t`Delete ${name}`} id={`${id}-delete`} onClick={onRemove} size="icon" type="button" variant="ghost">
-                    <Trash2 aria-hidden="true" className="size-4" />
+                    <TrashIcon aria-hidden="true" className="size-4" />
                 </Button>
             </div>
             <div aria-labelledby={`${id}-mode`} className="space-y-1" role="group">
@@ -946,7 +946,7 @@ const ProjectRuleFiles: FC<{
             )}
             {data && !canEdit && canSuggest && (
                 <Button onClick={() => setSuggesting({ op: "add" })} size="sm" type="button" variant="outline">
-                    <Plus aria-hidden="true" className="size-4" />
+                    <PlusIcon aria-hidden="true" className="size-4" />
                     {t`Suggest a new rule file`}
                 </Button>
             )}
@@ -991,7 +991,7 @@ const ProjectRuleFiles: FC<{
                             type="button"
                             variant="outline"
                         >
-                            <Plus aria-hidden="true" className="size-4" />
+                            <PlusIcon aria-hidden="true" className="size-4" />
                             {t`Add rule file`}
                         </Button>
                         <Button
@@ -1002,7 +1002,7 @@ const ProjectRuleFiles: FC<{
                             type="button"
                             variant="outline"
                         >
-                            <FileUp aria-hidden="true" className="size-4" />
+                            <FileArrowUpIcon aria-hidden="true" className="size-4" />
                             {t`Import files`}
                         </Button>
                         <Button
@@ -1012,7 +1012,7 @@ const ProjectRuleFiles: FC<{
                             type="button"
                             variant="outline"
                         >
-                            <FolderUp aria-hidden="true" className="size-4" />
+                            <FolderOpenIcon aria-hidden="true" className="size-4" />
                             {t`Import rule folder`}
                         </Button>
                         <RepoRuleFileImport disabled={importing || files.length >= MAX_RULE_FILES} projectId={projectId} runImport={runImport} />

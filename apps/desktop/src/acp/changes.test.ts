@@ -524,7 +524,7 @@ describe("the files a call reads", () => {
         await mkdir(path.join(work, "folder"));
 
         await expect(nodeIo.readRegular(path.join(work, "real.txt"), 100)).resolves.toEqual(Buffer.from("hello\n"));
-        await expect(nodeIo.readRegular(path.join(work, "link.txt"), 100)).rejects.toThrow();
+        await expect(nodeIo.readRegular(path.join(work, "link.txt"), 100)).rejects.toMatchObject({ code: "ELOOP" });
         await expect(nodeIo.readRegular(path.join(work, "folder"), 100)).resolves.toBeUndefined();
         await expect(nodeIo.readRegular(path.join(work, "real.txt"), 3)).resolves.toBeUndefined();
     });

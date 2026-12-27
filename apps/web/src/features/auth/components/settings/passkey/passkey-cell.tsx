@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import cn from "@neore/ui/utils/cn";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
-import { FingerprintIcon, Loader2 } from "lucide-react";
+import { CircleNotchIcon, FingerprintIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import SessionFreshnessDialog from "@/components/settings/session-freshness-dialog";
@@ -96,7 +96,7 @@ const PasskeyCell = ({ className, classNames, passkey }: PasskeyCellProperties) 
                     size="sm"
                     variant="outline"
                 >
-                    {isLoading && <Loader2 className="animate-spin" />}
+                    {isLoading && <CircleNotchIcon className="animate-spin" />}
                     {t`Delete`}
                 </Button>
             </Card>

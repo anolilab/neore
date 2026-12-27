@@ -12,9 +12,9 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
 } from "@neore/ui/components/dropdown-menu";
+import { CaretDownIcon, CloudIcon, MonitorIcon } from "@phosphor-icons/react";
 import { onlineManager, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDownIcon, CloudIcon, MonitorIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
@@ -220,7 +220,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                         <button aria-label={t`Where it runs: Cloud`} className={COMPOSER_MENU_VALUE} disabled={disabled || starting} type="button">
                             <CloudIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
                             {t`Cloud`}
-                            <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+                            <CaretDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
                         </button>
                     }
                 />

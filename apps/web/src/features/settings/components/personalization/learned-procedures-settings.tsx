@@ -15,8 +15,8 @@ import {
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Switch } from "@neore/ui/components/switch";
+import { ArchiveIcon, ArrowCounterClockwiseIcon, CaretDownIcon, EyeIcon, LockIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArchiveIcon, ChevronDownIcon, EyeIcon, LockIcon, PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import type { FC, RefObject } from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -94,12 +94,12 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
                     </Button>
                     {archived ? (
                         <Button aria-label={t`Bring back`} data-action="bring-back" onClick={async () => await onBringBack(procedure._id)} {...iconButton}>
-                            <RotateCcwIcon aria-hidden="true" className="size-3" />
+                            <ArrowCounterClockwiseIcon aria-hidden="true" className="size-3" />
                         </Button>
                     ) : (
                         <>
                             <Button aria-label={t`Edit`} onClick={() => setEdit(true)} {...iconButton} {...(ownerLocked && lockedButton)}>
-                                <PencilIcon aria-hidden="true" className="size-3" />
+                                <PencilSimpleIcon aria-hidden="true" className="size-3" />
                             </Button>
                             <Button aria-label={t`Archive`} data-action="archive" onClick={async () => await onArchive(procedure._id)} {...iconButton}>
                                 <ArchiveIcon aria-hidden="true" className="size-3" />
@@ -113,7 +113,7 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
                         {...iconButton}
                         {...(ownerLocked && lockedButton)}
                     >
-                        <Trash2Icon aria-hidden="true" className="size-3" />
+                        <TrashIcon aria-hidden="true" className="size-3" />
                     </Button>
                 </div>
             </div>
@@ -530,7 +530,7 @@ const LearnedProceduresSettings: FC = () => {
                     variant="ghost"
                 >
                     {t`Archived procedures`}
-                    <ChevronDownIcon aria-hidden="true" className={archivedOpen ? "h-4 w-4 rotate-180" : "h-4 w-4"} />
+                    <CaretDownIcon aria-hidden="true" className={archivedOpen ? "h-4 w-4 rotate-180" : "h-4 w-4"} />
                 </Button>
                 {archivedOpen && (
                     <div className="space-y-3" id={regionId}>
