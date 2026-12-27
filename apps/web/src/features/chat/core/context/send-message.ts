@@ -73,6 +73,18 @@ const guestRefusalText = (texts: SendMessageTexts, code: GatewayErrorBody["error
     return typeof code === "string" && Object.hasOwn(byCode, code) ? byCode[code]?.() : undefined;
 };
 
+/**
+ * The words for the two answers a send under its own id can get: it was used before for another message (422), or its first send is
+ * still being taken in (409). Their server messages are English, so the app says them itself.
+ */
+const startClaimRefusal = (texts: SendMessageTexts, status: number, code: GatewayErrorBody["error"]): AppError | undefined => {
+    if (code === "CLIENT_MESSAGE_ID_REUSED") {
+        return new AppError(texts.messageIdReused(), { code, statusCode: status });
+    }
+
+    return code === "CHAT_START_IN_PROGRESS" ? new AppError(texts.sendInProgress(), { code, statusCode: status }) : undefined;
+};
+
 /** How long a send waits for its chat's pin. Past it the send fails visibly (draft kept) instead of hanging before the gateway deadline starts. */
 const PIN_LOOKUP_DEADLINE_MS = 5000;
 
@@ -106,10 +118,14 @@ export interface SendMessageTexts {
     localImagesOnly: () => string;
     /** A media run started from the preview dialog did not start (no session in time, or a local turn): nothing was sent and the dialog keeps its edits. */
     mediaRunNotSent: () => string;
+    /** `/chat/start` answered 422 `CLIENT_MESSAGE_ID_REUSED`: a send under this message's id was made before, with something else in it. */
+    messageIdReused: () => string;
     /** The owner has a request open that only they can answer (`OWNER_REQUEST_OPEN`): the message stays in the composer. */
     ownerRequestOpen: () => string;
     /** Everything, or the chat's bot, is paused (`PAUSED`): the message stays in the composer. */
     paused: () => string;
+    /** `/chat/start` answered 409 `CHAT_START_IN_PROGRESS`: an earlier send of this message, whose answer was lost, is still being taken in. */
+    sendInProgress: () => string;
     sessionNotReady: () => string;
 }
 
@@ -806,7 +822,7 @@ const runSendMessageBody = async (
                 return;
             }
 
-            throw gatewayError(response.status, errorData);
+            throw startClaimRefusal(texts, response.status, errorData.error) ?? gatewayError(response.status, errorData);
         }
 
         const data = (await response.json()) as {

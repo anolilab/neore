@@ -132,7 +132,12 @@ export const threadForViewer = (thread: Doc<"threads">, viewerId: string | undef
     const isOwner = thread.userId !== undefined && thread.userId === viewerId;
 
     // The plugin install a group chat came from is the owner's bookkeeping, as for a skill (`getSkill`): a viewer sees neither id.
-    return publicThread(isOwner ? thread : (omit(thread, [...OWNER_STATE_KEYS, "pluginInstallId", "pluginMarker"]) as Doc<"threads">));
+    const viewed = publicThread(isOwner ? thread : (omit(thread, [...OWNER_STATE_KEYS, "pluginInstallId", "pluginMarker"]) as Doc<"threads">));
+
+    // Whether the last run failed is the owner's alone to read (`publicThread` omits it for every other read): the owner's browser
+    // sends their queued messages while the chat is off screen, and a failed reply holds them (`offscreen-queue.ts`). The status
+    // itself goes back to `active` a second after the end, so this mark is all that remains of it.
+    return isOwner && thread.lastRunFailedAt !== undefined ? { ...viewed, lastRunFailedAt: thread.lastRunFailedAt } : viewed;
 };
 
 /**

@@ -1,36 +1,59 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { useModelStore } from "@/features/chat/core/stores/model-store";
-import { pruneParkedModelStates, saveParkedModelState } from "@/features/chat/split/composer-drafts";
+import { pruneParkedModelStates, saveParkedModelState, subscribeParkedModelStates } from "@/features/chat/split/composer-drafts";
 
-import { holdsUnsentSettings } from "./offscreen-queue-unsent";
+import { readUnsentSettings } from "./offscreen-queue-unsent";
 
 describe("a chat's unsent model pick and settings", () => {
     afterEach(() => {
-        useModelStore.setState({ pendingSettings: undefined, selectedModelThreadId: undefined, userChangedModel: false });
+        useModelStore.setState({ pendingSettings: undefined, selectedModel: "", selectedModelThreadId: undefined, userChangedModel: false });
         pruneParkedModelStates([]);
     });
 
-    it("holds nothing for a chat the person left alone", () => {
-        expect(holdsUnsentSettings("thread-1")).toBe(false);
+    it("has nothing for a chat the person left alone", () => {
+        expect(readUnsentSettings("thread-1")).toStrictEqual({ hasPendingSettings: false, pickedModel: undefined });
     });
 
-    it("holds a pick or settings the model store still describes this chat with", () => {
-        useModelStore.setState({ selectedModelThreadId: "thread-1", userChangedModel: true });
+    it("reads the pick and the settings the model store still describes this chat with", () => {
+        useModelStore.setState({
+            pendingSettings: { customSystemPrompt: "be brief" },
+            selectedModel: "other/model",
+            selectedModelThreadId: "thread-1",
+            userChangedModel: true,
+        });
 
-        expect(holdsUnsentSettings("thread-1")).toBe(true);
-        expect(holdsUnsentSettings("thread-2")).toBe(false);
+        expect(readUnsentSettings("thread-1")).toStrictEqual({ hasPendingSettings: true, pickedModel: "other/model" });
+        expect(readUnsentSettings("thread-2")).toStrictEqual({ hasPendingSettings: false, pickedModel: undefined });
     });
 
-    it("holds what a split view parked under the chat when another pane took focus", () => {
+    it("reads a model the store holds without a pick as no pick: a chat's own model is not the person's choice", () => {
+        useModelStore.setState({ selectedModel: "the/chats-own", selectedModelThreadId: "thread-1", userChangedModel: false });
+
+        expect(readUnsentSettings("thread-1").pickedModel).toBeUndefined();
+    });
+
+    it("reads what a split view parked under the chat when another pane took focus", () => {
+        saveParkedModelState("thread-1", { model: "parked/model", userChangedMode: false, userChangedModel: true });
+        saveParkedModelState("thread-2", { pendingSettings: { customSystemPrompt: "be brief" }, userChangedMode: false, userChangedModel: false });
+        saveParkedModelState("thread-3", { model: "chats/own", userChangedMode: true, userChangedModel: false });
+
+        expect(readUnsentSettings("thread-1")).toStrictEqual({ hasPendingSettings: false, pickedModel: "parked/model" });
+        expect(readUnsentSettings("thread-2")).toStrictEqual({ hasPendingSettings: true, pickedModel: undefined });
+        expect(readUnsentSettings("thread-3")).toStrictEqual({ hasPendingSettings: false, pickedModel: undefined });
+    });
+
+    it("tells whoever waits on a held message when a chat's parked state is saved, taken or pruned", () => {
+        let told = 0;
+        const unsubscribe = subscribeParkedModelStates(() => {
+            told += 1;
+        });
+
         saveParkedModelState("thread-1", { userChangedMode: false, userChangedModel: true });
-        saveParkedModelState("thread-2", { userChangedMode: true, userChangedModel: false });
-        saveParkedModelState("thread-3", { pendingSettings: { customSystemPrompt: "be brief" }, userChangedMode: false, userChangedModel: false });
-        saveParkedModelState("thread-4", { userChangedMode: false, userChangedModel: false });
+        pruneParkedModelStates([]);
+        unsubscribe();
+        saveParkedModelState("thread-1", { userChangedMode: false, userChangedModel: true });
 
-        expect(holdsUnsentSettings("thread-1")).toBe(true);
-        expect(holdsUnsentSettings("thread-2")).toBe(true);
-        expect(holdsUnsentSettings("thread-3")).toBe(true);
-        expect(holdsUnsentSettings("thread-4")).toBe(false);
+        expect(told).toBe(2);
     });
 });

@@ -2099,7 +2099,7 @@ const ComposerInput = ({
                             references: useChatUIStore.getState().attachedReferences,
                             text: draftText,
                         },
-                        { thisVisit: queuedBehindTextReply({ isMediaRunStoppable }) },
+                        { thisVisit: queuedBehindTextReply({ isMediaRunStoppable, queue: usePromptQueueStore.getState().queues[threadId]?.items ?? [] }) },
                     );
                     clear();
                 }

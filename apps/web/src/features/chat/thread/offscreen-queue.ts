@@ -63,10 +63,14 @@ export const isSendableOffscreen = (head: OffscreenHead): boolean =>
     head.attachments.every((attachment) => attachment.status === "complete" && typeof attachment.fileId === "string" && attachment.fileId !== "");
 
 /**
- * Whether a message queued now may be sent by the tab-wide sender. Its reply must be a text stream: a media run has no stream and the
- * chat's row stays `active` while it generates, so a stream answer would count the run as ended and the message would start beside it.
+ * Whether a message queued now may be sent by the tab-wide sender. What it waits behind must be a text stream: a media run has no
+ * stream and the chat's row stays `active` while it generates, so a stream answer would count the run as ended and the message would
+ * start beside it. That holds for a media run the composer has already started (`isMediaRunStoppable`), for one still queued ahead
+ * of it (a gallery "Run again" is queued, not marked, and the composer may start it while the person leaves), and for any other
+ * message ahead that the sender cannot send, which the composer starts in its own way.
  */
-export const queuedBehindTextReply = ({ isMediaRunStoppable }: { isMediaRunStoppable: boolean }): boolean => !isMediaRunStoppable;
+export const queuedBehindTextReply = ({ isMediaRunStoppable, queue }: { isMediaRunStoppable: boolean; queue: ReadonlyArray<OffscreenHead> }): boolean =>
+    !isMediaRunStoppable && queue.every((queued) => isSendableOffscreen(queued));
 
 /** A queue the sender watches: a message of this visit at its head, not paused, nothing about it that needs a composer. */
 export const isOffscreenCandidate = (queue: { items: ReadonlyArray<OffscreenHead>; paused: boolean }, isThisVisit: (id: string) => boolean): boolean => {
@@ -143,11 +147,13 @@ export interface OffscreenInput {
     mustSignIn: boolean;
     offline: boolean;
     paused: boolean;
+    /** The model the person picked for this chat in the composer: held while the chat's own row names another (an unsent pick). */
+    pickedModel: string | undefined;
     /** Another send of this chat has begun and its reply is not streaming yet. */
     sending: boolean;
     /** `null`: the chat could not be read (deleted, or not the person's). `undefined`: not read yet. */
     thread: OffscreenThread | null | undefined;
-    /** The composer still holds this chat's unsent settings or model pick (the model store still describes it): its next send carries them. */
+    /** The composer still holds this chat's unsent settings (in the model store, or parked by a split view): its next send carries them. */
     unsentSettings: boolean;
 }
 
@@ -188,7 +194,9 @@ const holdBeforeThread = (input: OffscreenInput): OffscreenWait | undefined => {
 };
 
 /** What holds a send once the chat's row is known: a chat or a message that a composer sends differently from what is known here. */
-const holdForThread = (head: OffscreenHead, thread: OffscreenThread, composerMode: string): OffscreenWait | undefined => {
+const holdForThread = (head: OffscreenHead, thread: OffscreenThread, input: OffscreenInput): OffscreenWait | undefined => {
+    const { composerMode, pickedModel } = input;
+
     // A coding agent on a computer runs its own queue, with its own holds (`host-composer.tsx`).
     if (thread.runner === "host") {
         return "runner";
@@ -202,6 +210,11 @@ const holdForThread = (head: OffscreenHead, thread: OffscreenThread, composerMod
     // Audio or a media mode on in the composer, or a chat that is one: that send is not a text turn, and its settings belong to the composer.
     if (composerMode !== "text" || (thread.mode !== undefined && thread.mode !== "text")) {
         return "mode";
+    }
+
+    // A model picked in the composer and not yet saved on the chat: its next send carries the pick, and this one would not.
+    if (pickedModel !== undefined && pickedModel !== thread.model) {
+        return "unsent-settings";
     }
 
     // The message names a model or a search mode the chat no longer takes (Auto, a bot, an agent): the composer would send it on the
@@ -233,7 +246,7 @@ export const decideOffscreenSend = (input: OffscreenInput): OffscreenDecision =>
         return { kind: "wait", reason: "thread-gone" };
     }
 
-    const heldByThread = holdForThread(head, thread, input.composerMode);
+    const heldByThread = holdForThread(head, thread, input);
 
     if (heldByThread !== undefined) {
         return { kind: "wait", reason: heldByThread };
@@ -258,6 +271,8 @@ export interface ReplyWatch {
     /** The sender has sent into this chat since it began to watch it. */
     readonly hasSent: boolean;
     readonly seenRunning: boolean;
+    /** The reply last seen running: another id is a new reply (a "Run until done" chat runs round after round). */
+    readonly streamId?: string;
     readonly watchedSince: number;
 }
 
@@ -265,18 +280,22 @@ export interface ActiveStreamRead {
     /** When the answer arrived (`dataUpdatedAt`). */
     at: number;
     /** `undefined` until the chat's active stream has answered; `null` for none. */
-    stream: unknown;
+    stream: { streamId?: string } | null | undefined;
 }
 
-/** The watch after `read`, and whether the reply the queue waited for has ended by it. */
-export const advanceWatch = (watch: ReplyWatch, read: ActiveStreamRead): { ended: boolean; watch: ReplyWatch } => {
+/** The watch after `read`; whether the reply the queue waited for has ended by it; whether `read` shows a reply not seen before. */
+export const advanceWatch = (watch: ReplyWatch, read: ActiveStreamRead): { ended: boolean; newReply: boolean; watch: ReplyWatch } => {
     if (read.stream === undefined) {
-        return { ended: false, watch };
+        return { ended: false, newReply: false, watch };
     }
 
     if (read.stream !== null) {
-        return { ended: false, watch: { ...watch, seenRunning: true } };
+        return {
+            ended: false,
+            newReply: read.stream.streamId !== watch.streamId,
+            watch: { ...watch, seenRunning: true, streamId: read.stream.streamId },
+        };
     }
 
-    return { ended: watch.seenRunning || (!watch.hasSent && read.at >= watch.watchedSince), watch };
+    return { ended: watch.seenRunning || (!watch.hasSent && read.at >= watch.watchedSince), newReply: false, watch };
 };

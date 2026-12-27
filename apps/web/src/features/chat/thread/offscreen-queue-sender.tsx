@@ -44,15 +44,15 @@ import { mapNavigatorLanguage } from "@/features/chat/core/utils/language-utilit
 import { createReadinessGate } from "@/features/chat/core/utils/readiness-gate";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useGoalComposer } from "@/features/chat/goal/goal-store";
-import { draftGeneration } from "@/features/chat/split/composer-drafts";
+import { draftGeneration, subscribeParkedModelStates } from "@/features/chat/split/composer-drafts";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import { useCRPC, useLunora } from "@/lib/lunora/crpc";
 
 import { PERMISSION_MODE_SAVE_KEY, permissionModeSaveKey } from "./composer-permission-mode";
 import type { OffscreenThread, ReplyWatch } from "./offscreen-queue";
 import { advanceWatch, decideOffscreenSend, isLastingHold, isOffscreenCandidate, MAX_WATCHED_THREADS } from "./offscreen-queue";
-import { createOffscreenSender, STILL_RUNNING_RETRY_MS } from "./offscreen-queue-send";
-import { holdsUnsentSettings } from "./offscreen-queue-unsent";
+import { createOffscreenSender } from "./offscreen-queue-send";
+import { readUnsentSettings } from "./offscreen-queue-unsent";
 
 const nothing = (): void => {};
 const noText = (): string => "";
@@ -94,6 +94,7 @@ const decideNow = (live: Live, threadId: string, thread: OffscreenThread | null 
     const queue = usePromptQueueStore.getState().queues[threadId];
     const head = queue?.items[0];
     const edit = useQueueEditStore.getState().editing[threadId];
+    const unsent = readUnsentSettings(threadId);
 
     return decideOffscreenSend({
         anonymous: live.anonymous,
@@ -107,9 +108,10 @@ const decideNow = (live: Live, threadId: string, thread: OffscreenThread | null 
         mustSignIn: live.mustSignIn,
         offline: live.offline,
         paused: queue?.paused === true,
+        pickedModel: unsent.pickedModel,
         sending: isSendStarting(threadId),
         thread,
-        unsentSettings: holdsUnsentSettings(threadId),
+        unsentSettings: unsent.hasPendingSettings,
     });
 };
 
@@ -162,8 +164,10 @@ const buildEnv = (live: Live, threadId: string, thread: ThreadRow): SendMessageE
             guestNoteSessionNotReady: noText,
             localImagesOnly: noText,
             mediaRunNotSent: noText,
+            messageIdReused: noText,
             ownerRequestOpen: noText,
             paused: noText,
+            sendInProgress: noText,
             sessionNotReady: noText,
         },
         threadDataRef: { current: thread },
@@ -187,8 +191,11 @@ const OffscreenQueueSender: FC = () => {
     // asks the held messages again.
     const goalArmed = useGoalComposer((state) => state.enabled);
     const unsentKey = useModelStore(
-        (state) => `${state.selectedModelThreadId ?? ""}:${String(state.userChangedModel)}:${String(state.pendingSettings !== undefined)}`,
+        (state) =>
+            `${state.selectedModelThreadId ?? ""}:${state.selectedModel}:${String(state.userChangedModel)}:${String(state.pendingSettings !== undefined)}`,
     );
+    // The same, for what a split view has parked under a chat while another pane has focus.
+    const [parkedChanged, setParkedChanged] = useState(0);
     const mounted = useQueueRunnerRegistry((state) => state.mounted);
     // What a held message waits for besides a reply's end: its editor closing, a permission-mode save settling.
     const editing = useQueueEditStore((state) => state.editing);
@@ -243,6 +250,14 @@ const OffscreenQueueSender: FC = () => {
 
     useEffect(
         () =>
+            subscribeParkedModelStates(() => {
+                setParkedChanged((count) => count + 1);
+            }),
+        [],
+    );
+
+    useEffect(
+        () =>
             subscribeSendStarting(({ refused, threadId }) => {
                 const watch = watchesRef.current.get(threadId);
 
@@ -282,11 +297,11 @@ const OffscreenQueueSender: FC = () => {
 
                 return await live().lunora.query(api.chat.functions.getThread, withUnlockProof(args), shardOptionsFor(args));
             },
-            retryLater: () => {
+            retryLater: (_threadId, delayMs) => {
                 clearTimeout(retryTimerRef.current);
                 retryTimerRef.current = setTimeout(() => {
                     setRetry((count) => count + 1);
-                }, STILL_RUNNING_RETRY_MS);
+                }, delayMs);
             },
             session: () => draftGeneration(),
             send: async (threadId, thread, head, overrides) =>
@@ -327,13 +342,13 @@ const OffscreenQueueSender: FC = () => {
         for (const [index, threadId] of ids.entries()) {
             const before = watchesRef.current.get(threadId) ?? { hasSent: false, seenRunning: false, watchedSince: now };
             const answer = answers[index];
-            const { ended, watch } = advanceWatch(before, { at: answer?.dataUpdatedAt ?? 0, stream: answer?.data });
+            const { ended, newReply, watch } = advanceWatch(before, { at: answer?.dataUpdatedAt ?? 0, stream: answer?.data });
 
             watchesRef.current.set(threadId, watch);
 
             // A new reply running (a "Run until done" chat runs round after round, its row `running` between them): the counts of
             // asking again start over.
-            if (watch.seenRunning && !before.seenRunning) {
+            if (newReply) {
                 senderRef.current?.forget(threadId);
             }
 
@@ -341,7 +356,7 @@ const OffscreenQueueSender: FC = () => {
                 void sendFor(threadId);
             }
         }
-    }, [editing, goalArmed, mustSignIn, mutating, offline, retry, sendEnded, streamsKey, unsentKey, watchedKey]);
+    }, [editing, goalArmed, mustSignIn, mutating, offline, parkedChanged, retry, sendEnded, streamsKey, unsentKey, watchedKey]);
 
     return null;
 };

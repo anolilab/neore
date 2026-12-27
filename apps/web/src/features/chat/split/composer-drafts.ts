@@ -345,8 +345,26 @@ export const updateParkedAttachment = (id: string, updates: Partial<PendingAttac
     return false;
 };
 
+const parkedListeners = new Set<() => void>();
+
+/** Told whenever a chat's parked model state is set, taken or pruned: what holds a queued message back on it may have changed. */
+export const subscribeParkedModelStates = (listener: () => void): (() => void) => {
+    parkedListeners.add(listener);
+
+    return () => {
+        parkedListeners.delete(listener);
+    };
+};
+
+const announceParked = (): void => {
+    for (const listener of parkedListeners) {
+        listener();
+    }
+};
+
 export const saveParkedModelState = (threadId: string, state: ParkedModelState): void => {
     parkedModels.set(threadId, state);
+    announceParked();
 };
 
 export const peekParkedModelState = (threadId: string): ParkedModelState | undefined => parkedModels.get(threadId);
@@ -356,6 +374,7 @@ export const takeParkedModelState = (threadId: string): ParkedModelState | undef
     const state = parkedModels.get(threadId);
 
     parkedModels.delete(threadId);
+    announceParked();
 
     return state;
 };
@@ -370,4 +389,6 @@ export const pruneParkedModelStates = (keep: ReadonlyArray<string>): void => {
             parkedModels.delete(threadId);
         }
     }
+
+    announceParked();
 };

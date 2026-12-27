@@ -3,9 +3,11 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { registerQueueRunner } from "@/features/chat/core/stores/queue-runner-registry";
 import { forgetThisVisit } from "@/features/chat/core/stores/this-visit-queue";
+import { useGoalComposer } from "@/features/chat/goal/goal-store";
 
 import OffscreenQueueSender from "./offscreen-queue-sender";
 
@@ -84,8 +86,23 @@ vi.mock("@/features/connection/hooks/use-connection", () => {
 vi.mock("@/features/chat/core/context/send-message", () => {
     return { runSendMessage: sendMessage };
 });
+/** What a split view has parked under each chat, and who is told when it changes. */
+const parked = vi.hoisted(() => {
+    return { listeners: new Set<() => void>(), state: undefined as unknown };
+});
+
 vi.mock("@/features/chat/split/composer-drafts", () => {
-    return { draftGeneration: () => 1, peekParkedModelState: () => undefined };
+    return {
+        draftGeneration: () => 1,
+        peekParkedModelState: () => parked.state,
+        subscribeParkedModelStates: (listener: () => void) => {
+            parked.listeners.add(listener);
+
+            return () => {
+                parked.listeners.delete(listener);
+            };
+        },
+    };
 });
 vi.mock("./composer-permission-mode", () => {
     return { PERMISSION_MODE_SAVE_KEY: "thread-permission-mode-save", permissionModeSaveKey: (id: string) => ["thread-permission-mode-save", id] };
@@ -112,10 +129,15 @@ describe("the tab-wide sender", () => {
         getThread.mockResolvedValue({ model: "chat/model", status: "active" });
         usePromptQueueStore.setState({ offlineHolds: {}, queues: {} });
         forgetThisVisit();
+        parked.state = undefined;
+        parked.listeners.clear();
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.restoreAllMocks();
+        useGoalComposer.setState({ enabled: false });
+        useModelStore.setState({ pendingSettings: undefined, selectedModel: "", selectedModelThreadId: undefined, userChangedModel: false });
     });
 
     it("sends a message queued in this visit once its reply has ended while its chat is not on screen, and only once", async () => {
@@ -184,6 +206,126 @@ describe("the tab-wide sender", () => {
         });
         expect(sendMessage).not.toHaveBeenCalled();
         expect(usePromptQueueStore.getState().queues["thread-a"]?.items).toHaveLength(1);
+    });
+
+    it("sends a message held for an armed goal as soon as the goal is disarmed", async () => {
+        queue("thread-a", "after the reply");
+        useGoalComposer.setState({ enabled: true });
+        setStream("thread-a", null);
+
+        render(<OffscreenQueueSender />);
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(sendMessage).not.toHaveBeenCalled();
+
+        act(() => {
+            useGoalComposer.setState({ enabled: false });
+        });
+
+        await waitFor(() => {
+            expect(sendMessage).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it("sends a message held for the chat's unsent model pick once the pick is gone", async () => {
+        queue("thread-a", "after the reply");
+        useModelStore.setState({ selectedModel: "picked/model", selectedModelThreadId: "thread-a", userChangedModel: true });
+        setStream("thread-a", null);
+
+        render(<OffscreenQueueSender />);
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(sendMessage).not.toHaveBeenCalled();
+
+        // Another chat is loaded into the store, which drops the pick.
+        act(() => {
+            useModelStore.setState({ selectedModel: "chat/model", selectedModelThreadId: "thread-b", userChangedModel: false });
+        });
+
+        await waitFor(() => {
+            expect(sendMessage).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it("does not hold a message for a pick that was already sent: the chat's row names that model", async () => {
+        queue("thread-a", "after the reply");
+        useModelStore.setState({ selectedModel: "chat/model", selectedModelThreadId: "thread-a", userChangedModel: true });
+        setStream("thread-a", null);
+
+        render(<OffscreenQueueSender />);
+
+        await waitFor(() => {
+            expect(sendMessage).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it("sends a message held for what a split view parked under the chat once that is taken", async () => {
+        queue("thread-a", "after the reply");
+        parked.state = { model: "parked/model", userChangedMode: false, userChangedModel: true };
+        setStream("thread-a", null);
+
+        render(<OffscreenQueueSender />);
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(sendMessage).not.toHaveBeenCalled();
+
+        act(() => {
+            parked.state = undefined;
+
+            for (const listener of parked.listeners) {
+                listener();
+            }
+        });
+
+        await waitFor(() => {
+            expect(sendMessage).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it("keeps asking a chat whose row stays running between rounds of a goal: each new reply starts the count over", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        queue("thread-a", "after the reply");
+        getThread.mockResolvedValue({ model: "chat/model", status: "running" });
+
+        const advance = async (ms: number): Promise<void> => {
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(ms);
+            });
+        };
+
+        setStream("thread-a", { streamId: "round-1" });
+
+        const view = render(<OffscreenQueueSender />);
+
+        setStream("thread-a", null);
+        view.rerender(<OffscreenQueueSender />);
+
+        // The first round: the first read and its three retries, then the sender leaves it.
+        await advance(1600);
+        await advance(1600);
+        await advance(1600);
+        await advance(1600);
+
+        const afterFirstRound = getThread.mock.calls.length;
+
+        expect(afterFirstRound).toBe(4);
+
+        // The second round starts and ends: the count starts over, so the row is asked again.
+        setStream("thread-a", { streamId: "round-2" });
+        view.rerender(<OffscreenQueueSender />);
+        setStream("thread-a", null);
+        view.rerender(<OffscreenQueueSender />);
+        await advance(1600);
+        await advance(1600);
+
+        expect(getThread.mock.calls.length).toBeGreaterThan(afterFirstRound + 1);
+        expect(sendMessage).not.toHaveBeenCalled();
     });
 
     it("keeps a reply that is only waiting (a rate limit pauses it, it does not end it) from sending", async () => {

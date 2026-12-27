@@ -14,6 +14,10 @@ import type { OffscreenDecision, OffscreenThread } from "./offscreen-queue";
 export const STILL_RUNNING_RETRY_MS = 1500;
 export const STILL_RUNNING_RETRIES = 3;
 
+/** How long to wait before the first new read of a chat that could not be read, doubling to the longest wait. */
+export const READ_RETRY_MS = 2000;
+export const READ_RETRY_MAX_MS = 60_000;
+
 export interface OffscreenSendDependencies<TThread extends OffscreenThread> {
     /** The decision for the chat now, from the live stores: asked before the chat's row is read and again after it. */
     decide: (threadId: string, thread: TThread | null | undefined) => OffscreenDecision;
@@ -21,8 +25,8 @@ export interface OffscreenSendDependencies<TThread extends OffscreenThread> {
     onSending: (threadId: string) => void;
     /** The chat's row, read once (not a subscription). */
     readThread: (threadId: string) => Promise<TThread | null>;
-    /** Asked again in a moment: the chat's row still says its reply runs. */
-    retryLater: (threadId: string) => void;
+    /** Asked again after `delayMs`: the chat's row still says its reply runs, or it could not be read. */
+    retryLater: (threadId: string, delayMs: number) => void;
     /** The composer's own send, made without the composer. */
     send: (threadId: string, thread: TThread, head: QueuedChatPrompt, overrides: QueuedOverrides) => Promise<{ refused: boolean; started: boolean }>;
     /** The session the sender acts for: when it has changed by the time a send answers, nothing of that send is put back. */
@@ -65,16 +69,12 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                 try {
                     thread = await dependencies.readThread(threadId);
                 } catch {
-                    // The read failed (the network, a socket that was closing): asked again shortly, a few times, then left for good.
+                    // The read failed (the network, a socket that was closing): asked again, ever less often. Never a lasting hold: the
+                    // chat is not known to be unreadable, and a short outage must not leave the message until the person is back.
                     const failures = (readFailures.get(threadId) ?? 0) + 1;
 
                     readFailures.set(threadId, failures);
-
-                    if (failures > STILL_RUNNING_RETRIES) {
-                        return { kind: "wait", reason: "thread-gone" };
-                    }
-
-                    dependencies.retryLater(threadId);
+                    dependencies.retryLater(threadId, Math.min(READ_RETRY_MAX_MS, READ_RETRY_MS * 2 ** (failures - 1)));
 
                     return { kind: "wait", reason: "thread-unknown" };
                 }
@@ -93,7 +93,7 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                     retries.set(threadId, tries);
 
                     if (tries <= STILL_RUNNING_RETRIES) {
-                        dependencies.retryLater(threadId);
+                        dependencies.retryLater(threadId, STILL_RUNNING_RETRY_MS);
                     }
 
                     return undefined;
@@ -119,8 +119,6 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                 // Out of the queue before anything else can look at it: from here the message is this send's.
                 usePromptQueueStore.getState().remove(threadId, head.id);
                 dependencies.onSending(threadId);
-
-                retries.delete(threadId);
 
                 const outcome = await dependencies.send(threadId, thread, head, decision.overrides);
 

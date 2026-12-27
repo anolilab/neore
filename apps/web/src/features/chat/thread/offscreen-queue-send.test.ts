@@ -6,7 +6,7 @@ import { forgetThisVisit, isThisVisit } from "@/features/chat/core/stores/this-v
 
 import type { OffscreenDecision, OffscreenThread } from "./offscreen-queue";
 import type { OffscreenSendDependencies } from "./offscreen-queue-send";
-import { createOffscreenSender, STILL_RUNNING_RETRIES } from "./offscreen-queue-send";
+import { createOffscreenSender, READ_RETRY_MAX_MS, READ_RETRY_MS, STILL_RUNNING_RETRIES } from "./offscreen-queue-send";
 
 const THREAD = "thread-offscreen";
 const DEFAULT_THREAD: OffscreenThread = { model: "m" };
@@ -133,19 +133,41 @@ describe("the tab-wide sender's look at a chat", () => {
         expect(useQueueEditStore.getState().errorPaused[THREAD]).not.toBe(true);
     });
 
-    it("reads the chat again later when the read throws, a few times, and then leaves the chat for good", async () => {
+    it("reads the chat again later when the read throws, ever less often, and never leaves it for good", async () => {
         const { dependencies, sender } = setup({ kind: "send", overrides: {} });
 
         vi.mocked(dependencies.readThread).mockRejectedValue(new Error("socket closed"));
 
-        for (let index = 0; index < STILL_RUNNING_RETRIES; index += 1) {
+        for (let index = 0; index < 8; index += 1) {
             expect(await sender.attempt(THREAD)).toStrictEqual({ kind: "wait", reason: "thread-unknown" });
         }
 
-        expect(await sender.attempt(THREAD)).toStrictEqual({ kind: "wait", reason: "thread-gone" });
-        expect(dependencies.retryLater).toHaveBeenCalledTimes(STILL_RUNNING_RETRIES);
+        expect(vi.mocked(dependencies.retryLater).mock.calls.map(([, delay]) => delay)).toStrictEqual([
+            READ_RETRY_MS,
+            READ_RETRY_MS * 2,
+            READ_RETRY_MS * 4,
+            READ_RETRY_MS * 8,
+            READ_RETRY_MS * 16,
+            READ_RETRY_MAX_MS,
+            READ_RETRY_MAX_MS,
+            READ_RETRY_MAX_MS,
+        ]);
         expect(dependencies.send).not.toHaveBeenCalled();
         expect(queued()).toStrictEqual(["q1", "q2"]);
+    });
+
+    it("reads again at the shortest wait once a read has answered", async () => {
+        const { dependencies, sender } = setup({ kind: "send", overrides: {} });
+
+        vi.mocked(dependencies.readThread).mockRejectedValueOnce(new Error("socket closed"));
+        await sender.attempt(THREAD);
+        vi.mocked(dependencies.readThread).mockResolvedValue(DEFAULT_THREAD);
+        await sender.attempt(THREAD);
+        vi.mocked(dependencies.readThread).mockRejectedValueOnce(new Error("socket closed"));
+        usePromptQueueStore.getState().enqueue(THREAD, { attachments: [], id: "q3", text: "third" }, { thisVisit: true });
+        await sender.attempt(THREAD);
+
+        expect(vi.mocked(dependencies.retryLater).mock.calls.map(([, delay]) => delay)).toStrictEqual([READ_RETRY_MS, READ_RETRY_MS]);
     });
 
     it("sends nothing when the account changed while the chat was being read", async () => {
@@ -160,22 +182,6 @@ describe("the tab-wide sender's look at a chat", () => {
         await sender.attempt(THREAD);
 
         expect(dependencies.send).not.toHaveBeenCalled();
-    });
-
-    it("starts the still-running count over once a send has gone out: a chat whose row stays running between rounds is not left for good", async () => {
-        const running = setup({ kind: "send", overrides: {} }, { model: "m", status: "running" });
-
-        for (let index = 0; index < STILL_RUNNING_RETRIES; index += 1) {
-            await running.sender.attempt(THREAD);
-        }
-
-        vi.mocked(running.dependencies.readThread).mockResolvedValue(DEFAULT_THREAD);
-        await running.sender.attempt(THREAD);
-        vi.mocked(running.dependencies.readThread).mockResolvedValue({ model: "m", status: "running" });
-        usePromptQueueStore.getState().enqueue(THREAD, { attachments: [], id: "q3", text: "third" }, { thisVisit: true });
-        await running.sender.attempt(THREAD);
-
-        expect(running.dependencies.retryLater).toHaveBeenCalledTimes(STILL_RUNNING_RETRIES + 1);
     });
 
     it("does not put a message back into a session that began while its send was out", async () => {

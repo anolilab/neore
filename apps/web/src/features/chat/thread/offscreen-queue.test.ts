@@ -41,6 +41,7 @@ const ready = (overrides: Partial<OffscreenInput> = {}): OffscreenInput => {
         mustSignIn: false,
         offline: false,
         paused: false,
+        pickedModel: undefined,
         sending: false,
         thread: { mode: "text", model: "openai/gpt-5", status: "idle" },
         unsentSettings: false,
@@ -144,6 +145,12 @@ describe("what the sender does once a reply has ended", () => {
         expect(isLastingHold("thread-unknown")).toBe(false);
     });
 
+    it("holds a model picked in the composer that the chat's row does not name yet, and sends once the row names it", () => {
+        expect(decisionFor({ pickedModel: "anthropic/claude-5" })).toMatchObject({ reason: "unsent-settings" });
+        // The flag of a pick stays set after the send that saved it: the row then names the same model, and nothing is held.
+        expect(decisionFor({ pickedModel: "openai/gpt-5" })).toStrictEqual({ kind: "send", overrides: {} });
+    });
+
     it("holds a chat that is not a text chat", () => {
         expect(decisionFor({ thread: { mode: "image", model: "openai/gpt-5" } })).toMatchObject({ reason: "mode" });
     });
@@ -159,8 +166,21 @@ describe("what the sender does once a reply has ended", () => {
 
 describe("which queued messages the sender may send", () => {
     it("never a message queued behind a media run: it has no stream, and its chat's row stays active while it generates", () => {
-        expect(queuedBehindTextReply({ isMediaRunStoppable: false })).toBe(true);
-        expect(queuedBehindTextReply({ isMediaRunStoppable: true })).toBe(false);
+        expect(queuedBehindTextReply({ isMediaRunStoppable: false, queue: [] })).toBe(true);
+        expect(queuedBehindTextReply({ isMediaRunStoppable: true, queue: [] })).toBe(false);
+    });
+
+    it("never one queued behind a media run that is still in the queue: the composer may start it while the person leaves", () => {
+        const media = head({ id: "run-again", media: { mode: "image" } as never });
+
+        expect(queuedBehindTextReply({ isMediaRunStoppable: false, queue: [head({ id: "text-1" })] })).toBe(true);
+        expect(queuedBehindTextReply({ isMediaRunStoppable: false, queue: [media] })).toBe(false);
+        expect(queuedBehindTextReply({ isMediaRunStoppable: false, queue: [head({ id: "text-1" }), media] })).toBe(false);
+    });
+
+    it("never one queued behind any other message the sender cannot send", () => {
+        expect(queuedBehindTextReply({ isMediaRunStoppable: false, queue: [head({ steer: { id: "s", streamId: "x" } })] })).toBe(false);
+        expect(queuedBehindTextReply({ isMediaRunStoppable: false, queue: [head({ attachments: [{ status: "uploading" }] })] })).toBe(false);
     });
 });
 
@@ -185,6 +205,16 @@ describe("when a reply has ended", () => {
         expect(running.ended).toBe(false);
         expect(running.watch.seenRunning).toBe(true);
         expect(advanceWatch(running.watch, { at: 200, stream: null }).ended).toBe(true);
+    });
+
+    it("tells a new reply from the one it already saw: a goal's chat runs round after round", () => {
+        const first = advanceWatch(watch(), { at: 150, stream: { streamId: "round-1" } });
+        const again = advanceWatch(first.watch, { at: 160, stream: { streamId: "round-1" } });
+        const next = advanceWatch(again.watch, { at: 400, stream: { streamId: "round-2" } });
+
+        expect(first.newReply).toBe(true);
+        expect(again.newReply).toBe(false);
+        expect(next.newReply).toBe(true);
     });
 
     it("counts a reply that ended while the person was leaving: the first answer after the watch began says none", () => {
