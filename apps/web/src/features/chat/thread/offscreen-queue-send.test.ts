@@ -12,6 +12,8 @@ const DEFAULT_THREAD: OffscreenThread = { model: "m" };
 
 const queued = (): string[] => (usePromptQueueStore.getState().queues[THREAD]?.items ?? []).map((item) => item.id);
 
+const session = { current: 1 };
+
 const setup = (
     decision: OffscreenDecision | ((thread: OffscreenThread | null | undefined) => OffscreenDecision),
     thread: OffscreenThread | null = DEFAULT_THREAD,
@@ -21,6 +23,7 @@ const setup = (
         onSending: vi.fn(),
         readThread: vi.fn(async () => thread),
         retryLater: vi.fn(),
+        session: () => session.current,
         send: vi.fn(async () => {
             return { started: true };
         }),
@@ -33,6 +36,7 @@ describe("the tab-wide sender's look at a chat", () => {
     beforeEach(() => {
         usePromptQueueStore.setState({ offlineHolds: {}, queues: {} });
         forgetThisVisit();
+        session.current = 1;
         usePromptQueueStore.getState().enqueue(THREAD, { attachments: [], id: "q1", text: "first" }, { thisVisit: true });
         usePromptQueueStore.getState().enqueue(THREAD, { attachments: [], id: "q2", text: "second" }, { thisVisit: true });
     });
@@ -105,6 +109,26 @@ describe("the tab-wide sender's look at a chat", () => {
         expect(usePromptQueueStore.getState().queues[THREAD]?.paused).toBe(true);
         // Still the person's message of this visit: nothing about the put-back makes it an old one.
         expect(isThisVisit("q1")).toBe(true);
+    });
+
+    it("does not put a message back into a session that began while its send was out", async () => {
+        const { dependencies, sender } = setup({ kind: "send", overrides: {} });
+
+        vi.mocked(dependencies.send).mockImplementation(async () => {
+            session.current = 2;
+
+            return { started: false };
+        });
+
+        await sender.attempt(THREAD);
+
+        expect(queued()).toStrictEqual(["q2"]);
+    });
+
+    it("tells what held a send, for the sender to keep apart the holds that last", async () => {
+        const { sender } = setup({ kind: "wait", reason: "runner" });
+
+        expect(await sender.attempt(THREAD)).toStrictEqual({ kind: "wait", reason: "runner" });
     });
 
     it("asks again a few times when the chat's row still says its reply runs, then leaves it", async () => {

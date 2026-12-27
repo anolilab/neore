@@ -91,6 +91,7 @@ export type OffscreenWait =
     | "composer-mounted"
     | "custom-model"
     | "editing"
+    | "goal-armed"
     | "mode"
     | "mode-saving"
     | "not-sendable"
@@ -101,7 +102,17 @@ export type OffscreenWait =
     | "runner"
     | "sending"
     | "sign-in"
-    | "thread-unknown";
+    | "thread-unknown"
+    | "unsent-settings";
+
+const LASTING_HOLDS: ReadonlySet<OffscreenWait> = new Set(["custom-model", "mode", "picks", "runner"]);
+
+/**
+ * Holds that stay as they are while the head stays: what the chat is (a coding agent's, a custom endpoint), what the message names, the
+ * composer's mode for the chat. The sender stops watching such a chat for that head, so it does not take one of the few watched places,
+ * nor read the chat again on every change in the app.
+ */
+export const isLastingHold = (reason: OffscreenWait): boolean => LASTING_HOLDS.has(reason);
 
 export type OffscreenDecision = { kind: "pause" } | { kind: "send"; overrides: QueuedOverrides } | { kind: "wait"; reason: OffscreenWait };
 
@@ -114,6 +125,8 @@ export interface OffscreenInput {
     composerMounted: boolean;
     /** The head's text is open in its chip. */
     editing: boolean;
+    /** "Run until done" is armed in the composer on screen: the next send of a composer carries it, and that is not this chat's to give. */
+    goalArmed: boolean;
     head: (OffscreenHead & { text: string }) | undefined;
     isThisVisit: boolean;
     /** A permission-mode save of this chat is running: a send would take the old mode. */
@@ -124,6 +137,8 @@ export interface OffscreenInput {
     /** Another send of this chat has begun and its reply is not streaming yet. */
     sending: boolean;
     thread: OffscreenThread | null | undefined;
+    /** The composer still holds this chat's unsent settings or model pick (the model store still describes it): its next send carries them. */
+    unsentSettings: boolean;
 }
 
 /** What holds a send before the chat's own row is read: the person, the network and the queue's own state. */
@@ -153,6 +168,8 @@ const holdBeforeThread = (input: OffscreenInput): OffscreenWait | undefined => {
         [input.mustSignIn, "sign-in"],
         [input.anonymous, "anonymous"],
         [input.editing, "editing"],
+        [input.goalArmed, "goal-armed"],
+        [input.unsentSettings, "unsent-settings"],
         [input.modeSaving, "mode-saving"],
         [input.sending, "sending"],
     ];

@@ -246,7 +246,7 @@ describe("which queued messages were made in this visit", () => {
 
         expect(after.getState().queues["thread-v1"]?.items.map((item) => item.id)).toStrictEqual(["mine", "other"]);
         expect(afterVisit.isThisVisit("mine")).toBe(false);
-        expect(afterVisit.useThisVisitQueue.getState().threadIds).toStrictEqual([]);
+        expect(afterVisit.hasThisVisit()).toBe(false);
     });
 
     it("keeps an edited message this visit's, under its new id", async () => {
@@ -273,6 +273,6 @@ describe("which queued messages were made in this visit", () => {
         const visit = await import("./this-visit-queue");
 
         expect(visit.isThisVisit("mine")).toBe(false);
-        expect(visit.useThisVisitQueue.getState().threadIds).toStrictEqual([]);
+        expect(visit.hasThisVisit()).toBe(false);
     });
 });

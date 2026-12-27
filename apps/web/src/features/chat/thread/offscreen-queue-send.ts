@@ -25,6 +25,8 @@ export interface OffscreenSendDependencies<TThread extends OffscreenThread> {
     retryLater: (threadId: string) => void;
     /** The composer's own send, made without the composer. */
     send: (threadId: string, thread: TThread, head: QueuedChatPrompt, overrides: QueuedOverrides) => Promise<{ started: boolean }>;
+    /** The session the sender acts for: when it has changed by the time a send answers, nothing of that send is put back. */
+    session: () => unknown;
 }
 
 export const createOffscreenSender = <TThread extends OffscreenThread>(dependencies: OffscreenSendDependencies<TThread>) => {
@@ -39,9 +41,10 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
             retries.delete(threadId);
         },
 
-        attempt: async (threadId: string): Promise<void> => {
+        /** Resolves with what held the send, when something did: the sender keeps the lasting holds apart. */
+        attempt: async (threadId: string): Promise<OffscreenDecision | undefined> => {
             if (inFlight.has(threadId)) {
-                return;
+                return undefined;
             }
 
             inFlight.add(threadId);
@@ -51,7 +54,7 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                 const first = dependencies.decide(threadId, undefined);
 
                 if (first.kind === "wait" && first.reason !== "thread-unknown") {
-                    return;
+                    return first;
                 }
 
                 const thread = await dependencies.readThread(threadId);
@@ -66,7 +69,7 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                         dependencies.retryLater(threadId);
                     }
 
-                    return;
+                    return undefined;
                 }
 
                 retries.delete(threadId);
@@ -77,22 +80,24 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                 if (decision.kind === "pause") {
                     usePromptQueueStore.getState().setPaused(threadId, true, true);
 
-                    return;
+                    return undefined;
                 }
 
                 const head = usePromptQueueStore.getState().queues[threadId]?.items[0];
 
                 if (decision.kind === "wait" || head === undefined || thread === null) {
-                    return;
+                    return decision.kind === "wait" ? decision : undefined;
                 }
 
                 // Out of the queue before anything else can look at it: from here the message is this send's.
                 usePromptQueueStore.getState().remove(threadId, head.id);
                 dependencies.onSending(threadId);
 
+                const session = dependencies.session();
                 const outcome = await dependencies.send(threadId, thread, head, decision.overrides);
 
-                if (!outcome.started) {
+                // A session that ended while the send was out takes its queues with it: the message is not put back into the next one's.
+                if (!outcome.started && dependencies.session() === session) {
                     // Not sent (refused, the network, a limit): back at the head under its own id, and the queue waits for the person.
                     const { enqueueNext, setPaused } = usePromptQueueStore.getState();
 
@@ -106,6 +111,8 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                     });
                     setPaused(threadId, true, true);
                 }
+
+                return undefined;
             } finally {
                 inFlight.delete(threadId);
             }

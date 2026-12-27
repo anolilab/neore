@@ -143,6 +143,16 @@ describe("a queued message sent while its chat is off screen", () => {
         });
     });
 
+    it("reads the person's composer-wide choices as the composer does: search mode, research depth and MCP servers are theirs, not a chat's", async () => {
+        useModelStore.getState().setSearchMode("web");
+        useModelStore.getState().setResearchDepth("thorough");
+        useModelStore.getState().setMCPServerNames(["docs"]);
+
+        await runSendMessage(makeEnv(), "next question", undefined, { background: true });
+
+        expect(sentBody()).toMatchObject({ language: "en", mcpServerNames: ["docs"], researchDepth: "thorough", searchMode: "web" });
+    });
+
     it("leaves the composer on screen alone: its draft, its armed goal, its unsent settings", async () => {
         await runSendMessage(makeEnv(), "next question", undefined, { background: true });
 

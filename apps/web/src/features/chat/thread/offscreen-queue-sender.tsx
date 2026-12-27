@@ -40,14 +40,17 @@ import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-st
 import { useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import { isQueueRunnerMounted, useQueueRunnerRegistry } from "@/features/chat/core/stores/queue-runner-registry";
 import { isThisVisit } from "@/features/chat/core/stores/this-visit-queue";
+import { mapNavigatorLanguage } from "@/features/chat/core/utils/language-utilities";
 import { createReadinessGate } from "@/features/chat/core/utils/readiness-gate";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { useGoalComposer } from "@/features/chat/goal/goal-store";
+import { draftGeneration } from "@/features/chat/split/composer-drafts";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import { useCRPC, useLunora } from "@/lib/lunora/crpc";
 
-import { permissionModeSaveKey } from "./composer-permission-mode";
+import { PERMISSION_MODE_SAVE_KEY, permissionModeSaveKey } from "./composer-permission-mode";
 import type { OffscreenThread, ReplyWatch } from "./offscreen-queue";
-import { advanceWatch, decideOffscreenSend, isOffscreenCandidate, MAX_WATCHED_THREADS } from "./offscreen-queue";
+import { advanceWatch, decideOffscreenSend, isLastingHold, isOffscreenCandidate, MAX_WATCHED_THREADS } from "./offscreen-queue";
 import { createOffscreenSender, STILL_RUNNING_RETRY_MS } from "./offscreen-queue-send";
 
 const nothing = (): void => {};
@@ -67,11 +70,14 @@ interface Live {
     refetchSession: () => unknown;
 }
 
-/** The ids of the chats whose queue the sender could send for, oldest first: a message of this visit at the head, not paused. */
+/**
+ * The chats whose queue the sender could send for, oldest first, each with the message at its head ("thread:head"): a message of this
+ * visit at the head, not paused. The head is part of the key so a hold that lasts only for that message ends with it.
+ */
 const selectCandidates = (queues: ReturnType<typeof usePromptQueueStore.getState>["queues"]): string =>
     Object.entries(queues)
         .filter(([, queue]) => isOffscreenCandidate(queue, isThisVisit))
-        .map(([threadId]) => threadId)
+        .map(([threadId, queue]) => `${threadId}:${queue.items[0]?.id ?? ""}`)
         .join(" ");
 
 const streamState = (data: unknown): string => {
@@ -80,6 +86,17 @@ const streamState = (data: unknown): string => {
     }
 
     return data === null ? "none" : "running";
+};
+
+/**
+ * Whether the model store still describes this chat with a model pick or settings the person has not sent. Leaving a chat for another
+ * chat loads that one into the store, which drops them; leaving it for a page outside the chat does not, and the composer's next send
+ * would carry them.
+ */
+const holdsUnsentSettings = (threadId: string): boolean => {
+    const { pendingSettings, selectedModelThreadId, userChangedModel } = useModelStore.getState();
+
+    return selectedModelThreadId === threadId && (userChangedModel || pendingSettings !== undefined);
 };
 
 /** The decision's inputs, read live from the stores: asked before the chat's row is read and again after. */
@@ -93,6 +110,7 @@ const decideNow = (live: Live, threadId: string, thread: OffscreenThread | null 
         composerMode: useModelStore.getState().getComposerMode(threadId),
         composerMounted: isQueueRunnerMounted(threadId),
         editing: head !== undefined && edit?.id === head.id,
+        goalArmed: useGoalComposer.getState().enabled,
         head,
         isThisVisit: head !== undefined && isThisVisit(head.id),
         modeSaving: live.queryClient.isMutating({ exact: true, mutationKey: permissionModeSaveKey(threadId) }) > 0,
@@ -101,6 +119,7 @@ const decideNow = (live: Live, threadId: string, thread: OffscreenThread | null 
         paused: queue?.paused === true,
         sending: isSendStarting(threadId),
         thread,
+        unsentSettings: holdsUnsentSettings(threadId),
     });
 };
 
@@ -118,7 +137,7 @@ const buildEnv = (live: Live, threadId: string, thread: ThreadRow): SendMessageE
             return bearer ? { Authorization: `Bearer ${bearer}` } : {};
         },
         crpc: live.crpc,
-        defaultLanguage: live.language || (typeof navigator === "undefined" || !navigator.language ? "en-US" : navigator.language),
+        defaultLanguage: live.language || (typeof navigator === "undefined" || !navigator.language ? "en-US" : mapNavigatorLanguage(navigator.language)),
         getChangedSettings: () => null,
         getPendingSettingsFromStore: () => null,
         handleError: nothing,
@@ -177,20 +196,21 @@ const OffscreenQueueSender: FC = () => {
     const mounted = useQueueRunnerRegistry((state) => state.mounted);
     // What a held message waits for besides a reply's end: its editor closing, a permission-mode save settling.
     const editing = useQueueEditStore((state) => state.editing);
-    const mutating = useIsMutating();
+    // Any chat's permission-mode save, and no other mutation of the app.
+    const mutating = useIsMutating({ mutationKey: [PERMISSION_MODE_SAVE_KEY] });
     // Another send of a chat has ended: a message held behind it is asked again.
     const [sendEnded, setSendEnded] = useState(0);
     // A chat whose row still said its reply runs: asked again shortly.
     const [retry, setRetry] = useState(0);
+    // The chats a lasting hold keeps the sender from, with the message at their head that it was found for ("thread:head").
+    const [lasting, setLasting] = useState<ReadonlySet<string>>(new Set());
 
     // Chats off screen with a message to send, oldest first, as many as may be watched.
-    const watched =
-        candidateKey === ""
-            ? []
-            : candidateKey
-                  .split(" ")
-                  .filter((threadId) => (mounted[threadId] ?? 0) === 0)
-                  .slice(0, MAX_WATCHED_THREADS);
+    const watched = candidateKey
+        .split(" ")
+        .filter((entry) => entry !== "" && !lasting.has(entry) && (mounted[entry.slice(0, entry.lastIndexOf(":"))] ?? 0) === 0)
+        .map((entry) => entry.slice(0, entry.lastIndexOf(":")))
+        .slice(0, MAX_WATCHED_THREADS);
     const watchedKey = watched.join(" ");
 
     // One live subscription each, no more: what tells the reply of a chat has ended without its provider.
@@ -225,11 +245,31 @@ const OffscreenQueueSender: FC = () => {
         readRef.current = { streams, watched };
     });
 
-    useEffect(() => subscribeSendStarting(() => setSendEnded((count) => count + 1)), []);
+    useEffect(
+        () =>
+            subscribeSendStarting(({ refused, threadId }) => {
+                const watch = watchesRef.current.get(threadId);
+
+                // A send into the chat has gone out, the sender's or the composer's that was leaving: a reply is starting, and the stream
+                // answer in hand is from before it. Not a refused one, which starts none.
+                if (watch && !refused) {
+                    watchesRef.current.set(threadId, { ...watch, hasSent: true, seenRunning: false });
+                }
+
+                setSendEnded((count) => count + 1);
+            }),
+        [],
+    );
 
     // One sender for the life of the host: its one-look-per-chat guard must outlive a render.
     useEffect(() => {
-        const live = (): Live => liveRef.current as Live;
+        const live = (): Live => {
+            if (liveRef.current === undefined) {
+                throw new Error("The tab-wide sender acted before its first render");
+            }
+
+            return liveRef.current;
+        };
 
         senderRef.current = createOffscreenSender<ThreadRow>({
             decide: (threadId, thread) => decideNow(live(), threadId, thread),
@@ -252,6 +292,7 @@ const OffscreenQueueSender: FC = () => {
                     setRetry((count) => count + 1);
                 }, STILL_RUNNING_RETRY_MS);
             },
+            session: () => draftGeneration(),
             send: async (threadId, thread, head, overrides) =>
                 await runSendMessage(buildEnv(live(), threadId, thread), head.text, head.attachments, {
                     background: true,
@@ -261,7 +302,16 @@ const OffscreenQueueSender: FC = () => {
         });
     }, []);
 
-    // A chat's reply has ended: its next message goes.
+    // A chat's reply has ended: its next message goes. A hold that lasts as long as the message does keeps the chat from being watched.
+    const sendFor = async (threadId: string): Promise<void> => {
+        const held = await senderRef.current?.attempt(threadId);
+        const head = usePromptQueueStore.getState().queues[threadId]?.items[0]?.id;
+
+        if (held?.kind === "wait" && isLastingHold(held.reason) && head !== undefined) {
+            setLasting((previous) => new Set(previous).add(`${threadId}:${head}`));
+        }
+    };
+
     useEffect(() => {
         const { streams: answers, watched: ids } = readRef.current;
         const now = Date.now();
@@ -284,7 +334,7 @@ const OffscreenQueueSender: FC = () => {
             watchesRef.current.set(threadId, watch);
 
             if (ended) {
-                void senderRef.current?.attempt(threadId);
+                void sendFor(threadId);
             }
         }
     }, [editing, mutating, offline, retry, sendEnded, streamsKey, watchedKey]);

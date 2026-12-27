@@ -1,6 +1,8 @@
 "use client";
 
-import { useThisVisitQueue } from "@/features/chat/core/stores/this-visit-queue";
+import { useSyncExternalStore } from "react";
+
+import { hasThisVisit, subscribeThisVisit } from "@/features/chat/core/stores/this-visit-queue";
 import { useLunoraAuth } from "@/lib/lunora/crpc";
 import { lazyShellChunk } from "@/lib/native/shell-chunk";
 
@@ -14,7 +16,7 @@ const OffscreenQueueSender = lazyShellChunk(async () => await import("./offscree
  */
 const OffscreenQueueSenderHost = () => {
     const { isAuthenticated } = useLunoraAuth();
-    const hasQueuedThisVisit = useThisVisitQueue((state) => state.threadIds.length > 0);
+    const hasQueuedThisVisit = useSyncExternalStore(subscribeThisVisit, hasThisVisit, () => false);
 
     return isAuthenticated && hasQueuedThisVisit ? <OffscreenQueueSender /> : null;
 };

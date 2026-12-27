@@ -245,21 +245,20 @@ export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
         edit: (threadId, id, text, overrides) => {
             const renamed = generatePromptId();
 
+            // Before the write: whoever watches the queue reads the head's mark when the write is announced. A changed message has a
+            // new id and is still the person's message of this visit; one that did not change keeps its id, and the spare mark is unused.
+            carryThisVisit(id, renamed);
             update(threadId, (queue) => editQueuedPrompt(queue, id, text, renamed, overrides));
-
-            // A changed message has a new id, and is still the person's message of this visit.
-            if (get().queues[threadId]?.items.some((item) => item.id === renamed)) {
-                carryThisVisit(id, renamed);
-            }
         },
         enqueue: (threadId, prompt, options) => {
             const id = prompt.id ?? generatePromptId();
 
-            update(threadId, (queue) => enqueuePrompt(queue, { ...prompt, id }));
-
+            // Before the write, for the same reason as in `edit`.
             if (options?.thisVisit === true) {
                 markThisVisit(threadId, id);
             }
+
+            update(threadId, (queue) => enqueuePrompt(queue, { ...prompt, id }));
         },
         enqueueNext: (threadId, prompt) =>
             update(threadId, (queue) => {

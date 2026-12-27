@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { OffscreenInput, ReplyWatch } from "./offscreen-queue";
-import { advanceWatch, decideOffscreenSend, isOffscreenCandidate, isSendableOffscreen, queuedOverridesFor } from "./offscreen-queue";
+import { advanceWatch, decideOffscreenSend, isLastingHold, isOffscreenCandidate, isSendableOffscreen, queuedOverridesFor } from "./offscreen-queue";
 
 interface TestHead {
     attachments: { fileId?: string; status?: string }[];
@@ -26,6 +26,7 @@ const ready = (overrides: Partial<OffscreenInput> = {}): OffscreenInput => {
         composerMode: "text",
         composerMounted: false,
         editing: false,
+        goalArmed: false,
         head: head(),
         isThisVisit: true,
         modeSaving: false,
@@ -34,6 +35,7 @@ const ready = (overrides: Partial<OffscreenInput> = {}): OffscreenInput => {
         paused: false,
         sending: false,
         thread: { mode: "text", model: "openai/gpt-5", status: "idle" },
+        unsentSettings: false,
         ...overrides,
     };
 };
@@ -97,6 +99,20 @@ describe("what the sender does once a reply has ended", () => {
         expect(decisionFor({ editing: true })).toMatchObject({ reason: "editing" });
         expect(decisionFor({ modeSaving: true })).toMatchObject({ reason: "mode-saving" });
         expect(decisionFor({ sending: true })).toMatchObject({ reason: "sending" });
+    });
+
+    it("holds while the composer on screen has a goal armed or this chat's own unsent settings: its next send carries them", () => {
+        expect(decisionFor({ goalArmed: true })).toMatchObject({ reason: "goal-armed" });
+        expect(decisionFor({ unsentSettings: true })).toMatchObject({ reason: "unsent-settings" });
+    });
+
+    it("tells a hold that lasts with the message from one that ends by itself", () => {
+        expect(isLastingHold("runner")).toBe(true);
+        expect(isLastingHold("custom-model")).toBe(true);
+        expect(isLastingHold("picks")).toBe(true);
+        expect(isLastingHold("mode")).toBe(true);
+        expect(isLastingHold("offline")).toBe(false);
+        expect(isLastingHold("sending")).toBe(false);
     });
 
     it("pauses the queue when the reply ended in an error, as the mounted runner does", () => {
