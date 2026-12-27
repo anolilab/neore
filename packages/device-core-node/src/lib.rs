@@ -444,6 +444,19 @@ impl DeviceCore {
         self.state.sign_turn(&payload).map_err(Error::from_reason)
     }
 
+    /// Whether this is the backend's signed notice that the device (this computer, or one of its servers) was removed from the account.
+    /// False for every doubt: only a notice signed with that device's own secret holds.
+    #[napi]
+    pub fn removal_notice_holds(
+        &self,
+        device_id: String,
+        payload: String,
+        signature: String,
+    ) -> bool {
+        self.state
+            .removal_notice_holds(&device_id, &payload, &signature)
+    }
+
     /// Signs one request to the backend's device upload route (hex HMAC under the `upload` domain). Refuses a
     /// payload that is not an upload request for this paired computer.
     #[napi]
@@ -1319,6 +1332,20 @@ impl DeviceCore {
     ) -> Result<String> {
         self.state
             .acp_session_root(&agent_key, &folder_id, worktree_id.as_deref())
+            .map_err(Error::from_reason)
+    }
+
+    /// Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
+    /// that folder and id). A marked one runs no session and takes none of the folder's places.
+    #[napi]
+    pub fn acp_worktree_removing(
+        &self,
+        folder_id: String,
+        id: String,
+        is_removing: bool,
+    ) -> Result<bool> {
+        self.state
+            .acp_worktree_removing(&folder_id, &id, is_removing)
             .map_err(Error::from_reason)
     }
 

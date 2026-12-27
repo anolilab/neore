@@ -261,7 +261,7 @@ const ACCOUNT_KEPT: Record<string, string> = {
     embeddings_1536: "vector rows, deleted with the message, memory or thread that owns them (`deleteVectorRow`)",
     gdprAuditLog: "the record that the erasure happened: its details are cut to the listed keys (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
     gdprRequests:
-        "the record that the erasure happened: address, error text and file are removed (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
+        "the record that the erasure happened: address, language of the confirmation mail, error text and file are removed (`gdpr/steps/residual-deletion-steps.ts#minimiseUserRecords`)",
     jwks: "the server's signing keys",
     organizationAuditEvents: "the organization's own log: the person's id is replaced by a marker (`organization-security/audit-gdpr.ts#anonymiseAuditEvents`)",
     payment_events: "the payment provider's event ids, kept to refuse a replay",
@@ -332,15 +332,12 @@ const THREAD_KEPT: Record<string, string> = {
     nodeExecutions: "a step of a workflow's run: it belongs to the run and goes with the account that started it (`workflow/gdpr.ts`)",
     persistentStreams: "a reply's live stream, swept after it ended (`chat/streaming/persistent/purge.ts`)",
     pullRequestGuides: "the guide belongs to the pull request; the chat is only where it was written",
-    taskRuns: "a run belongs to its task and is deleted with it (`tasks/functions.ts`)",
     usageBackfill:
         "one row per person: `threadId` is only the cursor of the walk over the person's chats, with no chat content, and a walk that stands on a deleted chat reads nothing and moves on (`usage/backfill.ts`)",
 };
 
 /** Keyed by a chat and kept after it is deleted until the account is erased: not decided whether the chat's deletion should take them. */
-const THREAD_PENDING: Record<string, string> = {
-    codingAgentRuns: "a coding agent's runs for the chat",
-};
+const THREAD_PENDING: Record<string, string> = {};
 
 describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_TIMEOUT_MS }, () => {
     const columns = schemaColumns();
@@ -368,6 +365,44 @@ describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_
         expect(
             Object.keys(known).filter((table) => deleted.has(table) || !columns[table]?.includes("threadId")),
             "remove the entry: the chat deletion now deletes it, or it has no threadId column",
+        ).toStrictEqual([]);
+    });
+});
+
+/** Roots of a task's deletion: the procedure, and the job that takes the pages it leaves (`tasks/functions.ts`, `tasks/gdpr.ts`). */
+const TASK_DELETE_ROOTS = ["deleteTask", "eraseDeletedTaskRows"];
+
+/** Tables keyed by a task that the task's own deletion leaves in place, and why. */
+const TASK_KEPT: Record<string, string> = {
+    taskSuggestions:
+        "an idea the person accepted or dismissed: its `taskId` only records which task an accept created, and the idea is the person's own (`tasks/gdpr.ts#deleteUserTasks` takes it with the account)",
+};
+
+describe("a deleted task leaves no row of a table keyed by it", { timeout: SCAN_TIMEOUT_MS }, () => {
+    const columns = schemaColumns();
+    const index = functionIndex(files);
+
+    it("reads a call graph worth checking", () => {
+        expect(tablesReachedFrom(index, TASK_DELETE_ROOTS).size).toBeGreaterThan(2);
+    });
+
+    it("deletes, or records why not, each table with a taskId column", () => {
+        const deleted = tablesReachedFrom(index, TASK_DELETE_ROOTS);
+        const keyed = Object.keys(columns).filter((table) => columns[table]?.includes("taskId"));
+
+        expect(keyed.length).toBeGreaterThan(2);
+        expect(
+            keyed.filter((table) => !deleted.has(table) && !(table in TASK_KEPT)).toSorted(byName),
+            "table(s) keyed by taskId that the task's deletion (`tasks/functions.ts#deleteTask`) does not delete: delete them in `tasks/gdpr.ts#deleteRowsOfTask`, or list them in TASK_KEPT with the reason",
+        ).toStrictEqual([]);
+    });
+
+    it("lists no table that the deletion now takes, or the schema no longer has", () => {
+        const deleted = tablesReachedFrom(index, TASK_DELETE_ROOTS);
+
+        expect(
+            Object.keys(TASK_KEPT).filter((table) => deleted.has(table) || !columns[table]?.includes("taskId")),
+            "remove the entry: the task's deletion now deletes it, or it has no taskId column",
         ).toStrictEqual([]);
     });
 });
@@ -454,10 +489,7 @@ const EXPORT_PENDING: Record<string, string> = {
     projectNoteGrants: "what the person lets each member do with a project's team notes",
     signUpInvitation: "sign-up invitations sent to the person's address",
     skillInvocations: "the log of skills run in the person's chats",
-    systemPromptPresets: "the person's saved system prompts (name and text): the person wrote them",
     teamMember: "the person's team memberships",
-    threadVariables: "the variable values the person typed into a chat's prompts",
-    userVariableDefaults: "the person's default variable values",
 };
 
 describe("the data export covers every table", { timeout: SCAN_TIMEOUT_MS }, () => {

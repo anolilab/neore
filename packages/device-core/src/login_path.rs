@@ -215,6 +215,8 @@ pub fn read_from(shell: &Path, home: &Path) -> Option<LoginShell> {
 
     command
         .args(["-l", "-i", "-c", &script])
+        // Its rc files start programs of the person's (an agent, a multiplexer) that would keep `APPIMAGE` and take the app's file for their own.
+        .env_remove(crate::shell::APP_IMAGE)
         .current_dir(home)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -327,16 +329,24 @@ pub mod test_shell {
     /// (`-l -i -c <command>`, so the command is the last argument).
     #[cfg(unix)]
     pub fn fake_shell(dir: &std::path::Path, body: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-
         let path = dir.join("fake-shell");
 
-        std::fs::write(
-            &path,
-            format!("#!/bin/sh\nfor last; do :; done\n{body}\neval \"$last\"\n"),
-        )
-        .unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Written by another process: a write handle of this one could be copied by a test that forks at that moment, and
+        // Linux starts no program that is still open for writing (`ETXTBSY`).
+        let written = std::process::Command::new("/bin/sh")
+            .args([
+                "-c",
+                "printf '%s' \"$2\" > \"$1\" && chmod 755 \"$1\"",
+                "sh",
+            ])
+            .arg(&path)
+            .arg(format!(
+                "#!/bin/sh\nfor last; do :; done\n{body}\neval \"$last\"\n"
+            ))
+            .status()
+            .unwrap();
+
+        assert!(written.success());
 
         path
     }
@@ -464,6 +474,24 @@ mod tests {
             .expect("the shell answers");
 
         assert_eq!(path, format!("/usr/bin:/bin:{TOOLS_DIR}"));
+    }
+
+    /// An rc file starts programs of the person's (an agent, a multiplexer): the app's own file does not reach them.
+    #[test]
+    fn the_login_shell_does_not_inherit_the_file_of_the_appimage() {
+        let dir = TestDir::new("login-path-appimage");
+        let shell = fake_shell(
+            &dir,
+            &format!("PATH=\"/usr/bin:/bin:{TOOLS_DIR}:image-${{APPIMAGE:-absent}}\"\nexport PATH"),
+        );
+
+        std::env::set_var(crate::shell::APP_IMAGE, "/home/me/Neore.AppImage");
+
+        let path = read_from(&shell, &dir)
+            .and_then(|answer| answer.path)
+            .expect("the shell answers");
+
+        assert!(path.ends_with(":image-absent"), "{path}");
     }
 
     /// A background job in the shell's own group is ended with it: nothing of this call is left running.

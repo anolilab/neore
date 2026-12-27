@@ -212,7 +212,7 @@ const SentSecretCard: FC<{ part: ToolPart }> = ({ part }) => {
     return (
         <div
             aria-labelledby={headingId}
-            className="surface-flat focus-visible:ring-ring mb-4 rounded-xl p-3 outline-none focus-visible:ring-2"
+            className="not-prose surface-flat focus-visible:ring-ring mb-4 rounded-xl p-3 outline-none focus-visible:ring-2"
             data-testid="sent-secret-card"
             ref={groupRef}
             role="group"

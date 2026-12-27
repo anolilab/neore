@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import { mintUnlockProof, newPasscodeEpoch } from "../lib/thread-lock";
 import schema from "../schema";
-import { changeMessageFiles, getFileForUser } from "./files";
+import { changeMessageFiles, getFileForUser, SCAN_PAGE } from "./files";
 
 const SECRET = "test-storage-signing-secret";
 const OWNER = "owner-files";
@@ -148,7 +148,7 @@ describe("getFileForUser and a locked chat's files", () => {
         });
         await messageWith(deepLocked, deepFileId, 0);
         await run(async (ctx) => {
-            for (let order = 1; order <= 520; order += 1) {
+            for (let order = 1; order <= SCAN_PAGE + 1; order += 1) {
                 await ctx.db.insert("messages", {
                     message: { content: "plain", role: "user" },
                     order,

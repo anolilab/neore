@@ -119,6 +119,11 @@ describe("where there is no such browser", () => {
     it("offers none on Windows, in a folder whose name tools would split, and in one that cannot be written", () => {
         expect(createBrowserScript(root, "win32").path()).toBeUndefined();
         expect(createBrowserScript("/Library/Application Support", "darwin").path()).toBeUndefined();
-        expect(createBrowserScript("/nowhere/at/all", "linux").path()).toBeUndefined();
+
+        // Below a file no system can make a folder. Windows does make one at the top of the drive.
+        const file = path.join(root, "a-file");
+
+        writeFileSync(file, "");
+        expect(createBrowserScript(path.join(file, "cache"), "linux").path()).toBeUndefined();
     });
 });

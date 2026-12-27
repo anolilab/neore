@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import OnboardingDialog from "./onboarding-dialog";
 
-const { readSettings } = vi.hoisted(() => {
-    return { readSettings: vi.fn<() => Promise<{ onboardingCompleted?: boolean } | null>>() };
+const { readSettings, writeSettings } = vi.hoisted(() => {
+    return { readSettings: vi.fn<() => Promise<{ onboardingCompleted?: boolean } | null>>(), writeSettings: vi.fn<() => Promise<void>>() };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -31,7 +32,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                         },
                         updateUserSettings: {
                             mutationOptions: () => {
-                                return {};
+                                return { mutationFn: writeSettings };
                             },
                         },
                     },
@@ -83,6 +84,7 @@ describe(OnboardingDialog, () => {
     beforeEach(() => {
         localStorage.clear();
         readSettings.mockReset();
+        writeSettings.mockReset();
     });
 
     it("stays away from a returning person, before their settings arrive and after", async () => {
@@ -124,6 +126,39 @@ describe(OnboardingDialog, () => {
         expect(screen.queryByRole("dialog")).toBeNull();
 
         await act(async () => await client.refetchQueries({ queryKey: ["settings"] }));
+
+        expect(await tour()).toBeInstanceOf(HTMLElement);
+    });
+
+    it("does not come back once skipped, when an answer from before the skip arrives while it is being saved", async () => {
+        readSettings.mockResolvedValue(null);
+        writeSettings.mockReturnValue(new Promise(() => {}));
+
+        const client = show();
+
+        await tour();
+        await userEvent.click(screen.getByRole("button", { name: "Skip tour" }));
+        await vi.waitFor(() => expect(writeSettings).toHaveBeenCalledOnce());
+
+        act(() => client.setQueryData(["settings"], null));
+        await act(async () => await vi.dynamicImportSettled());
+
+        expect(screen.queryByRole("region", { name: "Onboarding wizard" })).toBeNull();
+    });
+
+    it("opens again for a person who asks for it after they skipped it", async () => {
+        readSettings.mockResolvedValueOnce(null).mockResolvedValue({ onboardingCompleted: true });
+        writeSettings.mockResolvedValue(undefined);
+
+        const client = show();
+
+        await tour();
+        await userEvent.click(screen.getByRole("button", { name: "Skip tour" }));
+        await vi.waitFor(() => expect(readSettings).toHaveBeenCalledTimes(2));
+        await act(async () => await vi.dynamicImportSettled());
+
+        // What "Replay Onboarding" saves.
+        act(() => client.setQueryData(["settings"], { onboardingCompleted: false }));
 
         expect(await tour()).toBeInstanceOf(HTMLElement);
     });

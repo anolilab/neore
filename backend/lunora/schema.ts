@@ -1032,8 +1032,16 @@ export const schema = defineSchema({
         extractedTextKey: v.optional(v.string()),
         /** Worded for a person (`lib/extraction-reason.ts`); never the parser's own answer. */
         extractionError: v.optional(v.string()),
+        /**
+         * Set while a document-jobs run (`services/document-jobs`) reads the file: the id the backend gave it (`^[\w-]{1,64}$`), written by the
+         * mutation that starts the job, before the Worker is called. A queue message or a status answer for any other id is dropped, so a
+         * retry, a cancel or an old job cannot touch the row. Kept after the run ends; a new run replaces it, a fall back to the Worker parser turns it into `abandoned:<id>` (`lib/document-job-id.ts`).
+         */
+        extractionJobId: v.optional(v.string()),
         /** Set when the row goes to `pending`; a `pending` row older than `STALE_PENDING_MS` is shown as failed (`lib/extraction-reason.ts`). */
         extractionPendingAt: v.optional(v.number()),
+        /** The job's last reported progress, for the chip; `updatedAt` is also its last sign of life (`lib/extraction-reason.ts#isStalePending`). */
+        extractionProgress: v.optional(v.object({ pagesDone: v.number(), pagesTotal: v.number(), updatedAt: v.number() })),
         extractionReason: v.optional(vExtractionReason),
         extractionStatus: v.optional(
             v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
@@ -1271,7 +1279,8 @@ export const schema = defineSchema({
         .index("by_user_and_status", ["userId", "status"])
         .index("by_user_and_createdAt", ["userId", "createdAt"])
         .index("by_user_and_toolCallId", ["userId", "toolCallId"])
-        .index("by_task_and_createdAt", ["taskId", "createdAt"]),
+        .index("by_task_and_createdAt", ["taskId", "createdAt"])
+        .index("by_threadId", ["threadId"]),
 
     connectorDefinitions: defineTable({
         availabilityNote: v.optional(v.string()),
@@ -1603,6 +1612,8 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_documentId_version", ["documentId", "version"])
+        // The versions a person wrote in somebody else's chat (`agent/deleted-authors.ts`).
+        .index("by_userId", ["userId"])
         .relations((r) => {
             return {
                 document: r.one("documents", { field: "documentId" }),
@@ -2142,6 +2153,9 @@ export const schema = defineSchema({
         storageId: v.optional(v.string()),
         userEmail: v.string(),
         userId: v.string(),
+        // A deletion's confirmation mail is written in this language (`appLanguage` as it was when the request was made, since the settings
+        // are gone by the time it is sent). Cleared wherever `userEmail` is.
+        userLanguage: v.optional(v.string()),
         workflowId: v.optional(v.string()),
     })
         .shardBy("userId")
@@ -2756,6 +2770,10 @@ export const schema = defineSchema({
         // thread's path and siblings resolve without loading the whole thread.
         .index("by_threadId_parentMessageId", ["threadId", "parentMessageId"])
         .index("embeddingId_threadId", ["embeddingId", "threadId"])
+        // Every author on this shard, and all that one of them wrote, in the chats and in the copies made of them (`agent/deleted-authors.ts`).
+        .index("by_userId", ["userId"])
+        // Whose sensitive terms masked which rows: an edit by somebody else keeps the mask (`branches.ts#saveEditedSibling`).
+        .index("by_maskOwner", ["maskOwner"])
         .searchIndex("text_search", { field: "text", filterFields: ["userId", "threadId"] })
         .searchIndex("typed_text_search", { field: "typedText", filterFields: ["userId"] })
         // A deleted user turn can drop its thread below the palette search's turn gate (`agent/thread-search-triggers.ts`).
@@ -2921,6 +2939,8 @@ export const schema = defineSchema({
         name: v.string(),
         ownerId: v.optional(v.string()),
         slug: v.optional(v.string()),
+        /** When Team last ended (`billing/team-ended.ts`), whoever ended it; `null` once the organization has Team again. */
+        teamEndedAt: v.optional(v.union(v.number(), v.null())),
     })
         .externallyManaged()
         .global()
@@ -5427,6 +5447,8 @@ export const schema = defineSchema({
         .index("by_userId", ["userId"]),
 
     threadInvites: defineTable({
+        /** The id the person accepted under, which their messages in the chat carry: a guest's merge re-points `acceptedBy` and not those. */
+        acceptedAs: v.optional(v.string()),
         acceptedAt: v.optional(v.number()),
         acceptedBy: v.optional(v.string()),
         expiresAt: v.number(),
@@ -5445,6 +5467,8 @@ export const schema = defineSchema({
         .index("by_invite_token", ["inviteToken"])
         // An owner's pending invites, for the share card pass that finds a chat whose card never got its gate (`agent/share-card-jobs.ts#discoverShareCards`).
         .index("by_owner", ["ownerId"])
+        // Who a guest that wrote in a chat became (`agent/deleted-authors.ts`).
+        .index("by_accepted_as", ["acceptedAs"])
         // Every other way an invite names a person, for the account erasure (`agent/gdpr.ts#eraseThreadInvitesForUser`).
         .index("by_accepted_by", ["acceptedBy"])
         .index("by_invited_by", ["invitedBy"])
@@ -5943,6 +5967,8 @@ export const schema = defineSchema({
         secretRequest: v.optional(v.boolean()),
         // The same for an MCP server the person added themselves: the name it is saved under, nothing else.
         serverSignIn: v.optional(v.object({ name: v.string() })),
+        /** Who started the paused run, when that is not the chat's owner (`config.startedBy`, which no index reaches): their erasure finds it by this. */
+        startedBy: v.optional(v.string()),
         status: v.union(v.literal("pending"), v.literal("approved"), v.literal("denied")),
         streamId: v.optional(v.string()),
         threadId: v.string(),
@@ -5959,6 +5985,8 @@ export const schema = defineSchema({
         .index("by_threadId_status_createdAt", ["threadId", "status", "createdAt"])
         .index("by_status_createdAt", ["status", "createdAt"])
         .index("by_status_resolvedAt", ["status", "resolvedAt"])
+        // Only the requests a collaborator's run is waiting on (`chat/gdpr.ts#eraseRequestsStartedBy`).
+        .index("by_startedBy", ["startedBy"])
         // The home dashboard's "needs you" (`home/overview.ts`).
         .index("by_userId_status_createdAt", ["userId", "status", "createdAt"]),
 
@@ -6398,6 +6426,9 @@ export const schema = defineSchema({
         aboutMe: v.optional(v.string()),
         // Appearance presets (accepted values: `auth/fields.ts`).
         accentColor: v.optional(v.string()),
+        // The language the person uses the app in, and the one mails they did not ask for are written in (`email/language.ts`). One of the nine web
+        // locales. NOT `language` below, which is the language of the AI's replies. Absent = English.
+        appLanguage: v.optional(v.string()),
         // Ask before a sub-agent runs on another model than the reply that delegates (`sub-agents/delegation-model.ts`). Absent = on.
         askBeforeOtherModel: v.optional(v.boolean()),
         // Auto-archive threads idle this many days (`agent/auto-archive.ts`). Absent or 0 = off; 7-365 otherwise.

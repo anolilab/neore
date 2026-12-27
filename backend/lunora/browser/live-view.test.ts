@@ -1712,7 +1712,7 @@ describe("opening a page while in control", () => {
             return { data: { error: 42, success: false }, response: { ok: true } };
         });
 
-        await expect(navigate(OWNER)).rejects.toThrow();
+        await expect(navigate(OWNER)).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.errorMessage") });
 
         const after = await session();
 

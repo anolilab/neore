@@ -31,6 +31,11 @@ export declare class DeviceCore {
    */
   signTurn(payload: string): string
   /**
+   * Whether this is the backend's signed notice that the device (this computer, or one of its servers) was removed from the account.
+   * False for every doubt: only a notice signed with that device's own secret holds.
+   */
+  removalNoticeHolds(deviceId: string, payload: string, signature: string): boolean
+  /**
    * Signs one request to the backend's device upload route (hex HMAC under the `upload` domain). Refuses a
    * payload that is not an upload request for this paired computer.
    */
@@ -264,6 +269,11 @@ export declare class DeviceCore {
    * `worktree_id` is given and the folder's switch is on. The core alone makes this step; it refuses what it does not cover.
    */
   acpSessionRoot(agentKey: string, folderId: string, worktreeId?: string | undefined | null): string
+  /**
+   * Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
+   * that folder and id). A marked one runs no session and takes none of the folder's places.
+   */
+  acpWorktreeRemoving(folderId: string, id: string, isRemoving: boolean): boolean
   /** Forgets a worktree once its folder is gone (`false` when none was registered under that folder and id). */
   acpWorktreeUnregister(folderId: string, id: string): boolean
   /** A fresh folder for one registry download (its path). Only a file inside it can be installed. */

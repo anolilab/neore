@@ -26,14 +26,19 @@ const onlyNotices = (stderr: string): boolean =>
         .map((line) => line.trim())
         .every((line) => line === "" || line.startsWith("lsof: WARNING:") || line === "Output information may be incomplete.");
 
+interface RunOptions {
+    locale?: string;
+    timeoutMs?: number;
+}
+
 /**
  * Stdout of the tool. A failed run is refused even when some output arrived (a timeout, an overflow or a crash can leave a
  * partial table, and acting on it would hide processes). The one exception is `lsof` exiting 1 on its own: a pid it was
  * asked about is gone, and what it printed for the others is complete.
  */
-const run = async (file: string, args: string[]): Promise<string> =>
+const run = async (file: string, args: string[], { locale = "C", timeoutMs = TIMEOUT_MS }: RunOptions = {}): Promise<string> =>
     await new Promise((resolve, reject) => {
-        execFile(file, args, { encoding: "utf8", env: { LC_ALL: "C", PATH: "/usr/bin:/bin" }, maxBuffer: MAX_BUFFER, timeout: TIMEOUT_MS }, (error, stdout, stderr) => {
+        execFile(file, args, { encoding: "utf8", env: { LC_ALL: locale, PATH: "/usr/bin:/bin" }, maxBuffer: MAX_BUFFER, timeout: timeoutMs }, (error, stdout, stderr) => {
             if (error === null) {
                 resolve(stdout);
 
@@ -52,6 +57,17 @@ const run = async (file: string, args: string[]): Promise<string> =>
             reject(error);
         });
     });
+
+/** Stdout of `lsof`, by the rules of {@link run}. */
+export const runLsof = async (args: string[], options?: RunOptions): Promise<string> => {
+    const lsof = firstExisting(LSOF);
+
+    if (lsof === undefined) {
+        throw new Error("lsof is not installed");
+    }
+
+    return await run(lsof, args, options);
+};
 
 export const portsSupported = process.platform === "darwin" || process.platform === "linux";
 

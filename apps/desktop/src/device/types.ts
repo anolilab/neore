@@ -146,6 +146,8 @@ export interface HostView {
     /** Moves when this server's guidance switch changes or the server is paired again: what a confirmation for it is given under. */
     guidanceEpoch: number;
     identityFile: string | null;
+    /** It was removed from the account on the web, and its agents were stopped (`RemovedDevices`): added by the main process. */
+    isRemoved?: boolean;
     /** False where Neore does not share one connection between sessions (Windows): the server has an ssh process of its own. */
     multiplexed: boolean;
     name: string;
@@ -228,6 +230,8 @@ export interface SettingsView {
     acpRemoteSignIn: boolean;
     /** Whether this computer's coding agents may use the person's ssh agent (`SSH_AUTH_SOCK`). Off until the person turns it on here. */
     acpSshAgent: boolean;
+    /** Whether Neore's own agent on this computer starts with steering: a message sent while a turn runs reaches it at its next safe point. Off until the person turns it on here. */
+    agentSteering: boolean;
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
@@ -237,6 +241,8 @@ export interface SettingsView {
     /** Why "Common dependencies only" cannot be enforced on this computer; `null` when it can. */
     dependenciesUnavailable: string | null;
     hosts: HostView[];
+    /** This computer was removed from the account on the web, and its agents were stopped: added by the main process while that pairing stands. */
+    isRemoved?: boolean;
     /** Whether the Neore app may ask this computer to read the MCP servers other coding agents keep in their config files, for a review in this window. Off until the person turns it on here. */
     mcpImport: boolean;
     mcpServers: McpServer[];
@@ -364,6 +370,8 @@ export interface DeviceCore {
     acpView: () => string;
     /** Records a worktree git just made for a thread (JSON). The core makes the path and checks the disk; nothing else writes the registry. */
     acpWorktreeRegister: (request: string) => string;
+    /** Marks a worktree whose folder git is about to delete, or takes the mark back; `false` when none was registered under that folder and id. */
+    acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean) => boolean;
     /** Forgets a worktree once its folder is gone; `false` when none was registered under that folder and id. */
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
     /** Deletes the saved sessions of Neore's own agent on THIS computer that have these ids: how many went; rejects with a fixed phrase, never a path. */
@@ -445,6 +453,8 @@ export interface DeviceCore {
     /** Resolves a `TouchIdAnswer` (JSON). */
     promptTouchId: (id: number, keep?: boolean) => Promise<string>;
     reapIdleServers: () => Promise<boolean>;
+    /** Whether this is the backend's notice, signed with that device's own secret, that this computer or one of its servers was removed. */
+    removalNoticeHolds: (deviceId: string, payload: string, signature: string) => boolean;
     /** Shell commands left running in the background. */
     runningShellJobs: () => number;
     settingsGet: () => string;

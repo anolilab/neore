@@ -992,6 +992,7 @@ export const recordPendingToolApprovals = internalMutation
                     ...(config.replyKey !== undefined && { replyKey: config.replyKey }),
                     secretRequest: secretIds.has(approvalId),
                     ...(signInServer !== undefined && { serverSignIn: { name: signInServer } }),
+                    ...(config.startedBy !== undefined && config.startedBy !== ownerId && { startedBy: config.startedBy }),
                     status: "pending",
                     threadId,
                     userId: ownerId,

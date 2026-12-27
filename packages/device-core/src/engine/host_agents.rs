@@ -1034,6 +1034,27 @@ mod tests {
     }
 
     #[test]
+    fn a_removal_notice_holds_with_the_secret_of_the_device_it_names_and_no_other() {
+        let (state, _dir, _) = engine("removed", None);
+        let notice = |device: &str| {
+            format!(r#"{{"v":1,"kind":"removed","deviceId":"{device}","removedAt":1}}"#)
+        };
+        let holds = |device: &str, secret: &str, named: &str| {
+            let signature = envelope::sign(secret, Domain::Removed, &notice(named));
+
+            state.removal_notice_holds(device, &notice(named), &signature)
+        };
+
+        assert!(holds("ha-removed-host", HOST_SECRET, "ha-removed-host"));
+        assert!(holds("ha-removed-desk", DESKTOP_SECRET, "ha-removed-desk"));
+        // The computer's own secret says nothing about its server, nor the server's about the computer.
+        assert!(!holds("ha-removed-host", DESKTOP_SECRET, "ha-removed-host"));
+        assert!(!holds("ha-removed-desk", HOST_SECRET, "ha-removed-desk"));
+        assert!(!holds("ha-removed-desk", HOST_SECRET, "ha-removed-host"));
+        assert!(!holds("someone-else", DESKTOP_SECRET, "someone-else"));
+    }
+
+    #[test]
     fn a_servers_manifest_carries_its_own_offers_and_not_the_computers() {
         let (state, _dir, _) = engine("manifest", Some(&Link::new()));
         let signed = state.manifest_for(Some("ha-manifest-host")).unwrap();

@@ -37,26 +37,6 @@ const MethodIcon = ({ className, method }: { className?: string; method: SignInM
     }
 };
 
-const getMethodLabel = (method: SignInMethod, t: ReturnType<typeof useLingui>["t"]) => {
-    switch (method) {
-        case "anonymous": {
-            return t`Guest`;
-        }
-        case "email": {
-            return t`Email`;
-        }
-        case "social": {
-            return t`Social`;
-        }
-        case "username": {
-            return t`Username`;
-        }
-        default: {
-            return t`Unknown`;
-        }
-    }
-};
-
 const LastSignInMessage: FC<LastSignInMessageProperties> = ({ className, classNames }) => {
     const { isHydrated, lastSignIn } = useLastSignInMethod();
     const { t } = useLingui();
@@ -70,6 +50,8 @@ const LastSignInMessage: FC<LastSignInMessageProperties> = ({ className, classNa
         return undefined;
     }
 
+    const methodLabels: Record<Exclude<SignInMethod, "anonymous">, string> = { email: t`Email`, social: t`Social`, username: t`Username` };
+
     return (
         <div className={cn("flex items-center gap-2", className, classNames?.container)}>
             <div className={cn("text-muted-foreground text-xs", classNames?.text)}>
@@ -80,7 +62,7 @@ const LastSignInMessage: FC<LastSignInMessageProperties> = ({ className, classNa
                     ) : (
                         <>
                             <MethodIcon className={cn("mr-1 h-3 w-3", classNames?.icon)} method={lastSignIn.method} />
-                            {lastSignIn.socialProvider ?? getMethodLabel(lastSignIn.method, t)}
+                            {lastSignIn.socialProvider ?? methodLabels[lastSignIn.method]}
                         </>
                     )}
                 </Badge>

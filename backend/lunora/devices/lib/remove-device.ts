@@ -7,6 +7,7 @@ import { deleteShardRoute } from "../../lib/shard-routes";
 import { recordAccountAuditEvent } from "../../organization-security/audit-record";
 import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "../internal";
 import { deleteSignInsOfDevice } from "./auth-end";
+import { recordRemovalNotice } from "./removal-notice";
 import { expireOpenCalls } from "./state";
 
 /** Unpairs one device, on its owner's shard: ends what runs on it, then deletes its row and with it the secret, so nothing is signed for it again. */
@@ -32,6 +33,8 @@ export const removeDevice = async (
     await clearPlansOfDevice(ctx, revoked._id);
     await endHostSessionsOfDevice(ctx, revoked._id, ctx.now);
     await deleteShardRoute(ctx, "device", revoked._id as string);
+    // While the secret is still there: what tells the computer, at its next contact, to stop its coding agents.
+    await recordRemovalNotice(ctx, revoked);
     // The projects live in D1, outside this mutation's transaction, so the revoke writes none of them: a failed
     // device delete would leave them cleared. A scheduled run clears them instead, and the scheduler call commits
     // with the revoke, so a revoke that fails queues nothing and can be retried.

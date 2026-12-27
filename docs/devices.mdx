@@ -123,6 +123,14 @@ build it left running has finished. The chat then shows a line such as
 needs your permission, it asks you as usual, on every device. You can stop it
 like any other reply.
 
+### When the app on your computer stops
+
+If the desktop app quits, crashes or restarts, the coding agents it ran stop with it. The chat stays: the next message you
+send, or **Continue**, goes on in the same chat with the same agent, computer, folder and worktree. The agent loads its saved
+session when it can, and otherwise gets the conversation again. It is told that its last turn was cut off and that background
+work it had started was stopped. Nothing is sent until you send something. The same holds when an agent exits by itself, and when
+it does not stop after you press Stop. A chat you closed on purpose, a removed computer and a deleted chat do not come back.
+
 ### Files an agent names in its reply
 
 A file name in a coding agent's reply is a link when there is something to
@@ -137,6 +145,20 @@ open:
 The files are on your computer, so they open in the desktop app, in your own
 chats. The diff is kept with the reply and opens everywhere.
 
+### What changed after your review
+
+When you send comments on a diff to the agent, your message then lists each
+comment and whether a later reply changed that file. **Open later changes**
+shows the diffs of those replies, one reply at a time, and you can comment on
+them again. The list ends at your next review.
+
+Select a comment to open the latest change to its file. A file with no recorded
+change is marked, since that comment may need a follow-up.
+
+It counts only the files the agent's own tools reported writing, so "No change
+recorded since" does not rule out a change made another way. It does not say
+whether a comment was dealt with.
+
 ### Requests of an agent that was resumed
 
 A coding agent can go on with a session it had saved, for example when you switch
@@ -148,6 +170,14 @@ decline them.
 A message you send while the agent starts again waits, and goes out by itself
 once the agent is ready. To take it back, remove it from the queue on the web, or
 press **Cancel** on the phone.
+
+### When an agent goes silent
+
+If a running agent shows no sign of life for about ten minutes, the chat says
+so, with the minutes since its last sign. Neore does not stop it: it may still
+be working. Wait, or press Stop. The line goes when the agent moves again. A
+command that still runs, a question or permission that waits for you, and a
+computer that is offline do not count as silence.
 
 ### Use your connected apps and MCP servers
 
@@ -245,6 +275,63 @@ starts Claude, Codex and the other agents there only after you say yes.
   neither is Neore's own agent, which reads none of these files.
 - Start a chat from your phone or the web, and the question waits on the computer:
   the chat says so, and your next message starts the agent once you have answered.
+
+### Give each chat its own copy of the repository
+
+With **Worktrees** on for a folder, each chat works in a git worktree: its own
+copy of the repository, on its own branch, in a folder beside yours that ends in
+`.neore-worktrees`. A folder can have ten of them. Seven days after you archive
+or delete a chat, the desktop app removes its worktree. You can also press
+**Remove** beside it at any time. The branch and its commits stay.
+
+A worktree is removed only when nothing in it would be lost. What does not count,
+and is deleted with it, as long as git ignores the whole folder:
+
+- a folder named `node_modules`
+- a folder that a tool marked as a cache with a valid `CACHEDIR.TAG` file, such as
+  Cargo's `target`
+
+Everything inside these folders goes too, a `.env` file included. What their links
+point to stays, such as a shared package store.
+
+A worktree is kept while it holds any of these:
+
+- a changed or new file that is not committed
+- any other ignored file that is not empty: a `.env`, a local database, or a `dist`
+  or `build` folder without that mark
+- a git repository of its own, also one inside `node_modules`
+- a disk or a folder that is mounted in it
+- a folder that your account cannot open or change
+- a merge or rebase that is not finished, or a commit that no branch holds
+
+It also stays while an agent, a terminal or a development server works in it, and
+when it is locked in git. On Windows, the desktop app cannot tell which programs
+work in a folder, so a terminal or a development server there does not keep a
+worktree; close them before you remove one. Also on Windows, a worktree whose
+`node_modules` holds links, as pnpm makes them, stays. The desktop app's device window lists the worktrees
+that were due to go and stayed, and says why.
+
+Do not save files in a worktree while it is being removed: they go with it. If the
+computer goes off meanwhile, or git cannot delete a file, the next cleanup finishes
+the job where it safely can. Otherwise the window says that the removal stopped
+halfway. Everything you committed is still on the branch; open the folder, take out
+what you need and delete it yourself. It does not count as one of the ten.
+
+### Keep copies of your files for each turn
+
+With **Checkpoints** on for a folder, the desktop app copies the folder's files
+before and after each turn of a coding agent, so **Restore files** in the chat can
+bring them back. The copies stay on this computer:
+
+- for 30 days, also when nobody uses the chat any more
+- at most the newest 100 turns and 2 GB for a folder or worktree; the oldest go
+  first
+- until you delete them with **Delete checkpoints** or take the folder's approval
+  away
+
+When a chat's worktree is removed, its copies are deleted with it. If the disk is
+too full to make room, the app keeps the copies there are and turns **Checkpoints**
+off for that folder.
 
 ### Let an agent use your SSH keys
 
@@ -608,7 +695,12 @@ You can end a pairing from either side:
 - **From the web** — click **Remove** next to the device in
   **Settings → Chat → Devices**. This works from any browser, so use
   it if you lose a laptop. Waiting requests are cancelled and nothing
-  new can be sent to it. Its activity log stays until it expires. The
+  new can be sent to it. Coding agents that run on it, and on the
+  servers it holds, are stopped within about a minute; the desktop
+  app's settings window says so, and starts none until you unpair or
+  pair again, after a restart too. A computer that is offline stops them when it connects
+  again. This needs an up-to-date desktop app on it. Its activity log
+  stays until it expires. The
   saved agent sessions on the computer (what Neore's own coding agent
   keeps there so a chat can continue) stay: delete them in the
   desktop app's settings window.

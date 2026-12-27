@@ -167,6 +167,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "sweepAbandonedHostForks", ref: internal.acp.remote.sweepAbandonedHostForks },
     // A guest merge whose queued job ran out of redeliveries is queued again from its saved progress (`lib/account-merge.ts`).
     { name: "resumeStalledGuestMerges", ref: internal.lib.account_merge.resumeStalledGuestMerges },
+    // Once a day, the authors in this person's chats whose account is gone (`agent/deleted-authors.ts`): their messages stay, without them.
+    { name: "sweepGoneAuthors", ref: internal.agent.deleted_authors.sweepGoneAuthors },
     // Saved send claims written before routes and the chat link existed get them, once per shard (`chat/start-claim.ts`).
     { name: "sweepStartClaimRoutes", ref: internal.chat.start_claim.sweepStartClaimRoutes },
 ];
@@ -692,9 +694,10 @@ export const runShardTick = internalMutation
         await bestEffort("dispatchDueRepoPolls", async () => {
             await ctx.runMutation(internal.source_control.freshness_internal.dispatchDueRepoPolls, {});
         });
-        // Coding-agent turns that went silent; re-arms this shard for the next one to expire.
+        // Coding-agent turns whose computer went silent, and when the next one expires.
+        let hostStreamExpiresAt: number | undefined;
         const reaped = await bestEffort("reapHostStreams", async () => {
-            await ctx.runMutation(internal.acp.ingest.reapHostStreams, {});
+            ({ nextWakeAt: hostStreamExpiresAt } = await ctx.runMutation(internal.acp.ingest.reapHostStreams, {}));
         });
 
         // Gateway tokens of a closed account that are still live, and revokes the gateway has not acknowledged (`acp/lib/gateway-token.ts`): a
@@ -831,6 +834,7 @@ export const runShardTick = internalMutation
             subscriptionsNextWakeAt,
             checkpointsNextWakeAt,
             revokesNextWakeAt,
+            hostStreamExpiresAt,
             retentionLater,
             ...stuckChecks.map((row) => row?.stuckCheckAt),
             nextRetryRead?.nextAttemptAt,

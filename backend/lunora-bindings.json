@@ -29,6 +29,11 @@
       "type": "durable_object"
     },
     {
+      "binding": "document-extractions",
+      "resource": "document-extractions",
+      "type": "queue_consumer"
+    },
+    {
       "binding": "neore-backend-jobs",
       "resource": "neore-backend-jobs",
       "type": "queue_consumer"
@@ -42,6 +47,11 @@
       "binding": "neore-backend-sub-agents",
       "resource": "neore-backend-sub-agents",
       "type": "queue_consumer"
+    },
+    {
+      "binding": "QUEUE_DOCUMENT_EXTRACTIONS",
+      "resource": "document-extractions",
+      "type": "queue_producer"
     },
     {
       "binding": "QUEUE_JOBS",
@@ -71,6 +81,11 @@
     {
       "binding": "SERVICE_BROWSER_RENDERER",
       "resource": "browser-renderer",
+      "type": "service"
+    },
+    {
+      "binding": "SERVICE_DOCUMENT_JOBS",
+      "resource": "document-jobs",
       "type": "service"
     },
     {

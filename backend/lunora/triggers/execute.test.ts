@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mappedReferences } from "../../test/registered-api";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { AgentRunError } from "../chat/lib/agent-run";
 import { buildEventPayload } from "./event-sources";
 import { sha256Hex } from "../lib/crypto";
 import { executeTrigger } from "./execute";
@@ -572,6 +573,21 @@ describe("a quiet routine's run", () => {
     });
 });
 
+it("tells the owner of a closed account why the run was refused, and does not blame the trigger", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    state.onRun = () => {
+        throw new AgentRunError("account-closed", "Your account is closed.");
+    };
+
+    await run();
+
+    expect(state.mutations.find((entry) => entry.name === "updateExecution")?.args).toMatchObject({
+        error: "Your account is closed.",
+        status: "failed",
+        userFixable: false,
+    });
+});
+
 describe("the window a run leaves for the next one", () => {
     const START = 10_000;
     const DURATION = 90_000;
@@ -1017,7 +1033,7 @@ describe("a routine that checks first", () => {
         });
 
         try {
-            await expect(run()).rejects.toThrow();
+            await expect(run()).rejects.toMatchObject({ cause: { message: "constants unavailable" } });
         } finally {
             vi.doUnmock("@neore/ai/constants");
         }

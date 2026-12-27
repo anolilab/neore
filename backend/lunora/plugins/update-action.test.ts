@@ -547,7 +547,7 @@ describe("plugin update action", () => {
                     expectedVersion: preview.targetVersion,
                     markdown: next.markdown,
                 } as never),
-            ).rejects.toThrow();
+            ).rejects.toThrow("removal failed");
         } finally {
             spy.mockRestore();
         }

@@ -1,10 +1,10 @@
 "use client";
 
+import type { ComposeResult } from "@neore/client-runtime";
+import { composeDiffComments } from "@neore/client-runtime";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-import type { ComposeResult } from "./diff-comments";
-import { composeDiffComments } from "./diff-comments";
 import { useDiffCommentStore, useDiffDraft } from "./diff-comments-store";
 import { finishSendAttempt, requestIdForAttempt } from "./diff-send-attempts";
 import { sendHostMessage } from "./host-send";

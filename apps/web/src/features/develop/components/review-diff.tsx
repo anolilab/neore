@@ -6,6 +6,7 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import type { DiffSide, ReviewThread as Thread } from "@neore/backend/source-control/types";
 import type { DiffLineKind, NumberedDiffLine } from "@neore/client-runtime";
 import { diffLineTarget, groupByLine, lineKey, numberDiffLines, threadLineKey, unplacedThreads } from "@neore/client-runtime";
+import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
@@ -517,51 +518,53 @@ const ReviewDiff = ({
             )}
             {/* As wide as the longest line, so a tint does not end where the panel does. */}
             <div className="w-max min-w-full group-data-wrap/diff:w-auto">
-                {lines.map((line, index) => {
-                    const target = diffLineTarget(line);
-                    const key = target === null ? null : lineKey(target.side, target.line);
-                    const url = target === null || fileLink === undefined ? undefined : diffLineUrl(fileLink, target);
+                <DiffBlocks className="block" gutter={3.5} lines={lines}>
+                    {lines.map((line, index) => {
+                        const target = diffLineTarget(line);
+                        const key = target === null ? null : lineKey(target.side, target.line);
+                        const url = target === null || fileLink === undefined ? undefined : diffLineUrl(fileLink, target);
 
-                    return (
-                        // The patch is static text, so the line's position is its stable key.
-                        <DiffLineRow
-                            address={address}
-                            alwaysRevealed={coarse}
-                            canComment={canComment}
-                            capabilities={capabilities}
-                            commitId={patchSha}
-                            composing={key !== null && composingKey === key && strandedComposer === undefined}
-                            copiedUrl={url !== undefined && url === copiedUrl ? copiedUrl : undefined}
-                            currentBase={baseBranch}
-                            currentBaseSha={baseSha}
-                            currentHead={headSha}
-                            draftCommitId={draftCommitId}
-                            drafts={key === null ? undefined : draftsByLine.get(key)}
-                            fileLink={fileLink}
-                            hostLabel={hostLabel}
-                            index={index}
-                            key={rowKey(line, index, patchSha, patchBase, patchBaseSha)}
-                            // A line's position within one comparison is its identity there; another comparison's row at the same position is another
-                            // line, so it is a new row (a focused control on it is not carried over to mean something else).
+                        return (
+                            // The patch is static text, so the line's position is its stable key.
+                            <DiffLineRow
+                                address={address}
+                                alwaysRevealed={coarse}
+                                canComment={canComment}
+                                capabilities={capabilities}
+                                commitId={patchSha}
+                                composing={key !== null && composingKey === key && strandedComposer === undefined}
+                                copiedUrl={url !== undefined && url === copiedUrl ? copiedUrl : undefined}
+                                currentBase={baseBranch}
+                                currentBaseSha={baseSha}
+                                currentHead={headSha}
+                                draftCommitId={draftCommitId}
+                                drafts={key === null ? undefined : draftsByLine.get(key)}
+                                fileLink={fileLink}
+                                hostLabel={hostLabel}
+                                index={index}
+                                key={rowKey(line, index, patchSha, patchBase, patchBaseSha)}
+                                // A line's position within one comparison is its identity there; another comparison's row at the same position is another
+                                // line, so it is a new row (a focused control on it is not carried over to mean something else).
 
-                            line={line}
-                            locked={locked}
-                            onCopy={copy}
-                            onLinkFocusLost={onLinkFocusLost}
-                            onOpenComposer={openComposer}
-                            onStop={setStop}
-                            patchBase={patchBase}
-                            patchBaseSha={patchBaseSha}
-                            path={path}
-                            reviewCommitId={reviewCommitId}
-                            stale={stale}
-                            store={store}
-                            tabStop={index === stop}
-                            threads={key === null ? undefined : threadsByLine.get(key)}
-                            tokens={tokens[index]}
-                        />
-                    );
-                })}
+                                line={line}
+                                locked={locked}
+                                onCopy={copy}
+                                onLinkFocusLost={onLinkFocusLost}
+                                onOpenComposer={openComposer}
+                                onStop={setStop}
+                                patchBase={patchBase}
+                                patchBaseSha={patchBaseSha}
+                                path={path}
+                                reviewCommitId={reviewCommitId}
+                                stale={stale}
+                                store={store}
+                                tabStop={index === stop}
+                                threads={key === null ? undefined : threadsByLine.get(key)}
+                                tokens={tokens[index]}
+                            />
+                        );
+                    })}
+                </DiffBlocks>
             </div>
             {strandedComposer !== undefined && (
                 <section className="font-sans text-sm">

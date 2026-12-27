@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UIMessage } from "@/lib/agent";
 
-import { MessageRunByLine, RunByText, UserMessageLead } from "./message-author";
+import { MessageRunByLine, RunByText, useQuotedAuthor, UserMessageLead } from "./message-author";
 
 const OWNER = "user-owner";
 const WRITER = "user-writer";
@@ -125,6 +125,18 @@ describe(UserMessageLead, () => {
         expect(document.body.textContent).not.toContain("example.test");
     });
 
+    it("says that the writer's account is gone, for everybody who reads the chat", () => {
+        const { rerender } = render(<UserMessageLead message={message("deleted-user")} />);
+
+        expect(screen.getByText(SENT_BY).textContent).toBe("Sent by Deleted user");
+
+        env.viewerId = WRITER;
+        rerender(<UserMessageLead message={message("deleted-user")} />);
+
+        expect(screen.getByText(SENT_BY).textContent).toBe("Sent by Deleted user");
+        expect(screen.queryByText("Your message:")).toBeNull();
+    });
+
     it("claims nothing while the owner or the viewer is not known, and keeps the label for the owner's older row naming nobody", () => {
         env.ownerId = undefined;
         const { rerender } = render(<UserMessageLead message={message(WRITER)} />);
@@ -202,6 +214,35 @@ describe(MessageRunByLine, () => {
         rerender(<MessageRunByLine message={message(WRITER, "assistant")} />);
 
         expect(container.textContent).toBe("");
+    });
+
+    it("says so when the account a reply ran on is gone", () => {
+        render(<MessageRunByLine message={message("deleted-user", "assistant")} />);
+
+        expect(screen.getByText(RUN_BY).textContent).toBe("Run by Deleted user, on their account");
+    });
+});
+
+describe(useQuotedAuthor, () => {
+    const Author = ({ userId }: { userId: string | undefined }) => <p>{useQuotedAuthor()(message(userId))}</p>;
+
+    it("says whose prompt is quoted without naming anybody: the quote outlives the other person's account", () => {
+        const { container, rerender } = render(<Author userId={OWNER} />);
+
+        expect(container.textContent).toBe("You");
+
+        rerender(<Author userId={WRITER} />);
+
+        expect(container.textContent).toBe("Someone");
+
+        rerender(<Author userId="deleted-user" />);
+
+        expect(container.textContent).toBe("Deleted user");
+
+        env.viewerId = WRITER;
+        rerender(<Author userId={OWNER} />);
+
+        expect(container.textContent).toBe("Someone");
     });
 });
 

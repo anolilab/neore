@@ -8,6 +8,8 @@
 
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import type { DiffComment } from "@neore/client-runtime";
+import { describeRange } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { SendIcon, XIcon } from "lucide-react";
@@ -16,8 +18,6 @@ import { useEffect, useRef } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import type { DiffComment } from "./diff-comments";
-import { describeRange } from "./diff-comments";
 import { useDiffCommentStore, useEditedReviewMessage } from "./diff-comments-store";
 import useSendDiffComments from "./use-send-diff-comments";
 

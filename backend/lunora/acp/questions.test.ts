@@ -217,7 +217,10 @@ describe("a form question", () => {
         expect(whole?.now).toBeGreaterThanOrEqual(asked);
         // Asked beside the first, with a minute left of its half hour.
         expect(late?.expiresAt).toBeLessThan(asked + 120_000);
-        await expect(post([{ ...ASK, requestId: "q3", waitLeftMs: QUESTION_WAIT_MS + 1 }])).rejects.toThrow();
+        await expect(post([{ ...ASK, requestId: "q3", waitLeftMs: QUESTION_WAIT_MS + 1 }])).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.events"),
+        });
     });
 
     it("queues a decline with no answers", async () => {
@@ -445,7 +448,7 @@ describe("a form question", () => {
     it("refuses a question with an empty id, which nothing could answer", async () => {
         const { post } = await setup();
 
-        await expect(post([{ ...ASK, requestId: "" }])).rejects.toThrow();
+        await expect(post([{ ...ASK, requestId: "" }])).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.events") });
     });
 
     it("keeps a declined, an expired and a refused form in the saved reply only", async () => {
@@ -475,9 +478,15 @@ describe("a form question", () => {
     it("refuses a form whose fields are malformed", async () => {
         const { post } = await setup();
 
-        await expect(post([{ ...ASK, fields: [FIELDS[0], { ...FIELDS[0] }] }])).rejects.toThrow();
-        await expect(post([{ ...ASK, fields: [{ choices: ["x"], id: "f0", kind: "text", label: "A", required: true }] }])).rejects.toThrow();
-        await expect(post([{ ...ASK, fields: [] }])).rejects.toThrow();
+        await expect(post([{ ...ASK, fields: [FIELDS[0], { ...FIELDS[0] }] }])).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.events"),
+        });
+        await expect(post([{ ...ASK, fields: [{ choices: ["x"], id: "f0", kind: "text", label: "A", required: true }] }])).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.events"),
+        });
+        await expect(post([{ ...ASK, fields: [] }])).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.events") });
     });
 
     it("withdraws an answer still on its way when the turn ends, and a pause the reaper leaves alone", async () => {

@@ -8,6 +8,10 @@ A web browser docked in the main window. Off until the person switches it on in 
 
 - **A page in a tab is hostile.** No preload, no Node, `sandbox`, its profile's own session (`session.ts`): no device, no client
   certificate, no permission but the ones below. What it says (title, address, error, a dialog) is shown as text.
+- **What sites are told** (`session.ts`): Chromium's user agent without the app's names (`browserUserAgent`), except Google's sign-in host,
+  which gets the session's own string, app name and version and `Electron/` included (`signInHeaders`): it refuses the cleaned one after the email step. Never set `app.userAgentFallback`:
+  the app window's own service worker reads it even with the default session set first (measured once), and the offline shell (`offline-shell-sw.js`) needs `Electron/` there.
+  Why, and what a frame of another site still reads: `docs/agents/desktop-browser.md`, "User agent".
 - **The panel asks, never the system** (`questions.ts`): camera and microphone, a login, a page's dialog, a file to save. The heading
   names the site from the browser's own record; the page's words come after it, in quotes, cut and without control characters. A question
   goes with its page, one of a kind waits at a time, an answer in its first half second is dropped (a click meant for the page), and the
@@ -47,7 +51,7 @@ A web browser docked in the main window. Off until the person switches it on in 
       the element (`REPLACE_TEXT`), which no frame can catch. A key only to an element the person was told
       of and that has the keyboard (`needsElement`, `needKeyboard`). Asking (`describe`) opens, loads and saves nothing.
     - **Redirects** are judged by the address that sent them (`askedOf` in `page-view.ts`), not by the page still on screen.
-    - **What it reads** is the accessibility tree (`snapshot.ts`), without what fields for passwords, codes and cards hold, or anything the
+    - **What it reads** is the accessibility tree (`snapshot.ts`), without what fields for passwords, codes and cards or shown as dots (`HAS_DOTS`) hold, or anything the
       person typed (`hiddenFields`), and without the values in the address. The few scripts of ours are fixed and run in an isolated world. Errors are `DriverError` with our own words; the protocol's can quote the page.
 - **Recordings of what agents do** (`recording/`): off by default, on this computer only, for the person alone (0700, 0600). A picture is painted over
   (`develop.ts`) before anything else holds it: every field that is or was a secret in this document, and all fields once the person worked in the page

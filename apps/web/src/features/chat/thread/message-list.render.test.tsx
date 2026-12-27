@@ -92,6 +92,11 @@ vi.mock("./host-changes-of-thread", () => {
     return { default: () => null };
 });
 
+// Like the changes above, it brings the comment draft with it.
+vi.mock("./review-follow-up", () => {
+    return { default: () => null };
+});
+
 // The divider where files were restored reads the thread's checkpoints from the backend; it has its own tests.
 vi.mock("@/features/chat/checkpoints/restore-divider", () => {
     return { default: () => null };

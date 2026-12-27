@@ -16,6 +16,11 @@ const DRIVE_PATH = /^[A-Za-z]:/u;
 const CONTROL_CHARACTER = /[\u{0}-\u{1F}]/u;
 const SEPARATOR = /[/\\]/u;
 
+/** The changes as a message shows them. A read that leaves patches out names the row that holds one: `getAgentPatch` takes its id. */
+export interface ShownHostChanges extends HostChanges {
+    patchRowId?: string;
+}
+
 /** A path relative to the approved folder: not absolute, no `..`, no drive, no control characters. */
 export const isFolderRelativePath = (path: string): boolean =>
     !path.startsWith("/") && !path.startsWith("\\") && !DRIVE_PATH.test(path) && !CONTROL_CHARACTER.test(path) && !path.split(SEPARATOR).includes("..");

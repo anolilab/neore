@@ -24,6 +24,7 @@ const useHostSendErrorMessages = (): Record<HostSendError, string> => {
         session_ended: t`This session has ended. Start a new one from the desktop app.`,
         session_starting: t`The agent is still opening its session. Try again in a moment.`,
         too_large: t`That message is too long to send from here.`,
+        turn_not_running: t`The agent is not working on a message right now.`,
         turn_running: t`The agent is still working on the last message.`,
         unreachable: t`Could not reach the server. Try again.`,
         worker_thread: t`This chat belongs to a worker. Send it messages from its own message box.`,

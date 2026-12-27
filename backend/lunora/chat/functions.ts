@@ -1092,8 +1092,10 @@ export const getThreadUIMessages = liteAuthQuery
         }),
         threadId: v.id("threads"),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
+        /** Leave the patches of a coding agent's replies out of the page. The phone app asks for it and reads one with `getAgentPatch`. */
+        withoutPatches: v.optional(v.boolean()),
     })
-    .query(async ({ args: { fullToolOutputs, paginationOpts, threadId, unlockProof }, ctx: context }): Promise<PaginationResult<UIMessage>> => {
+    .query(async ({ args: { fullToolOutputs, paginationOpts, threadId, unlockProof, withoutPatches }, ctx: context }): Promise<PaginationResult<UIMessage>> => {
         const { userId } = context.user;
 
         // Cap numItems to prevent large fetches, ensure at least 1 (paginate rejects 0)
@@ -1159,7 +1161,7 @@ export const getThreadUIMessages = liteAuthQuery
         // An organization reader's private-tool parts are withheld on the stored rows, before the conversion that could derive text from them.
         const sourceRows = organization ? orgReaderRowsBeforeUi(rawMessages.page) : rawMessages.page;
         const displayDocs = await signDocsForDisplay(context, sourceRows as unknown as MessageDoc[], organization ? { chatOnly: threadId } : {});
-        const branchedMessages = withBranchInfo(toUIMessages(displayDocs), pathPage?.branches);
+        const branchedMessages = withBranchInfo(toUIMessages(displayDocs, { withoutPatches }), pathPage?.branches);
         // A large tool result the page does not paint is fetched on expand (`getToolOutput`). A redacted view drops tool parts anyway.
         const uiMessages =
             access.kind === "full" && !fullToolOutputs ? trimToolOutputs(branchedMessages, threadId, toolResultRowIds(rawMessages.page)) : branchedMessages;
@@ -4506,16 +4508,25 @@ export const softDeleteThread = authMutation
             });
         }
 
-        await context.scheduler.runAfter(24 * 60 * 60 * 1000, internal.chat.functions.hardDeleteThread, { threadId });
+        await context.scheduler.runAfter(24 * 60 * 60 * 1000, internal.chat.functions.hardDeleteThread, {
+            threadId,
+            trashedAt: updatedThread?.deletedAt,
+        });
         context.log.event("chat.soft_delete_thread", { scheduledHardDelete: true });
     });
 
 export const hardDeleteThread = internalMutation
-    .input({ threadId: v.string() })
+    // `trashedAt` is optional for the jobs scheduled before it existed.
+    .input({ threadId: v.string(), trashedAt: v.optional(v.number()) })
     .output(v.null())
-    .mutation(async ({ args: { threadId }, ctx: context }) => {
+    .mutation(async ({ args: { threadId, trashedAt }, ctx: context }) => {
         // Get thread data before deletion for audit history
         const threadBeforeDelete = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
+
+        // A restore does not cancel this job: it ends only the stay in the trash it was scheduled for.
+        if (threadBeforeDelete && (threadBeforeDelete.deleted !== true || (trashedAt !== undefined && threadBeforeDelete.deletedAt !== trashedAt))) {
+            return null;
+        }
 
         // The thread's pins and the collaborator routes that name it go with the chain, one batch per pass (`agent/threads.ts`).
         await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: threadId as Id<"threads"> });
@@ -7500,7 +7511,7 @@ export const generateMusic = internalAction
         }
 
         // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the music model gets placeholders for them.
-        const mediaMask = await mediaMaskFor(context, { threadId, userId });
+        const mediaMask = await mediaMaskFor(context, { organizationId, threadId, userId });
         const masked = (text: string): string => mediaMask?.mask(text) ?? text;
 
         const agent = await getAgentForUser(context, userId, model);

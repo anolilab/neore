@@ -1,9 +1,6 @@
-/** A session's link to its thread on the backend: `session_open` until the backend answers, `close` when the session is over. */
+/** A session's link to its thread on the backend: `session_open` until the backend answers. The close of the session is `owed-sessions.ts`'s. */
 import type { PostResult, SessionOpenInfo } from "./host-events";
 import { jitteredBackoff } from "./host-events";
-
-/** A close that cannot be delivered is tried this many times; after that the backend's reaper and the session list are what remain. */
-const MAX_CLOSE_ATTEMPTS = 6;
 
 export class SessionLink {
     /** `null`: this session is not posted (the computer is not paired). */
@@ -11,23 +8,16 @@ export class SessionLink {
 
     private attempts = 0;
 
-    private closeAttempts = 0;
-
-    private closeTimer: ReturnType<typeof setTimeout> | undefined;
-
     /** The local session is over: no more `session_open`. */
     private closed = false;
 
     /** The poster is going away: nothing more is sent. */
     private halted = false;
 
-    /** The `session_open` request being made, so a close can wait for the backend's answer to it. */
+    /** The `session_open` request being made ({@link SessionLink.answered}). */
     private inflight: Promise<void> | undefined;
 
     private opening = false;
-
-    /** A `session_open` was sent and the backend may have created the session (its answer was lost, or not yet known). */
-    private posted = false;
 
     private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -37,8 +27,10 @@ export class SessionLink {
         private readonly poster: {
             bound: (sessionId: string, threadId: string) => void;
             deviceId: () => string | undefined;
-            /** Posts the report held for the session now and resolves once that post has settled (a failed one is kept for its retry). */
-            flushReport: (sessionId: string) => Promise<void>;
+            /** The backend has no such session, or it is over there. */
+            forgotten: (sessionId: string) => void;
+            /** The session's open leaves: from now on the backend can know it, whatever becomes of the answer. */
+            known: (sessionId: string, deviceId: string) => void;
             now: () => number;
             random: () => number;
             /** The session will not be posted: turns waiting on its thread are over. */
@@ -50,7 +42,6 @@ export class SessionLink {
     public stop(): void {
         this.halted = true;
         clearTimeout(this.timer);
-        clearTimeout(this.closeTimer);
     }
 
     /** Whether the local session has ended (`close`). */
@@ -73,40 +64,11 @@ export class SessionLink {
     }
 
     /**
-     * The local session is over and its turns are delivered: the backend ends the session now instead of leaving it
-     * `idle` until someone reads it as stale. A session the backend never heard of has nothing to close. A close
-     * waits for an open still in flight: sent first, it would be answered "unknown" and the open would then create
-     * a session nobody closes. It also waits for the report held for the session: the backend does not take a report
-     * for a session it has closed.
+     * Resolves once no `session_open` is on its way. A close waits for it: sent first, it would be answered "unknown" and the open would then create
+     * a session nobody closes.
      */
-    public async announceClose(): Promise<void> {
+    public async answered(): Promise<void> {
         await this.inflight;
-        await this.poster.flushReport(this.sessionId);
-
-        const deviceId = this.poster.deviceId();
-
-        if (deviceId === undefined || this.halted || !this.posted) {
-            return;
-        }
-
-        const payload = JSON.stringify({ close: true, deviceId, events: [], issuedAt: this.poster.now(), kind: "turn", sessionId: this.sessionId, v: 1 });
-        let result: PostResult;
-
-        try {
-            result = await this.poster.request(payload);
-        } catch {
-            result = { kind: "retry" };
-        }
-
-        if (result.kind !== "retry" || this.halted || this.closeAttempts >= MAX_CLOSE_ATTEMPTS) {
-            return;
-        }
-
-        this.closeAttempts += 1;
-        this.closeTimer = setTimeout(() => {
-            this.closeTimer = undefined;
-            void this.announceClose();
-        }, jitteredBackoff(this.closeAttempts, this.poster.random));
     }
 
     /** The computer was paired after this session opened: tries `session_open` again if it was left local. */
@@ -143,12 +105,15 @@ export class SessionLink {
 
             const payload = JSON.stringify({ deviceId, events: [{ ...this.info, kind: "session_open" }], issuedAt: this.poster.now(), kind: "turn", sessionId: this.sessionId, v: 1 });
 
-            this.posted = true;
+            // A session the backend started is known there whatever it answers now.
+            const startedByBackend = typeof this.threadId === "string";
+
+            this.poster.known(this.sessionId, deviceId);
 
             const result = await this.poster.request(payload);
 
-            if (result.kind === "refused" || (result.kind === "ok" && result.ended)) {
-                this.posted = false;
+            if ((!startedByBackend && result.kind === "refused") || (result.kind === "ok" && result.ended)) {
+                this.poster.forgotten(this.sessionId);
             }
 
             // Also when closed: a thread the backend answered with binds the session, so the report held for it can post

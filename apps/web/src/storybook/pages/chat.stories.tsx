@@ -18,6 +18,7 @@ import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
+import { ADDS_TESTS, HANDLES_REFUNDS, NO_DIFF_KEPT, REVIEW, REVIEWED_WORK, ROUNDS_ONCE, SEVERAL_FILES } from "@/storybook/fixtures/agent-review";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
 import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
 import { gatewaySendHandlers } from "@/storybook/fixtures/gateway";
@@ -184,6 +185,8 @@ export const VoiceTake: Story = {
             useChatUIStore.getState().clearComposer();
         };
     },
+    // The button is a chunk of its own. Loaded before the play, so that building it does not count against the wait for the button.
+    loaders: [async () => await import("@/features/chat/thread/composer-voice-input")],
     // No realtime token: the take runs on the browser's own recognition.
     parameters: { msw: { handlers: { speech: http.post("/api/scribe-token", () => new HttpResponse(null, { status: 404 })) } } },
     play: async ({ canvas }) => {
@@ -674,6 +677,99 @@ export const HostThreadComposer: Story = {
         await expect(context).toHaveTextContent("~/Projects/billing");
         await expect(context).toHaveTextContent("Claude Code");
         await lunoraIdle();
+    },
+};
+
+/** A chat with a coding agent on a paired computer: `messages` are what was said in it. */
+const hostChat = (messages: ChatMessage[]): NonNullable<Story["parameters"]> => {
+    return {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({
+                        messages,
+                        thread: thread({ _id: THREAD_IDS.main, runner: "host", title: "Refactor the billing worker" } as Parameters<typeof thread>[0]),
+                    }),
+                    lunora(api.acp.functions.getHostSession, {
+                        _id: "acp_session_1",
+                        agentKey: "claude-code",
+                        agentLabel: "Claude Code",
+                        createdAt: ago(HOUR),
+                        deviceId: "device_nova",
+                        folderId: "folder_billing",
+                        folderLabel: "~/Projects/billing",
+                        status: "idle",
+                        threadId: THREAD_IDS.main,
+                    }),
+                    lunora(api.acp.functions.getThreadCapabilities, null),
+                    lunora(api.acp.handoff.getHandoffWork, null),
+                    lunora(api.chat.composite.getResumableThreadIds, { complete: true, threadIds: [] }),
+                    lunora(api.chat.sharing.listThreadsSharedWithMe, { continueCursor: null, isDone: true, page: [] }),
+                ),
+            },
+        },
+    };
+};
+
+/** A review sent to a coding agent, with what changed since under it and the replies that followed: how it sits between the messages. */
+export const HostThreadReview: Story = {
+    parameters: {
+        // The host composer's textarea carries `role="combobox"` (axe `aria-allowed-role`): it predates this story, as in `HostThreadHeader`.
+        // Axe checks what this story adds.
+        a11y: { context: { include: ['[aria-label="Changes since this review"]'] } },
+        ...hostChat([
+            ...REVIEWED_WORK,
+            REVIEW,
+            ROUNDS_ONCE,
+            userMessage("Add a test for that.", 2),
+            ADDS_TESTS,
+            userMessage("Refund lines should lower the total.", 3),
+            HANDLES_REFUNDS,
+        ]),
+    },
+    play: async ({ canvas }) => {
+        const followUp = await canvas.findByRole("group", { name: "Changes since this review" }, STATE_WAIT);
+
+        await expect(within(followUp).getByText("Changed after the review")).toBeInTheDocument();
+
+        // The prompts' minimap stands beside the messages: they are no wider for it than their column, which the message box fills.
+        const list = followUp.closest(".message-list");
+        const column = followUp.closest(".assistant-message");
+
+        await expect(list?.getBoundingClientRect().width).toBeLessThanOrEqual(column?.getBoundingClientRect().width ?? 0);
+        await lunoraIdle();
+        followUp.scrollIntoView({ block: "center" });
+    },
+};
+
+/**
+ * The files each reply of a coding agent changed: in the first the diff was too large to keep, in the second one file's comment is being
+ * written.
+ */
+export const HostThreadFilesChanged: Story = {
+    parameters: {
+        // As in `HostThreadReview`: axe checks what this story is about.
+        a11y: { context: { include: ['[aria-label="Files changed by this turn"]'] } },
+        ...hostChat([
+            userMessage("Regenerate the billing client.", 2),
+            NO_DIFF_KEPT,
+            userMessage("Let the reconciliation resume after a timeout.", 3),
+            SEVERAL_FILES,
+        ]),
+    },
+    play: async ({ canvas }) => {
+        await canvas.findAllByRole("group", { name: "Files changed by this turn" }, STATE_WAIT);
+
+        await userEvent.click(await canvas.findByRole("button", { name: "Comment on src/billing/saved-cursor.ts" }, STATE_WAIT));
+        await userEvent.type(
+            canvas.getByRole("textbox", { name: "Comment on the whole file src/billing/saved-cursor.ts" }),
+            "Delete the key once a run is done.",
+        );
+        await lunoraIdle();
+        canvas.getByRole("button", { name: "Add comment" }).scrollIntoView({ block: "center" });
     },
 };
 

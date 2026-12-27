@@ -295,7 +295,7 @@ describe("the thread list and the sidebar counts", () => {
         expect(await as(B).query(countsForThreads as never, { threadIds: [threadId] } as never)).toEqual([]);
         await expect(
             as(A).query(countsForThreads as never, { threadIds: Array.from({ length: 201 }, (_, index) => `${threadId}-${String(index)}`) } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.threadIds") });
     });
 
     it("shows no title of a locked chat, however the link stored it", async () => {

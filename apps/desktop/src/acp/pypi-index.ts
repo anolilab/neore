@@ -5,7 +5,8 @@
  * confirms and shown to them; the download is later checked against exactly this value by the core.
  */
 
-import { fetchHttps, readCapped } from "./registry";
+import { readCapped } from "./capped-body";
+import { fetchHttps } from "./registry";
 
 export const PYPI = "https://pypi.org";
 const PYPI_HOST = new URL(PYPI).host;

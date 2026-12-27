@@ -14,6 +14,7 @@ import type { OwnTurnPart } from "@neore/backend/agent/own-turn-shape";
 import { editableTextOf } from "@neore/backend/attached-parts";
 import type { Id } from "@neore/backend/dataModel";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
+import { REVIEW_MESSAGE_START } from "@neore/client-runtime";
 import { Message, MessageAction, MessageActions, MessageContent as MessageContentWrapper } from "@neore/ui/components/ai-elements/message";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
@@ -80,6 +81,7 @@ import MessageTimestamp from "./message-timestamp";
 import OwnTurnDivider from "./own-turn-divider";
 import ReadAloudAction from "./read-aloud-action";
 import RestoreToInputAction from "./restore-to-input-action";
+import ReviewFollowUp from "./review-follow-up";
 import UsageLimitNote from "./usage-limit-note";
 import UsageLimitOffer from "./usage-limit-offer";
 
@@ -549,11 +551,16 @@ const MessageItem: FC<MessageItemProps> = memo(
             <>
                 {message.role !== "system" && <MessageSelectCheckbox disabled={messageIsStreaming || message.status === "pending"} message={message} />}
                 <MessageContent isStreaming={messageIsStreaming} message={message} />
-                {message.role === "assistant" && message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
-                {message.role === "assistant" && message.usageLimit && isLast && <UsageLimitOffer />}
-                {message.role === "assistant" && message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}
-                {message.role === "assistant" && message.hostQuestions && <HostQuestionsRecord questions={message.hostQuestions} />}
-                {message.role === "assistant" && message.connectorStates && <ConnectorStateCard parts={message.connectorStates} replyUserId={message.userId} />}
+                {message.role === "assistant" && (
+                    // Cards, not message text: they keep out of its typography. The wrapper is no box, so they stay items of the row.
+                    <div className="not-prose contents">
+                        {message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
+                        {message.usageLimit && isLast && <UsageLimitOffer />}
+                        {message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}
+                        {message.hostQuestions && <HostQuestionsRecord questions={message.hostQuestions} />}
+                        {message.connectorStates && <ConnectorStateCard parts={message.connectorStates} replyUserId={message.userId} />}
+                    </div>
+                )}
                 {/* A failed last local reply can be asked again: the same prompt, saved as a sibling reply. A gateway failure keeps its own Retry. */}
                 {message.role === "assistant" && message.status === "failed" && isLast && message.localReply === true && (
                     <Button className="mb-2 min-h-11 gap-1.5" onClick={handleReload} size="default" variant="outline">
@@ -602,6 +609,8 @@ const MessageItem: FC<MessageItemProps> = memo(
                     <UserMessage actionBar={actionBar} isLast={isLast} isPending={message.status === "pending"} message={message}>
                         {content}
                     </UserMessage>
+                    {/* Only what looks like a review follows the message list; every other row is told apart by this one check. */}
+                    {message.text.startsWith(REVIEW_MESSAGE_START) && <ReviewFollowUp isLast={isLast} message={message} />}
                 </div>
             );
         }

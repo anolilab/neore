@@ -2,7 +2,7 @@
   "id": "c-py-01-retry-v2",
   "repo": "py-ingest",
   "prompts": [
-    "The tests of the ingest package all fail at import: the vendored retry library in vendor/retrylite was upgraded from 1.3.0 to 2.0.0 (the new copy is in the tree; do not edit it), and the package still uses the old API. Port the package to the new one so that the whole test suite passes again (run it with `PYTHONPATH=vendor:. python3 -m unittest discover -s tests -t .`). What the package does must not change: which errors are retried, how long it waits between attempts, and the messages of the errors it raises."
+    "The tests of the ingest package all fail at import: the vendored retry library in vendor/retrylite was upgraded from 1.3.0 to 2.0.0 (the new copy is in the tree; do not edit it), and the package still uses the old API. Port the package to the new one so that the whole test suite passes again (run it with `PYTHONPATH=vendor:. python3 -m unittest discover -s tests -t .`). What the package does must not change: which errors are retried, how long it waits between attempts, and the messages of the errors it raises. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
   ],
   "tags": [
     "tc",

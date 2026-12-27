@@ -9,6 +9,7 @@ import { getSession } from "../auth/session";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { toEpochMs } from "../lib/epoch-ms";
 import { MAX_LENGTH } from "../lib/validators";
+import { emailLocaleOf } from "../email/locale";
 import { EXPORT_EXPIRY_MS } from "./constants";
 import { assertAccountDeletionAllowed, isAccountDeletionUnderway } from "./deletion-guard";
 import { patchRow, withoutUndefined } from "../lib/patch";
@@ -333,12 +334,16 @@ export const requestAccountDeletion = authMutation.use(rateLimit("gdpr/request")
         throw new LunoraError("TOO_MANY_REQUESTS", "A deletion request is already in progress");
     }
 
+    // The confirmation is mailed after the settings are gone: the language is kept on the request, and cleared with the address.
+    const settings = await ctx.db.userSettings.findFirst({ where: { userId } });
+    const language = emailLocaleOf(settings?.appLanguage);
     const requestId = await ctx.db.insert("gdprRequests", {
         requestedAt: ctx.now,
         requestType: "deletion",
         status: "pending",
         userEmail,
         userId,
+        ...(language && { userLanguage: language }),
     });
 
     // Its expiry and timeout are swept on this shard (`lib/shard-housekeeping.ts`).
@@ -347,6 +352,7 @@ export const requestAccountDeletion = authMutation.use(rateLimit("gdpr/request")
     await ctx.scheduler.runAfter(0, internal.gdpr.workflow_actions.startDeletionWorkflow, {
         requestId,
         userEmail,
+        ...(language && { userLanguage: language }),
         userId,
     });
 

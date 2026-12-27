@@ -5,7 +5,8 @@
  * confirms and shown to them; the download is later checked against exactly this value by the core.
  */
 
-import { fetchHttps, readCapped } from "./registry";
+import { readCapped } from "./capped-body";
+import { fetchHttps } from "./registry";
 
 export const NPM_REGISTRY = "https://registry.npmjs.org";
 /** The only host the index lookup and the tarball download may be served from, on any hop of a redirect. */

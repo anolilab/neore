@@ -18,7 +18,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSave
 import { WebSocket } from "ws";
 
 import type { CheckpointRoot } from "../acp/checkpoints";
-import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, removeFolderStores, removeUnapprovedStores, runRestore } from "../acp/checkpoints";
+import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, isWorktreeGone, runRestore } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, Answered, AppliedCall, StartHandoff } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
@@ -47,7 +47,9 @@ import type { AgentQuotas } from "../acp/quota";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
+import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart } from "../acp/requested-start";
+import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { shellPolicyChange } from "../acp/shell-policy";
@@ -76,6 +78,7 @@ import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
 import { reportLoadFailure } from "../load-failure";
 import type { LocalFolders } from "../open-folder";
+import { revealFolder } from "../open-targets";
 import type { SimulatorPanel } from "../simulator";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
@@ -199,6 +202,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         sweep?: WorktreeSweep;
         transport?: HostTransport;
     } = {};
+    /** The pairing and the servers the account removed on the web (`endRemovedPairing`, `ServerAgents`): no agent starts there while they stand here. */
+    const removed = new RemovedDevices(path.join(app.getPath("userData"), "acp-removed-devices.json"), (message) => console.error(message));
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
     const gatewayUrl = gatewayOrigin();
 
@@ -506,6 +511,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return true;
     };
 
+    /** Whether the account removed the pairing that stands now. */
+    const isPairingRemoved = (): boolean => removed.has(requireTransport().status().deviceId ?? "");
+
+    /** An unpair or another pairing is the person's own answer to a removal, and so is a server they removed here. */
+    const forgetUnpairedRemovals = (): void => {
+        const { deviceId } = requireTransport().status();
+
+        removed.retain([...deviceId ? [deviceId] : [], ...requireTransport().settingsGet().hosts.map((host) => host.deviceId)]);
+    };
+
     const onEvent = (event: CoreEvent): void => {
         switch (event.type) {
             case "acpPermission": {
@@ -534,6 +549,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // A review waiting for ticks ends with the switch or the pairing it was opened under.
                 mcpImports.settingsChanged();
                 endAgentsOfOldPairing();
+                forgetUnpairedRemovals();
 
                 for (const site of sites) {
                     send(site, DEVICE_CHANNEL.changed);
@@ -571,6 +587,38 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /**
+     * The account removed this computer, which the backend proved (`HostPoster`): every coding agent of the pairing ends, with what it runs, and so do the
+     * clones, the commits, the shell jobs and a sign-in another device started. Nothing of the person's is deleted and the pairing stays until they unpair
+     * here: a removal from afar must not clear this computer. Servers are removed with it on the web: none starts an agent from now on, and the poster of one
+     * that runs some learns it by itself.
+     */
+    const endRemovedPairing = async (): Promise<void> => {
+        cloneRuns.abortAll();
+        state.signIn?.cancelRemote();
+        send(state.local?.webContents, LOCAL_EVENT.changed);
+
+        const ended = await Promise.allSettled([state.acp?.closeAll(), requireCore().stopShellJobs()]);
+
+        for (const result of ended) {
+            if (result.status === "rejected") {
+                console.error(`[acp-host] not everything of a removed pairing could be stopped: ${(result.reason as Error).message}`);
+            }
+        }
+    };
+
+    /** The settings as the window shows them, with what only this process knows: which pairings the account has removed. */
+    const settingsView = (): SettingsView => {
+        const view = requireTransport().settingsGet();
+        const isRemoved = isPairingRemoved();
+
+        return {
+            ...view,
+            hosts: view.hosts.map((host) => isRemoved || removed.has(host.deviceId) ? { ...host, isRemoved: true } : host),
+            ...isRemoved && { isRemoved: true },
+        };
+    };
+
     /** Saves what the agents do on the backend, from here and not from the page. Without a pairing it posts nothing. */
     const requireHost = (core: DeviceCore): HostPoster => {
         state.host ??= new HostPoster({
@@ -595,6 +643,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     }
                 },
                 sign: (payload) => core.signUpload(payload),
+            },
+            removal: {
+                holds: (deviceId, payload, signature) => core.removalNoticeHolds(deviceId, payload, signature),
+                onRemoved: () => {
+                    void endRemovedPairing();
+                },
+                removed,
             },
             sessionOver: async (sessionId) => await state.acp?.closeIdle(sessionId),
             sign: (payload) => core.signTurn(payload),
@@ -754,6 +809,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             dataDirectory: app.getPath("userData"),
             enabled: (folderId) => view().folderFeatures?.[folderId]?.checkpoints === true,
             hold: (root) => state.acp?.holdHooks(root) ?? (() => {}),
+            isGone: async (root) => await isWorktreeGone(view(), root),
+            // As `beginRun` judges a commit.
+            isWithdrawn: () => unpairing || isPairingRemoved(),
             locks: worktreeLocks,
             log: (line) => console.error(line),
             onOverBudget: switchCheckpointsOff,
@@ -804,6 +862,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
+            isRemoved: isPairingRemoved,
             links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
@@ -854,6 +913,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             contextAllowed: () => contextAllowed(undefined),
             finished: async (callId, strict) => await state.commands?.finished(callId, strict),
             guidanceEpoch: () => core.guidanceEpoch(undefined),
+            isLost: (sessionId) => requireHost(core).isLost(sessionId),
             log: (message) => console.error(message),
             observer: requireHost(core),
             send: (sessionId, text, turnId, context) => {
@@ -879,12 +939,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             gate: coreGate(core),
             ...gatewayUrl !== undefined && { gatewayUrl },
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
+            isComputerRemoved: isPairingRemoved,
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
             onQuota: (source, pools) => options.quotas?.note(source, pools),
+            onRemoved: () => send(state.local?.webContents, LOCAL_EVENT.changed),
             onSavedSession: (deviceId, nativeSessionId) => requireSavedSessions().record(deviceId, nativeSessionId),
             questions: coreQuestionGate(core),
             remote: state.remote,
+            removed,
             servers: () =>
                 (JSON.parse(core.settingsGet()) as SettingsView).hosts.map((host) => {
                     return { acpAgents: host.acpAgents, acpConsents: host.acpConsents, deviceId: host.deviceId, name: host.name };
@@ -930,7 +993,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const startRequestedSession = async (
         command: Extract<AcpCommand, { kind: "start" }>,
         call: AppliedCall,
-        server?: { acp: AcpManager; early: EarlySends },
+        server?: ServerRuntime,
     ): Promise<void> => {
         await runRequestedStart(command, {
             agentSignedOut: (sessionId) => {
@@ -957,6 +1020,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             guidanceMayBeHeld: contextAllowed(call.deviceId),
             log: (message, error) => console.error(message, (error as Error).message),
             manager: () => server?.acp ?? requireAcp(),
+            poster: () => server?.poster ?? requireHost(requireCore()),
             projectUntrusted: ({ agentLabel, folderLabel, sessionId }) => {
                 announceUntrustedProject(agentLabel, folderLabel);
 
@@ -995,6 +1059,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             deviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId ?? undefined,
             endpoint: new URL("hosts/worktree-state", backendOrigin()),
             fetch: options.fetch,
+            forgetCheckpoints: async ({ folderId, id }) => {
+                await requireCheckpoints().forget({ folderId, worktreeId: id });
+            },
             inUse: worktreeInUse,
             keeps: new WorktreeKeeps(keepsFile, (message) => console.error(message)),
             locks: worktreeLocks,
@@ -1026,11 +1093,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         sweep.runQuietly().catch(() => {});
     };
 
-    // A clone or a commit that reaches here while an unpair is under way began after its sweep of the running ones: it is stopped at once.
+    // A clone, a commit, a move or a handoff that reaches here while an unpair is under way, or once the account removed this computer, began after the sweep
+    // of the running ones (it may have waited for its folder's lock): it is stopped at once.
     const beginRun = (callId: string, folderPath?: string): AbortSignal => {
         const signal = cloneRuns.begin(callId, folderPath);
 
-        if (unpairing) {
+        if (unpairing || isPairingRemoved()) {
             cloneRuns.cancel(callId);
         }
 
@@ -1095,10 +1163,27 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     let checkpointCleanupFailed = false;
 
-    /** Deletes the file checkpoints of every folder that is not in `approved`: an unshared folder, a removed agent, an unpair. */
+    const approvedFolders = (view: Pick<AcpView, "consents">): Set<string> => new Set(view.consents.map((consent) => consent.folderId));
+
+    /** The folders that an agent is approved for or that have a registered worktree: a folder an agent's update took the approval of is still one. */
+    const foldersInUse = (view: Pick<AcpView, "consents" | "worktrees">): Set<string> => new Set([...approvedFolders(view), ...(view.worktrees ?? []).map((worktree) => worktree.folderId)]);
+
+    /** Deletes the file checkpoints of every folder that is not in `approved`: a removed agent, an unpair. */
     const dropCheckpointStores = async (approved: ReadonlySet<string>): Promise<void> => {
         try {
-            await removeUnapprovedStores(app.getPath("userData"), approved);
+            await requireCheckpoints().removeUnapproved(approved);
+        } catch {
+            checkpointCleanupFailed = true;
+        }
+    };
+
+    /**
+     * Deletes the file checkpoints of the folders that were in use before a change and are not after, and of no other: an update of an agent takes its approvals as well, and a folder
+     * that waits to be approved again must not lose its copies when another one is approved first.
+     */
+    const dropWithdrawnStores = async (before: ReadonlySet<string>, after: ReadonlySet<string>): Promise<void> => {
+        try {
+            await Promise.all([...before].filter((folderId) => !after.has(folderId)).map(async (folderId) => await requireCheckpoints().removeFolder(folderId)));
         } catch {
             checkpointCleanupFailed = true;
         }
@@ -1292,6 +1377,28 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** A `send`: words added to a running turn are acknowledged at once and run apart (`steerInBackground`); any other is sent now or held until its session opens (`acp/early-sends.ts`). */
+    const sendCommand = (command: Extract<AcpCommand, { kind: "send" }>, call: AppliedCall, server: Pick<ServerRuntime, "acp" | "early"> | undefined) => {
+        if (command.steerTurnId !== undefined) {
+            steerInBackground(server?.acp ?? requireAcp(), command.sessionId, command.text, command.steerTurnId);
+
+            return "accepted" as const;
+        }
+
+        return (server?.early ?? requireEarly()).submit(command, call);
+    };
+
+    /** Words added to a running turn (`AcpManager.steerRemote`), run apart from the call: the agent's answer can wait for a tool, and the call's own time is shorter. A failure is only logged. */
+    const steerInBackground = (manager: Pick<AcpManager, "steerRemote">, sessionId: string, text: string, turnId: string): void => {
+        void (async () => {
+            try {
+                await manager.steerRemote(sessionId, text, turnId);
+            } catch (error) {
+                console.error(`a message into a running turn was not sent: ${error instanceof Error ? error.message.slice(0, 200) : "failed"}`);
+            }
+        })();
+    };
+
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): Answered | Promise<Answered | string> | string | typeof HELD => {
         // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in between, or an
@@ -1448,8 +1555,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 return restoreCall(command, call, server !== undefined);
             }
             case "send": {
-                // Sent now, or held until the session opens (`acp/early-sends.ts`).
-                return (server?.early ?? requireEarly()).submit(command, call);
+                return sendCommand(command, call, server);
             }
             case "setConfig": {
                 // The agent's answer is the confirmation; a change it could not make refuses the call with the reason.
@@ -1461,7 +1567,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             }
             case "start": {
                 // The agent takes a while to start. The command is accepted now and stays in the receipt log until the
-                // agent has opened (or failed to); the backend learns the session is open from its own `session_open`.
+                // agent has opened (or failed to); the backend learns the session is open from its own `session_open`. It runs up to its
+                // first wait here: a message replayed after it finds the session starting, not left behind.
                 void startRequestedSession(command, call, server);
 
                 return HELD;
@@ -1492,7 +1599,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /**
      * Commands a previous run left unfinished go first, so a turn they own is not ended as `interrupted`; then a turn it
-     * was cut off in ends as `interrupted`, whether or not an agent is started this time.
+     * was cut off in ends as `interrupted`, whether or not an agent is started this time, and the sessions it left are closed.
      */
     const recoverFromRestart = async (core: DeviceCore): Promise<void> => {
         const host = requireHost(core);
@@ -1519,7 +1626,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         await host.recover(leftovers);
-        // The same for the turns a previous run left on a server, each ended through that server's own poster.
+        // The same for what a previous run left on a server, each ended through that server's own poster.
         await requireServers().recover(await serversRead);
     };
 
@@ -1541,6 +1648,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         } catch (error) {
             console.error(`[neore-desktop] the saved sessions marked for deletion could not be read: ${error instanceof Error ? error.message : String(error)}`);
         }
+
+        // Before the worktrees: it only lists what is there, and works through it by itself.
+        requireCheckpoints().start();
 
         try {
             requireSweep().start();
@@ -1594,6 +1704,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     app.on("will-quit", () => {
         clearInterval(reap);
         state.sweep?.stop();
+        state.checkpoints?.stop();
         // Synchronous: `will-quit` cannot await, and an agent left behind would outlive the app.
         state.acp?.killAll();
         state.servers?.killAll();
@@ -1848,7 +1959,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.hostFilesLast, () => hostFiles.last());
 
     // "Delete checkpoints" of a folder: its stores in the app's data go (the folder itself is not touched). The id is read as an id, never a path.
-    local(LOCAL_CHANNEL.checkpointsDelete, async (folderId) => await removeFolderStores(app.getPath("userData"), readFolderId(folderId)));
+    local(LOCAL_CHANNEL.checkpointsDelete, async (folderId) => await requireCheckpoints().removeFolder(readFolderId(folderId)));
 
     // The restores the app stopped in, by folder id, and the two ways out of one. Both are this window's alone: the page never reaches them. The person
     // is asked in a native dialog with Cancel as the default; what comes back is a fixed sentence with counts (`checkpoint-resume.ts`).
@@ -2031,7 +2142,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.loadWarnings, () => load.current());
 
-    local(LOCAL_CHANNEL.settingsGet, () => requireTransport().settingsGet());
+    local(LOCAL_CHANNEL.settingsGet, () => settingsView());
 
     /**
      * Ends the sessions of Neore's own agent whose launch policy moved with a settings update (`shellPolicyChange`): a running one keeps the policy it
@@ -2182,8 +2293,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                                 // A commit under way in such a worktree stops with them: its later git steps do not start.
                                 stopUnapprovedCommits(covered);
                                 await state.acp?.closeUnapproved(covered);
-                                // Copies kept for a folder that is no longer approved are deleted with it, and an unpair keeps the consents but ends the account's: all of them go.
-                                await dropCheckpointStores(unpair === true ? new Set() : new Set(covered.consents.map((consent) => consent.folderId)));
+
+                                // An unpair keeps the consents but ends the account's: all copies go. A folder's switch withdraws no approval.
+                                if (unpair === true) {
+                                    await dropCheckpointStores(new Set());
+                                }
                             }
 
                             // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that were started
@@ -2195,7 +2309,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // The answer is read again: the one the update returned is from before the cleanup above, which can have taken long
                 // enough for a pairing or another update to change a switch, and the window draws what this says.
-                current = requireTransport().settingsGet();
+                current = settingsView();
 
                 // What the unpair could not clean up: the checkpoint copies, and the saved agent sessions (`finishSavedUnpair`).
                 notes = [takeCheckpointNote(), ...unpair === true ? [await state.panelCleared, ...await finishSavedUnpair(keptOnServers)] : []].filter((note) => note !== undefined);
@@ -2369,6 +2483,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Refused before anything is saved: a sign-out is checking the account on the command or variables it would change.
         state.acp?.refuseUpdateWhileSigningOut(parsed);
 
+        const viewBefore = JSON.parse(requireCore().acpView()) as AcpView;
         const view = JSON.parse(requireCore().acpUpdate(update)) as AcpView;
 
         stopUnapprovedCommits(view);
@@ -2388,7 +2503,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await state.acp?.closeUnapproved(view);
         // The cleanup card lists only worktrees of approved folders: the window reads it again.
         send(state.local?.webContents, LOCAL_EVENT.acp);
-        await dropCheckpointStores(new Set(view.consents.map((consent) => consent.folderId)));
+
+        // A folder that was approved or had a worktree before, and has neither now, loses its copies: a revoke, a removed agent. A folder an agent's
+        // update took the approval of, and that still has worktrees, waits to be approved again (the core keeps them), so its copies stay.
+        await dropWithdrawnStores(foldersInUse(viewBefore), foldersInUse(view));
+
         // The variables for every agent reach a server's agents as well, and the core drops their approvals the same way.
         await state.servers?.reviewApprovals();
         raiseCheckpointCleanupFailure();
@@ -2422,14 +2541,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpUpdate, (update) => updateAndAsk(readAcpUpdate(update)));
 
     // A registered worktree, by the folder's id and its own: the path, the repository and the container are the core's, never the window's.
-    local(LOCAL_CHANNEL.acpWorktreeOpen, (folderId, id) => {
+    local(LOCAL_CHANNEL.acpWorktreeOpen, async (folderId, id) => {
         const worktree = registeredWorktree(JSON.parse(requireCore().acpView()) as AcpView, readFolderId(folderId), readWorktreeId(id));
 
         if (worktree === undefined) {
             throw new Error("That worktree is not registered.");
         }
 
-        shell.showItemInFolder(worktree.path);
+        await revealFolder(worktree.path, (folder) => shell.showItemInFolder(folder));
     });
 
     // Removed through the cleanup's own path: inside the worktree's lock, only while nothing runs there, and the backend is told what became of it.
@@ -2457,7 +2576,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             buttons: ["Cancel", "Commit and remove"],
             cancelId: 0,
             defaultId: 0,
-            detail: "Everything that changed or is new in it, except files the repository ignores, is committed to that branch, and the folder is removed. The repository's own commit hooks run, as for any commit here. Nothing is pushed. If the commit is refused, or a file the repository ignores is left, the folder stays.",
+            detail: "Everything that changed or is new in it, except files the repository ignores, is committed to that branch, and the folder is removed. The repository's own commit hooks run, as for any commit here. Nothing is pushed. If the commit is refused, or a file the repository ignores is left outside installed packages and marked caches, the folder stays.",
             message: `Commit the work in the worktree on branch ${wanted.branch} and remove it?`,
             noLink: true,
             type: "question" as const,

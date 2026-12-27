@@ -12,6 +12,7 @@ import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from ".
 import { resolveActiveMembership } from "../auth/lib/organization-helpers";
 import { resolveUserPlan } from "../auth/lib/plan";
 import { getAuthUserIdentity, getSession } from "../auth/session";
+import { isSuspended } from "../organization-security/suspension";
 import type { SessionUser } from "./auth-types";
 import isBetterAuthUser from "./auth-types";
 
@@ -26,13 +27,8 @@ export const checkUserBanStatus = (
         banReason?: string | null;
     } | null,
 ): { expiresAt?: number; isBanned: boolean; reason?: string } | null => {
-    if (!userDocument?.banned) {
+    if (!userDocument || !isSuspended(userDocument, Date.now())) {
         return null;
-    }
-
-    // Check if ban has expired
-    if (userDocument.banExpires && userDocument.banExpires < Date.now()) {
-        return null; // Ban has expired
     }
 
     return {

@@ -5,10 +5,11 @@
  * The message is the only record of the comments, and a person could have typed text of the same shape. So a parse counts only when
  * writing its comments again gives the message itself, to the character; anything else is an ordinary message.
  */
-import type { DiffComment, DiffFile, DiffLineRange, DiffSide } from "./diff-comments";
+import type { DiffComment, DiffFile, DiffLineRange } from "./diff-comments";
 import { composeDiffComments, parsePatchFiles, rangeOf, TRUNCATION_NOTE } from "./diff-comments";
+import type { DiffSide } from "./pull-request-diff";
 
-type SentComment = Omit<DiffComment, "id" | "messageId">;
+export type SentComment = Omit<DiffComment, "id" | "messageId">;
 
 const INTRO = /^I reviewed the changes you made and have (\d+) comments? on the diff\. Please address (?:it|each one)\.$/u;
 const HEADING = /^Comment (\d+) on (.+):$/u;
