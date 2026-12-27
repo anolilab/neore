@@ -791,6 +791,8 @@ export const getStreamText = internalQuery
             ),
             /** A coding agent's turn only (`acp/`). */
             hostState: v.optional(v.union(v.literal("accepted"), v.literal("received"), v.literal("running"), v.literal("ended"))),
+            /** Where in `text` the person added words to a running coding-agent turn (`steer` events): drawn as dividers (`acp/lib/host-steers.ts`). */
+            hostSteers: v.optional(v.array(v.object({ at: v.number(), words: v.string().max(MAX_REPLY_STEER_CHARS) }))),
             messageId: v.optional(v.string()),
             reasoning: v.string(), // Concatenated reasoning from all chunks
             /** Group chat: who is speaking. `text`/`reasoning` then cover only their reply. */
@@ -810,8 +812,6 @@ export const getStreamText = internalQuery
                 }),
             ),
             text: v.string(),
-            /** Where in `text` the person added words to a running coding-agent turn (`steer` events): drawn as dividers (`acp/lib/host-steers.ts`). */
-            hostSteers: v.optional(v.array(v.object({ at: v.number(), words: v.string().max(MAX_REPLY_STEER_CHARS) }))),
             threadId: v.optional(v.string()),
             /** The MCP tool calls running now, each with its latest report (`chat/lib/mcp-progress.ts`); absent when none. */
             toolProgress: v.optional(

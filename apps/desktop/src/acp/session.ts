@@ -188,6 +188,7 @@ interface SteerOptions {
     expectTurnId?: string;
     /** Answer `handed_back` for words that cannot be taken, instead of sending them as a prompt: the caller sends them. */
     handBack?: boolean;
+
     /**
      * The signed call that carried the words asked for the report (protocol 16): the words the agent takes are told to the backend as a `steer` event of the turn
      * (it draws them as a divider and records on the call that they were applied), and are not written into the turn's text.
@@ -1223,7 +1224,7 @@ export class AgentSession {
         const verdict = isRecord(answer) && answer.steerId === steerId ? answer.applied : undefined;
 
         if (verdict === true) {
-            if (options.report !== undefined && turn !== undefined && this.current === turn) {
+            if (turn !== undefined && this.current === turn && options.report !== undefined) {
                 // Where the agent took them, as an event of the turn: never the agent's own text, so nothing the person typed can pass for what the agent said.
                 this.reportSteered(turn, options.report.callId, words);
             } else {
@@ -2575,6 +2576,7 @@ export class AgentSession {
         }
 
         give(scrubbed.slice(cut, end));
+        // eslint-disable-next-line no-param-reassign -- the span is the caller's running cursor, moved here as in the writes above
         span.sent = Math.max(span.sent, end);
     }
 

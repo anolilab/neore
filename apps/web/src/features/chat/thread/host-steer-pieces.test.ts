@@ -26,8 +26,11 @@ describe("a reply the person added words to", () => {
     });
 
     it("puts words taken before any text first, and past the text at its end", () => {
-        expect(textOf(piecesOf(reply([{ text: "abc", type: "text" }], [{ at: 0, words: "first" }])))).toEqual(["[first]", "abc"]);
-        expect(textOf(piecesOf(reply([{ text: "abc", type: "text" }], [{ at: 99, words: "last" }])))).toEqual(["abc", "[last]"]);
+        const first = piecesOf(reply([{ text: "abc", type: "text" }], [{ at: 0, words: "first" }]));
+        const last = piecesOf(reply([{ text: "abc", type: "text" }], [{ at: 99, words: "last" }]));
+
+        expect(textOf(first)).toEqual(["[first]", "abc"]);
+        expect(textOf(last)).toEqual(["abc", "[last]"]);
     });
 
     it("is drawn the ordinary way when it has none", () => {
@@ -36,20 +39,19 @@ describe("a reply the person added words to", () => {
     });
 
     it("keeps the words of a reply that wrote no text, after what it did write", () => {
-        expect(textOf(piecesOf(reply([{ type: "file" }], [{ at: 0, words: "x" }])))).toEqual(["<file>", "[x]"]);
-        expect(
-            textOf(
-                piecesOf(
-                    reply(
-                        [],
-                        [
-                            { at: 0, words: "x" },
-                            { at: 0, words: "y" },
-                        ],
-                    ),
-                ),
+        const withFile = piecesOf(reply([{ type: "file" }], [{ at: 0, words: "x" }]));
+        const withNothing = piecesOf(
+            reply(
+                [],
+                [
+                    { at: 0, words: "x" },
+                    { at: 0, words: "y" },
+                ],
             ),
-        ).toEqual(["", "[x]", "[y]"]);
+        );
+
+        expect(textOf(withFile)).toEqual(["<file>", "[x]"]);
+        expect(textOf(withNothing)).toEqual(["", "[x]", "[y]"]);
     });
 
     it("lets only the last piece of a reply still being written stream", () => {

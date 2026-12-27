@@ -180,7 +180,8 @@ export const addSteerPlace = (steers: SavedHostSteer[], at: number, words: strin
 
 /** Keeps the place the person's words were taken at, in the text so far. */
 export const addSteerToTranscript = (transcript: HostTranscript, words: string): void => {
-    addSteerPlace((transcript.steers ??= []), transcript.text.length, words);
+    transcript.steers ??= [];
+    addSteerPlace(transcript.steers, transcript.text.length, words);
 };
 
 /** Adds one chunk's text to the transcript, cut at the reply cap; only the part that still fits is joined on. */
@@ -317,7 +318,9 @@ export const buildHostReply = (input: {
     let shownText = "";
     let from = 0;
 
-    for (const steer of input.transcript.steers ?? []) {
+    const steers = input.transcript.steers ?? [];
+
+    for (const steer of steers) {
         const to = Math.min(Math.max(steer.at, from), text.length);
 
         // Cut at a place that came from the length of the text so far, never at a point inside a character the agent wrote.

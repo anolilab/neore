@@ -768,10 +768,8 @@ const applyTurnPost = async (
 
         if (event.kind === "checkpoint") {
             await recordCheckpointEvent(ctx, { event, messageId: stream.messageId, session, turnId }, now);
-        }
-
-        // The words the agent took: recorded on their call, which the sender reads (`getHostSteerDelivery`). Once, since each event of a post is applied once.
-        if (event.kind === "steer") {
+        } else if (event.kind === "steer") {
+            // The words the agent took: recorded on their call, which the sender reads (`getHostSteerDelivery`). Once, since each event of a post is applied once.
             await recordSteerOutcome(ctx, device, { callId: event.callId, outcome: "applied" }, threadId);
         }
 

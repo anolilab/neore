@@ -28,7 +28,7 @@ export const readHostSteers = (providerMetadata: unknown): SavedHostSteer[] | un
     const steers = stored.flatMap((entry: unknown) => {
         const { at, words } = (entry ?? {}) as { at?: unknown; words?: unknown };
 
-        return typeof at === "number" && Number.isInteger(at) && at >= 0 && typeof words === "string" ? [{ at, words }] : [];
+        return typeof at === "number" && Number.isSafeInteger(at) && at >= 0 && typeof words === "string" ? [{ at, words }] : [];
     });
 
     return steers.length > 0 ? steers.slice(0, MAX_REPLY_STEERS + 1) : undefined;

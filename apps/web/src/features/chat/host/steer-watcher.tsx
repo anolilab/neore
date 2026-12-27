@@ -38,13 +38,27 @@ export const SteerWatcher: FC<{ isTurnRunning: boolean; onVerdict: (verdict: Ste
     useEffect(() => {
         const settled = settleDelivery(delivery, steer, Date.now(), { endedAt: endedAt.current, isRunning: isTurnRunning });
 
-        if (settled.kind === "verdict") {
-            onVerdict(settled.verdict);
-            dropSteer(threadId, id);
-        } else if (settled.kind === "give_back") {
-            returnSteer(threadId, id);
-        } else if (settled.kind === "drop") {
-            dropSteer(threadId, id);
+        switch (settled.kind) {
+            case "drop": {
+                dropSteer(threadId, id);
+
+                break;
+            }
+            case "give_back": {
+                returnSteer(threadId, id);
+
+                break;
+            }
+            case "verdict": {
+                onVerdict(settled.verdict);
+                dropSteer(threadId, id);
+
+                break;
+            }
+            default: {
+                // Still waiting: the next answer is looked at again.
+                break;
+            }
         }
         // The read is repeated while the call is watched, so the clock above is looked at again with each answer.
     }, [dataUpdatedAt, delivery, id, isTurnRunning, onVerdict, steer, threadId]);

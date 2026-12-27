@@ -1093,6 +1093,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         const words = held ?? composed;
         const typed = held ?? text;
         const sentQuotes = held === undefined ? quotes.map((quote) => quote.id) : [];
+
         // The words are in flight, not a draft: a box that goes meanwhile must not keep them, or they would be added again when the chat is back.
         directSend.current = { draft: typed, quotes: sentQuotes };
         keepDraftNow();

@@ -228,17 +228,16 @@ const MessageContent: FC<MessageContentProps> = memo(({ className, isStreaming, 
                         ) : (
                             pieces.map((piece, index) =>
                                 piece.kind === "steer" ? (
-                                    // eslint-disable-next-line react/no-array-index-key -- the pieces of one reply are positions, never reordered
                                     <HostSteerDivider key={`steer-${String(index)}`} words={piece.words} />
                                 ) : (
                                     <MessageContentUI
                                         citationLabel={citationLabel}
                                         className={className}
                                         components={components}
-                                        // eslint-disable-next-line react/no-array-index-key -- the pieces of one reply are positions, never reordered
-                                        key={`message-${String(index)}`}
+
                                         // Only the last piece can still be written to.
                                         isStreaming={isStreaming === true && index === pieces.length - 1}
+                                        key={`message-${String(index)}`}
                                         message={piece.message as unknown as ChatMessage}
                                     />
                                 ),

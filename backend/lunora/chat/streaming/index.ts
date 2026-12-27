@@ -102,9 +102,9 @@ const vStreamBody = v.object({
     ),
     /** A coding agent's turn only (`acp/`): "Sending" until `received`, "Working" from `running`. */
     hostState: v.optional(vHostState),
-    reasoning: v.string(),
     /** Where in `text` the person added words to a running coding-agent turn (`acp/lib/host-steers.ts`): drawn as dividers. */
     hostSteers: v.optional(v.array(v.object({ at: v.number(), words: v.string().max(MAX_REPLY_STEER_CHARS) }))),
+    reasoning: v.string(),
     /** Group chat: the participant speaking; `text`/`reasoning` are theirs only. */
     speaker: v.optional(v.object({ name: v.string(), skillId: v.string() })),
     // The canonical union, not a copy of it — an inline duplicate here could

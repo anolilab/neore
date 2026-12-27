@@ -19,7 +19,12 @@ export const piecesOf = (message: UIMessage): Piece[] | undefined => {
     const at = parts.findIndex((part) => part.type === "text");
 
     if (at === -1) {
-        return [{ kind: "message", message }, ...hostSteers.map((steer): Piece => ({ kind: "steer", words: steer.words }))];
+        return [
+            { kind: "message", message },
+            ...hostSteers.map((steer): Piece => {
+                return { kind: "steer", words: steer.words };
+            }),
+        ];
     }
 
     const text = parts[at] as Extract<UIMessage["parts"][number], { type: "text" }>;

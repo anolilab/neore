@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 
 import { turnsOfRow } from "./handoff-source";
 
-const reply = (text: string, hostSteers?: { at: number; words: string }[]) => {
-    return {
+const reply = (text: string, hostSteers?: { at: number; words: string }[]) =>
+    ({
         message: { content: [{ text, type: "text" }], role: "assistant" },
         providerMetadata: { neore: { ...(hostSteers && { hostSteers }) } },
-    } as never;
-};
+    }) as never;
 
 describe("the turns of a coding agent's reply", () => {
     it("are one assistant turn when nobody added words to it", () => {

@@ -28,10 +28,10 @@ const frameFor = async (agent: MemoryAgent, method: string, nth = 1): Promise<Re
 
 interface Opening {
     firstParty?: boolean;
-    /** A value the session masks in the reply as it streams (`process.scrub`, `secretLength`). */
-    mask?: string;
     folderIsRemote?: boolean;
     heldForMove?: () => boolean;
+    /** A value the session masks in the reply as it streams (`process.scrub`, `secretLength`). */
+    mask?: string;
     meta?: Record<string, unknown>;
 }
 
@@ -483,7 +483,9 @@ describe("words the backend names a turn for", () => {
         await expect(steering).resolves.toEqual({ status: "applied" });
 
         say(`${SECRET.slice(6)} and then the rest`);
-        agent.say({ id: (await frameFor(agent, "session/prompt")).id, result: { stopReason: "end_turn" } });
+        const prompt = await frameFor(agent, "session/prompt");
+
+        agent.say({ id: prompt.id, result: { stopReason: "end_turn" } });
         await expect.poll(() => session.snapshot().status).toBe("idle");
 
         // The words stand after the value the agent was writing, never inside it, and the text on both sides is whole and masked.

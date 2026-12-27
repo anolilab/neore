@@ -1365,7 +1365,7 @@ export const getHostSteerDelivery = authQuery
         }
 
         // What the computer said became of the words (a steer made at protocol 16 or more reports it): the truth beats the delivery, and is the owner's alone, like this read.
-        if (call.steerOutcome === "applied" || call.steerOutcome === "handed_back" || call.steerOutcome === "dropped") {
+        if (call.steerOutcome !== undefined && call.steerOutcome !== "sent") {
             return call.steerOutcome;
         }
 

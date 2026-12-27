@@ -1275,7 +1275,9 @@ const renderTranscript = (snapshot: SessionSnapshot): void => {
         }
 
         // The person's words that went into the turn from the web or the phone are the agent's own reply's neighbours, not part of it.
-        for (const words of turn.added ?? []) {
+        const addedWords = turn.added ?? [];
+
+        for (const words of addedWords) {
             const label = document.createElement("p");
             const added = document.createElement("pre");
 

@@ -538,7 +538,9 @@ describe("the report of what became of words added to a turn", () => {
 
         await postMore(device, threadId, [
             { callId: call._id, kind: "steer", text: long },
-            ...Array.from({ length: 22 }, (_, index) => ({ callId: call._id, kind: "steer", text: `more ${String(index)}` })),
+            ...Array.from({ length: 22 }, (_, index) => {
+                return { callId: call._id, kind: "steer", text: `more ${String(index)}` };
+            }),
         ]);
 
         const live = await run(async (ctx) => await liveHostStream(ctx, threadId as never));

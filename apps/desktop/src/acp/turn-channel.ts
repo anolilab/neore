@@ -43,11 +43,16 @@ const APART_NAMES: Record<ApartKind, string> = {
 const QUESTION_KINDS = new Set<string>(["question_refused", "question_request", "question_resolved"]);
 
 const apartOf = (event: HostEvent): ApartKind | undefined => {
-    if (event.kind === "checkpoint" || event.kind === "linked_server" || event.kind === "steer") {
-        return event.kind;
+    switch (event.kind) {
+        case "checkpoint":
+        case "linked_server":
+        case "steer": {
+            return event.kind;
+        }
+        default: {
+            return QUESTION_KINDS.has(event.kind) ? "question" : undefined;
+        }
     }
-
-    return QUESTION_KINDS.has(event.kind) ? "question" : undefined;
 };
 
 const jsonLength = (event: HostEvent): number => JSON.stringify(event).length;
