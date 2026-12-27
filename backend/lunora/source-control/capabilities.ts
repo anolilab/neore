@@ -77,6 +77,8 @@ export type HostCapabilityGroups = {
         /** Rewrites the user's own comments. */
         editComments?: Capability;
         lineComments?: Capability;
+        /** Takes a line comment on several lines: of one side, and shown together in one hunk. */
+        rangeComments?: Capability;
         /** Reads the reviewers' verdicts and the review threads, whether or not the user can answer them here. */
         read?: Capability;
         replies?: Capability;

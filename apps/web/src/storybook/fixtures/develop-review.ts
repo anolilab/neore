@@ -37,6 +37,7 @@ const HOST = {
                 batchedSubmit: supported,
                 editComments: supported,
                 lineComments: supported,
+                rangeComments: supported,
                 read: supported,
                 replies: supported,
                 resolveThreads: supported,

@@ -25,6 +25,7 @@ import {
     MERGE_STACKED,
     RICH_PULL,
     SEVERAL_HOSTS,
+    THREADS,
 } from "@/storybook/fixtures/develop-review";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
@@ -344,6 +345,38 @@ export const FilesComposer: Story = {
         await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
         await userEvent.click(await canvas.findByRole("button", { name: "Comment on line 18" }, PAGE_WAIT));
         await expect(await canvas.findByRole("textbox", { name: "Comment on line 18" })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** A pending comment and a conversation on several lines, each with its lines named and marked, and a new one with the keyboard alone. */
+export const FilesRangeComment: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    parameters: {
+        msw: {
+            handlers: handlers({
+                draft: {
+                    ...DRAFT,
+                    comments: DRAFT.comments.map((comment) => {
+                        return { ...comment, startLine: 23 };
+                    }),
+                },
+                threads: THREADS.map((thread) => (thread.isOutdated ? thread : { ...thread, startLine: 20 })),
+            }),
+        },
+    },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
+        await expect(await canvas.findByText("New file, lines 20 to 22", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByText("New file, lines 23 to 25", undefined, PAGE_WAIT)).toBeVisible();
+
+        const first = await canvas.findByRole("button", { name: "Comment on line 17" }, PAGE_WAIT);
+
+        first.focus();
+        await userEvent.keyboard("{Shift>}{ArrowDown}{ArrowDown}{/Shift}{Enter}");
+        await expect(await canvas.findByRole("textbox", { name: /^Comment on lines 17 to/ })).toHaveFocus();
+        await userEvent.click(canvas.getByRole("button", { name: "Change the lines" }));
+        await expect(await canvas.findByText("Now press the comment button of the line at the other end.")).toBeVisible();
         await showTabs(canvas);
     },
 };

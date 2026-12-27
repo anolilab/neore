@@ -144,6 +144,20 @@ describe("review threads", () => {
         };
     };
 
+    it.each([
+        ["LEFT", 9],
+        [null, 9],
+        ["RIGHT", null],
+    ])("reads the first line of a range only from the side the thread is on (starts on %s)", async (startDiffSide, startLine) => {
+        const nodes = [threadNode({ startDiffSide, startLine: 9 })];
+        const { request } = host(() => {
+            return { data: { repository: { pullRequest: { reviewThreads: { nodes, pageInfo: { endCursor: null, hasNextPage: false } } } } } };
+        });
+        const { items } = await githubDriver.listThreads(request, REF, null);
+
+        expect(items).toMatchObject([{ line: 12, side: "old", startLine }]);
+    });
+
     it("keeps a comment's page only when it is on the host's own web origin", async () => {
         const onSite = "https://github.com/acme/app/pull/7#discussion_r1001";
         const { request } = host(() => {

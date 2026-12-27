@@ -388,6 +388,13 @@ describe("threads", () => {
         return await driver.listThreads(request, REF, null);
     };
 
+    it("reads a range that starts on a removed line and ends on an added one as its last line, the only one the side is right for", async () => {
+        const position = { ...note().position, line_range: { end: { new_line: 14 }, start: { new_line: null, old_line: 10 } } };
+        const { items } = await threadsOf([{ id: "abc", notes: [note({ position })] }]);
+
+        expect(items).toMatchObject([{ line: 14, side: "new", startLine: null }]);
+    });
+
     it("reads a thread on a range, with the notes a person wrote", async () => {
         const position = { ...note().position, line_range: { end: { new_line: 14 }, start: { new_line: 10 } } };
         const { items } = await threadsOf([{ id: "abc", notes: [note({ position }), note({ id: 1129, system: true }), note({ id: 1130, position: null })] }]);
