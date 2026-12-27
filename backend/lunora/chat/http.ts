@@ -11,6 +11,7 @@ import { isHostRunThread } from "../acp/lib/host-thread";
 import { getFile } from "../agent/client";
 import { ATTACH_WINDOW_EXPIRED_MESSAGE, attachCountWithinCap, attachWindowOpen, isAttachWindowExpired, MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
+import { signInMarks } from "./lib/sign-in-marks";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { MAX_CHAT_SEND_BODY_BYTES } from "./lib/body-limits";
@@ -2275,30 +2276,6 @@ const runChatStartOnShard = async (
  * `/chat/edit`. The attach's claim is taken after the thread's gate, inside `editMessageAttached`, and released here once the
  * edit has answered, so the claim covers the file reads and the save.
  */
-/**
- * The not-typed marks (`lib/not-typed-text.ts`) of what a request's sign-in writes as `userId`: `impersonated` for an
- * admin acting as them or a sign-in that cannot be confirmed as theirs (no session, or one gone), `extension` for a
- * browser extension's grant or a grant whose app cannot be told (`auth/lib/sign-in-standing.ts`). Only ever restricts.
- */
-const signInMarks = async (context: HttpActionCtx, userId: string): Promise<NotTypedMarks> => {
-    // Never throws: a failed read is a sign-in that cannot be confirmed.
-    const identity = await context.auth.getIdentity().catch(() => null);
-    const signIn = requestSignIn(identity);
-
-    if (signIn === undefined) {
-        return { impersonated: true };
-    }
-
-    const placed = await context
-        .runQuery(internal.auth.session_organization.getSessionOrganizationForCap, { sessionId: signIn, userId, viaGrant: requestSignInIsGrant(identity) })
-        .catch(() => null);
-
-    if (placed === null || placed.impersonating === true) {
-        return { impersonated: true };
-    }
-
-    return placed.extension === true ? { draft: "extension" } : {};
-};
 
 export const editMessageHttpAction = async (context: HttpActionCtx, request: Request) => {
     const holder: { attach?: FileAttach; refundCharge?: () => Promise<void>; threadAttach?: ThreadAttach } = {};

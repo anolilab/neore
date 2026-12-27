@@ -3,6 +3,7 @@ import { getUser } from "../auth/lib/better-auth-queries";
 import { isHostRunThread, refuseHostThread } from "../acp/lib/host-thread";
 import { markOthersWords, stampWordsMark, wordsMarkStamp } from "../agent/others-words";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
+import { signInMarks } from "./lib/sign-in-marks";
 import { rowsAfterContextReset } from "../agent/context-reset";
 import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
 import { withoutSwitchIds } from "../agent/agent-switch-logic";
@@ -90,7 +91,7 @@ import { capSearchTerms, hasCjkPair, matchesPhrases, matchesQueryTerms, phraseTe
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
 import { gateOutcomeOf, lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
 import { type TypedPromptRow, vMessageDoc, vThreadDoc, vThreadDocFields as vThreadDocumentFields } from "../agent/validators";
-import { type DraftFrom, draftFromOfMarks, notTypedMarksOfMessage } from "../lib/not-typed-text";
+import { type DraftFrom, draftFromOfMarks, hasNotTypedMarks, notTypedMarksOfMessage } from "../lib/not-typed-text";
 import { vDraftFrom, vNotTypedMarks } from "../lib/not-typed-text-validator";
 import { paginatedOf } from "../lib/output-validators";
 import { getAuthUserIdentity } from "../auth";
@@ -1503,7 +1504,7 @@ export const updateThreadModel = internalMutation
     .input({
         autoModel: v.optional(v.boolean()),
         customSystemPrompt: v.optional(v.string()),
-        /** The caller is an admin acting as the owner: a system prompt it writes is not the owner's words (`agent/others-words.ts`). */
+        /** The caller's sign-in is not the owner's own (`signInMarks`): a system prompt it writes is not the owner's words (`agent/others-words.ts`). */
         customSystemPromptNotOwn: v.optional(v.boolean()),
         dictationLanguage: v.optional(v.string()),
         enabledFeatures: v.optional(v.array(v.string())),
@@ -1693,7 +1694,9 @@ export const updateThread = authAction
                 await context.runMutation(internal.chat.functions.updateThreadModel, {
                     autoModel: autoModelForWrite,
                     customSystemPrompt,
-                    ...(impersonatedBy && { customSystemPromptNotOwn: true }),
+                    // A system prompt from an admin acting as the owner, a browser extension's grant or a sign-in that cannot be confirmed is not
+                    // the owner's words; read only when one is written, as `/chat/start` reads it (`signInMarks`).
+                    ...(customSystemPrompt !== undefined && hasNotTypedMarks(await signInMarks(context, userId)) && { customSystemPromptNotOwn: true }),
                     enabledFeatures,
                     model: effectiveModel,
                     order,
