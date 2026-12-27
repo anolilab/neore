@@ -33,3 +33,6 @@ export const linesOfRow = (row: DiffRow): number[] => {
     // An unchanged line is one line, though it is drawn on both sides.
     return (row.old === row.new ? [row.new] : [row.old, row.new]).filter((at) => at !== null);
 };
+
+/** Names a row by its lines, so it stays the same row when others come in above it. */
+export const diffRowKey = (row: DiffRow): string => (row.kind === "pair" ? `${String(row.old)}:${String(row.new)}` : String(row.at));

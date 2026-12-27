@@ -365,7 +365,11 @@ const DiffLineRow = memo(
                 )}
                 {key !== null && target !== null && (threads !== undefined || drafts !== undefined || composing !== undefined) && (
                     // As wide as the panel, not as the longest line, and in view when the lines are scrolled.
-                    <div className="sticky left-0 w-[100cqw]" data-diff-cards="" {...(isPlaceSaid && { "aria-labelledby": placeId, role: "group" })}>
+                    <div
+                        className="sticky left-0 w-[100cqw]"
+                        data-diff-cards=""
+                        {...(side !== undefined && { ...(isPlaceSaid ? { "aria-labelledby": placeId } : { "aria-label": placeOf(target) }), role: "group" })}
+                    >
                         {isPlaceSaid && (
                             <p className="text-muted-foreground px-4 pt-2 font-sans" id={placeId}>
                                 {placeOf(target)}

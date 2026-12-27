@@ -1,4 +1,5 @@
 import type { DiffRow } from "@neore/client-runtime";
+import { diffRowKey } from "@neore/client-runtime";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
@@ -21,7 +22,7 @@ interface DrawRowsOptions {
  * the new side. What hangs off a line (`data-diff-cards`) stands under its row, across both.
  */
 export const drawRows = ({ as: Cell, copy, line, rows }: DrawRowsOptions): ReactNode[] =>
-    rows.map((row, position) => {
+    rows.map((row) => {
         if (row.kind !== "pair") {
             return line(row.at);
         }
@@ -32,8 +33,7 @@ export const drawRows = ({ as: Cell, copy, line, rows }: DrawRowsOptions): React
         return (
             <Cell
                 className="*:data-[side=new]:border-border/50 grid grid-cols-2 *:min-w-0 *:data-diff-cards:order-1 *:data-diff-cards:col-span-2 *:data-[side=new]:border-s"
-                // eslint-disable-next-line react-x/no-array-index-key -- the patch is static text: a row is its place in it
-                key={position}
+                key={diffRowKey(row)}
                 role="presentation"
             >
                 {old || empty("old")}

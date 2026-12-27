@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { diffRows, linesOfRow } from "./diff-rows";
+import { diffRowKey, diffRows, linesOfRow } from "./diff-rows";
 import { classifyPatch } from "./patch-lines";
 import { numberDiffLines, pairDiffLines, pairPatchLines } from "./pull-request-diff";
 
@@ -52,5 +52,11 @@ describe("diffRows", () => {
         const held = diffRows(lines, pairs).flatMap((row) => linesOfRow(row));
 
         expect(held.toSorted((a, b) => a - b)).toEqual(lines.map((_, at) => at));
+    });
+
+    it("names each row differently, whichever side its line is on", () => {
+        const keys = [...diffRows(lines, pairDiffLines(lines)), { kind: "pair", new: 2, old: null } as const].map((row) => diffRowKey(row));
+
+        expect(keys).toEqual(["0", "1:1", "2:4", "3:5", "6", "7:7", "null:2"]);
     });
 });

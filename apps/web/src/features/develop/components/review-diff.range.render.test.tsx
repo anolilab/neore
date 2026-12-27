@@ -316,6 +316,7 @@ describe("a comment on several lines", () => {
         await user.click(buttonOf("+new eleven"));
         await user.keyboard("{/Shift}");
         expect(screen.getAllByText(NEW_FILE).map((place) => place.textContent)).toEqual(["New file, lines 11 to 13"]);
+        expect(screen.getByRole("group", { name: "New file, line 13" })).toBeTruthy();
     });
 
     it("names the lines of a pending comment and of a conversation, and marks them on their own side only", () => {
@@ -340,7 +341,7 @@ describe("a comment on several lines", () => {
             }),
         );
 
-        expect(screen.getByText("New file, lines 12 to 13")).toBeTruthy();
+        expect(screen.getAllByText(NEW_FILE).map((place) => place.textContent)).toEqual(["New file, lines 12 to 13"]);
         expect(screen.getByText("Old file, lines 10 to 12")).toBeTruthy();
 
         const barred = (text: string) => rowsOf(text).map((row) => [row.dataset.side, row.classList.contains("before:border-primary/50")]);
