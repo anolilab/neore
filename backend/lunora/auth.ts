@@ -48,18 +48,12 @@ import { refuseSessionWhileDeleting } from "./auth/deletion-sign-in-guard";
 import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
 import { withoutBearerDestinations } from "./auth/bearer-destination";
 import { RETURN_TO_HEADER, withVerificationReturn } from "./auth/verification-return";
-import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing/gdpr";
+import { deletedOrganizationOf } from "./billing/gdpr";
 import { memberOfChange, queueMemberHostTokenCheck, queueOrganizationHostTokenCheck } from "./acp/gateway-token-eligibility";
-import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
-import { queueOrganizationSharingEventsErase } from "./sharing-history/gdpr";
+import { queueOrganizationSharePrune } from "./agent/org-share-jobs";
 import { queueNotePrune } from "./project-notes/sweep";
-import { queueOrganizationProposalsErase } from "./content-proposals/jobs";
-import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
-import { queueOrganizationTeamsErase } from "./auth/organization-teams-erase";
-import { queueOrganizationAuditErase } from "./organization-security/audit-gdpr";
-import { queueOrganizationSecurityErase } from "./organization-security/erase";
+import { queueOrganizationErasure } from "./auth/organization-erasure";
 import { isSecurityFeatureOn } from "./organization-security/features";
-import { queueOrganizationRepoErase } from "./projects/gdpr";
 import { organizationOfMemberChange, queueSeatSync } from "./billing/seats";
 import { adminEmails } from "./auth/hooks";
 import { inviteOnly } from "@lunora/auth/plugins";
@@ -911,17 +905,7 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                 const organizationId = organizationOfMemberChange(context.path, returned);
 
                 if (deletedOrganizationId) {
-                    await queueOrganizationBillingCancel(deletedOrganizationId, true);
-                    await queueOrganizationPolicyErase(deletedOrganizationId);
-                    await queueOrganizationTeamsErase(deletedOrganizationId);
-                    await queueOrganizationSecurityErase(deletedOrganizationId);
-                    await queueOrganizationAuditErase(deletedOrganizationId);
-                    await queueOrganizationRepoErase(deletedOrganizationId);
-                    await queueOrganizationShareErase(deletedOrganizationId);
-                    await queueOrganizationSharingEventsErase(deletedOrganizationId);
-                    await queueOrganizationHostTokenCheck(deletedOrganizationId);
-                    await queueNotePrune(deletedOrganizationId);
-                    await queueOrganizationProposalsErase(deletedOrganizationId);
+                    await queueOrganizationErasure(deletedOrganizationId);
                 } else if (organizationId) {
                     await queueSeatSync(organizationId);
                     await queueOrganizationSharePrune(organizationId);
