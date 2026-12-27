@@ -256,14 +256,14 @@ describe("a session", () => {
         expect(manager.isWorking()).toBe(false);
 
         // An idle agent holds its memory: a load warning may still name it.
-        const process = { agentName: expect.any(String), pids: [expect.any(Number)], sessionId: id };
+        const listed = { agentName: expect.any(String), pids: [expect.any(Number)], sessionId: id };
 
-        expect(manager.agentProcesses()).toStrictEqual([{ ...process, busy: false }]);
+        expect(manager.agentProcesses()).toStrictEqual([{ ...listed, busy: false }]);
 
         manager.send(id, "hang");
 
         expect(manager.isWorking()).toBe(true);
-        expect(manager.agentProcesses()).toStrictEqual([{ ...process, busy: true }]);
+        expect(manager.agentProcesses()).toStrictEqual([{ ...listed, busy: true }]);
 
         await manager.close(id);
 
