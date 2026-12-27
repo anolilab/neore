@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { HostSendResult } from "./host-send";
-import { createSteerWords, givesBackWords, steerMayBeTaken } from "./steer-words";
+import { appendParagraph, createSteerWords, givesBackWords, prependParagraph, steerMayBeTaken, withoutParagraph, withoutSentPrefix } from "./steer-words";
 
 const make = () => {
     let counter = 0;
@@ -61,15 +61,15 @@ describe("words held beside a draft", () => {
 
         words.requestId("t8", "go left");
 
-        expect(words.heldPrefix("t8", "go left")).toBeUndefined();
-        expect(words.heldPrefix("t8", "go left\n\nmore")).toBe("go left");
-        expect(words.heldPrefix("t8", "go left more")).toBeUndefined();
+        expect(words.heldIn("t8", "go left")).toBeUndefined();
+        expect(words.heldIn("t8", "go left\n\nmore")).toBe("go left");
+        expect(words.heldIn("t8", "go left more")).toBeUndefined();
 
         words.forgetOthers("t8", "go left\n\nmore");
-        expect(words.heldPrefix("t8", "go left\n\nmore")).toBe("go left");
+        expect(words.heldIn("t8", "go left\n\nmore")).toBe("go left");
 
         words.forgetOthers("t8", "go right\n\nmore");
-        expect(words.heldPrefix("t8", "go left\n\nmore")).toBeUndefined();
+        expect(words.heldIn("t8", "go left\n\nmore")).toBeUndefined();
     });
 });
 
@@ -173,5 +173,45 @@ describe("the judgement of a refusal and of the computer's word", () => {
         expect(givesBackWords("unknown")).toBe(false);
         expect(givesBackWords("delivered")).toBe(false);
         expect(givesBackWords(undefined)).toBe(false);
+    });
+});
+
+describe("words held among other paragraphs", () => {
+    it("are found wherever they stand as a paragraph, and an id follows them there", () => {
+        const words = make();
+
+        words.requestId("t3", "A");
+
+        // Given-back words of another add landed ahead of them: A is the second paragraph, not the first.
+        expect(words.heldIn("t3", "C\n\nA")).toBe("A");
+        expect(words.heldIn("t3", "C\n\nA\n\nmore")).toBe("A");
+        expect(words.heldIn("t3", "A\n\nC")).toBe("A");
+        // A part of a paragraph is not a paragraph.
+        expect(words.heldIn("t3", "C\n\nA!")).toBeUndefined();
+        expect(words.heldIn("t3", "xA\n\nC")).toBeUndefined();
+
+        words.forgetOthers("t3", "C\n\nA");
+        expect(words.hasAttempt("t3", "A")).toBe(true);
+
+        words.forgetOthers("t3", "C\n\nB");
+        expect(words.hasAttempt("t3", "A")).toBe(false);
+    });
+
+    it("come out of the box where they stand, and what is around them stays", () => {
+        expect(withoutParagraph("A", "A")).toBe("");
+        expect(withoutParagraph("A\n\nC", "A")).toBe("C");
+        expect(withoutParagraph("C\n\nA", "A")).toBe("C");
+        expect(withoutParagraph("C\n\nA\n\nD", "A")).toBe("C\n\nD");
+        expect(withoutParagraph("C\n\nAB", "A")).toBeUndefined();
+        expect(withoutParagraph("C", "")).toBeUndefined();
+    });
+
+    it("join and cut the way both clients do", () => {
+        expect(withoutSentPrefix("go left and test", "go left")).toBe("and test");
+        expect(withoutSentPrefix("other", "go left")).toBe("other");
+        expect(appendParagraph(undefined, "A")).toBe("A");
+        expect(appendParagraph("A", "B")).toBe("A\n\nB");
+        expect(prependParagraph("A", "  ")).toBe("A");
+        expect(prependParagraph("A", "B")).toBe("A\n\nB");
     });
 });

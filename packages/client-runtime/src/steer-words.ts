@@ -46,8 +46,45 @@ export const steerMayBeTaken = (error: HostSendError, tried: boolean): boolean =
 /** Whether the computer's word on a steer's call gives its words back to the box: only `failed` does; `unknown` never does, since the agent may have them. */
 export const givesBackWords = (delivery: SteerDelivery | null | undefined): boolean => delivery === "failed";
 
-/** Whether `box` is `words` or begins with them as a paragraph of its own: words put back beside a draft are still the words of their earlier try. */
-const isHeldIn = (box: string, words: string): boolean => box === words || box.startsWith(`${words}\n\n`);
+const BREAK = "\n\n";
+
+/**
+ * `box` with `words` taken out where they stand as a paragraph of their own (the whole box, or its first, middle or last paragraph), or `undefined` when they do
+ * not stand so. Words given back beside a draft, or beside other given-back words, are still the words of their earlier try wherever they landed.
+ */
+export const withoutParagraph = (box: string, words: string): string | undefined => {
+    if (words === "") {
+        return undefined;
+    }
+
+    if (box === words) {
+        return "";
+    }
+
+    if (box.startsWith(`${words}${BREAK}`)) {
+        return box.slice(words.length + BREAK.length);
+    }
+
+    if (box.endsWith(`${BREAK}${words}`)) {
+        return box.slice(0, box.length - words.length - BREAK.length);
+    }
+
+    const at = box.indexOf(`${BREAK}${words}${BREAK}`);
+
+    return at === -1 ? undefined : `${box.slice(0, at)}${BREAK}${box.slice(at + BREAK.length + words.length + BREAK.length)}`;
+};
+
+/** Whether `box` holds `words` as a paragraph of its own. */
+const isHeldIn = (box: string, words: string): boolean => withoutParagraph(box, words) !== undefined;
+
+/** `box` with what was sent taken off its front, when it is still there: what was typed after it stays. Otherwise the box as it is. */
+export const withoutSentPrefix = (box: string, sent: string): string => (box.startsWith(sent) ? box.slice(sent.length).trimStart() : box);
+
+/** `words` as a paragraph after `current` (or alone, when there is none). */
+export const appendParagraph = (current: string | undefined, words: string): string => (current === undefined || current === "" ? words : `${current}${BREAK}${words}`);
+
+/** `words` as a paragraph ahead of what is in the box, which it leaves as it is; alone when the box is empty. */
+export const prependParagraph = (words: string, box: string): string => (box.trim() === "" ? words : `${words}${BREAK}${box}`);
 
 const LEADING_BREAK = /^\n\n/u;
 
@@ -118,10 +155,10 @@ export const createSteerWords = (newId: () => string) => {
     const hasAttempt = (threadId: string, text: string): boolean => ids[keyOf(threadId, text)] !== undefined;
 
     /**
-     * The words of an earlier try, never answered as taken or refused, that the box begins with and holds beside more: they go out again under their own id, alone, and
-     * never inside a new message with the draft. Nothing when the box is those words alone (their retry is the box's own send) or no try waits.
+     * The words of an earlier try, never answered as taken or refused, that the box holds as a paragraph of its own beside more: they go out again under their own id,
+     * alone, and never inside a new message with the rest. Nothing when the box is those words alone (their retry is the box's own send) or no try waits.
      */
-    const heldPrefix = (threadId: string, box: string): string | undefined => {
+    const heldIn = (threadId: string, box: string): string | undefined => {
         const prefix = `${threadId}\n`;
         const held = Object.keys(ids)
             .filter((key) => key.startsWith(prefix))
@@ -178,7 +215,7 @@ export const createSteerWords = (newId: () => string) => {
 
         const before = restored[threadId] ?? [];
         const prefix = joined(before);
-        const intact = before.length > 0 && isHeldIn(box, prefix);
+        const intact = before.length > 0 && (box === prefix || box.startsWith(`${prefix}${BREAK}`));
         const base = intact ? before : [];
         const rest = intact ? box.slice(prefix.length).replace(LEADING_BREAK, "") : box;
         const all = [
@@ -253,7 +290,7 @@ export const createSteerWords = (newId: () => string) => {
         forgetOthers,
         giveBack,
         hasAttempt,
-        heldPrefix,
+        heldIn,
         mergeReturned,
         requestId,
         settle,

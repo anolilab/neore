@@ -13,7 +13,7 @@ import { capabilityOf, followUpControl, isAvailable } from "@neore/ai/capabiliti
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
 import type { HostSendError } from "@neore/client-runtime";
-import { MAX_HOST_PROMPT_CHARS, useUnlockProof } from "@neore/client-runtime";
+import { MAX_HOST_PROMPT_CHARS, useUnlockProof, withoutParagraph, withoutSentPrefix } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
@@ -87,16 +87,7 @@ import HostSignIn, { useHostSignIn } from "./host-sign-in";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 import { formatReportedCost } from "./reported-cost";
-import {
-    addToTurn,
-    dropSteer,
-    forgetOtherSteerAttempts,
-    hasSteerAttempt,
-    heldSteerPrefix,
-    mergeReturnedSteers,
-    returnSteer,
-    useSteers,
-} from "./steer-attempts";
+import { addToTurn, dropSteer, forgetOtherSteerAttempts, hasSteerAttempt, heldSteerWords, mergeReturnedSteers, returnSteer, useSteers } from "./steer-attempts";
 import { SteerWatcher } from "./steer-watcher";
 
 /** Whether this build has a domain for shared previews (`host-preview-entry.ts`). Written into the build, so without one their code is never asked for. */
@@ -665,10 +656,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
      */
     const clearSentDraft = (draft: string | undefined, prefills: ReadonlyArray<string> = []): boolean => {
         const now = boxText.current;
-        // Words sent alone from the front of the box (held words, `heldWords`): what follows them as a paragraph of its own is what was typed after, and stays.
-        const isFront = draft !== undefined && now.startsWith(`${draft.trimEnd()}\n\n`);
+        // Words sent alone from inside the box (held words, `heldWords`): what stands around them as paragraphs of their own is what was typed besides, and stays.
+        const inside = draft === undefined || now === draft ? undefined : withoutParagraph(now, draft.trimEnd());
 
-        if (draft === undefined || (now !== draft && prefills.length === 0 && !isFront)) {
+        if (draft === undefined || (now !== draft && prefills.length === 0 && inside === undefined)) {
             return false;
         }
 
@@ -676,7 +667,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         let rest = "";
 
         if (now !== draft) {
-            rest = now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n");
+            rest = inside ?? (now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n"));
         }
 
         // An unchanged box gets no text effect to place the caret, so none waits for a later edit.
@@ -1068,7 +1059,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return undefined;
         }
 
-        return hasSteerAttempt(threadId, trimmed) ? trimmed : heldSteerPrefix(threadId, trimmed);
+        return hasSteerAttempt(threadId, trimmed) ? trimmed : heldSteerWords(threadId, trimmed);
     };
 
     /**
@@ -1103,9 +1094,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             dropQuotes(sentQuotes);
 
             // Only what was sent leaves the box: what was typed after it while the request was out stays.
-            if (boxText.current.startsWith(typed)) {
-                const rest = boxText.current.slice(typed.length).trimStart();
+            const rest = held === undefined ? withoutSentPrefix(boxText.current, typed) : (withoutParagraph(boxText.current, held) ?? boxText.current);
 
+            if (rest !== boxText.current) {
                 boxText.current = rest;
                 setText(rest);
             }
