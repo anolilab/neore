@@ -297,6 +297,7 @@ export const insertThreadAccess = async (
     }
 
     const { ownerId } = args;
+
     // A person with a grant can write in the chat, rename it or read it: it is no longer the owner's words alone, for good.
     await markOthersWords(ctx, args.threadId, ctx.now);
     const revision = await advanceGrantRevision(ctx, { ownerId, threadId: args.threadId, userId: args.userId });

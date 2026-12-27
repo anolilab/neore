@@ -82,9 +82,18 @@ const replyText = (row: Doc<"messages">, ownerId: string): string | undefined =>
         return undefined;
     }
 
-    const parts = typeof message.content === "string" ? [message.content] : Array.isArray(message.content) ? message.content.flatMap(textOfPart) : [];
+    if (typeof message.content === "string") {
+        return message.content.trim() || undefined;
+    }
 
-    return parts.join("\n\n").trim() || undefined;
+    const parts: unknown[] = Array.isArray(message.content) ? message.content : [];
+
+    return (
+        parts
+            .flatMap((part) => textOfPart(part))
+            .join("\n\n")
+            .trim() || undefined
+    );
 };
 
 const textOfPart = (part: unknown): string[] => {

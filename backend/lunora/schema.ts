@@ -5805,10 +5805,10 @@ export const schema = defineSchema({
         userId: v.optional(v.string()),
         // User turns on the thread, kept by the messages triggers (`agent/thread-search-triggers.ts`): the palette's turn gate reads it.
         userTurnCount: v.optional(v.number()),
-        // Which sources may dispatch to this lead's workers; unset = the lead and the user.
-        workerPolicy: v.optional(vWorkerPolicy),
         // The others-words mark version a chat a person started by typing was created under (`agent/others-words.ts`). Server-only.
         wordsMarkVersion: v.optional(v.number()),
+        // Which sources may dispatch to this lead's workers; unset = the lead and the user.
+        workerPolicy: v.optional(vWorkerPolicy),
     })
         .shardBy("userId")
         // The usage backfill's walk (`usage/backfill.ts`): a key no thread edit

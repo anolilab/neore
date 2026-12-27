@@ -203,6 +203,7 @@ export const createGuestLink = authMutation
         const expiresAt = context.now + GUEST_LINK_TTL_MS;
 
         const linkId = await context.db.insert("threadGuestLinks", { createdAt: context.now, expiresAt, linkHash, threadId, userId });
+
         // A guest's notes can be sent on into the chat from here: it is no longer the owner's words alone, for good.
         await markOthersWords(context, threadId, context.now);
 

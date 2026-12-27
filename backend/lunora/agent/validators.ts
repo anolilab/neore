@@ -833,10 +833,10 @@ export const vThreadDocFields = {
     titleVectorId: v.optional(v.string()),
     // User turns on the thread, kept by the messages triggers. Internal: `publicThread` omits it.
     userTurnCount: v.optional(v.number()),
-    // Written only by `sub-agents/functions.ts#setWorkerPolicy`, which checks the caller owns the thread.
-    workerPolicy: v.optional(vWorkerPolicy),
     // Written only in the insert of a chat a person starts by typing (`wordsMarkStamp`). Internal: `publicThread` omits it.
     wordsMarkVersion: v.optional(v.number()),
+    // Written only by `sub-agents/functions.ts#setWorkerPolicy`, which checks the caller owns the thread.
+    workerPolicy: v.optional(vWorkerPolicy),
 };
 
 export const vThreadDoc = v.object(vThreadDocFields);

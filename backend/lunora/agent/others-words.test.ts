@@ -16,6 +16,8 @@ import { holdsOnlyOwnersWords, isOthersUserRow, markOthersWords, WORDS_MARK_VERS
 import { createThreadAccess, createThreadInvite } from "./sharing";
 
 const OWNER = "user-owner";
+/** What writes the stamp: the helper, the patch, or the field spelled out. */
+const STAMP_RE = /wordsMarkStamp\(|stampWordsMark\(|wordsMarkVersion:/u;
 const OTHER = "user-other";
 
 type Row = Record<string, unknown>;
@@ -24,7 +26,11 @@ let harness: ReturnType<typeof lunoraTest>;
 let threadId: string;
 
 const thread = async (): Promise<Row> => (await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as Row;
-const markOf = async (): Promise<unknown> => (await thread()).othersWordsAt;
+const markOf = async (): Promise<unknown> => {
+    const row = await thread();
+
+    return row.othersWordsAt;
+};
 
 const insertRow = async (fields: Row): Promise<string> =>
     (await harness.run(
@@ -101,7 +107,7 @@ describe("a user row its owner did not wholly type marks the chat", () => {
 describe("opening the chat to others marks it", () => {
     it.each([
         ["a public link", { isPublic: true, publicAccessToken: "token" }],
-        ["an organization share", { orgShareId: "1.x", orgSharedWith: "org-1" }],
+        ["an organization share", { orgSharedWith: "org-1", orgShareId: "1.x" }],
         ["a group chat", { groupChat: { mode: "parallel", participants: [] } }],
     ])("%s", async (_name, patch) => {
         await harness.run(async (ctx: any) => {
@@ -170,9 +176,9 @@ describe("who stamps", () => {
     const STAMPERS = new Set(["agent/others-words.ts", "chat/functions.ts", "chat/local-models.ts"]);
     const root = join(import.meta.dirname, "..");
 
-    const sources = (dir: string): string[] =>
-        readdirSync(dir).flatMap((name) => {
-            const path = join(dir, name);
+    const sources = (directory: string): string[] =>
+        readdirSync(directory).flatMap((name) => {
+            const path = join(directory, name);
 
             if (statSync(path).isDirectory()) {
                 return name === "_generated" || name === "node_modules" ? [] : sources(path);
@@ -183,7 +189,7 @@ describe("who stamps", () => {
 
     it("is only the composer's new chat, a chat created to type into, and a local model's first turn", () => {
         const found = sources(root)
-            .filter((path) => /wordsMarkStamp\(|stampWordsMark\(|wordsMarkVersion:/u.test(readFileSync(path, "utf8")))
+            .filter((path) => STAMP_RE.test(readFileSync(path, "utf8")))
             .map((path) => relative(root, path))
             .filter((path) => path !== "schema.ts" && path !== "agent/validators.ts");
 
