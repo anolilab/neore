@@ -101,9 +101,9 @@ const RequestCard: FC<{ onAnswered: () => void; request: OpenRequest & { input: 
             canAllowForAPeriod={false}
             canAlwaysAllow={false}
             disabled={userId === undefined}
-            hasHiddenText={request.hidesText === true}
             heading={heading}
             input={request.input}
+            inputHidesText={request.hidesText === true}
             inputOpen
             isOwner
             onceOnly

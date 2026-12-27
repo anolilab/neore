@@ -334,6 +334,16 @@ describe("the phone alert for a host-run thread's pause", () => {
 
         await request(6, "edit", { toolKind: "edit" });
         expect(await names(stream._id, threadId)).toStrictEqual({ canApprove: true, requestId: "edit", teammate: "Neore" });
+
+        // A hidden character the alert cannot spell out: in the target, the tool, or the name of an option.
+        await request(8, "hidden-target", { target: "/work/a\u{202E}txt.md" });
+        expect(await names(stream._id, threadId)).toStrictEqual({ canApprove: false, requestId: "hidden-target", teammate: "Neore" });
+
+        await request(9, "hidden-tool", { target: "/work/notes.txt", tool: "Write\u{202E}" });
+        expect(await names(stream._id, threadId)).toStrictEqual({ canApprove: false, requestId: "hidden-tool", teammate: "Neore" });
+
+        await request(10, "hidden-option", { options: [{ kind: "allow_once", name: "Allow\u{202E}", optionId: "yes" }], target: "/work/notes.txt" });
+        expect(await names(stream._id, threadId)).toStrictEqual({ canApprove: false, requestId: "hidden-option", teammate: "Neore" });
     });
 
     it("carries the tool kind a computer posts into the alert's decision, and reads a post that has none as before", async () => {

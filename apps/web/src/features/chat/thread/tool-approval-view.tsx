@@ -27,6 +27,8 @@ export interface ToolApprovalViewProps {
     hasHiddenText?: boolean;
     heading: string;
     input: unknown;
+    /** The server's verdict on whether the arguments hide text, judged on their strings. Used instead of reading `input` here, which may be their printed JSON text. */
+    inputHidesText?: boolean;
     /** Shows the arguments open: where the card is the only place the person reads them before answering. */
     inputOpen?: boolean;
     isOwner: boolean;
@@ -35,6 +37,8 @@ export interface ToolApprovalViewProps {
     onRespond: (decision: ToolApprovalDecision) => void;
     /** Draws the card around its content, for a request that is answered from the tray (`requests/request-card.tsx`). Absent: a plain card. */
     renderCard?: (content: ReactNode, headingId: string) => ReactNode;
+    /** The name the run gave the tool (`device_<tag>__fs_write`, `mcp_<server>__<tool>`), which tells a file write from words; `tool` may be only the server's own name for it. */
+    runtimeTool?: string;
     /** The MCP server the tool comes from, when the heading does not name it. */
     server?: string | null;
     /** `large` where the card stands on a public page: text to read, and buttons a finger can hit. */
@@ -54,11 +58,13 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     hasHiddenText = false,
     heading,
     input,
+    inputHidesText,
     inputOpen = false,
     isOwner,
     onceOnly = false,
     onRespond,
     renderCard,
+    runtimeTool,
     server,
     size = "default",
     submitted,
@@ -91,8 +97,8 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     // What the tool will be given, with every character nobody would see spelled out where it stands. The card says so once, the Approve
     // button carries that line as its description, and "Always allow" and the periods are not offered for a request read this way.
     const hasHidden = useMemo(
-        () => hasHiddenText || inputHasUnseenAlarm(input, server ? undefined : tool) || hasUnseenAlarm([], [heading, server ?? undefined]),
-        [hasHiddenText, heading, input, server, tool],
+        () => hasHiddenText || (inputHidesText ?? inputHasUnseenAlarm(input, runtimeTool)) || hasUnseenAlarm([], [heading, server ?? undefined]),
+        [hasHiddenText, heading, input, inputHidesText, runtimeTool, server],
     );
     const warningId = `${headingId}-hidden`;
     const unseen = hasHidden ? { "aria-describedby": warningId } : {};

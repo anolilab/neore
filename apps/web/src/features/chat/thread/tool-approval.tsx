@@ -75,8 +75,10 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
     hasHiddenText,
     heading,
     input,
+    inputHidesText,
     isOwner,
     onceOnly = false,
+    runtimeTool,
     server,
     threadId,
     tool,
@@ -118,6 +120,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
             hasHiddenText={hasHiddenText}
             heading={heading}
             input={input}
+            inputHidesText={inputHidesText}
             isOwner={isOwner}
             onceOnly={onceOnly}
             onRespond={respond}
@@ -126,6 +129,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
                     {content}
                 </RequestCard>
             )}
+            runtimeTool={runtimeTool}
             server={server}
             submitted={submitted}
             tool={tool}
@@ -537,6 +541,8 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
             heading={server ? t`Allow "${tool}" from ${server}?` : t`Allow "${tool}"?`}
             input={part.input}
             isOwner={isOwner}
+            // What tells a computer's file write from a server's tool of the same name: the name the run gave it.
+            runtimeTool={part.type.replace(TOOL_PREFIX_RE, "")}
             threadId={threadId}
             tool={tool}
         />

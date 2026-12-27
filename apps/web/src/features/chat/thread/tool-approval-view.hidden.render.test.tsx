@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /** What a tool will be given is shown with its hidden characters written out, and "Always allow" is not offered for it. */
-import { render, screen } from "@testing-library/react";
+// eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
+import { cleanup, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ToolApprovalView } from "./tool-approval-view";
@@ -14,7 +15,7 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
-const view = (input: unknown, tool = "send", server?: string) =>
+const view = (input: unknown, tool = "send", server?: string, runtimeTool?: string) =>
     render(
         <ToolApprovalView
             canAllowForAPeriod
@@ -24,6 +25,7 @@ const view = (input: unknown, tool = "send", server?: string) =>
             inputOpen
             isOwner
             onRespond={vi.fn()}
+            runtimeTool={runtimeTool}
             server={server}
             submitted={null}
             tool={tool}
@@ -80,24 +82,52 @@ describe("the card for a tool call that waits", () => {
         expect(screen.queryByRole("button", { name: ALWAYS })).toBeNull();
     });
 
-    it("does not warn for a byte order mark that starts a file write's content, and does for one inside the path", () => {
-        view({ content: "\u{FEFF}hello", path: "a.txt" }, "fs_write");
+    it("does not warn for a byte order mark that starts a computer's file write, which the card names as a server's tool, and offers Always allow", () => {
+        view({ content: "\u{FEFF}hello", path: "a.txt" }, "fs_write", "My laptop", "device_ab12cd__fs_write");
 
         expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getByRole("button", { name: ALWAYS })).toBeTruthy();
     });
 
-    it("warns for the same mark in the `content` of any other tool, which is words and not a file", () => {
-        view({ content: "\u{FEFF}hello", path: "a.txt" });
-
-        expect(screen.getByRole("alert").textContent).toContain("hidden characters");
-    });
-
-    it("takes the `content` of a server's tool named like a file write as words: warns and offers no way to remember", () => {
-        view({ content: "\u{FEFF}hello", path: "a.txt" }, "fs_write", "Files");
+    it("warns for the same mark in the `content` of a server's tool named like a file write, and offers no way to remember", () => {
+        view({ content: "\u{FEFF}hello", path: "a.txt" }, "fs_write", "Files", "mcp_files__fs_write");
 
         expect(screen.getByRole("alert").textContent).toContain("hidden characters");
         expect(screen.queryByRole("button", { name: ALWAYS })).toBeNull();
         expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
+    });
+
+    it("warns for a mark inside a computer's file write, and for one at the start of any tool that is not named", () => {
+        view({ content: "a\u{FEFF}b", path: "a.txt" }, "fs_write", "My laptop", "device_ab12cd__fs_write");
+
+        expect(screen.getByRole("alert")).toBeTruthy();
+        cleanup();
+        view({ content: "\u{FEFF}hello", path: "a.txt" });
+
+        expect(screen.getByRole("alert")).toBeTruthy();
+    });
+
+    it("takes the server's word on the arguments over reading their printed text", () => {
+        view(JSON.stringify({ content: "\u{FEFF}hello" }), "fs_write", "My laptop", "device_ab12cd__fs_write");
+
+        expect(screen.getByRole("alert")).toBeTruthy();
+        cleanup();
+        render(
+            <ToolApprovalView
+                canAllowForAPeriod
+                disabled={false}
+                heading="Send a message"
+                input={JSON.stringify({ content: "\u{FEFF}hello" })}
+                inputHidesText={false}
+                inputOpen
+                isOwner
+                onRespond={vi.fn()}
+                submitted={null}
+                tool="fs_write"
+            />,
+        );
+
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("keeps its other answers for plain arguments", () => {
