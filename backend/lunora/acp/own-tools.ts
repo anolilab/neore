@@ -228,8 +228,10 @@ const listChats = async (ctx: ShardContext, scope: CallScope, input: Record<stri
             userId: scope.userId,
         });
     } catch (error) {
-        // Only a cursor the agent passed can be at fault here; anything else is ours and stays an error.
-        if (cursor === undefined) {
+        // Only a cursor the agent passed can be at fault here, and only when the server says so; anything else is ours and stays an error.
+        const { code, data } = (error ?? {}) as { code?: unknown; data?: { code?: unknown } };
+
+        if (cursor === undefined || (code !== "INVALID_CURSOR" && data?.code !== "INVALID_CURSOR")) {
             throw error;
         }
 
