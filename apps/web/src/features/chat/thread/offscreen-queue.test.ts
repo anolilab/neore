@@ -163,6 +163,12 @@ describe("what the sender does once a reply has ended", () => {
         expect(decisionFor({ pickedModel: "openai/gpt-5", thread: agent })).toMatchObject({ reason: "unsent-settings" });
     });
 
+    it("holds a chat whose row names no model, as the composer would take another chat's from the model store", () => {
+        expect(decisionFor({ thread: { userId: VIEWER } })).toMatchObject({ reason: "model-unknown" });
+        expect(decisionFor({ thread: { activeAgent: { model: "" }, model: "openai/gpt-5", userId: VIEWER } })).toMatchObject({ reason: "model-unknown" });
+        expect(isLastingHold("model-unknown")).toBe(true);
+    });
+
     it("holds a chat that is not the signed-in person's own for good: a failed reply there would not be seen", () => {
         expect(decisionFor({ thread: { model: "openai/gpt-5", userId: "someone-else" } })).toMatchObject({ reason: "not-owner" });
         expect(decisionFor({ viewerId: undefined })).toMatchObject({ reason: "not-owner" });

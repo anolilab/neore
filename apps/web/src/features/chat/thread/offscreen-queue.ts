@@ -7,7 +7,6 @@
  * else waiting where it is: a queued message is never sent degraded, with another model, another mode or a missing file.
  */
 
-import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { isCustomModelId, resolveRetiredModelId, staticUnsupportedModels } from "@neore/ai/models";
 
 import type { QueuedOverrides, QueuedPrompt } from "@/features/chat/core/utils/prompt-queue";
@@ -21,9 +20,13 @@ import { skillSlugOf } from "@/features/chat/core/utils/skill-slug";
  */
 export const MAX_WATCHED_THREADS = 3;
 
-/** The model a send of the chat runs on when nothing else says: the agent's, else the chat's own (as `chat-context.tsx` reads it). */
+/**
+ * The model a send of the chat runs on when nothing else says: the agent's, else the chat's own, as `chat-context.tsx` reads it (`??`,
+ * so an agent with an empty model is not skipped). Empty when the row names none: the provider then takes the model store's selection,
+ * which for a chat off screen is another chat's, so the sender holds such a chat (`model-unknown`).
+ */
 export const chatModelOf = (thread: Pick<OffscreenThread, "activeAgent" | "model">): string =>
-    resolveRetiredModelId((thread.activeAgent?.model ?? thread.model) || DEFAULT_CHAT_MODEL);
+    resolveRetiredModelId(thread.activeAgent?.model ?? thread.model ?? "");
 
 /** What of a chat's row the decision reads. */
 export interface OffscreenThread {
@@ -123,6 +126,7 @@ export type OffscreenWait =
     | "goal-armed"
     | "mode"
     | "mode-saving"
+    | "model-unknown"
     | "not-owner"
     | "not-sendable"
     | "not-this-visit"
@@ -136,7 +140,7 @@ export type OffscreenWait =
     | "thread-unknown"
     | "unsent-settings";
 
-const LASTING_HOLDS: ReadonlySet<OffscreenWait> = new Set(["custom-model", "mode", "not-owner", "picks", "runner", "thread-gone"]);
+const LASTING_HOLDS: ReadonlySet<OffscreenWait> = new Set(["custom-model", "mode", "model-unknown", "not-owner", "picks", "runner", "thread-gone"]);
 
 /**
  * Holds that stay as they are while the head stays: what the chat is (a coding agent's, a custom endpoint), what the message names, the
@@ -221,6 +225,11 @@ const holdForThread = (head: OffscreenHead, thread: OffscreenThread, input: Offs
     // chat that is not the person's own the message waits until the chat is open.
     if (input.viewerId === undefined || thread.userId !== input.viewerId) {
         return "not-owner";
+    }
+
+    // The row names no model: the composer would take whatever the model store holds, which is not this chat's.
+    if (chatModelOf(thread) === "") {
+        return "model-unknown";
     }
 
     // A coding agent on a computer runs its own queue, with its own holds (`host-composer.tsx`).
