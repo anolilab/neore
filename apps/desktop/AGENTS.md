@@ -12,7 +12,7 @@
   Google sign-in goes through the system browser on the EXTENSION grant (redirect
   `neore://auth/callback`, opt-in in `TRUSTED_EXTENSION_REDIRECT_URIS`) and ends
   at `/api/auth/client-grant/cookie`, which sets the normal session cookie — do
-  not add a second grant system. See its README. **Terminal** (`apps/desktop/src/terminal/`) is the user's
+  not add a second grant system. See its README. A Linux AppImage registers `neore://` itself (`link-handler.ts`) and gives the environment the person had back at its start (`app-image.ts`), all but `APPIMAGE`, which the updater needs: whatever starts a program for the person leaves that out. **Terminal** (`apps/desktop/src/terminal/`) is the user's
   own interactive shell, outside the device sandbox, so it has NO site-facing
   channel: its window (`terminal-window/`, own preload and in-memory session that
   cancels every request but `file:`) is the only sender `index.ts` admits, and the
