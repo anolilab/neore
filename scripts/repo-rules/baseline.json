@@ -50,7 +50,6 @@
         "backend/lunora/chat/lib/clear-context-row.ts": 1,
         "backend/lunora/chat/lib/reply-gate.ts": 1,
         "backend/lunora/chat/open-approvals.ts": 1,
-        "backend/lunora/chat/pins/functions.ts": 7,
         "backend/lunora/chat/streaming/index.ts": 1,
         "backend/lunora/connectors/store.ts": 1,
         "backend/lunora/evals/functions.ts": 1,

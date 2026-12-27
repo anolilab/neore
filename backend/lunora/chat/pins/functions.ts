@@ -375,6 +375,7 @@ export const restoreSharedPinRoutes = internalMutation
 
         // After the deadline, the route goes only with a pin that still needs it. An import into the account (a merge is moving its pins in)
         // is not finished, so its pin is not yet visible: the route stays until the import ends.
+        // repo-rule-disable-next-line date-now-in-transaction -- the deadline is a write lease's end, so a slow mutation must see it pass
         if (Date.now() >= until) {
             const pins = await context.db
                 .query("threadPins")
@@ -485,6 +486,7 @@ export const dropRoutesWithoutPins = async (
     }
 
     // A write in flight may still be using these routes, so none is taken while one is: the cleanup waits, and no delete has to be undone.
+    // repo-rule-disable-next-line date-now-in-transaction -- a write's lease that ran out during this mutation is out
     if (await otherPinWritesInFlight(context, userId, writerId, Date.now())) {
         await scheduleRouteCleanup(context, threadId, userId, { delayMs: PIN_WRITE_LEASE_MS, survivesRollback: refusal });
 
@@ -512,6 +514,7 @@ export const dropRoutesWithoutPins = async (
         }
 
         if (thread.userId !== userId) {
+            // repo-rule-disable-next-line date-now-in-transaction -- the provisional deadline is a lease end, read on the same clock as the lease checks
             const written = Date.now();
 
             owedId = await context.db.insert("pendingPinRestores", {
@@ -533,6 +536,7 @@ export const dropRoutesWithoutPins = async (
     // The check above is not atomic with the delete: a write admitted after it may have read its route before the delete. That write
     // needs the batch back, so it is restored by a job that retries until the writes that need it have run out. The clock is read here,
     // not taken from the mutation's start: a lease that ran out during a slow mutation is out.
+    // repo-rule-disable-next-line date-now-in-transaction -- a lease that ran out during a slow mutation is out, as the comment above says
     const now = Date.now();
 
     if (await otherPinWritesInFlight(context, userId, writerId, now)) {
@@ -608,6 +612,7 @@ export const finishRouteCleanup = async (context: MutationCtx, threadId: Id<"thr
         return;
     }
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a write's lease that ran out during this mutation is out
     if (await otherPinWritesInFlight(context, userId, null, Date.now())) {
         await scheduleRouteCleanup(context, threadId, userId, { delayMs: PIN_WRITE_LEASE_MS });
 
@@ -812,6 +817,7 @@ export const createPin = authMutation
                 // The last check, after the route write and right before the insert. No external call sits between them, so an erasure
                 // that fences this shard either runs before this check (the write is refused) or after the insert (its sweep sees the pin).
                 // It reads the wall clock, not `now`: a write that stalled past its own lease must see that lease as expired.
+                // repo-rule-disable-next-line date-now-in-transaction -- a write that stalled past its own lease must see it as expired, as the comment above says
                 if (await refusesPinWrite(context, userId, Date.now(), writerId)) {
                     throw new LunoraError("FORBIDDEN", "Pins cannot be added while this account is being moved or erased");
                 }
@@ -898,6 +904,7 @@ export const createDocumentPin = authMutation
             now,
             async () => {
                 // The last check, as in `createPin`: after the route write, right before the insert.
+                // repo-rule-disable-next-line date-now-in-transaction -- a write that stalled past its own lease must see it as expired
                 if (await refusesPinWrite(context, userId, Date.now(), writerId)) {
                     throw new LunoraError("FORBIDDEN", "Pins cannot be added while this account is being moved or erased");
                 }
