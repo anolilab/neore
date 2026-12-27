@@ -139,6 +139,22 @@ describe("Review, in the row of a chat that waits for an approval", () => {
         expect(screen.getByRole("button", { name: "Approve write_file once" })).toBeTruthy();
     });
 
+    it("reads the arguments itself when an older backend sends no verdict, and warns for a direction override", () => {
+        const older = {
+            answerable: true,
+            approvalId: "approval-1",
+            input: JSON.stringify({ path: "b\u{202E}.txt" }, null, 2),
+            server: "Files",
+            tool: "write_file",
+        };
+
+        read.answer = { complete: true, requests: [older], status: "ok" };
+        render(<ReviewApproval threadId="thread-1" title="Plan" />);
+        openPopover();
+
+        expect(screen.getByRole("alert").textContent).toContain("hidden characters");
+    });
+
     it("waits after Approve, with an Undo, and Undo brings the button back with nothing answered", () => {
         render(<ReviewApproval threadId="thread-1" title="Plan" />);
         openPopover();
