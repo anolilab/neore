@@ -9524,6 +9524,10 @@ msgstr "Claude Code ou OpenAI Codex travaille dans un dossier de votre ordinateu
 msgid "Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change."
 msgstr "Claude Code, Codex et les autres agents de l’application de bureau peuvent appeler ses outils. Votre connexion reste chez Neore. Tout ce qui n’est pas en lecture seule vous demande d’abord votre accord. Les nouvelles discussions tiennent compte du changement."
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Claude Code, Codex and other agents in the desktop app can read your own chats in the same space, and the {requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others or locked. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "Claude Code, Codex et les autres agents de l'application de bureau peuvent lire vos propres discussions du même espace, ainsi que les {requestNouns} liées à leur discussion. Ils ne peuvent rien modifier et ne voient jamais les discussions partagées avec d'autres ou verrouillées. Un agent peut envoyer ce qu'il lit partout où il a accès : activez cette option uniquement pour des agents de confiance. Les nouvelles discussions prennent en compte le changement."
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
 msgstr "Claude Code, dans le cloud"
@@ -24445,6 +24449,10 @@ msgstr "Laisse Claude Code modifier mon dépôt sur GitHub. Dépôt : … À fai
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Let Codex find out why the login test fails once in a while."
 msgstr "Laisse Codex trouver pourquoi le test de connexion échoue de temps en temps."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Let coding agents read my chats and {requestNouns}"
+msgstr "Autoriser les agents de code à lire mes discussions et {requestNouns}"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"

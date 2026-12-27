@@ -9524,6 +9524,10 @@ msgstr "O Claude Code ou o OpenAI Codex trabalha em uma pasta do seu computador 
 msgid "Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change."
 msgstr "O Claude Code, o Codex e outros agentes no aplicativo para desktop podem chamar as ferramentas dele. Seu login fica no Neore. Tudo o que não for somente leitura pede sua permissão antes. Novos chats aplicam a mudança."
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Claude Code, Codex and other agents in the desktop app can read your own chats in the same space, and the {requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others or locked. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "Claude Code, Codex e outros agentes do aplicativo para desktop podem ler seus próprios chats no mesmo espaço e as {requestNouns} vinculadas ao chat deles. Eles não podem alterar nada e nunca veem chats compartilhados com outras pessoas ou bloqueados. Um agente pode enviar o que lê para qualquer lugar que alcance, então ative isso apenas para agentes em que você confia. Novos chats aplicam a mudança."
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
 msgstr "Claude Code, na nuvem"
@@ -24445,6 +24449,10 @@ msgstr "Deixe o Claude Code alterar meu repositório no GitHub. Repositório: �
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Let Codex find out why the login test fails once in a while."
 msgstr "Deixe o Codex descobrir por que o teste de login falha de vez em quando."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Let coding agents read my chats and {requestNouns}"
+msgstr "Permitir que agentes de código leiam meus chats e {requestNouns}"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"

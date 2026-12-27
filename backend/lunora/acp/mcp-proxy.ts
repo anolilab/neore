@@ -39,6 +39,8 @@ import { MAX_LENGTH } from "../lib/validators";
 import { sharedServerKeys } from "../projects/tool-choice-rules";
 import { json, verifyDevicePost } from "./http";
 import { hostServerId, uniquelyNamed } from "./lib/connected-servers";
+import { NEORE_TOOLS_KEY } from "./lib/own-tools-key";
+import { answerOwnTools, isOwnToolsServer, OWN_SERVER } from "./own-tools";
 
 const log = logger.scope("acp-mcp");
 
@@ -403,8 +405,25 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
 
     const keep = keepFor(admitted.allowed, thread);
 
+    const ownTools = admitted.allowed.includes(NEORE_TOOLS_KEY);
+
     if (asked.request === "servers") {
-        return json({ servers: admitted.allowed.length === 0 ? [] : await listServers(ctx, userId, keep) }, 200);
+        const servers = admitted.allowed.length === 0 ? [] : await listServers(ctx, userId, keep);
+
+        return json({ servers: ownTools ? [OWN_SERVER, ...servers] : servers }, 200);
+    }
+
+    // Neore's own tools, answered here alone (`own-tools.ts`).
+    if (isOwnToolsServer(asked.server)) {
+        const answer = ownTools
+            ? await answerOwnTools(ctx, asked, { deviceId, threadId: admitted.threadId, userId })
+            : { error: "server_not_allowed", status: 403 as const };
+
+        if ("error" in answer) {
+            return refusal(answer.error, answer.status);
+        }
+
+        return JSON.stringify(answer.body).length > MAX_ANSWER_CHARS ? refusal("too_large", 502) : json(answer.body, 200);
     }
 
     const server = admitted.allowed.length === 0 ? null : await findServer(ctx, userId, keep, asked.server);

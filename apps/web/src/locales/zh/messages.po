@@ -9524,6 +9524,10 @@ msgstr "Claude Code 或 OpenAI Codex 在你电脑的文件夹里或云端沙盒�
 msgid "Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change."
 msgstr "桌面应用中的 Claude Code、Codex 等代理可以调用它的工具。你的登录信息保留在 Neore。任何非只读操作都会先征求你的同意。更改会在新聊天中生效。"
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Claude Code, Codex and other agents in the desktop app can read your own chats in the same space, and the {requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others or locked. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间中的聊天，以及链接到其聊天的{requestNouns}。它们不能更改任何内容，也看不到与他人共享或已锁定的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
 msgstr "Claude Code，云端"
@@ -24445,6 +24449,10 @@ msgstr "让 Claude Code 修改我在 GitHub 上的仓库。仓库：… 要做�
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Let Codex find out why the login test fails once in a while."
 msgstr "让 Codex 查明登录测试为什么偶尔会失败。"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Let coding agents read my chats and {requestNouns}"
+msgstr "允许编程代理读取我的聊天和{requestNouns}"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"

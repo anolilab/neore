@@ -47,6 +47,24 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
 - **An allow ends with its server**: removing the server or disconnecting the app takes it back (`lib/coding-agent-server-rows.ts`). While the catalogue
   cannot be read, a disconnect leaves it, and the next change of any switch drops it.
 
+## Neore's own tools
+
+`acp/own-tools.ts` is one more server in the same list (id `neore`, key `NEORE_TOOLS_KEY` in `codingAgentServers`, which neither a saved
+server nor a connected app can produce), answered by the backend alone: no outside server, no token.
+
+- **Off until the person turns it on** (web: Settings → Chat → Devices, `CodingAgentSwitch` with `neoreTools`). `setCodingAgentServer` always
+  knows the key, so another server's switch never drops it.
+- **Read-only.** The person's chats (`list_chats`, `read_chat`) and the pull requests LINKED to the agent's chat (`read_pull_request`,
+  `read_failing_checks`, the cloud tools' code in `source-control/pr-agent-host.ts`). Every tool that would change something waits for the
+  owner's decisions in the private plan for agents on a computer: do not add one here without them.
+- **Which chats** (`acp/own-tools-reads.ts`): for the VERIFIED device's owner only, from the session's chat; the owner's own and nobody
+  else's text in it (`isDeviceEligibleThread`), not locked, temporary or being deleted, the same space as the agent's chat, and in the
+  computer's project scope. Anything else reads as missing. The list is read with `listThreadsByUserIdInternal`: the public list query
+  answers an empty page to a caller with no identity, which a device post is.
+- **Every tool is a `call`**, so the nonce and the refusal of a turn an admin began apply; a session the backend does not know yet calls
+  nothing. The person's Ask and Off for the matching cloud tool (`builtin:readPullRequest`, `builtin:readFailingChecks`, and the sidebar's
+  `builtin:listChats`; `builtin:readChat` has no setting of its own yet) and the organization's cap hold; `full` lifts nothing.
+
 ## Threat model
 
 | Who | What they could try | What stops it |
@@ -61,6 +79,8 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
 | The MCP server | Attack the agent with its tool descriptions or results | Same exposure as in a chat, and the person chose the server. Descriptions are cut in Neore's own agent; other agents have their own rules |
 | The MCP server | Change a tool after it was approved | The fingerprint |
 | An admin acting as the person | Allow a server or a call, or have an agent read | Refused: the switch, the answer to a question, and every call of a turn they began |
+| The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only their own unshared, unlocked chats of the same space and project scope |
+| The agent | Read another account's chat or pull request through Neore's own tools | Every read is for the verified device's owner, compared explicitly; a pull request must be linked to the agent's own chat by that owner |
 | Another account on the computer | Take the port of the local server when it is let go | It is kept for as long as the app runs |
 
 **Left open on purpose.** A read-only tool runs unasked, and "read-only" is its server's own word, as in a chat. Its input can carry text from the

@@ -1,0 +1,168 @@
+/**
+ * What Neore's own tools let a coding agent on the person's computer read of their chats (`acp/own-tools.ts`). Every read is for the
+ * VERIFIED device's owner, from the chat the agent's session belongs to, and a chat is readable only when all of these hold:
+ *
+ * - it is the owner's and nobody else's text can be in it (`isDeviceEligibleThread`: not shared with a person or an organization,
+ *   not public, not a group chat, not a messenger conversation);
+ * - it is not locked, temporary, or being deleted;
+ * - it is in the same space as the agent's chat (the same organization, or both personal);
+ * - the computer's project scope admits it, as it would a device tool in that chat.
+ *
+ * A chat that fails any of them reads exactly as one that does not exist.
+ */
+import { v } from "lunorash/server";
+
+import type { Doc, Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
+import { internalQuery } from "../_generated/server";
+import { readActivePathBounded } from "../agent/active-path";
+import { loadEligibleThread } from "../devices/internal";
+import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
+import { isThreadLocked } from "../lib/thread-lock";
+import { MAX_LENGTH } from "../lib/validators";
+
+/** Chats one list call may name. */
+export const MAX_LISTED_CHATS = 50;
+
+/** Messages one read may return, newest first from the end of the chat. */
+export const MAX_READ_MESSAGES = 50;
+
+/** One message's text is cut here, and a read stops adding messages once their text passes the budget. */
+export const MESSAGE_MAX_CHARS = 4000;
+export const READ_BUDGET_CHARS = 60_000;
+
+const CHAT_TITLE_MAX_CHARS = 200;
+
+type Reader = Pick<QueryCtx, "db">;
+
+interface AgentScope {
+    agentThread: Doc<"threads">;
+    device: Doc<"devices">;
+}
+
+/** The agent's own chat and the computer, both the owner's; `null` when either is not. */
+const agentScopeOf = async (ctx: Reader, userId: string, deviceId: string, agentThreadId: string): Promise<AgentScope | null> => {
+    const threadId = ctx.db.normalizeId("threads", agentThreadId);
+    const machineId = ctx.db.normalizeId("devices", deviceId);
+
+    if (threadId === null || machineId === null) {
+        return null;
+    }
+
+    const [agentThread, device] = await Promise.all([
+        loadEligibleThread(ctx, threadId, userId),
+        ctx.db.devices.findFirst({ where: { _id: machineId, userId } }),
+    ]);
+
+    return agentThread && device && !isThreadLocked(agentThread) ? { agentThread, device } : null;
+};
+
+/** The chat when the rules at the top of this file let the agent read it, else `null`. */
+const readableChat = async (ctx: Reader, userId: string, scope: AgentScope, chatId: string): Promise<Doc<"threads"> | null> => {
+    const threadId = ctx.db.normalizeId("threads", chatId);
+    const thread = threadId === null ? null : await loadEligibleThread(ctx, threadId, userId);
+
+    if (thread === null || isThreadLocked(thread) || thread.isTemporary === true || thread.deletingAt !== undefined) {
+        return null;
+    }
+
+    // `||`, not `??`: a chat moved out of an organization keeps `organizationId: ""`.
+    if ((thread.organizationId || "") !== (scope.agentThread.organizationId || "")) {
+        return null;
+    }
+
+    const project = await resolveThreadProject(ctx, thread, userId, [scope.device]);
+
+    return isDeviceInScope(scope.device, project) ? thread : null;
+};
+
+const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+const vScopeArgs = {
+    agentThreadId: v.string().max(MAX_LENGTH.id),
+    deviceId: v.string().max(MAX_LENGTH.id),
+    userId: v.string().max(MAX_LENGTH.id),
+};
+
+const vListedChat = v.object({
+    id: v.string(),
+    runsOnComputer: v.boolean(),
+    title: v.string(),
+    updatedAt: v.union(v.number(), v.null()),
+});
+
+/** Which of `chatIds` (one page of the owner's list) the agent may see, in the order given. Empty when the agent's chat or the computer is not the owner's. */
+export const readableChatsOf = internalQuery
+    .input({ ...vScopeArgs, chatIds: v.array(v.string().max(MAX_LENGTH.id)).max(MAX_LISTED_CHATS) })
+    .output(v.array(vListedChat))
+    .query(async ({ args, ctx }) => {
+        const scope = await agentScopeOf(ctx, args.userId, args.deviceId, args.agentThreadId);
+
+        if (scope === null) {
+            return [];
+        }
+
+        const chats = await Promise.all(args.chatIds.map(async (chatId) => await readableChat(ctx, args.userId, scope, chatId)));
+
+        return chats.flatMap((thread) =>
+            thread === null
+                ? []
+                : [
+                      {
+                          id: thread._id as string,
+                          runsOnComputer: thread.runner === "host",
+                          title: clip(thread.title?.trim() || "Untitled", CHAT_TITLE_MAX_CHARS),
+                          updatedAt: thread.updatedAt ?? null,
+                      },
+                  ],
+        );
+    });
+
+const vReadMessage = v.object({ at: v.number(), role: v.union(v.literal("assistant"), v.literal("user")), text: v.string() });
+
+/** The last messages of one readable chat, oldest first, on the path its owner is looking at. `null` when it is not readable. */
+export const readChatForAgent = internalQuery
+    .input({ ...vScopeArgs, chatId: v.string().max(MAX_LENGTH.id), limit: v.number().int().min(1).max(MAX_READ_MESSAGES) })
+    .output(v.union(v.null(), v.object({ id: v.string(), messages: v.array(vReadMessage), more: v.boolean(), runsOnComputer: v.boolean(), title: v.string() })))
+    .query(async ({ args, ctx }) => {
+        const scope = await agentScopeOf(ctx, args.userId, args.deviceId, args.agentThreadId);
+        const thread = scope === null ? null : await readableChat(ctx, args.userId, scope, args.chatId);
+
+        if (thread === null) {
+            return null;
+        }
+
+        // Rows without words of their own (tool steps, dividers) are skipped, so a few more are read than are returned.
+        const { complete, rows } = await readActivePathBounded(ctx, thread._id as Id<"threads">, thread.activeLeafMessageId, args.limit * 3);
+        const messages: { at: number; role: "assistant" | "user"; text: string }[] = [];
+        let used = 0;
+        let more = !complete || rows.length > args.limit * 3;
+
+        for (const row of rows) {
+            const role = (row.message as { role?: string } | undefined)?.role;
+            const text = row.text?.trim();
+
+            // Only saved rows: a reply still being written or one that failed is not what was said.
+            if ((role !== "user" && role !== "assistant") || !text || row.status !== "success") {
+                continue;
+            }
+
+            const shown = clip(text, MESSAGE_MAX_CHARS);
+
+            if (messages.length >= args.limit || (messages.length > 0 && used + shown.length > READ_BUDGET_CHARS)) {
+                more = true;
+                break;
+            }
+
+            messages.push({ at: row._creationTime, role, text: shown });
+            used += shown.length;
+        }
+
+        return {
+            id: thread._id as string,
+            messages: messages.toReversed(),
+            more,
+            runsOnComputer: thread.runner === "host",
+            title: clip(thread.title?.trim() || "Untitled", CHAT_TITLE_MAX_CHARS),
+        };
+    });
