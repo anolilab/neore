@@ -189,14 +189,23 @@ const identity = ({ pid, started }: ProcessUsage): string => `${String(pid)}:${S
 
 /** Half a clock tick, so that adding up seconds does not read as a loss. */
 const NO_LESS_THAN = -0.005;
+/** Room above every core busy all along, for a clock read a moment off the table. */
+const ROUNDING_MARGIN = 1.1;
 
 /**
  * The processor seconds a session used since the last reading, judged process by process: one that ended takes its
- * history with it, so a sum of the session's totals would fall and name somebody else. `undefined` when a process holds
- * less of its ended children than was deducted from it: the child was waited for by somebody else (an orphan), and what
- * the session used is not known.
+ * history with it, so a sum of the session's totals would fall and name somebody else. `undefined` when what it used is
+ * not known: a process holds less of its ended children than was deducted from it (the child was waited for by somebody
+ * else, an orphan), or more than `most`, what the computer can have done since (a child read before its parent took it
+ * over is counted in both).
  */
-const spentSince = (rows: ProcessUsage[], before: ProcessUsage[], table: ReadonlyMap<string, ProcessUsage>, living: ReadonlySet<string>): number | undefined => {
+const spentSince = (
+    rows: ProcessUsage[],
+    before: ProcessUsage[],
+    table: ReadonlyMap<string, ProcessUsage>,
+    living: ReadonlySet<string>,
+    most: number,
+): number | undefined => {
     const byPid = new Map<number, ProcessUsage>();
 
     for (const row of table.values()) {
@@ -228,7 +237,7 @@ const spentSince = (rows: ProcessUsage[], before: ProcessUsage[], table: Readonl
         const own = row.cpu - (earlier?.cpu ?? 0);
         const reaped = (row.reaped ?? 0) - (earlier?.reaped ?? 0) - (carried.get(identity(row)) ?? 0);
 
-        if (reaped < NO_LESS_THAN) {
+        if (reaped < NO_LESS_THAN || own + reaped > most) {
             return undefined;
         }
 
@@ -238,6 +247,9 @@ const spentSince = (rows: ProcessUsage[], before: ProcessUsage[], table: Readonl
     return spent;
 };
 
+/** `used` cores out of the computer's `cores`, in percent. */
+const percentOf = (used: number, cores: number): number => Math.min(100, (used / cores) * 100);
+
 /**
  * The session that used the most processor since the reading in `before`; nobody when one of them cannot be told, as it
  * may be that one.
@@ -246,14 +258,17 @@ const busiestSince = (
     running: SessionTree[],
     before: { table: Map<string, ProcessUsage>; trees: Map<string, ProcessUsage[]> },
     living: ReadonlySet<string>,
-    percentOfSeconds: (seconds: number) => number,
+    { cores, elapsed }: { cores: number; elapsed: number },
 ): HeaviestAgent | undefined => {
-    const spent = running.flatMap(({ rows, session }) => {
-        const earlier = before.trees.get(session.sessionId);
+    const spent = running.map(({ rows, session }) => {
+        // A session opened since the last reading has no processes there: each counts from its start.
+        const earlier = before.trees.get(session.sessionId) ?? [];
 
-        return earlier === undefined ? [] : [{ seconds: spentSince(rows, earlier, before.table, living), session }];
+        return { seconds: spentSince(rows, earlier, before.table, living, elapsed * cores * ROUNDING_MARGIN), session };
     });
-    const known = spent.flatMap(({ seconds, session }) => (seconds === undefined ? [] : [{ amount: percentOfSeconds(seconds), session }]));
+    const known = spent.flatMap(({ seconds, session }) =>
+        (seconds === undefined ? [] : [{ amount: percentOf(seconds / elapsed, cores), session }]),
+    );
 
     return known.length === spent.length ? heaviest(known, MIN_CPU_PERCENT) : undefined;
 };
@@ -261,15 +276,16 @@ const busiestSince = (
 export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: () => number = Date.now) => {
     /** The reading the next processor share is judged against, and what was answered then. */
     let baseline: { at: number; busiest?: HeaviestAgent; table: Map<string, ProcessUsage>; trees: Map<string, ProcessUsage[]> } | undefined;
-    /** How many commands of each session had ended at the last processor reading. */
+    /** How many commands of each session had ended at the last processor reading, or the last report without that warning. */
     let endedAtLast = new Map<string, number>();
 
+    const countsOf = (sessions: AgentSessionProcess[]): Map<string, number> => new Map(sessions.map(({ commandsEnded, sessionId }) => [sessionId, commandsEnded]));
+
     const hasCommandEnded = (sessions: AgentSessionProcess[]): boolean =>
-        sessions.some(({ commandsEnded, sessionId }) => commandsEnded > (endedAtLast.get(sessionId) ?? 0));
+        sessions.some(({ commandsEnded, sessionId }) => commandsEnded !== (endedAtLast.get(sessionId) ?? 0));
 
     const busiestOf = (trees: SessionTree[], table: ProcessUsage[], sessions: AgentSessionProcess[], source: ProcessReader): HeaviestAgent | undefined => {
         const running = trees.filter(({ session }) => session.busy);
-        const percentOf = (cores: number): number => Math.min(100, (cores / source.cores) * 100);
         // A root that ended since the sessions were asked is as lost as a command that ended before.
         const living = new Set(table.map((row) => identity(row)));
         const pids = new Set(table.map((row) => row.pid));
@@ -285,14 +301,14 @@ export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: (
             return !isLost && isSameTurn ? last : undefined;
         }
 
-        endedAtLast = new Map(sessions.map(({ commandsEnded, sessionId }) => [sessionId, commandsEnded]));
+        endedAtLast = countsOf(sessions);
 
         if (source.cpu === "now") {
             return isLost
                 ? undefined
                 : heaviest(
                     running.map(({ rows, session }) => {
-                        return { amount: percentOf(rows.reduce((sum, row) => sum + row.cpu, 0)), session };
+                        return { amount: percentOf(rows.reduce((sum, row) => sum + row.cpu, 0), source.cores), session };
                     }),
                     MIN_CPU_PERCENT,
                 );
@@ -302,7 +318,7 @@ export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: (
         const busiest =
             before === undefined || isLost
                 ? undefined
-                : busiestSince(running, before, living, (seconds) => percentOf(seconds / ((at - before.at) / 1000)));
+                : busiestSince(running, before, living, { cores: source.cores, elapsed: (at - before.at) / 1000 });
 
         baseline = {
             at,
@@ -354,9 +370,10 @@ export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: (
 
     /** Never fails and never holds the report up: a reading that cannot be had leaves the warning general. */
     return async (sessions: AgentSessionProcess[], warnings: LoadWarnings): Promise<HeaviestAgents> => {
+        // No reading to keep. The counts are taken all the same, so that what ended before the warning does not count against it.
         if (!warnings.highCpu) {
             baseline = undefined;
-            endedAtLast = new Map();
+            endedAtLast = countsOf(sessions);
         }
 
         if (reader === undefined || sessions.length === 0 || !(warnings.highCpu || warnings.lowMemory)) {

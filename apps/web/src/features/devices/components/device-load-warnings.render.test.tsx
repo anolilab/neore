@@ -234,6 +234,11 @@ describe("a load warning that names an agent", () => {
         expect(screen.getByRole("button", { name: "Stop" })).toBe(stop);
         expect(document.activeElement).toBe(stop);
 
+        // It stopped that reply itself: pressing again has nothing to report.
+        await user.click(stop);
+
+        expect(toast.error).not.toHaveBeenCalled();
+
         // A later report measured the next reply.
         view.rerender(named({ lowMemoryAgent: { ...agent, streamId: "stream-2" } }));
         await user.click(stop);
@@ -257,6 +262,43 @@ describe("a load warning that names an agent", () => {
 
         expect(cancelHostTurn).not.toHaveBeenCalled();
         expect(toast.error).toHaveBeenCalledExactlyOnceWith("That reply had already ended, so nothing was stopped.");
+    });
+
+    it("keeps the button when a report names nobody, and the row while the button has the keyboard", async () => {
+        const user = userEvent.setup();
+        const view = render(named({ lowMemoryAgent: agent }));
+        const stop = screen.getByRole("button", { name: "Stop" });
+
+        stop.focus();
+        view.rerender(named({ lowMemoryAgent: undefined }));
+
+        expect(screen.getByRole("button", { name: "Stop" })).toBe(stop);
+        expect(document.activeElement).toBe(stop);
+        expect(stop.getAttribute("aria-disabled")).toBe("true");
+
+        view.rerender(named({ lowMemory: false, lowMemoryAgent: undefined }));
+
+        expect(screen.getByRole("button", { name: "Stop" })).toBe(stop);
+        expect(document.activeElement).toBe(stop);
+
+        await user.click(document.body);
+
+        expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+        expect(screen.queryByText(LOW_MEMORY, DRAWN)).toBeNull();
+    });
+
+    it("moves the keyboard to Hide when another chat's button takes the place of the focused one", async () => {
+        const user = userEvent.setup();
+        const view = render(named({ lowMemoryAgent: agent }));
+
+        screen.getByRole("button", { name: "Stop" }).focus();
+        view.rerender(named({ lowMemoryAgent: { ...agent, streamId: "stream-9", threadId: "thread-9", title: "Other" } }));
+
+        expect(document.activeElement).toBe(screen.getAllByRole("button", { name: "Hide" })[0]);
+
+        await user.click(screen.getByRole("button", { name: "Stop" }));
+
+        expect(cancelHostTurn).toHaveBeenCalledExactlyOnceWith({ streamId: "stream-9", threadId: "thread-9" }, expect.anything());
     });
 
     it.each([

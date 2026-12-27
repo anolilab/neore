@@ -158,6 +158,51 @@ describe("the heaviest coding agent", () => {
         await expect(sample([CLAUDE, CODEX], BUSY)).resolves.toStrictEqual({});
     });
 
+    it("counts a session opened since the last reading from its start", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+
+        await addProcess(200, 1, 1);
+        await sample([CODEX], BUSY);
+
+        // Its 100 seconds are the most, though there was nothing of it to compare with.
+        clock = 30_000;
+        await addProcess(100, 1, 1, [10_000, 0, 0, 0], 2);
+        await addProcess(200, 1, 1, [1500, 0, 0, 0]);
+
+        await expect(sample([CLAUDE, CODEX], BUSY)).resolves.toStrictEqual({ cpu: { agent: "Claude Code", amount: 83, sessionId: "web-1" } });
+    });
+
+    it("names nobody for more than the computer can have done, as when a child is read before its parent took it over", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+
+        await addProcess(100, 1, 1);
+        await addProcess(101, 100, 1, [50_000, 0, 0, 0]);
+        await addProcess(200, 1, 1);
+        await sample([CLAUDE, CODEX], BUSY);
+
+        // The child was still there when it was read, and its 500 seconds were in its parent by the time that was.
+        clock = 30_000;
+        await addProcess(100, 1, 1, [0, 0, 50_100, 0]);
+        await addProcess(101, 100, 1, [50_100, 0, 0, 0]);
+        await addProcess(200, 1, 1, [1500, 0, 0, 0]);
+
+        await expect(sample([CLAUDE, CODEX], BUSY)).resolves.toStrictEqual({});
+    });
+
+    it("does not hold commands that ended before the warning against its first report", async () => {
+        const sample = createAgentLoadSampler({ cores: 4, cpu: "now", memoryKb: async () => 0, table: async () => [{ cpu: 3, pid: 100, ppid: 1 }], totalMemoryKb: 1024 });
+        const claude = { ...CLAUDE, commandsEnded: 5 };
+        const measured = { cpu: { agent: "Claude Code", amount: 75, sessionId: "web-1" } };
+
+        await sample([claude], { highCpu: false, lowDisk: false, lowMemory: false });
+
+        await expect(sample([claude], BUSY)).resolves.toStrictEqual(measured);
+        // A session opened again counts its commands anew: fewer is a change too.
+        await expect(sample([{ ...claude, commandsEnded: 1 }], BUSY)).resolves.toStrictEqual({});
+    });
+
     it("repeats an answer only for the turn it was measured in", async () => {
         let clock = 0;
         const sample = createAgentLoadSampler(computer(), () => clock);
