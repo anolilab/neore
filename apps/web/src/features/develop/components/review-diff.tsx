@@ -602,7 +602,6 @@ const ReviewDiff = ({
         togglePicking,
     } = useCommentRange({
         canRange,
-        enabled: canComment,
         lines,
         onOpen: (anchor, head) => {
             const range = commentRange(lines, anchor, head);

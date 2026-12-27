@@ -46,10 +46,8 @@ interface Refusal {
     reason: RangeRefusal;
 }
 
-const BUTTON = "[data-comment-line]";
-
 const buttonIndex = (target: EventTarget): number | undefined => {
-    const index = (target as Element).closest<HTMLElement>(BUTTON)?.dataset.commentLine;
+    const index = (target as Element).closest<HTMLElement>("[data-comment-line]")?.dataset.commentLine;
 
     return index === undefined ? undefined : Number(index);
 };
@@ -69,15 +67,13 @@ const rowIndex = (target: EventTarget): number | undefined => {
  */
 export const useCommentRange = ({
     canRange,
-    enabled,
     lines,
     onOpen,
     openAnchor,
     openToken,
 }: {
+    /** Whether the diff takes a new comment now, and the host one on several lines. */
     canRange: boolean;
-    /** Whether the diff takes a new comment at all. */
-    enabled: boolean;
     lines: ReadonlyArray<NumberedDiffLine>;
     /** Opens the box on the lines between two positions that make a range. */
     onOpen: (anchor: number, head: number) => void;
@@ -92,8 +88,8 @@ export const useCommentRange = ({
     const [pickingFor, setPickingFor] = useState<number | null>(null);
     // The button a mouse went down on: a drag starts once the pointer is on another line.
     const pressed = useRef<number | null>(null);
-    const chosen = canRange && enabled && choice?.lines === lines ? choice : null;
-    const isPicking = canRange && enabled && openToken !== undefined && pickingFor === openToken;
+    const chosen = canRange && choice?.lines === lines ? choice : null;
+    const isPicking = canRange && openToken !== undefined && pickingFor === openToken;
     const refused = refusal?.lines === lines ? refusal : null;
     const isDragging = chosen?.by === "pointer";
 
@@ -227,7 +223,6 @@ export const useCommentRange = ({
                     setRefusal(null);
                 } else if (
                     canRange &&
-                    enabled &&
                     index !== undefined &&
                     event.shiftKey &&
                     !event.altKey &&
@@ -239,7 +234,7 @@ export const useCommentRange = ({
                 }
             },
             onPointerDown: (event: PointerEvent<HTMLElement>) => {
-                pressed.current = canRange && enabled && event.button === 0 && event.pointerType !== "touch" ? (buttonIndex(event.target) ?? null) : null;
+                pressed.current = canRange && event.button === 0 && event.pointerType !== "touch" ? (buttonIndex(event.target) ?? null) : null;
             },
             onPointerOver: (event: PointerEvent<HTMLElement>) => {
                 const anchor = pressed.current;
