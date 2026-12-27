@@ -17,6 +17,7 @@ import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebCon
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, safeStorage, shell } from "electron";
 import { WebSocket } from "ws";
 
+import { agentScopes } from "../acp/agent-scope";
 import type { CheckpointRoot } from "../acp/checkpoints";
 import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, isWorktreeGone, runRestore } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
@@ -208,6 +209,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         sweep?: WorktreeSweep;
         transport?: HostTransport;
     } = {};
+
+    // Asked for now, so that the first agent of this run already finds its memory scope (`agent-scope.ts`).
+    void agentScopes.start();
+
     /** The pairing and the servers the account removed on the web (`endRemovedPairing`, `ServerAgents`): no agent starts there while they stand here. */
     const removed = new RemovedDevices(path.join(app.getPath("userData"), "acp-removed-devices.json"), (message) => console.error(message));
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */

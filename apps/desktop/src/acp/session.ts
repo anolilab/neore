@@ -163,6 +163,10 @@ const STARTUP_FAILED = "the agent could not start the session";
 
 /** What a prompt fails with once its session has been given account guidance, whatever the agent's own error said. */
 const GUIDED_PROMPT_FAILED = "the agent did not take the prompt";
+
+/** How a session ends, and its running turn fails, when the kernel killed its agent for lack of memory (`AgentExit.outOfMemory`). */
+export const OUT_OF_MEMORY = "the agent was ended because it ran out of memory";
+
 /** How many stopped turn ids a session remembers, so words added to one of them are still dropped. */
 const MAX_STOPPED_TURNS = 16;
 /** What a failed message into a running turn says where the agent holds guidance: the agent's own words could quote it. */
@@ -2098,6 +2102,12 @@ export class AgentSession {
             return;
         }
 
+        // A closed output from an agent with an out-of-memory kill in its scope: whether that kill was the agent is told by its exit, and
+        // `watchExit` then ends the session, this turn included, with that reason.
+        if (this.status !== "ended" && this.options.process.hadOomKill?.() === true) {
+            await this.exitStatus();
+        }
+
         // An ended session has already said why. Otherwise the output closed or the agent said its session is gone: this
         // turn failed, and the session with it. Wait for the exit, which knows the reason.
         if (this.status !== "ended") {
@@ -3681,7 +3691,14 @@ export class AgentSession {
 
     /** The process exiting ends the session, whatever else was going on. */
     private async watchExit(): Promise<void> {
-        const { code, signal } = await this.options.process.gone;
+        const { code, outOfMemory, signal } = await this.options.process.gone;
+
+        if (outOfMemory === true) {
+            this.end(OUT_OF_MEMORY, "agent_ended");
+
+            return;
+        }
+
         const how = signal === null ? `with code ${String(code)}` : `on ${signal}`;
         const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
 
