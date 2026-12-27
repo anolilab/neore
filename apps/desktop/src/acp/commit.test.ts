@@ -1238,3 +1238,21 @@ describe(settingsArePlain, () => {
         }
     });
 });
+
+describe(runGitCommand, () => {
+    it.skipIf(process.platform === "win32")("reports the signal that ended git, and does not take it for a timeout", async () => {
+        const cwd = await mkdtemp(path.join(tmpdir(), "neore-signal-"));
+
+        try {
+            const result = await runGitCommand(["-c", "alias.boom=!kill -9 $PPID", "boom"], { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" }, timeoutMs: 20_000 });
+
+            expect(result).toMatchObject({ code: 1, signal: "SIGKILL" });
+
+            const exited = await runGitCommand(["--version"], { cwd, env: process.env, timeoutMs: 20_000 });
+
+            expect(exited.signal).toBeUndefined();
+        } finally {
+            await rm(cwd, { force: true, recursive: true });
+        }
+    });
+});

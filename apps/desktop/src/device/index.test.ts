@@ -333,6 +333,7 @@ const makeCore = () => {
             JSON.stringify({ agents: [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }], consents: [], envNames: [] }),
         ),
         acpWorktreeRegister: vi.fn((_request: string) => "{}"),
+        acpWorktreeRemoving: vi.fn((_folderId: string, _id: string, _isRemoving: boolean) => true),
         acpWorktreeUnregister: vi.fn((_folderId: string, _id: string) => true),
         agentSessionsForget: vi.fn(async (_ids: string[]) => 0),
         agentSessionsForgetAll: vi.fn(async () => 0),
@@ -1462,6 +1463,30 @@ describe("coding agents on a server", () => {
                     await committing;
 
                     expect(vi.mocked(commitAndPush).mock.calls[0]?.[0].signal?.aborted).toBe(true);
+                });
+
+                it("refuses a restore that waited for its root's lock and gets it only afterwards", async () => {
+                    const folder = latch();
+                    const lock = vi.spyOn(WorktreeLocks.prototype, "run").mockImplementationOnce(async (_key, work) => {
+                        await folder.opened;
+
+                        return await work();
+                    });
+                    const restoring = deliver("c13", { checkpointId: `ckpt_${"e".repeat(40)}`, dryRun: false, kind: "restore", planToken: "a".repeat(64), selected: [0] });
+
+                    await vi.waitFor(() => expect(lock).toHaveBeenCalledOnce());
+                    lock.mockRestore();
+                    core.removalNoticeHolds.mockReturnValue(true);
+                    await contact();
+                    // The folder's switch is on: without the removal the answer is that the checkpoint is not there.
+                    const approved = JSON.parse(core.acpView()) as object;
+
+                    core.acpView.mockReturnValue(JSON.stringify({ ...approved, folderFeatures: { f1: { checkpoints: true } } }));
+
+                    folder.open();
+                    await restoring;
+
+                    expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not_enabled");
                 });
 
                 it("is left running when the notice does not hold", async () => {
@@ -3705,7 +3730,12 @@ describe("the copies kept for file checkpoints", () => {
         make("0123456789abcdef", "fedcba9876543210");
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
 
+        const consent = (folderId: string) => {
+            return { agentKey: "alpha", folderId, folderLabel: folderId, folderPath: `/${folderId}` };
+        };
+
         // Removing one approval leaves the other folder's copies.
+        core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents: [consent("0123456789abcdef"), consent("fedcba9876543210")], envNames: [] }));
         core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "alpha", folderId: "0123456789abcdef", op: "revoke" });
         expect(left()).toStrictEqual(["fedcba9876543210"]);
@@ -3714,6 +3744,44 @@ describe("the copies kept for file checkpoints", () => {
         core.acpView.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
         await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
         expect(left()).toStrictEqual([]);
+    });
+
+    it("stays for a folder that an agent's update left without an approval, when another folder is approved first", async () => {
+        make("0123456789abcdef", "fedcba9876543210");
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { args: [], command: "/bin/alpha", key: "alpha", label: "Alpha", op: "saveAgent" });
+        expect(left()).toStrictEqual(["0123456789abcdef", "fedcba9876543210"]);
+    });
+
+    it("goes on a removed agent only for a folder that had an approval or a worktree before and has neither now", async () => {
+        const approved = "0123456789abcdef";
+        const waiting = "fedcba9876543210";
+        const never = "aaaaaaaaaaaaaaaa";
+        const withdrawn = "bbbbbbbbbbbbbbbb";
+        const pruned = "cccccccccccccccc";
+        const held = "dddddddddddddddd";
+
+        make(approved, `${approved}-0a1b2c3d`, waiting, `${waiting}-0a1b2c3d`, never, withdrawn, pruned, `${pruned}-0a1b2c3d`, held, `${held}-0a1b2c3d`);
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        const consent = (folderId: string) => {
+            return { agentKey: "beta", folderId, folderLabel: folderId, folderPath: `/${folderId}` };
+        };
+        const worktree = (folderId: string) => {
+            return { branch: "b", containerDev: "1", containerIno: "2", createdAt: 1, folderId, id: "0a1b2c3d" };
+        };
+
+        // `waiting` lost its approval to an agent's update earlier and only has its worktree; `pruned` loses that worktree with the agent; `held` is
+        // approved for the removed agent and waits for another one after it: the core keeps its worktrees.
+        core.acpView.mockReturnValue(
+            JSON.stringify({ agents: [], consents: [consent(approved), consent(withdrawn), consent(held)], envNames: [], worktrees: [worktree(waiting), worktree(pruned), worktree(held)] }),
+        );
+        core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [consent(approved)], envNames: [], worktrees: [worktree(waiting), worktree(held)] }));
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { key: "alpha", op: "removeAgent" });
+
+        expect(left()).toStrictEqual([approved, `${approved}-0a1b2c3d`, never, waiting, `${waiting}-0a1b2c3d`, held, `${held}-0a1b2c3d`].toSorted((first, second) => first.localeCompare(second)));
     });
 
     // A folder that cannot be listed is not an empty one: root can read anything, so there is nothing to refuse.
