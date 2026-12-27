@@ -21,6 +21,7 @@ import { api } from "@neore/backend/api";
 import { normalizeTeammateSteer } from "@neore/backend/chat/held-steer";
 import type { Id } from "@neore/backend/dataModel";
 import { isThreadLockedError } from "@neore/client-runtime";
+import { Progress } from "@neore/ui/components/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
@@ -462,20 +463,8 @@ const AttachmentPreviewInner: FC<{
                     </div>
                     {isUploading && (
                         <div className="mt-2 flex items-center gap-2">
-                            <div
-                                aria-label={t`Uploading ${attachmentName}`}
-                                aria-valuemax={100}
-                                aria-valuemin={0}
-                                aria-valuenow={attachment.progress || 0}
-                                className="h-1 w-full overflow-hidden rounded-full bg-blue-200 dark:bg-blue-900/50"
-                                role="progressbar"
-                            >
-                                <div
-                                    className="h-full bg-blue-600 transition-[width] duration-300 dark:bg-blue-400"
-                                    style={{ width: `${attachment.progress || 0}%` }}
-                                />
-                            </div>
-                            <span aria-hidden="true" className="shrink-0 text-xs text-blue-700 tabular-nums dark:text-blue-300">
+                            <Progress aria-label={t`Uploading ${attachmentName}`} value={attachment.progress || 0} />
+                            <span aria-hidden="true" className="text-muted-foreground shrink-0 text-xs tabular-nums">
                                 {`${attachment.progress || 0}%`}
                             </span>
                         </div>
