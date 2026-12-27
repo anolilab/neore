@@ -11,7 +11,13 @@ import { internal } from "../_generated/internal";
 import { finalizeUploadedDocument } from "../knowledge/uploads";
 import { DigestStreamShim } from "../../test/digest-stream-shim";
 import { fakeBucket } from "../../test/fake-upload-bucket";
-import { stagingKeyFor, stagingPrefixFor, UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS, uploadStatePrefixFor } from "./chat-upload-staging";
+import {
+    KNOWLEDGE_UPLOAD_GUEST_MESSAGE,
+    stagingKeyFor,
+    stagingPrefixFor,
+    UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS,
+    uploadStatePrefixFor,
+} from "./chat-upload-staging";
 import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-constants";
 import { purgeStagedUploads } from "./chat-upload";
 import { finalizeStagedReferenceMedia } from "./reference-media-upload";
@@ -29,23 +35,26 @@ const contextFor = (userId: string | undefined, admitted = true, isAnonymous = f
     const runMutation = vi.fn(async () => {
         return { ok: admitted, retryAfter: admitted ? undefined : 4500 };
     });
+    // The one query the route makes: the uploading user's own flags.
+    const runQuery = vi.fn(async (reference: unknown, args: { userId: string }) => {
+        if (reference !== internal.auth.functions.getUserAuthFlagsQuery || args.userId !== userId) {
+            throw new Error("Unexpected query");
+        }
+
+        return { isAnonymous };
+    });
 
     return {
         context: {
             auth: { userId },
             forShard: () => {
-                return {
-                    runAction: vi.fn(),
-                    runMutation,
-                    runQuery: vi.fn(async () => {
-                        return { isAnonymous };
-                    }),
-                };
+                return { runAction: vi.fn(), runMutation, runQuery };
             },
             scheduler: { runAfter },
         },
         runAfter,
         runMutation,
+        runQuery,
     };
 };
 
@@ -228,10 +237,13 @@ describe(handleUploadRequest, () => {
 
         it("refuses a guest's knowledge create with 403, before storing or charging anything", async () => {
             const { bucket, objects } = fakeBucket();
-            const { context, runAfter, runMutation } = contextFor(ALICE, true, true);
+            const { context, runAfter, runMutation, runQuery } = contextFor(ALICE, true, true);
             const refused = await handleUploadRequest(context as never, createFor(10, "application/pdf", "knowledge"), bucket);
 
             expect(refused.status).toBe(403);
+            // The handler also answers 403 to a check that threw: the message says the guest was what it refused.
+            await expect(refused.json()).resolves.toStrictEqual({ error: { message: KNOWLEDGE_UPLOAD_GUEST_MESSAGE } });
+            expect(runQuery).toHaveBeenCalledExactlyOnceWith(internal.auth.functions.getUserAuthFlagsQuery, { userId: ALICE });
             expect(objects.size).toBe(0);
             expect(runAfter).not.toHaveBeenCalled();
             expect(runMutation).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ key: "uploads/create" }));

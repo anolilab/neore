@@ -57,12 +57,11 @@ describe("the tiers", () => {
     });
 
     it.each([
-        ["free", "at most 100 MB."],
-        ["premium", "at most 10 GB."],
-    ] as const)("names the %s byte ceiling in its refusal", (tier, ceiling) => {
-        const quota = KNOWLEDGE_QUOTA[tier];
-
-        expect(knowledgeQuotaProblem({ bytes: quota.maxBytes, files: 0 }, { bytes: 1, files: 1 }, quota)).toContain(ceiling);
+        [KNOWLEDGE_QUOTA.free.maxBytes, "at most 100 MB."],
+        [KNOWLEDGE_QUOTA.premium.maxBytes, "at most 10 GB."],
+        [1.5 * 1024 ** 3, "at most 1.5 GB."],
+    ])("names a ceiling of %d bytes exactly in its refusal", (maxBytes, ceiling) => {
+        expect(knowledgeQuotaProblem({ bytes: maxBytes, files: 0 }, { bytes: 1, files: 1 }, { maxBytes, maxFiles: 3 })).toContain(ceiling);
     });
 });
 
